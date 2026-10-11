@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../domain/care_task.dart';
 import 'care_task_notifier.dart';
+import 'care_task_state.dart';
 import 'widgets/care_task_card.dart';
 import 'widgets/complete_task_dialog.dart';
 import 'widgets/skip_task_dialog.dart';

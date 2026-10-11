@@ -5,11 +5,13 @@ import '../theme/app_radius.dart';
 class ErrorCard extends StatelessWidget {
   final String message;
   final VoidCallback? onDismiss;
+  final VoidCallback? onRetry;
 
   const ErrorCard({
     super.key,
     required this.message,
     this.onDismiss,
+    this.onRetry,
   });
 
   @override
@@ -35,6 +37,21 @@ class ErrorCard extends StatelessWidget {
               ),
             ),
           ),
+          if (onRetry != null) ...[
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(48, 32),
+                foregroundColor: const Color(0xFF991B1B),
+              ),
+              child: const Text(
+                'Retry',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
           if (onDismiss != null)
             IconButton(
               icon: const Icon(Icons.close, size: 16, color: Color(0xFF991B1B)),

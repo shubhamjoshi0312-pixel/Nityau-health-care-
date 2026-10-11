@@ -72,7 +72,7 @@ void main() {
       );
     });
 
-    test('requestOtp sends professional role and returns expiry', async () {
+    test('requestOtp sends professional role and returns expiry', () async {
       final expiresIn = await repository.requestOtp(
         '9876543210',
         role: 'STAFF_NURSE',
@@ -80,7 +80,7 @@ void main() {
       expect(expiresIn, 300);
     });
 
-    test('verifyOtp persists staff session and tokens', async () {
+    test('verifyOtp persists staff session and tokens', () async {
       final session = await repository.verifyOtp('9876543210', '123456');
 
       expect(session.userId, 'prof-uuid-888');
@@ -92,7 +92,7 @@ void main() {
       expect(await fakeStorage.getUserMobile(), '9876543210');
     });
 
-    test('checkCurrentSession restores active staff session with mobile', async () async {
+    test('checkCurrentSession restores active staff session with mobile', () async {
       await fakeStorage.saveAccessToken('existing_token');
       await fakeStorage.saveUserId('prof_999');
       await fakeStorage.saveUserRole('CRITICAL_CARE_NURSE');
@@ -105,7 +105,7 @@ void main() {
       expect(session?.mobile, '9876543210');
     });
 
-    test('logout purges staff storage', async () async {
+    test('logout purges staff storage', () async {
       await fakeStorage.saveAccessToken('token');
       await repository.logout();
       expect(await fakeStorage.getAccessToken(), isNull);

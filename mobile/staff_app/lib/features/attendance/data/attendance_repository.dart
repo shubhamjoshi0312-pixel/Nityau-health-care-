@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/errors/failure.dart';
-import '../../../core/network/api_client.dart';
+import '../../auth/presentation/auth_notifier.dart';
 import '../domain/shift_attendance.dart';
 import 'attendance_api_client.dart';
 
@@ -40,7 +40,8 @@ class AttendanceRepository implements IAttendanceRepository {
     if (e.statusCode == 422) {
       return 'कृपया जानकारी सही भरें। OTP ठीक 6 अंकों का होना चाहिए।';
     }
-    if (e.statusCode >= 500) {
+    final code = e.statusCode;
+    if (code != null && code >= 500) {
       return 'सेवा अभी उपलब्ध नहीं है। थोड़ी देर बाद प्रयास करें।';
     }
     return e.message;

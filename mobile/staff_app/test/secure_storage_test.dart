@@ -68,7 +68,7 @@ void main() {
       storage = FakeStaffTokenStorage();
     });
 
-    test('saves and reads staff tokens and professional role', async () async {
+    test('saves and reads staff tokens and professional role', () async {
       await storage.saveAccessToken('staff_jwt_token_123');
       await storage.saveRefreshToken('staff_refresh_token_456');
       await storage.saveUserRole('CRITICAL_CARE_NURSE');
@@ -82,7 +82,7 @@ void main() {
       expect(await storage.getUserMobile(), '9876543210');
     });
 
-    test('clearAll safely purges staff session', async () async {
+    test('clearAll safely purges staff session', () async {
       await storage.saveAccessToken('token');
       await storage.saveUserId('prof_1');
       await storage.saveUserMobile('9876543210');

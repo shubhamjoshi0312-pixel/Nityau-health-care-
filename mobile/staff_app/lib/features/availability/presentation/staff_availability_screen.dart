@@ -58,8 +58,8 @@ class _StaffAvailabilityScreenState extends ConsumerState<StaffAvailabilityScree
 
   String _formatDate(DateTime d) {
     final year = d.year.toString();
-    final month = d.month.toString().padStart(2, '0');
-    final day = d.day.toString().padStart(2, '0');
+    final month = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
     return '$year-$month-$day';
   }
 

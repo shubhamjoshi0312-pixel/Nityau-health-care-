@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/errors/failure.dart';
-import '../../../core/network/api_client.dart';
+import '../../auth/presentation/auth_notifier.dart';
 import '../domain/care_task.dart';
 import 'care_task_api_client.dart';
 
@@ -57,7 +57,8 @@ class CareTaskRepository implements ICareTaskRepository {
     if (e.statusCode == 422) {
       return 'Invalid task data. कृपया जानकारी जांचें (कारण कम से कम 3 अक्षरों का होना चाहिए)।';
     }
-    if (e.statusCode >= 500) {
+    final code = e.statusCode;
+    if (code != null && code >= 500) {
       return 'Server error. सेवा अभी उपलब्ध नहीं है, कृपया थोड़ी देर बाद प्रयास करें।';
     }
     return e.message;

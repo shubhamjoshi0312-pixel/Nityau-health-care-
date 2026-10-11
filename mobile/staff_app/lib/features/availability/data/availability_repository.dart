@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/errors/failure.dart';
-import '../../../core/network/api_client.dart';
+import '../../auth/presentation/auth_notifier.dart';
 import '../domain/staff_availability.dart';
 import 'availability_api_client.dart';
 
