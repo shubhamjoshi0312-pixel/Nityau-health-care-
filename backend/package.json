@@ -10,6 +10,7 @@
     "prisma:validate": "DATABASE_URL=\"${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/nityaayu_dev?schema=public}\" prisma validate",
     "prisma:generate": "DATABASE_URL=\"${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/nityaayu_dev?schema=public}\" prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "test": "tsx --test tests/**/*.test.ts tests/*.test.ts"
   },
