@@ -1,0 +1,6 @@
+{
+  "name": "NityaAyu Healthcare",
+  "description": "Unified healthcare ecosystem connecting patients, caregivers, nurses, doctors, and healthcare providers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
