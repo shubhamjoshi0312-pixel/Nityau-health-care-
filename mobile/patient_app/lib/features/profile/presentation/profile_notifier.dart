@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/presentation/auth_notifier.dart';
 import '../data/profile_api_client.dart';
 import '../data/profile_repository.dart';
-import '../domain/patient_profile.dart';
 import '../domain/profile_state.dart';
 
 final profileApiClientProvider = Provider<ProfileApiClient>((ref) {

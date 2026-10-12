@@ -290,7 +290,9 @@ void main() {
       );
 
       expect(find.text('Starting...'), findsOneWidget);
-      final button = tester.widget<ElevatedButton>(find.byType(ElevatedButton));
+      final button = tester.widget<ElevatedButton>(
+        find.byWidgetPredicate((widget) => widget is ElevatedButton),
+      );
       expect(button.onPressed, isNull); // Disabled to prevent double submissions
     });
   });

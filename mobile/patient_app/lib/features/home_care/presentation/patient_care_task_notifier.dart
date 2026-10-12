@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/errors/failure.dart';
+import '../../../core/errors/failure.dart';
 import '../data/home_care_repository.dart';
 import '../domain/patient_care_task.dart';
 import 'home_care_notifier.dart';

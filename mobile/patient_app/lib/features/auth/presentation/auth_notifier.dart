@@ -9,19 +9,9 @@ final secureTokenStorageProvider = Provider<ISecureTokenStorage>((ref) {
   return SecureTokenStorage();
 });
 
-final apiClientProvider = Provider<ApiClient>((ref) {
-  final storage = ref.watch(secureTokenStorageProvider);
-  return ApiClient(
-    tokenStorage: storage,
-    onSessionExpired: () {
-      ref.read(authNotifierProvider.notifier).handleSessionExpired();
-    },
-  );
-});
-
 final authApiClientProvider = Provider<AuthApiClient>((ref) {
-  final client = ref.watch(apiClientProvider);
-  return AuthApiClient(client);
+  final storage = ref.watch(secureTokenStorageProvider);
+  return AuthApiClient(ApiClient(tokenStorage: storage));
 });
 
 final authRepositoryProvider = Provider<IAuthRepository>((ref) {
@@ -33,6 +23,16 @@ final authRepositoryProvider = Provider<IAuthRepository>((ref) {
 final authNotifierProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   final repo = ref.watch(authRepositoryProvider);
   return AuthNotifier(repo);
+});
+
+final apiClientProvider = Provider<ApiClient>((ref) {
+  final storage = ref.watch(secureTokenStorageProvider);
+  return ApiClient(
+    tokenStorage: storage,
+    onSessionExpired: () {
+      ref.read(authNotifierProvider.notifier).handleSessionExpired();
+    },
+  );
 });
 
 class AuthNotifier extends StateNotifier<AuthState> {
