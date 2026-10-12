@@ -1,5 +1,4 @@
-
-name: Staging Database Migration
+name: Staging Database Connection Check
 
 on:
   workflow_dispatch:
@@ -8,8 +7,8 @@ permissions:
   contents: read
 
 jobs:
-  migration-check:
-    name: Check staging migration setup
+  connection-check:
+    name: Verify Neon staging connection
     runs-on: ubuntu-latest
 
     steps:
@@ -35,3 +34,19 @@ jobs:
         working-directory: backend
         run: npm run prisma:generate
 
+      - name: Check Neon database connection
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          node -e '
+          const { PrismaClient } = require("@prisma/client");
+          const prisma = new PrismaClient();
+          prisma.$queryRaw`SELECT 1`
+            .then(() => console.log("Database connection successful"))
+            .catch(() => {
+              console.error("Database connection failed. Check the GitHub DATABASE_URL secret.");
+              process.exitCode = 1;
+            })
+            .finally(() => prisma.$disconnect());
+          '
