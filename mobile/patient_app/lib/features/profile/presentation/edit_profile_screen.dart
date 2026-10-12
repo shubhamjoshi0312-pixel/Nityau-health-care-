@@ -359,7 +359,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     LengthLimitingTextInputFormatter(6),
                   ],
                   validator: (val) {
-                    if (val != null && val.isNotEmpty && !RegExp(r'^[1-9][0-9]{5}$').test(val)) {
+                    if (val != null && val.isNotEmpty && !RegExp(r'^[1-9][0-9]{5}$').hasMatch(val)) {
                       return 'Enter valid 6-digit Indian PIN';
                     }
                     return null;

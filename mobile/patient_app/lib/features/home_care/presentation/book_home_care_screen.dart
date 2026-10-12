@@ -326,7 +326,7 @@ class _BookHomeCareScreenState extends ConsumerState<BookHomeCareScreen> {
                     LengthLimitingTextInputFormatter(6),
                   ],
                   validator: (val) {
-                    if (val == null || !RegExp(r'^[1-9][0-9]{5}$').test(val.trim())) {
+                    if (val == null || !RegExp(r'^[1-9][0-9]{5}$').hasMatch(val.trim())) {
                       return 'Enter valid 6-digit Indian PIN';
                     }
                     return null;

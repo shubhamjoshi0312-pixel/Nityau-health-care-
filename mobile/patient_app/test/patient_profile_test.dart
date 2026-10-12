@@ -124,7 +124,7 @@ void main() {
       expect(profile.profileCompletionPercentage, 100);
     });
 
-    test('ProfileRepository.getProfile returns parsed PatientProfile', async () {
+    test('ProfileRepository.getProfile returns parsed PatientProfile', () async {
       final profile = await repository.getProfile();
 
       expect(profile.patientId, 'NA-P-7K9M2W4X');
@@ -132,7 +132,7 @@ void main() {
       expect(profile.bloodGroupDisplay, 'B+');
     });
 
-    test('ProfileRepository.updateProfile sends payload and returns updated profile', async () async {
+    test('ProfileRepository.updateProfile sends payload and returns updated profile', () async {
       final updated = await repository.updateProfile({'firstName': 'Vikram'});
 
       expect(updated.firstName, 'Vikram');

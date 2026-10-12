@@ -12,7 +12,7 @@ class Validators {
         ? cleaned.substring(2)
         : cleaned;
 
-    if (!_indianMobileRegExp.test(normalized)) {
+    if (!_indianMobileRegExp.hasMatch(normalized)) {
       return 'Please enter a valid 10-digit Indian mobile number';
     }
     return null;
@@ -24,7 +24,7 @@ class Validators {
       return 'OTP is required';
     }
     final cleaned = value.trim();
-    if (!_otpRegExp.test(cleaned)) {
+    if (!_otpRegExp.hasMatch(cleaned)) {
       return 'OTP must be exactly 6 numeric digits';
     }
     return null;

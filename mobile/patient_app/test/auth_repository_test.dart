@@ -72,12 +72,12 @@ void main() {
       );
     });
 
-    test('requestOtp succeeds and returns expiration seconds', async () {
+    test('requestOtp succeeds and returns expiration seconds', () async {
       final expiresIn = await repository.requestOtp('9876543210');
       expect(expiresIn, 300);
     });
 
-    test('verifyOtp persists tokens and returns user session', async () {
+    test('verifyOtp persists tokens and returns user session', () async {
       final session = await repository.verifyOtp('9876543210', '123456');
 
       expect(session.userId, 'pat-uuid-1234');
@@ -88,7 +88,7 @@ void main() {
       expect(await fakeStorage.getUserMobile(), '9876543210');
     });
 
-    test('checkCurrentSession returns active session when token exists', async () async {
+    test('checkCurrentSession returns active session when token exists', () async {
       await fakeStorage.saveAccessToken('existing_token');
       await fakeStorage.saveUserId('user_555');
       await fakeStorage.saveUserRole('PATIENT');
@@ -101,7 +101,7 @@ void main() {
       expect(session?.mobile, '9876543210');
     });
 
-    test('logout completely purges secure token storage', async () async {
+    test('logout completely purges secure token storage', () async {
       await fakeStorage.saveAccessToken('token');
       await fakeStorage.saveUserId('user_1');
 

@@ -68,22 +68,22 @@ void main() {
       storage = FakeSecureTokenStorage();
     });
 
-    test('saves and retrieves access token correctly', async () async {
+    test('saves and retrieves access token correctly', () async {
       await storage.saveAccessToken('test_jwt_access_token');
       expect(await storage.getAccessToken(), 'test_jwt_access_token');
     });
 
-    test('saves and retrieves refresh token correctly', async () async {
+    test('saves and retrieves refresh token correctly', () async {
       await storage.saveRefreshToken('test_jwt_refresh_token');
       expect(await storage.getRefreshToken(), 'test_jwt_refresh_token');
     });
 
-    test('saves and retrieves mobile number correctly', async () async {
+    test('saves and retrieves mobile number correctly', () async {
       await storage.saveUserMobile('9876543210');
       expect(await storage.getUserMobile(), '9876543210');
     });
 
-    test('clearAll safely purges all credentials on logout', async () async {
+    test('clearAll safely purges all credentials on logout', () async {
       await storage.saveAccessToken('access');
       await storage.saveRefreshToken('refresh');
       await storage.saveUserId('user123');

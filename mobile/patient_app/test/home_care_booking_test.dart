@@ -108,7 +108,7 @@ void main() {
       expect(booking.isCancellable, true);
     });
 
-    test('HomeCareRepository.createBooking returns parsed HomeCareBooking', async () async {
+    test('HomeCareRepository.createBooking returns parsed HomeCareBooking', () async {
       final booking = await repository.createBooking({
         'serviceType': 'STAFF_NURSE',
         'shiftType': 'NIGHT',
@@ -118,14 +118,14 @@ void main() {
       expect(booking.serviceType, HomeCareServiceType.staffNurse);
     });
 
-    test('HomeCareRepository.getBookings retrieves list of patient bookings', async () async {
+    test('HomeCareRepository.getBookings retrieves list of patient bookings', () async {
       final list = await repository.getBookings();
 
       expect(list.length, 1);
       expect(list.first.bookingReference, 'NA-HC-7K9M2W4X');
     });
 
-    test('HomeCareRepository.cancelBooking updates status to cancelled with reason', async () async {
+    test('HomeCareRepository.cancelBooking updates status to cancelled with reason', () async {
       final cancelled = await repository.cancelBooking('booking-uuid-1234', 'Patient discharged');
 
       expect(cancelled.status, HomeCareBookingStatus.cancelled);
