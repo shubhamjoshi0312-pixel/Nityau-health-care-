@@ -1,1 +1,41 @@
+name: Staging Migration Preflight
 
+on:
+workflow_dispatch:
+
+permissions:
+contents: read
+
+jobs:
+preflight:
+name: Validate staging migration setup
+runs-on: ubuntu-latest
+
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v4
+
+  - name: Set up Node.js
+    uses: actions/setup-node@v4
+    with:
+      node-version: 22
+      cache: npm
+      cache-dependency-path: backend/package-lock.json
+
+  - name: Install backend dependencies
+    working-directory: backend
+    run: npm ci
+
+  - name: Validate Prisma schema
+    working-directory: backend
+    run: npm run prisma:validate
+
+  - name: Generate Prisma client
+    working-directory: backend
+    run: npm run prisma:generate
+
+  - name: Verify migration files exist
+    run: |
+      test -f backend/prisma/migrations/migration_lock.toml
+      test -f backend/prisma/migrations/0_init/migration.sql
+      echo "Migration files found. No database changes were made."
