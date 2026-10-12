@@ -20,7 +20,7 @@ class PatientShiftSummaryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(patientShiftSummaryNotifierProvider(bookingId));
-    final refText = widget.bookingReference ?? 'Booking Details';
+    final refText = bookingReference ?? 'Booking Details';
 
     return Scaffold(
       appBar: AppBar(

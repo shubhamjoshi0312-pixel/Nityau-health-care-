@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
-import '../../../core/widgets/error_card.dart';
 import '../../../core/widgets/loading_indicator.dart';
 import '../domain/patient_shift_otp.dart';
 import 'home_care_notifier.dart';
