@@ -13,6 +13,7 @@ class CustomTextField extends StatelessWidget {
   final String? Function(String?)? validator;
   final bool enabled;
   final int? maxLength;
+  final int? maxLines;
   final ValueChanged<String>? onChanged;
 
   const CustomTextField({
@@ -28,6 +29,7 @@ class CustomTextField extends StatelessWidget {
     this.validator,
     this.enabled = true,
     this.maxLength,
+    this.maxLines = 1,
     this.onChanged,
   });
 
@@ -52,6 +54,7 @@ class CustomTextField extends StatelessWidget {
           validator: validator,
           enabled: enabled,
           maxLength: maxLength,
+          maxLines: maxLines,
           onChanged: onChanged,
           buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
           decoration: InputDecoration(
