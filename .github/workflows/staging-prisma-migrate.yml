@@ -1,0 +1,249 @@
+name: Manual Staging Prisma Migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: 'Target environment (must be staging)'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+      expected_db_name:
+        description: 'Exact staging PostgreSQL database name in URI (e.g. neondb)'
+        required: true
+        type: string
+      confirm_action:
+        description: 'Type APPLY_STAGING_MIGRATIONS to confirm'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nityaayu-staging-prisma-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate-staging:
+    name: Apply Prisma Migrations (Staging Only)
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 10
+
+    steps:
+      - name: Verify manual confirmation, staging identity, and direct PostgreSQL URL
+        env:
+          INPUT_ENV: ${{ inputs.target_environment }}
+          EXPECTED_DB_NAME: ${{ inputs.expected_db_name }}
+          INPUT_CONFIRM: ${{ inputs.confirm_action }}
+          EXPECTED_DB_HOST: ${{ vars.STAGING_EXPECTED_DB_HOST }}
+          DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          node --input-type=module << 'EOF'
+          const inputEnv = (process.env.INPUT_ENV || '').trim();
+          const expectedDbName = (process.env.EXPECTED_DB_NAME || '').trim();
+          const inputConfirm = (process.env.INPUT_CONFIRM || '').trim();
+          const expectedDbHost = (process.env.EXPECTED_DB_HOST || '').trim().toLowerCase();
+          const rawUrl = (process.env.DATABASE_URL || '').trim();
+
+          if (inputEnv !== 'staging') {
+            console.error('Blocked: target_environment must be exactly "staging".');
+            process.exit(1);
+          }
+
+          if (inputConfirm !== 'APPLY_STAGING_MIGRATIONS') {
+            console.error('Blocked: confirm_action must match "APPLY_STAGING_MIGRATIONS".');
+            process.exit(1);
+          }
+
+          if (!expectedDbName || !/^[a-zA-Z0-9_-]+$/.test(expectedDbName)) {
+            console.error('Blocked: expected_db_name must be a valid non-empty database identifier.');
+            process.exit(1);
+          }
+
+          if (/(^|[_-])(prod|production)([_-]|$)/i.test(expectedDbName)) {
+            console.error('Blocked: expected_db_name contains a production marker.');
+            process.exit(1);
+          }
+
+          if (!rawUrl) {
+            console.error('Blocked: STAGING_DIRECT_DATABASE_URL secret is not set in the staging environment.');
+            process.exit(1);
+          }
+
+          let parsed;
+          try {
+            parsed = new URL(rawUrl);
+          } catch {
+            console.error('Blocked: STAGING_DIRECT_DATABASE_URL is not a valid URI.');
+            process.exit(1);
+          }
+
+          if (parsed.protocol !== 'postgresql:' && parsed.protocol !== 'postgres:') {
+            console.error('Blocked: Database URL must use postgresql:// or postgres:// protocol.');
+            process.exit(1);
+          }
+
+          const hostname = (parsed.hostname || '').trim().toLowerCase();
+          const dbNameFromUrl = decodeURIComponent((parsed.pathname || '').replace(/^\/+/, '').trim());
+
+          if (!hostname || !dbNameFromUrl) {
+            console.error('Blocked: Database URL is missing hostname or database name.');
+            process.exit(1);
+          }
+
+          if (hostname.includes('-pooler') || hostname.startsWith('pooler.') || hostname.includes('.pooler.')) {
+            console.error('Blocked: Pooled database hostname detected. Prisma migrations require a direct (non-pooled) connection URL.');
+            process.exit(1);
+          }
+
+          if (parsed.port === '6543') {
+            console.error('Blocked: Port 6543 (transaction pooler) detected. Use direct PostgreSQL port (5432).');
+            process.exit(1);
+          }
+
+          const pgbouncerParam = (parsed.searchParams.get('pgbouncer') || '').toLowerCase();
+          if (pgbouncerParam === 'true' || pgbouncerParam === '1') {
+            console.error('Blocked: pgbouncer parameter detected in URL. Use a direct connection URL for migrations.');
+            process.exit(1);
+          }
+
+          const sslMode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
+          if (sslMode !== 'require' && sslMode !== 'verify-ca' && sslMode !== 'verify-full') {
+            console.error('Blocked: STAGING_DIRECT_DATABASE_URL must enforce TLS (e.g. ?sslmode=require).');
+            process.exit(1);
+          }
+
+          if (/(^|[.-])(prod|production)([.-]|$)/i.test(hostname) || /(^|[_-])(prod|production)([_-]|$)/i.test(dbNameFromUrl)) {
+            console.error('Blocked: Production marker detected in target hostname or database name.');
+            process.exit(1);
+          }
+
+          if (dbNameFromUrl !== expectedDbName) {
+            console.error('Blocked: Database name in STAGING_DIRECT_DATABASE_URL does not match expected_db_name input.');
+            process.exit(1);
+          }
+
+          if (expectedDbHost && hostname !== expectedDbHost) {
+            console.error('Blocked: Database hostname does not match STAGING_EXPECTED_DB_HOST environment variable.');
+            process.exit(1);
+          }
+
+          console.log('Preflight URL validation passed (staging environment, direct non-pooled TLS URI, expected database identity matched).');
+          EOF
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Verify repository schema and migration files exist
+        run: |
+          set -euo pipefail
+          test -f backend/prisma/schema.prisma
+          test -f backend/prisma/migrations/migration_lock.toml
+          test -f backend/prisma/migrations/20261022000000_phase8b_real_backend_foundation/migration.sql
+          test -f backend/prisma/migrations/20261023000000_phase10e_postgres_concurrency_indexes/migration.sql
+          echo "Verified Prisma schema and both migration SQL files."
+
+      - name: Install locked backend dependencies (including devDependencies)
+        working-directory: backend
+        run: npm ci --include=dev
+
+      - name: Validate Prisma schema and generate Prisma Client
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          npx --no-install prisma validate --schema ./prisma/schema.prisma
+          npm run db:generate
+
+      - name: Run read-only database identity and duplicate active-assignment checks (Fail-Closed)
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
+          EXPECTED_DB_NAME: ${{ inputs.expected_db_name }}
+        run: |
+          set -euo pipefail
+          node --input-type=module << 'EOF'
+          import { PrismaClient } from '@prisma/client';
+
+          const expectedDbName = (process.env.EXPECTED_DB_NAME || '').trim();
+          const prisma = new PrismaClient();
+
+          try {
+            const dbRows = await prisma.$queryRaw`SELECT current_database() AS db_name`;
+            const currentDb = Array.isArray(dbRows) && dbRows[0] ? String(dbRows[0].db_name || '') : '';
+            if (currentDb !== expectedDbName) {
+              console.error('Blocked: Connected PostgreSQL current_database() does not match expected_db_name.');
+              process.exitCode = 1;
+              process.exit(1);
+            }
+
+            const regRows = await prisma.$queryRaw`
+              SELECT to_regclass('public."HomeCareAssignment"')::text AS table_reg
+            `;
+            const tableExists = Boolean(Array.isArray(regRows) && regRows[0] && regRows[0].table_reg);
+
+            if (!tableExists) {
+              console.log('HomeCareAssignment table does not exist yet (fresh database). Duplicate preflight passed.');
+            } else {
+              const dupBookings = await prisma.$queryRaw`
+                SELECT "bookingId", COUNT(*)::int AS active_count
+                FROM "HomeCareAssignment"
+                WHERE "status" IN ('OFFERED', 'ACCEPTED', 'IN_PROGRESS')
+                GROUP BY "bookingId"
+                HAVING COUNT(*) > 1
+              `;
+
+              const dupAvailabilities = await prisma.$queryRaw`
+                SELECT "availabilityId", COUNT(*)::int AS active_count
+                FROM "HomeCareAssignment"
+                WHERE "status" IN ('OFFERED', 'ACCEPTED', 'IN_PROGRESS')
+                GROUP BY "availabilityId"
+                HAVING COUNT(*) > 1
+              `;
+
+              const bookingDupCount = Array.isArray(dupBookings) ? dupBookings.length : 0;
+              const availabilityDupCount = Array.isArray(dupAvailabilities) ? dupAvailabilities.length : 0;
+
+              if (bookingDupCount > 0 || availabilityDupCount > 0) {
+                console.error(
+                  `Blocked: Found duplicate active HomeCareAssignment rows (booking groups: ${bookingDupCount}, availability groups: ${availabilityDupCount}). Resolve duplicates before applying partial unique indexes.`
+                );
+                process.exitCode = 1;
+                process.exit(1);
+              }
+
+              console.log('Read-only duplicate check passed (0 duplicate active booking or availability assignments).');
+            }
+          } catch (err) {
+            const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : 'UNKNOWN';
+            console.error(`Blocked: Read-only preflight check failed (error code: ${code}). Verify STAGING_DIRECT_DATABASE_URL connectivity and schema state.`);
+            process.exitCode = 1;
+          } finally {
+            await prisma.$disconnect();
+          }
+          EOF
+
+      - name: Apply pending Prisma migrations to staging
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
+        run: npm run migrate:deploy
+
+      - name: Verify post-migration schema status
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
+        run: npm run migrate:status
