@@ -47,7 +47,7 @@ jobs:
           const inputEnv = (process.env.INPUT_ENV || '').trim();
           const expectedDbName = (process.env.EXPECTED_DB_NAME || '').trim();
           const inputConfirm = (process.env.INPUT_CONFIRM || '').trim();
-          const expectedDbHost = (process.env.EXPECTED_DB_HOST || '').trim().toLowerCase();
+          const expectedDbHost = (process.env.EXPECTED_DB_HOST || '').trim().toLowerCase().replace(/\.$/, '');
           const rawUrl = (process.env.DATABASE_URL || '').trim();
 
           if (inputEnv !== 'staging') {
@@ -57,6 +57,21 @@ jobs:
 
           if (inputConfirm !== 'APPLY_STAGING_MIGRATIONS') {
             console.error('Blocked: confirm_action must match "APPLY_STAGING_MIGRATIONS".');
+            process.exit(1);
+          }
+
+          if (!expectedDbHost) {
+            console.error('Blocked: STAGING_EXPECTED_DB_HOST environment variable is required and must not be empty.');
+            process.exit(1);
+          }
+
+          if (
+            expectedDbHost.includes('-pooler') ||
+            expectedDbHost.includes('pooler') ||
+            expectedDbHost.includes('prod') ||
+            expectedDbHost.includes('production')
+          ) {
+            console.error('Blocked: STAGING_EXPECTED_DB_HOST contains a forbidden pooler or production marker.');
             process.exit(1);
           }
 
@@ -88,7 +103,7 @@ jobs:
             process.exit(1);
           }
 
-          const hostname = (parsed.hostname || '').trim().toLowerCase();
+          const hostname = (parsed.hostname || '').trim().toLowerCase().replace(/\.$/, '');
           const dbNameFromUrl = decodeURIComponent((parsed.pathname || '').replace(/^\/+/, '').trim());
 
           if (!hostname || !dbNameFromUrl) {
@@ -96,8 +111,13 @@ jobs:
             process.exit(1);
           }
 
-          if (hostname.includes('-pooler') || hostname.startsWith('pooler.') || hostname.includes('.pooler.')) {
+          if (hostname.includes('-pooler') || hostname.includes('pooler')) {
             console.error('Blocked: Pooled database hostname detected. Prisma migrations require a direct (non-pooled) connection URL.');
+            process.exit(1);
+          }
+
+          if (hostname.includes('prod') || hostname.includes('production') || /(^|[_-])(prod|production)([_-]|$)/i.test(dbNameFromUrl)) {
+            console.error('Blocked: Production marker detected in target hostname or database name.');
             process.exit(1);
           }
 
@@ -118,22 +138,17 @@ jobs:
             process.exit(1);
           }
 
-          if (/(^|[.-])(prod|production)([.-]|$)/i.test(hostname) || /(^|[_-])(prod|production)([_-]|$)/i.test(dbNameFromUrl)) {
-            console.error('Blocked: Production marker detected in target hostname or database name.');
-            process.exit(1);
-          }
-
           if (dbNameFromUrl !== expectedDbName) {
             console.error('Blocked: Database name in STAGING_DIRECT_DATABASE_URL does not match expected_db_name input.');
             process.exit(1);
           }
 
-          if (expectedDbHost && hostname !== expectedDbHost) {
-            console.error('Blocked: Database hostname does not match STAGING_EXPECTED_DB_HOST environment variable.');
+          if (hostname !== expectedDbHost) {
+            console.error('Blocked: Database hostname does not match mandatory STAGING_EXPECTED_DB_HOST.');
             process.exit(1);
           }
 
-          console.log('Preflight URL validation passed (staging environment, direct non-pooled TLS URI, expected database identity matched).');
+          console.log('Preflight URL validation passed (staging environment, direct non-pooled TLS URI, mandatory host and database identity matched).');
           EOF
 
       - name: Checkout repository
@@ -173,12 +188,41 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
           EXPECTED_DB_NAME: ${{ inputs.expected_db_name }}
+          EXPECTED_DB_HOST: ${{ vars.STAGING_EXPECTED_DB_HOST }}
         run: |
           set -euo pipefail
           node --input-type=module << 'EOF'
           import { PrismaClient } from '@prisma/client';
 
           const expectedDbName = (process.env.EXPECTED_DB_NAME || '').trim();
+          const expectedDbHost = (process.env.EXPECTED_DB_HOST || '').trim().toLowerCase().replace(/\.$/, '');
+          const rawUrl = (process.env.DATABASE_URL || '').trim();
+
+          if (!expectedDbHost || !rawUrl) {
+            console.error('Blocked: STAGING_EXPECTED_DB_HOST and STAGING_DIRECT_DATABASE_URL are required before opening a database connection.');
+            process.exit(1);
+          }
+
+          let parsedHost = '';
+          try {
+            parsedHost = (new URL(rawUrl).hostname || '').trim().toLowerCase().replace(/\.$/, '');
+          } catch {
+            console.error('Blocked: STAGING_DIRECT_DATABASE_URL is not a valid URI.');
+            process.exit(1);
+          }
+
+          if (
+            !parsedHost ||
+            parsedHost !== expectedDbHost ||
+            parsedHost.includes('-pooler') ||
+            parsedHost.includes('pooler') ||
+            parsedHost.includes('prod') ||
+            parsedHost.includes('production')
+          ) {
+            console.error('Blocked: Database hostname failed mandatory STAGING_EXPECTED_DB_HOST verification before connecting.');
+            process.exit(1);
+          }
+
           const prisma = new PrismaClient();
 
           try {
@@ -187,45 +231,43 @@ jobs:
             if (currentDb !== expectedDbName) {
               console.error('Blocked: Connected PostgreSQL current_database() does not match expected_db_name.');
               process.exitCode = 1;
-              process.exit(1);
-            }
-
-            const regRows = await prisma.$queryRaw`
-              SELECT to_regclass('public."HomeCareAssignment"')::text AS table_reg
-            `;
-            const tableExists = Boolean(Array.isArray(regRows) && regRows[0] && regRows[0].table_reg);
-
-            if (!tableExists) {
-              console.log('HomeCareAssignment table does not exist yet (fresh database). Duplicate preflight passed.');
             } else {
-              const dupBookings = await prisma.$queryRaw`
-                SELECT "bookingId", COUNT(*)::int AS active_count
-                FROM "HomeCareAssignment"
-                WHERE "status" IN ('OFFERED', 'ACCEPTED', 'IN_PROGRESS')
-                GROUP BY "bookingId"
-                HAVING COUNT(*) > 1
+              const regRows = await prisma.$queryRaw`
+                SELECT to_regclass(format('%I.%I', current_schema(), 'HomeCareAssignment'))::text AS table_reg
               `;
+              const tableExists = Boolean(Array.isArray(regRows) && regRows[0] && regRows[0].table_reg);
 
-              const dupAvailabilities = await prisma.$queryRaw`
-                SELECT "availabilityId", COUNT(*)::int AS active_count
-                FROM "HomeCareAssignment"
-                WHERE "status" IN ('OFFERED', 'ACCEPTED', 'IN_PROGRESS')
-                GROUP BY "availabilityId"
-                HAVING COUNT(*) > 1
-              `;
+              if (!tableExists) {
+                console.log('HomeCareAssignment table does not exist yet in current_schema() (fresh database). Duplicate preflight passed.');
+              } else {
+                const dupBookings = await prisma.$queryRaw`
+                  SELECT "bookingId", COUNT(*)::int AS active_count
+                  FROM "HomeCareAssignment"
+                  WHERE "status" IN ('OFFERED', 'ACCEPTED', 'IN_PROGRESS')
+                  GROUP BY "bookingId"
+                  HAVING COUNT(*) > 1
+                `;
 
-              const bookingDupCount = Array.isArray(dupBookings) ? dupBookings.length : 0;
-              const availabilityDupCount = Array.isArray(dupAvailabilities) ? dupAvailabilities.length : 0;
+                const dupAvailabilities = await prisma.$queryRaw`
+                  SELECT "availabilityId", COUNT(*)::int AS active_count
+                  FROM "HomeCareAssignment"
+                  WHERE "status" IN ('OFFERED', 'ACCEPTED', 'IN_PROGRESS')
+                  GROUP BY "availabilityId"
+                  HAVING COUNT(*) > 1
+                `;
 
-              if (bookingDupCount > 0 || availabilityDupCount > 0) {
-                console.error(
-                  `Blocked: Found duplicate active HomeCareAssignment rows (booking groups: ${bookingDupCount}, availability groups: ${availabilityDupCount}). Resolve duplicates before applying partial unique indexes.`
-                );
-                process.exitCode = 1;
-                process.exit(1);
+                const bookingDupCount = Array.isArray(dupBookings) ? dupBookings.length : 0;
+                const availabilityDupCount = Array.isArray(dupAvailabilities) ? dupAvailabilities.length : 0;
+
+                if (bookingDupCount > 0 || availabilityDupCount > 0) {
+                  console.error(
+                    `Blocked: Found duplicate active HomeCareAssignment rows (booking groups: ${bookingDupCount}, availability groups: ${availabilityDupCount}). Resolve duplicates before applying partial unique indexes.`
+                  );
+                  process.exitCode = 1;
+                } else {
+                  console.log('Read-only duplicate check passed (0 duplicate active booking or availability assignments).');
+                }
               }
-
-              console.log('Read-only duplicate check passed (0 duplicate active booking or availability assignments).');
             }
           } catch (err) {
             const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : 'UNKNOWN';
