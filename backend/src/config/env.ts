@@ -1,81 +1,180 @@
-import dotenv from 'dotenv';
-import { z } from 'zod';
+export const DEFAULT_TEST_JWT_SECRET =
+  'nityaayu-test-only-ephemeral-jwt-secret-do-not-use-in-prod';
 
-// Load environment variables from .env file
-dotenv.config();
+export const PLACEHOLDER_JWT_SECRETS = new Set([
+  DEFAULT_TEST_JWT_SECRET,
+  'replace_with_32_byte_minimum_random_secret_in_production',
+  'changeme',
+  'secret',
+]);
 
-const envSchema = z
-  .object({
-    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    PORT: z.coerce.number().default(4000),
-    HOST: z.string().default('0.0.0.0'),
-    DATABASE_URL: z.string().default('postgresql://postgres:postgres@localhost:5432/nityaayu_dev?schema=public'),
-    REDIS_URL: z.string().default('redis://localhost:6379'),
-    JWT_ACCESS_SECRET: z.string().min(32).default('nityaayu_dev_access_secret_do_not_use_in_production_min_32_chars'),
-    JWT_REFRESH_SECRET: z.string().min(32).default('nityaayu_dev_refresh_secret_do_not_use_in_production_min_32_chars'),
-    OTP_HMAC_SECRET: z.string().min(32).default('nityaayu_dev_otp_hmac_secret_do_not_use_in_production_min_32_chars'),
-    JWT_ACCESS_EXPIRY: z.string().default('15m'),
-    JWT_REFRESH_EXPIRY: z.string().default('7d'),
-    OTP_EXPIRY_SECONDS: z.coerce.number().default(300),
-    OTP_MAX_ATTEMPTS: z.coerce.number().default(3),
-    OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().default(60),
-    CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:8080'),
-    SMS_PROVIDER_MODE: z.enum(['mock', 'real']).default('mock'),
-  })
-  .superRefine((data, ctx) => {
-    // CRITICAL SECURITY ENFORCEMENT:
-    // When running in production mode, default placeholder secrets and mock SMS modes are strictly forbidden.
-    if (data.NODE_ENV === 'production') {
-      const devSubstring = 'do_not_use_in_production';
+export const MIN_JWT_SECRET_BYTES = 32;
 
-      if (data.JWT_ACCESS_SECRET.includes(devSubstring)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['JWT_ACCESS_SECRET'],
-          message: 'Production requires an explicit, cryptographically random JWT_ACCESS_SECRET.',
-        });
-      }
-
-      if (data.JWT_REFRESH_SECRET.includes(devSubstring)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['JWT_REFRESH_SECRET'],
-          message: 'Production requires an explicit, cryptographically random JWT_REFRESH_SECRET.',
-        });
-      }
-
-      if (data.OTP_HMAC_SECRET.includes(devSubstring)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['OTP_HMAC_SECRET'],
-          message: 'Production requires an explicit, cryptographically random OTP_HMAC_SECRET.',
-        });
-      }
-
-      if (data.SMS_PROVIDER_MODE === 'mock') {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['SMS_PROVIDER_MODE'],
-          message: 'Production cannot run with SMS_PROVIDER_MODE="mock". Must configure authorized telecom provider.',
-        });
-      }
-
-      if (data.CORS_ORIGINS.includes('localhost')) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['CORS_ORIGINS'],
-          message: 'Production CORS_ORIGINS must not permit localhost origins.',
-        });
-      }
-    }
-  });
-
-const parseResult = envSchema.safeParse(process.env);
-
-if (!parseResult.success) {
-  // eslint-disable-next-line no-console
-  console.error('Invalid backend environment configuration:', parseResult.error.format());
-  process.exit(1);
+export function isStagingOrProductionEnv(nodeEnv: string = env.NODE_ENV): boolean {
+  const normalized = nodeEnv.trim().toLowerCase();
+  return normalized === 'production' || normalized === 'staging';
 }
 
-export const env = parseResult.data;
+export function isValidPostgresDatabaseUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'postgresql:' && parsed.protocol !== 'postgres:') {
+      return false;
+    }
+    if (!parsed.hostname || !parsed.pathname || parsed.pathname === '/') {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validates that runtime configuration is safe for staging or production execution.
+ * Never includes secret values or database credentials in thrown error messages.
+ */
+export function validateRuntimeEnvironment(
+  overrides?: Partial<{
+    NODE_ENV: string;
+    DATABASE_URL: string;
+    JWT_ACCESS_SECRET: string;
+    SMS_OTP_PROVIDER: string;
+    TRUST_PROXY_HOPS: string;
+  }>
+): void {
+  const currentEnv = (overrides?.NODE_ENV ?? process.env.NODE_ENV ?? 'production')
+    .trim()
+    .toLowerCase();
+
+  if (currentEnv !== 'production' && currentEnv !== 'staging') {
+    return;
+  }
+
+  const rawDbUrl = overrides?.DATABASE_URL ?? process.env.DATABASE_URL ?? '';
+  if (!isValidPostgresDatabaseUrl(rawDbUrl)) {
+    throw new Error(
+      `Invalid or missing DATABASE_URL for ${currentEnv} environment: a valid PostgreSQL connection URI is required.`
+    );
+  }
+
+  const rawJwtSecret = overrides?.JWT_ACCESS_SECRET ?? process.env.JWT_ACCESS_SECRET ?? '';
+  const trimmedSecret = rawJwtSecret.trim();
+  if (
+    !trimmedSecret ||
+    PLACEHOLDER_JWT_SECRETS.has(trimmedSecret) ||
+    Buffer.byteLength(trimmedSecret, 'utf8') < MIN_JWT_SECRET_BYTES
+  ) {
+    throw new Error(
+      `Invalid or missing JWT_ACCESS_SECRET for ${currentEnv} environment: an explicit secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
+    );
+  }
+
+  const rawOtpProvider = (
+    overrides?.SMS_OTP_PROVIDER ??
+    process.env.SMS_OTP_PROVIDER ??
+    'DISABLED'
+  )
+    .trim()
+    .toUpperCase();
+
+  if (rawOtpProvider === 'TEST_HARNESS') {
+    throw new Error(
+      `Unsafe SMS_OTP_PROVIDER configuration: TEST_HARNESS is strictly prohibited in ${currentEnv} environment.`
+    );
+  }
+
+  const rawProxyHops = overrides?.TRUST_PROXY_HOPS ?? process.env.TRUST_PROXY_HOPS;
+  if (rawProxyHops !== undefined && rawProxyHops.trim() !== '') {
+    const trimmedHops = rawProxyHops.trim();
+    const parsedHops = /^\d+$/.test(trimmedHops) ? Number(trimmedHops) : Number.NaN;
+    if (!Number.isInteger(parsedHops) || parsedHops < 0 || parsedHops > 2) {
+      throw new Error(
+        `Invalid TRUST_PROXY_HOPS configuration for ${currentEnv} environment: must be an integer between 0 and 2.`
+      );
+    }
+  }
+}
+
+export const env = {
+  get NODE_ENV(): string {
+    return process.env.NODE_ENV || 'test';
+  },
+  get PORT(): number {
+    const parsed = Number(process.env.PORT || 4000);
+    return Number.isFinite(parsed) && parsed > 0 && parsed <= 65535 ? parsed : 4000;
+  },
+  get DATABASE_URL(): string {
+    return process.env.DATABASE_URL || '';
+  },
+  get JWT_ACCESS_SECRET(): string {
+    const configured = process.env.JWT_ACCESS_SECRET?.trim() || '';
+    if (isStagingOrProductionEnv(this.NODE_ENV)) {
+      if (
+        !configured ||
+        PLACEHOLDER_JWT_SECRETS.has(configured) ||
+        Buffer.byteLength(configured, 'utf8') < MIN_JWT_SECRET_BYTES
+      ) {
+        throw new Error(
+          `Invalid or missing JWT_ACCESS_SECRET for ${this.NODE_ENV} environment: an explicit secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
+        );
+      }
+      return configured;
+    }
+    return configured || DEFAULT_TEST_JWT_SECRET;
+  },
+  get JWT_ACCESS_EXPIRES_IN(): string {
+    return process.env.JWT_ACCESS_EXPIRES_IN || '15m';
+  },
+  get JWT_ISSUER(): string {
+    return process.env.JWT_ISSUER || 'nityaayu-healthcare-api';
+  },
+  get JWT_AUDIENCE(): string {
+    return process.env.JWT_AUDIENCE || 'nityaayu-healthcare-client';
+  },
+  get AUTH_RATE_LIMIT_WINDOW_MS(): number {
+    return Number(process.env.AUTH_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000);
+  },
+  get AUTH_RATE_LIMIT_MAX_ATTEMPTS(): number {
+    return Number(process.env.AUTH_RATE_LIMIT_MAX_ATTEMPTS || 10);
+  },
+  /**
+   * Bounded reverse-proxy hop count for Express `trust proxy`.
+   * Defaults to 0 (disabled) so direct connections cannot spoof X-Forwarded-For.
+   * In single-load-balancer cloud deployments (e.g. Cloud Run / Render), set TRUST_PROXY_HOPS=1.
+   */
+  get TRUST_PROXY_HOPS(): number {
+    const raw = process.env.TRUST_PROXY_HOPS;
+    if (!raw) {
+      return 0;
+    }
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      return 0;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 2) {
+      return 0;
+    }
+    return parsed;
+  },
+  get SMS_OTP_PROVIDER(): string {
+    if (process.env.SMS_OTP_PROVIDER) {
+      const configured = process.env.SMS_OTP_PROVIDER.trim();
+      if (isStagingOrProductionEnv(this.NODE_ENV) && configured.toUpperCase() === 'TEST_HARNESS') {
+        throw new Error(
+          `Unsafe SMS_OTP_PROVIDER configuration: TEST_HARNESS is strictly prohibited in ${this.NODE_ENV} environment.`
+        );
+      }
+      return configured;
+    }
+    return this.NODE_ENV === 'test' ? 'TEST_HARNESS' : 'DISABLED';
+  },
+  get ABDM_GATEWAY_ENV(): string {
+    return process.env.ABDM_GATEWAY_ENV || 'SANDBOX_DISABLED';
+  },
+};

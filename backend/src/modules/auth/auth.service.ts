@@ -1,273 +1,330 @@
-import { env } from '../../config/env.js';
+import { AuditAction } from '@prisma/client';
+import { prisma, type UserEntity } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
-import { cryptoUtil } from '../../common/utils/crypto.util.js';
-import { logger } from '../../common/utils/logger.util.js';
 import { UserRole } from '../../common/types/roles.enum.js';
-import { smsAdapter } from './sms.adapter.js';
-import { RequestOtpInput, VerifyOtpInput } from './auth.schemas.js';
-import { OtpRecord, RequestOtpResponse, VerifyOtpResponse } from './auth.types.js';
-import { isDatabaseConnected, prisma } from '../../database/prisma.js';
-import { auditService } from '../../common/services/audit.service.js';
-import { AuditAction } from '@prisma/client';
+import { cryptoUtil } from '../../common/utils/crypto.util.js';
 import { generatePatientId } from '../../common/utils/patient-id.util.js';
+import { auditService } from '../../common/services/audit.service.js';
+import { env } from '../../config/env.js';
+import { validateLoginInput, validateRegisterInput } from './auth.schemas.js';
+
+export interface SanitizedUserResponse {
+  id: string;
+  mobile: string;
+  role: UserRole;
+  fullName: string | null;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export const SanitizedUserResponse = {};
+
+export interface AuthSessionResponse {
+  user: SanitizedUserResponse;
+  accessToken: string;
+  expiresIn: string;
+}
+export const AuthSessionResponse = {};
+
+const RESTRICTED_ADMIN_ROLES = new Set<UserRole>([
+  UserRole.SUPER_ADMIN,
+  UserRole.OPERATIONS_ADMIN,
+  UserRole.FINANCE_ADMIN,
+  UserRole.CLINICAL_ADMIN,
+  UserRole.SUPPORT_ADMIN,
+]);
+
+function sanitizeUser(user: UserEntity): SanitizedUserResponse {
+  return {
+    id: user.id,
+    mobile: user.mobile,
+    role: user.role as UserRole,
+    fullName: user.fullName,
+    isActive: user.isActive,
+    lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
+    createdAt: user.createdAt.toISOString(),
+    updatedAt: user.updatedAt.toISOString(),
+  };
+}
 
 export class AuthService {
-  // In-memory OTP & Token stores (Abstracted to facilitate drop-in Redis adapter)
-  private static otpStore = new Map<string, OtpRecord>();
-  private static activeRefreshFamilies = new Set<string>();
-
   /**
-   * Generates, salts, hashes, stores, and dispatches a cryptographically secure OTP.
+   * Registers a user account with Node.js crypto.scrypt password hashing.
+   * Never stores plaintext passwords or returns password hashes/salts.
    */
-  async requestOtp(
-    input: RequestOtpInput,
-    requestId?: string,
+  async register(
+    rawInput: unknown,
     clientContext?: { ip?: string; userAgent?: string }
-  ): Promise<RequestOtpResponse> {
-    const { mobile } = input;
-    const now = Date.now();
+  ): Promise<AuthSessionResponse> {
+    const input = validateRegisterInput(rawInput);
+    const requestedRole = input.role ?? UserRole.PATIENT;
 
-    // 1. Rate-limit cooldown check: prevent rapid resend abuse
-    const existing = AuthService.otpStore.get(mobile);
-    if (existing && now < existing.lastRequestedAt + env.OTP_RESEND_COOLDOWN_SECONDS * 1000) {
-      const waitSeconds = Math.ceil(
-        (existing.lastRequestedAt + env.OTP_RESEND_COOLDOWN_SECONDS * 1000 - now) / 1000
-      );
-      throw AppError.badRequest(
-        `Please wait ${waitSeconds} seconds before requesting a new OTP`,
-        ErrorCodes.OTP_COOLDOWN_ACTIVE
+    if (RESTRICTED_ADMIN_ROLES.has(requestedRole)) {
+      throw AppError.forbidden(
+        `Self-registration for administrative role '${requestedRole}' is not permitted`,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
       );
     }
 
-    // 2. Generate cryptographically secure 6-digit OTP
-    const rawOtp = cryptoUtil.generateOtp();
-
-    // 3. Generate cryptographic random salt & hash OTP with pepper secret
-    // Plain text OTP is never stored in memory or database
-    const salt = cryptoUtil.generateSalt(16);
-    const hashedOtp = cryptoUtil.hashOtp(mobile, rawOtp, salt);
-    const expiresAt = now + env.OTP_EXPIRY_SECONDS * 1000;
-
-    // 4. Save to storage
-    AuthService.otpStore.set(mobile, {
-      mobile,
-      hashedOtp,
-      salt,
-      expiresAt,
-      attemptsRemaining: env.OTP_MAX_ATTEMPTS,
-      lastRequestedAt: now,
+    const existing = await prisma.user.findUnique({
+      where: { mobile: input.mobile },
     });
-
-    // 5. Dispatch via SMS Adapter
-    await smsAdapter.sendOtp(mobile, rawOtp);
-
-    // 6. Record audit event
-    await auditService.record({
-      action: AuditAction.OTP_REQUESTED,
-      resourceType: 'UserAuth',
-      resourceId: mobile,
-      ipAddress: clientContext?.ip,
-      userAgent: clientContext?.userAgent,
-      details: { mobileMasked: `******${mobile.slice(-4)}` },
-    });
-
-    logger.info('OTP generated and dispatched successfully', { mobile }, requestId);
-
-    // 7. Response payload
-    const response: RequestOtpResponse = {
-      message: 'OTP has been dispatched to your mobile number.',
-      expiresInSeconds: env.OTP_EXPIRY_SECONDS,
-    };
-
-    // STRICT PRODUCTION GUARD: Development debug OTP is ONLY included if NODE_ENV === 'development'
-    if (env.NODE_ENV === 'development') {
-      response.devDebugNote = 'DEVELOPMENT MODE ONLY: Real SMS was not sent. Check server logs or use debug code.';
-      response.devOtp = rawOtp;
-    }
-
-    return response;
-  }
-
-  /**
-   * Validates OTP hash, enforces attempt limits, consumes OTP, and generates token pair.
-   */
-  async verifyOtp(
-    input: VerifyOtpInput,
-    requestId?: string,
-    clientContext?: { ip?: string; userAgent?: string }
-  ): Promise<VerifyOtpResponse> {
-    const { mobile, otp } = input;
-    const now = Date.now();
-
-    const record = AuthService.otpStore.get(mobile);
-    if (!record) {
-      throw AppError.badRequest(
-        'No active OTP request found for this mobile number. Please request a new OTP.',
-        ErrorCodes.INVALID_OTP
+    if (existing) {
+      throw AppError.conflict(
+        'An account with this mobile number is already registered',
+        ErrorCodes.CONFLICT
       );
     }
 
-    // Check expiration
-    if (now > record.expiresAt) {
-      AuthService.otpStore.delete(mobile);
-      throw AppError.badRequest('OTP has expired. Please request a new one.', ErrorCodes.OTP_EXPIRED);
-    }
+    const { hash, salt } = await cryptoUtil.hashPassword(input.password);
+    const nameParts = input.fullName.trim().split(/\s+/);
+    const firstName = nameParts[0] || input.fullName.trim();
+    const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : null;
 
-    // Check attempt limits
-    if (record.attemptsRemaining <= 0) {
-      AuthService.otpStore.delete(mobile);
-      throw AppError.badRequest(
-        'Maximum verification attempts exceeded. Please request a new OTP.',
-        ErrorCodes.OTP_MAX_ATTEMPTS_EXCEEDED
-      );
-    }
+    const createdUser = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          mobile: input.mobile,
+          passwordHash: hash,
+          passwordSalt: salt,
+          role: requestedRole,
+          fullName: input.fullName,
+          isActive: true,
+        },
+      });
 
-    // Constant-time hash verification using record-specific salt
-    const isValid = cryptoUtil.verifyOtpHash(mobile, otp, record.salt, record.hashedOtp);
+      if (requestedRole === UserRole.PATIENT) {
+        const patientId = generatePatientId();
+        await tx.patient.create({
+          data: {
+            userId: user.id,
+            patientId,
+            firstName,
+            lastName,
+            fullName: input.fullName,
+          },
+        });
 
-    if (!isValid) {
-      record.attemptsRemaining -= 1;
-      AuthService.otpStore.set(mobile, record);
-
-      if (record.attemptsRemaining <= 0) {
-        AuthService.otpStore.delete(mobile);
-        throw AppError.badRequest(
-          'Maximum attempts exceeded. Please request a new OTP.',
-          ErrorCodes.OTP_MAX_ATTEMPTS_EXCEEDED
-        );
-      }
-
-      throw AppError.badRequest(
-        `Invalid OTP. ${record.attemptsRemaining} attempt(s) remaining.`,
-        ErrorCodes.INVALID_OTP
-      );
-    }
-
-    // Consume OTP immediately upon successful verification
-    AuthService.otpStore.delete(mobile);
-
-    // CRITICAL DATABASE SAFETY:
-    // In production, real business operations MUST NOT silently operate without persistent PostgreSQL.
-    if (env.NODE_ENV === 'production' && !isDatabaseConnected()) {
-      logger.error('CRITICAL: Cannot authenticate user in production without active PostgreSQL connection.');
-      throw new AppError(
-        'Database service is currently unavailable. Please try again shortly.',
-        503,
-        ErrorCodes.DATABASE_UNAVAILABLE
-      );
-    }
-
-    // Fetch or create user in Database
-    let userId: string;
-    let userRole = UserRole.PATIENT;
-    let isNewUser = false;
-
-    if (isDatabaseConnected()) {
-      try {
-        let user = await prisma.user.findUnique({ where: { mobile } });
-        if (!user) {
-          isNewUser = true;
-          user = await prisma.user.create({
-            data: {
-              mobile,
-              role: UserRole.PATIENT,
-            },
-          });
-          // Also create initial patient profile with human-readable Patient ID
-          const newPatientId = generatePatientId();
-          await prisma.patient.create({
-            data: {
-              userId: user.id,
-              patientId: newPatientId,
-              fullName: `Patient ${mobile.slice(-4)}`,
-            },
-          });
-          await auditService.record({
+        await auditService.record(
+          {
             actorId: user.id,
             action: AuditAction.PATIENT_PROFILE_CREATED,
             resourceType: 'PatientProfile',
-            resourceId: newPatientId,
+            resourceId: patientId,
             ipAddress: clientContext?.ip,
             userAgent: clientContext?.userAgent,
-            details: { mobileMasked: `******${mobile.slice(-4)}` },
-          });
-        }
-        userId = user.id;
-        userRole = user.role as UserRole;
-      } catch (dbError) {
-        logger.error('Database query/persistence failed during OTP verification', dbError);
-        if (env.NODE_ENV === 'production') {
-          throw new AppError(
-            'Database error occurred while processing authentication.',
-            500,
-            ErrorCodes.DATABASE_UNAVAILABLE
-          );
-        }
-        userId = `dev-fallback-${mobile}`;
+            details: { patientId },
+          },
+          tx
+        );
       }
-    } else {
-      // Explicit non-production degraded mode (for isolated local development & unit tests only)
-      logger.warn('[NON-PRODUCTION TEST MODE] Database offline. Using isolated development test double.');
-      userId = `dev-user-${mobile}`;
-    }
 
-    // Record audit event
-    await auditService.record({
-      actorId: userId.startsWith('dev-') ? undefined : userId,
-      action: AuditAction.OTP_VERIFIED,
-      resourceType: 'UserAuth',
-      resourceId: userId,
-      ipAddress: clientContext?.ip,
-      userAgent: clientContext?.userAgent,
-      details: { mobileMasked: `******${mobile.slice(-4)}`, isNewUser },
+      await auditService.record(
+        {
+          actorId: user.id,
+          action: AuditAction.USER_REGISTERED,
+          resourceType: 'User',
+          resourceId: user.id,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+          details: { role: requestedRole },
+        },
+        tx
+      );
+
+      return user;
     });
 
-    // Generate token family ID for refresh token rotation & reuse detection
-    const tokenFamilyId = cryptoUtil.generateRandomToken(16);
-    AuthService.activeRefreshFamilies.add(tokenFamilyId);
-
-    const tokenPayload = {
-      userId,
-      mobile,
-      role: userRole,
-      tokenFamilyId,
-    };
-
-    const accessToken = cryptoUtil.signAccessToken(tokenPayload);
-    const refreshToken = cryptoUtil.signRefreshToken(tokenPayload);
-
-    logger.info('User successfully authenticated via OTP', { userId, mobile, role: userRole }, requestId);
+    const accessToken = cryptoUtil.signAccessToken({
+      userId: createdUser.id,
+      mobile: createdUser.mobile,
+      role: createdUser.role as UserRole,
+    });
 
     return {
-      user: {
-        id: userId,
-        mobile,
-        role: userRole,
-        isNewUser,
-      },
-      tokens: {
-        accessToken,
-        refreshToken,
-        tokenType: 'Bearer',
-        expiresIn: env.JWT_ACCESS_EXPIRY,
-      },
+      user: sanitizeUser(createdUser),
+      accessToken,
+      expiresIn: env.JWT_ACCESS_EXPIRES_IN,
     };
   }
 
   /**
-   * Helper for tests or maintenance: clears store
+   * Authenticates a user using crypto.scrypt + crypto.timingSafeEqual.
    */
-  static clearStores(): void {
-    AuthService.otpStore.clear();
-    AuthService.activeRefreshFamilies.clear();
+  async login(
+    rawInput: unknown,
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<AuthSessionResponse> {
+    const input = validateLoginInput(rawInput);
+
+    const user = await prisma.user.findUnique({
+      where: { mobile: input.mobile },
+    });
+
+    if (!user) {
+      // Perform dummy scrypt derivation to mitigate timing-based account enumeration
+      await cryptoUtil.hashPassword(input.password);
+      await auditService.record({
+        actorId: 'anonymous',
+        action: AuditAction.USER_LOGIN_FAILED,
+        resourceType: 'User',
+        resourceId: 'unknown',
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: { reason: 'USER_NOT_FOUND' },
+      });
+      throw AppError.unauthorized('Invalid mobile number or password', ErrorCodes.UNAUTHORIZED);
+    }
+
+    const isPasswordValid = await cryptoUtil.verifyPassword(
+      input.password,
+      user.passwordHash,
+      user.passwordSalt
+    );
+
+    if (!isPasswordValid) {
+      await auditService.record({
+        actorId: user.id,
+        action: AuditAction.USER_LOGIN_FAILED,
+        resourceType: 'User',
+        resourceId: user.id,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: { reason: 'INVALID_PASSWORD' },
+      });
+      throw AppError.unauthorized('Invalid mobile number or password', ErrorCodes.UNAUTHORIZED);
+    }
+
+    if (!user.isActive) {
+      throw AppError.forbidden('User account is deactivated', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    await auditService.record({
+      actorId: user.id,
+      action: AuditAction.USER_LOGIN_SUCCESS,
+      resourceType: 'User',
+      resourceId: user.id,
+      ipAddress: clientContext?.ip,
+      userAgent: clientContext?.userAgent,
+      details: { role: user.role },
+    });
+
+    const accessToken = cryptoUtil.signAccessToken({
+      userId: updatedUser.id,
+      mobile: updatedUser.mobile,
+      role: updatedUser.role as UserRole,
+    });
+
+    return {
+      user: sanitizeUser(updatedUser),
+      accessToken,
+      expiresIn: env.JWT_ACCESS_EXPIRES_IN,
+    };
   }
 
   /**
-   * Helper for unit tests: inject an active OTP record
+   * Returns the authenticated user's session profile without password hashes or salts.
    */
-  static setMockOtpRecord(mobile: string, record: OtpRecord): void {
-    AuthService.otpStore.set(mobile, record);
+  async getMe(userId: string): Promise<SanitizedUserResponse> {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+    });
+    if (!user) {
+      throw AppError.notFound('User account not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    return sanitizeUser(user);
+  }
+
+  private lastRevokedTokenCleanupAtMs = 0;
+  private static readonly REVOKED_TOKEN_CLEANUP_INTERVAL_MS = 15 * 60 * 1000;
+
+  /**
+   * Prunes expired RevokedToken rows using a bounded cooldown interval (default 15 minutes)
+   * so cleanup never runs on every request or spawns duplicate background timers.
+   */
+  async pruneExpiredRevokedTokens(
+    now: Date = new Date(),
+    force: boolean = false
+  ): Promise<number> {
+    const currentMs = now.getTime();
+    if (
+      !force &&
+      this.lastRevokedTokenCleanupAtMs > 0 &&
+      currentMs - this.lastRevokedTokenCleanupAtMs < AuthService.REVOKED_TOKEN_CLEANUP_INTERVAL_MS
+    ) {
+      return 0;
+    }
+
+    this.lastRevokedTokenCleanupAtMs = currentMs;
+    try {
+      const result = await prisma.revokedToken.deleteMany({
+        where: { expiresAt: { lt: now } },
+      });
+      return result.count;
+    } catch {
+      return 0;
+    }
+  }
+
+  resetCleanupCooldownForTests(): void {
+    this.lastRevokedTokenCleanupAtMs = 0;
+  }
+
+  /**
+   * Revokes the current JWT access token by recording its jti in RevokedToken.
+   */
+  async logout(
+    actor: { id: string; jti?: string; exp?: number },
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<{ loggedOut: boolean; revokedAt: string }> {
+    const now = new Date();
+    await this.pruneExpiredRevokedTokens(now, false);
+
+    if (actor.jti) {
+      const expiresAt = actor.exp
+        ? new Date(actor.exp * 1000)
+        : new Date(now.getTime() + 15 * 60 * 1000);
+      try {
+        await prisma.revokedToken.create({
+          data: {
+            jti: actor.jti,
+            userId: actor.id,
+            expiresAt,
+            reason: 'USER_LOGOUT',
+          },
+        });
+      } catch (err: unknown) {
+        const isUniqueViolation =
+          Boolean(err) &&
+          typeof err === 'object' &&
+          'code' in (err as Record<string, unknown>) &&
+          (err as { code?: unknown }).code === 'P2002';
+        if (!isUniqueViolation) {
+          throw err;
+        }
+      }
+    }
+
+    await auditService.record({
+      actorId: actor.id,
+      action: AuditAction.USER_LOGOUT,
+      resourceType: 'UserSession',
+      resourceId: actor.jti || actor.id,
+      ipAddress: clientContext?.ip,
+      userAgent: clientContext?.userAgent,
+    });
+
+    return {
+      loggedOut: true,
+      revokedAt: now.toISOString(),
+    };
   }
 }
 

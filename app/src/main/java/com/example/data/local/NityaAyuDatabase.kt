@@ -1,0 +1,193 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.data.local.dao.CareTaskDao
+import com.example.data.local.dao.EmergencyContactDao
+import com.example.data.local.dao.MedicineReminderDao
+import com.example.data.local.dao.PatientLocalProfileDao
+import com.example.data.local.dao.SelfReportedVitalDao
+import com.example.data.local.dao.ShiftHandoverDao
+import com.example.data.local.entity.CareTaskEntity
+import com.example.data.local.entity.EmergencyContactEntity
+import com.example.data.local.entity.MedicineReminderEntity
+import com.example.data.local.entity.PatientLocalProfileEntity
+import com.example.data.local.entity.SelfReportedVitalEntity
+import com.example.data.local.entity.ShiftHandoverEntity
+
+/**
+ * Android Room Database for NityaAyu Healthcare.
+ *
+ * Provides safe local persistence for:
+ * 1. Emergency Contacts & Care Circle
+ * 2. Medicine Reminders & Snooze Records
+ * 3. Clinical Care Tasks (Shift schedules: 8 AM–2 PM, 2 PM–8 PM, 8 PM–8 AM)
+ * 4. Shift Handover & OTP Verification Outcomes
+ * 5. Patient-Scoped Local Profile (Blood Group, Allergies, City, Pincode — Self-Reported)
+ * 6. Timestamped Patient Self-Reported Vitals (BP, Pulse, SpO2, Glucose — Never labeled Clinician-Verified)
+ *
+ * Database Name: "nitya_ayu_local.db"
+ */
+@Database(
+  entities = [
+    EmergencyContactEntity::class,
+    MedicineReminderEntity::class,
+    CareTaskEntity::class,
+    ShiftHandoverEntity::class,
+    PatientLocalProfileEntity::class,
+    SelfReportedVitalEntity::class
+  ],
+  version = 3,
+  exportSchema = false
+)
+abstract class NityaAyuDatabase : RoomDatabase() {
+
+  abstract fun emergencyContactDao(): EmergencyContactDao
+  abstract fun medicineReminderDao(): MedicineReminderDao
+  abstract fun careTaskDao(): CareTaskDao
+  abstract fun shiftHandoverDao(): ShiftHandoverDao
+  abstract fun patientLocalProfileDao(): PatientLocalProfileDao
+  abstract fun selfReportedVitalDao(): SelfReportedVitalDao
+
+  companion object {
+    const val DATABASE_NAME = "nitya_ayu_local.db"
+
+    /**
+     * Explicit, non-destructive migration from Schema v1 to v2.
+     * Preserves all existing patient emergency contacts and medicine reminders without data loss.
+     */
+    val MIGRATION_1_2 = object : Migration(1, 2) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        // Create care_tasks table
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `care_tasks` (
+            `id` TEXT NOT NULL,
+            `patient_id` TEXT NOT NULL,
+            `shift_schedule` TEXT NOT NULL,
+            `task_desc_en` TEXT NOT NULL,
+            `task_desc_hi` TEXT NOT NULL,
+            `scheduled_time` TEXT NOT NULL,
+            `is_completed` INTEGER NOT NULL,
+            `completed_at` INTEGER,
+            `completed_by_staff_role` TEXT,
+            `is_server_verified` INTEGER NOT NULL,
+            `created_at` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_care_tasks_patient_id` ON `care_tasks` (`patient_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_care_tasks_patient_id_shift_schedule` ON `care_tasks` (`patient_id`, `shift_schedule`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_care_tasks_patient_id_id` ON `care_tasks` (`patient_id`, `id`)")
+
+        // Create shift_handovers table
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `shift_handovers` (
+            `id` TEXT NOT NULL,
+            `patient_id` TEXT NOT NULL,
+            `shift_schedule` TEXT NOT NULL,
+            `outgoing_staff_role` TEXT NOT NULL,
+            `incoming_staff_role` TEXT NOT NULL,
+            `start_otp_verified` INTEGER NOT NULL,
+            `end_otp_verified` INTEGER NOT NULL,
+            `handover_notes` TEXT NOT NULL,
+            `completed_at` INTEGER,
+            `is_server_verified` INTEGER NOT NULL,
+            `created_at` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_shift_handovers_patient_id` ON `shift_handovers` (`patient_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_shift_handovers_patient_id_shift_schedule` ON `shift_handovers` (`patient_id`, `shift_schedule`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_shift_handovers_patient_id_id` ON `shift_handovers` (`patient_id`, `id`)")
+      }
+    }
+
+    /**
+     * Explicit, non-destructive migration from Schema v2 to v3.
+     * Preserves all existing v1/v2 data (emergency_contacts, medicine_reminders, care_tasks, shift_handovers)
+     * and adds patient-scoped `patient_profiles` and `self_reported_vitals` tables.
+     */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        // Create patient_profiles table
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `patient_profiles` (
+            `patient_id` TEXT NOT NULL,
+            `blood_group` TEXT NOT NULL,
+            `allergies` TEXT NOT NULL,
+            `city` TEXT NOT NULL,
+            `pincode` TEXT NOT NULL,
+            `is_clinician_verified` INTEGER NOT NULL,
+            `updated_at` INTEGER NOT NULL,
+            `created_at` INTEGER NOT NULL,
+            PRIMARY KEY(`patient_id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_patient_profiles_patient_id` ON `patient_profiles` (`patient_id`)")
+
+        // Create self_reported_vitals table
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `self_reported_vitals` (
+            `id` TEXT NOT NULL,
+            `patient_id` TEXT NOT NULL,
+            `systolic_bp` INTEGER,
+            `diastolic_bp` INTEGER,
+            `pulse_bpm` INTEGER,
+            `spo2_percent` INTEGER,
+            `blood_glucose_mg_dl` INTEGER,
+            `notes` TEXT NOT NULL,
+            `is_clinician_verified` INTEGER NOT NULL,
+            `recorded_at` INTEGER NOT NULL,
+            `created_at` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_self_reported_vitals_patient_id` ON `self_reported_vitals` (`patient_id`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_self_reported_vitals_patient_id_id` ON `self_reported_vitals` (`patient_id`, `id`)")
+      }
+    }
+
+    @Volatile
+    private var INSTANCE: NityaAyuDatabase? = null
+
+    fun getInstance(context: Context): NityaAyuDatabase {
+      return INSTANCE ?: synchronized(this) {
+        val instance = Room.databaseBuilder(
+          context.applicationContext,
+          NityaAyuDatabase::class.java,
+          DATABASE_NAME
+        )
+          .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+          // Strictly non-destructive migration policy:
+          // We intentionally avoid fallbackToDestructiveMigration() so patient records are never wiped.
+          .build()
+        INSTANCE = instance
+        instance
+      }
+    }
+
+    /**
+     * Creates an in-memory database instance for isolated JVM / Robolectric tests.
+     */
+    fun createInMemory(context: Context): NityaAyuDatabase {
+      return Room.inMemoryDatabaseBuilder(
+        context.applicationContext,
+        NityaAyuDatabase::class.java
+      )
+        .allowMainThreadQueries()
+        .build()
+    }
+  }
+}

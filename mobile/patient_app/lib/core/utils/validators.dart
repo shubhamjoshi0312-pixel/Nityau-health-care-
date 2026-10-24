@@ -30,6 +30,17 @@ class Validators {
     return null;
   }
 
+  /// Validates password (minimum 6 characters as required by Phase 1D backend schema)
+  static String? validatePassword(String? value) {
+    if (value == null || value.isEmpty) {
+      return 'Password is required';
+    }
+    if (value.length < 6) {
+      return 'Password must be at least 6 characters';
+    }
+    return null;
+  }
+
   /// Cleans mobile to 10-digit string
   static String sanitizeMobile(String raw) {
     final cleaned = raw.replaceAll(RegExp(r'\D'), '');

@@ -1,5 +1,25 @@
-node_modules/
-dist/
+# Environment & Secret Files
 .env
 .env.*
+!.env.example
+
+# Dependencies & Compiled Output
+node_modules/
+dist/
+
+# Private Keys, Certificates & Credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+service-account*.json
+credentials*.json
+
+# Logs & Temporary Files
 *.log
+npm-debug.log*
+*.tmp
+*.temp
+.DS_Store

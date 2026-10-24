@@ -1,0 +1,164 @@
+import { Router, type Response, type NextFunction } from 'express';
+import { authenticateToken, requireRole } from '../../common/middleware/auth.middleware.js';
+import { authRateLimiter } from '../../common/middleware/rate-limit.middleware.js';
+import { AuthenticatedRequest } from '../../common/types/common.types.js';
+import { UserRole } from '../../common/types/roles.enum.js';
+import { sendSuccess } from '../../common/utils/response.util.js';
+import { adminService } from './admin.service.js';
+
+export const adminRouter = Router();
+
+/**
+ * POST /api/v1/admin/bootstrap
+ * Fail-closed, one-time initial SUPER_ADMIN bootstrap protected by X-Admin-Bootstrap-Token
+ * and locked permanently once any SUPER_ADMIN exists.
+ */
+adminRouter.post(
+  '/bootstrap',
+  authRateLimiter.middleware,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const bootstrapToken = req.header('X-Admin-Bootstrap-Token');
+      const created = await adminService.bootstrapInitialSuperAdmin(req.body, bootstrapToken, {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      sendSuccess(res, created, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/admin/users
+ * Authenticated SUPER_ADMIN endpoint to provision administrative or clinical staff accounts.
+ */
+adminRouter.post(
+  '/users',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const created = await adminService.createManagedUser(req.user!, req.body, {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      sendSuccess(res, created, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/admin/users
+ * Paginated user directory for SUPER_ADMIN and OPERATIONS_ADMIN.
+ */
+adminRouter.get(
+  '/users',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.listUsers(req.query as Record<string, unknown>);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * PATCH /api/v1/admin/users/:userId/status
+ * Protected user activation/deactivation endpoint with self-lockout and privilege-escalation guards.
+ */
+adminRouter.patch(
+  '/users/:userId/status',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const updated = await adminService.updateUserStatus(
+        req.user!,
+        req.params.userId as string,
+        req.body,
+        {
+          ip: req.ip || req.socket?.remoteAddress,
+          userAgent: req.get('user-agent'),
+        }
+      );
+      sendSuccess(res, updated, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/admin/home-care/bookings
+ * Paginated global home-care booking queue with status, serviceType, shiftType, serviceDate, and pincode filters.
+ */
+adminRouter.get(
+  '/home-care/bookings',
+  authenticateToken,
+  requireRole(
+    UserRole.SUPER_ADMIN,
+    UserRole.OPERATIONS_ADMIN,
+    UserRole.CLINICAL_ADMIN,
+    UserRole.SUPPORT_ADMIN
+  ),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.listHomeCareBookingQueue(
+        req.query as Record<string, unknown>
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/admin/home-care/bookings/:bookingId
+ * Detailed booking & assignment view for administrative dispatch.
+ */
+adminRouter.get(
+  '/home-care/bookings/:bookingId',
+  authenticateToken,
+  requireRole(
+    UserRole.SUPER_ADMIN,
+    UserRole.OPERATIONS_ADMIN,
+    UserRole.CLINICAL_ADMIN,
+    UserRole.SUPPORT_ADMIN
+  ),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.getHomeCareBookingForAdmin(
+        req.params.bookingId as string
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/admin/audit-logs
+ * Paginated, sanitized audit-log query endpoint for administrative compliance and security review.
+ */
+adminRouter.get(
+  '/audit-logs',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.listAuditLogs(req.query as Record<string, unknown>);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);

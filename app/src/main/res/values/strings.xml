@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">NityaAyu Healthcare</string>
+    <string name="app_name">NityaAyu</string>
+    <string name="med_reminder_channel_name">Medication Reminders</string>
+    <string name="med_reminder_channel_desc">Timely scheduled alerts for prescribed doses</string>
 </resources>

@@ -74,6 +74,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  Future<void> loginWithPassword(String mobile, String password) async {
+    state = const AuthLoading('Logging in...');
+    try {
+      final session = await _repository.loginWithPassword(mobile, password);
+      state = Authenticated(session);
+    } catch (e) {
+      state = AuthError(message: e.toString());
+    }
+  }
+
   Future<void> logout() async {
     await _repository.logout();
     state = const Unauthenticated('Logged out successfully');

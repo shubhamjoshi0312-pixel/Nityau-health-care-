@@ -1,86 +1,132 @@
 import crypto from 'crypto';
-import jwt from 'jsonwebtoken';
+import jwt, { type SignOptions } from 'jsonwebtoken';
 import { env } from '../../config/env.js';
-import { AuthTokenPayload } from '../types/common.types.js';
+import { UserRole } from '../types/roles.enum.js';
+
+export interface AccessTokenPayload {
+  userId: string;
+  mobile: string;
+  role: UserRole;
+  jti?: string;
+  iss?: string;
+  aud?: string;
+  exp?: number;
+  iat?: number;
+}
+export const AccessTokenPayload = {};
+
+const SCRYPT_KEYLEN = 64;
+const SCRYPT_PARAMS: crypto.ScryptOptions = {
+  N: 16384,
+  r: 8,
+  p: 1,
+};
+
+function scryptAsync(password: string, salt: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, SCRYPT_KEYLEN, SCRYPT_PARAMS, (err, derivedKey) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve(derivedKey);
+    });
+  });
+}
 
 export const cryptoUtil = {
   /**
-   * Generates a cryptographically secure 6-digit OTP string.
+   * Hashes a plaintext password using Node.js crypto.scrypt and a unique 16-byte random salt.
+   * Never stores or logs plaintext passwords.
    */
-  generateOtp(): string {
-    const value = crypto.randomInt(100000, 1000000);
-    return value.toString();
+  async hashPassword(password: string): Promise<{ hash: string; salt: string }> {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const derivedKey = await scryptAsync(password, salt);
+    return {
+      hash: derivedKey.toString('hex'),
+      salt,
+    };
   },
 
   /**
-   * Generates a cryptographically secure random salt hex string.
+   * Verifies a candidate password against a stored hex hash and salt using timing-safe comparison.
    */
-  generateSalt(bytes = 16): string {
-    return crypto.randomBytes(bytes).toString('hex');
+  async verifyPassword(
+    password: string,
+    storedHashHex: string,
+    storedSalt: string
+  ): Promise<boolean> {
+    if (!storedHashHex || !storedSalt) {
+      return false;
+    }
+    const derivedKey = await scryptAsync(password, storedSalt);
+    const storedBuffer = Buffer.from(storedHashHex, 'hex');
+    if (storedBuffer.length !== derivedKey.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(storedBuffer, derivedKey);
   },
 
   /**
-   * Hashes an OTP with a dedicated high-entropy pepper secret, random salt, and mobile number.
-   * This prevents practical offline dictionary or rainbow table attacks against the 6-digit space.
+   * Hashes a one-time shift verification code using HMAC-SHA256 so raw OTPs are never persisted.
    */
-  hashOtp(mobile: string, otp: string, salt: string): string {
+  hashOtp(otp: string, contextSalt: string): string {
     return crypto
-      .createHmac('sha256', env.OTP_HMAC_SECRET)
-      .update(`${salt}:${mobile}:${otp}`)
+      .createHmac('sha256', env.JWT_ACCESS_SECRET)
+      .update(`${contextSalt}:${otp.trim()}`)
       .digest('hex');
   },
 
   /**
-   * Verifies an OTP using timing-safe comparison to mitigate timing attacks.
+   * Verifies a candidate OTP against a stored HMAC-SHA256 hash using timing-safe comparison.
    */
-  verifyOtpHash(mobile: string, plainOtp: string, salt: string, expectedHash: string): boolean {
-    const calculatedHash = this.hashOtp(mobile, plainOtp, salt);
-    const calculatedBuffer = Buffer.from(calculatedHash, 'hex');
-    const expectedBuffer = Buffer.from(expectedHash, 'hex');
-
-    if (calculatedBuffer.length !== expectedBuffer.length) {
+  verifyOtpHash(otp: string, contextSalt: string, expectedHashHex: string | null): boolean {
+    if (!otp || !expectedHashHex) {
       return false;
     }
-
-    return crypto.timingSafeEqual(calculatedBuffer, expectedBuffer);
+    const candidateHex = this.hashOtp(otp, contextSalt);
+    const candidateBuf = Buffer.from(candidateHex, 'hex');
+    const expectedBuf = Buffer.from(expectedHashHex, 'hex');
+    if (candidateBuf.length !== expectedBuf.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(candidateBuf, expectedBuf);
   },
 
   /**
-   * Generates a cryptographically random token string for refresh tokens or session keys.
+   * Signs a short-lived JWT access token with validated issuer, audience, expiry, and unique jti.
    */
-  generateRandomToken(bytes = 32): string {
-    return crypto.randomBytes(bytes).toString('hex');
+  signAccessToken(
+    payload: { userId: string; mobile: string; role: UserRole; jti?: string },
+    expiresIn: string = env.JWT_ACCESS_EXPIRES_IN
+  ): string {
+    const jti = payload.jti || crypto.randomUUID();
+    const options: SignOptions = {
+      expiresIn: expiresIn as SignOptions['expiresIn'],
+      issuer: env.JWT_ISSUER,
+      audience: env.JWT_AUDIENCE,
+      algorithm: 'HS256',
+    };
+    return jwt.sign(
+      {
+        userId: payload.userId,
+        mobile: payload.mobile,
+        role: payload.role,
+        jti,
+      },
+      env.JWT_ACCESS_SECRET,
+      options
+    );
   },
 
   /**
-   * Signs a short-lived Access JWT token.
+   * Verifies a Bearer JWT access token including signature, expiry, issuer, and audience.
    */
-  signAccessToken(payload: AuthTokenPayload): string {
-    return jwt.sign(payload, env.JWT_ACCESS_SECRET, {
-      expiresIn: env.JWT_ACCESS_EXPIRY as jwt.SignOptions['expiresIn'],
-    });
-  },
-
-  /**
-   * Signs a rotating Refresh JWT token.
-   */
-  signRefreshToken(payload: AuthTokenPayload): string {
-    return jwt.sign(payload, env.JWT_REFRESH_SECRET, {
-      expiresIn: env.JWT_REFRESH_EXPIRY as jwt.SignOptions['expiresIn'],
-    });
-  },
-
-  /**
-   * Verifies an Access JWT token.
-   */
-  verifyAccessToken(token: string): AuthTokenPayload {
-    return jwt.verify(token, env.JWT_ACCESS_SECRET) as AuthTokenPayload;
-  },
-
-  /**
-   * Verifies a Refresh JWT token.
-   */
-  verifyRefreshToken(token: string): AuthTokenPayload {
-    return jwt.verify(token, env.JWT_REFRESH_SECRET) as AuthTokenPayload;
+  verifyAccessToken(token: string): AccessTokenPayload {
+    return jwt.verify(token, env.JWT_ACCESS_SECRET, {
+      issuer: env.JWT_ISSUER,
+      audience: env.JWT_AUDIENCE,
+      algorithms: ['HS256'],
+    }) as AccessTokenPayload;
   },
 };

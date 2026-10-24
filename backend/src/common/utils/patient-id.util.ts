@@ -1,18 +1,18 @@
 import crypto from 'crypto';
 
+// Unambiguous alphanumeric alphabet excluding 0, 1, I, O
+const PATIENT_ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const PATIENT_ID_LENGTH = 8;
+
 /**
- * Generates a stable, non-sequential, human-readable Patient ID
- * Format: NA-P-XXXXXXXX (e.g. NA-P-7K9M2W4X)
- * Safe to display to patient / support staff.
- * Contains no embedded mobile number or date of birth.
+ * Generates a collision-resistant, non-PII patient identifier in the format NA-P-XXXXXXXX.
+ * Never embeds timestamps, birthdates, or mobile numbers.
  */
 export function generatePatientId(): string {
-  // 32 high-contrast alphanumeric characters (excluding ambiguous: 0, O, 1, I)
-  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const bytes = crypto.randomBytes(8);
-  let result = '';
-  for (let i = 0; i < 8; i++) {
-    result += alphabet[bytes[i] % alphabet.length];
+  const bytes = crypto.randomBytes(PATIENT_ID_LENGTH);
+  let suffix = '';
+  for (let i = 0; i < PATIENT_ID_LENGTH; i++) {
+    suffix += PATIENT_ID_ALPHABET[bytes[i] % PATIENT_ID_ALPHABET.length];
   }
-  return `NA-P-${result}`;
+  return `NA-P-${suffix}`;
 }

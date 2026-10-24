@@ -1,501 +1,402 @@
+import crypto from 'crypto';
+import { z } from 'zod';
 import {
   AuditAction,
+  HomeCareAssignmentStatus,
   HomeCareBookingStatus,
   HomeCareServiceType,
   HomeCareShiftType,
+  ShiftAttendanceStatus,
+  StaffAvailabilityStatus,
 } from '@prisma/client';
-import { prisma, isDatabaseConnected } from '../../database/prisma.js';
+import type { CreateHomeCareBookingInput, HomeCareBookingResponse } from './home-care.types.js';
+import {
+  prisma,
+  runSerializableTransaction,
+  isPrismaSerializationError,
+  isPrismaUniqueConstraintError,
+  type HomeCareBookingEntity,
+} from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { auditService } from '../../common/services/audit.service.js';
-import { logger } from '../../common/utils/logger.util.js';
-import { generateBookingReference } from '../../common/utils/booking-reference.util.js';
-import { calculateShiftWindow } from '../../common/utils/shift-time.util.js';
-import { patientService } from '../patient/patient.service.js';
-import { env } from '../../config/env.js';
-import {
-  CancelHomeCareBookingInput,
-  CreateHomeCareBookingInput,
-  HomeCareBookingResponse,
-} from './home-care.types.js';
+import { parseBoundedPagination } from '../../common/types/common.types.js';
+
+const createBookingZodSchema = z
+  .object({
+    serviceType: z.nativeEnum(HomeCareServiceType),
+    shiftType: z.nativeEnum(HomeCareShiftType),
+    serviceDate: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'serviceDate must be in YYYY-MM-DD format'),
+    address: z.string().trim().min(3, 'address is required').max(250),
+    landmark: z.string().trim().max(150).nullable().optional(),
+    city: z.string().trim().min(2, 'city is required').max(100),
+    state: z.string().trim().min(2, 'state is required').max(100),
+    pincode: z
+      .string()
+      .trim()
+      .regex(/^[1-9][0-9]{5}$/, 'Invalid Indian pincode format (must be 6 digits)'),
+    patientNotes: z.string().trim().max(500).nullable().optional(),
+    careRequirements: z.string().trim().max(500).nullable().optional(),
+  })
+  .strict();
+
+const cancelBookingZodSchema = z
+  .object({
+    reason: z.string().trim().min(3, 'Cancellation reason is required').max(300),
+  })
+  .strict();
+
+function getShiftWindow(serviceDate: string, shiftType: HomeCareShiftType) {
+  if (shiftType === HomeCareShiftType.MORNING) {
+    return {
+      startDateTime: new Date(`${serviceDate}T08:00:00.000Z`),
+      endDateTime: new Date(`${serviceDate}T14:00:00.000Z`),
+      shiftDisplay: { startTime: '08:00 AM', endTime: '02:00 PM', durationHours: 6 },
+    };
+  }
+  if (shiftType === HomeCareShiftType.AFTERNOON) {
+    return {
+      startDateTime: new Date(`${serviceDate}T14:00:00.000Z`),
+      endDateTime: new Date(`${serviceDate}T20:00:00.000Z`),
+      shiftDisplay: { startTime: '02:00 PM', endTime: '08:00 PM', durationHours: 6 },
+    };
+  }
+  const start = new Date(`${serviceDate}T20:00:00.000Z`);
+  const end = new Date(start.getTime() + 12 * 60 * 60 * 1000);
+  return {
+    startDateTime: start,
+    endDateTime: end,
+    shiftDisplay: { startTime: '08:00 PM', endTime: '08:00 AM', durationHours: 12 },
+  };
+}
+
+const BOOKING_STATUS_LABELS: Record<HomeCareBookingStatus, string> = {
+  [HomeCareBookingStatus.PENDING_ASSIGNMENT]: 'Pending Assignment',
+  [HomeCareBookingStatus.ASSIGNED]: 'Assigned',
+  [HomeCareBookingStatus.IN_PROGRESS]: 'In Progress',
+  [HomeCareBookingStatus.COMPLETED]: 'Completed',
+  [HomeCareBookingStatus.CANCELLED]: 'Cancelled',
+};
 
 export class HomeCareService {
-  /**
-   * In-memory test store used ONLY when database is offline in development / test environments.
-   * Production paths strictly reject disconnected database states.
-   */
-  private static testBookingsStore: Map<string, any> = new Map();
-
   static clearTestStore(): void {
-    HomeCareService.testBookingsStore.clear();
+    // Persistent storage is managed via prisma / injected test adapter
   }
 
-  static getTestStore(): Map<string, any> {
-    return HomeCareService.testBookingsStore;
-  }
-
-  /**
-   * Production guard: strictly forbids fallback execution when running in production
-   */
-  private ensureDatabaseConnectionIfProduction(): void {
-    if (env.NODE_ENV === 'production' && !isDatabaseConnected()) {
-      logger.error('CRITICAL: Cannot execute home care booking operation in production without active PostgreSQL connection.');
-      throw new AppError(
-        'Database service is currently unavailable. Please try again shortly.',
-        503,
-        ErrorCodes.DATABASE_UNAVAILABLE
-      );
-    }
-  }
-
-  static getServiceTypeLabel(type: HomeCareServiceType): string {
-    switch (type) {
-      case HomeCareServiceType.STAFF_NURSE:
-        return 'Staff Nurse';
-      case HomeCareServiceType.GDA_CAREGIVER:
-        return 'GDA / Caregiver';
-      case HomeCareServiceType.CRITICAL_CARE_NURSE:
-        return 'Critical Care Nurse';
-      default:
-        return type;
-    }
-  }
-
-  static getShiftTypeLabel(type: HomeCareShiftType): string {
-    switch (type) {
-      case HomeCareShiftType.MORNING:
-        return 'Morning Shift (08:00 AM - 02:00 PM)';
-      case HomeCareShiftType.EVENING:
-        return 'Evening Shift (02:00 PM - 08:00 PM)';
-      case HomeCareShiftType.NIGHT:
-        return 'Night Shift (08:00 PM - 08:00 AM Next Day)';
-      default:
-        return type;
-    }
-  }
-
-  static getStatusLabel(status: HomeCareBookingStatus): string {
-    switch (status) {
-      case HomeCareBookingStatus.REQUESTED:
-        return 'Booking Requested';
-      case HomeCareBookingStatus.PAYMENT_PENDING:
-        return 'Payment Pending';
-      case HomeCareBookingStatus.PAID:
-        return 'Payment Confirmed';
-      case HomeCareBookingStatus.ASSIGNING:
-        return 'Assigning Healthcare Staff';
-      case HomeCareBookingStatus.ASSIGNED:
-        return 'Staff Assigned';
-      case HomeCareBookingStatus.ACCEPTED:
-        return 'Staff Confirmed';
-      case HomeCareBookingStatus.ARRIVING:
-        return 'Staff Arriving';
-      case HomeCareBookingStatus.START_OTP_VERIFIED:
-        return 'Duty Started';
-      case HomeCareBookingStatus.IN_PROGRESS:
-        return 'Care In Progress';
-      case HomeCareBookingStatus.COMPLETED:
-        return 'Care Completed';
-      case HomeCareBookingStatus.SETTLEMENT_PENDING:
-        return 'Settlement Pending';
-      case HomeCareBookingStatus.SETTLED:
-        return 'Settled';
-      case HomeCareBookingStatus.CANCELLED:
-        return 'Cancelled';
-      case HomeCareBookingStatus.REFUNDED:
-        return 'Refunded';
-      case HomeCareBookingStatus.DISPUTED:
-        return 'Under Dispute';
-      default:
-        return status;
-    }
-  }
-
-  /**
-   * Resolves the Patient entity corresponding to the authenticated userId
-   */
-  private async getPatientForUser(userId: string): Promise<{ id: string; patientId: string }> {
-    this.ensureDatabaseConnectionIfProduction();
-
-    if (!isDatabaseConnected()) {
-      return { id: `patient-record-${userId}`, patientId: `NA-P-${userId.slice(-6).toUpperCase()}` };
-    }
-
-    let patient = await prisma.patient.findUnique({
-      where: { userId },
-      select: { id: true, patientId: true },
-    });
-
-    if (!patient) {
-      // Ensure Patient profile exists
-      const profile = await patientService.getProfile(userId);
-      patient = { id: profile.id, patientId: profile.patientId };
-    }
-
-    return patient;
-  }
-
-  /**
-   * Creates a new Home Care Booking request
-   */
-  async createBooking(
-    userId: string,
-    input: CreateHomeCareBookingInput,
-    clientContext?: { ip?: string; userAgent?: string; requestId?: string }
-  ): Promise<HomeCareBookingResponse> {
-    const patient = await this.getPatientForUser(userId);
-
-    // Calculate deterministic IST shift boundaries
-    const shiftWindow = calculateShiftWindow(input.serviceDate, input.shiftType);
-
-    if (!isDatabaseConnected()) {
-      return this.createFallbackBooking(patient.id, input, shiftWindow, clientContext);
-    }
-
-    let booking: any = null;
-    let attempts = 0;
-    const maxAttempts = 3;
-
-    while (attempts < maxAttempts) {
-      try {
-        const bookingReference = generateBookingReference();
-
-        booking = await prisma.homeCareBooking.create({
-          data: {
-            bookingReference,
-            patientId: patient.id,
-            serviceType: input.serviceType,
-            shiftType: input.shiftType,
-            serviceDate: shiftWindow.serviceDate,
-            startDateTime: shiftWindow.startDateTime,
-            endDateTime: shiftWindow.endDateTime,
-            address: input.address,
-            landmark: input.landmark,
-            city: input.city,
-            state: input.state,
-            pincode: input.pincode,
-            patientNotes: input.patientNotes,
-            careRequirements: input.careRequirements,
-            status: HomeCareBookingStatus.REQUESTED,
-          },
-        });
-
-        // Audit Event: HOME_CARE_BOOKING_CREATED (never logs complete service address or patient notes)
-        await auditService.record({
-          actorId: userId,
-          action: AuditAction.HOME_CARE_BOOKING_CREATED,
-          resourceType: 'HomeCareBooking',
-          resourceId: booking.bookingReference,
-          ipAddress: clientContext?.ip,
-          userAgent: clientContext?.userAgent,
-          details: {
-            bookingReference: booking.bookingReference,
-            serviceType: input.serviceType,
-            shiftType: input.shiftType,
-            serviceDate: input.serviceDate,
-            durationHours: shiftWindow.durationHours,
-          },
-        });
-
-        logger.info('Home care booking successfully created', {
-          userId,
-          bookingReference: booking.bookingReference,
-          serviceType: input.serviceType,
-        });
-
-        break;
-      } catch (error: any) {
-        if (error?.code === 'P2002') {
-          // Collision on booking_reference: retry with fresh random reference
-          attempts++;
-          if (attempts >= maxAttempts) {
-            logger.error('Failed to allocate unique Home Care Booking reference after max retries', { userId });
-            throw AppError.internal('Could not allocate unique booking reference. Please retry.');
-          }
-        } else {
-          logger.error('Database error during home care booking creation', { error: error?.message, userId });
-          throw AppError.internal('Failed to record home care booking request');
-        }
-      }
-    }
-
-    if (!booking) {
-      throw AppError.internal('Unable to create home care booking');
-    }
-
-    return this.mapToResponse(booking);
-  }
-
-  /**
-   * Retrieves all home care bookings for the authenticated patient
-   */
-  async listPatientBookings(userId: string): Promise<HomeCareBookingResponse[]> {
-    const patient = await this.getPatientForUser(userId);
-
-    if (!isDatabaseConnected()) {
-      const list = Array.from(HomeCareService.testBookingsStore.values())
-        .filter((b) => b.patientId === patient.id)
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      return list.map((b) => this.mapToResponse(b));
-    }
-
-    const bookings = await prisma.homeCareBooking.findMany({
-      where: { patientId: patient.id },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    return bookings.map((b) => this.mapToResponse(b));
-  }
-
-  /**
-   * Retrieves a single home care booking ensuring strict patient ownership
-   */
-  async getBookingById(
-    userId: string,
-    bookingIdOrRef: string,
-    clientContext?: { ip?: string; userAgent?: string }
-  ): Promise<HomeCareBookingResponse> {
-    const patient = await this.getPatientForUser(userId);
-
-    let booking: any = null;
-
-    if (!isDatabaseConnected()) {
-      booking = Array.from(HomeCareService.testBookingsStore.values()).find(
-        (b) => (b.id === bookingIdOrRef || b.bookingReference === bookingIdOrRef) && b.patientId === patient.id
-      );
-    } else {
-      booking = await prisma.homeCareBooking.findFirst({
-        where: {
-          AND: [
-            { patientId: patient.id },
-            {
-              OR: [{ id: bookingIdOrRef }, { bookingReference: bookingIdOrRef }],
-            },
-          ],
-        },
-      });
-    }
-
-    if (!booking) {
-      throw AppError.notFound('Home care booking not found', ErrorCodes.RESOURCE_NOT_FOUND);
-    }
-
-    // Audit Event: HOME_CARE_BOOKING_VIEWED
-    await auditService.record({
-      actorId: userId,
-      action: AuditAction.HOME_CARE_BOOKING_VIEWED,
-      resourceType: 'HomeCareBooking',
-      resourceId: booking.bookingReference,
-      ipAddress: clientContext?.ip,
-      userAgent: clientContext?.userAgent,
-      details: {
-        bookingReference: booking.bookingReference,
-      },
-    });
-
-    return this.mapToResponse(booking);
-  }
-
-  /**
-   * Cancels a booking if status permits and caller is the owner
-   */
-  async cancelBooking(
-    userId: string,
-    bookingIdOrRef: string,
-    input: CancelHomeCareBookingInput,
-    clientContext?: { ip?: string; userAgent?: string }
-  ): Promise<HomeCareBookingResponse> {
-    const patient = await this.getPatientForUser(userId);
-
-    let booking: any = null;
-
-    if (!isDatabaseConnected()) {
-      booking = Array.from(HomeCareService.testBookingsStore.values()).find(
-        (b) => (b.id === bookingIdOrRef || b.bookingReference === bookingIdOrRef) && b.patientId === patient.id
-      );
-    } else {
-      booking = await prisma.homeCareBooking.findFirst({
-        where: {
-          AND: [
-            { patientId: patient.id },
-            {
-              OR: [{ id: bookingIdOrRef }, { bookingReference: bookingIdOrRef }],
-            },
-          ],
-        },
-      });
-    }
-
-    if (!booking) {
-      throw AppError.notFound('Home care booking not found for cancellation', ErrorCodes.RESOURCE_NOT_FOUND);
-    }
-
-    // State machine check
-    if (booking.status === HomeCareBookingStatus.CANCELLED) {
-      throw AppError.badRequest('Booking is already cancelled', ErrorCodes.BAD_REQUEST);
-    }
-
-    const nonCancellableStates: HomeCareBookingStatus[] = [
-      HomeCareBookingStatus.IN_PROGRESS,
-      HomeCareBookingStatus.COMPLETED,
-      HomeCareBookingStatus.START_OTP_VERIFIED,
-      HomeCareBookingStatus.SETTLEMENT_PENDING,
-      HomeCareBookingStatus.SETTLED,
-    ];
-
-    if (nonCancellableStates.includes(booking.status)) {
-      throw AppError.badRequest(
-        `Cannot cancel booking in ${booking.status} status. Please contact healthcare support.`,
-        ErrorCodes.BAD_REQUEST
-      );
-    }
-
-    const now = new Date();
-
-    if (!isDatabaseConnected()) {
-      booking.status = HomeCareBookingStatus.CANCELLED;
-      booking.cancellationReason = input.reason;
-      booking.cancelledAt = now;
-      booking.updatedAt = now;
-      HomeCareService.testBookingsStore.set(booking.id, booking);
-    } else {
-      booking = await prisma.homeCareBooking.update({
-        where: { id: booking.id },
-        data: {
-          status: HomeCareBookingStatus.CANCELLED,
-          cancellationReason: input.reason,
-          cancelledAt: now,
-        },
-      });
-    }
-
-    // Audit Event: HOME_CARE_BOOKING_CANCELLED
-    await auditService.record({
-      actorId: userId,
-      action: AuditAction.HOME_CARE_BOOKING_CANCELLED,
-      resourceType: 'HomeCareBooking',
-      resourceId: booking.bookingReference,
-      ipAddress: clientContext?.ip,
-      userAgent: clientContext?.userAgent,
-      details: {
-        bookingReference: booking.bookingReference,
-        cancellationReasonLength: input.reason.length,
-      },
-    });
-
-    logger.info('Home care booking cancelled by patient', {
-      userId,
-      bookingReference: booking.bookingReference,
-    });
-
-    return this.mapToResponse(booking);
-  }
-
-  private mapToResponse(booking: any): HomeCareBookingResponse {
-    const shiftWindow = calculateShiftWindow(
-      booking.serviceDate instanceof Date ? booking.serviceDate.toISOString().split('T')[0] : booking.serviceDate,
-      booking.shiftType
-    );
-
+  static mapEntityToResponse(entity: HomeCareBookingEntity): HomeCareBookingResponse {
+    const { shiftDisplay } = getShiftWindow(entity.serviceDate, entity.shiftType);
     const isCancellable =
-      booking.status !== HomeCareBookingStatus.CANCELLED &&
-      booking.status !== HomeCareBookingStatus.COMPLETED &&
-      booking.status !== HomeCareBookingStatus.IN_PROGRESS &&
-      booking.status !== HomeCareBookingStatus.START_OTP_VERIFIED;
+      entity.status === HomeCareBookingStatus.PENDING_ASSIGNMENT ||
+      entity.status === HomeCareBookingStatus.ASSIGNED;
 
     return {
-      id: booking.id,
-      bookingReference: booking.bookingReference,
-      patientId: booking.patientId,
-      serviceType: booking.serviceType,
-      serviceTypeLabel: HomeCareService.getServiceTypeLabel(booking.serviceType),
-      shiftType: booking.shiftType,
-      shiftTypeLabel: HomeCareService.getShiftTypeLabel(booking.shiftType),
-      serviceDate:
-        booking.serviceDate instanceof Date ? booking.serviceDate.toISOString().split('T')[0] : booking.serviceDate,
-      startDateTime:
-        booking.startDateTime instanceof Date ? booking.startDateTime.toISOString() : booking.startDateTime,
-      endDateTime: booking.endDateTime instanceof Date ? booking.endDateTime.toISOString() : booking.endDateTime,
-      shiftDisplay: {
-        startTime: shiftWindow.istDisplayStart,
-        endTime: shiftWindow.istDisplayEnd,
-        durationHours: shiftWindow.durationHours,
-      },
+      id: entity.id,
+      bookingReference: entity.bookingReference,
+      patientId: entity.patientUserId,
+      serviceType: entity.serviceType,
+      serviceTypeLabel: String(entity.serviceType),
+      shiftType: entity.shiftType,
+      shiftTypeLabel: String(entity.shiftType),
+      serviceDate: entity.serviceDate,
+      startDateTime: entity.startDateTime.toISOString(),
+      endDateTime: entity.endDateTime.toISOString(),
+      shiftDisplay,
       address: {
-        line: booking.address,
-        landmark: booking.landmark,
-        city: booking.city,
-        state: booking.state,
-        pincode: booking.pincode,
+        line: entity.addressLine,
+        landmark: entity.landmark,
+        city: entity.city,
+        state: entity.state,
+        pincode: entity.pincode,
       },
-      patientNotes: booking.patientNotes,
-      careRequirements: booking.careRequirements,
-      status: booking.status,
-      statusLabel: HomeCareService.getStatusLabel(booking.status),
-      cancellationReason: booking.cancellationReason,
-      cancelledAt:
-        booking.cancelledAt instanceof Date
-          ? booking.cancelledAt.toISOString()
-          : booking.cancelledAt
-            ? String(booking.cancelledAt)
-            : null,
+      patientNotes: entity.patientNotes,
+      careRequirements: entity.careRequirements,
+      status: entity.status,
+      statusLabel: BOOKING_STATUS_LABELS[entity.status] || String(entity.status),
+      cancellationReason: entity.cancellationReason,
+      cancelledAt: entity.cancelledAt ? entity.cancelledAt.toISOString() : null,
       isCancellable,
-      createdAt: booking.createdAt instanceof Date ? booking.createdAt.toISOString() : booking.createdAt,
-      updatedAt: booking.updatedAt instanceof Date ? booking.updatedAt.toISOString() : booking.updatedAt,
+      createdAt: entity.createdAt.toISOString(),
+      updatedAt: entity.updatedAt.toISOString(),
     };
   }
 
-  private createFallbackBooking(
-    patientId: string,
-    input: CreateHomeCareBookingInput,
-    shiftWindow: any,
-    clientContext?: { ip?: string; userAgent?: string }
-  ): HomeCareBookingResponse {
-    const bookingReference = generateBookingReference();
-    const id = `hc-booking-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const now = new Date();
+  async createBooking(
+    patientUserId: string,
+    rawInput: CreateHomeCareBookingInput
+  ): Promise<HomeCareBookingResponse> {
+    const parsed = createBookingZodSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      const msg = parsed.error.issues.map((i) => i.message).join('; ');
+      throw AppError.validation(msg || 'Invalid home-care booking payload', parsed.error.issues);
+    }
+    const input = parsed.data;
 
-    const record = {
-      id,
-      bookingReference,
-      patientId,
-      serviceType: input.serviceType,
-      shiftType: input.shiftType,
-      serviceDate: shiftWindow.serviceDate,
-      startDateTime: shiftWindow.startDateTime,
-      endDateTime: shiftWindow.endDateTime,
-      address: input.address,
-      landmark: input.landmark || null,
-      city: input.city,
-      state: input.state,
-      pincode: input.pincode,
-      patientNotes: input.patientNotes || null,
-      careRequirements: input.careRequirements || null,
-      status: HomeCareBookingStatus.REQUESTED,
-      cancellationReason: null,
-      cancelledAt: null,
-      createdAt: now,
-      updatedAt: now,
-    };
+    const id = crypto.randomUUID();
+    const bookingReference = `NA-HC-${id.slice(0, 8).toUpperCase()}`;
+    const { startDateTime, endDateTime } = getShiftWindow(input.serviceDate, input.shiftType);
 
-    HomeCareService.testBookingsStore.set(id, record);
+    const created = await prisma.$transaction(async (tx) => {
+      const record = await tx.homeCareBooking.create({
+        data: {
+          id,
+          bookingReference,
+          patientUserId,
+          serviceType: input.serviceType,
+          shiftType: input.shiftType,
+          serviceDate: input.serviceDate,
+          startDateTime,
+          endDateTime,
+          addressLine: input.address,
+          landmark: input.landmark ?? null,
+          city: input.city,
+          state: input.state,
+          pincode: input.pincode,
+          patientNotes: input.patientNotes ?? null,
+          careRequirements: input.careRequirements ?? null,
+          status: HomeCareBookingStatus.PENDING_ASSIGNMENT,
+          cancellationReason: null,
+          cancelledAt: null,
+        },
+      });
 
-    // Audit Event
-    auditService.record({
-      actorId: patientId,
-      action: AuditAction.HOME_CARE_BOOKING_CREATED,
-      resourceType: 'HomeCareBooking',
-      resourceId: bookingReference,
-      ipAddress: clientContext?.ip,
-      userAgent: clientContext?.userAgent,
-      details: {
-        bookingReference,
-        serviceType: input.serviceType,
-        shiftType: input.shiftType,
-      },
+      await auditService.record(
+        {
+          actorId: patientUserId,
+          action: AuditAction.HOMECARE_BOOKING_CREATED,
+          resourceType: 'HomeCareBooking',
+          resourceId: record.id,
+          details: {
+            bookingReference: record.bookingReference,
+            serviceType: record.serviceType,
+            shiftType: record.shiftType,
+            serviceDate: record.serviceDate,
+          },
+        },
+        tx
+      );
+
+      return record;
     });
 
-    return this.mapToResponse(record);
+    return HomeCareService.mapEntityToResponse(created);
+  }
+
+  async listPatientBookings(
+    patientUserId: string,
+    query: Record<string, unknown> = {}
+  ): Promise<{
+    items: HomeCareBookingResponse[];
+    pagination: { limit: number; offset: number; total: number };
+  }> {
+    const { limit, offset } = parseBoundedPagination(query, 20, 50);
+    const statusFilter =
+      typeof query.status === 'string' &&
+      Object.values(HomeCareBookingStatus).includes(query.status as HomeCareBookingStatus)
+        ? (query.status as HomeCareBookingStatus)
+        : undefined;
+
+    const [entities, total] = await Promise.all([
+      prisma.homeCareBooking.findMany({
+        where: {
+          patientUserId,
+          ...(statusFilter ? { status: statusFilter } : {}),
+        },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+        skip: offset,
+      }),
+      prisma.homeCareBooking.count({
+        where: {
+          patientUserId,
+          ...(statusFilter ? { status: statusFilter } : {}),
+        },
+      }),
+    ]);
+
+    return {
+      items: entities.map((e) => HomeCareService.mapEntityToResponse(e)),
+      pagination: { limit, offset, total },
+    };
+  }
+
+  async getPatientBookingById(
+    patientUserId: string,
+    bookingId: string,
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<HomeCareBookingResponse> {
+    const entity = await prisma.homeCareBooking.findUnique({
+      where: { id: bookingId },
+    });
+    if (!entity) {
+      throw AppError.notFound('Home-care booking not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    if (entity.patientUserId !== patientUserId) {
+      await auditService.record({
+        actorId: patientUserId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'HomeCareBooking',
+        resourceId: bookingId,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: { reason: 'CROSS_PATIENT_BOOKING_READ_BLOCKED' },
+      });
+      throw AppError.forbidden(
+        'Access forbidden: booking belongs to another patient',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+    return HomeCareService.mapEntityToResponse(entity);
+  }
+
+  async cancelPatientBooking(
+    patientUserId: string,
+    bookingId: string,
+    rawBody: unknown,
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<HomeCareBookingResponse> {
+    const parsed = cancelBookingZodSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      const msg = parsed.error.issues.map((i) => i.message).join('; ');
+      throw AppError.validation(msg || 'Invalid cancellation payload', parsed.error.issues);
+    }
+
+    const existing = await prisma.homeCareBooking.findUnique({
+      where: { id: bookingId },
+    });
+    if (!existing) {
+      throw AppError.notFound('Home-care booking not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    if (existing.patientUserId !== patientUserId) {
+      await auditService.record({
+        actorId: patientUserId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'HomeCareBooking',
+        resourceId: bookingId,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: { reason: 'CROSS_PATIENT_BOOKING_CANCEL_BLOCKED' },
+      });
+      throw AppError.forbidden(
+        'Access forbidden: booking belongs to another patient',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const now = new Date();
+    try {
+      const updated = await runSerializableTransaction(async (tx) => {
+        const currentBooking = await tx.homeCareBooking.findUnique({
+          where: { id: bookingId },
+        });
+        if (!currentBooking) {
+          throw AppError.notFound('Home-care booking not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+        if (
+          currentBooking.status !== HomeCareBookingStatus.PENDING_ASSIGNMENT &&
+          currentBooking.status !== HomeCareBookingStatus.ASSIGNED
+        ) {
+          throw AppError.conflict(
+            `Cannot cancel booking in status ${currentBooking.status}`,
+            ErrorCodes.CONFLICT
+          );
+        }
+
+        const activeAssignments = await tx.homeCareAssignment.findMany({
+          where: { bookingId },
+        });
+
+        for (const assignment of activeAssignments) {
+          if (
+            assignment.status === HomeCareAssignmentStatus.IN_PROGRESS ||
+            assignment.status === HomeCareAssignmentStatus.COMPLETED
+          ) {
+            throw AppError.conflict(
+              `Cannot cancel booking: assignment is already ${assignment.status}`,
+              ErrorCodes.CONFLICT
+            );
+          }
+
+          if (
+            assignment.status === HomeCareAssignmentStatus.OFFERED ||
+            assignment.status === HomeCareAssignmentStatus.ACCEPTED
+          ) {
+            const attendance = await tx.homeCareAttendance.findUnique({
+              where: { assignmentId: assignment.id },
+            });
+            if (attendance) {
+              if (attendance.status !== ShiftAttendanceStatus.PENDING_START) {
+                throw AppError.conflict(
+                  `Cannot cancel booking: shift attendance is already ${attendance.status}`,
+                  ErrorCodes.CONFLICT
+                );
+              }
+              if (
+                attendance.startOtpHash !== null ||
+                attendance.startOtpExpiresAt !== null ||
+                attendance.endOtpHash !== null ||
+                attendance.endOtpExpiresAt !== null
+              ) {
+                await tx.homeCareAttendance.update({
+                  where: { assignmentId: assignment.id },
+                  data: {
+                    startOtpHash: null,
+                    startOtpExpiresAt: null,
+                    endOtpHash: null,
+                    endOtpExpiresAt: null,
+                  },
+                });
+              }
+            }
+
+            await tx.homeCareAssignment.update({
+              where: { id: assignment.id },
+              data: { status: HomeCareAssignmentStatus.CANCELLED },
+            });
+            await tx.staffAvailability.update({
+              where: { id: assignment.availabilityId },
+              data: { status: StaffAvailabilityStatus.AVAILABLE },
+            });
+          }
+        }
+
+        const cancelledBooking = await tx.homeCareBooking.update({
+          where: { id: bookingId },
+          data: {
+            status: HomeCareBookingStatus.CANCELLED,
+            cancellationReason: parsed.data.reason,
+            cancelledAt: now,
+          },
+        });
+
+        await auditService.record(
+          {
+            actorId: patientUserId,
+            action: AuditAction.HOMECARE_BOOKING_CANCELLED,
+            resourceType: 'HomeCareBooking',
+            resourceId: bookingId,
+            ipAddress: clientContext?.ip,
+            userAgent: clientContext?.userAgent,
+            details: { previousStatus: currentBooking.status },
+          },
+          tx
+        );
+
+        return cancelledBooking;
+      });
+
+      return HomeCareService.mapEntityToResponse(updated);
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err) || isPrismaSerializationError(err)) {
+        throw AppError.conflict(
+          'Booking cancellation conflict: booking was modified concurrently',
+          ErrorCodes.CONFLICT
+        );
+      }
+      throw err;
+    }
   }
 }
 

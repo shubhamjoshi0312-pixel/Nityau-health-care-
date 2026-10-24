@@ -1,44 +1,82 @@
-import { Request, Response, NextFunction } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import { AppError } from '../errors/app-error.js';
 import { ErrorCodes } from '../errors/error-codes.js';
-import { sendError } from '../utils/response.util.js';
-import { logger } from '../utils/logger.util.js';
 import { AuthenticatedRequest } from '../types/common.types.js';
+import { env, isStagingOrProductionEnv } from '../../config/env.js';
+import { redactSensitiveText } from '../utils/logger.util.js';
+
+const SENSITIVE_INTERNAL_ERROR_PATTERNS =
+  /(?:postgres(?:ql)?|prisma|sql|select\s+|insert\s+|update\s+|delete\s+|password authentication|econnrefused|enotfound|etimedout|host\s+")/i;
 
 export const errorHandler = (
-  err: Error,
+  err: unknown,
   req: Request,
   res: Response,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   _next: NextFunction
 ): void => {
-  const customReq = req as AuthenticatedRequest;
-  const requestId = customReq.id;
+  const authReq = req as AuthenticatedRequest;
 
   if (err instanceof AppError) {
-    if (err.statusCode >= 500) {
-      logger.error(`Server error: ${err.message}`, err, { path: req.path }, requestId);
-    } else {
-      logger.warn(`Client operational error: ${err.message}`, { path: req.path, code: err.code }, requestId);
-    }
-
-    sendError(res, err.statusCode, err.code, err.message, requestId, err.details);
+    res.status(err.statusCode).json({
+      success: false,
+      error: {
+        code: err.code,
+        message: redactSensitiveText(err.message),
+        ...(err.details !== undefined ? { details: err.details } : {}),
+      },
+      requestId: authReq.id,
+    });
     return;
   }
 
-  // Handle SyntaxError from malformed JSON bodies
-  if ('type' in err && (err as { type: string }).type === 'entity.parse.failed') {
-    sendError(res, 400, ErrorCodes.BAD_REQUEST, 'Malformed JSON payload provided', requestId);
+  if (
+    err &&
+    typeof err === 'object' &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 'P2002'
+  ) {
+    res.status(409).json({
+      success: false,
+      error: {
+        code: ErrorCodes.CONFLICT,
+        message: 'Resource conflict: a record with the same unique identifier already exists',
+      },
+      requestId: authReq.id,
+    });
     return;
   }
 
-  // Unhandled / Internal unexpected error - mask internal details
-  logger.error('Unhandled internal application error', err, { path: req.path }, requestId);
-  sendError(
-    res,
-    500,
-    ErrorCodes.INTERNAL_SERVER_ERROR,
-    'An unexpected internal error occurred. Please try again later.',
-    requestId
-  );
+  if (
+    err &&
+    typeof err === 'object' &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 'P2034'
+  ) {
+    res.status(409).json({
+      success: false,
+      error: {
+        code: ErrorCodes.CONFLICT,
+        message:
+          'Transaction conflict detected due to concurrent modification. Please retry the request.',
+      },
+      requestId: authReq.id,
+    });
+    return;
+  }
+
+  const rawMessage = err instanceof Error ? err.message : 'Unexpected server error';
+  const isSensitiveOrProd =
+    isStagingOrProductionEnv(env.NODE_ENV) || SENSITIVE_INTERNAL_ERROR_PATTERNS.test(rawMessage);
+  const safeMessage = isSensitiveOrProd
+    ? 'Internal server error'
+    : redactSensitiveText(rawMessage);
+
+  res.status(500).json({
+    success: false,
+    error: {
+      code: ErrorCodes.INTERNAL_ERROR,
+      message: safeMessage,
+    },
+    requestId: authReq.id,
+  });
 };

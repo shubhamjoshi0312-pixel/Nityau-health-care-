@@ -1,52 +1,103 @@
-import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
-import { authController } from './auth.controller.js';
-import { validateRequest } from '../../common/middleware/validate.middleware.js';
-import { requestOtpSchema, verifyOtpSchema } from './auth.schemas.js';
+import { Router, type Response, type NextFunction } from 'express';
+import { authenticateToken } from '../../common/middleware/auth.middleware.js';
+import { authRateLimiter } from '../../common/middleware/rate-limit.middleware.js';
+import { AuthenticatedRequest } from '../../common/types/common.types.js';
+import { sendSuccess } from '../../common/utils/response.util.js';
+import {
+  clearAuthSessionCookies,
+  setAuthSessionCookies,
+} from '../../common/utils/cookie-session.util.js';
+import { AppError } from '../../common/errors/app-error.js';
+import { ErrorCodes } from '../../common/errors/error-codes.js';
+import { authService } from './auth.service.js';
 
-const router = Router();
+export const authRouter = Router();
 
-// Strict rate-limiting for OTP endpoints to thwart brute-force attacks
-const otpRequestLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000, // 10 minutes
-  max: 5, // max 5 OTP requests per IP per window
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    error: {
-      code: 'TOO_MANY_REQUESTS',
-      message: 'Too many OTP requests from this IP. Please wait 10 minutes.',
-    },
-  },
-});
-
-const otpVerifyLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000, // 10 minutes
-  max: 10, // max 10 verification attempts per IP per window
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    error: {
-      code: 'TOO_MANY_REQUESTS',
-      message: 'Too many verification attempts from this IP. Please wait 10 minutes.',
-    },
-  },
-});
-
-router.post(
-  '/request-otp',
-  otpRequestLimiter,
-  validateRequest({ body: requestOtpSchema }),
-  authController.requestOtp
+/**
+ * POST /api/v1/auth/register
+ * Rate-limited registration endpoint.
+ */
+authRouter.post(
+  '/register',
+  authRateLimiter.middleware,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await authService.register(req.body, {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      setAuthSessionCookies(res, result.accessToken, req);
+      sendSuccess(res, result, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
 );
 
-router.post(
-  '/verify-otp',
-  otpVerifyLimiter,
-  validateRequest({ body: verifyOtpSchema }),
-  authController.verifyOtp
+/**
+ * POST /api/v1/auth/login
+ * Rate-limited password authentication endpoint.
+ * Sets HttpOnly SameSite=Strict session cookie + CSRF cookie for web sessions while preserving
+ * the JSON { user, accessToken, expiresIn } body for Android clients.
+ */
+authRouter.post(
+  '/login',
+  authRateLimiter.middleware,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await authService.login(req.body, {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      setAuthSessionCookies(res, result.accessToken, req);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
 );
 
-export const authRoutes = router;
+/**
+ * GET /api/v1/auth/me
+ * Returns sanitized current session user.
+ */
+authRouter.get(
+  '/me',
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user?.id || req.user?.userId;
+      if (!userId) {
+        throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
+      }
+      const me = await authService.getMe(userId);
+      sendSuccess(res, me, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/auth/logout
+ * Revokes the current access token jti and clears HttpOnly session + CSRF cookies.
+ */
+authRouter.post(
+  '/logout',
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      if (!req.user) {
+        throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
+      }
+      const result = await authService.logout(req.user, {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      clearAuthSessionCookies(res, req);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);

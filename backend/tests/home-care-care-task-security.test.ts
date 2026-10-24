@@ -4,13 +4,10 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
-import { HomeCareService } from '../src/modules/home-care/home-care.service.js';
-import { StaffAvailabilityService } from '../src/modules/staff-availability/staff-availability.service.js';
-import { HomeCareAssignmentService } from '../src/modules/home-care-assignment/home-care-assignment.service.js';
-import { HomeCareAttendanceService } from '../src/modules/home-care-attendance/home-care-attendance.service.js';
-import { HomeCareCareTaskService } from '../src/modules/home-care-care-task/home-care-care-task.service.js';
+import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
+import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 
-describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite', () => {
+describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (Test Adapter)', () => {
   const app = createApp();
 
   const nurseToken = cryptoUtil.signAccessToken({
@@ -34,11 +31,23 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite', 
   const testDate = '2027-04-10';
 
   beforeEach(() => {
-    HomeCareService.clearTestStore();
-    StaffAvailabilityService.clearTestStore();
-    HomeCareAssignmentService.clearTestStore();
-    HomeCareAttendanceService.clearTestStore();
-    HomeCareCareTaskService.clearTestStore();
+    testPrismaAdapter.reset();
+    injectTestDatabaseAdapter(testPrismaAdapter);
+    testPrismaAdapter.seedTestUser({
+      id: 'nurse-uuid-1111',
+      mobile: '9811122233',
+      role: UserRole.STAFF_NURSE,
+    });
+    testPrismaAdapter.seedTestUser({
+      id: 'patient-uuid-5555',
+      mobile: '9822233344',
+      role: UserRole.PATIENT,
+    });
+    testPrismaAdapter.seedTestUser({
+      id: 'admin-uuid-9999',
+      mobile: '9899988877',
+      role: UserRole.OPERATIONS_ADMIN,
+    });
   });
 
   /**
@@ -142,7 +151,7 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite', 
   });
 
   test('Security Hardening 3: Reject task mutation after shift is completed', async () => {
-    const { assignmentId, bookingId } = await setupActiveShiftAssignment();
+    const { assignmentId } = await setupActiveShiftAssignment();
 
     // Create a task while shift is active
     const createRes = await request(app)
@@ -176,7 +185,9 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite', 
     assert.strictEqual(mutateRes.status, 400);
     assert.strictEqual(mutateRes.body.success, false);
     assert.strictEqual(mutateRes.body.error.code, 'BAD_REQUEST');
-    assert.ok(mutateRes.body.error.message.includes('Active shift attendance (IN_PROGRESS) is required'));
+    assert.ok(
+      mutateRes.body.error.message.includes('Active shift attendance (IN_PROGRESS) is required')
+    );
   });
 
   // ==========================================================================

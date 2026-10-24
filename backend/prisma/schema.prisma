@@ -1,99 +1,16 @@
-// ==============================================================================
-// NITYAAYU HEALTHCARE PLATFORM - POSTGRESQL PRISMA SCHEMA
-// Enterprise Multi-Role Healthcare Management System
-// Step 3.1: Patient Identity & Profile Foundation
-// ==============================================================================
-
-generator client {
-  provider = "prisma-client-js"
-}
-
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-// ------------------------------------------------------------------------------
-// ENUMS
-// ------------------------------------------------------------------------------
-
-enum UserRole {
-  PATIENT
-  STAFF_NURSE
-  GDA
-  CRITICAL_CARE_NURSE
-  ICU_NURSE
-  DOCTOR
-  PHLEBOTOMIST
-  LAB
-  PHARMACY
-  DELIVERY
-  HOSPITAL
-  SUPER_ADMIN
-  FINANCE_ADMIN
-  OPERATIONS_ADMIN
-  SUPPORT_ADMIN
-  CLINICAL_ADMIN
-}
-
-enum UserStatus {
-  PENDING_VERIFICATION
-  ACTIVE
-  SUSPENDED
-  DEACTIVATED
-}
-
-enum ProfessionalType {
-  STAFF_NURSE
-  GDA
-  CRITICAL_CARE_NURSE
-  ICU_NURSE
-  DOCTOR
-  PHLEBOTOMIST
-}
-
-enum VerificationStatus {
-  PENDING
-  UNDER_REVIEW
-  APPROVED
-  REJECTED
-  SUSPENDED
-}
-
-enum ServiceType {
-  STAFF_NURSE
-  GDA
-  CRITICAL_CARE
-}
-
-enum ShiftType {
-  MORNING_6H    // 08:00 AM - 02:00 PM
-  EVENING_6H    // 02:00 PM - 08:00 PM
-  NIGHT_12H     // 08:00 PM - 08:00 AM
-}
-
-enum BookingStatus {
-  PAYMENT_PENDING
-  PAID
-  ASSIGNING
-  ASSIGNED
-  ACCEPTED
-  ARRIVING
-  START_OTP_VERIFIED
-  IN_PROGRESS
-  COMPLETED
-  SETTLEMENT_PENDING
-  SETTLED
-  CANCELLED
-  REFUNDED
-  DISPUTED
+generator client {
+  provider = "prisma-client-js"
 }
 
 enum Gender {
   MALE
   FEMALE
   OTHER
-  PREFER_NOT_TO_SAY
   NOT_SPECIFIED
 }
 
@@ -110,54 +27,31 @@ enum BloodGroup {
   NOT_SPECIFIED
 }
 
-enum ConsentType {
-  TERMS_OF_SERVICE
-  PRIVACY_POLICY
-  DATA_PROCESSING
-  TELEMEDICINE_CONSENT
-  EMERGENCY_CONTACT_SHARE
+enum HomeCareServiceType {
+  STAFF_NURSE
+  GDA
+  CRITICAL_CARE_NURSE
+  ICU_NURSE
+  PHYSIOTHERAPY
 }
 
-enum AuditAction {
-  LOGIN
-  LOGOUT
-  OTP_REQUESTED
-  OTP_VERIFIED
-  PATIENT_PROFILE_CREATED
-  PATIENT_PROFILE_UPDATED
-  HOME_CARE_BOOKING_CREATED
-  HOME_CARE_BOOKING_VIEWED
-  HOME_CARE_BOOKING_CANCELLED
-  STAFF_AVAILABILITY_CREATED
-  STAFF_AVAILABILITY_VIEWED
-  STAFF_AVAILABILITY_CANCELLED
-  HOME_CARE_MATCHING_PERFORMED
-  HOME_CARE_ASSIGNMENT_CREATED
-  HOME_CARE_ASSIGNMENT_ACCEPTED
-  HOME_CARE_ASSIGNMENT_REJECTED
-  HOME_CARE_START_OTP_REQUESTED
-  HOME_CARE_START_OTP_VERIFIED
-  HOME_CARE_START_OTP_FAILED
-  HOME_CARE_END_OTP_REQUESTED
-  HOME_CARE_END_OTP_VERIFIED
-  HOME_CARE_END_OTP_FAILED
-  HOME_CARE_SHIFT_STARTED
-  HOME_CARE_SHIFT_COMPLETED
-  HOME_CARE_TASK_CREATED
-  HOME_CARE_TASK_UPDATED
-  HOME_CARE_TASK_COMPLETED
-  HOME_CARE_TASK_SKIPPED
-  BOOKING_CREATED
-  BOOKING_STATUS_CHANGED
-  START_OTP_VERIFIED
-  VITALS_RECORDED
-  RECORD_ACCESSED
-  RECORD_SHARED
-  ADMIN_ACTION
+enum HomeCareShiftType {
+  MORNING
+  AFTERNOON
+  NIGHT
+}
+
+enum HomeCareBookingStatus {
+  PENDING_ASSIGNMENT
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
 }
 
 enum StaffAvailabilityStatus {
   AVAILABLE
+  ASSIGNED
   CANCELLED
 }
 
@@ -165,490 +59,270 @@ enum HomeCareAssignmentStatus {
   OFFERED
   ACCEPTED
   REJECTED
-  CANCELLED
-}
-
-enum HomeCareOtpPurpose {
-  START
-  END
-}
-
-enum HomeCareAttendanceStatus {
-  PENDING
   IN_PROGRESS
   COMPLETED
   CANCELLED
 }
 
-enum HomeCareServiceType {
-  STAFF_NURSE
-  GDA_CAREGIVER
-  CRITICAL_CARE_NURSE
-}
-
-enum HomeCareShiftType {
-  MORNING    // 08:00 - 14:00 (6h)
-  EVENING    // 14:00 - 20:00 (6h)
-  NIGHT      // 20:00 - 08:00 next day (12h)
-}
-
-enum HomeCareBookingStatus {
-  REQUESTED
-  PAYMENT_PENDING
-  PAID
-  ASSIGNING
-  ASSIGNED
-  ACCEPTED
-  ARRIVING
-  START_OTP_VERIFIED
+enum ShiftAttendanceStatus {
+  PENDING_START
   IN_PROGRESS
   COMPLETED
-  SETTLEMENT_PENDING
-  SETTLED
-  CANCELLED
-  REFUNDED
-  DISPUTED
 }
 
-enum HomeCareTaskStatus {
+enum CareTaskStatus {
   PENDING
   IN_PROGRESS
   COMPLETED
   SKIPPED
-  CANCELLED
 }
 
-enum HomeCareTaskPriority {
-  LOW
-  MEDIUM
-  HIGH
-  CRITICAL
+enum ConsentPurpose {
+  HOME_CARE_CLINICAL_DELIVERY
+  EMERGENCY_CONTACT_DISCLOSURE
+  CARE_RECORD_PROCESSING
 }
 
-enum HomeCareTaskCategory {
-  VITAL_SIGNS
-  MEDICATION
-  HYGIENE_CARE
-  MOBILITY
-  NUTRITION
-  WOUND_CARE
-  CATHETER_CARE
-  EXERCISE
-  OBSERVATION
-  OTHER
+enum AuditAction {
+  USER_REGISTERED
+  USER_LOGIN_SUCCESS
+  USER_LOGIN_FAILED
+  USER_LOGOUT
+  PATIENT_PROFILE_CREATED
+  PATIENT_PROFILE_UPDATED
+  PATIENT_CONSENT_GRANTED
+  PATIENT_CONSENT_REVOKED
+  HOMECARE_BOOKING_CREATED
+  HOMECARE_BOOKING_CANCELLED
+  STAFF_AVAILABILITY_CREATED
+  HOMECARE_MATCHING_QUERIED
+  HOMECARE_ASSIGNMENT_CREATED
+  HOMECARE_ASSIGNMENT_ACCEPTED
+  HOMECARE_ASSIGNMENT_REJECTED
+  HOMECARE_SHIFT_STARTED
+  HOMECARE_SHIFT_COMPLETED
+  HOMECARE_TASK_CREATED
+  HOMECARE_TASK_MUTATED
+  UNAUTHORIZED_ACCESS_BLOCKED
 }
 
-enum HomeCareShiftSummaryStatus {
-  SUBMITTED
-  FINALIZED
-}
-
-// ------------------------------------------------------------------------------
-// MODELS
-// ------------------------------------------------------------------------------
-
-/// Core User account representation for all actors in the ecosystem
 model User {
-  id              String          @id @default(uuid()) @db.Uuid
-  mobile          String          @unique @db.VarChar(15)
-  email           String?         @unique @db.VarChar(255)
-  role            UserRole        @default(PATIENT)
-  status          UserStatus      @default(ACTIVE)
-  createdAt       DateTime        @default(now()) @map("created_at")
-  updatedAt       DateTime        @updatedAt @map("updated_at")
-
-  // Relationships
-  patientProfile      Patient?
-  professional        Professional?
+  id                  String               @id @default(uuid())
+  mobile              String               @unique
+  passwordHash        String
+  passwordSalt        String
+  role                String
+  fullName            String?
+  isActive            Boolean              @default(true)
+  lastLoginAt         DateTime?
+  patient             Patient?
+  revokedTokens       RevokedToken[]
+  patientConsents     PatientConsent[]
+  patientBookings     HomeCareBooking[]    @relation("PatientUserBookings")
   staffAvailabilities StaffAvailability[]
-  homeCareAssignments HomeCareAssignment[] @relation("StaffHomeCareAssignments")
-  staffAttendances    HomeCareAttendance[] @relation("StaffAttendanceRecords")
-  auditLogs           AuditLog[]
-  recordedVitals      VitalRecord[]   @relation("RecordedVitals")
-  consentRecords      ConsentRecord[]
-  completedCareTasks  HomeCareCareTask[] @relation("CompletedCareTasks")
-  shiftSummaries      HomeCareShiftSummary[] @relation("SubmittedShiftSummaries")
+  staffAssignments    HomeCareAssignment[] @relation("StaffAssignments")
+  createdAssignments  HomeCareAssignment[] @relation("AssignedByOperator")
+  attendances         HomeCareAttendance[]
+  completedTasks      HomeCareCareTask[]   @relation("TaskCompletedBy")
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
-  @@index([mobile])
-  @@index([role])
-  @@index([status])
-  @@map("users")
+  @@index([role, isActive])
 }
 
-/// Detailed profile for individuals receiving healthcare services
-model Patient {
-  id                          String        @id @default(uuid()) @db.Uuid
-  userId                      String        @unique @map("user_id") @db.Uuid
-  patientId                   String        @unique @map("patient_id") @db.VarChar(30)
-  firstName                   String?       @map("first_name") @db.VarChar(50)
-  middleName                  String?       @map("middle_name") @db.VarChar(50)
-  lastName                    String?       @map("last_name") @db.VarChar(50)
-  fullName                    String        @map("full_name") @db.VarChar(100)
-  dateOfBirth                 DateTime?     @map("date_of_birth") @db.Date
-  gender                      Gender        @default(NOT_SPECIFIED)
-  bloodGroup                  BloodGroup    @default(NOT_SPECIFIED) @map("blood_group")
-  profilePhotoUrl             String?       @map("profile_photo_url") @db.VarChar(500)
-  addressLine1                String?       @map("address_line1") @db.VarChar(255)
-  addressLine2                String?       @map("address_line2") @db.VarChar(255)
-  city                        String?       @db.VarChar(100)
-  state                       String?       @db.VarChar(100)
-  pincode                     String?       @db.VarChar(10)
-  emergencyContactName        String?       @map("emergency_contact_name") @db.VarChar(100)
-  emergencyContactPhone       String?       @map("emergency_contact_phone") @db.VarChar(15)
-  emergencyContactRelation    String?       @map("emergency_contact_relation") @db.VarChar(50)
-  emergencyContactsJson       String?       @map("emergency_contacts_json") @db.Text
-  allergiesJson               String?       @map("allergies_json") @db.Text
-  importantMedicalInfoJson    String?       @map("important_medical_info_json") @db.Text
-  preferredLanguage           String        @default("en") @map("preferred_language") @db.VarChar(10)
-  profileCompletionPercentage Int           @default(0) @map("profile_completion_percentage")
-  abhaLinked                  Boolean       @default(false) @map("abha_linked")
-  createdAt                   DateTime      @default(now()) @map("created_at")
-  updatedAt                   DateTime      @updatedAt @map("updated_at")
-
-  // Relationships
-  user                        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bookings                    Booking[]
-  homeCareBookings            HomeCareBooking[]
-  vitalRecords                VitalRecord[]
-
-  @@index([patientId])
-  @@index([pincode])
-  @@map("patients")
-}
-
-/// Healthcare professional credential and verification profile
-model Professional {
-  id                  String             @id @default(uuid()) @db.Uuid
-  userId              String             @unique @map("user_id") @db.Uuid
-  type                ProfessionalType
-  fullName            String             @map("full_name") @db.VarChar(100)
-  councilName         String?            @map("council_name") @db.VarChar(100)
-  registrationNumber  String?            @map("registration_number") @db.VarChar(50)
-  registrationExpiry  DateTime?          @map("registration_expiry") @db.Date
-  experienceYears     Int?               @default(0) @map("experience_years")
-  verificationStatus  VerificationStatus @default(PENDING) @map("verification_status")
-  verifiedAt          DateTime?          @map("verified_at")
-  createdAt           DateTime           @default(now()) @map("created_at")
-  updatedAt           DateTime           @updatedAt @map("updated_at")
-
-  // Relationships
-  user                User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  assignedBookings    Booking[]
-  staffAvailabilities StaffAvailability[]
-
-  @@index([type])
-  @@index([verificationStatus])
-  @@index([registrationNumber])
-  @@map("professionals")
-}
-
-/// Consent tracking for terms, privacy, and clinical data authorizations
-model ConsentRecord {
-  id          String      @id @default(uuid()) @db.Uuid
-  userId      String      @map("user_id") @db.Uuid
-  consentType ConsentType @map("consent_type")
-  granted     Boolean     @default(true)
-  grantedAt   DateTime    @default(now()) @map("granted_at")
-  revokedAt   DateTime?   @map("revoked_at")
-  version     String      @default("1.0") @db.VarChar(20)
-  source      String      @default("PATIENT_APP") @db.VarChar(50)
-  createdAt   DateTime    @default(now()) @map("created_at")
-
-  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, consentType])
-  @@map("consent_records")
-}
-
-/// Home-care and clinical shift booking tracking
-model Booking {
-  id                     String         @id @default(uuid()) @db.Uuid
-  bookingNumber          String         @unique @map("booking_number") @db.VarChar(30)
-  patientId              String         @map("patient_id") @db.Uuid
-  serviceType            ServiceType    @map("service_type")
-  shiftType              ShiftType      @map("shift_type")
-  scheduledDate          DateTime       @map("scheduled_date") @db.Date
-  startTime              String         @map("start_time") @db.VarChar(10)
-  endTime                String         @map("end_time") @db.VarChar(10)
-  assignedProfessionalId String?        @map("assigned_professional_id") @db.Uuid
-  status                 BookingStatus  @default(PAYMENT_PENDING)
-  startOtpHashed         String?        @map("start_otp_hashed") @db.VarChar(255)
-  startOtpVerifiedAt     DateTime?      @map("start_otp_verified_at")
-  totalAmountPaisa       BigInt         @default(0) @map("total_amount_paisa")
-  createdAt              DateTime       @default(now()) @map("created_at")
-  updatedAt              DateTime       @updatedAt @map("updated_at")
-
-  // Relationships
-  patient                Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  assignedProfessional   Professional?  @relation(fields: [assignedProfessionalId], references: [id], onDelete: SetNull)
-  vitalRecords           VitalRecord[]
-
-  @@index([patientId])
-  @@index([assignedProfessionalId])
-  @@index([status])
-  @@index([scheduledDate])
-  @@map("bookings")
-}
-
-/// Foundation model for Home Care shift bookings
-model HomeCareBooking {
-  id                 String                @id @default(uuid()) @db.Uuid
-  bookingReference   String                @unique @map("booking_reference") @db.VarChar(30)
-  patientId          String                @map("patient_id") @db.Uuid
-  serviceType        HomeCareServiceType   @map("service_type")
-  shiftType          HomeCareShiftType     @map("shift_type")
-  serviceDate        DateTime              @map("service_date") @db.Date
-  startDateTime      DateTime              @map("start_date_time")
-  endDateTime        DateTime              @map("end_date_time")
-  address            String                @db.VarChar(255)
-  landmark           String?               @db.VarChar(150)
-  city               String                @db.VarChar(100)
-  state              String                @db.VarChar(100)
-  pincode            String                @db.VarChar(10)
-  patientNotes       String?               @map("patient_notes") @db.VarChar(500)
-  careRequirements   String?               @map("care_requirements") @db.VarChar(500)
-  status             HomeCareBookingStatus @default(REQUESTED)
-  cancellationReason String?               @map("cancellation_reason") @db.VarChar(300)
-  cancelledAt        DateTime?             @map("cancelled_at")
-  createdAt          DateTime              @default(now()) @map("created_at")
-  updatedAt          DateTime              @updatedAt @map("updated_at")
-
-  // Relationships
-  patient            Patient               @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  assignments        HomeCareAssignment[]
-  attendances        HomeCareAttendance[]
-  shiftOtps          HomeCareShiftOtp[]
-  careTasks          HomeCareCareTask[]
-  shiftSummaries     HomeCareShiftSummary[]
-
-  @@index([patientId])
-  @@index([status])
-  @@index([serviceDate])
-  @@index([bookingReference])
-  @@map("home_care_bookings")
-}
-
-/// Foundation model for Home Care Staff Availability declarations
-model StaffAvailability {
-  id                 String                  @id @default(uuid()) @db.Uuid
-  userId             String                  @map("user_id") @db.Uuid
-  professionalId     String?                 @map("professional_id") @db.Uuid
-  serviceType        HomeCareServiceType     @map("service_type")
-  shiftType          HomeCareShiftType       @map("shift_type")
-  serviceDate        DateTime                @map("service_date") @db.Date
-  startDateTime      DateTime                @map("start_date_time")
-  endDateTime        DateTime                @map("end_date_time")
-  status             StaffAvailabilityStatus @default(AVAILABLE)
-  cancellationReason String?                 @map("cancellation_reason") @db.VarChar(300)
-  cancelledAt        DateTime?               @map("cancelled_at")
-  createdAt          DateTime                @default(now()) @map("created_at")
-  updatedAt          DateTime                @updatedAt @map("updated_at")
-
-  // Relationships
-  user               User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  professional       Professional?           @relation(fields: [professionalId], references: [id], onDelete: SetNull)
-  assignments        HomeCareAssignment[]
+model RevokedToken {
+  id        String   @id @default(uuid())
+  jti       String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime @default(now())
+  reason    String?
 
   @@index([userId])
-  @@index([professionalId])
-  @@index([status])
-  @@index([serviceDate])
-  @@index([startDateTime, endDateTime])
-  @@map("staff_availabilities")
-}
-
-/// Foundation model for Home Care Staff Matching & Assignment
-model HomeCareAssignment {
-  id              String                   @id @default(uuid()) @db.Uuid
-  bookingId       String                   @map("booking_id") @db.Uuid
-  staffUserId     String                   @map("staff_user_id") @db.Uuid
-  availabilityId  String?                  @map("availability_id") @db.Uuid
-  status          HomeCareAssignmentStatus @default(OFFERED)
-  assignedAt      DateTime                 @default(now()) @map("assigned_at")
-  acceptedAt      DateTime?                @map("accepted_at")
-  rejectedAt      DateTime?                @map("rejected_at")
-  rejectionReason String?                  @map("rejection_reason") @db.VarChar(300)
-  createdAt       DateTime                 @default(now()) @map("created_at")
-  updatedAt       DateTime                 @updatedAt @map("updated_at")
-
-  // Relationships
-  booking         HomeCareBooking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  staffUser       User                     @relation("StaffHomeCareAssignments", fields: [staffUserId], references: [id], onDelete: Cascade)
-  availability    StaffAvailability?       @relation(fields: [availabilityId], references: [id], onDelete: SetNull)
-  attendances     HomeCareAttendance[]
-  shiftOtps       HomeCareShiftOtp[]
-  careTasks       HomeCareCareTask[]
-  shiftSummaries  HomeCareShiftSummary[]
-
-  @@index([bookingId])
-  @@index([staffUserId])
-  @@index([availabilityId])
-  @@index([status])
-  @@index([assignedAt])
-  @@map("home_care_assignments")
-}
-
-/// Secure OTP record for home-care shift attendance verification
-model HomeCareShiftOtp {
-  id           String              @id @default(uuid()) @db.Uuid
-  bookingId    String              @map("booking_id") @db.Uuid
-  assignmentId String              @map("assignment_id") @db.Uuid
-  purpose      HomeCareOtpPurpose
-  otpHashed    String              @map("otp_hashed") @db.VarChar(255)
-  expiresAt    DateTime            @map("expires_at")
-  attemptCount Int                 @default(0) @map("attempt_count")
-  maxAttempts  Int                 @default(5) @map("max_attempts")
-  consumedAt   DateTime?           @map("consumed_at")
-  createdAt    DateTime            @default(now()) @map("created_at")
-
-  // Relationships
-  booking      HomeCareBooking     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  assignment   HomeCareAssignment  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-
-  @@index([bookingId])
-  @@index([assignmentId])
-  @@index([purpose])
   @@index([expiresAt])
-  @@map("home_care_shift_otps")
 }
 
-/// Shift attendance and duty execution tracking
-model HomeCareAttendance {
-  id               String                   @id @default(uuid()) @db.Uuid
-  bookingId        String                   @map("booking_id") @db.Uuid
-  assignmentId     String                   @map("assignment_id") @db.Uuid
-  staffUserId      String                   @map("staff_user_id") @db.Uuid
-  scheduledStartAt DateTime                 @map("scheduled_start_at")
-  scheduledEndAt   DateTime                 @map("scheduled_end_at")
-  actualStartAt    DateTime?                @map("actual_start_at")
-  actualEndAt      DateTime?                @map("actual_end_at")
-  status           HomeCareAttendanceStatus @default(PENDING)
-  createdAt        DateTime                 @default(now()) @map("created_at")
-  updatedAt        DateTime                 @updatedAt @map("updated_at")
+model Patient {
+  id                          String           @id @default(uuid())
+  patientId                   String           @unique
+  userId                      String           @unique
+  user                        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName                   String?
+  middleName                  String?
+  lastName                    String?
+  fullName                    String
+  dateOfBirth                 DateTime?
+  gender                      Gender           @default(NOT_SPECIFIED)
+  bloodGroup                  BloodGroup       @default(NOT_SPECIFIED)
+  profilePhotoUrl             String?
+  addressLine1                String?
+  addressLine2                String?
+  city                        String?
+  state                       String?
+  pincode                     String?
+  emergencyContactsJson       String?
+  allergiesJson               String?
+  importantMedicalInfoJson    String?
+  preferredLanguage           String           @default("en")
+  profileCompletionPercentage Int              @default(0)
+  abhaLinked                  Boolean          @default(false)
+  consents                    PatientConsent[]
+  createdAt                   DateTime         @default(now())
+  updatedAt                   DateTime         @updatedAt
 
-  // Relationships
-  booking          HomeCareBooking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  assignment       HomeCareAssignment       @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  staffUser        User                     @relation("StaffAttendanceRecords", fields: [staffUserId], references: [id], onDelete: Cascade)
+  @@index([city, pincode])
+}
+
+model PatientConsent {
+  id               String         @id @default(uuid())
+  patientUserId    String
+  user             User           @relation(fields: [patientUserId], references: [id], onDelete: Cascade)
+  patientProfileId String?
+  patient          Patient?       @relation(fields: [patientProfileId], references: [id], onDelete: SetNull)
+  purpose          ConsentPurpose
+  isGranted        Boolean
+  consentVersion   String         @default("1.0")
+  grantedAt        DateTime?
+  revokedAt        DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@unique([patientUserId, purpose])
+  @@index([patientUserId, isGranted])
+}
+
+model HomeCareBooking {
+  id                 String                @id @default(uuid())
+  bookingReference   String                @unique
+  patientUserId      String
+  patientUser        User                  @relation("PatientUserBookings", fields: [patientUserId], references: [id], onDelete: Restrict)
+  serviceType        HomeCareServiceType
+  shiftType          HomeCareShiftType
+  serviceDate        String
+  startDateTime      DateTime
+  endDateTime        DateTime
+  addressLine        String
+  landmark           String?
+  city               String
+  state              String
+  pincode            String
+  patientNotes       String?
+  careRequirements   String?
+  status             HomeCareBookingStatus @default(PENDING_ASSIGNMENT)
+  cancellationReason String?
+  cancelledAt        DateTime?
+  assignments        HomeCareAssignment[]
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  @@index([patientUserId, status])
+  @@index([serviceDate, serviceType, shiftType, status])
+  @@index([pincode])
+}
+
+model StaffAvailability {
+  id                 String                  @id @default(uuid())
+  staffUserId        String
+  staffUser          User                    @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
+  professionalId     String
+  serviceType        HomeCareServiceType
+  shiftType          HomeCareShiftType
+  serviceDate        String
+  startDateTime      DateTime
+  endDateTime        DateTime
+  status             StaffAvailabilityStatus @default(AVAILABLE)
+  cancellationReason String?
+  cancelledAt        DateTime?
+  assignments        HomeCareAssignment[]
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  @@unique([staffUserId, serviceDate, shiftType])
+  @@index([serviceDate, serviceType, shiftType, status])
+  @@index([staffUserId, status])
+}
+
+/// Raw PostgreSQL partial unique indexes enforced via migration
+/// `20261023000000_phase10e_postgres_concurrency_indexes/migration.sql`
+/// (Prisma 5.x `@@unique` does not natively express `WHERE` predicates without preview flags):
+///   - `HomeCareAssignment_active_bookingId_key` ON ("bookingId") WHERE "status" IN ('OFFERED', 'ACCEPTED', 'IN_PROGRESS')
+///   - `HomeCareAssignment_active_availabilityId_key` ON ("availabilityId") WHERE "status" IN ('OFFERED', 'ACCEPTED', 'IN_PROGRESS')
+model HomeCareAssignment {
+  id               String                   @id @default(uuid())
+  bookingId        String
+  booking          HomeCareBooking          @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  staffUserId      String
+  staffUser        User                     @relation("StaffAssignments", fields: [staffUserId], references: [id], onDelete: Restrict)
+  availabilityId   String
+  availability     StaffAvailability        @relation(fields: [availabilityId], references: [id], onDelete: Restrict)
+  assignedByUserId String?
+  assignedByUser   User?                    @relation("AssignedByOperator", fields: [assignedByUserId], references: [id], onDelete: SetNull)
+  status           HomeCareAssignmentStatus @default(OFFERED)
+  rejectionReason  String?
+  acceptedAt       DateTime?
+  rejectedAt       DateTime?
+  attendance       HomeCareAttendance?
   careTasks        HomeCareCareTask[]
-  shiftSummary     HomeCareShiftSummary?
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
 
-  @@index([bookingId])
-  @@index([assignmentId])
-  @@index([staffUserId])
-  @@index([status])
-  @@map("home_care_attendances")
+  @@unique([bookingId, staffUserId])
+  @@index([staffUserId, status])
+  @@index([bookingId, status])
 }
 
-/// Clinical and daily care tasks performed during home care shifts
+model HomeCareAttendance {
+  id                String                @id @default(uuid())
+  assignmentId      String                @unique
+  assignment        HomeCareAssignment    @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  staffUserId       String
+  staffUser         User                  @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
+  status            ShiftAttendanceStatus @default(PENDING_START)
+  startOtpHash      String?
+  startOtpExpiresAt DateTime?
+  endOtpHash        String?
+  endOtpExpiresAt   DateTime?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@index([staffUserId, status])
+}
+
 model HomeCareCareTask {
-  id                String               @id @default(uuid()) @db.Uuid
-  bookingId         String               @map("booking_id") @db.Uuid
-  assignmentId      String?              @map("assignment_id") @db.Uuid
-  attendanceId      String?              @map("attendance_id") @db.Uuid
-  title             String               @db.VarChar(150)
-  description       String?              @db.Text
-  category          HomeCareTaskCategory @default(OTHER)
-  priority          HomeCareTaskPriority @default(MEDIUM)
-  status            HomeCareTaskStatus   @default(PENDING)
-  requiresNurse     Boolean              @default(false) @map("requires_nurse")
-  scheduledTime     String?              @map("scheduled_time") @db.VarChar(20)
-  startedAt         DateTime?            @map("started_at")
-  completedAt       DateTime?            @map("completed_at")
-  completedByUserId String?              @map("completed_by_user_id") @db.Uuid
-  completionNotes   String?              @map("completion_notes") @db.Text
-  skippedReason     String?              @map("skipped_reason") @db.VarChar(300)
-  createdAt         DateTime             @default(now()) @map("created_at")
-  updatedAt         DateTime             @updatedAt @map("updated_at")
+  id                String             @id @default(uuid())
+  assignmentId      String
+  assignment        HomeCareAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  title             String
+  category          String
+  description       String?
+  status            CareTaskStatus     @default(PENDING)
+  completionNotes   String?
+  skippedReason     String?
+  completedByUserId String?
+  completedByUser   User?              @relation("TaskCompletedBy", fields: [completedByUserId], references: [id], onDelete: SetNull)
+  startedAt         DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
-  // Relationships
-  booking           HomeCareBooking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  assignment        HomeCareAssignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
-  attendance        HomeCareAttendance? @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
-  completedByUser   User?                @relation("CompletedCareTasks", fields: [completedByUserId], references: [id], onDelete: SetNull)
-
-  @@index([bookingId])
-  @@index([assignmentId])
-  @@index([attendanceId])
-  @@index([status])
-  @@index([category])
-  @@map("home_care_care_tasks")
+  @@index([assignmentId, status])
 }
 
-/// Clinical vital observations recorded during shifts or routine monitoring
-model VitalRecord {
-  id                String       @id @default(uuid()) @db.Uuid
-  patientId         String       @map("patient_id") @db.Uuid
-  bookingId         String?      @map("booking_id") @db.Uuid
-  recordedById      String       @map("recorded_by_id") @db.Uuid
-  systolicBp        Int?         @map("systolic_bp")        // mmHg
-  diastolicBp       Int?         @map("diastolic_bp")       // mmHg
-  pulseRate         Int?         @map("pulse_rate")         // bpm
-  spo2Percent       Int?         @map("spo2_percent")       // %
-  temperatureF      Decimal?     @map("temperature_f") @db.Decimal(4, 1) // °F
-  bloodGlucoseMgDl  Int?         @map("blood_glucose_mg_dl") // mg/dL
-  respiratoryRate   Int?         @map("respiratory_rate")   // breaths/min
-  notes             String?      @db.Text
-  recordedAt        DateTime     @default(now()) @map("recorded_at")
-
-  // Relationships
-  patient           Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  booking           Booking?     @relation(fields: [bookingId], references: [id], onDelete: SetNull)
-  recordedBy        User         @relation("RecordedVitals", fields: [recordedById], references: [id], onDelete: Restrict)
-
-  @@index([patientId])
-  @@index([bookingId])
-  @@index([recordedAt])
-  @@map("vital_records")
-}
-
-/// Purpose-based audit logging for clinical, identity, and authorization events
 model AuditLog {
-  id           String      @id @default(uuid()) @db.Uuid
-  actorId      String?     @map("actor_id") @db.Uuid
+  id           String      @id @default(uuid())
+  actorId      String
   action       AuditAction
-  resourceType String      @map("resource_type") @db.VarChar(50)
-  resourceId   String?     @map("resource_id") @db.VarChar(100)
-  ipAddress    String?     @map("ip_address") @db.VarChar(45)
-  userAgent    String?     @map("user_agent") @db.Text
-  detailsJson  String?     @map("details_json") @db.Text
-  timestamp    DateTime    @default(now())
+  resourceType String
+  resourceId   String
+  ipAddress    String?
+  userAgent    String?
+  detailsJson  String?
+  createdAt    DateTime    @default(now())
 
-  // Relationships
-  actor        User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
-
-  @@index([actorId])
-  @@index([action])
-  @@index([timestamp])
-  @@map("audit_logs")
-}
-
-/// Shift handover documentation and service summary submitted by staff upon shift completion
-model HomeCareShiftSummary {
-  id                String                      @id @default(uuid()) @db.Uuid
-  bookingId         String                      @map("booking_id") @db.Uuid
-  assignmentId      String                      @map("assignment_id") @db.Uuid
-  attendanceId      String                      @unique @map("attendance_id") @db.Uuid
-  submittedByUserId String                      @map("submitted_by_user_id") @db.Uuid
-  summary           String                      @db.Text
-  handoverNotes     String?                     @map("handover_notes") @db.Text
-  serviceHighlights String?                     @map("service_highlights") @db.Text
-  pendingItems      String?                     @map("pending_items") @db.Text
-  status            HomeCareShiftSummaryStatus  @default(SUBMITTED)
-  submittedAt       DateTime                    @default(now()) @map("submitted_at")
-  finalizedAt       DateTime?                   @map("finalized_at")
-  createdAt         DateTime                    @default(now()) @map("created_at")
-  updatedAt         DateTime                    @updatedAt @map("updated_at")
-
-  // Relationships
-  booking           HomeCareBooking             @relation(fields: [bookingId], references: [id], onDelete: Restrict)
-  assignment        HomeCareAssignment          @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
-  attendance        HomeCareAttendance          @relation(fields: [attendanceId], references: [id], onDelete: Restrict)
-  submittedByUser   User                        @relation("SubmittedShiftSummaries", fields: [submittedByUserId], references: [id], onDelete: Restrict)
-
-  @@index([bookingId])
-  @@index([assignmentId])
-  @@index([submittedByUserId])
-  @@index([status])
-  @@map("home_care_shift_summaries")
+  @@index([actorId, createdAt])
+  @@index([resourceType, resourceId])
+  @@index([action, createdAt])
 }

@@ -1,91 +1,475 @@
-import express, { Express, Request, Response, NextFunction } from 'express';
-import helmet from 'helmet';
-import cors from 'cors';
-import rateLimit from 'express-rate-limit';
-import { env } from './config/env.js';
+import express, { type Express, type Response, type NextFunction } from 'express';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
+import { authenticateToken, requireRole } from './common/middleware/auth.middleware.js';
 import { errorHandler } from './common/middleware/error-handler.middleware.js';
-import { sendSuccess } from './common/utils/response.util.js';
 import { AppError } from './common/errors/app-error.js';
-import { isDatabaseConnected } from './database/prisma.js';
-import { apiV1Router } from './routes/index.js';
+import { ErrorCodes } from './common/errors/error-codes.js';
+import { AuthenticatedRequest } from './common/types/common.types.js';
+import { UserRole } from './common/types/roles.enum.js';
+import { sendSuccess } from './common/utils/response.util.js';
+import { env } from './config/env.js';
+import { checkDatabaseReadiness } from './database/prisma.js';
+import { authRouter } from './modules/auth/auth.routes.js';
+import { adminRouter } from './modules/admin/admin.routes.js';
+import { patientRouter } from './modules/patient/patient.routes.js';
+import { adminWebRouter } from './web/admin/admin-web.routes.js';
+import { homeCareService } from './modules/home-care/home-care.service.js';
+import { staffAvailabilityService } from './modules/staff-availability/staff-availability.service.js';
+import { homeCareAssignmentController } from './modules/home-care-assignment/home-care-assignment.controller.js';
+import { homeCareAttendanceService } from './modules/home-care-attendance/home-care-attendance.service.js';
+import { homeCareCareTaskService } from './modules/home-care-care-task/home-care-care-task.service.js';
 
-export const createApp = (): Express => {
+const CLINICAL_STAFF_ROLES = [
+  UserRole.STAFF_NURSE,
+  UserRole.GDA,
+  UserRole.CRITICAL_CARE_NURSE,
+  UserRole.ICU_NURSE,
+  UserRole.DOCTOR,
+  UserRole.PHYSIOTHERAPIST,
+  UserRole.OPERATIONS_ADMIN,
+  UserRole.SUPER_ADMIN,
+];
+
+export function createApp(): Express {
   const app = express();
 
-  // 1. Security Headers via Helmet
-  app.use(helmet());
+  // Reverse-proxy safety: never blindly trust arbitrary forwarded headers (`true`).
+  // Only trust the explicitly configured number of proxy hops (0 = disabled by default).
+  const proxyHops = env.TRUST_PROXY_HOPS;
+  app.set('trust proxy', proxyHops > 0 ? proxyHops : false);
 
-  // 2. CORS configuration: strict origin check in production
-  const allowedOrigins = env.CORS_ORIGINS.split(',').map((o) => o.trim());
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        // Allow mobile apps, curl, server-to-server requests without Origin header
-        if (!origin) {
-          callback(null, true);
-          return;
-        }
-
-        if (env.NODE_ENV === 'development' || allowedOrigins.includes(origin)) {
-          callback(null, true);
-        } else {
-          callback(new Error('Cross-Origin Request Blocked by CORS'));
-        }
-      },
-      credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
-    })
-  );
-
-  // 3. Body Parsing with strict size limits
-  app.use(express.json({ limit: '1mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
-
-  // 4. Request ID tracing
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    const override = req.header('X-HTTP-Method-Override');
+    if (req.method === 'POST' && override && override.toUpperCase() === 'PATCH') {
+      req.method = 'PATCH';
+    }
+    next();
+  });
   app.use(requestIdMiddleware);
 
-  // 5. Global API Rate Limiter
-  const globalApiLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 200, // max 200 requests per 15 minutes per IP
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-      success: false,
-      error: {
-        code: 'TOO_MANY_REQUESTS',
-        message: 'Too many requests from this client. Please try again after 15 minutes.',
-      },
-    },
+  // Same-Origin Admin Web Dashboard (/admin, /admin/styles.css, /admin/app.js)
+  app.use('/admin', adminWebRouter);
+
+  // Lightweight liveness healthcheck
+  app.get('/api/v1/health', (_req, res) => {
+    sendSuccess(res, { status: 'ok', service: 'nityaayu-clinical-backend' });
   });
 
-  // 6. Health Check Endpoint (GET /health)
-  app.get('/health', (_req: Request, res: Response) => {
-    const dbStatus = isDatabaseConnected() ? 'connected' : 'disconnected (degraded mode)';
-    sendSuccess(res, {
-      status: 'ok',
-      service: 'nityaayu-backend',
-      environment: env.NODE_ENV,
-      timestamp: new Date().toISOString(),
-      uptimeSeconds: Math.floor(process.uptime()),
-      database: dbStatus,
-      version: '1.0.0-mvp.1',
-    });
+  // Database connectivity readiness healthcheck (returns 503 when database is unavailable)
+  app.get('/api/v1/health/ready', async (_req, res, next) => {
+    try {
+      const isReady = await checkDatabaseReadiness();
+      if (!isReady) {
+        throw AppError.serviceUnavailable(
+          'Service is not ready: database connectivity check failed',
+          ErrorCodes.SERVICE_UNAVAILABLE
+        );
+      }
+      sendSuccess(res, {
+        status: 'ready',
+        service: 'nityaayu-clinical-backend',
+        database: 'connected',
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 
-  // 7. Mount API v1 Routes with rate limiting
-  app.use('/api', globalApiLimiter);
-  app.use('/api/v1', apiV1Router);
+  // 0. Authentication & Session Routes (/register, /login, /me, /logout)
+  app.use('/api/v1/auth', authRouter);
 
-  // 8. 404 Handler for undefined routes
-  app.use((req: Request, _res: Response, next: NextFunction) => {
-    next(AppError.notFound(`Route not found: ${req.method} ${req.originalUrl}`));
-  });
+  // 0B. Administrative Operations Routes (/bootstrap, /users, /home-care/bookings, /audit-logs)
+  app.use('/api/v1/admin', adminRouter);
 
-  // 9. Centralized Error Handler
+  // 1. Patient Identity, Profile & Consent Routes
+  app.use('/api/v1/patient', patientRouter);
+
+  // 2. Patient Home-Care Booking Routes (Patient-Scoped)
+  app.post(
+    '/api/v1/patient/home-care/bookings',
+    authenticateToken,
+    requireRole(UserRole.PATIENT),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const userId = req.user!.id;
+        const booking = await homeCareService.createBooking(userId, req.body);
+        sendSuccess(res, booking, 201);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.get(
+    '/api/v1/patient/home-care/bookings',
+    authenticateToken,
+    requireRole(UserRole.PATIENT),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const userId = req.user!.id;
+        const result = await homeCareService.listPatientBookings(
+          userId,
+          req.query as Record<string, unknown>
+        );
+        sendSuccess(res, result, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.get(
+    '/api/v1/patient/home-care/bookings/:bookingId',
+    authenticateToken,
+    requireRole(UserRole.PATIENT),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const userId = req.user!.id;
+        const booking = await homeCareService.getPatientBookingById(
+          userId,
+          req.params.bookingId as string,
+          {
+            ip: req.ip || req.socket?.remoteAddress,
+            userAgent: req.get('user-agent'),
+          }
+        );
+        sendSuccess(res, booking, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/v1/patient/home-care/bookings/:bookingId/cancel',
+    authenticateToken,
+    requireRole(UserRole.PATIENT),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const userId = req.user!.id;
+        const booking = await homeCareService.cancelPatientBooking(
+          userId,
+          req.params.bookingId as string,
+          req.body,
+          {
+            ip: req.ip || req.socket?.remoteAddress,
+            userAgent: req.get('user-agent'),
+          }
+        );
+        sendSuccess(res, booking, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // 3. Staff Availability Routes
+  app.post(
+    '/api/v1/staff/home-care/availability',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const staffUserId = req.user!.id;
+        const availability = await staffAvailabilityService.createAvailability(
+          staffUserId,
+          req.body
+        );
+        sendSuccess(res, availability, 201);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.get(
+    '/api/v1/staff/home-care/availability',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const staffUserId = req.user!.id;
+        const availabilities = await staffAvailabilityService.listStaffAvailabilities(
+          staffUserId,
+          req.query as Record<string, unknown>
+        );
+        sendSuccess(res, availabilities, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // 4. Staff Assignment & Matching Routes
+  app.get(
+    '/api/v1/staff/home-care/matching/:bookingId',
+    authenticateToken,
+    requireRole(UserRole.OPERATIONS_ADMIN, UserRole.SUPER_ADMIN),
+    (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
+      homeCareAssignmentController.findEligibleCandidates(req, res, next)
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments',
+    authenticateToken,
+    requireRole(UserRole.OPERATIONS_ADMIN, UserRole.SUPER_ADMIN),
+    (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
+      homeCareAssignmentController.createAssignment(req, res, next)
+  );
+
+  app.get(
+    '/api/v1/staff/home-care/assignments',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
+      homeCareAssignmentController.listAssignments(req, res, next)
+  );
+
+  app.get(
+    '/api/v1/staff/home-care/assignments/:id',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
+      homeCareAssignmentController.getAssignment(req, res, next)
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments/:id/accept',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
+      homeCareAssignmentController.acceptAssignment(req, res, next)
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments/:id/reject',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    (req: AuthenticatedRequest, res: Response, next: NextFunction) =>
+      homeCareAssignmentController.rejectAssignment(req, res, next)
+  );
+
+  // 5. Shift Attendance Start/End OTP Routes
+  app.post(
+    '/api/v1/staff/home-care/assignments/:assignmentId/start-otp/request',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const result = await homeCareAttendanceService.requestStartOtp(
+          req.user!.id,
+          req.params.assignmentId as string
+        );
+        sendSuccess(res, result, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments/:assignmentId/start-otp/verify',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const result = await homeCareAttendanceService.verifyStartOtp(
+          req.user!.id,
+          req.params.assignmentId as string,
+          req.body?.otp
+        );
+        sendSuccess(res, result, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments/:assignmentId/end-otp/request',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const result = await homeCareAttendanceService.requestEndOtp(
+          req.user!.id,
+          req.params.assignmentId as string
+        );
+        sendSuccess(res, result, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments/:assignmentId/end-otp/verify',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const result = await homeCareAttendanceService.verifyEndOtp(
+          req.user!.id,
+          req.params.assignmentId as string,
+          req.body?.otp
+        );
+        sendSuccess(res, result, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // 6. Attendance-Coupled Care Task Routes
+  app.get(
+    '/api/v1/staff/home-care/assignments/:assignmentId/tasks',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const tasks = await homeCareCareTaskService.listTasks(
+          req.user!.id,
+          req.params.assignmentId as string,
+          req.query as Record<string, unknown>
+        );
+        sendSuccess(res, tasks, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments/:assignmentId/tasks/initialize',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const tasks = await homeCareCareTaskService.initializeDefaultTasks(
+          req.user!.id,
+          req.params.assignmentId as string
+        );
+        sendSuccess(res, tasks, 201);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments/:assignmentId/tasks',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const task = await homeCareCareTaskService.createTask(
+          req.user!.id,
+          req.params.assignmentId as string,
+          req.body
+        );
+        sendSuccess(res, task, 201);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.patch(
+    '/api/v1/staff/home-care/assignments/:assignmentId/tasks/:taskId/status',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const task = await homeCareCareTaskService.updateTaskStatus(
+          req.user!.id,
+          req.params.assignmentId as string,
+          req.params.taskId as string,
+          req.body
+        );
+        sendSuccess(res, task, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments/:assignmentId/tasks/:taskId/skip',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const task = await homeCareCareTaskService.skipTask(
+          req.user!.id,
+          req.params.assignmentId as string,
+          req.params.taskId as string,
+          req.body?.skippedReason
+        );
+        sendSuccess(res, task, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments/:assignmentId/tasks/:taskId/complete',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const task = await homeCareCareTaskService.completeTask(
+          req.user!.id,
+          req.params.assignmentId as string,
+          req.params.taskId as string,
+          req.body?.completionNotes
+        );
+        sendSuccess(res, task, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // =========================================================================
+  // 8. STAFF HOME-CARE SHIFT HANDOVER (/api/v1/staff/home-care/assignments/:assignmentId/handover)
+  // =========================================================================
+  app.get(
+    '/api/v1/staff/home-care/assignments/:assignmentId/handover',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const handovers = await homeCareCareTaskService.listShiftHandovers(
+          req.user!.id,
+          req.params.assignmentId as string
+        );
+        sendSuccess(res, handovers, 200);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/v1/staff/home-care/assignments/:assignmentId/handover',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const handover = await homeCareCareTaskService.recordShiftHandover(
+          req.user!.id,
+          req.params.assignmentId as string,
+          req.body
+        );
+        sendSuccess(res, handover, 201);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   app.use(errorHandler);
-
   return app;
-};
+}

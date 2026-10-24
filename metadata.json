@@ -1,6 +1,6 @@
 {
-  "name": "NityaAyu Healthcare",
-  "description": "Unified healthcare ecosystem connecting patients, caregivers, nurses, doctors, and healthcare providers.",
+  "name": "NityaAyu",
+  "description": "Bilingual (Hindi/English) healthcare app with patient and clinical workflows, safe Room persistence, and medication alarms",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -12,10 +12,12 @@ export interface CreateHomeCareBookingInput {
   patientNotes?: string | null;
   careRequirements?: string | null;
 }
+export const CreateHomeCareBookingInput = {};
 
 export interface CancelHomeCareBookingInput {
   reason: string;
 }
+export const CancelHomeCareBookingInput = {};
 
 export interface HomeCareBookingResponse {
   id: string;
@@ -50,3 +52,4 @@ export interface HomeCareBookingResponse {
   createdAt: string;
   updatedAt: string;
 }
+export const HomeCareBookingResponse = {};

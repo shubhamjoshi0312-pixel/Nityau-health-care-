@@ -1,52 +1,115 @@
-import { isDatabaseConnected, prisma } from '../../database/prisma.js';
-import { logger } from '../utils/logger.util.js';
+import crypto from 'crypto';
 import { AuditAction } from '@prisma/client';
+import { prisma, isDatabaseConnected, type DatabaseClient } from '../../database/prisma.js';
 
-export interface AuditLogParams {
-  actorId?: string;
-  action: AuditAction;
+export interface AuditEventInput {
+  actorId: string;
+  action: AuditAction | string;
   resourceType: string;
-  resourceId?: string;
+  resourceId: string;
   ipAddress?: string;
   userAgent?: string;
   details?: Record<string, unknown>;
 }
+export const AuditEventInput = {};
 
-export class AuditService {
-  /**
-   * Persists an audit log event into the database when connected.
-   * If database is offline, logs as structured security event without crashing request.
-   */
-  async record(params: AuditLogParams): Promise<void> {
-    const { actorId, action, resourceType, resourceId, ipAddress, userAgent, details } = params;
+export interface AuditEventRecord extends AuditEventInput {
+  id: string;
+  createdAt: string;
+}
+export const AuditEventRecord = {};
+
+const FORBIDDEN_AUDIT_KEYS = new Set([
+  'password',
+  'passwordhash',
+  'passwordsalt',
+  'token',
+  'accesstoken',
+  'refreshtoken',
+  'otp',
+  'testotp',
+  'pendingstartotp',
+  'pendingendotp',
+  'startotphash',
+  'endotphash',
+  'secret',
+]);
+
+function sanitizeAuditDetails(
+  details?: Record<string, unknown>
+): Record<string, unknown> | undefined {
+  if (!details) return undefined;
+  const sanitized: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(details)) {
+    if (FORBIDDEN_AUDIT_KEYS.has(k.toLowerCase())) {
+      continue;
+    }
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      sanitized[k] = sanitizeAuditDetails(v as Record<string, unknown>);
+    } else {
+      sanitized[k] = v;
+    }
+  }
+  return sanitized;
+}
+
+class AuditService {
+  private readonly events: AuditEventRecord[] = [];
+
+  async record(input: AuditEventInput, tx?: DatabaseClient): Promise<AuditEventRecord> {
+    const safeDetails = sanitizeAuditDetails(input.details);
+    const dbClient = tx || prisma;
 
     if (isDatabaseConnected()) {
-      try {
-        await prisma.auditLog.create({
-          data: {
-            actorId: actorId ?? null,
-            action,
-            resourceType,
-            resourceId: resourceId ?? null,
-            ipAddress: ipAddress ?? null,
-            userAgent: userAgent ?? null,
-            detailsJson: details ? JSON.stringify(details) : null,
-          },
-        });
-        return;
-      } catch (err) {
-        logger.error('Failed to write audit log to database', err, { action, resourceType });
+      const created = await dbClient.auditLog.create({
+        data: {
+          actorId: input.actorId,
+          action: input.action as AuditAction,
+          resourceType: input.resourceType,
+          resourceId: input.resourceId,
+          ipAddress: input.ipAddress ?? null,
+          userAgent: input.userAgent ?? null,
+          detailsJson: safeDetails ? JSON.stringify(safeDetails) : null,
+        },
+      });
+      const entry: AuditEventRecord = {
+        id: created.id,
+        actorId: created.actorId,
+        action: created.action,
+        resourceType: created.resourceType,
+        resourceId: created.resourceId,
+        ipAddress: created.ipAddress ?? undefined,
+        userAgent: created.userAgent ?? undefined,
+        details: safeDetails,
+        createdAt: created.createdAt.toISOString(),
+      };
+      if (!tx) {
+        this.events.push(entry);
       }
+      return entry;
     }
 
-    // Structured logging fallback for audit observability
-    logger.info(`[AUDIT EVENT: ${action}]`, {
-      actorId,
-      action,
-      resourceType,
-      resourceId,
-      details,
-    });
+    const fallbackEntry: AuditEventRecord = {
+      id: crypto.randomUUID(),
+      actorId: input.actorId,
+      action: input.action,
+      resourceType: input.resourceType,
+      resourceId: input.resourceId,
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
+      details: safeDetails,
+      createdAt: new Date().toISOString(),
+    };
+    this.events.push(fallbackEntry);
+    return fallbackEntry;
+  }
+
+  getRecordedEvents(): AuditEventRecord[] {
+    return [...this.events];
+  }
+
+  clearTestStore(): void {
+    this.events.length = 0;
   }
 }
 

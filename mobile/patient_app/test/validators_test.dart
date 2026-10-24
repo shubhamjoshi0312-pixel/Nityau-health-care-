@@ -48,4 +48,22 @@ void main() {
       expect(Validators.validateOtp('999999'), isNull);
     });
   });
+
+  group('Validators - Password Validation', () {
+    test('rejects empty or null password', () {
+      expect(Validators.validatePassword(null), isNotNull);
+      expect(Validators.validatePassword(''), isNotNull);
+    });
+
+    test('rejects passwords shorter than 6 characters', () {
+      expect(Validators.validatePassword('12345'), isNotNull);
+      expect(Validators.validatePassword('abc'), isNotNull);
+    });
+
+    test('accepts passwords of 6 or more characters', () {
+      expect(Validators.validatePassword('123456'), isNull);
+      expect(Validators.validatePassword('secret123'), isNull);
+      expect(Validators.validatePassword('P@ssw0rdSecure!'), isNull);
+    });
+  });
 }

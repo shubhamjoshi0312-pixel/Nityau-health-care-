@@ -1,4 +1,4 @@
-import { Response, NextFunction } from 'express';
+import type { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { AppError } from '../../common/errors/app-error.js';
@@ -56,7 +56,7 @@ export class HomeCareAssignmentController {
         throw AppError.unauthorized('User identity not found in token', ErrorCodes.UNAUTHORIZED);
       }
 
-      const { bookingId, staffUserId, availabilityId } = req.body;
+      const { bookingId, staffUserId, availabilityId } = req.body || {};
 
       const clientContext = {
         ip: req.ip || req.socket.remoteAddress,
@@ -77,7 +77,7 @@ export class HomeCareAssignmentController {
 
   /**
    * GET /api/v1/staff/home-care/assignments
-   * List assignments for the authenticated staff member
+   * List assignments for the authenticated staff member (bounded pagination)
    */
   async listAssignments(
     req: AuthenticatedRequest,
@@ -94,7 +94,8 @@ export class HomeCareAssignmentController {
 
       const assignments = await homeCareAssignmentService.listStaffAssignments(
         staffUserId,
-        statusFilter
+        statusFilter,
+        req.query as Record<string, unknown>
       );
 
       sendSuccess(res, assignments, 200);
@@ -138,7 +139,7 @@ export class HomeCareAssignmentController {
 
   /**
    * POST /api/v1/staff/home-care/assignments/:id/accept
-   * Accept an offered assignment (concurrency safe)
+   * Accept an offered assignment (transactional & concurrency safe)
    */
   async acceptAssignment(
     req: AuthenticatedRequest,
@@ -185,7 +186,7 @@ export class HomeCareAssignmentController {
         throw AppError.unauthorized('Staff identity not found in token', ErrorCodes.UNAUTHORIZED);
       }
 
-      const { rejectionReason } = req.body;
+      const { rejectionReason } = req.body || {};
 
       const clientContext = {
         ip: req.ip || req.socket.remoteAddress,

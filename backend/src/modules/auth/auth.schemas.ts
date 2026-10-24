@@ -1,41 +1,73 @@
 import { z } from 'zod';
+import { AppError } from '../../common/errors/app-error.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 
-// Clean and normalize 10-digit mobile number format
-const indianMobileRegex = /^(\+91[\-\s]?)?[6-9]\d{9}$/;
+const INDIAN_MOBILE_REGEX = /^[6-9][0-9]{9}$/;
 
-export const requestOtpSchema = z.object({
-  mobile: z
-    .string({ required_error: 'Mobile number is required' })
-    .trim()
-    .refine((val) => indianMobileRegex.test(val), {
-      message: 'Please enter a valid 10-digit Indian mobile number (e.g., 9876543210 or +919876543210)',
-    })
-    .transform((val) => {
-      // Normalize to 10 digits without prefix
-      const digits = val.replace(/\D/g, '');
-      return digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
-    }),
-  role: z.nativeEnum(UserRole).optional().default(UserRole.PATIENT),
-});
+export const registerZodSchema = z
+  .object({
+    mobile: z
+      .string()
+      .trim()
+      .regex(INDIAN_MOBILE_REGEX, 'Mobile number must be a valid 10-digit Indian mobile number'),
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters long')
+      .max(128, 'Password must not exceed 128 characters')
+      .refine(
+        (val) => /[A-Za-z]/.test(val) && /[0-9]/.test(val),
+        'Password must contain at least one letter and one number'
+      ),
+    fullName: z
+      .string()
+      .trim()
+      .min(2, 'fullName must be at least 2 characters')
+      .max(120, 'fullName must not exceed 120 characters'),
+    role: z.nativeEnum(UserRole).optional(),
+  })
+  .strict();
 
-export const verifyOtpSchema = z.object({
-  mobile: z
-    .string({ required_error: 'Mobile number is required' })
-    .trim()
-    .transform((val) => {
-      const digits = val.replace(/\D/g, '');
-      return digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
-    })
-    .refine((val) => /^[6-9]\d{9}$/.test(val), {
-      message: 'Invalid mobile number format',
-    }),
-  otp: z
-    .string({ required_error: 'OTP is required' })
-    .trim()
-    .length(6, { message: 'OTP must be exactly 6 numeric digits' })
-    .regex(/^\d{6}$/, { message: 'OTP must contain only digits' }),
-});
+export const loginZodSchema = z
+  .object({
+    mobile: z
+      .string()
+      .trim()
+      .regex(INDIAN_MOBILE_REGEX, 'Mobile number must be a valid 10-digit Indian mobile number'),
+    password: z
+      .string()
+      .min(1, 'Password is required')
+      .max(128, 'Password must not exceed 128 characters'),
+  })
+  .strict();
 
-export type RequestOtpInput = z.infer<typeof requestOtpSchema>;
-export type VerifyOtpInput = z.infer<typeof verifyOtpSchema>;
+export interface RegisterInput {
+  mobile: string;
+  password: string;
+  fullName: string;
+  role?: UserRole;
+}
+export const RegisterInput = {};
+
+export interface LoginInput {
+  mobile: string;
+  password: string;
+}
+export const LoginInput = {};
+
+export function validateRegisterInput(raw: unknown): RegisterInput {
+  const parsed = registerZodSchema.safeParse(raw);
+  if (!parsed.success) {
+    const message = parsed.error.issues.map((i) => i.message).join('; ');
+    throw AppError.validation(message || 'Invalid registration payload', parsed.error.issues);
+  }
+  return parsed.data;
+}
+
+export function validateLoginInput(raw: unknown): LoginInput {
+  const parsed = loginZodSchema.safeParse(raw);
+  if (!parsed.success) {
+    const message = parsed.error.issues.map((i) => i.message).join('; ');
+    throw AppError.validation(message || 'Invalid login payload', parsed.error.issues);
+  }
+  return parsed.data;
+}

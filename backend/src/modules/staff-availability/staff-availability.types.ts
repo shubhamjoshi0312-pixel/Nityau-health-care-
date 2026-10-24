@@ -9,10 +9,12 @@ export interface CreateStaffAvailabilityInput {
   shiftType: HomeCareShiftType;
   serviceType: HomeCareServiceType;
 }
+export const CreateStaffAvailabilityInput = {};
 
 export interface CancelStaffAvailabilityInput {
   reason: string;
 }
+export const CancelStaffAvailabilityInput = {};
 
 export interface StaffAvailabilityResponse {
   id: string;
@@ -38,3 +40,4 @@ export interface StaffAvailabilityResponse {
   createdAt: string;
   updatedAt: string;
 }
+export const StaffAvailabilityResponse = {};

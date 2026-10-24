@@ -1,5 +1,5 @@
 import { AuditAction, BloodGroup, Gender } from '@prisma/client';
-import { prisma, isDatabaseConnected } from '../../database/prisma.js';
+import { prisma } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { auditService } from '../../common/services/audit.service.js';
@@ -12,7 +12,10 @@ import {
   PatientProfileResponse,
   ProfileCompletionDetails,
 } from './patient.types.js';
-import { UpdatePatientProfileInput } from './patient.schemas.js';
+import {
+  UpdatePatientConsentInput,
+  UpdatePatientProfileInput,
+} from './patient.schemas.js';
 
 export class PatientService {
   /**
@@ -54,9 +57,7 @@ export class PatientService {
       { key: 'dateOfBirth', isComplete: Boolean(data.dateOfBirth) },
       {
         key: 'gender',
-        isComplete: Boolean(
-          data.gender && data.gender !== Gender.NOT_SPECIFIED
-        ),
+        isComplete: Boolean(data.gender && data.gender !== Gender.NOT_SPECIFIED),
       },
       {
         key: 'bloodGroup',
@@ -70,9 +71,7 @@ export class PatientService {
       { key: 'state', isComplete: Boolean(data.state && data.state.trim().length > 0) },
       {
         key: 'pincode',
-        isComplete: Boolean(
-          data.pincode && /^[1-9][0-9]{5}$/.test(data.pincode.trim())
-        ),
+        isComplete: Boolean(data.pincode && /^[1-9][0-9]{5}$/.test(data.pincode.trim())),
       },
       {
         key: 'emergencyContact',
@@ -98,13 +97,10 @@ export class PatientService {
   }
 
   /**
-   * Retrieves authenticated patient profile
+   * Retrieves authenticated patient profile from Prisma repository.
+   * Never returns hardcoded demo profiles.
    */
   async getProfile(userId: string): Promise<PatientProfileResponse> {
-    if (!isDatabaseConnected()) {
-      return this.buildFallbackProfile(userId);
-    }
-
     let patient = await prisma.patient.findUnique({
       where: { userId },
       include: { user: true },
@@ -126,12 +122,11 @@ export class PatientService {
             data: {
               userId,
               patientId,
-              fullName: `Patient ${user.mobile.slice(-4)}`,
+              fullName: user.fullName || `Patient ${user.mobile.slice(-4)}`,
             },
             include: { user: true },
           });
 
-          // Audit record for initial patient profile creation
           await auditService.record({
             actorId: userId,
             action: AuditAction.PATIENT_PROFILE_CREATED,
@@ -146,7 +141,6 @@ export class PatientService {
         } catch (error: any) {
           if (error?.code === 'P2002') {
             const target = (error?.meta?.target as string[]) || [];
-            // If concurrent request already created the record for this user
             if (target.includes('user_id') || target.includes('userId')) {
               patient = await prisma.patient.findUnique({
                 where: { userId },
@@ -154,16 +148,21 @@ export class PatientService {
               });
               if (patient) break;
             }
-            // If collision occurred on patientId, retry with fresh random ID
             attempts++;
             if (attempts >= maxAttempts) {
-              logger.error('Failed to allocate unique Patient ID after max retries', { userId, attempts });
+              logger.error('Failed to allocate unique Patient ID after max retries', {
+                userId,
+                attempts,
+              });
               throw AppError.internal(
                 'Could not complete patient profile creation due to unique identifier allocation. Please retry.'
               );
             }
           } else {
-            logger.error('Database error during patient creation', { error: error?.message, userId });
+            logger.error('Database error during patient creation', {
+              error: error?.message,
+              userId,
+            });
             throw AppError.internal('Failed to initialize patient profile');
           }
         }
@@ -185,10 +184,6 @@ export class PatientService {
     input: UpdatePatientProfileInput,
     clientContext?: { ip?: string; userAgent?: string }
   ): Promise<PatientProfileResponse> {
-    if (!isDatabaseConnected()) {
-      return this.buildFallbackProfile(userId, input);
-    }
-
     const existing = await prisma.patient.findUnique({
       where: { userId },
       include: { user: true },
@@ -243,7 +238,9 @@ export class PatientService {
         city: input.city !== undefined ? input.city : undefined,
         state: input.state !== undefined ? input.state : undefined,
         pincode: input.pincode !== undefined ? input.pincode : undefined,
-        emergencyContactsJson: input.emergencyContacts ? JSON.stringify(input.emergencyContacts) : undefined,
+        emergencyContactsJson: input.emergencyContacts
+          ? JSON.stringify(input.emergencyContacts)
+          : undefined,
         allergiesJson: input.allergies ? JSON.stringify(input.allergies) : undefined,
         importantMedicalInfoJson: input.importantMedicalInfo
           ? JSON.stringify({ ...input.importantMedicalInfo, classification: 'PATIENT_REPORTED' })
@@ -289,6 +286,98 @@ export class PatientService {
       pincode: profile.address.pincode,
       emergencyContacts: profile.emergencyContacts,
     });
+  }
+
+  /**
+   * Lists patient consent records scoped strictly to the authenticated patient user.
+   */
+  async listConsents(userId: string) {
+    const records = await prisma.patientConsent.findMany({
+      where: { patientUserId: userId },
+      orderBy: { updatedAt: 'desc' },
+    });
+    return records.map((c) => ({
+      id: c.id,
+      patientUserId: c.patientUserId,
+      purpose: c.purpose,
+      isGranted: c.isGranted,
+      consentVersion: c.consentVersion,
+      grantedAt: c.grantedAt ? c.grantedAt.toISOString() : null,
+      revokedAt: c.revokedAt ? c.revokedAt.toISOString() : null,
+      updatedAt: c.updatedAt.toISOString(),
+    }));
+  }
+
+  /**
+   * Grants or revokes a specific patient consent purpose and records an audit event.
+   */
+  async upsertConsent(
+    userId: string,
+    input: UpdatePatientConsentInput,
+    clientContext?: { ip?: string; userAgent?: string }
+  ) {
+    const patient = await prisma.patient.findUnique({ where: { userId } });
+    const now = new Date();
+    const version = input.consentVersion || '1.0';
+
+    const record = await prisma.$transaction(async (tx) => {
+      const saved = await tx.patientConsent.upsert({
+        where: {
+          patientUserId_purpose: {
+            patientUserId: userId,
+            purpose: input.purpose,
+          },
+        },
+        create: {
+          patientUserId: userId,
+          patientProfileId: patient?.id ?? null,
+          purpose: input.purpose,
+          isGranted: input.isGranted,
+          consentVersion: version,
+          grantedAt: input.isGranted ? now : null,
+          revokedAt: input.isGranted ? null : now,
+        },
+        update: {
+          patientProfileId: patient?.id ?? null,
+          isGranted: input.isGranted,
+          consentVersion: version,
+          grantedAt: input.isGranted ? now : undefined,
+          revokedAt: input.isGranted ? null : now,
+        },
+      });
+
+      await auditService.record(
+        {
+          actorId: userId,
+          action: input.isGranted
+            ? AuditAction.PATIENT_CONSENT_GRANTED
+            : AuditAction.PATIENT_CONSENT_REVOKED,
+          resourceType: 'PatientConsent',
+          resourceId: saved.id,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+          details: {
+            purpose: input.purpose,
+            isGranted: input.isGranted,
+            consentVersion: version,
+          },
+        },
+        tx
+      );
+
+      return saved;
+    });
+
+    return {
+      id: record.id,
+      patientUserId: record.patientUserId,
+      purpose: record.purpose,
+      isGranted: record.isGranted,
+      consentVersion: record.consentVersion,
+      grantedAt: record.grantedAt ? record.grantedAt.toISOString() : null,
+      revokedAt: record.revokedAt ? record.revokedAt.toISOString() : null,
+      updatedAt: record.updatedAt.toISOString(),
+    };
   }
 
   private mapToResponse(patient: any, mobile: string): PatientProfileResponse {
@@ -337,7 +426,9 @@ export class PatientService {
       dateOfBirth: patient.dateOfBirth ? patient.dateOfBirth.toISOString().split('T')[0] : null,
       gender: patient.gender ?? Gender.NOT_SPECIFIED,
       bloodGroup: patient.bloodGroup ?? BloodGroup.NOT_SPECIFIED,
-      bloodGroupDisplay: PatientService.bloodGroupToDisplay(patient.bloodGroup ?? BloodGroup.NOT_SPECIFIED),
+      bloodGroupDisplay: PatientService.bloodGroupToDisplay(
+        patient.bloodGroup ?? BloodGroup.NOT_SPECIFIED
+      ),
       profilePhotoUrl: patient.profilePhotoUrl,
       address: {
         line1: patient.addressLine1,
@@ -354,65 +445,6 @@ export class PatientService {
       abhaLinked: patient.abhaLinked ?? false,
       createdAt: patient.createdAt.toISOString(),
       updatedAt: patient.updatedAt.toISOString(),
-    };
-  }
-
-  private buildFallbackProfile(userId: string, input?: UpdatePatientProfileInput): PatientProfileResponse {
-    const completion = PatientService.calculateCompletion({
-      firstName: input?.firstName ?? 'Ananya',
-      lastName: input?.lastName ?? 'Sharma',
-      dateOfBirth: input?.dateOfBirth ? new Date(input.dateOfBirth) : new Date('1990-05-15'),
-      gender: input?.gender ?? Gender.FEMALE,
-      bloodGroup: input?.bloodGroup ?? BloodGroup.B_POSITIVE,
-      city: input?.city ?? 'Bengaluru',
-      state: input?.state ?? 'Karnataka',
-      pincode: input?.pincode ?? '560001',
-      emergencyContacts: input?.emergencyContacts ?? [
-        { name: 'Rohan Sharma', relationship: 'Spouse', mobile: '9876543210', priority: 1, isActive: true },
-      ],
-    });
-
-    return {
-      id: 'dev-profile-uuid',
-      patientId: 'NA-P-TEST8888',
-      userId,
-      mobile: '9876543210',
-      firstName: input?.firstName ?? 'Ananya',
-      middleName: input?.middleName ?? null,
-      lastName: input?.lastName ?? 'Sharma',
-      fullName: `${input?.firstName ?? 'Ananya'} ${input?.lastName ?? 'Sharma'}`,
-      dateOfBirth: input?.dateOfBirth ?? '1990-05-15',
-      gender: input?.gender ?? Gender.FEMALE,
-      bloodGroup: input?.bloodGroup ?? BloodGroup.B_POSITIVE,
-      bloodGroupDisplay: PatientService.bloodGroupToDisplay(input?.bloodGroup ?? BloodGroup.B_POSITIVE),
-      profilePhotoUrl: null,
-      address: {
-        line1: input?.addressLine1 ?? '123 MG Road',
-        line2: input?.addressLine2 ?? 'Indiranagar',
-        city: input?.city ?? 'Bengaluru',
-        state: input?.state ?? 'Karnataka',
-        pincode: input?.pincode ?? '560001',
-      },
-      emergencyContacts: input?.emergencyContacts ?? [
-        { name: 'Rohan Sharma', relationship: 'Spouse', mobile: '9876543210', priority: 1, isActive: true },
-      ],
-      allergies: input?.allergies ?? [
-        { allergen: 'Penicillin', severity: 'SEVERE', reaction: 'Rash', notes: 'Diagnosed 2018' },
-      ],
-      importantMedicalInfo: input?.importantMedicalInfo
-        ? { ...input.importantMedicalInfo, classification: 'PATIENT_REPORTED' as const }
-        : {
-            conditions: ['Mild Asthma'],
-            surgeries: ['Appendectomy (2015)'],
-            implants: [],
-            alerts: ['Penicillin Allergy'],
-            classification: 'PATIENT_REPORTED',
-          },
-      preferredLanguage: input?.preferredLanguage ?? 'en',
-      profileCompletionPercentage: completion.percentage,
-      abhaLinked: false,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
     };
   }
 }

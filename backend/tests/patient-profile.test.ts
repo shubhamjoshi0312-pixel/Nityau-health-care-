@@ -1,4 +1,4 @@
-import { test, describe } from 'node:test';
+import { test, describe, before } from 'node:test';
 import assert from 'node:assert';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
@@ -6,21 +6,40 @@ import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { generatePatientId } from '../src/common/utils/patient-id.util.js';
 import { PatientService } from '../src/modules/patient/patient.service.js';
+import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
+import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 import { BloodGroup, Gender } from '@prisma/client';
 
-describe('Step 3.1: Patient Identity & Profile Foundation', () => {
+describe('Step 3.1: Patient Identity & Profile Foundation (Test Adapter)', () => {
   const app = createApp();
+
+  before(() => {
+    testPrismaAdapter.reset();
+    injectTestDatabaseAdapter(testPrismaAdapter);
+    testPrismaAdapter.seedTestUser({
+      id: 'patient-uuid-1111',
+      mobile: '9811122233',
+      role: UserRole.PATIENT,
+      fullName: 'Aarav Verma',
+    });
+    testPrismaAdapter.seedTestUser({
+      id: 'patient-uuid-2222',
+      mobile: '9844455566',
+      role: UserRole.PATIENT,
+      fullName: 'Patient Two',
+    });
+    testPrismaAdapter.seedTestUser({
+      id: 'nurse-uuid-3333',
+      mobile: '9877788899',
+      role: UserRole.STAFF_NURSE,
+      fullName: 'Nurse Three',
+    });
+  });
 
   // Test Tokens
   const patientAToken = cryptoUtil.signAccessToken({
     userId: 'patient-uuid-1111',
     mobile: '9811122233',
-    role: UserRole.PATIENT,
-  });
-
-  const patientBToken = cryptoUtil.signAccessToken({
-    userId: 'patient-uuid-2222',
-    mobile: '9844455566',
     role: UserRole.PATIENT,
   });
 
@@ -235,9 +254,12 @@ describe('Step 3.1: Patient Identity & Profile Foundation', () => {
 
     for (const id of samples) {
       assert.match(id, /^NA-P-[2-9A-HJ-NP-Z]{8}$/, `ID ${id} must match format NA-P-XXXXXXXX`);
-      // Assert no current year or month embedded
       const currentYear = new Date().getFullYear().toString();
-      assert.strictEqual(id.includes(currentYear), false, `ID ${id} must not contain year ${currentYear}`);
+      assert.strictEqual(
+        id.includes(currentYear),
+        false,
+        `ID ${id} must not contain year ${currentYear}`
+      );
     }
   });
 });

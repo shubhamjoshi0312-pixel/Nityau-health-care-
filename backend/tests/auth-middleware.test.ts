@@ -1,4 +1,4 @@
-import { test, describe } from 'node:test';
+import { test, describe, before } from 'node:test';
 import assert from 'node:assert';
 import request from 'supertest';
 import express, { Response } from 'express';
@@ -11,8 +11,15 @@ import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { sendSuccess } from '../src/common/utils/response.util.js';
 import { AuthenticatedRequest } from '../src/common/types/common.types.js';
 import { env } from '../src/config/env.js';
+import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
+import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 
 describe('Auth & RBAC Middleware Foundation', () => {
+  before(() => {
+    testPrismaAdapter.reset();
+    injectTestDatabaseAdapter(testPrismaAdapter);
+  });
+
   // Test express harness with protected test routes
   const app = express();
   app.use(express.json());
@@ -38,7 +45,7 @@ describe('Auth & RBAC Middleware Foundation', () => {
     '/protected-admin-area',
     authenticateToken,
     requireRole(UserRole.SUPER_ADMIN),
-    (req: AuthenticatedRequest, res: Response) => {
+    (_req: AuthenticatedRequest, res: Response) => {
       sendSuccess(res, { area: 'admin-console' });
     }
   );
@@ -64,7 +71,6 @@ describe('Auth & RBAC Middleware Foundation', () => {
   });
 
   test('Rejects request with 401 when token is expired', async () => {
-    // Manually sign a token that expired 10 seconds ago
     const expiredToken = jwt.sign(
       {
         userId: 'test-user-expired',
@@ -72,7 +78,11 @@ describe('Auth & RBAC Middleware Foundation', () => {
         role: UserRole.PATIENT,
       },
       env.JWT_ACCESS_SECRET,
-      { expiresIn: '-10s' }
+      {
+        expiresIn: '-10s',
+        issuer: env.JWT_ISSUER,
+        audience: env.JWT_AUDIENCE,
+      }
     );
 
     const res = await request(app)
@@ -103,6 +113,30 @@ describe('Auth & RBAC Middleware Foundation', () => {
     assert.strictEqual(res.body.error.code, 'INVALID_TOKEN');
   });
 
+  test('Rejects request with 401 when token has wrong issuer or audience', async () => {
+    const wrongIssuerToken = jwt.sign(
+      {
+        userId: 'test-user-123',
+        mobile: '9800011122',
+        role: UserRole.PATIENT,
+      },
+      env.JWT_ACCESS_SECRET,
+      {
+        expiresIn: '5m',
+        issuer: 'untrusted-external-issuer',
+        audience: env.JWT_AUDIENCE,
+      }
+    );
+
+    const res = await request(app)
+      .get('/protected-me')
+      .set('Authorization', `Bearer ${wrongIssuerToken}`);
+
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.success, false);
+    assert.strictEqual(res.body.error.code, 'INVALID_TOKEN');
+  });
+
   test('Accepts valid Bearer token for authenticated route', async () => {
     const token = cryptoUtil.signAccessToken({
       userId: 'test-user-123',
@@ -118,6 +152,7 @@ describe('Auth & RBAC Middleware Foundation', () => {
     assert.strictEqual(res.body.success, true);
     assert.strictEqual(res.body.data.user.id, 'test-user-123');
     assert.strictEqual(res.body.data.user.role, UserRole.PATIENT);
+    assert.ok(res.body.data.user.jti);
   });
 
   test('Rejects request with 403 when user lacks required role (PATIENT accessing nurse area)', async () => {
