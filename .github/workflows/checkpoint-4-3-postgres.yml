@@ -146,14 +146,26 @@ jobs:
         run: |
           set -euo pipefail
           unset DATABASE_URL
-          TEST_OUTPUT="$(node --experimental-transform-types --import ./backend/tests/register-ts.mjs --test backend/tests/phase10e-postgres-concurrency.test.ts backend/tests/phase8d-staff-e2e.test.ts)"
+          set +e
+          TEST_OUTPUT="$(node --experimental-transform-types --import ./backend/tests/register-ts.mjs --test backend/tests/phase10e-postgres-concurrency.test.ts backend/tests/phase8d-staff-e2e.test.ts 2>&1)"
+          TEST_EXIT_CODE=$?
+          set -e
           printf "%s\n" "${TEST_OUTPUT}"
-          if printf "%s\n" "${TEST_OUTPUT}" | grep -qE "^# skipped [1-9]"; then
-            echo "Verification failed: One or more live PostgreSQL tests were skipped!"
+          if [ "${TEST_EXIT_CODE}" -ne 0 ]; then
+            echo "Verification failed: Node.js test runner exited with non-zero code ${TEST_EXIT_CODE}."
+            exit "${TEST_EXIT_CODE}"
+          fi
+          if ! printf "%s\n" "${TEST_OUTPUT}" | grep -qE "^# tests [1-9][0-9]*$"; then
+            echo "Verification failed: Missing TAP test summary in output (fail-closed)."
             exit 1
           fi
           if ! printf "%s\n" "${TEST_OUTPUT}" | grep -q "^# fail 0$"; then
-            echo "Verification failed: One or more tests failed!"
+            echo "Verification failed: TAP summary does not contain '# fail 0'."
             exit 1
           fi
-          echo "All live PostgreSQL integration and concurrency tests executed and passed with 0 skipped."
+          if ! printf "%s\n" "${TEST_OUTPUT}" | grep -q "^# skipped 0$"; then
+            echo "Verification failed: TAP summary does not contain '# skipped 0' (one or more live PostgreSQL tests were skipped)."
+            exit 1
+          fi
+          echo "All live PostgreSQL integration and concurrency tests executed and passed with exit code 0, # fail 0, and # skipped 0."
+
