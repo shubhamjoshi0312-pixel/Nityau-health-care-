@@ -14,8 +14,14 @@ import com.example.data.local.entity.MedicineReminderEntity
 import com.example.data.local.entity.ShiftHandoverEntity
 import com.example.notification.BootAndRescheduleReceiver
 import com.example.notification.MedicineAlarmScheduler
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -1231,5 +1237,836 @@ class NityaAyuSecurityAndPersistenceTest {
     assertNotNull(hasNotificationPerm)
     assertNotNull(canScheduleExact)
     Unit
+  }
+
+  // ==============================================================================
+  // 7. CHECKPOINT 4 SECURITY REMEDIATION TESTS (FIND-CP4-001 & FIND-CP4-002)
+  // ==============================================================================
+
+  @get:org.junit.Rule
+  val composeTestRule = androidx.compose.ui.test.junit4.createComposeRule()
+
+  @Test
+  fun testFindCp4001_authScreenRealBackendLoginAndSignup_neverInvokesDemoCallbackInDebugOrRelease() {
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/api/v1/auth/login") { exchange ->
+      val bodyBytes = JSONObject()
+        .put("success", true)
+        .put(
+          "data",
+          JSONObject()
+            .put(
+              "user",
+              JSONObject()
+                .put("id", "usr-ui-cp4-login")
+                .put("mobile", "9876543210")
+                .put("role", "PATIENT")
+                .put("fullName", "Ramesh Kumar")
+                .put("isActive", true)
+            )
+            .put("accessToken", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.uilogin.sig")
+            .put("expiresIn", "12h")
+        )
+        .toString()
+        .toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.set("Content-Type", "application/json")
+      exchange.sendResponseHeaders(200, bodyBytes.size.toLong())
+      exchange.responseBody.use { it.write(bodyBytes) }
+    }
+    server.createContext("/api/v1/auth/register") { exchange ->
+      val bodyBytes = JSONObject()
+        .put("success", true)
+        .put(
+          "data",
+          JSONObject()
+            .put(
+              "user",
+              JSONObject()
+                .put("id", "usr-ui-cp4-signup")
+                .put("mobile", "9876501234")
+                .put("role", "PATIENT")
+                .put("fullName", "Sunita Devi")
+                .put("isActive", true)
+            )
+            .put("accessToken", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.uisignup.sig")
+            .put("expiresIn", "12h")
+        )
+        .toString()
+        .toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.set("Content-Type", "application/json")
+      exchange.sendResponseHeaders(201, bodyBytes.size.toLong())
+      exchange.responseBody.use { it.write(bodyBytes) }
+    }
+    server.createContext("/api/v1/patient/profile") { exchange ->
+      val bodyBytes = JSONObject()
+        .put("success", true)
+        .put(
+          "data",
+          JSONObject()
+            .put("id", "prof-ui-1")
+            .put("patientId", "NA-PAT-UI-01")
+            .put("userId", "usr-ui-cp4-login")
+            .put("mobile", "9876543210")
+            .put("fullName", "Ramesh Kumar")
+            .put("bloodGroup", "O_POS")
+            .put("bloodGroupDisplay", "O+")
+            .put("importantMedicalInfo", JSONObject().put("classification", "PATIENT_REPORTED"))
+        )
+        .toString()
+        .toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.set("Content-Type", "application/json")
+      exchange.sendResponseHeaders(200, bodyBytes.size.toLong())
+      exchange.responseBody.use { it.write(bodyBytes) }
+    }
+    server.start()
+
+    try {
+      val baseUrl = "http://127.0.0.1:${server.address.port}"
+      val client = com.example.data.remote.NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+      val backingMap = java.util.concurrent.ConcurrentHashMap<String, String>()
+      val backingStore = object : com.example.data.remote.SessionKeyValueBackingStore {
+        override fun readRaw(key: String): String? = backingMap[key]
+        override fun writeRaw(key: String, value: String) { backingMap[key] = value }
+        override fun removeRaw(key: String) { backingMap.remove(key) }
+      }
+      val jvmCipher = object : com.example.data.remote.SessionCipherEngine {
+        private val rng = java.security.SecureRandom()
+        private var secretKey = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256, rng) }.generateKey()
+        override fun encrypt(
+          plaintext: ByteArray,
+          aad: ByteArray
+        ): com.example.data.remote.CiphertextEnvelope {
+          val iv = ByteArray(12).also { rng.nextBytes(it) }
+          val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+          cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey, javax.crypto.spec.GCMParameterSpec(128, iv))
+          cipher.updateAAD(aad)
+          return com.example.data.remote.CiphertextEnvelope(iv = iv, ciphertextWithTag = cipher.doFinal(plaintext))
+        }
+        override fun decrypt(
+          envelope: com.example.data.remote.CiphertextEnvelope,
+          aad: ByteArray
+        ): ByteArray {
+          val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+          cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey, javax.crypto.spec.GCMParameterSpec(128, envelope.iv))
+          cipher.updateAAD(aad)
+          return cipher.doFinal(envelope.ciphertextWithTag)
+        }
+        override fun resetKeyOnCorruption() {
+          secretKey = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256, rng) }.generateKey()
+        }
+      }
+      val tokenStore = com.example.data.remote.SecureSessionTokenStore(
+        backingStore = backingStore,
+        cipherEngine = jvmCipher
+      )
+      val authRepo = com.example.data.remote.BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+      val patientRepo = com.example.data.remote.BackendPatientRepository(
+        backendClient = client,
+        authRepository = authRepo,
+        defaultDatabase = db
+      )
+      val homeCareRepo = com.example.data.remote.BackendHomeCareRepository(
+        backendClient = client,
+        authRepository = authRepo
+      )
+
+      // Test in Debug Mode (isDebugBuild = true) where onEnterDebugDemoSandbox WOULD overwrite SERVER_AUTHENTICATED if onPatientLoginSuccess were called!
+      val debugCoordinator = SessionLifecycleCoordinator(
+        backendClient = client,
+        authRepository = authRepo,
+        patientRepository = patientRepo,
+        homeCareRepository = homeCareRepo,
+        profileDao = db.patientLocalProfileDao(),
+        database = db,
+        isDebugBuild = true
+      )
+
+      val loginDemoCallbackCount = java.util.concurrent.atomic.AtomicInteger(0)
+      val verifiedCallbackCount = java.util.concurrent.atomic.AtomicInteger(0)
+      var currentModeIsRelease by androidx.compose.runtime.mutableStateOf(false)
+
+      composeTestRule.setContent {
+        com.example.ui.theme.NityaAyuTheme {
+          com.example.ui.screens.AuthScreen(
+            isHindi = false,
+            onLanguageToggle = {},
+            onPatientLoginSuccess = { demoMobile ->
+              loginDemoCallbackCount.incrementAndGet()
+              kotlinx.coroutines.runBlocking {
+                debugCoordinator.onEnterDebugDemoSandbox(demoMobile)
+              }
+            },
+            onPatientBackendSessionVerified = { verifiedSession ->
+              verifiedCallbackCount.incrementAndGet()
+              kotlinx.coroutines.runBlocking {
+                if (!currentModeIsRelease) {
+                  debugCoordinator.onVerifiedPatientSessionHandoff(verifiedSession)
+                }
+              }
+            },
+            onStaffLoginSuccess = { _, _ -> },
+            onExploreGuest = {},
+            backendClient = client,
+            authRepository = authRepo
+          )
+        }
+      }
+
+      // 1. Real Backend Login in Debug mode via Compose UI click on auth_submit_button
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_mobile_input"))
+        .performScrollTo()
+        .performTextReplacement("9876543210")
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_password_input"))
+        .performScrollTo()
+        .performTextReplacement("ValidPass123")
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_submit_button"))
+        .performScrollTo()
+        .performClick()
+
+      composeTestRule.waitUntil(timeoutMillis = 5_000) {
+        verifiedCallbackCount.get() >= 1
+      }
+      composeTestRule.waitForIdle()
+
+      assertEquals("onPatientBackendSessionVerified must be called exactly once on Real Login", 1, verifiedCallbackCount.get())
+      assertEquals("onPatientLoginSuccess (demo callback) must NEVER be called on Real Backend Login", 0, loginDemoCallbackCount.get())
+      assertEquals(
+        "Session state in Debug build must remain SERVER_AUTHENTICATED and never be overwritten by LOCAL_DEBUG_DEMO",
+        com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED,
+        debugCoordinator.appSessionState.value
+      )
+      assertEquals("server_patient_usr-ui-cp4-login", debugCoordinator.scopedPatientId.value)
+      assertTrue("RAM Bearer token must remain active after Real Login in Debug mode", client.hasActiveSessionToken())
+
+      // 2. Real Backend Signup via Compose UI click on auth_submit_button
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_register_mode_toggle"))
+        .performScrollTo()
+        .performClick()
+      composeTestRule.waitForIdle()
+
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_name_input"))
+        .performScrollTo()
+        .performTextReplacement("Sunita Devi")
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_mobile_input"))
+        .performScrollTo()
+        .performTextReplacement("9876501234")
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_password_input"))
+        .performScrollTo()
+        .performTextReplacement("ValidPass123")
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_submit_button"))
+        .performScrollTo()
+        .performClick()
+
+      composeTestRule.waitUntil(timeoutMillis = 5_000) {
+        verifiedCallbackCount.get() >= 2
+      }
+      composeTestRule.waitForIdle()
+
+      assertEquals("onPatientBackendSessionVerified must be called on Real Signup", 2, verifiedCallbackCount.get())
+      assertEquals("onPatientLoginSuccess (demo callback) must NEVER be called on Real Signup", 0, loginDemoCallbackCount.get())
+      assertEquals(
+        "Session state after Real Signup must remain SERVER_AUTHENTICATED",
+        com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED,
+        debugCoordinator.appSessionState.value
+      )
+      assertEquals("server_patient_usr-ui-cp4-signup", debugCoordinator.scopedPatientId.value)
+
+      // 3. Also verify Release Coordinator (isDebugBuild = false) keeps SERVER_AUTHENTICATED and blocks Demo Sandbox
+      val releaseCoordinator = SessionLifecycleCoordinator(
+        backendClient = client,
+        authRepository = authRepo,
+        patientRepository = patientRepo,
+        homeCareRepository = homeCareRepo,
+        profileDao = db.patientLocalProfileDao(),
+        database = db,
+        isDebugBuild = false
+      )
+      currentModeIsRelease = true
+      kotlinx.coroutines.runBlocking {
+        val accepted = releaseCoordinator.onVerifiedPatientSessionHandoff(
+          com.example.data.remote.RemoteAuthSession(
+            user = com.example.data.remote.RemoteAuthenticatedUser(
+              id = "usr-ui-cp4-login",
+              mobile = "9876543210",
+              role = "PATIENT",
+              fullName = "Ramesh Kumar",
+              isActive = true
+            ),
+            accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.uilogin.sig",
+            expiresIn = "12h"
+          )
+        )
+        assertTrue(accepted)
+        assertEquals(com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED, releaseCoordinator.appSessionState.value)
+      }
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testFindCp4002_multiDaoRoomCleanupAndNoPlaintextBloodGroupInSqlite() = runBlocking {
+    val profileDao = db.patientLocalProfileDao()
+    val vitalDao = db.selfReportedVitalDao()
+    val reminderDao = db.medicineReminderDao()
+    val contactDao = db.emergencyContactDao()
+    val careTaskDao = db.careTaskDao()
+    val handoverDao = db.shiftHandoverDao()
+
+    val client = com.example.data.remote.NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:65530")
+    val backingStore = object : com.example.data.remote.SessionKeyValueBackingStore {
+      private val backingMap = java.util.concurrent.ConcurrentHashMap<String, String>()
+      override fun readRaw(key: String): String? = backingMap[key]
+      override fun writeRaw(key: String, value: String) { backingMap[key] = value }
+      override fun removeRaw(key: String) { backingMap.remove(key) }
+    }
+    val jvmCipher = object : com.example.data.remote.SessionCipherEngine {
+      private val rng = java.security.SecureRandom()
+      private var secretKey = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256, rng) }.generateKey()
+      override fun encrypt(
+        plaintext: ByteArray,
+        aad: ByteArray
+      ): com.example.data.remote.CiphertextEnvelope {
+        val iv = ByteArray(12).also { rng.nextBytes(it) }
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey, javax.crypto.spec.GCMParameterSpec(128, iv))
+        cipher.updateAAD(aad)
+        return com.example.data.remote.CiphertextEnvelope(iv = iv, ciphertextWithTag = cipher.doFinal(plaintext))
+      }
+      override fun decrypt(
+        envelope: com.example.data.remote.CiphertextEnvelope,
+        aad: ByteArray
+      ): ByteArray {
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey, javax.crypto.spec.GCMParameterSpec(128, envelope.iv))
+        cipher.updateAAD(aad)
+        return cipher.doFinal(envelope.ciphertextWithTag)
+      }
+      override fun resetKeyOnCorruption() {
+        secretKey = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256, rng) }.generateKey()
+      }
+    }
+    val tokenStore = com.example.data.remote.SecureSessionTokenStore(
+      backingStore = backingStore,
+      cipherEngine = jvmCipher
+    )
+    val authRepo = com.example.data.remote.BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+    val cancelledAlarmIds = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val patientRepo = com.example.data.remote.BackendPatientRepository(
+      backendClient = client,
+      authRepository = authRepo,
+      defaultDatabase = db,
+      appContext = context,
+      reminderAlarmCanceller = { reminderId -> cancelledAlarmIds.add(reminderId) }
+    )
+
+    val userA = com.example.data.remote.RemoteAuthenticatedUser(
+      id = "usr-phi-A",
+      mobile = "9876543210",
+      role = "PATIENT",
+      fullName = "Patient PHI A",
+      isActive = true
+    )
+    val userB = com.example.data.remote.RemoteAuthenticatedUser(
+      id = "usr-phi-B",
+      mobile = "9123456789",
+      role = "PATIENT",
+      fullName = "Patient PHI B",
+      isActive = true
+    )
+    val scopedA = com.example.data.remote.BackendAuthRepository.scopedServerPatientId(userA.id)
+    val scopedB = com.example.data.remote.BackendAuthRepository.scopedServerPatientId(userB.id)
+    val demoScoped = "demo_patient_9876543210"
+    val guestScoped = "guest_session_cp4_test"
+
+    // Verify none of the 6 DAO interfaces declare deleteAllServerPatients()
+    val daoClasses = listOf(
+      com.example.data.local.dao.PatientLocalProfileDao::class.java,
+      com.example.data.local.dao.SelfReportedVitalDao::class.java,
+      com.example.data.local.dao.MedicineReminderDao::class.java,
+      com.example.data.local.dao.EmergencyContactDao::class.java,
+      com.example.data.local.dao.CareTaskDao::class.java,
+      com.example.data.local.dao.ShiftHandoverDao::class.java
+    )
+    for (daoClass in daoClasses) {
+      val methodNames = daoClass.declaredMethods.map { it.name }
+      assertFalse(
+        "${daoClass.simpleName} must NOT contain broad deleteAllServerPatients()",
+        methodNames.contains("deleteAllServerPatients")
+      )
+    }
+
+    // Verify buildMinimalRoomCacheEntity never writes bloodGroup or allergies to plaintext SQLite
+    val serverDtoA = com.example.data.remote.RemotePatientProfileDto(
+      id = "prof-phi-A",
+      patientId = "NA-PAT-PHIA",
+      userId = userA.id,
+      mobile = userA.mobile,
+      fullName = userA.fullName ?: "",
+      bloodGroup = "AB_NEG",
+      bloodGroupDisplay = "AB-",
+      address = com.example.data.remote.RemotePatientAddressDto(city = "Jaipur", pincode = "302001"),
+      allergies = listOf(com.example.data.remote.RemoteAllergyDto(allergen = "Penicillin", severity = "SEVERE"))
+    )
+    val minimalEntityA = com.example.data.remote.BackendPatientRepository.buildMinimalRoomCacheEntity(userA.id, serverDtoA)
+    assertEquals("Plaintext bloodGroup in Room entity MUST be empty string", "", minimalEntityA.bloodGroup)
+    assertEquals("Plaintext allergies in Room entity MUST be empty string", "", minimalEntityA.allergies)
+    assertEquals("Jaipur", minimalEntityA.city)
+    assertEquals("302001", minimalEntityA.pincode)
+
+    // Helper to seed all 6 Room tables + schedule OS AlarmManager reminder for a patientId
+    suspend fun seedAllTablesFor(scopedId: String, suffix: String) {
+      profileDao.upsert(
+        com.example.data.local.entity.PatientLocalProfileEntity(
+          patientId = scopedId,
+          bloodGroup = "",
+          allergies = "",
+          city = "City-$suffix",
+          pincode = "302001"
+        )
+      )
+      vitalDao.insert(
+        com.example.data.local.entity.SelfReportedVitalEntity(
+          id = "vital_$suffix",
+          patientId = scopedId,
+          systolicBp = 120,
+          diastolicBp = 80,
+          pulseBpm = 72,
+          spo2Percent = 98,
+          bloodGlucoseMgDl = 95,
+          notes = "Note $suffix"
+        )
+      )
+      val reminder = MedicineReminderEntity(
+        id = "rem_$suffix",
+        patientId = scopedId,
+        medicineName = "Med $suffix",
+        dosageInstructionEn = "1 tab",
+        dosageInstructionHi = "1 गोली",
+        scheduledTime = "08:00 AM",
+        isEnabled = true,
+        isTaken = false
+      )
+      reminderDao.insert(reminder)
+      com.example.notification.MedicineAlarmScheduler.scheduleReminder(context, reminder)
+
+      contactDao.insert(
+        EmergencyContactEntity(
+          id = "cnt_$suffix",
+          patientId = scopedId,
+          name = "Contact $suffix",
+          relationOrRoleEn = "Spouse",
+          relationOrRoleHi = "जीवनसाथी",
+          phoneNumber = "9876543210",
+          category = "FAMILY"
+        )
+      )
+      careTaskDao.insert(
+        CareTaskEntity(
+          id = "task_$suffix",
+          patientId = scopedId,
+          shiftSchedule = "MORNING_8AM_2PM",
+          taskDescriptionEn = "Task $suffix",
+          taskDescriptionHi = "कार्य $suffix",
+          scheduledTime = "09:00 AM"
+        )
+      )
+      handoverDao.insert(
+        ShiftHandoverEntity(
+          id = "ho_$suffix",
+          patientId = scopedId,
+          shiftSchedule = "MORNING_8AM_2PM",
+          outgoingStaffRole = "Staff Nurse",
+          incomingStaffRole = "GDA",
+          startOtpVerified = true,
+          endOtpVerified = true,
+          handoverNotes = "Handover $suffix"
+        )
+      )
+    }
+
+    fun hasScheduledAlarmPendingIntent(reminderId: String): Boolean {
+      val intent = android.content.Intent(context, com.example.notification.MedicineAlarmReceiver::class.java).apply {
+        action = com.example.notification.MedicineAlarmScheduler.ACTION_MEDICINE_REMINDER
+        data = android.net.Uri.parse("nityaayu://reminder/$reminderId")
+      }
+      val flags = android.app.PendingIntent.FLAG_NO_CREATE or android.app.PendingIntent.FLAG_IMMUTABLE
+      return android.app.PendingIntent.getBroadcast(context, reminderId.hashCode(), intent, flags) != null
+    }
+
+    seedAllTablesFor(scopedA, "A")
+    seedAllTablesFor(scopedB, "B")
+    seedAllTablesFor(demoScoped, "DEMO")
+    seedAllTablesFor(guestScoped, "GUEST")
+
+    assertTrue("Patient A alarm PendingIntent must be scheduled initially", hasScheduledAlarmPendingIntent("rem_A"))
+    assertTrue("Patient B alarm PendingIntent must be scheduled initially", hasScheduledAlarmPendingIntent("rem_B"))
+    assertTrue("Demo alarm PendingIntent must be scheduled initially", hasScheduledAlarmPendingIntent("rem_DEMO"))
+    assertTrue("Guest alarm PendingIntent must be scheduled initially", hasScheduledAlarmPendingIntent("rem_GUEST"))
+
+    // Test 2: previousUserId = null — NO broad deletion occurs; Patient A and Patient B remain intact
+    patientRepo.clearPatientSessionAndRoomCache(
+      profileDao = profileDao,
+      previousUserId = null,
+      database = db
+    )
+    assertNotNull("Patient A profile must remain intact when previousUserId is null", profileDao.getProfileForPatientOnce(scopedA))
+    assertNotNull("Patient B profile must remain intact when previousUserId is null", profileDao.getProfileForPatientOnce(scopedB))
+    assertTrue("No alarms should be cancelled when previousUserId is null", cancelledAlarmIds.isEmpty())
+
+    // Tests 4 & 5: Guest Preview entry and Debug Sandbox entry from unauthenticated state — server patient records remain safe
+    val homeCareRepo = com.example.data.remote.BackendHomeCareRepository(backendClient = client, authRepository = authRepo)
+    val coordinator = SessionLifecycleCoordinator(
+      backendClient = client,
+      authRepository = authRepo,
+      patientRepository = patientRepo,
+      homeCareRepository = homeCareRepo,
+      profileDao = profileDao,
+      database = db,
+      appContext = context,
+      isDebugBuild = true
+    )
+    coordinator.onEnterGuestPreview("guest_session_new")
+    assertNotNull("Patient A data must survive entering Guest Preview from unauthenticated state", profileDao.getProfileForPatientOnce(scopedA))
+    assertNotNull("Patient B data must survive entering Guest Preview from unauthenticated state", profileDao.getProfileForPatientOnce(scopedB))
+
+    coordinator.performLogout()
+    assertTrue(coordinator.onEnterDebugDemoSandbox("9876543210"))
+    assertNotNull("Patient A data must survive entering Debug Demo Sandbox from unauthenticated state", profileDao.getProfileForPatientOnce(scopedA))
+    assertNotNull("Patient B data must survive entering Debug Demo Sandbox from unauthenticated state", profileDao.getProfileForPatientOnce(scopedB))
+    coordinator.performLogout()
+
+    // Tests 1, 6, 8, 9, 10: Patient A logout — all 6 DAOs cleaned for Patient A, Patient A's alarm cancelled, while Patient B, Demo, and Guest data + alarms remain untouched
+    cancelledAlarmIds.clear()
+    patientRepo.clearPatientSessionAndRoomCache(
+      profileDao = profileDao,
+      previousUserId = userA.id,
+      database = db
+    )
+
+    // Test 6: All 6 tables for Patient A are completely empty
+    assertNull("Patient A profile must be deleted", profileDao.getProfileForPatientOnce(scopedA))
+    assertTrue("Patient A self_reported_vitals must be deleted", vitalDao.getVitalsForPatientOnce(scopedA).isEmpty())
+    assertTrue("Patient A medicine_reminders must be deleted", reminderDao.getRemindersForPatient(scopedA).first().isEmpty())
+    assertTrue("Patient A emergency_contacts must be deleted", contactDao.getContactsForPatient(scopedA).first().isEmpty())
+    assertTrue("Patient A care_tasks must be deleted", careTaskDao.getTasksForShift(scopedA, "MORNING_8AM_2PM").first().isEmpty())
+    assertTrue("Patient A shift_handovers must be deleted", handoverDao.getHandoversForPatient(scopedA).first().isEmpty())
+
+    // Test 8: Patient A's scheduled alarm is cancelled
+    assertTrue("Patient A's reminder ID must be passed to alarmCanceller", cancelledAlarmIds.contains("rem_A"))
+    assertFalse("Patient B's reminder ID must NOT be cancelled", cancelledAlarmIds.contains("rem_B"))
+    assertFalse("Patient A's OS AlarmManager PendingIntent must be cancelled", hasScheduledAlarmPendingIntent("rem_A"))
+
+    // Tests 1, 9, 10: Patient B, Demo, and Guest records and alarms remain untouched
+    assertNotNull("Patient B profile must remain intact", profileDao.getProfileForPatientOnce(scopedB))
+    assertEquals(1, vitalDao.getVitalsForPatientOnce(scopedB).size)
+    assertEquals(1, reminderDao.getRemindersForPatient(scopedB).first().size)
+    assertEquals(1, contactDao.getContactsForPatient(scopedB).first().size)
+    assertEquals(1, careTaskDao.getTasksForShift(scopedB, "MORNING_8AM_2PM").first().size)
+    assertEquals(1, handoverDao.getHandoversForPatient(scopedB).first().size)
+    assertTrue("Patient B alarm PendingIntent must remain active", hasScheduledAlarmPendingIntent("rem_B"))
+
+    assertNotNull("Demo patient profile must remain intact", profileDao.getProfileForPatientOnce(demoScoped))
+    assertEquals(1, reminderDao.getRemindersForPatient(demoScoped).first().size)
+    assertTrue("Demo alarm PendingIntent must remain active", hasScheduledAlarmPendingIntent("rem_DEMO"))
+
+    assertNotNull("Guest patient profile must remain intact", profileDao.getProfileForPatientOnce(guestScoped))
+    assertEquals(1, reminderDao.getRemindersForPatient(guestScoped).first().size)
+    assertTrue("Guest alarm PendingIntent must remain active", hasScheduledAlarmPendingIntent("rem_GUEST"))
+
+    // Test 3: Cold-start expired session (401 on /api/v1/auth/me) cleans up ONLY the expired user's Room data and alarms; Patient B remains safe
+    seedAllTablesFor(scopedA, "A")
+    assertNotNull(profileDao.getProfileForPatientOnce(scopedA))
+    assertTrue(hasScheduledAlarmPendingIntent("rem_A"))
+
+    val server401 = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server401.createContext("/api/v1/auth/me") { exchange ->
+      val body = """{"success":false,"error":{"code":"AUTH_TOKEN_EXPIRED","message":"Session expired"}}""".toByteArray()
+      exchange.responseHeaders.add("Content-Type", "application/json")
+      exchange.sendResponseHeaders(401, body.size.toLong())
+      exchange.responseBody.use { it.write(body) }
+    }
+    server401.start()
+    try {
+      val port401 = server401.address.port
+      val client401 = com.example.data.remote.NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port401")
+      val authRepo401 = com.example.data.remote.BackendAuthRepository(backendClient = client401, tokenStore = tokenStore)
+      val patientRepo401 = com.example.data.remote.BackendPatientRepository(
+        backendClient = client401,
+        authRepository = authRepo401,
+        defaultDatabase = db,
+        appContext = context,
+        reminderAlarmCanceller = { reminderId -> cancelledAlarmIds.add(reminderId) }
+      )
+      val homeCareRepo401 = com.example.data.remote.BackendHomeCareRepository(backendClient = client401, authRepository = authRepo401)
+      val coordinator401 = SessionLifecycleCoordinator(
+        backendClient = client401,
+        authRepository = authRepo401,
+        patientRepository = patientRepo401,
+        homeCareRepository = homeCareRepo401,
+        profileDao = profileDao,
+        database = db,
+        appContext = context,
+        isDebugBuild = true
+      )
+
+      // Persist Patient A's session in SecureSessionTokenStore as if saved in a previous app run
+      assertTrue(
+        tokenStore.saveSession(
+          com.example.data.remote.RemoteAuthSession(
+            user = userA,
+            accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.expiredA.sig",
+            expiresIn = "12h"
+          )
+        )
+      )
+
+      val coldStartResult = coordinator401.restoreStartupSession(forceRetry = true)
+      assertTrue("Cold start with 401 must return ExpiredOrRevoked", coldStartResult is com.example.data.remote.SessionRestoreResult.ExpiredOrRevoked)
+      assertEquals(
+        "ExpiredOrRevoked must carry recovered expiredUserId",
+        userA.id,
+        (coldStartResult as com.example.data.remote.SessionRestoreResult.ExpiredOrRevoked).expiredUserId
+      )
+      assertNull("Expired user A's Room profile must be cleaned up on cold-start 401", profileDao.getProfileForPatientOnce(scopedA))
+      assertTrue("Expired user A's vitals must be cleaned up on cold-start 401", vitalDao.getVitalsForPatientOnce(scopedA).isEmpty())
+      assertFalse("Expired user A's alarm must be cancelled on cold-start 401", hasScheduledAlarmPendingIntent("rem_A"))
+      assertNotNull("Patient B's Room profile must remain completely untouched after User A cold-start 401", profileDao.getProfileForPatientOnce(scopedB))
+      assertEquals(1, vitalDao.getVitalsForPatientOnce(scopedB).size)
+    } finally {
+      server401.stop(0)
+    }
+
+    // Test 7: Transaction rollback on failure — if a DAO deletion throws inside database.withTransaction,
+    // all earlier table deletions in the same transaction roll back AND scheduled alarms remain intact!
+    cancelledAlarmIds.clear()
+    seedAllTablesFor(scopedA, "A")
+    assertNotNull(profileDao.getProfileForPatientOnce(scopedA))
+    assertEquals(1, vitalDao.getVitalsForPatientOnce(scopedA).size)
+    assertEquals(1, reminderDao.getRemindersForPatient(scopedA).first().size)
+    assertEquals(1, contactDao.getContactsForPatient(scopedA).first().size)
+    assertEquals(1, careTaskDao.getTasksForShift(scopedA, "MORNING_8AM_2PM").first().size)
+    assertEquals(1, handoverDao.getHandoversForPatient(scopedA).first().size)
+    assertTrue("Patient A alarm PendingIntent must exist before rollback test", hasScheduledAlarmPendingIntent("rem_A"))
+
+    val failingHandoverDao = object : com.example.data.local.dao.ShiftHandoverDao by handoverDao {
+      override suspend fun deleteAllForPatient(patientId: String) {
+        throw IllegalStateException("Simulated SQLite failure on 6th DAO inside transaction")
+      }
+    }
+
+    var transactionThrew = false
+    try {
+      patientRepo.clearPatientSessionAndRoomCache(
+        profileDao = profileDao,
+        previousUserId = userA.id,
+        database = db,
+        vitalDao = vitalDao,
+        reminderDao = reminderDao,
+        emergencyContactDao = contactDao,
+        careTaskDao = careTaskDao,
+        shiftHandoverDao = failingHandoverDao
+      )
+    } catch (_: IllegalStateException) {
+      transactionThrew = true
+    }
+    assertTrue("Failing DAO inside database.withTransaction must propagate exception", transactionThrew)
+
+    // Because all 6 DAO deletions run inside db.withTransaction, the earlier 5 table deletions for Patient A must have rolled back!
+    assertNotNull("Transaction rollback must preserve Patient A profile", profileDao.getProfileForPatientOnce(scopedA))
+    assertEquals("Transaction rollback must preserve Patient A vitals", 1, vitalDao.getVitalsForPatientOnce(scopedA).size)
+    assertEquals("Transaction rollback must preserve Patient A reminders", 1, reminderDao.getRemindersForPatient(scopedA).first().size)
+    assertEquals("Transaction rollback must preserve Patient A contacts", 1, contactDao.getContactsForPatient(scopedA).first().size)
+    assertEquals("Transaction rollback must preserve Patient A care tasks", 1, careTaskDao.getTasksForShift(scopedA, "MORNING_8AM_2PM").first().size)
+    assertEquals("Transaction rollback must preserve Patient A handovers", 1, handoverDao.getHandoversForPatient(scopedA).first().size)
+    // And because alarm cancellation runs ONLY after transaction commit, Patient A's scheduled alarm must still be active!
+    assertTrue(
+      "Transaction rollback must NOT cancel scheduled OS AlarmManager PendingIntent for rolled-back reminder",
+      hasScheduledAlarmPendingIntent("rem_A")
+    )
+    assertFalse(
+      "Transaction rollback must NOT invoke reminderAlarmCanceller for rolled-back reminder",
+      cancelledAlarmIds.contains("rem_A")
+    )
+
+    // Test 11 (Checkpoint 4.1): Database unavailable -> fail closed without partial deletion or alarm cancellation
+    val repoWithoutDefaultDb = com.example.data.remote.BackendPatientRepository(
+      backendClient = client,
+      authRepository = authRepo,
+      defaultDatabase = null,
+      appContext = context,
+      reminderAlarmCanceller = { reminderId -> cancelledAlarmIds.add(reminderId) }
+    )
+    var dbUnavailableThrew = false
+    try {
+      repoWithoutDefaultDb.clearPatientSessionAndRoomCache(
+        profileDao = profileDao,
+        previousUserId = userA.id,
+        database = null,
+        vitalDao = vitalDao,
+        reminderDao = reminderDao,
+        emergencyContactDao = contactDao,
+        careTaskDao = careTaskDao,
+        shiftHandoverDao = handoverDao
+      )
+    } catch (_: IllegalStateException) {
+      dbUnavailableThrew = true
+    }
+    assertTrue("Unavailable Room database must fail closed with IllegalStateException", dbUnavailableThrew)
+    assertNotNull("Database unavailable must NOT partially delete Patient A profile", profileDao.getProfileForPatientOnce(scopedA))
+    assertEquals("Database unavailable must NOT delete Patient A vitals", 1, vitalDao.getVitalsForPatientOnce(scopedA).size)
+    assertEquals("Database unavailable must NOT delete Patient A reminders", 1, reminderDao.getRemindersForPatient(scopedA).first().size)
+    assertTrue("Database unavailable must NOT cancel Patient A scheduled alarm", hasScheduledAlarmPendingIntent("rem_A"))
+
+    // Test 12 (Checkpoint 4.1): Any required DAO unavailable -> fail closed without partial deletion or alarm cancellation
+    var daoUnavailableThrew = false
+    try {
+      repoWithoutDefaultDb.clearPatientSessionAndRoomCache(
+        profileDao = profileDao,
+        previousUserId = userA.id,
+        database = db,
+        vitalDao = vitalDao,
+        reminderDao = reminderDao,
+        emergencyContactDao = contactDao,
+        careTaskDao = careTaskDao,
+        shiftHandoverDao = null // 6th DAO unavailable while defaultDatabase = null
+      )
+    } catch (_: IllegalStateException) {
+      daoUnavailableThrew = true
+    }
+    assertTrue("Unavailable required DAO must fail closed with IllegalStateException", daoUnavailableThrew)
+    assertNotNull("DAO unavailable must NOT partially delete Patient A profile", profileDao.getProfileForPatientOnce(scopedA))
+    assertEquals("DAO unavailable must NOT delete Patient A vitals", 1, vitalDao.getVitalsForPatientOnce(scopedA).size)
+    assertEquals("DAO unavailable must NOT delete Patient A reminders", 1, reminderDao.getRemindersForPatient(scopedA).first().size)
+    assertEquals("DAO unavailable must NOT delete Patient A contacts", 1, contactDao.getContactsForPatient(scopedA).first().size)
+    assertEquals("DAO unavailable must NOT delete Patient A care tasks", 1, careTaskDao.getTasksForShift(scopedA, "MORNING_8AM_2PM").first().size)
+    assertEquals("DAO unavailable must NOT delete Patient A handovers", 1, handoverDao.getHandoversForPatient(scopedA).first().size)
+    assertTrue("DAO unavailable must NOT cancel Patient A scheduled alarm", hasScheduledAlarmPendingIntent("rem_A"))
+
+    // Test 13 (Checkpoint 4.2 — Alarm Failure Isolation): One failed alarm cancellation must not prevent cancellation attempts for other reminder IDs
+    for (extraId in listOf("rem_A2", "rem_A3")) {
+      val extraRem = com.example.data.local.entity.MedicineReminderEntity(
+        id = extraId,
+        patientId = scopedA,
+        medicineName = "Med $extraId",
+        dosageInstructionEn = "1 tab",
+        dosageInstructionHi = "1 गोली",
+        scheduledTime = "10:00 AM",
+        isEnabled = true
+      )
+      reminderDao.insert(extraRem)
+      com.example.notification.MedicineAlarmScheduler.scheduleReminder(context, extraRem)
+      assertTrue("Extra alarm $extraId must be scheduled before cleanup", hasScheduledAlarmPendingIntent(extraId))
+    }
+
+    val attemptedCancellations = java.util.concurrent.CopyOnWriteArrayList<String>()
+    patientRepo.clearPatientSessionAndRoomCache(
+      profileDao = profileDao,
+      previousUserId = userA.id,
+      database = db,
+      vitalDao = vitalDao,
+      reminderDao = reminderDao,
+      emergencyContactDao = contactDao,
+      careTaskDao = careTaskDao,
+      shiftHandoverDao = handoverDao,
+      context = context,
+      alarmCanceller = { reminderId ->
+        attemptedCancellations.add(reminderId)
+        if (reminderId == "rem_A2") {
+          throw IllegalStateException("Simulated failure cancelling alarm for rem_A2")
+        }
+      }
+    )
+
+    assertTrue("All 3 reminder IDs must be attempted despite rem_A2 throwing", attemptedCancellations.containsAll(listOf("rem_A", "rem_A2", "rem_A3")))
+    assertFalse("OS AlarmManager PendingIntent for rem_A must be cancelled", hasScheduledAlarmPendingIntent("rem_A"))
+    assertFalse("OS AlarmManager PendingIntent for rem_A2 must be cancelled", hasScheduledAlarmPendingIntent("rem_A2"))
+    assertFalse("OS AlarmManager PendingIntent for rem_A3 must be cancelled", hasScheduledAlarmPendingIntent("rem_A3"))
+    assertTrue("All Patient A reminders must be deleted from Room", reminderDao.getRemindersForPatient(scopedA).first().isEmpty())
+
+    // Test 14 (Checkpoint 4.2 — Logout Lifecycle Safety): If database cleanup throws an exception during performLogout():
+    // - The app does NOT crash
+    // - UI immediately reaches UNAUTHENTICATED + ActivePortal.AUTH and clears authenticatedUser
+    // - Best-effort server logout still executes
+    // - Logout does NOT silently claim local cleanup succeeded (returns false, sets lastLocalCleanupSucceeded = false, and sets non-sensitive notice)
+    seedAllTablesFor(scopedA, "A")
+    val logoutCalledLatch = java.util.concurrent.CountDownLatch(1)
+    val logoutServer = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    logoutServer.createContext("/api/v1/patient/profile") { exchange ->
+      val body = """{"success":true,"data":{"id":"prof-a","patientId":"NA-PAT-A","userId":"${userA.id}","mobile":"9876543210","fullName":"Patient A"}}""".toByteArray()
+      exchange.responseHeaders.add("Content-Type", "application/json")
+      exchange.sendResponseHeaders(200, body.size.toLong())
+      exchange.responseBody.use { it.write(body) }
+    }
+    logoutServer.createContext("/api/v1/auth/logout") { exchange ->
+      logoutCalledLatch.countDown()
+      val body = """{"success":true,"data":{"loggedOut":true}}""".toByteArray()
+      exchange.responseHeaders.add("Content-Type", "application/json")
+      exchange.sendResponseHeaders(200, body.size.toLong())
+      exchange.responseBody.use { it.write(body) }
+    }
+    logoutServer.start()
+    try {
+      val logoutPort = logoutServer.address.port
+      val logoutClient = com.example.data.remote.NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$logoutPort")
+      val logoutAuthRepo = com.example.data.remote.BackendAuthRepository(backendClient = logoutClient, tokenStore = tokenStore)
+      val logoutPatientRepo = com.example.data.remote.BackendPatientRepository(
+        backendClient = logoutClient,
+        authRepository = logoutAuthRepo,
+        defaultDatabase = db,
+        defaultProfileDao = profileDao,
+        defaultVitalDao = vitalDao,
+        defaultReminderDao = reminderDao,
+        defaultEmergencyContactDao = contactDao,
+        defaultCareTaskDao = careTaskDao,
+        defaultShiftHandoverDao = failingHandoverDao,
+        appContext = context
+      )
+      val logoutHomeCareRepo = com.example.data.remote.BackendHomeCareRepository(backendClient = logoutClient, authRepository = logoutAuthRepo)
+      val failingCleanupCoordinator = SessionLifecycleCoordinator(
+        backendClient = logoutClient,
+        authRepository = logoutAuthRepo,
+        patientRepository = logoutPatientRepo,
+        homeCareRepository = logoutHomeCareRepo,
+        profileDao = profileDao,
+        vitalDao = vitalDao,
+        reminderDao = reminderDao,
+        emergencyContactDao = contactDao,
+        careTaskDao = careTaskDao,
+        shiftHandoverDao = failingHandoverDao,
+        database = db,
+        appContext = context,
+        isDebugBuild = true
+      )
+
+      assertTrue(
+        failingCleanupCoordinator.onVerifiedPatientSessionHandoff(
+          com.example.data.remote.RemoteAuthSession(
+            user = userA,
+            accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.logoutSafetyA.sig",
+            expiresIn = "12h"
+          )
+        )
+      )
+      assertEquals(com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED, failingCleanupCoordinator.appSessionState.value)
+      assertEquals(ActivePortal.PATIENT_PORTAL, failingCleanupCoordinator.activePortal.value)
+
+      val cleanupSuccessOnLogout = failingCleanupCoordinator.performLogout()
+      assertFalse("performLogout() must return false when local Room cleanup throws", cleanupSuccessOnLogout)
+      assertEquals("lastLocalCleanupSucceeded must be false when Room cleanup fails", false, failingCleanupCoordinator.lastLocalCleanupSucceeded.value)
+      assertEquals("UI must still reach UNAUTHENTICATED when cleanup throws", com.example.data.remote.AppSessionState.UNAUTHENTICATED, failingCleanupCoordinator.appSessionState.value)
+      assertEquals("UI must still transition to ActivePortal.AUTH when cleanup throws", ActivePortal.AUTH, failingCleanupCoordinator.activePortal.value)
+      assertNull("Authenticated user must be cleared even when cleanup throws", failingCleanupCoordinator.authenticatedUser.value)
+      assertFalse("Encrypted session token must be wiped even when cleanup throws", tokenStore.hasStoredSession())
+      assertTrue(
+        "Best-effort server logout must still execute when local cleanup throws",
+        logoutCalledLatch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+      )
+      assertNotNull("Non-sensitive cleanup error notice (EN) must be set", failingCleanupCoordinator.sessionNoticeEn.value)
+      assertNotNull("Non-sensitive cleanup error notice (HI) must be set", failingCleanupCoordinator.sessionNoticeHi.value)
+      assertFalse("Cleanup error notice must never leak patient ID or mobile", failingCleanupCoordinator.sessionNoticeEn.value!!.contains(userA.id))
+    } finally {
+      logoutServer.stop(0)
+    }
   }
 }

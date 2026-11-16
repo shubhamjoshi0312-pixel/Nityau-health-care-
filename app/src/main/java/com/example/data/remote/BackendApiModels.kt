@@ -5,13 +5,16 @@ package com.example.data.remote
  */
 object BackendErrorCodes {
   const val UNAUTHORIZED = "UNAUTHORIZED"
+  const val INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
   const val TOKEN_EXPIRED = "TOKEN_EXPIRED"
   const val INVALID_TOKEN = "INVALID_TOKEN"
   const val INSUFFICIENT_PERMISSIONS = "INSUFFICIENT_PERMISSIONS"
   const val RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND"
   const val CONFLICT = "CONFLICT"
+  const val DUPLICATE_MOBILE = "DUPLICATE_MOBILE"
   const val VALIDATION_ERROR = "VALIDATION_ERROR"
   const val RATE_LIMIT_EXCEEDED = "RATE_LIMIT_EXCEEDED"
+  const val RATE_LIMITED = "RATE_LIMITED"
   const val INTERNAL_ERROR = "INTERNAL_ERROR"
   const val SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
   const val NETWORK_TIMEOUT = "NETWORK_TIMEOUT"
@@ -346,19 +349,29 @@ data class CancelHomeCareBookingRequest(
 )
 
 /**
- * Redacts any accidental bearer token, password, or OTP pattern from diagnostic messages.
+ * Redacts any accidental JWT, bearer token, authorization header, password, OTP, secret,
+ * or PostgreSQL connection string from diagnostic messages.
  * Never logs sensitive fields.
  */
 object SensitiveDataRedactor {
+  private val postgresUrlPattern = Regex("""(?i)postgres(?:ql)?://[^\s"'<>]+""")
   private val jwtPattern = Regex("""eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""")
-  private val bearerPattern = Regex("""(?i)Bearer\s+[A-Za-z0-9._-]+""")
-  private val passwordKeyValPattern = Regex("""(?i)"?(password|pass|otp|accessToken|token)"?\s*:\s*"[^"]*"""")
+  private val bearerPattern = Regex("""(?i)Bearer\s+[A-Za-z0-9._~+/=-]+""")
+  private val jsonSecretKeyValPattern =
+    Regex("""(?i)"?(password|pass|otp|accessToken|refreshToken|token|secret|authorization)"?\s*:\s*"[^"]*"""")
+  private val authHeaderLinePattern =
+    Regex("""(?i)\b(Authorization)\s*:\s*(?!Bearer\s+\[REDACTED)(?!"\[REDACTED\]")[^\s,"'}]+""")
+  private val queryOrFormSecretPattern =
+    Regex("""(?i)\b(password|pass|otp|accessToken|refreshToken|token|secret|authorization)=([^\s&,"'}]+)""")
 
   fun sanitizeMessage(raw: String?): String {
     if (raw.isNullOrBlank()) return ""
     return raw
+      .replace(postgresUrlPattern, "[REDACTED_DB_URL]")
       .replace(jwtPattern, "[REDACTED_JWT]")
       .replace(bearerPattern, "Bearer [REDACTED_TOKEN]")
-      .replace(passwordKeyValPattern, "\"$1\":\"[REDACTED]\"")
+      .replace(jsonSecretKeyValPattern, "\"$1\":\"[REDACTED]\"")
+      .replace(authHeaderLinePattern, "$1: [REDACTED_AUTH]")
+      .replace(queryOrFormSecretPattern, "$1=[REDACTED]")
   }
 }

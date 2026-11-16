@@ -192,6 +192,11 @@ model PatientConsent {
   @@index([patientUserId, isGranted])
 }
 
+/// Raw PostgreSQL partial unique index enforced via additive migration
+/// `20261115000000_cp4_homecare_booking_active_unique_index/migration.sql`:
+///   - `HomeCareBooking_active_patient_date_shift_service_key`
+///     ON ("patientUserId", "serviceDate", "shiftType", "serviceType")
+///     WHERE "status" IN ('PENDING_ASSIGNMENT', 'ASSIGNED', 'IN_PROGRESS')
 model HomeCareBooking {
   id                 String                @id @default(uuid())
   bookingReference   String                @unique

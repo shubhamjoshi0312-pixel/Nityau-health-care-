@@ -4,4 +4,9 @@
     <exclude domain="database" path="nitya_ayu_local.db" />
     <exclude domain="database" path="nitya_ayu_local.db-shm" />
     <exclude domain="database" path="nitya_ayu_local.db-wal" />
+    <!-- Exclude encrypted session token SharedPreferences -->
+    <exclude domain="sharedpref" path="nitya_ayu_secure_session_store.xml" />
+    <!-- Exclude Jetpack Preferences DataStore files -->
+    <exclude domain="file" path="datastore" />
+    <exclude domain="file" path="datastore/nitya_ayu_user_preferences.preferences_pb" />
 </full-backup-content>

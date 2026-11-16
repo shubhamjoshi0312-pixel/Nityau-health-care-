@@ -1,0 +1,159 @@
+name: Checkpoint 4.3 Ephemeral PostgreSQL Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_ephemeral_ci:
+        description: 'Type I_CONFIRM_DISPOSABLE_DATABASE to run CP4-004 verification on ephemeral CI PostgreSQL 16'
+        required: true
+        default: 'I_CONFIRM_DISPOSABLE_DATABASE'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nityaayu-cp4-3-ephemeral-postgres-verification
+  cancel-in-progress: true
+
+jobs:
+  verify-cp4-004-ephemeral-postgres:
+    name: Verify CP4-004 Migrations & Concurrency (PostgreSQL 16 Service Container)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci_ephemeral_user
+          POSTGRES_PASSWORD: ci_ephemeral_test_only_pass
+          POSTGRES_DB: nityaayu_ephemeral_ci
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -p 5432 -U ci_ephemeral_user -d nityaayu_ephemeral_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - name: Verify manual confirmation token and mask test-only credentials
+        env:
+          INPUT_CONFIRM: ${{ inputs.confirm_ephemeral_ci }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::ci_ephemeral_test_only_pass"
+          if [ "${INPUT_CONFIRM}" != "I_CONFIRM_DISPOSABLE_DATABASE" ]; then
+            echo "Blocked: confirm_ephemeral_ci must be exactly I_CONFIRM_DISPOSABLE_DATABASE."
+            exit 1
+          fi
+          echo "Verified manual confirmation for disposable CI PostgreSQL 16 container."
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Check PostgreSQL 16 readiness and verify disposable database identity
+        env:
+          PGPASSWORD: ci_ephemeral_test_only_pass
+        run: |
+          set -euo pipefail
+          pg_isready -h 127.0.0.1 -p 5432 -U ci_ephemeral_user -d nityaayu_ephemeral_ci
+          psql -h 127.0.0.1 -p 5432 -U ci_ephemeral_user -d nityaayu_ephemeral_ci -v ON_ERROR_STOP=1 -c "SELECT version(), current_database();"
+
+      - name: Verify Prisma schema and all three existing migration files exist
+        run: |
+          set -euo pipefail
+          test -f backend/prisma/schema.prisma
+          test -f backend/prisma/migrations/migration_lock.toml
+          test -f backend/prisma/migrations/20261022000000_phase8b_real_backend_foundation/migration.sql
+          test -f backend/prisma/migrations/20261023000000_phase10e_postgres_concurrency_indexes/migration.sql
+          test -f backend/prisma/migrations/20261115000000_cp4_homecare_booking_active_unique_index/migration.sql
+          echo "Verified schema.prisma and all 3 migration SQL files."
+
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: npm ci --include=dev
+
+      - name: Validate Prisma schema, generate Prisma Client, and deploy all 3 migrations
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://ci_ephemeral_user:ci_ephemeral_test_only_pass@127.0.0.1:5432/nityaayu_ephemeral_ci
+        run: |
+          set -euo pipefail
+          npx --no-install prisma validate --schema ./prisma/schema.prisma
+          npm run db:generate
+          npm run migrate:deploy
+          npm run migrate:status
+
+      - name: Verify HomeCareBooking table and partial unique index in PostgreSQL catalog
+        env:
+          PGPASSWORD: ci_ephemeral_test_only_pass
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -p 5432 -U ci_ephemeral_user -d nityaayu_ephemeral_ci -v ON_ERROR_STOP=1 << 'SQL'
+          SELECT migration_name, finished_at, applied_steps_count
+          FROM "_prisma_migrations"
+          ORDER BY started_at ASC;
+
+          DO $$
+          DECLARE
+            table_exists TEXT;
+            idx_def TEXT;
+          BEGIN
+            SELECT to_regclass('public."HomeCareBooking"')::text INTO table_exists;
+            IF table_exists IS NULL THEN
+              RAISE EXCEPTION 'Verification failed: Table "HomeCareBooking" does not exist.';
+            END IF;
+
+            SELECT indexdef INTO idx_def
+            FROM pg_indexes
+            WHERE schemaname = 'public'
+              AND tablename = 'HomeCareBooking'
+              AND indexname = 'HomeCareBooking_active_patient_date_shift_service_key';
+
+            IF idx_def IS NULL THEN
+              RAISE EXCEPTION 'Verification failed: Index "HomeCareBooking_active_patient_date_shift_service_key" does not exist.';
+            END IF;
+
+            IF idx_def NOT LIKE '%PENDING_ASSIGNMENT%'
+               OR idx_def NOT LIKE '%ASSIGNED%'
+               OR idx_def NOT LIKE '%IN_PROGRESS%' THEN
+              RAISE EXCEPTION 'Verification failed: Index predicate does not contain all expected active statuses: %', idx_def;
+            END IF;
+          END $$;
+
+          SELECT tablename, indexname, indexdef
+          FROM pg_indexes
+          WHERE schemaname = 'public'
+            AND tablename = 'HomeCareBooking'
+            AND indexname = 'HomeCareBooking_active_patient_date_shift_service_key';
+          SQL
+
+      - name: Run Live PostgreSQL Concurrency & Integration Tests (Zero Skipped)
+        env:
+          NODE_ENV: test
+          RUN_LIVE_POSTGRES_TESTS: 'true'
+          CONFIRM_DISPOSABLE_TEST_DATABASE: I_CONFIRM_DISPOSABLE_DATABASE
+          DISPOSABLE_TEST_DATABASE_URL: postgresql://ci_ephemeral_user:ci_ephemeral_test_only_pass@127.0.0.1:5432/nityaayu_ephemeral_ci
+        run: |
+          set -euo pipefail
+          unset DATABASE_URL
+          TEST_OUTPUT="$(node --experimental-transform-types --import ./backend/tests/register-ts.mjs --test backend/tests/phase10e-postgres-concurrency.test.ts backend/tests/phase8d-staff-e2e.test.ts)"
+          printf "%s\n" "${TEST_OUTPUT}"
+          if printf "%s\n" "${TEST_OUTPUT}" | grep -qE "^# skipped [1-9]"; then
+            echo "Verification failed: One or more live PostgreSQL tests were skipped!"
+            exit 1
+          fi
+          if ! printf "%s\n" "${TEST_OUTPUT}" | grep -q "^# fail 0$"; then
+            echo "Verification failed: One or more tests failed!"
+            exit 1
+          fi
+          echo "All live PostgreSQL integration and concurrency tests executed and passed with 0 skipped."

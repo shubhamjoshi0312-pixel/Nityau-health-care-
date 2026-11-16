@@ -184,13 +184,20 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     const adminCookieHeader = formatCookieHeader(cookies);
     const csrfToken = cookies[NITYAAYU_CSRF_COOKIE];
 
-    // Register Patient & create Booking 1 and Booking 2
+    // Register Patient 1 & Patient 2 to create Booking 1 and Booking 2 on the same shift
     const patReg = await request(app).post('/api/v1/auth/register').send({
       fullName: 'Meera Devi',
       mobile: '9876500021',
       password: 'PatientPassword123!',
     });
     const patientToken = patReg.body.data.accessToken as string;
+
+    const patReg2 = await request(app).post('/api/v1/auth/register').send({
+      fullName: 'Lakshmi Bai',
+      mobile: '9876500029',
+      password: 'PatientPassword123!',
+    });
+    const patient2Token = patReg2.body.data.accessToken as string;
 
     const booking1Res = await request(app)
       .post('/api/v1/patient/home-care/bookings')
@@ -208,7 +215,7 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
 
     const booking2Res = await request(app)
       .post('/api/v1/patient/home-care/bookings')
-      .set('Authorization', `Bearer ${patientToken}`)
+      .set('Authorization', `Bearer ${patient2Token}`)
       .send({
         serviceType: 'STAFF_NURSE',
         shiftType: 'MORNING',
@@ -351,15 +358,15 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
 
     const cancelBooking2 = await request(app)
       .post(`/api/v1/patient/home-care/bookings/${booking2Id}/cancel`)
-      .set('Authorization', `Bearer ${patientToken}`)
+      .set('Authorization', `Bearer ${patient2Token}`)
       .send({ reason: 'Family schedule changed' });
     assert.equal(cancelBooking2.status, 200);
     assert.equal(cancelBooking2.body.data.status, 'CANCELLED');
 
-    // Create Booking 3 and verify winningAvailId (released by patient cancellation) can be assigned to Booking 3
+    // Create Booking 3 (by patient2 whose Booking 2 is now CANCELLED) and verify winningAvailId can be assigned to Booking 3
     const booking3Res = await request(app)
       .post('/api/v1/patient/home-care/bookings')
-      .set('Authorization', `Bearer ${patientToken}`)
+      .set('Authorization', `Bearer ${patient2Token}`)
       .send({
         serviceType: 'STAFF_NURSE',
         shiftType: 'MORNING',
@@ -560,6 +567,33 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     // 5. Verify pre-deployment duplicate-check queries are documented in the migration header
     assert.match(migrationSql, /GROUP BY "bookingId"\s+--\s+HAVING COUNT\(\*\) > 1/);
     assert.match(migrationSql, /GROUP BY "availabilityId"\s+--\s+HAVING COUNT\(\*\) > 1/);
+
+    // 6. Verify Checkpoint 4 additive partial unique-index migration for HomeCareBooking
+    const cp4BookingIndexMigrationPath = path.join(
+      prismaDir,
+      'migrations/20261115000000_cp4_homecare_booking_active_unique_index/migration.sql'
+    );
+    assert.equal(
+      fs.existsSync(cp4BookingIndexMigrationPath),
+      true,
+      'Checkpoint 4 HomeCareBooking active unique index migration must exist'
+    );
+    const cp4MigrationSql = fs.readFileSync(cp4BookingIndexMigrationPath, 'utf8');
+    assert.match(schemaContent, /HomeCareBooking_active_patient_date_shift_service_key/);
+    assert.match(
+      cp4MigrationSql,
+      /CREATE UNIQUE INDEX IF NOT EXISTS "HomeCareBooking_active_patient_date_shift_service_key"\s+ON "HomeCareBooking"\("patientUserId", "serviceDate", "shiftType", "serviceType"\)\s+WHERE "status" IN \('PENDING_ASSIGNMENT', 'ASSIGNED', 'IN_PROGRESS'\);/
+    );
+    assert.match(
+      cp4MigrationSql,
+      /GROUP BY "patientUserId", "serviceDate", "shiftType", "serviceType"\s+HAVING COUNT\(\*\) > 1/
+    );
+    assert.match(cp4MigrationSql, /RAISE EXCEPTION/);
+    const cp4ExecutableSqlLines = cp4MigrationSql
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n');
+    assert.doesNotMatch(cp4ExecutableSqlLines, /\b(DROP|TRUNCATE|DELETE)\b/i);
   });
 
   it('9. [Phase 10H] handles two concurrent requestStartOtp calls cleanly inside runSerializableTransaction without duplicate attendance records', async () => {
@@ -1065,6 +1099,262 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     );
   });
 });
+
+import { PrismaClient } from '@prisma/client';
+import { evaluateDisposablePostgresTestGate } from './helpers/postgres-test-gate.js';
+
+describe('Checkpoint 4.2 / 4.3 — Live PostgreSQL HomeCareBooking Partial Unique Index & Concurrency Verification (External Prerequisite Gate)', () => {
+  const gateDecision = evaluateDisposablePostgresTestGate(process.env);
+  const skipReason =
+    gateDecision.status === 'SKIP'
+      ? gateDecision.reason
+      : gateDecision.status === 'REJECT'
+        ? `Blocked by disposable database safety gate: ${gateDecision.reason}`
+        : false;
+
+  it(
+    'verifies HomeCareBooking_active_patient_date_shift_service_key on a disposable PostgreSQL instance (duplicate active booking rejection, concurrent duplicate protection, different patient/shift/service allowed, CANCELLED/COMPLETED release, and cleanup)',
+    { skip: skipReason },
+    async () => {
+      assert.equal(gateDecision.status, 'ALLOW');
+      const liveClient = new PrismaClient({
+        datasources: { db: { url: gateDecision.connectionUrl } },
+      });
+
+      const testSuffix = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      const patientAId = `cp43-live-pat-a-${testSuffix}`;
+      const patientBId = `cp43-live-pat-b-${testSuffix}`;
+      const createdBookingIds: string[] = [];
+
+      try {
+        await liveClient.$connect();
+
+        // 1. Verify current_database() is the disposable database and all 3 migrations are applied
+        const dbRows = await liveClient.$queryRawUnsafe<Array<{ db_name: string }>>(
+          `SELECT current_database() AS db_name`
+        );
+        assert.equal(dbRows[0]?.db_name, 'nityaayu_ephemeral_ci');
+
+        const tableRows = await liveClient.$queryRawUnsafe<Array<{ table_reg: string | null }>>(
+          `SELECT to_regclass(format('%I.%I', current_schema(), 'HomeCareBooking'))::text AS table_reg`
+        );
+        assert.equal(
+          Boolean(tableRows[0]?.table_reg),
+          true,
+          'HomeCareBooking table must exist in disposable PostgreSQL database'
+        );
+
+        // 2. Verify actual partial unique index existence and predicate in pg_indexes
+        const indexRows = await liveClient.$queryRawUnsafe<
+          Array<{ indexname: string; tablename: string; indexdef: string }>
+        >(
+          `SELECT indexname, tablename, indexdef FROM pg_indexes WHERE tablename = 'HomeCareBooking' AND indexname = 'HomeCareBooking_active_patient_date_shift_service_key'`
+        );
+        assert.equal(indexRows.length, 1, 'Partial unique index must exist on HomeCareBooking');
+        assert.match(indexRows[0].indexdef, /PENDING_ASSIGNMENT/);
+        assert.match(indexRows[0].indexdef, /ASSIGNED/);
+        assert.match(indexRows[0].indexdef, /IN_PROGRESS/);
+
+        // 3. Seed disposable Patient A & Patient B users
+        await liveClient.user.createMany({
+          data: [
+            {
+              id: patientAId,
+              mobile: `99${String(Date.now()).slice(-8)}`,
+              passwordHash: 'hash',
+              passwordSalt: 'salt',
+              role: 'PATIENT',
+              fullName: 'Live PG Patient A',
+              isActive: true,
+            },
+            {
+              id: patientBId,
+              mobile: `98${String(Date.now()).slice(-8)}`,
+              passwordHash: 'hash',
+              passwordSalt: 'salt',
+              role: 'PATIENT',
+              fullName: 'Live PG Patient B',
+              isActive: true,
+            },
+          ],
+        });
+
+        const baseSlot = {
+          serviceDate: '2028-05-10',
+          startDateTime: new Date('2028-05-10T08:00:00.000+05:30'),
+          endDateTime: new Date('2028-05-10T14:00:00.000+05:30'),
+          addressLine: '101 Station Road',
+          city: 'Jaipur',
+          state: 'Rajasthan',
+          pincode: '302001',
+        };
+
+        // 4. First active booking for Patient A succeeds
+        const firstBooking = await liveClient.homeCareBooking.create({
+          data: {
+            bookingReference: `NA-PG-1-${testSuffix}`,
+            patientUserId: patientAId,
+            serviceType: 'STAFF_NURSE',
+            shiftType: 'MORNING',
+            status: 'PENDING_ASSIGNMENT',
+            ...baseSlot,
+          },
+        });
+        createdBookingIds.push(firstBooking.id);
+
+        // 5. Duplicate active booking for same (patientUserId, serviceDate, shiftType, serviceType) is rejected by PostgreSQL
+        await assert.rejects(
+          async () => {
+            await liveClient.homeCareBooking.create({
+              data: {
+                bookingReference: `NA-PG-DUP-${testSuffix}`,
+                patientUserId: patientAId,
+                serviceType: 'STAFF_NURSE',
+                shiftType: 'MORNING',
+                status: 'PENDING_ASSIGNMENT',
+                ...baseSlot,
+              },
+            });
+          },
+          (err: unknown) => isPrismaUniqueConstraintError(err)
+        );
+
+        // 6. Different patient (Patient B) on same date/shift/service is allowed
+        const diffPatientBooking = await liveClient.homeCareBooking.create({
+          data: {
+            bookingReference: `NA-PG-PATB-${testSuffix}`,
+            patientUserId: patientBId,
+            serviceType: 'STAFF_NURSE',
+            shiftType: 'MORNING',
+            status: 'PENDING_ASSIGNMENT',
+            ...baseSlot,
+          },
+        });
+        createdBookingIds.push(diffPatientBooking.id);
+
+        // 7. Different shift (AFTERNOON) for Patient A on same date/service is allowed
+        const diffShiftBooking = await liveClient.homeCareBooking.create({
+          data: {
+            bookingReference: `NA-PG-SHIFT-${testSuffix}`,
+            patientUserId: patientAId,
+            serviceType: 'STAFF_NURSE',
+            shiftType: 'AFTERNOON',
+            status: 'PENDING_ASSIGNMENT',
+            ...baseSlot,
+          },
+        });
+        createdBookingIds.push(diffShiftBooking.id);
+
+        // 8. Different service (GDA) for Patient A on same date/shift is allowed
+        const diffServiceBooking = await liveClient.homeCareBooking.create({
+          data: {
+            bookingReference: `NA-PG-SVC-${testSuffix}`,
+            patientUserId: patientAId,
+            serviceType: 'GDA',
+            shiftType: 'MORNING',
+            status: 'PENDING_ASSIGNMENT',
+            ...baseSlot,
+          },
+        });
+        createdBookingIds.push(diffServiceBooking.id);
+
+        // 9. Transitioning first booking to CANCELLED releases the active partial index so Patient A can re-book
+        await liveClient.homeCareBooking.update({
+          where: { id: firstBooking.id },
+          data: {
+            status: 'CANCELLED',
+            cancellationReason: 'Live PG test cancel',
+            cancelledAt: new Date(),
+          },
+        });
+        const rebookAfterCancel = await liveClient.homeCareBooking.create({
+          data: {
+            bookingReference: `NA-PG-REBOOK1-${testSuffix}`,
+            patientUserId: patientAId,
+            serviceType: 'STAFF_NURSE',
+            shiftType: 'MORNING',
+            status: 'ASSIGNED',
+            ...baseSlot,
+          },
+        });
+        createdBookingIds.push(rebookAfterCancel.id);
+
+        // 10. Transitioning to COMPLETED also releases the active partial index so Patient A can re-book
+        await liveClient.homeCareBooking.update({
+          where: { id: rebookAfterCancel.id },
+          data: { status: 'COMPLETED' },
+        });
+        const rebookAfterCompleted = await liveClient.homeCareBooking.create({
+          data: {
+            bookingReference: `NA-PG-REBOOK2-${testSuffix}`,
+            patientUserId: patientAId,
+            serviceType: 'STAFF_NURSE',
+            shiftType: 'MORNING',
+            status: 'IN_PROGRESS',
+            ...baseSlot,
+          },
+        });
+        createdBookingIds.push(rebookAfterCompleted.id);
+
+        // 11. Concurrent duplicate booking attempts via HomeCareService + Serializable PostgreSQL transaction + unique index cannot both succeed
+        injectTestDatabaseAdapter(liveClient as unknown as any);
+        const concurrentPayload = {
+          serviceType: 'CRITICAL_CARE_NURSE' as const,
+          shiftType: 'NIGHT' as const,
+          serviceDate: '2028-05-12',
+          address: '101 Station Road',
+          city: 'Jaipur',
+          state: 'Rajasthan',
+          pincode: '302001',
+        };
+        const concurrentResults = await Promise.allSettled([
+          homeCareService.createBooking(patientAId, concurrentPayload),
+          homeCareService.createBooking(patientAId, concurrentPayload),
+        ]);
+        const fulfilled = concurrentResults.filter(
+          (r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled'
+        );
+        const rejected = concurrentResults.filter(
+          (r): r is PromiseRejectedResult => r.status === 'rejected'
+        );
+        assert.equal(
+          fulfilled.length,
+          1,
+          'Exactly one concurrent booking attempt must succeed against live PostgreSQL'
+        );
+        assert.equal(
+          rejected.length,
+          1,
+          'The competing concurrent duplicate booking attempt must be rejected'
+        );
+        createdBookingIds.push(fulfilled[0].value.id);
+        assert.equal((rejected[0].reason as { statusCode?: number })?.statusCode, 409);
+        assert.equal((rejected[0].reason as { code?: string })?.code, 'DUPLICATE_BOOKING');
+      } finally {
+        injectTestDatabaseAdapter(testPrismaAdapter);
+        if (createdBookingIds.length > 0) {
+          await liveClient.auditLog
+            .deleteMany({
+              where: { resourceId: { in: createdBookingIds } },
+            })
+            .catch(() => {});
+          await liveClient.homeCareBooking
+            .deleteMany({
+              where: { id: { in: createdBookingIds } },
+            })
+            .catch(() => {});
+        }
+        await liveClient.user
+          .deleteMany({
+            where: { id: { in: [patientAId, patientBId] } },
+          })
+          .catch(() => {});
+        await liveClient.$disconnect().catch(() => {});
+      }
+    }
+  );
+});
+
 
 
 

@@ -49,23 +49,92 @@ const cancelBookingZodSchema = z
   })
   .strict();
 
-function getShiftWindow(serviceDate: string, shiftType: HomeCareShiftType) {
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
+
+const ACTIVE_BOOKING_STATUSES: ReadonlySet<HomeCareBookingStatus> = new Set([
+  HomeCareBookingStatus.PENDING_ASSIGNMENT,
+  HomeCareBookingStatus.ASSIGNED,
+  HomeCareBookingStatus.IN_PROGRESS,
+]);
+
+export function validateServiceDateInIst(serviceDate: string, now: Date = new Date()): void {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(serviceDate);
+  if (!match) {
+    throw AppError.validation('serviceDate must be in YYYY-MM-DD format', [
+      { code: 'custom', path: ['serviceDate'], message: 'serviceDate must be in YYYY-MM-DD format' },
+    ]);
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    throw AppError.validation('serviceDate is not a valid calendar date', [
+      { code: 'custom', path: ['serviceDate'], message: 'serviceDate is not a valid calendar date' },
+    ]);
+  }
+
+  const parsedUtc = new Date(Date.UTC(year, month - 1, day));
+  if (
+    Number.isNaN(parsedUtc.getTime()) ||
+    parsedUtc.getUTCFullYear() !== year ||
+    parsedUtc.getUTCMonth() !== month - 1 ||
+    parsedUtc.getUTCDate() !== day
+  ) {
+    throw AppError.validation('serviceDate is not a valid calendar date', [
+      { code: 'custom', path: ['serviceDate'], message: 'serviceDate is not a valid calendar date' },
+    ]);
+  }
+
+  const istNow = new Date(now.getTime() + IST_OFFSET_MS);
+  const todayIst = `${istNow.getUTCFullYear()}-${String(istNow.getUTCMonth() + 1).padStart(2, '0')}-${String(istNow.getUTCDate()).padStart(2, '0')}`;
+  if (serviceDate < todayIst) {
+    throw AppError.validation(
+      `serviceDate (${serviceDate}) cannot be in the past relative to Asia/Kolkata (${todayIst})`,
+      [
+        {
+          code: 'custom',
+          path: ['serviceDate'],
+          message: 'serviceDate cannot be in the past (Asia/Kolkata IST)',
+        },
+      ]
+    );
+  }
+}
+
+export function addDaysToIsoDate(serviceDate: string, daysToAdd: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(serviceDate);
+  if (!match) {
+    throw AppError.validation('serviceDate must be in YYYY-MM-DD format', [
+      { code: 'custom', path: ['serviceDate'], message: 'serviceDate must be in YYYY-MM-DD format' },
+    ]);
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const shifted = new Date(Date.UTC(year, month - 1, day + daysToAdd));
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}-${String(shifted.getUTCDate()).padStart(2, '0')}`;
+}
+
+export function getShiftWindow(serviceDate: string, shiftType: HomeCareShiftType) {
   if (shiftType === HomeCareShiftType.MORNING) {
     return {
-      startDateTime: new Date(`${serviceDate}T08:00:00.000Z`),
-      endDateTime: new Date(`${serviceDate}T14:00:00.000Z`),
+      startDateTime: new Date(`${serviceDate}T08:00:00.000+05:30`),
+      endDateTime: new Date(`${serviceDate}T14:00:00.000+05:30`),
       shiftDisplay: { startTime: '08:00 AM', endTime: '02:00 PM', durationHours: 6 },
     };
   }
   if (shiftType === HomeCareShiftType.AFTERNOON) {
     return {
-      startDateTime: new Date(`${serviceDate}T14:00:00.000Z`),
-      endDateTime: new Date(`${serviceDate}T20:00:00.000Z`),
+      startDateTime: new Date(`${serviceDate}T14:00:00.000+05:30`),
+      endDateTime: new Date(`${serviceDate}T20:00:00.000+05:30`),
       shiftDisplay: { startTime: '02:00 PM', endTime: '08:00 PM', durationHours: 6 },
     };
   }
-  const start = new Date(`${serviceDate}T20:00:00.000Z`);
-  const end = new Date(start.getTime() + 12 * 60 * 60 * 1000);
+  // Midnight-crossing NIGHT shift: 20:00 IST on serviceDate to 08:00 IST on next calendar day (12 hours)
+  const nextServiceDate = addDaysToIsoDate(serviceDate, 1);
+  const start = new Date(`${serviceDate}T20:00:00.000+05:30`);
+  const end = new Date(`${nextServiceDate}T08:00:00.000+05:30`);
   return {
     startDateTime: start,
     endDateTime: end,
@@ -134,54 +203,84 @@ export class HomeCareService {
     }
     const input = parsed.data;
 
+    validateServiceDateInIst(input.serviceDate);
+
     const id = crypto.randomUUID();
     const bookingReference = `NA-HC-${id.slice(0, 8).toUpperCase()}`;
     const { startDateTime, endDateTime } = getShiftWindow(input.serviceDate, input.shiftType);
 
-    const created = await prisma.$transaction(async (tx) => {
-      const record = await tx.homeCareBooking.create({
-        data: {
-          id,
-          bookingReference,
-          patientUserId,
-          serviceType: input.serviceType,
-          shiftType: input.shiftType,
-          serviceDate: input.serviceDate,
-          startDateTime,
-          endDateTime,
-          addressLine: input.address,
-          landmark: input.landmark ?? null,
-          city: input.city,
-          state: input.state,
-          pincode: input.pincode,
-          patientNotes: input.patientNotes ?? null,
-          careRequirements: input.careRequirements ?? null,
-          status: HomeCareBookingStatus.PENDING_ASSIGNMENT,
-          cancellationReason: null,
-          cancelledAt: null,
-        },
+    try {
+      const created = await runSerializableTransaction(async (tx) => {
+        const existingBookings = await tx.homeCareBooking.findMany({
+          where: {
+            patientUserId,
+            serviceDate: input.serviceDate,
+            shiftType: input.shiftType,
+            serviceType: input.serviceType,
+          },
+        });
+        const hasActiveDuplicate = existingBookings.some((b) =>
+          ACTIVE_BOOKING_STATUSES.has(b.status)
+        );
+        if (hasActiveDuplicate) {
+          throw AppError.conflict(
+            'Active home-care booking already exists for this patient, date, shift, and service type',
+            ErrorCodes.DUPLICATE_BOOKING
+          );
+        }
+
+        const record = await tx.homeCareBooking.create({
+          data: {
+            id,
+            bookingReference,
+            patientUserId,
+            serviceType: input.serviceType,
+            shiftType: input.shiftType,
+            serviceDate: input.serviceDate,
+            startDateTime,
+            endDateTime,
+            addressLine: input.address,
+            landmark: input.landmark ?? null,
+            city: input.city,
+            state: input.state,
+            pincode: input.pincode,
+            patientNotes: input.patientNotes ?? null,
+            careRequirements: input.careRequirements ?? null,
+            status: HomeCareBookingStatus.PENDING_ASSIGNMENT,
+            cancellationReason: null,
+            cancelledAt: null,
+          },
+        });
+
+        await auditService.record(
+          {
+            actorId: patientUserId,
+            action: AuditAction.HOMECARE_BOOKING_CREATED,
+            resourceType: 'HomeCareBooking',
+            resourceId: record.id,
+            details: {
+              bookingReference: record.bookingReference,
+              serviceType: record.serviceType,
+              shiftType: record.shiftType,
+              serviceDate: record.serviceDate,
+            },
+          },
+          tx
+        );
+
+        return record;
       });
 
-      await auditService.record(
-        {
-          actorId: patientUserId,
-          action: AuditAction.HOMECARE_BOOKING_CREATED,
-          resourceType: 'HomeCareBooking',
-          resourceId: record.id,
-          details: {
-            bookingReference: record.bookingReference,
-            serviceType: record.serviceType,
-            shiftType: record.shiftType,
-            serviceDate: record.serviceDate,
-          },
-        },
-        tx
-      );
-
-      return record;
-    });
-
-    return HomeCareService.mapEntityToResponse(created);
+      return HomeCareService.mapEntityToResponse(created);
+    } catch (err: unknown) {
+      if (isPrismaUniqueConstraintError(err) || isPrismaSerializationError(err)) {
+        throw AppError.conflict(
+          'Active home-care booking already exists for this patient, date, shift, and service type',
+          ErrorCodes.DUPLICATE_BOOKING
+        );
+      }
+      throw err;
+    }
   }
 
   async listPatientBookings(

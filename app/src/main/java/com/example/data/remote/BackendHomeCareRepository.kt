@@ -16,7 +16,8 @@ import java.nio.charset.StandardCharsets
  *    on cross-patient booking access).
  */
 class BackendHomeCareRepository(
-  private val backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance
+  private val backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance,
+  private val authRepository: BackendAuthRepository? = null
 ) {
   companion object {
     fun parseBookingJson(json: JSONObject): RemoteHomeCareBookingDto {
@@ -83,9 +84,39 @@ class BackendHomeCareRepository(
     }
   }
 
+  private fun checkProtectedSessionGuard(): BackendApiResult<Nothing>? {
+    val repo = authRepository
+    if (repo != null) {
+      val currentSession = repo.sessionState.value
+      if (currentSession.appSessionState == AppSessionState.OFFLINE_UNVERIFIED) {
+        return BackendApiResult.OfflineMode(
+          messageEn = "Offline unverified session: Server verification is required before accessing Home-Care bookings.",
+          messageHi = "ऑफ़लाइन असत्यापित सत्र: होम-केयर बुकिंग के लिए सर्वर सत्यापन आवश्यक है।"
+        )
+      }
+      if (!repo.isServerAuthenticated()) {
+        return BackendApiResult.Unauthorized(
+          code = BackendErrorCodes.UNAUTHORIZED,
+          reason = SessionInvalidationReason.UNAUTHORIZED,
+          messageEn = "Verified server session required for Home-Care booking API.",
+          messageHi = "होम-केयर बुकिंग API के लिए सत्यापित सर्वर सत्र आवश्यक है।"
+        )
+      }
+    } else if (!backendClient.hasActiveSessionToken() && backendClient.isBackendConfigured) {
+      return BackendApiResult.Unauthorized(
+        code = BackendErrorCodes.UNAUTHORIZED,
+        reason = SessionInvalidationReason.UNAUTHORIZED,
+        messageEn = "Please sign in with your NityaAyu account to manage Home-Care bookings.",
+        messageHi = "कृपया होम-केयर बुकिंग प्रबंधित करने के लिए अपने नित्यायु खाते से लॉगिन करें।"
+      )
+    }
+    return null
+  }
+
   suspend fun createBooking(
     request: CreateHomeCareBookingRequest
   ): BackendApiResult<RemoteHomeCareBookingDto> {
+    checkProtectedSessionGuard()?.let { return it }
     val body = JSONObject().apply {
       put("serviceType", request.serviceType)
       put("shiftType", request.shiftType)
@@ -119,6 +150,7 @@ class BackendHomeCareRepository(
     offset: Int = 0,
     status: String? = null
   ): BackendApiResult<RemoteHomeCareBookingListDto> {
+    checkProtectedSessionGuard()?.let { return it }
     val boundedLimit = limit.coerceIn(1, 50)
     val boundedOffset = offset.coerceAtLeast(0)
     val queryBuilder = StringBuilder("?limit=$boundedLimit&offset=$boundedOffset")
@@ -139,6 +171,7 @@ class BackendHomeCareRepository(
     bookingId: String
   ): BackendApiResult<RemoteHomeCareBookingDto> {
     require(bookingId.isNotBlank()) { "bookingId must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
     return backendClient.executeJsonRequest(
       method = "GET",
       path = "/api/v1/patient/home-care/bookings/${bookingId.trim()}",
@@ -152,6 +185,7 @@ class BackendHomeCareRepository(
     reason: String
   ): BackendApiResult<RemoteHomeCareBookingDto> {
     require(bookingId.isNotBlank()) { "bookingId must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
     val body = JSONObject().apply {
       put("reason", reason.trim())
     }

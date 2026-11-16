@@ -56,7 +56,16 @@ fun PatientPortalScreen(
   initialTab: NavigationTab = NavigationTab.HOME,
   openRemindersTrigger: Int = 0,
   onLanguageToggle: () -> Unit,
-  onLogout: () -> Unit
+  onLogout: () -> Unit,
+  appSessionState: com.example.data.remote.AppSessionState =
+    if (isGuest) com.example.data.remote.AppSessionState.GUEST_PREVIEW
+    else com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO,
+  authenticatedUser: com.example.data.remote.RemoteAuthenticatedUser? = null,
+  backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance,
+  authRepository: com.example.data.remote.BackendAuthRepository? = null,
+  patientRepository: com.example.data.remote.BackendPatientRepository? = null,
+  homeCareRepository: com.example.data.remote.BackendHomeCareRepository? = null,
+  onRetryOfflineVerification: (() -> Unit)? = null
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -66,13 +75,59 @@ fun PatientPortalScreen(
   val reminderDao = remember { db.medicineReminderDao() }
   val contactDao = remember { db.emergencyContactDao() }
 
-  val patientProfile by profileDao.getProfileForPatient(patientId).collectAsState(initial = null)
-  val selfReportedVitals by vitalDao.getVitalsForPatient(patientId).collectAsState(initial = emptyList())
-  val reminders by reminderDao.getRemindersForPatient(patientId).collectAsState(initial = emptyList())
-  val contacts by contactDao.getContactsForPatient(patientId).collectAsState(initial = emptyList())
+  val resolvedPatientRepository = remember(patientRepository, backendClient, authRepository, db) {
+    patientRepository ?: com.example.data.remote.BackendPatientRepository(
+      backendClient = backendClient,
+      authRepository = authRepository,
+      defaultDatabase = db
+    )
+  }
+  val resolvedHomeCareRepository = remember(homeCareRepository, backendClient, authRepository) {
+    homeCareRepository ?: com.example.data.remote.BackendHomeCareRepository(backendClient, authRepository)
+  }
+
+  val isReadOnlyGuest = isGuest || appSessionState == com.example.data.remote.AppSessionState.GUEST_PREVIEW
+  val isServerAuthenticated =
+    appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED &&
+      authenticatedUser != null &&
+      !isReadOnlyGuest &&
+      backendClient.hasActiveSessionToken()
+
+  // Strict server-identity scoping: never allow arbitrary client patientId to override server userId
+  val effectivePatientId = remember(patientId, appSessionState, authenticatedUser?.id, isReadOnlyGuest) {
+    when {
+      isReadOnlyGuest -> "guest_readonly_preview"
+      authenticatedUser != null && (
+        appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED ||
+          appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED
+        ) -> com.example.data.remote.BackendAuthRepository.scopedServerPatientId(authenticatedUser.id)
+      else -> patientId
+    }
+  }
+
+  val remoteProfileState by resolvedPatientRepository.profileState.collectAsState()
+  val patientProfile by profileDao.getProfileForPatient(effectivePatientId).collectAsState(initial = null)
+  val selfReportedVitals by vitalDao.getVitalsForPatient(effectivePatientId).collectAsState(initial = emptyList())
+  val reminders by reminderDao.getRemindersForPatient(effectivePatientId).collectAsState(initial = emptyList())
+  val contacts by contactDao.getContactsForPatient(effectivePatientId).collectAsState(initial = emptyList())
 
   var activeTab by remember { mutableStateOf(initialTab) }
   var showVoiceModal by remember { mutableStateOf(false) }
+
+  // Trigger GET /api/v1/patient/profile strictly when session state is SERVER_AUTHENTICATED
+  LaunchedEffect(appSessionState, authenticatedUser?.id, isServerAuthenticated) {
+    if (isServerAuthenticated && authenticatedUser != null) {
+      val res = resolvedPatientRepository.loadAuthenticatedPatientProfile(
+        expectedUser = authenticatedUser,
+        profileDao = profileDao
+      )
+      if (res is com.example.data.remote.BackendApiResult.Unauthorized) {
+        onLogout()
+      }
+    } else if (appSessionState != com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED) {
+      resolvedPatientRepository.clearProfileState()
+    }
+  }
 
   LaunchedEffect(initialTab, openRemindersTrigger) {
     if (initialTab == NavigationTab.MEDICINE || openRemindersTrigger > 0) {
@@ -80,7 +135,7 @@ fun PatientPortalScreen(
     }
   }
 
-  val voiceContextSummary = remember(reminders, contacts, selfReportedVitals, patientProfile) {
+  val voiceContextSummary = remember(reminders, contacts, selfReportedVitals, patientProfile, isServerAuthenticated) {
     val activeReminders = reminders.filter { it.isEnabled && !it.isTaken }
     val nextRem = activeReminders.firstOrNull()?.let { "${it.medicineName} @ ${it.snoozedUntil ?: it.scheduledTime}" }
     val hasProfile = patientProfile != null && (
@@ -95,8 +150,7 @@ fun PatientPortalScreen(
       emergencyContactsCount = contacts.size,
       selfReportedVitalsCount = selfReportedVitals.size,
       hasProfileSaved = hasProfile,
-      isBackendConnected = NityaAyuBackendClient.sharedInstance.isBackendConfigured &&
-        NityaAyuBackendClient.sharedInstance.hasActiveSessionToken()
+      isBackendConnected = isServerAuthenticated
     )
   }
 
@@ -109,12 +163,24 @@ fun PatientPortalScreen(
               text = if (isHindi) "नित्यायु स्वास्थ्य पोर्टल" else "NityaAyu Patient Care",
               style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
+            val subtitleText = when {
+              isReadOnlyGuest ->
+                if (isHindi) "अतिथि पूर्वावलोकन (केवल पढ़ने के लिए • Read-Only)" else "Guest Preview (Read-Only Mode)"
+              appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED -> {
+                val verifiedProfile = (remoteProfileState as? com.example.data.remote.RemoteResourceState.Success)?.data
+                  ?.takeIf { it.userId == authenticatedUser?.id }
+                val label = verifiedProfile?.patientId ?: authenticatedUser?.mobile ?: effectivePatientId
+                if (isHindi) "सर्वर प्रमाणित मरीज: $label" else "Server Verified Patient: $label"
+              }
+              appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED ->
+                if (isHindi) "ऑफ़लाइन असत्यापित सत्र (${authenticatedUser?.mobile ?: ""})" else "Offline Unverified Session (${authenticatedUser?.mobile ?: ""})"
+              appSessionState == com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO ->
+                if (isHindi) "लोकल डेमो सैंडबॉक्स (नमूना डेटा): $effectivePatientId" else "Local Demo Sandbox (Sample Data): $effectivePatientId"
+              else ->
+                if (isHindi) "सक्रिय मरीज: $effectivePatientId" else "Patient ID: $effectivePatientId"
+            }
             Text(
-              text = if (isGuest) {
-                if (isHindi) "अतिथि सत्र (अस्थायी पूर्वावलोकन)" else "Guest Session (Ephemeral Preview)"
-              } else {
-                if (isHindi) "सक्रिय मरीज: $patientId" else "Patient ID: $patientId"
-              },
+              text = subtitleText,
               style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
             )
           }
@@ -181,18 +247,26 @@ fun PatientPortalScreen(
       when (activeTab) {
         NavigationTab.HOME -> {
           HomeDashboardContent(
-            patientId = patientId,
+            patientId = effectivePatientId,
             isHindi = isHindi,
             patientProfile = patientProfile,
             selfReportedVitals = selfReportedVitals,
             onSaveProfile = { bloodGroup, allergies, city, pincode ->
+              // Guest Preview and Offline Unverified modes cannot write profile mutations
+              if (isReadOnlyGuest || appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED) {
+                return@HomeDashboardContent
+              }
               coroutineScope.launch {
                 val now = System.currentTimeMillis()
+                val isServerSession = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED
+                // In SERVER_AUTHENTICATED mode, keep Room cache strictly data-minimized (bloodGroup = "", allergies = "")
+                val minimizedBloodGroup = if (isServerSession) "" else bloodGroup.trim()
+                val minimizedAllergies = if (isServerSession) "" else allergies.trim()
                 profileDao.upsert(
                   PatientLocalProfileEntity(
-                    patientId = patientId,
-                    bloodGroup = bloodGroup.trim(),
-                    allergies = allergies.trim(),
+                    patientId = effectivePatientId,
+                    bloodGroup = minimizedBloodGroup,
+                    allergies = minimizedAllergies,
                     city = city.trim(),
                     pincode = pincode.trim(),
                     isClinicianVerified = false,
@@ -200,15 +274,34 @@ fun PatientPortalScreen(
                     createdAt = patientProfile?.createdAt ?: now
                   )
                 )
+                if (isServerSession) {
+                  val allergyList = allergies
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .map { com.example.data.remote.RemoteAllergyDto(allergen = it, severity = "MILD") }
+                  resolvedPatientRepository.updateProfile(
+                    com.example.data.remote.UpdatePatientProfileRequest(
+                      bloodGroup = bloodGroup.trim().takeIf { it.isNotBlank() },
+                      city = city.trim().takeIf { it.isNotBlank() },
+                      pincode = pincode.trim().takeIf { it.isNotBlank() },
+                      allergies = if (allergyList.isNotEmpty()) allergyList else null,
+                      preferredLanguage = if (isHindi) "hi" else "en"
+                    )
+                  )
+                }
               }
             },
             onLogSelfVital = { sys, dia, pulse, spo2, glucose, notes ->
+              if (isReadOnlyGuest) {
+                return@HomeDashboardContent
+              }
               coroutineScope.launch {
                 val now = System.currentTimeMillis()
                 vitalDao.insert(
                   SelfReportedVitalEntity(
                     id = "vital_${UUID.randomUUID().toString().substring(0, 8)}",
-                    patientId = patientId,
+                    patientId = effectivePatientId,
                     systolicBp = sys,
                     diastolicBp = dia,
                     pulseBpm = pulse,
@@ -223,41 +316,65 @@ fun PatientPortalScreen(
               }
             },
             onDeleteSelfVital = { id ->
+              if (isReadOnlyGuest) {
+                return@HomeDashboardContent
+              }
               coroutineScope.launch {
-                vitalDao.delete(patientId, id)
+                vitalDao.delete(effectivePatientId, id)
               }
             },
             onOpenMedicines = { activeTab = NavigationTab.MEDICINE },
             onOpenEmergency = { activeTab = NavigationTab.EMERGENCY },
             onOpenVoice = { showVoiceModal = true },
-            isGuest = isGuest,
+            isGuest = isReadOnlyGuest,
+            appSessionState = appSessionState,
+            authenticatedUser = authenticatedUser,
+            remoteProfileState = remoteProfileState,
+            onRetryServerProfile = {
+              if (isServerAuthenticated && authenticatedUser != null) {
+                coroutineScope.launch {
+                  val res = resolvedPatientRepository.loadAuthenticatedPatientProfile(
+                    expectedUser = authenticatedUser,
+                    profileDao = profileDao
+                  )
+                  if (res is com.example.data.remote.BackendApiResult.Unauthorized) {
+                    onLogout()
+                  }
+                }
+              }
+            },
+            onRetryOfflineVerification = onRetryOfflineVerification,
+            backendClient = backendClient,
+            authRepository = authRepository,
+            patientRepository = resolvedPatientRepository,
+            homeCareRepository = resolvedHomeCareRepository,
             onSessionExpiredOrRevoked = onLogout
           )
         }
         NavigationTab.MEDICINE -> {
           MedicineRemindersScreen(
-            patientId = patientId,
+            patientId = effectivePatientId,
             isHindi = isHindi,
             onBack = { activeTab = NavigationTab.HOME }
           )
         }
         NavigationTab.EMERGENCY -> {
           EmergencySosScreen(
-            patientId = patientId,
+            patientId = effectivePatientId,
             isHindi = isHindi,
             onBack = { activeTab = NavigationTab.HOME }
           )
         }
         NavigationTab.FAMILY -> {
           FamilyCareCircleContent(
-            patientId = patientId,
+            patientId = effectivePatientId,
             isHindi = isHindi,
             onOpenEmergency = { activeTab = NavigationTab.EMERGENCY }
           )
         }
         NavigationTab.RECORDS -> {
           AbhaRecordsContent(
-            patientId = patientId,
+            patientId = effectivePatientId,
             isHindi = isHindi
           )
         }
@@ -300,12 +417,27 @@ private fun HomeDashboardContent(
   onOpenEmergency: () -> Unit,
   onOpenVoice: () -> Unit,
   isGuest: Boolean = false,
+  appSessionState: com.example.data.remote.AppSessionState = com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO,
+  authenticatedUser: com.example.data.remote.RemoteAuthenticatedUser? = null,
+  remoteProfileState: com.example.data.remote.RemoteResourceState<com.example.data.remote.RemotePatientProfileDto> =
+    com.example.data.remote.RemoteResourceState.Idle,
+  onRetryServerProfile: () -> Unit = {},
+  onRetryOfflineVerification: (() -> Unit)? = null,
+  backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance,
+  authRepository: com.example.data.remote.BackendAuthRepository? = null,
+  patientRepository: com.example.data.remote.BackendPatientRepository? = null,
+  homeCareRepository: com.example.data.remote.BackendHomeCareRepository? = null,
   onSessionExpiredOrRevoked: () -> Unit = {}
 ) {
   // Normal patient dashboard never displays fabricated clinical readings by default
   var showSampleVitalsPreview by remember { mutableStateOf(false) }
   var showEditProfileDialog by remember { mutableStateOf(false) }
   var showLogVitalDialog by remember { mutableStateOf(false) }
+
+  val isReadOnlyGuest = isGuest || appSessionState == com.example.data.remote.AppSessionState.GUEST_PREVIEW
+  val verifiedServerProfile =
+    (remoteProfileState as? com.example.data.remote.RemoteResourceState.Success)?.data
+      ?.takeIf { authenticatedUser == null || it.userId == authenticatedUser.id }
 
   val latestSelfVital = selfReportedVitals.firstOrNull()
   val hasProfileDetails = patientProfile != null && (
@@ -321,6 +453,105 @@ private fun HomeDashboardContent(
       .padding(horizontal = 16.dp, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp)
   ) {
+    // Session Mode Banner for Guest Preview / Offline Unverified / Local Debug Demo
+    if (isReadOnlyGuest) {
+      item {
+        Card(
+          shape = RoundedCornerShape(12.dp),
+          colors = CardDefaults.cardColors(containerColor = WarningLight),
+          modifier = Modifier.fillMaxWidth().testTag("guest_preview_readonly_banner")
+        ) {
+          Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+              text = if (isHindi) "अतिथि पूर्वावलोकन मोड (केवल पढ़ने के लिए • Read-Only)" else "Guest Preview Mode (Read-Only)",
+              fontWeight = FontWeight.Bold,
+              fontSize = 13.sp,
+              color = WarningAmber
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = if (isHindi)
+                "अतिथि मोड में कोई भी सर्वर डेटा लोड नहीं किया जाता और स्थानीय प्रोफ़ाइल या स्वास्थ्य संकेतों में बदलाव (Write/Edit) बंद हैं।"
+              else
+                "No server data is fetched in Guest Preview, and creating or modifying profile or vitals records is disabled.",
+              fontSize = 11.sp,
+              color = TextDark
+            )
+          }
+        }
+      }
+    } else if (appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED) {
+      item {
+        Card(
+          shape = RoundedCornerShape(12.dp),
+          colors = CardDefaults.cardColors(containerColor = WarningLight),
+          modifier = Modifier.fillMaxWidth().testTag("offline_unverified_session_banner")
+        ) {
+          Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+              text = if (isHindi)
+                "ऑफ़लाइन असत्यापित सत्र (Offline Unverified Session)"
+              else
+                "Offline Unverified Session — Server Verification Pending",
+              fontWeight = FontWeight.Bold,
+              fontSize = 13.sp,
+              color = WarningAmber
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = if (isHindi)
+                "नेटवर्क अनुपलब्ध होने के कारण आपके सहेजे गए सत्र को सर्वर (/api/v1/auth/me) से सत्यापित नहीं किया जा सका। सत्यापन होने तक सर्वर प्रोफ़ाइल और बुकिंग कार्य रुके हुए हैं।"
+              else
+                "Your saved session could not be verified with the server (/api/v1/auth/me) because the network is unreachable. Protected server actions are blocked until verified.",
+              fontSize = 11.sp,
+              color = TextDark
+            )
+            if (onRetryOfflineVerification != null) {
+              Spacer(modifier = Modifier.height(8.dp))
+              OutlinedButton(
+                onClick = onRetryOfflineVerification,
+                modifier = Modifier.testTag("retry_offline_session_verify_btn")
+              ) {
+                Text(
+                  text = if (isHindi) "सर्वर सत्यापन पुनः प्रयास करें" else "Retry Server Verification",
+                  fontSize = 11.sp
+                )
+              }
+            }
+          }
+        }
+      }
+    } else if (appSessionState == com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO) {
+      item {
+        Card(
+          shape = RoundedCornerShape(12.dp),
+          colors = CardDefaults.cardColors(containerColor = WarningLight),
+          modifier = Modifier.fillMaxWidth().testTag("local_debug_demo_banner")
+        ) {
+          Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+              text = if (isHindi)
+                "लोकल डिबग डेमो सैंडबॉक्स (Sample Data • Not Server Authenticated)"
+              else
+                "Local Debug Demo Sandbox (Sample Data • Not Server Authenticated)",
+              fontWeight = FontWeight.Bold,
+              fontSize = 12.sp,
+              color = WarningAmber
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+              text = if (isHindi)
+                "यह सत्र केवल स्थानीय परीक्षण के लिए है और नित्यायु बैकएंड सर्वर से जुड़ा नहीं है।"
+              else
+                "This session is strictly local for debug testing and is disconnected from the NityaAyu backend server.",
+              fontSize = 11.sp,
+              color = TextDark
+            )
+          }
+        }
+      }
+    }
+
     // Hero Rural Vani Banner
     item {
       Card(
@@ -399,11 +630,24 @@ private fun HomeDashboardContent(
       }
     }
 
-    // Patient Local Profile Section (Self-Reported, Never Labeled Clinician-Verified)
+    // Patient Profile Section (Server-Authenticated API Profile when SERVER_AUTHENTICATED, or Local Profile otherwise)
     item {
       SectionHeader(
-        title = if (isHindi) "स्थानीय स्वास्थ्य प्रोफ़ाइल (Local Profile)" else "Local Patient Profile",
-        subtitle = if (isHindi) "रोगी द्वारा स्वयं दर्ज" else "Patient Self-Reported"
+        title = if (appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED) {
+          if (isHindi) "सर्वर स्वास्थ्य प्रोफ़ाइल (Server Patient Profile)" else "Server Patient Profile"
+        } else {
+          if (isHindi) "स्थानीय स्वास्थ्य प्रोफ़ाइल (Local Profile)" else "Local Patient Profile"
+        },
+        subtitle = when {
+          isReadOnlyGuest -> if (isHindi) "अतिथि पूर्वावलोकन (Read-Only)" else "Guest Preview (Read-Only)"
+          verifiedServerProfile != null ->
+            if (verifiedServerProfile.importantMedicalInfo.classification == "CLINICIAN_VERIFIED") {
+              if (isHindi) "चिकित्सक द्वारा सत्यापित" else "Clinician Verified"
+            } else {
+              if (isHindi) "रोगी द्वारा दर्ज (PATIENT_REPORTED)" else "Patient Reported (PATIENT_REPORTED)"
+            }
+          else -> if (isHindi) "रोगी द्वारा स्वयं दर्ज" else "Patient Self-Reported"
+        }
       )
     }
 
@@ -415,6 +659,8 @@ private fun HomeDashboardContent(
         modifier = Modifier.fillMaxWidth().testTag("patient_profile_card")
       ) {
         Column(modifier = Modifier.padding(16.dp)) {
+          val isClinicianVerifiedClassification =
+            verifiedServerProfile?.importantMedicalInfo?.classification == "CLINICIAN_VERIFIED"
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -423,23 +669,167 @@ private fun HomeDashboardContent(
             Row(verticalAlignment = Alignment.CenterVertically) {
               Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
               Spacer(modifier = Modifier.width(8.dp))
+              val headerId = verifiedServerProfile?.patientId ?: patientId
               Text(
-                text = if (isHindi) "रोगी विवरण ($patientId)" else "Profile Details ($patientId)",
+                text = if (isHindi) "रोगी विवरण ($headerId)" else "Profile Details ($headerId)",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = TextDark
               )
             }
             StatusPill(
-              text = if (isHindi) "स्वयं दर्ज (असत्यापित)" else "Self-Reported • Unverified",
-              bg = WarningLight,
-              textColor = WarningAmber
+              text = when {
+                isReadOnlyGuest -> if (isHindi) "केवल पठन (Read-Only)" else "Read-Only Guest"
+                isClinicianVerifiedClassification -> if (isHindi) "चिकित्सक सत्यापित" else "Clinician Verified"
+                else -> if (isHindi) "स्वयं दर्ज (असत्यापित)" else "Self-Reported • Unverified"
+              },
+              bg = if (isClinicianVerifiedClassification) SuccessLight else WarningLight,
+              textColor = if (isClinicianVerifiedClassification) SuccessGreen else WarningAmber
             )
           }
 
           Spacer(modifier = Modifier.height(10.dp))
 
-          if (!hasProfileDetails) {
+          if (appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED) {
+            when (val rState = remoteProfileState) {
+              is com.example.data.remote.RemoteResourceState.Loading -> {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.testTag("server_profile_loading_state")
+                ) {
+                  CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TealPrimary)
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Text(
+                    text = if (isHindi) "सर्वर से मरीज प्रोफ़ाइल लोड हो रही है..." else "Loading patient profile from server...",
+                    fontSize = 12.sp,
+                    color = TextMuted
+                  )
+                }
+              }
+              is com.example.data.remote.RemoteResourceState.Success -> {
+                if (verifiedServerProfile == null) {
+                  Text(
+                    text = if (isHindi) "सुरक्षा त्रुटि: प्रोफ़ाइल स्वामित्व सत्यापित नहीं हो सका।" else "Security error: Profile ownership could not be verified.",
+                    fontSize = 12.sp,
+                    color = EmergencyRed,
+                    modifier = Modifier.testTag("server_profile_error_state")
+                  )
+                } else {
+                  Text(
+                    text = if (isHindi)
+                      "नाम: ${verifiedServerProfile.fullName.ifBlank { "--" }} • मोबाइल: ${verifiedServerProfile.mobile}"
+                    else
+                      "Name: ${verifiedServerProfile.fullName.ifBlank { "--" }} • Mobile: ${verifiedServerProfile.mobile}",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    color = TextDark
+                  )
+                  Spacer(modifier = Modifier.height(6.dp))
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = if (isHindi) "रक्त समूह (Blood Group)" else "Blood Group",
+                        fontSize = 11.sp,
+                        color = TextMuted
+                      )
+                      Text(
+                        text = verifiedServerProfile.bloodGroupDisplay.ifBlank { "--" },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = TextDark
+                      )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = if (isHindi) "शहर / पिनकोड" else "City / Pincode",
+                        fontSize = 11.sp,
+                        color = TextMuted
+                      )
+                      val locStr = listOfNotNull(
+                        verifiedServerProfile.address.city,
+                        verifiedServerProfile.address.pincode
+                      ).filter { it.isNotBlank() }.joinToString(" - ")
+                      Text(
+                        text = locStr.ifBlank { "--" },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = TextDark
+                      )
+                    }
+                  }
+                  Spacer(modifier = Modifier.height(8.dp))
+                  val allergySummary = verifiedServerProfile.allergies.joinToString(", ") {
+                    "${it.allergen} (${it.severity})"
+                  }
+                  Text(
+                    text = if (isHindi) "एलर्जी (Allergies)" else "Known Allergies (${verifiedServerProfile.importantMedicalInfo.classification})",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                  )
+                  Text(
+                    text = allergySummary.ifBlank { if (isHindi) "कोई उल्लेख नहीं" else "None reported" },
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp,
+                    color = TextDark
+                  )
+                }
+              }
+              is com.example.data.remote.RemoteResourceState.Unauthorized -> {
+                Column(modifier = Modifier.testTag("server_profile_unauthorized_state")) {
+                  Text(
+                    text = if (isHindi) rState.messageHi else rState.messageEn,
+                    fontSize = 12.sp,
+                    color = EmergencyRed
+                  )
+                  Spacer(modifier = Modifier.height(6.dp))
+                  OutlinedButton(onClick = onSessionExpiredOrRevoked) {
+                    Text(if (isHindi) "पुनः लॉगिन करें" else "Sign In Again", fontSize = 11.sp)
+                  }
+                }
+              }
+              is com.example.data.remote.RemoteResourceState.ValidationError -> {
+                Column(modifier = Modifier.testTag("server_profile_error_state")) {
+                  Text(
+                    text = if (isHindi) rState.messageHi else rState.messageEn,
+                    fontSize = 12.sp,
+                    color = EmergencyRed
+                  )
+                  Spacer(modifier = Modifier.height(6.dp))
+                  OutlinedButton(onClick = onRetryServerProfile) {
+                    Text(if (isHindi) "पुनः प्रयास करें" else "Retry Profile Load", fontSize = 11.sp)
+                  }
+                }
+              }
+              is com.example.data.remote.RemoteResourceState.ServerError -> {
+                Column(modifier = Modifier.testTag("server_profile_error_state")) {
+                  Text(
+                    text = if (isHindi) rState.messageHi else rState.messageEn,
+                    fontSize = 12.sp,
+                    color = EmergencyRed
+                  )
+                  Spacer(modifier = Modifier.height(6.dp))
+                  OutlinedButton(onClick = onRetryServerProfile) {
+                    Text(if (isHindi) "पुनः प्रयास करें" else "Retry Profile Load", fontSize = 11.sp)
+                  }
+                }
+              }
+              is com.example.data.remote.RemoteResourceState.OfflineLocalOnly -> {
+                Text(
+                  text = if (isHindi) rState.noticeHi else rState.noticeEn,
+                  fontSize = 12.sp,
+                  color = TextMuted
+                )
+              }
+              is com.example.data.remote.RemoteResourceState.Empty,
+              is com.example.data.remote.RemoteResourceState.Idle -> {
+                Text(
+                  text = if (isHindi) "प्रोफ़ाइल डेटा उपलब्ध नहीं है।" else "No server profile data loaded yet.",
+                  fontSize = 12.sp,
+                  color = TextMuted
+                )
+              }
+            }
+          } else if (!hasProfileDetails) {
             Text(
               text = if (isHindi)
                 "रक्त समूह (Blood Group), एलर्जी, शहर और पिनकोड अभी दर्ज नहीं हैं।"
@@ -494,29 +884,36 @@ private fun HomeDashboardContent(
           }
 
           Spacer(modifier = Modifier.height(12.dp))
-          OutlinedButton(
-            onClick = { showEditProfileDialog = true },
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.fillMaxWidth().testTag("edit_profile_btn")
-          ) {
-            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text = if (isHindi) "प्रोफ़ाइल संपादित करें (Edit Profile)" else "Edit Local Profile (Blood Group, Allergies, City)",
-              fontSize = 12.sp
-            )
+          if (!isReadOnlyGuest && appSessionState != com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED) {
+            OutlinedButton(
+              onClick = { showEditProfileDialog = true },
+              shape = RoundedCornerShape(8.dp),
+              modifier = Modifier.fillMaxWidth().testTag("edit_profile_btn")
+            ) {
+              Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = if (isHindi) "प्रोफ़ाइल संपादित करें (Edit Profile)" else "Edit Local Profile (Blood Group, Allergies, City)",
+                fontSize = 12.sp
+              )
+            }
           }
         }
       }
     }
 
-    // Backend Profile Sync & Home-Care Nursing Bookings Integration (Phase 8C)
+    // Backend Profile Sync & Home-Care Nursing Bookings Integration (Phase 8C / Checkpoint 4)
     item {
       HomeCareAndServerSyncSection(
         patientId = patientId,
-        isGuest = isGuest,
+        isGuest = isReadOnlyGuest,
         isHindi = isHindi,
         localProfile = patientProfile,
+        backendClient = backendClient,
+        appSessionState = appSessionState,
+        authRepository = authRepository,
+        patientRepository = patientRepository,
+        homeCareRepository = homeCareRepository,
         onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
       )
     }
@@ -559,11 +956,13 @@ private fun HomeDashboardContent(
                 bg = WarningLight,
                 textColor = WarningAmber
               )
-              IconButton(
-                onClick = { onDeleteSelfVital(latest.id) },
-                modifier = Modifier.size(28.dp).testTag("delete_latest_vital_btn")
-              ) {
-                Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete Vital Entry", tint = TextMuted, modifier = Modifier.size(18.dp))
+              if (!isReadOnlyGuest) {
+                IconButton(
+                  onClick = { onDeleteSelfVital(latest.id) },
+                  modifier = Modifier.size(28.dp).testTag("delete_latest_vital_btn")
+                ) {
+                  Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete Vital Entry", tint = TextMuted, modifier = Modifier.size(18.dp))
+                }
               }
             }
 
@@ -638,19 +1037,21 @@ private fun HomeDashboardContent(
               )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(
-              onClick = { showLogVitalDialog = true },
-              colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-              shape = RoundedCornerShape(8.dp),
-              modifier = Modifier.fillMaxWidth().testTag("log_self_vitals_btn")
-            ) {
-              Icon(Icons.Filled.AddChart, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = if (isHindi) "नया स्वयं दर्ज संकेत जोड़ें" else "Log New Self-Reported Vitals",
-                fontSize = 12.sp
-              )
+            if (!isReadOnlyGuest) {
+              Spacer(modifier = Modifier.height(12.dp))
+              Button(
+                onClick = { showLogVitalDialog = true },
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth().testTag("log_self_vitals_btn")
+              ) {
+                Icon(Icons.Filled.AddChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = if (isHindi) "नया स्वयं दर्ज संकेत जोड़ें" else "Log New Self-Reported Vitals",
+                  fontSize = 12.sp
+                )
+              }
             }
           }
         }
@@ -695,19 +1096,21 @@ private fun HomeDashboardContent(
               textAlign = TextAlign.Center,
               lineHeight = 16.sp
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(
-              onClick = { showLogVitalDialog = true },
-              colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-              shape = RoundedCornerShape(8.dp),
-              modifier = Modifier.fillMaxWidth().testTag("log_self_vitals_btn")
-            ) {
-              Icon(Icons.Filled.AddChart, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = if (isHindi) "स्वयं मापे गए संकेत दर्ज करें (Self-Report Vitals)" else "Log Self-Reported Vitals (BP, Pulse, SpO2, Glucose)",
-                fontSize = 11.sp
-              )
+            if (!isReadOnlyGuest) {
+              Spacer(modifier = Modifier.height(12.dp))
+              Button(
+                onClick = { showLogVitalDialog = true },
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth().testTag("log_self_vitals_btn")
+              ) {
+                Icon(Icons.Filled.AddChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = if (isHindi) "स्वयं मापे गए संकेत दर्ज करें (Self-Report Vitals)" else "Log Self-Reported Vitals (BP, Pulse, SpO2, Glucose)",
+                  fontSize = 11.sp
+                )
+              }
             }
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
@@ -882,10 +1285,20 @@ private fun HomeDashboardContent(
 
   // Edit Local Patient Profile Dialog
   if (showEditProfileDialog) {
-    var bloodGroup by remember { mutableStateOf(patientProfile?.bloodGroup ?: "") }
-    var allergies by remember { mutableStateOf(patientProfile?.allergies ?: "") }
-    var city by remember { mutableStateOf(patientProfile?.city ?: "") }
-    var pincode by remember { mutableStateOf(patientProfile?.pincode ?: "") }
+    val defaultBloodGroup = verifiedServerProfile?.bloodGroupDisplay ?: patientProfile?.bloodGroup ?: ""
+    val defaultAllergies = verifiedServerProfile?.allergies?.joinToString(", ") { it.allergen }
+      ?: patientProfile?.allergies
+      ?: ""
+    val defaultCity = verifiedServerProfile?.address?.city?.ifBlank { patientProfile?.city.orEmpty() }
+      ?: patientProfile?.city
+      ?: ""
+    val defaultPincode = verifiedServerProfile?.address?.pincode?.ifBlank { patientProfile?.pincode.orEmpty() }
+      ?: patientProfile?.pincode
+      ?: ""
+    var bloodGroup by remember { mutableStateOf(defaultBloodGroup) }
+    var allergies by remember { mutableStateOf(defaultAllergies) }
+    var city by remember { mutableStateOf(defaultCity) }
+    var pincode by remember { mutableStateOf(defaultPincode) }
     val bloodGroups = listOf("A+", "B+", "O+", "AB+", "A-", "B-", "O-", "AB-")
 
     AlertDialog(

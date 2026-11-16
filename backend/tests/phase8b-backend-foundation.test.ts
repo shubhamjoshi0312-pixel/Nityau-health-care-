@@ -447,4 +447,315 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     assert.strictEqual(listRes.body.data.pagination.limit, 50);
     assert.strictEqual(listRes.body.data.pagination.offset, 0);
   });
+
+  test('FIND-CP4-004: IST (+05:30) shift windows across HomeCareService & StaffAvailabilityService, midnight-crossing NIGHT shift (leap year/month-end/year-end), invalid/past date rejection (422), and duplicate active booking protection (409 DUPLICATE_BOOKING)', async () => {
+    const patRes = await request(app).post('/api/v1/auth/register').send({
+      mobile: '9888877771',
+      password: 'IstBookingPassword1',
+      fullName: 'IST Booking Patient A',
+    });
+    assert.strictEqual(patRes.status, 201);
+    const patToken = patRes.body.data.accessToken as string;
+
+    const patBRes = await request(app).post('/api/v1/auth/register').send({
+      mobile: '9888877772',
+      password: 'IstBookingPassword2',
+      fullName: 'IST Booking Patient B',
+    });
+    assert.strictEqual(patBRes.status, 201);
+    const patBToken = patBRes.body.data.accessToken as string;
+
+    const nurseRes = await request(app).post('/api/v1/auth/register').send({
+      mobile: '9888877773',
+      password: 'IstNursePassword1',
+      fullName: 'IST Staff Nurse',
+      role: UserRole.STAFF_NURSE,
+    });
+    assert.strictEqual(nurseRes.status, 201);
+    const nurseToken = nurseRes.body.data.accessToken as string;
+
+    // 5. Invalid calendar dates (2027-02-31, non-leap 2026-02-29, 2026-13-01, 2026-00-10) -> HTTP 422 VALIDATION_ERROR in both HomeCareService and StaffAvailabilityService
+    for (const invalidDate of ['2027-02-31', '2026-02-29', '2026-13-01', '2026-00-10']) {
+      const invalidBookingRes = await request(app)
+        .post('/api/v1/patient/home-care/bookings')
+        .set('Authorization', `Bearer ${patToken}`)
+        .send({
+          serviceType: 'STAFF_NURSE',
+          shiftType: 'MORNING',
+          serviceDate: invalidDate,
+          address: '10 MI Road',
+          city: 'Jaipur',
+          state: 'Rajasthan',
+          pincode: '302001',
+        });
+      assert.strictEqual(invalidBookingRes.status, 422, `Expected 422 in HomeCareService for invalid date ${invalidDate}`);
+      assert.strictEqual(invalidBookingRes.body.error.code, 'VALIDATION_ERROR');
+
+      const invalidAvailRes = await request(app)
+        .post('/api/v1/staff/home-care/availability')
+        .set('Authorization', `Bearer ${nurseToken}`)
+        .send({
+          serviceType: 'STAFF_NURSE',
+          serviceDate: invalidDate,
+          shiftType: 'MORNING',
+        });
+      assert.strictEqual(invalidAvailRes.status, 422, `Expected 422 in StaffAvailabilityService for invalid date ${invalidDate}`);
+      assert.strictEqual(invalidAvailRes.body.error.code, 'VALIDATION_ERROR');
+    }
+
+    // 6. Past date in Asia/Kolkata -> HTTP 422 VALIDATION_ERROR in both HomeCareService and StaffAvailabilityService
+    const pastDateRes = await request(app)
+      .post('/api/v1/patient/home-care/bookings')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        serviceType: 'STAFF_NURSE',
+        shiftType: 'MORNING',
+        serviceDate: '2020-01-15',
+        address: '10 MI Road',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      });
+    assert.strictEqual(pastDateRes.status, 422);
+    assert.strictEqual(pastDateRes.body.error.code, 'VALIDATION_ERROR');
+
+    const pastAvailRes = await request(app)
+      .post('/api/v1/staff/home-care/availability')
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({
+        serviceType: 'STAFF_NURSE',
+        serviceDate: '2020-01-15',
+        shiftType: 'MORNING',
+      });
+    assert.strictEqual(pastAvailRes.status, 422);
+    assert.strictEqual(pastAvailRes.body.error.code, 'VALIDATION_ERROR');
+
+    // 1, 2, 3, 4. Verify IST (+05:30) timestamps and exact equality between HomeCareService & StaffAvailabilityService for MORNING, AFTERNOON, and NIGHT
+    const morningRes = await request(app)
+      .post('/api/v1/patient/home-care/bookings')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        serviceType: 'STAFF_NURSE',
+        shiftType: 'MORNING',
+        serviceDate: '2027-10-20',
+        address: '10 MI Road',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      });
+    assert.strictEqual(morningRes.status, 201);
+    assert.strictEqual(morningRes.body.data.startDateTime, '2027-10-20T02:30:00.000Z');
+    assert.strictEqual(morningRes.body.data.endDateTime, '2027-10-20T08:30:00.000Z');
+
+    const morningAvailRes = await request(app)
+      .post('/api/v1/staff/home-care/availability')
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({
+        serviceType: 'STAFF_NURSE',
+        serviceDate: '2027-10-20',
+        shiftType: 'MORNING',
+      });
+    assert.strictEqual(morningAvailRes.status, 201);
+    assert.strictEqual(morningAvailRes.body.data.startDateTime, morningRes.body.data.startDateTime);
+    assert.strictEqual(morningAvailRes.body.data.endDateTime, morningRes.body.data.endDateTime);
+
+    const afternoonRes = await request(app)
+      .post('/api/v1/patient/home-care/bookings')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        serviceType: 'GDA',
+        shiftType: 'AFTERNOON',
+        serviceDate: '2027-10-20',
+        address: '10 MI Road',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      });
+    assert.strictEqual(afternoonRes.status, 201);
+    assert.strictEqual(afternoonRes.body.data.startDateTime, '2027-10-20T08:30:00.000Z');
+    assert.strictEqual(afternoonRes.body.data.endDateTime, '2027-10-20T14:30:00.000Z');
+
+    const afternoonAvailRes = await request(app)
+      .post('/api/v1/staff/home-care/availability')
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({
+        serviceType: 'STAFF_NURSE',
+        serviceDate: '2027-10-20',
+        shiftType: 'AFTERNOON',
+      });
+    assert.strictEqual(afternoonAvailRes.status, 201);
+    assert.strictEqual(afternoonAvailRes.body.data.startDateTime, afternoonRes.body.data.startDateTime);
+    assert.strictEqual(afternoonAvailRes.body.data.endDateTime, afternoonRes.body.data.endDateTime);
+
+    const nightRes = await request(app)
+      .post('/api/v1/patient/home-care/bookings')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        serviceType: 'CRITICAL_CARE_NURSE',
+        shiftType: 'NIGHT',
+        serviceDate: '2027-10-20',
+        address: '10 MI Road',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      });
+    assert.strictEqual(nightRes.status, 201);
+    assert.strictEqual(nightRes.body.data.startDateTime, '2027-10-20T14:30:00.000Z');
+    assert.strictEqual(nightRes.body.data.endDateTime, '2027-10-21T02:30:00.000Z');
+    assert.strictEqual(nightRes.body.data.shiftDisplay.durationHours, 12);
+
+    const nightAvailRes = await request(app)
+      .post('/api/v1/staff/home-care/availability')
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({
+        serviceType: 'STAFF_NURSE',
+        serviceDate: '2027-10-20',
+        shiftType: 'NIGHT',
+      });
+    assert.strictEqual(nightAvailRes.status, 201);
+    assert.strictEqual(nightAvailRes.body.data.startDateTime, nightRes.body.data.startDateTime);
+    assert.strictEqual(nightAvailRes.body.data.endDateTime, nightRes.body.data.endDateTime);
+
+    // 4b. NIGHT shift boundary dates: leap year (2028-02-28 -> 2028-02-29), month-end (2027-01-31 -> 2027-02-01), year-end (2027-12-31 -> 2028-01-01)
+    for (const [dateStr, expectedStartUtc, expectedEndUtc] of [
+      ['2028-02-28', '2028-02-28T14:30:00.000Z', '2028-02-29T02:30:00.000Z'],
+      ['2028-02-29', '2028-02-29T14:30:00.000Z', '2028-03-01T02:30:00.000Z'],
+      ['2027-01-31', '2027-01-31T14:30:00.000Z', '2027-02-01T02:30:00.000Z'],
+      ['2027-12-31', '2027-12-31T14:30:00.000Z', '2028-01-01T02:30:00.000Z'],
+    ]) {
+      const boundaryBooking = await request(app)
+        .post('/api/v1/patient/home-care/bookings')
+        .set('Authorization', `Bearer ${patToken}`)
+        .send({
+          serviceType: 'STAFF_NURSE',
+          shiftType: 'NIGHT',
+          serviceDate: dateStr,
+          address: '10 MI Road',
+          city: 'Jaipur',
+          state: 'Rajasthan',
+          pincode: '302001',
+        });
+      assert.strictEqual(boundaryBooking.status, 201, `Boundary NIGHT booking for ${dateStr} must succeed`);
+      assert.strictEqual(boundaryBooking.body.data.startDateTime, expectedStartUtc);
+      assert.strictEqual(boundaryBooking.body.data.endDateTime, expectedEndUtc);
+
+      const boundaryAvail = await request(app)
+        .post('/api/v1/staff/home-care/availability')
+        .set('Authorization', `Bearer ${nurseToken}`)
+        .send({
+          serviceType: 'STAFF_NURSE',
+          serviceDate: dateStr,
+          shiftType: 'NIGHT',
+        });
+      assert.strictEqual(boundaryAvail.status, 201);
+      assert.strictEqual(boundaryAvail.body.data.startDateTime, expectedStartUtc);
+      assert.strictEqual(boundaryAvail.body.data.endDateTime, expectedEndUtc);
+    }
+
+    // 7. Sequential and concurrent duplicate active booking for same (patientUserId, serviceDate, shiftType, serviceType) -> HTTP 409 DUPLICATE_BOOKING
+    const dupSequentialRes = await request(app)
+      .post('/api/v1/patient/home-care/bookings')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        serviceType: 'STAFF_NURSE',
+        shiftType: 'MORNING',
+        serviceDate: '2027-10-20',
+        address: '10 MI Road',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      });
+    assert.strictEqual(dupSequentialRes.status, 409);
+    assert.strictEqual(dupSequentialRes.body.error.code, 'DUPLICATE_BOOKING');
+
+    // 10. Different patient (Patient B) booking the exact same date + shift + serviceType succeeds (201)
+    const diffPatientRes = await request(app)
+      .post('/api/v1/patient/home-care/bookings')
+      .set('Authorization', `Bearer ${patBToken}`)
+      .send({
+        serviceType: 'STAFF_NURSE',
+        shiftType: 'MORNING',
+        serviceDate: '2027-10-20',
+        address: '20 Tonk Road',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      });
+    assert.strictEqual(diffPatientRes.status, 201, 'Different patient on same date/shift/serviceType must succeed');
+
+    // Concurrent duplicate booking requests for Patient A -> exactly one 201 Created and one 409 DUPLICATE_BOOKING
+    const [conc1, conc2] = await Promise.all([
+      request(app)
+        .post('/api/v1/patient/home-care/bookings')
+        .set('Authorization', `Bearer ${patToken}`)
+        .send({
+          serviceType: 'STAFF_NURSE',
+          shiftType: 'MORNING',
+          serviceDate: '2027-10-25',
+          address: '10 MI Road',
+          city: 'Jaipur',
+          state: 'Rajasthan',
+          pincode: '302001',
+        }),
+      request(app)
+        .post('/api/v1/patient/home-care/bookings')
+        .set('Authorization', `Bearer ${patToken}`)
+        .send({
+          serviceType: 'STAFF_NURSE',
+          shiftType: 'MORNING',
+          serviceDate: '2027-10-25',
+          address: '10 MI Road',
+          city: 'Jaipur',
+          state: 'Rajasthan',
+          pincode: '302001',
+        }),
+    ]);
+    const statuses = [conc1.status, conc2.status].sort();
+    assert.deepStrictEqual(statuses, [201, 409]);
+    const conflictRes = conc1.status === 409 ? conc1 : conc2;
+    assert.strictEqual(conflictRes.body.error.code, 'DUPLICATE_BOOKING');
+
+    // 8. Cancelling the active booking allows the patient to re-book the same slot (201)
+    const createdBookingId = (conc1.status === 201 ? conc1 : conc2).body.data.id as string;
+    const cancelRes = await request(app)
+      .post(`/api/v1/patient/home-care/bookings/${createdBookingId}/cancel`)
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({ reason: 'Rescheduling slot' });
+    assert.strictEqual(cancelRes.status, 200);
+
+    const rebookAfterCancel = await request(app)
+      .post('/api/v1/patient/home-care/bookings')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        serviceType: 'STAFF_NURSE',
+        shiftType: 'MORNING',
+        serviceDate: '2027-10-25',
+        address: '10 MI Road',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      });
+    assert.strictEqual(rebookAfterCancel.status, 201);
+
+    // 9. COMPLETED booking allows the patient to re-book the same slot (201)
+    const completedSlotBookingId = rebookAfterCancel.body.data.id as string;
+    await prisma.homeCareBooking.update({
+      where: { id: completedSlotBookingId },
+      data: { status: 'COMPLETED' },
+    });
+
+    const rebookAfterCompleted = await request(app)
+      .post('/api/v1/patient/home-care/bookings')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        serviceType: 'STAFF_NURSE',
+        shiftType: 'MORNING',
+        serviceDate: '2027-10-25',
+        address: '10 MI Road',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      });
+    assert.strictEqual(rebookAfterCompleted.status, 201, 'Rebooking after COMPLETED status must succeed');
+  });
 });

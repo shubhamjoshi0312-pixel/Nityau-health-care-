@@ -1,11 +1,15 @@
 package com.example
 
 import com.example.data.remote.*
+import com.example.ui.screens.PatientAuthFlowController
+import com.example.ui.screens.PatientAuthSubmissionOutcome
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,6 +31,7 @@ class Phase8CBackendIntegrationTest {
   private lateinit var httpServer: HttpServer
   private var serverPort: Int = 0
   private lateinit var baseUrl: String
+  private lateinit var db: com.example.data.local.NityaAyuDatabase
 
   @Volatile
   private var lastReceivedMethod: String? = null
@@ -48,6 +53,12 @@ class Phase8CBackendIntegrationTest {
 
   @Before
   fun setUp() {
+    val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+    db = androidx.room.Room.inMemoryDatabaseBuilder(
+      context,
+      com.example.data.local.NityaAyuDatabase::class.java
+    ).allowMainThreadQueries().build()
+
     httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     httpServer.executor = Executors.newCachedThreadPool()
     httpServer.createContext("/") { exchange ->
@@ -77,6 +88,7 @@ class Phase8CBackendIntegrationTest {
   @After
   fun tearDown() {
     httpServer.stop(0)
+    db.close()
   }
 
   private fun sendJson(
@@ -540,5 +552,1801 @@ class Phase8CBackendIntegrationTest {
     assertFalse("Must redact plaintext password", sanitized.contains("MySecretPassword123"))
     assertFalse("Must redact OTP value", sanitized.contains("654321"))
     assertTrue(sanitized.contains("[REDACTED"))
+  }
+
+  @Test
+  fun testSecureSessionTokenStore_encryptAndDecryptRoundTripAndRedaction() {
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+
+    val sampleJwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTAxIiwicm9sZSI6IlBBVElFTlQifQ.signature_xyz"
+    val session = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+        mobile = "9876543210",
+        role = "PATIENT",
+        fullName = "Aarav Sharma",
+        isActive = true,
+        lastLoginAt = "2026-10-23T10:15:30.000Z",
+        createdAt = "2026-10-20T08:00:00.000Z",
+        updatedAt = "2026-10-23T10:15:30.000Z"
+      ),
+      accessToken = sampleJwt,
+      expiresIn = "12h"
+    )
+
+    val saved = tokenStore.saveSession(session, savedAtEpochMs = 1761214530000L)
+    assertTrue("Valid session must be saved", saved)
+    assertTrue("Store must report active encrypted session", tokenStore.hasStoredSession())
+
+    val rawStoredRecord = backingStore.readRaw(SecureSessionTokenStore.STORAGE_KEY_ENCRYPTED_SESSION)
+    assertNotNull("Encrypted record must exist in backing store", rawStoredRecord)
+    assertFalse("Raw stored ciphertext must never contain plaintext JWT", rawStoredRecord!!.contains(sampleJwt))
+    assertFalse("Raw stored ciphertext must never contain plaintext mobile", rawStoredRecord.contains("9876543210"))
+    assertFalse("Raw stored ciphertext must never contain plaintext name", rawStoredRecord.contains("Aarav Sharma"))
+
+    val loaded = tokenStore.loadSession()
+    assertNotNull("Encrypted session must decrypt cleanly", loaded)
+    assertEquals(sampleJwt, loaded!!.accessToken)
+    assertEquals("12h", loaded.expiresIn)
+    assertEquals(1761214530000L, loaded.savedAtEpochMs)
+    assertEquals("f47ac10b-58cc-4372-a567-0e02b2c3d479", loaded.user.id)
+    assertEquals("9876543210", loaded.user.mobile)
+    assertEquals("PATIENT", loaded.user.role)
+    assertEquals("Aarav Sharma", loaded.user.fullName)
+    assertTrue(loaded.user.isActive)
+
+    val toStringOutput = loaded.toString()
+    assertFalse("PersistedAuthSession.toString() must never leak JWT", toStringOutput.contains(sampleJwt))
+    assertTrue(toStringOutput.contains("[REDACTED_JWT]"))
+  }
+
+  @Test
+  fun testSecureSessionTokenStore_generatesUnique12ByteIvPerEncryption() {
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+
+    val session = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "user-repeat-iv-check",
+        mobile = "9123456789",
+        role = "PATIENT",
+        fullName = "Meera Nair",
+        isActive = true
+      ),
+      accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.sig",
+      expiresIn = "12h"
+    )
+
+    assertTrue(tokenStore.saveSession(session, savedAtEpochMs = 1000L))
+    val firstRecord = backingStore.readRaw(SecureSessionTokenStore.STORAGE_KEY_ENCRYPTED_SESSION)!!
+    val firstParts = firstRecord.split(":")
+    assertEquals(3, firstParts.size)
+    val firstIvBytes = java.util.Base64.getDecoder().decode(firstParts[1])
+    assertEquals("IV must be exactly 12 bytes", 12, firstIvBytes.size)
+
+    assertTrue(tokenStore.saveSession(session, savedAtEpochMs = 1000L))
+    val secondRecord = backingStore.readRaw(SecureSessionTokenStore.STORAGE_KEY_ENCRYPTED_SESSION)!!
+    val secondParts = secondRecord.split(":")
+    val secondIvBytes = java.util.Base64.getDecoder().decode(secondParts[1])
+    assertEquals("IV must be exactly 12 bytes", 12, secondIvBytes.size)
+
+    assertFalse(
+      "Each encryption of identical plaintext must generate a fresh random 12-byte IV",
+      firstIvBytes.contentEquals(secondIvBytes)
+    )
+    assertNotEquals(
+      "Ciphertext records must differ due to unique random IV",
+      firstRecord,
+      secondRecord
+    )
+  }
+
+  @Test
+  fun testSecureSessionTokenStore_tamperedCiphertextOrIvTriggersFailClosedRecovery() {
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+
+    val session = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "user-tamper-check",
+        mobile = "9876501234",
+        role = "PATIENT",
+        fullName = "Kiran Verma",
+        isActive = true
+      ),
+      accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.tamper.sig",
+      expiresIn = "12h"
+    )
+
+    assertTrue(tokenStore.saveSession(session))
+    val validRecord = backingStore.readRaw(SecureSessionTokenStore.STORAGE_KEY_ENCRYPTED_SESSION)!!
+    val parts = validRecord.split(":")
+
+    // 1. Tamper with ciphertext / 128-bit GCM authentication tag bytes
+    val ctBytes = java.util.Base64.getDecoder().decode(parts[2])
+    ctBytes[ctBytes.lastIndex] = (ctBytes[ctBytes.lastIndex].toInt() xor 0x01).toByte()
+    val tamperedCtBase64 = java.util.Base64.getEncoder().withoutPadding().encodeToString(ctBytes)
+    backingStore.writeRaw(
+      SecureSessionTokenStore.STORAGE_KEY_ENCRYPTED_SESSION,
+      "${parts[0]}:${parts[1]}:$tamperedCtBase64"
+    )
+
+    val afterCtTamper = tokenStore.loadSession()
+    assertNull("Tampered GCM tag/ciphertext must fail closed and return null", afterCtTamper)
+    assertFalse("Tampered record must be automatically purged from backing store", tokenStore.hasStoredSession())
+
+    // 2. Re-save and tamper with the 12-byte IV
+    assertTrue(tokenStore.saveSession(session))
+    val secondValid = backingStore.readRaw(SecureSessionTokenStore.STORAGE_KEY_ENCRYPTED_SESSION)!!
+    val secondParts = secondValid.split(":")
+    val ivBytes = java.util.Base64.getDecoder().decode(secondParts[1])
+    ivBytes[0] = (ivBytes[0].toInt() xor 0xFF).toByte()
+    val tamperedIvBase64 = java.util.Base64.getEncoder().withoutPadding().encodeToString(ivBytes)
+    backingStore.writeRaw(
+      SecureSessionTokenStore.STORAGE_KEY_ENCRYPTED_SESSION,
+      "${secondParts[0]}:$tamperedIvBase64:${secondParts[2]}"
+    )
+
+    val afterIvTamper = tokenStore.loadSession()
+    assertNull("Tampered IV must fail GCM authentication and return null", afterIvTamper)
+    assertFalse("Tampered IV record must be purged from backing store", tokenStore.hasStoredSession())
+  }
+
+  @Test
+  fun testSecureSessionTokenStore_corruptedFramingOrKeyRotationFailsClosed() {
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+
+    // 1. Malformed Base64 framing
+    backingStore.writeRaw(SecureSessionTokenStore.STORAGE_KEY_ENCRYPTED_SESSION, "v1:not_base64!!:@@@")
+    assertNull(tokenStore.loadSession())
+    assertFalse(tokenStore.hasStoredSession())
+
+    // 2. Invalid IV length (8 bytes instead of 12 bytes)
+    val shortIv = java.util.Base64.getEncoder().withoutPadding().encodeToString(ByteArray(8) { 1 })
+    val fakeCiphertext = java.util.Base64.getEncoder().withoutPadding().encodeToString(ByteArray(32) { 2 })
+    backingStore.writeRaw(SecureSessionTokenStore.STORAGE_KEY_ENCRYPTED_SESSION, "v1:$shortIv:$fakeCiphertext")
+    assertNull("Wrong IV size must be rejected fail-closed", tokenStore.loadSession())
+    assertFalse(tokenStore.hasStoredSession())
+
+    // 3. Key rotation / invalidation recovery
+    val session = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "user-key-rotation",
+        mobile = "9988776655",
+        role = "PATIENT",
+        fullName = "Rohan Gupta",
+        isActive = true
+      ),
+      accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.keyrot.sig",
+      expiresIn = "12h"
+    )
+    assertTrue(tokenStore.saveSession(session))
+    // Simulate key rotation in underlying cipher engine
+    testCipher.resetKeyOnCorruption()
+    assertNull("Ciphertext encrypted with old key must fail closed and return null", tokenStore.loadSession())
+    assertFalse("Unreadable record after key reset must be cleared", tokenStore.hasStoredSession())
+
+    // Subsequent save with new key must succeed cleanly
+    assertTrue(tokenStore.saveSession(session))
+    val reloaded = tokenStore.loadSession()
+    assertNotNull(reloaded)
+    assertEquals("user-key-rotation", reloaded?.user?.id)
+  }
+
+  // ===========================================================================
+  // 5. CHECKPOINT 2: VALIDATION, REDACTION, ERROR MAPPING & SESSION RESTORE
+  // ===========================================================================
+
+  @Test
+  fun testAuthInputValidator_indianMobileAndPasswordRulesMatchBackend() {
+    // Valid 10-digit Indian mobile numbers (6..9 start) including +91, 0, and Devanagari digits
+    assertTrue(AuthInputValidator.isValidIndianMobile("9876543210"))
+    assertTrue(AuthInputValidator.isValidIndianMobile("8123456789"))
+    assertTrue(AuthInputValidator.isValidIndianMobile("7000112233"))
+    assertTrue(AuthInputValidator.isValidIndianMobile("6999887766"))
+    assertTrue(AuthInputValidator.isValidIndianMobile("+91 98765 43210"))
+    assertTrue(AuthInputValidator.isValidIndianMobile("09876543210"))
+    assertTrue(AuthInputValidator.isValidIndianMobile("९८७६५४३२१०"))
+
+    // Invalid Indian mobile numbers (starts with 0..5 or wrong length)
+    assertFalse(AuthInputValidator.isValidIndianMobile("5876543210"))
+    assertFalse(AuthInputValidator.isValidIndianMobile("1234567890"))
+    assertFalse(AuthInputValidator.isValidIndianMobile("98765"))
+    assertFalse(AuthInputValidator.isValidIndianMobile(""))
+
+    // Login input validation & ensuring error messages never echo submitted password/mobile
+    val badMobileLogin = AuthInputValidator.validateBackendLoginInput("5123456789", "MySecretPass99")
+    assertFalse(badMobileLogin.isValid)
+    assertFalse(badMobileLogin.errorEn.contains("5123456789"))
+    assertFalse(badMobileLogin.errorEn.contains("MySecretPass99"))
+    assertTrue(badMobileLogin.errorHi.isNotBlank())
+
+    val emptyPassLogin = AuthInputValidator.validateBackendLoginInput("9876543210", "")
+    assertFalse(emptyPassLogin.isValid)
+    assertTrue(emptyPassLogin.errorHi.isNotBlank())
+
+    val validLogin = AuthInputValidator.validateBackendLoginInput("9876543210", "ValidPass1")
+    assertTrue(validLogin.isValid)
+
+    // Registration validation (name 2..120, Indian mobile, password 8..128 with letter + digit)
+    assertFalse(AuthInputValidator.validateBackendRegistrationInput("A", "9876543210", "StrongPass1").isValid)
+    assertFalse(AuthInputValidator.validateBackendRegistrationInput("Asha Devi", "9876543210", "short1").isValid)
+    assertFalse(AuthInputValidator.validateBackendRegistrationInput("Asha Devi", "9876543210", "onlyletters").isValid)
+    assertFalse(AuthInputValidator.validateBackendRegistrationInput("Asha Devi", "9876543210", "123456789").isValid)
+    assertTrue(AuthInputValidator.validateBackendRegistrationInput("Asha Devi", "9876543210", "StrongPass1").isValid)
+  }
+
+  @Test
+  fun testSensitiveDataRedactor_redactsJwtBearerPasswordsOtpAuthAndPostgresUrls() {
+    val rawDiagnostic =
+      """Error connecting to postgresql://nitya_admin:SuperSecretDbPass!@staging-db.internal:5432/nityaayu?sslmode=require """ +
+        """and postgres://user2:Pass2@127.0.0.1:5432/db with header Authorization: CustomSecretToken999 """ +
+        """and Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5OTkifQ.sig_123 """ +
+        """payload {"password":"MyPassword123","otp":"482910","refreshToken":"ref_tok_secret","authorization":"SecretAuthVal"}"""
+
+    val sanitized = SensitiveDataRedactor.sanitizeMessage(rawDiagnostic)
+
+    assertFalse("Must redact postgresql:// URL", sanitized.contains("SuperSecretDbPass"))
+    assertFalse("Must redact postgres:// URL", sanitized.contains("Pass2@127.0.0.1"))
+    assertFalse("Must redact Authorization header token", sanitized.contains("CustomSecretToken999"))
+    assertFalse("Must redact JWT", sanitized.contains("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"))
+    assertFalse("Must redact password", sanitized.contains("MyPassword123"))
+    assertFalse("Must redact OTP", sanitized.contains("482910"))
+    assertFalse("Must redact refreshToken", sanitized.contains("ref_tok_secret"))
+    assertFalse("Must redact JSON authorization", sanitized.contains("SecretAuthVal"))
+    assertTrue(sanitized.contains("[REDACTED_DB_URL]"))
+    assertTrue(sanitized.contains("[REDACTED"))
+  }
+
+  @Test
+  fun testBackendClient_bilingualErrorMappingFor401InvalidCredentials409DuplicateMobile422And429() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val authRepo = BackendAuthRepository(client)
+
+    // 1. 401 INVALID_CREDENTIALS on login
+    customHandler = { exchange ->
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put(
+          "error",
+          JSONObject()
+            .put("code", "UNAUTHORIZED")
+            .put("message", "Invalid mobile number or password")
+        )
+        .put("meta", JSONObject().put("requestId", "req-401-login"))
+      sendJson(exchange, 401, errPayload, "req-401-login")
+    }
+
+    val login401 = authRepo.loginWithBackend("9876543210", "WrongPass123")
+    assertTrue(login401 is BackendApiResult.Unauthorized)
+    val unauth401 = login401 as BackendApiResult.Unauthorized
+    assertEquals(BackendErrorCodes.INVALID_CREDENTIALS, unauth401.code)
+    assertTrue(unauth401.messageEn.contains("Invalid mobile number or password", ignoreCase = true))
+    assertTrue(unauth401.messageHi.contains("मोबाइल नंबर या पासवर्ड गलत है"))
+    assertFalse("Failed login must never leak password in error message", unauth401.messageEn.contains("WrongPass123"))
+
+    // 2. 409 DUPLICATE_MOBILE on registration
+    customHandler = { exchange ->
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put(
+          "error",
+          JSONObject()
+            .put("code", "CONFLICT")
+            .put("message", "An account with this mobile number is already registered")
+        )
+        .put("meta", JSONObject().put("requestId", "req-409-dup"))
+      sendJson(exchange, 409, errPayload, "req-409-dup")
+    }
+
+    val reg409 = authRepo.registerPatientWithBackend("Asha Devi", "9876543210", "ValidPass123")
+    assertTrue(reg409 is BackendApiResult.ApiError)
+    val err409 = reg409 as BackendApiResult.ApiError
+    assertEquals(409, err409.statusCode)
+    assertEquals(BackendErrorCodes.DUPLICATE_MOBILE, err409.code)
+    assertTrue(err409.messageEn.contains("already registered", ignoreCase = true))
+    assertTrue(err409.messageHi.contains("पहले से पंजीकृत"))
+
+    // 3. 422 VALIDATION_ERROR from backend
+    customHandler = { exchange ->
+      val details = JSONArray().put(
+        JSONObject().put("field", "password").put("message", "Password is too weak")
+      )
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put(
+          "error",
+          JSONObject()
+            .put("code", "VALIDATION_ERROR")
+            .put("message", "Validation failed")
+            .put("details", details)
+        )
+        .put("meta", JSONObject().put("requestId", "req-422-val"))
+      sendJson(exchange, 422, errPayload, "req-422-val")
+    }
+
+    val login422 = authRepo.loginWithBackend("9876543210", "ValidPass123")
+    assertTrue(login422 is BackendApiResult.ValidationError)
+    val val422 = login422 as BackendApiResult.ValidationError
+    assertEquals(1, val422.fieldIssues.size)
+    assertEquals("Password is too weak", val422.fieldIssues.first())
+    assertTrue(val422.messageHi.contains("डेटा सत्यापन त्रुटि"))
+
+    // 4. 429 RATE_LIMITED
+    customHandler = { exchange ->
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put(
+          "error",
+          JSONObject()
+            .put("code", "RATE_LIMITED")
+            .put("message", "Too many login attempts. Please retry later.")
+        )
+        .put("meta", JSONObject().put("requestId", "req-429-rate"))
+      sendJson(exchange, 429, errPayload, "req-429-rate")
+    }
+
+    val login429 = authRepo.loginWithBackend("9876543210", "ValidPass123")
+    assertTrue(login429 is BackendApiResult.ApiError)
+    val err429 = login429 as BackendApiResult.ApiError
+    assertEquals(429, err429.statusCode)
+    assertEquals(BackendErrorCodes.RATE_LIMITED, err429.code)
+    assertTrue(err429.messageHi.contains("अधिक प्रयास किए गए हैं"))
+  }
+
+  @Test
+  fun testBackendAuthRepository_persistsEncryptedSessionOnLoginAndFailsClosedOnStorageFailure() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+    customHandler = { exchange ->
+      val response = JSONObject()
+        .put("success", true)
+        .put(
+          "data",
+          JSONObject()
+            .put(
+              "user",
+              JSONObject()
+                .put("id", "usr-pat-500")
+                .put("mobile", "9876543210")
+                .put("role", "PATIENT")
+                .put("fullName", "Priya Verma")
+                .put("isActive", true)
+            )
+            .put("accessToken", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.pat500.sig")
+            .put("expiresIn", "12h")
+        )
+        .put("meta", JSONObject().put("requestId", "req-login-500"))
+      sendJson(exchange, 200, response, "req-login-500")
+    }
+
+    val loginRes = authRepo.loginWithBackend("9876543210", "SecurePass123")
+    assertTrue(loginRes is BackendApiResult.Success)
+    assertTrue("Repository must report server-authenticated state", authRepo.isServerAuthenticated())
+    assertEquals(SessionVerificationStatus.SERVER_VERIFIED, authRepo.sessionState.value.verificationStatus)
+    assertEquals(SessionSyncOrigin.SERVER_AUTHENTICATED, authRepo.sessionState.value.syncOrigin)
+    assertTrue("Encrypted session must be saved in SecureSessionTokenStore", tokenStore.hasStoredSession())
+    assertEquals("usr-pat-500", tokenStore.loadSession()?.user?.id)
+
+    // Now test fail-closed behavior when tokenStore.saveSession() fails:
+    // Login MUST fail and NEVER leave an unpersisted RAM-only authenticated session
+    val failingTokenStore = object : SessionTokenStore {
+      override fun saveSession(session: RemoteAuthSession, savedAtEpochMs: Long): Boolean = false
+      override fun loadSession(): PersistedAuthSession? = null
+      override fun clearSession() {}
+      override fun hasStoredSession(): Boolean = false
+    }
+    val failingClient = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val failingAuthRepo = BackendAuthRepository(backendClient = failingClient, tokenStore = failingTokenStore)
+
+    val failedStoreLogin = failingAuthRepo.loginWithBackend("9876543210", "SecurePass123")
+    assertTrue("Token storage failure must fail login closed", failedStoreLogin is BackendApiResult.ApiError)
+    assertFalse("RAM token must be cleared when token storage fails", failingClient.hasActiveSessionToken())
+    assertFalse("Repository must NOT claim server authentication when storage fails", failingAuthRepo.isServerAuthenticated())
+  }
+
+  @Test
+  fun testBackendAuthRepository_restoreAndVerifyPersistedSession_handlesVerifiedExpiredAndOfflineStates() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl, connectTimeoutMs = 500, readTimeoutMs = 300)
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+    val initialSession = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "usr-restore-01",
+        mobile = "9876543210",
+        role = "PATIENT",
+        fullName = "Vikram Rathore",
+        isActive = true
+      ),
+      accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.restore01.sig",
+      expiresIn = "12h"
+    )
+    assertTrue(tokenStore.saveSession(initialSession))
+
+    // 1. Verified 200 OK from GET /api/v1/auth/me
+    customHandler = { exchange ->
+      val response = JSONObject()
+        .put("success", true)
+        .put(
+          "data",
+          JSONObject()
+            .put("id", "usr-restore-01")
+            .put("mobile", "9876543210")
+            .put("role", "PATIENT")
+            .put("fullName", "Vikram Rathore")
+            .put("isActive", true)
+        )
+        .put("meta", JSONObject().put("requestId", "req-restore-ok"))
+      sendJson(exchange, 200, response, "req-restore-ok")
+    }
+
+    val verifiedRestore = authRepo.restoreAndVerifyPersistedSession()
+    assertTrue(verifiedRestore is SessionRestoreResult.Verified)
+    assertTrue("Verified restore must mark isServerAuthenticated = true", authRepo.isServerAuthenticated())
+    assertEquals(SessionVerificationStatus.SERVER_VERIFIED, authRepo.sessionState.value.verificationStatus)
+    assertTrue(tokenStore.hasStoredSession())
+
+    // 2. Network timeout during restore: must keep encrypted token in store, but NOT claim verified server auth
+    customHandler = { exchange ->
+      Thread.sleep(700)
+      sendJson(exchange, 200, JSONObject().put("success", true))
+    }
+
+    val offlineRestore = authRepo.restoreAndVerifyPersistedSession()
+    assertTrue("Network timeout must return OfflineUnverified", offlineRestore is SessionRestoreResult.OfflineUnverified)
+    val offlineData = offlineRestore as SessionRestoreResult.OfflineUnverified
+    assertTrue(offlineData.isTimeout)
+    assertEquals("usr-restore-01", offlineData.cachedUser.id)
+    assertTrue("Encrypted token MUST be preserved on network timeout", tokenStore.hasStoredSession())
+    assertFalse("Offline cached session MUST NOT claim verified server authentication", authRepo.isServerAuthenticated())
+    assertFalse("Active RAM bearer token must be cleared in unverified offline state", client.hasActiveSessionToken())
+    assertEquals(
+      SessionVerificationStatus.OFFLINE_CACHED_UNVERIFIED,
+      authRepo.sessionState.value.verificationStatus
+    )
+
+    // 3. Expired/Revoked 401 TOKEN_EXPIRED during restore: must wipe encrypted token immediately
+    customHandler = { exchange ->
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put(
+          "error",
+          JSONObject()
+            .put("code", "TOKEN_EXPIRED")
+            .put("message", "Access token has expired")
+        )
+        .put("meta", JSONObject().put("requestId", "req-restore-401"))
+      sendJson(exchange, 401, errPayload, "req-restore-401")
+    }
+
+    val expiredRestore = authRepo.restoreAndVerifyPersistedSession()
+    assertTrue("401 TOKEN_EXPIRED must return ExpiredOrRevoked", expiredRestore is SessionRestoreResult.ExpiredOrRevoked)
+    assertFalse("Encrypted token MUST be wiped on 401 TOKEN_EXPIRED", tokenStore.hasStoredSession())
+    assertFalse(authRepo.isServerAuthenticated())
+    assertEquals(SessionVerificationStatus.EXPIRED_OR_REVOKED, authRepo.sessionState.value.verificationStatus)
+    assertNull(authRepo.sessionState.value.user)
+  }
+
+  @Test
+  fun testBackendAuthRepository_mutexSerializesConcurrentLoginRequests() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+    val inFlightCount = java.util.concurrent.atomic.AtomicInteger(0)
+    val maxObservedConcurrency = java.util.concurrent.atomic.AtomicInteger(0)
+
+    customHandler = { exchange ->
+      val current = inFlightCount.incrementAndGet()
+      maxObservedConcurrency.updateAndGet { prev -> maxOf(prev, current) }
+      Thread.sleep(120)
+      inFlightCount.decrementAndGet()
+
+      val response = JSONObject()
+        .put("success", true)
+        .put(
+          "data",
+          JSONObject()
+            .put(
+              "user",
+              JSONObject()
+                .put("id", "usr-mutex-01")
+                .put("mobile", "9876543210")
+                .put("role", "PATIENT")
+                .put("fullName", "Mutex User")
+                .put("isActive", true)
+            )
+            .put("accessToken", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.mutex.sig")
+            .put("expiresIn", "12h")
+        )
+      sendJson(exchange, 200, response)
+    }
+
+    val firstDeferred = async { authRepo.loginWithBackend("9876543210", "SecurePass123") }
+    val secondDeferred = async { authRepo.loginWithBackend("9876543210", "SecurePass123") }
+
+    val r1 = firstDeferred.await()
+    val r2 = secondDeferred.await()
+
+    assertTrue(r1 is BackendApiResult.Success)
+    assertTrue(r2 is BackendApiResult.Success)
+    assertEquals("Repository Mutex must prevent overlapping login requests", 1, maxObservedConcurrency.get())
+  }
+
+  // ===========================================================================
+  // 6. CHECKPOINT 3: AUTHSCREEN REAL LOGIN/REGISTER & STRICT DEMO SEPARATION
+  // ===========================================================================
+
+  @Test
+  fun testAuthScreenController_realLoginAndRegisterFailWhenBackendUrlEmpty_neverFallbackToDemo() = runBlocking {
+    val unconfiguredClient = NityaAyuBackendClient(configuredBaseUrl = "")
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+    val authRepo = BackendAuthRepository(backendClient = unconfiguredClient, tokenStore = tokenStore)
+
+    val controller = PatientAuthFlowController(
+      authRepository = authRepo,
+      backendClient = unconfiguredClient,
+      demoAuthProvider = DemoCredentialsProvider,
+      isDebugSandboxEnabled = true
+    )
+
+    // 1. Primary Sign In MUST fail when Backend URL is empty — even when Debug Demo Sandbox is enabled!
+    val loginOutcome = controller.submitRealPatientLogin("9876543210", "ValidPass123")
+    assertTrue(
+      "Primary Sign In must fail when Backend URL is empty and NEVER fall back to Demo",
+      loginOutcome is PatientAuthSubmissionOutcome.Failed
+    )
+    val failedLogin = loginOutcome as PatientAuthSubmissionOutcome.Failed
+    assertTrue(failedLogin.localizedMessage(isHindi = false).contains("Backend server URL is not configured", ignoreCase = true))
+    assertTrue(failedLogin.localizedMessage(isHindi = true).contains("बैकएंड सर्वर URL कॉन्फ़िगर नहीं है"))
+    assertFalse(authRepo.isServerAuthenticated())
+    assertFalse(tokenStore.hasStoredSession())
+
+    // 2. Primary Create Patient Account MUST also fail when Backend URL is empty — NEVER fall back to Demo!
+    val regOutcome = controller.submitRealPatientRegistration("Asha Devi", "9876543210", "ValidPass123")
+    assertTrue(
+      "Primary Registration must fail when Backend URL is empty and NEVER fall back to Demo",
+      regOutcome is PatientAuthSubmissionOutcome.Failed
+    )
+    val failedReg = regOutcome as PatientAuthSubmissionOutcome.Failed
+    assertTrue(failedReg.localizedMessage(isHindi = false).contains("Backend server URL is not configured", ignoreCase = true))
+    assertTrue(failedReg.localizedMessage(isHindi = true).contains("बैकएंड सर्वर URL कॉन्फ़िगर नहीं है"))
+    assertFalse(authRepo.isServerAuthenticated())
+    assertFalse(tokenStore.hasStoredSession())
+  }
+
+  @Test
+  fun testAuthScreenController_surfacesBilingualErrorsFor401_409_422_429_andNetworkError_neverFallsBackToDemo() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl, connectTimeoutMs = 400, readTimeoutMs = 300)
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+    val controller = PatientAuthFlowController(
+      authRepository = authRepo,
+      backendClient = client,
+      demoAuthProvider = DemoCredentialsProvider,
+      isDebugSandboxEnabled = true
+    )
+
+    // 1. 401 INVALID_CREDENTIALS
+    customHandler = { exchange ->
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put(
+          "error",
+          JSONObject()
+            .put("code", "UNAUTHORIZED")
+            .put("message", "Invalid mobile number or password")
+        )
+      sendJson(exchange, 401, errPayload)
+    }
+    val out401 = controller.submitRealPatientLogin("9876543210", "WrongPass123")
+    assertTrue(out401 is PatientAuthSubmissionOutcome.Failed)
+    assertTrue((out401 as PatientAuthSubmissionOutcome.Failed).localizedMessage(false).contains("Invalid mobile number or password", ignoreCase = true))
+    assertTrue(out401.localizedMessage(true).contains("मोबाइल नंबर या पासवर्ड गलत है"))
+
+    // 2. 409 DUPLICATE_MOBILE
+    customHandler = { exchange ->
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put(
+          "error",
+          JSONObject()
+            .put("code", "CONFLICT")
+            .put("message", "An account with this mobile number is already registered")
+        )
+      sendJson(exchange, 409, errPayload)
+    }
+    val out409 = controller.submitRealPatientRegistration("Asha Devi", "9876543210", "ValidPass123")
+    assertTrue(out409 is PatientAuthSubmissionOutcome.Failed)
+    assertTrue((out409 as PatientAuthSubmissionOutcome.Failed).localizedMessage(false).contains("already registered", ignoreCase = true))
+    assertTrue(out409.localizedMessage(true).contains("पहले से पंजीकृत"))
+
+    // 3. 422 VALIDATION_ERROR
+    customHandler = { exchange ->
+      val details = JSONArray().put(JSONObject().put("field", "fullName").put("message", "Name invalid"))
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put(
+          "error",
+          JSONObject()
+            .put("code", "VALIDATION_ERROR")
+            .put("message", "Validation failed")
+            .put("details", details)
+        )
+      sendJson(exchange, 422, errPayload)
+    }
+    val out422 = controller.submitRealPatientRegistration("Asha Devi", "9876543210", "ValidPass123")
+    assertTrue(out422 is PatientAuthSubmissionOutcome.Failed)
+    assertTrue((out422 as PatientAuthSubmissionOutcome.Failed).localizedMessage(true).contains("डेटा सत्यापन त्रुटि"))
+
+    // 4. 429 RATE_LIMITED
+    customHandler = { exchange ->
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put(
+          "error",
+          JSONObject()
+            .put("code", "RATE_LIMITED")
+            .put("message", "Too many requests")
+        )
+      sendJson(exchange, 429, errPayload)
+    }
+    val out429 = controller.submitRealPatientLogin("9876543210", "ValidPass123")
+    assertTrue(out429 is PatientAuthSubmissionOutcome.Failed)
+    assertTrue((out429 as PatientAuthSubmissionOutcome.Failed).localizedMessage(true).contains("अधिक प्रयास किए गए हैं"))
+
+    // 5. NetworkError (Timeout) — must fail and NEVER fall back to Demo Sandbox
+    customHandler = { exchange ->
+      Thread.sleep(650)
+      sendJson(exchange, 200, JSONObject().put("success", true))
+    }
+    val outTimeout = controller.submitRealPatientLogin("9876543210", "ValidPass123")
+    assertTrue("Network timeout on Real Login must fail and never fallback to Demo", outTimeout is PatientAuthSubmissionOutcome.Failed)
+    assertTrue((outTimeout as PatientAuthSubmissionOutcome.Failed).localizedMessage(false).contains("timed out", ignoreCase = true))
+    assertTrue(outTimeout.localizedMessage(true).contains("समय समाप्त"))
+    assertFalse(authRepo.isServerAuthenticated())
+  }
+
+  @Test
+  fun testAuthScreenController_duplicateTapProtectionAndSeparateDebugDemoSandboxGating() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+    val debugController = PatientAuthFlowController(
+      authRepository = authRepo,
+      backendClient = client,
+      demoAuthProvider = DemoCredentialsProvider,
+      isDebugSandboxEnabled = true
+    )
+
+    customHandler = { exchange ->
+      Thread.sleep(150)
+      val response = JSONObject()
+        .put("success", true)
+        .put(
+          "data",
+          JSONObject()
+            .put(
+              "user",
+              JSONObject()
+                .put("id", "usr-cp3-01")
+                .put("mobile", "9876543210")
+                .put("role", "PATIENT")
+                .put("fullName", "Asha Devi")
+                .put("isActive", true)
+            )
+            .put("accessToken", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.cp3.sig")
+            .put("expiresIn", "12h")
+        )
+      sendJson(exchange, 200, response)
+    }
+
+    val firstTap = async { debugController.submitRealPatientLogin("9876543210", "ValidPass123") }
+    delay(30)
+    val duplicateTap = debugController.submitRealPatientLogin("9876543210", "ValidPass123")
+    assertTrue(
+      "Second tap while request is in flight must return IgnoredDuplicateTap",
+      duplicateTap is PatientAuthSubmissionOutcome.IgnoredDuplicateTap
+    )
+
+    val firstResult = firstTap.await()
+    assertTrue(firstResult is PatientAuthSubmissionOutcome.RealBackendAuthenticated)
+    val verifiedSession = (firstResult as PatientAuthSubmissionOutcome.RealBackendAuthenticated).session
+    assertEquals("usr-cp3-01", verifiedSession.user.id)
+    assertTrue("Real backend login must persist encrypted session", tokenStore.hasStoredSession())
+    assertTrue(authRepo.isServerAuthenticated())
+
+    // Explicit Debug Demo Sandbox option clears active backend RAM token AND persisted encrypted session token
+    val sandboxOutcome = debugController.enterOfflineDemoSandbox("9876543210", "demo")
+    assertTrue(sandboxOutcome is PatientAuthSubmissionOutcome.OfflineDemoSandboxEntered)
+    assertEquals("9876543210", (sandboxOutcome as PatientAuthSubmissionOutcome.OfflineDemoSandboxEntered).demoMobile)
+    assertFalse("Entering Demo Sandbox must clear active backend RAM token", client.hasActiveSessionToken())
+    assertFalse("Entering Demo Sandbox must clear persisted encrypted session token", tokenStore.hasStoredSession())
+    assertEquals(AppSessionState.LOCAL_DEBUG_DEMO, authRepo.sessionState.value.appSessionState)
+
+    // In Release mode (isDebugSandboxEnabled = false or ProductionDisabledAuthProvider), Demo Sandbox is blocked
+    val releaseController = PatientAuthFlowController(
+      authRepository = authRepo,
+      backendClient = client,
+      demoAuthProvider = ProductionDisabledAuthProvider,
+      isDebugSandboxEnabled = false
+    )
+    val blockedSandbox = releaseController.enterOfflineDemoSandbox("9876543210", "demo")
+    assertTrue("Demo Sandbox must be blocked when isDebugSandboxEnabled is false", blockedSandbox is PatientAuthSubmissionOutcome.Failed)
+  }
+
+  // ===========================================================================
+  // 7. CHECKPOINT 4: SESSION STATE MACHINE, PROFILE API, ROOM MINIMIZATION & HOMECARE GUARD
+  // ===========================================================================
+
+  @Test
+  fun testCheckpoint4_startupRestorationScenarios1To6_verifiedExpiredRevokedOfflineEmptyAndPostLogoutRestart() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl, connectTimeoutMs = 500, readTimeoutMs = 300)
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+    val profileDao = db.patientLocalProfileDao()
+
+    fun createCoordinator(): SessionLifecycleCoordinator {
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+      val patientRepo = BackendPatientRepository(backendClient = client, authRepository = authRepo, defaultDatabase = db)
+      val homeCareRepo = BackendHomeCareRepository(backendClient = client, authRepository = authRepo)
+      return SessionLifecycleCoordinator(
+        backendClient = client,
+        authRepository = authRepo,
+        patientRepository = patientRepo,
+        homeCareRepository = homeCareRepo,
+        profileDao = profileDao,
+        database = db,
+        isDebugBuild = true
+      )
+    }
+
+    // Scenario 5: Empty token store -> UNAUTHENTICATED + ActivePortal.AUTH
+    val emptyCoordinator = createCoordinator()
+    assertEquals(AppSessionState.INITIALIZING, emptyCoordinator.appSessionState.value)
+    val emptyRestore = emptyCoordinator.restoreStartupSession()
+    assertTrue(emptyRestore is SessionRestoreResult.NoStoredSession)
+    assertEquals(AppSessionState.UNAUTHENTICATED, emptyCoordinator.appSessionState.value)
+    assertEquals(ActivePortal.AUTH, emptyCoordinator.activePortal.value)
+
+    // Save a valid encrypted session for Scenarios 1, 4, 2, 3
+    val storedSession = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "usr-cp4-101",
+        mobile = "9876543210",
+        role = "PATIENT",
+        fullName = "Meera Kumari",
+        isActive = true
+      ),
+      accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.cp4101.sig",
+      expiresIn = "12h"
+    )
+    assertTrue(tokenStore.saveSession(storedSession))
+
+    // Scenario 1: Valid persisted token + successful server verification (GET /api/v1/auth/me + GET /api/v1/patient/profile)
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/auth/me" -> {
+          val meJson = JSONObject()
+            .put("success", true)
+            .put(
+              "data",
+              JSONObject()
+                .put("id", "usr-cp4-101")
+                .put("mobile", "9876543210")
+                .put("role", "PATIENT")
+                .put("fullName", "Meera Kumari")
+                .put("isActive", true)
+            )
+            .put("meta", JSONObject().put("requestId", "req-cp4-me-ok"))
+          sendJson(exchange, 200, meJson, "req-cp4-me-ok")
+        }
+        "/api/v1/patient/profile" -> {
+          val profJson = JSONObject()
+            .put("success", true)
+            .put(
+              "data",
+              JSONObject()
+                .put("id", "prof-cp4-101")
+                .put("patientId", "NA-PAT-2026-0101")
+                .put("userId", "usr-cp4-101")
+                .put("mobile", "9876543210")
+                .put("fullName", "Meera Kumari")
+                .put("bloodGroup", "O_POS")
+                .put("bloodGroupDisplay", "O+")
+                .put("address", JSONObject().put("city", "Jaipur").put("pincode", "302001"))
+                .put(
+                  "allergies",
+                  JSONArray().put(JSONObject().put("allergen", "Sulfa").put("severity", "SEVERE"))
+                )
+                .put(
+                  "importantMedicalInfo",
+                  JSONObject().put("classification", "PATIENT_REPORTED")
+                )
+                .put("profileCompletionPercentage", 85)
+            )
+            .put("meta", JSONObject().put("requestId", "req-cp4-prof-ok"))
+          sendJson(exchange, 200, profJson, "req-cp4-prof-ok")
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+
+    val verifiedCoordinator = createCoordinator()
+    val verifiedRestore = verifiedCoordinator.restoreStartupSession()
+    assertTrue(verifiedRestore is SessionRestoreResult.Verified)
+    assertEquals(AppSessionState.SERVER_AUTHENTICATED, verifiedCoordinator.appSessionState.value)
+    assertEquals(ActivePortal.PATIENT_PORTAL, verifiedCoordinator.activePortal.value)
+    assertEquals("server_patient_usr-cp4-101", verifiedCoordinator.scopedPatientId.value)
+    val loadedProfileState = verifiedCoordinator.patientRepository.profileState.value
+    assertTrue(loadedProfileState is RemoteResourceState.Success)
+    assertEquals("NA-PAT-2026-0101", (loadedProfileState as RemoteResourceState.Success).data.patientId)
+
+    // Verify Room data minimization (FIND-CP4-002): bloodGroup and allergies in SQLite must be blank while city/pincode are cached
+    val cachedRoomEntity = profileDao.getProfileForPatientOnce("server_patient_usr-cp4-101")
+    assertNotNull(cachedRoomEntity)
+    assertEquals("Clinical PHI bloodGroup must NOT be cached in plaintext SQLite", "", cachedRoomEntity!!.bloodGroup)
+    assertEquals("O+", loadedProfileState.data.bloodGroupDisplay)
+    assertEquals("Jaipur", cachedRoomEntity.city)
+    assertEquals("302001", cachedRoomEntity.pincode)
+    assertEquals("Sensitive allergies must NOT be cached in plaintext SQLite", "", cachedRoomEntity.allergies)
+    assertFalse(cachedRoomEntity.isClinicianVerified)
+
+    // Scenario 4: Network unavailable during startup restoration -> OFFLINE_UNVERIFIED (protected APIs blocked)
+    customHandler = { exchange ->
+      Thread.sleep(650)
+      sendJson(exchange, 200, JSONObject().put("success", true))
+    }
+    val offlineCoordinator = createCoordinator()
+    val offlineRestore = offlineCoordinator.restoreStartupSession()
+    assertTrue(offlineRestore is SessionRestoreResult.OfflineUnverified)
+    assertEquals(AppSessionState.OFFLINE_UNVERIFIED, offlineCoordinator.appSessionState.value)
+    assertFalse(offlineCoordinator.authRepository.isServerAuthenticated())
+    assertTrue("Encrypted token must remain stored when offline", tokenStore.hasStoredSession())
+    val blockedProfileInOffline = offlineCoordinator.patientRepository.getProfile()
+    assertTrue("Profile API must be blocked in OFFLINE_UNVERIFIED", blockedProfileInOffline is BackendApiResult.OfflineMode)
+    val blockedHomeCareInOffline = offlineCoordinator.homeCareRepository.listBookings()
+    assertTrue("HomeCare API must be blocked in OFFLINE_UNVERIFIED", blockedHomeCareInOffline is BackendApiResult.OfflineMode)
+
+    // Scenario 2: Expired token (401 TOKEN_EXPIRED) -> SESSION_EXPIRED + token wiped
+    customHandler = { exchange ->
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put("error", JSONObject().put("code", "TOKEN_EXPIRED").put("message", "Session token expired"))
+      sendJson(exchange, 401, errPayload)
+    }
+    val expiredCoordinator = createCoordinator()
+    val expiredRestore = expiredCoordinator.restoreStartupSession()
+    assertTrue(expiredRestore is SessionRestoreResult.ExpiredOrRevoked)
+    assertEquals(AppSessionState.SESSION_EXPIRED, expiredCoordinator.appSessionState.value)
+    assertEquals(ActivePortal.AUTH, expiredCoordinator.activePortal.value)
+    assertFalse("Expired token must be wiped from SecureSessionTokenStore", tokenStore.hasStoredSession())
+
+    // Scenario 3: Revoked token (401 INVALID_TOKEN) -> SESSION_EXPIRED + token wiped
+    assertTrue(tokenStore.saveSession(storedSession))
+    customHandler = { exchange ->
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put("error", JSONObject().put("code", "INVALID_TOKEN").put("message", "Token has been revoked"))
+      sendJson(exchange, 401, errPayload)
+    }
+    val revokedCoordinator = createCoordinator()
+    val revokedRestore = revokedCoordinator.restoreStartupSession()
+    assertTrue(revokedRestore is SessionRestoreResult.ExpiredOrRevoked)
+    assertEquals(AppSessionState.SESSION_EXPIRED, revokedCoordinator.appSessionState.value)
+    assertEquals(ActivePortal.AUTH, revokedCoordinator.activePortal.value)
+    assertFalse("Revoked token must be wiped from SecureSessionTokenStore", tokenStore.hasStoredSession())
+
+    // Scenario 6: App restart after logout -> UNAUTHENTICATED, no residual token or Room cache
+    customHandler = { exchange ->
+      val okPayload = JSONObject()
+        .put("success", true)
+        .put("data", JSONObject().put("loggedOut", true).put("revokedAt", "2026-11-12T10:00:00Z"))
+      sendJson(exchange, 200, okPayload)
+    }
+    assertTrue(tokenStore.saveSession(storedSession))
+    verifiedCoordinator.performLogout()
+    assertFalse("Logout must wipe encrypted token", tokenStore.hasStoredSession())
+    assertNull("Logout must delete server patient Room cache", profileDao.getProfileForPatientOnce("server_patient_usr-cp4-101"))
+
+    val restartAfterLogoutCoordinator = createCoordinator()
+    val restartResult = restartAfterLogoutCoordinator.restoreStartupSession()
+    assertTrue(restartResult is SessionRestoreResult.NoStoredSession)
+    assertEquals(AppSessionState.UNAUTHENTICATED, restartAfterLogoutCoordinator.appSessionState.value)
+    assertEquals(ActivePortal.AUTH, restartAfterLogoutCoordinator.activePortal.value)
+  }
+
+  @Test
+  fun testCheckpoint4_scenarios7To10_accountSwitchIsolation_guestPreviewReadOnly_demoVsServerSeparation_andReleaseBlock() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+    val profileDao = db.patientLocalProfileDao()
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+    val patientRepo = BackendPatientRepository(backendClient = client, authRepository = authRepo, defaultDatabase = db)
+    val homeCareRepo = BackendHomeCareRepository(backendClient = client, authRepository = authRepo)
+    val coordinator = SessionLifecycleCoordinator(
+      backendClient = client,
+      authRepository = authRepo,
+      patientRepository = patientRepo,
+      homeCareRepository = homeCareRepo,
+      profileDao = profileDao,
+      database = db,
+      isDebugBuild = true
+    )
+
+    // Scenario 7: Patient A login -> profile loaded -> Patient A logout -> Patient B login (zero data leakage)
+    val sessionA = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "usr-patient-A",
+        mobile = "9876543210",
+        role = "PATIENT",
+        fullName = "Patient A",
+        isActive = true
+      ),
+      accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.patA.sig",
+      expiresIn = "12h"
+    )
+    val sessionB = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "usr-patient-B",
+        mobile = "9123456789",
+        role = "PATIENT",
+        fullName = "Patient B",
+        isActive = true
+      ),
+      accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.patB.sig",
+      expiresIn = "12h"
+    )
+
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/patient/profile" -> {
+          val authHeader = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+          val isA = authHeader.contains("patA")
+          val userId = if (isA) "usr-patient-A" else "usr-patient-B"
+          val patCode = if (isA) "NA-PAT-AAAA" else "NA-PAT-BBBB"
+          val name = if (isA) "Patient A" else "Patient B"
+          val blood = if (isA) "A+" else "B+"
+          val city = if (isA) "Udaipur" else "Jodhpur"
+          val profJson = JSONObject()
+            .put("success", true)
+            .put(
+              "data",
+              JSONObject()
+                .put("id", "prof-$userId")
+                .put("patientId", patCode)
+                .put("userId", userId)
+                .put("mobile", if (isA) "9876543210" else "9123456789")
+                .put("fullName", name)
+                .put("bloodGroup", if (isA) "A_POS" else "B_POS")
+                .put("bloodGroupDisplay", blood)
+                .put("address", JSONObject().put("city", city).put("pincode", "313001"))
+                .put("importantMedicalInfo", JSONObject().put("classification", "PATIENT_REPORTED"))
+            )
+          sendJson(exchange, 200, profJson)
+        }
+        "/api/v1/auth/logout" -> {
+          sendJson(
+            exchange,
+            200,
+            JSONObject().put("success", true).put("data", JSONObject().put("loggedOut", true))
+          )
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionA))
+    assertEquals("server_patient_usr-patient-A", coordinator.scopedPatientId.value)
+    assertEquals("usr-patient-A", patientRepo.activeOwnerUserId)
+    assertNotNull("Patient A minimal Room cache should exist while A is active", profileDao.getProfileForPatientOnce("server_patient_usr-patient-A"))
+
+    // Logout Patient A and login Patient B
+    coordinator.performLogout()
+    assertNull("Patient A in-memory owner must be cleared on logout", patientRepo.activeOwnerUserId)
+    assertNull("Patient A Room cache must be deleted on logout", profileDao.getProfileForPatientOnce("server_patient_usr-patient-A"))
+
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionB))
+    assertEquals("server_patient_usr-patient-B", coordinator.scopedPatientId.value)
+    assertEquals("usr-patient-B", patientRepo.activeOwnerUserId)
+    val profileB = (patientRepo.profileState.value as RemoteResourceState.Success).data
+    assertEquals("NA-PAT-BBBB", profileB.patientId)
+    assertEquals("Patient B", profileB.fullName)
+    assertNull("Patient A Room cache must remain absent when Patient B is logged in", profileDao.getProfileForPatientOnce("server_patient_usr-patient-A"))
+    assertNotNull("Patient B Room cache must exist", profileDao.getProfileForPatientOnce("server_patient_usr-patient-B"))
+
+    // Also verify cross-patient ownership mismatch rejection (if server ever returned Patient A's userId while Patient B is active)
+    customHandler = { exchange ->
+      val mismatchedProf = JSONObject()
+        .put("success", true)
+        .put(
+          "data",
+          JSONObject()
+            .put("id", "prof-wrong")
+            .put("patientId", "NA-PAT-AAAA")
+            .put("userId", "usr-patient-A")
+            .put("fullName", "Patient A")
+        )
+      sendJson(exchange, 200, mismatchedProf)
+    }
+    val mismatchRes = patientRepo.loadAuthenticatedPatientProfile(expectedUser = sessionB.user, profileDao = profileDao)
+    assertTrue("Cross-user profile must be rejected with 403 ApiError", mismatchRes is BackendApiResult.ApiError)
+    assertEquals(403, (mismatchRes as BackendApiResult.ApiError).statusCode)
+    assertNull("Active owner must be cleared on ownership mismatch", patientRepo.activeOwnerUserId)
+
+    // Scenario 8: Guest Preview is strictly read-only, clears tokens, and blocks server & local mutations
+    assertTrue(coordinator.onEnterGuestPreview("guest_test_1"))
+    assertEquals(AppSessionState.GUEST_PREVIEW, coordinator.appSessionState.value)
+    assertFalse("Guest Preview must NOT allow local patient data mutations", coordinator.canMutateLocalPatientData())
+    assertFalse("Guest Preview must NOT allow repository mutations", authRepo.canMutatePatientDataInCurrentMode())
+    assertFalse("Guest Preview must wipe stored encrypted server token", tokenStore.hasStoredSession())
+    assertFalse("Guest Preview must wipe active RAM bearer token", client.hasActiveSessionToken())
+    assertTrue("Profile API blocked in Guest Preview", patientRepo.getProfile() is BackendApiResult.Unauthorized)
+    assertTrue("HomeCare API blocked in Guest Preview", homeCareRepo.listBookings() is BackendApiResult.Unauthorized)
+
+    // Scenario 9: Strict separation between Debug Demo (LOCAL_DEBUG_DEMO) and Server Session (SERVER_AUTHENTICATED)
+    assertTrue(tokenStore.saveSession(sessionB))
+    client.setAuthenticatedSession(sessionB.user, sessionB.accessToken)
+    assertTrue(coordinator.onEnterDebugDemoSandbox("9876543210"))
+    assertEquals(AppSessionState.LOCAL_DEBUG_DEMO, coordinator.appSessionState.value)
+    assertFalse("LOCAL_DEBUG_DEMO must never report isServerAuthenticated = true", authRepo.isServerAuthenticated())
+    assertFalse("Entering Demo Sandbox must wipe persisted encrypted token", tokenStore.hasStoredSession())
+    assertFalse("Entering Demo Sandbox must wipe RAM token", client.hasActiveSessionToken())
+
+    // Scenario 10: Demo Sandbox unavailable in Release build
+    val releaseCoordinator = SessionLifecycleCoordinator(
+      backendClient = client,
+      authRepository = authRepo,
+      patientRepository = patientRepo,
+      homeCareRepository = homeCareRepo,
+      profileDao = profileDao,
+      database = db,
+      isDebugBuild = false
+    )
+    assertFalse("Release build must block onEnterDebugDemoSandbox", releaseCoordinator.onEnterDebugDemoSandbox("9876543210"))
+    assertFalse("Release build must block enterDebugDemoSandboxSession", authRepo.enterDebugDemoSandboxSession("9876543210", isDebugBuild = false))
+  }
+
+  @Test
+  fun testCheckpoint4_scenarios11To14_homeCareGating_profileStates_concurrentDeduplication_andUniform401Propagation() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+    val profileDao = db.patientLocalProfileDao()
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+    val patientRepo = BackendPatientRepository(backendClient = client, authRepository = authRepo, defaultDatabase = db)
+    val homeCareRepo = BackendHomeCareRepository(backendClient = client, authRepository = authRepo)
+    val coordinator = SessionLifecycleCoordinator(
+      backendClient = client,
+      authRepository = authRepo,
+      patientRepository = patientRepo,
+      homeCareRepository = homeCareRepo,
+      profileDao = profileDao,
+      database = db,
+      isDebugBuild = true
+    )
+
+    // Scenario 11: HomeCare API blocked without verified SERVER_AUTHENTICATED session
+    val sampleBookingReq = CreateHomeCareBookingRequest(
+      serviceType = "STAFF_NURSE",
+      shiftType = "MORNING",
+      serviceDate = "2026-11-15",
+      address = "Ward 4",
+      city = "Jaipur",
+      state = "Rajasthan",
+      pincode = "302001"
+    )
+    assertTrue("Unauthenticated listBookings must be blocked", homeCareRepo.listBookings() is BackendApiResult.Unauthorized)
+    assertTrue("Unauthenticated createBooking must be blocked", homeCareRepo.createBooking(sampleBookingReq) is BackendApiResult.Unauthorized)
+    assertTrue("Unauthenticated cancelBooking must be blocked", homeCareRepo.cancelBooking("bk-1", "test") is BackendApiResult.Unauthorized)
+
+    coordinator.onEnterDebugDemoSandbox("9876543210")
+    assertTrue("Demo mode listBookings must be blocked", homeCareRepo.listBookings() is BackendApiResult.Unauthorized)
+    assertTrue("Demo mode createBooking must be blocked", homeCareRepo.createBooking(sampleBookingReq) is BackendApiResult.Unauthorized)
+
+    // Scenario 13: Duplicate concurrent startup restoration & duplicate concurrent profile requests
+    val validSession = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "usr-dedup-01",
+        mobile = "9876543210",
+        role = "PATIENT",
+        fullName = "Kiran Sharma",
+        isActive = true
+      ),
+      accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dedup01.sig",
+      expiresIn = "12h"
+    )
+    assertTrue(tokenStore.saveSession(validSession))
+
+    val meCallCount = java.util.concurrent.atomic.AtomicInteger(0)
+    val profileCallCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/auth/me" -> {
+          meCallCount.incrementAndGet()
+          Thread.sleep(120)
+          val meJson = JSONObject()
+            .put("success", true)
+            .put(
+              "data",
+              JSONObject()
+                .put("id", "usr-dedup-01")
+                .put("mobile", "9876543210")
+                .put("role", "PATIENT")
+                .put("fullName", "Kiran Sharma")
+                .put("isActive", true)
+            )
+          sendJson(exchange, 200, meJson)
+        }
+        "/api/v1/patient/profile" -> {
+          profileCallCount.incrementAndGet()
+          Thread.sleep(120)
+          val profJson = JSONObject()
+            .put("success", true)
+            .put(
+              "data",
+              JSONObject()
+                .put("id", "prof-dedup-01")
+                .put("patientId", "NA-PAT-DEDUP")
+                .put("userId", "usr-dedup-01")
+                .put("mobile", "9876543210")
+                .put("fullName", "Kiran Sharma")
+                .put("bloodGroup", "AB_POS")
+                .put("bloodGroupDisplay", "AB+")
+                .put("importantMedicalInfo", JSONObject().put("classification", "PATIENT_REPORTED"))
+            )
+          sendJson(exchange, 200, profJson)
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+
+    val restoreJob1 = async { authRepo.restoreAndVerifyPersistedSession() }
+    val restoreJob2 = async { authRepo.restoreAndVerifyPersistedSession() }
+    val r1 = restoreJob1.await()
+    val r2 = restoreJob2.await()
+    assertTrue(r1 is SessionRestoreResult.Verified)
+    assertTrue(r2 is SessionRestoreResult.Verified)
+    assertEquals("Concurrent restoreAndVerifyPersistedSession calls must be deduplicated into 1 HTTP request", 1, meCallCount.get())
+
+    val profJob1 = async { patientRepo.loadAuthenticatedPatientProfile(validSession.user, profileDao) }
+    val profJob2 = async { patientRepo.loadAuthenticatedPatientProfile(validSession.user, profileDao) }
+    val p1 = profJob1.await()
+    val p2 = profJob2.await()
+    assertTrue(p1 is BackendApiResult.Success)
+    assertTrue(p2 is BackendApiResult.Success)
+    assertEquals("Concurrent loadAuthenticatedPatientProfile calls must be deduplicated into 1 HTTP request", 1, profileCallCount.get())
+
+    // Scenario 12: Profile API Validation (422) and Server Error (500) states
+    customHandler = { exchange ->
+      val details = JSONArray().put(JSONObject().put("field", "pincode").put("message", "Invalid pincode"))
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put("error", JSONObject().put("code", "VALIDATION_ERROR").put("message", "Invalid profile input").put("details", details))
+      sendJson(exchange, 422, errPayload)
+    }
+    val update422 = patientRepo.updateProfile(UpdatePatientProfileRequest(pincode = "999999"))
+    assertTrue(update422 is BackendApiResult.ValidationError)
+    assertTrue(patientRepo.profileState.value is RemoteResourceState.ValidationError)
+
+    customHandler = { exchange ->
+      val errPayload = JSONObject()
+        .put("success", false)
+        .put("error", JSONObject().put("code", "INTERNAL_ERROR").put("message", "Database error"))
+      sendJson(exchange, 500, errPayload)
+    }
+    val prof500 = patientRepo.getProfile()
+    assertTrue(prof500 is BackendApiResult.ApiError)
+    assertTrue(patientRepo.profileState.value is RemoteResourceState.ServerError)
+    assertNull("Error on profile fetch must clear activeOwnerUserId so stale profile is never shown", patientRepo.activeOwnerUserId)
+
+    // Scenario 14: Uniform propagation of 401 session invalidation across the entire app
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(validSession))
+    assertEquals(AppSessionState.SERVER_AUTHENTICATED, coordinator.appSessionState.value)
+    assertEquals(ActivePortal.PATIENT_PORTAL, coordinator.activePortal.value)
+
+    customHandler = { exchange ->
+      val err401 = JSONObject()
+        .put("success", false)
+        .put("error", JSONObject().put("code", "TOKEN_EXPIRED").put("message", "Access token expired mid-session"))
+      sendJson(exchange, 401, err401)
+    }
+
+    val bookings401 = homeCareRepo.listBookings()
+    assertTrue(bookings401 is BackendApiResult.Unauthorized)
+    assertEquals("401 on any protected API must transition AuthRepository to SESSION_EXPIRED", AppSessionState.SESSION_EXPIRED, authRepo.sessionState.value.appSessionState)
+    assertEquals("401 on any protected API must transition Coordinator to SESSION_EXPIRED", AppSessionState.SESSION_EXPIRED, coordinator.appSessionState.value)
+    assertEquals("401 on any protected API must route Coordinator back to AUTH portal", ActivePortal.AUTH, coordinator.activePortal.value)
+    assertFalse("401 must wipe encrypted token store", tokenStore.hasStoredSession())
+    assertFalse("401 must wipe RAM bearer token", client.hasActiveSessionToken())
+    assertTrue("401 must transition PatientRepository profileState to Unauthorized", patientRepo.profileState.value is RemoteResourceState.Unauthorized)
+  }
+
+  private class InMemoryPatientLocalProfileDao : com.example.data.local.dao.PatientLocalProfileDao {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, com.example.data.local.entity.PatientLocalProfileEntity>()
+    private val flows = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.flow.MutableStateFlow<com.example.data.local.entity.PatientLocalProfileEntity?>>()
+
+    private fun flowFor(patientId: String): kotlinx.coroutines.flow.MutableStateFlow<com.example.data.local.entity.PatientLocalProfileEntity?> {
+      return flows.getOrPut(patientId) { kotlinx.coroutines.flow.MutableStateFlow(map[patientId]) }
+    }
+
+    override fun getProfileForPatient(patientId: String): kotlinx.coroutines.flow.Flow<com.example.data.local.entity.PatientLocalProfileEntity?> {
+      return flowFor(patientId)
+    }
+
+    override suspend fun getProfileForPatientOnce(patientId: String): com.example.data.local.entity.PatientLocalProfileEntity? {
+      return map[patientId]
+    }
+
+    override suspend fun upsert(profile: com.example.data.local.entity.PatientLocalProfileEntity) {
+      map[profile.patientId] = profile
+      flowFor(profile.patientId).value = profile
+    }
+
+    override suspend fun deleteForPatient(patientId: String) {
+      map.remove(patientId)
+      flows[patientId]?.value = null
+    }
+
+    override suspend fun deleteExpiredGuestProfiles(
+      cutoffTimestamp: Long,
+      activeGuestSessionId: String?
+    ): Int {
+      val toRemove = map.keys.filter {
+        it.startsWith("guest_") &&
+          it != activeGuestSessionId &&
+          (map[it]?.updatedAt ?: 0L) < cutoffTimestamp
+      }
+      toRemove.forEach { deleteForPatient(it) }
+      return toRemove.size
+    }
+
+    override suspend fun deleteGuestProfileForSession(guestSessionId: String): Int {
+      val existed = map.containsKey(guestSessionId)
+      deleteForPatient(guestSessionId)
+      return if (existed) 1 else 0
+    }
+  }
+
+  @Test
+  fun testCheckpoint4Remediation_findCp4005_inFlightProfileCancellationOnLogoutAndAccountSwitch_andNoCancellationNetworkError() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val backingStore = InMemorySessionBackingStore()
+    val testCipher = JvmTestAesGcmCipherEngine()
+    val tokenStore = SecureSessionTokenStore(backingStore = backingStore, cipherEngine = testCipher)
+    val profileDao = db.patientLocalProfileDao()
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+    val patientRepo = BackendPatientRepository(backendClient = client, authRepository = authRepo, defaultDatabase = db)
+    val homeCareRepo = BackendHomeCareRepository(backendClient = client, authRepository = authRepo)
+    val coordinator = SessionLifecycleCoordinator(
+      backendClient = client,
+      authRepository = authRepo,
+      patientRepository = patientRepo,
+      homeCareRepository = homeCareRepo,
+      profileDao = profileDao,
+      database = db,
+      isDebugBuild = true
+    )
+
+    val sessionA = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "usr-race-A",
+        mobile = "9876543210",
+        role = "PATIENT",
+        fullName = "Patient Race A",
+        isActive = true
+      ),
+      accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.raceA.sig",
+      expiresIn = "12h"
+    )
+    val sessionB = RemoteAuthSession(
+      user = RemoteAuthenticatedUser(
+        id = "usr-race-B",
+        mobile = "9123456789",
+        role = "PATIENT",
+        fullName = "Patient Race B",
+        isActive = true
+      ),
+      accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.raceB.sig",
+      expiresIn = "12h"
+    )
+
+    fun jsonProfileForA(city: String = "Kota") = JSONObject()
+      .put("success", true)
+      .put(
+        "data",
+        JSONObject()
+          .put("id", "prof-race-A")
+          .put("patientId", "NA-PAT-RACE-A")
+          .put("userId", "usr-race-A")
+          .put("mobile", "9876543210")
+          .put("fullName", "Patient Race A")
+          .put("bloodGroup", "O_POS")
+          .put("bloodGroupDisplay", "O+")
+          .put("address", JSONObject().put("city", city).put("pincode", "324001"))
+          .put("importantMedicalInfo", JSONObject().put("classification", "PATIENT_REPORTED"))
+      )
+
+    fun jsonProfileForB(city: String = "Ajmer") = JSONObject()
+      .put("success", true)
+      .put(
+        "data",
+        JSONObject()
+          .put("id", "prof-race-B")
+          .put("patientId", "NA-PAT-RACE-B")
+          .put("userId", "usr-race-B")
+          .put("mobile", "9123456789")
+          .put("fullName", "Patient Race B")
+          .put("bloodGroup", "B_POS")
+          .put("bloodGroupDisplay", "B+")
+          .put("address", JSONObject().put("city", city).put("pincode", "305001"))
+          .put("importantMedicalInfo", JSONObject().put("classification", "PATIENT_REPORTED"))
+      )
+
+    // 1 & 8. Patient A GET in flight -> Logout: cancelled/rejected and stale response after logout never re-activates session or writes to Room
+    assertTrue(authRepo.acceptVerifiedAuthSession(sessionA))
+    val slowProfileStarted = java.util.concurrent.CountDownLatch(1)
+
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/patient/profile" -> {
+          val authHeader = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+          if (authHeader.contains("raceA")) {
+            slowProfileStarted.countDown()
+            Thread.sleep(280)
+            sendJson(exchange, 200, jsonProfileForA())
+          } else {
+            sendJson(exchange, 200, jsonProfileForB())
+          }
+        }
+        "/api/v1/auth/logout" -> {
+          sendJson(exchange, 200, JSONObject().put("success", true).put("data", JSONObject().put("loggedOut", true)))
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+
+    val inFlightLogoutJob = async(kotlinx.coroutines.Dispatchers.IO) {
+      patientRepo.loadAuthenticatedPatientProfile(expectedUser = sessionA.user, profileDao = profileDao)
+    }
+    assertTrue("In-flight GET profile request for Patient A should start", slowProfileStarted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+
+    coordinator.performLogout()
+    val inFlightLogoutOutcome = inFlightLogoutJob.await()
+
+    assertFalse(
+      "Stale in-flight GET profile response after logout must NEVER succeed or be reported as NetworkError",
+      inFlightLogoutOutcome is BackendApiResult.Success || inFlightLogoutOutcome is BackendApiResult.NetworkError
+    )
+    assertNull("Active owner must remain null after logout", patientRepo.activeOwnerUserId)
+    assertTrue(
+      "Profile state must remain Idle after logout (never overwritten by stale in-flight response)",
+      patientRepo.profileState.value is RemoteResourceState.Idle
+    )
+    assertNull(
+      "Stale in-flight GET response for Patient A must NEVER write to Room after logout",
+      profileDao.getProfileForPatientOnce("server_patient_usr-race-A")
+    )
+
+    // 2. Patient A GET in flight -> Patient B login (Account Switch)
+    assertTrue(authRepo.acceptVerifiedAuthSession(sessionA))
+    val switchLatch = java.util.concurrent.CountDownLatch(1)
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/patient/profile" -> {
+          val authHeader = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+          if (authHeader.contains("raceA")) {
+            switchLatch.countDown()
+            Thread.sleep(280)
+            sendJson(exchange, 200, jsonProfileForA())
+          } else {
+            sendJson(exchange, 200, jsonProfileForB())
+          }
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+
+    val stalePatientAJob = async(kotlinx.coroutines.Dispatchers.IO) {
+      patientRepo.loadAuthenticatedPatientProfile(expectedUser = sessionA.user, profileDao = profileDao)
+    }
+    assertTrue(switchLatch.await(2, java.util.concurrent.TimeUnit.SECONDS))
+
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionB))
+    val staleAResult = stalePatientAJob.await()
+
+    assertFalse("Stale Patient A GET profile must be rejected after switching to Patient B", staleAResult is BackendApiResult.Success)
+    assertEquals("Active owner must be Patient B", "usr-race-B", patientRepo.activeOwnerUserId)
+    val finalProfileState = patientRepo.profileState.value
+    assertTrue(finalProfileState is RemoteResourceState.Success)
+    assertEquals("NA-PAT-RACE-B", (finalProfileState as RemoteResourceState.Success).data.patientId)
+    assertNull(
+      "Patient A Room cache must NOT be written by late GET response after account switch",
+      profileDao.getProfileForPatientOnce("server_patient_usr-race-A")
+    )
+    assertNotNull(
+      "Patient B Room cache must exist",
+      profileDao.getProfileForPatientOnce("server_patient_usr-race-B")
+    )
+
+    fun isPatchRequest(exchange: com.sun.net.httpserver.HttpExchange): Boolean {
+      return exchange.requestMethod.equals("PATCH", ignoreCase = true) ||
+        exchange.requestHeaders.getFirst("X-HTTP-Method-Override").equals("PATCH", ignoreCase = true)
+    }
+
+    // 3. Patient A PATCH (updateProfile) in flight -> Logout
+    val patchLogoutLatch = java.util.concurrent.CountDownLatch(1)
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/patient/profile" -> {
+          if (isPatchRequest(exchange)) {
+            patchLogoutLatch.countDown()
+            Thread.sleep(280)
+            sendJson(exchange, 200, jsonProfileForA(city = "Udaipur"))
+          } else {
+            sendJson(exchange, 200, jsonProfileForA())
+          }
+        }
+        "/api/v1/auth/logout" -> {
+          sendJson(exchange, 200, JSONObject().put("success", true).put("data", JSONObject().put("loggedOut", true)))
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionA))
+
+    val inFlightPatchLogoutJob = async(kotlinx.coroutines.Dispatchers.IO) {
+      patientRepo.updateProfile(
+        request = UpdatePatientProfileRequest(city = "Udaipur"),
+        profileDao = profileDao
+      )
+    }
+    assertTrue("In-flight PATCH for Patient A should start", patchLogoutLatch.await(2, java.util.concurrent.TimeUnit.SECONDS))
+    coordinator.performLogout()
+    val patchLogoutResult = inFlightPatchLogoutJob.await()
+    assertTrue(
+      "In-flight PATCH cancelled by logout must return Unauthorized (never Success or NetworkError)",
+      patchLogoutResult is BackendApiResult.Unauthorized
+    )
+    assertNull("Active owner must be null after logout during PATCH", patientRepo.activeOwnerUserId)
+    assertTrue("Profile state must be Idle after logout during PATCH", patientRepo.profileState.value is RemoteResourceState.Idle)
+    assertNull("Patient A Room cache must be empty after logout during PATCH", profileDao.getProfileForPatientOnce("server_patient_usr-race-A"))
+
+    // 4. Patient A PATCH in flight (200 OK) -> Patient B login (Account Switch)
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/patient/profile" -> {
+          val authHeader = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+          if (authHeader.contains("raceA")) {
+            sendJson(exchange, 200, jsonProfileForA())
+          } else {
+            sendJson(exchange, 200, jsonProfileForB())
+          }
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionA))
+
+    val patchSwitch200Latch = java.util.concurrent.CountDownLatch(1)
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/patient/profile" -> {
+          val authHeader = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+          if (isPatchRequest(exchange) && authHeader.contains("raceA")) {
+            patchSwitch200Latch.countDown()
+            Thread.sleep(280)
+            sendJson(exchange, 200, jsonProfileForA(city = "Bikaner"))
+          } else if (authHeader.contains("raceB")) {
+            sendJson(exchange, 200, jsonProfileForB())
+          } else {
+            sendJson(exchange, 200, jsonProfileForA())
+          }
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+    val patchSwitch200Job = async(kotlinx.coroutines.Dispatchers.IO) {
+      patientRepo.updateProfile(
+        request = UpdatePatientProfileRequest(city = "Bikaner"),
+        profileDao = profileDao
+      )
+    }
+    assertTrue(patchSwitch200Latch.await(2, java.util.concurrent.TimeUnit.SECONDS))
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionB))
+    val patchSwitch200Result = patchSwitch200Job.await()
+    assertFalse("Stale Patient A PATCH 200 OK must NOT succeed after Patient B login", patchSwitch200Result is BackendApiResult.Success)
+    assertEquals("Active owner must remain Patient B", "usr-race-B", patientRepo.activeOwnerUserId)
+    assertEquals("NA-PAT-RACE-B", (patientRepo.profileState.value as RemoteResourceState.Success).data.patientId)
+    assertNull("Patient A Room cache must NOT be re-created by stale PATCH 200 OK", profileDao.getProfileForPatientOnce("server_patient_usr-race-A"))
+
+    // 5. Patient A PATCH returns 422 ValidationError after Patient B login -> Patient B state remains untouched
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionA))
+    val patchSwitch422Latch = java.util.concurrent.CountDownLatch(1)
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/patient/profile" -> {
+          val authHeader = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+          if (isPatchRequest(exchange) && authHeader.contains("raceA")) {
+            patchSwitch422Latch.countDown()
+            Thread.sleep(250)
+            sendJson(
+              exchange,
+              422,
+              JSONObject()
+                .put("success", false)
+                .put("error", JSONObject().put("code", "VALIDATION_ERROR").put("message", "Invalid pincode"))
+            )
+          } else if (authHeader.contains("raceB")) {
+            sendJson(exchange, 200, jsonProfileForB())
+          } else {
+            sendJson(exchange, 200, jsonProfileForA())
+          }
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+    val patchSwitch422Job = async(kotlinx.coroutines.Dispatchers.IO) {
+      patientRepo.updateProfile(
+        request = UpdatePatientProfileRequest(pincode = "000"),
+        profileDao = profileDao
+      )
+    }
+    assertTrue(patchSwitch422Latch.await(2, java.util.concurrent.TimeUnit.SECONDS))
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionB))
+    patchSwitch422Job.await()
+    assertEquals("Active owner must still be Patient B after Patient A 422", "usr-race-B", patientRepo.activeOwnerUserId)
+    assertTrue("Patient B profileState must remain Success (not overwritten by Patient A 422)", patientRepo.profileState.value is RemoteResourceState.Success)
+    assertEquals("NA-PAT-RACE-B", (patientRepo.profileState.value as RemoteResourceState.Success).data.patientId)
+
+    // 6. Patient A PATCH returns 500 ApiError after Patient B login -> Patient B state remains untouched
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionA))
+    val patchSwitch500Latch = java.util.concurrent.CountDownLatch(1)
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/patient/profile" -> {
+          val authHeader = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+          if (isPatchRequest(exchange) && authHeader.contains("raceA")) {
+            patchSwitch500Latch.countDown()
+            Thread.sleep(250)
+            sendJson(
+              exchange,
+              500,
+              JSONObject()
+                .put("success", false)
+                .put("error", JSONObject().put("code", "INTERNAL_ERROR").put("message", "Database error"))
+            )
+          } else if (authHeader.contains("raceB")) {
+            sendJson(exchange, 200, jsonProfileForB())
+          } else {
+            sendJson(exchange, 200, jsonProfileForA())
+          }
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+    val patchSwitch500Job = async(kotlinx.coroutines.Dispatchers.IO) {
+      patientRepo.updateProfile(
+        request = UpdatePatientProfileRequest(city = "Jodhpur"),
+        profileDao = profileDao
+      )
+    }
+    assertTrue(patchSwitch500Latch.await(2, java.util.concurrent.TimeUnit.SECONDS))
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionB))
+    patchSwitch500Job.await()
+    assertEquals("Active owner must still be Patient B after Patient A 500", "usr-race-B", patientRepo.activeOwnerUserId)
+    assertTrue("Patient B profileState must remain Success (not overwritten by Patient A 500)", patientRepo.profileState.value is RemoteResourceState.Success)
+    assertEquals("NA-PAT-RACE-B", (patientRepo.profileState.value as RemoteResourceState.Success).data.patientId)
+
+    // 7. Patient A PATCH returns NetworkError after Patient B login -> Patient B state remains untouched
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionA))
+    val patchSwitchNetErrLatch = java.util.concurrent.CountDownLatch(1)
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/patient/profile" -> {
+          val authHeader = exchange.requestHeaders.getFirst("Authorization").orEmpty()
+          if (isPatchRequest(exchange) && authHeader.contains("raceA")) {
+            patchSwitchNetErrLatch.countDown()
+            Thread.sleep(250)
+            exchange.close() // force socket drop / IOException
+          } else if (authHeader.contains("raceB")) {
+            sendJson(exchange, 200, jsonProfileForB())
+          } else {
+            sendJson(exchange, 200, jsonProfileForA())
+          }
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+    val patchSwitchNetErrJob = async(kotlinx.coroutines.Dispatchers.IO) {
+      patientRepo.updateProfile(
+        request = UpdatePatientProfileRequest(city = "Alwar"),
+        profileDao = profileDao
+      )
+    }
+    assertTrue(patchSwitchNetErrLatch.await(2, java.util.concurrent.TimeUnit.SECONDS))
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionB))
+    patchSwitchNetErrJob.await()
+    assertEquals("Active owner must still be Patient B after Patient A NetworkError", "usr-race-B", patientRepo.activeOwnerUserId)
+    assertTrue("Patient B profileState must remain Success (not overwritten by Patient A NetworkError)", patientRepo.profileState.value is RemoteResourceState.Success)
+    assertEquals("NA-PAT-RACE-B", (patientRepo.profileState.value as RemoteResourceState.Success).data.patientId)
+
+    // 9. Direct coroutine cancellation inside NityaAyuBackendClient must rethrow CancellationException (never NetworkError)
+    val cancelLatch = java.util.concurrent.CountDownLatch(1)
+    customHandler = { exchange ->
+      cancelLatch.countDown()
+      Thread.sleep(500)
+      sendJson(exchange, 200, JSONObject().put("success", true))
+    }
+    var returnedNetworkError = false
+    val directJob = launch(kotlinx.coroutines.Dispatchers.IO) {
+      try {
+        val res = client.executeJsonRequest(
+          method = "GET",
+          path = "/api/v1/patient/profile",
+          requiresAuth = false
+        ) { "ok" }
+        if (res is BackendApiResult.NetworkError) {
+          returnedNetworkError = true
+        }
+      } catch (_: kotlinx.coroutines.CancellationException) {
+        // expected
+      }
+    }
+    assertTrue(cancelLatch.await(2, java.util.concurrent.TimeUnit.SECONDS))
+    directJob.cancelAndJoin()
+    assertFalse("Cancelled HTTP coroutine must NEVER return BackendApiResult.NetworkError", returnedNetworkError)
+
+    // 10. Server logout timeout/hang does NOT block local logout, UI transition to UNAUTHENTICATED, or Room cleanup
+    customHandler = { exchange ->
+      when (exchange.requestURI.path) {
+        "/api/v1/patient/profile" -> sendJson(exchange, 200, jsonProfileForB())
+        "/api/v1/auth/logout" -> {
+          // Simulate slow/hanging server logout endpoint (800ms)
+          Thread.sleep(800)
+          sendJson(exchange, 200, JSONObject().put("success", true).put("data", JSONObject().put("loggedOut", true)))
+        }
+        else -> sendJson(exchange, 404, JSONObject().put("success", false))
+      }
+    }
+    assertTrue(coordinator.onVerifiedPatientSessionHandoff(sessionB))
+    assertNotNull("Patient B Room cache must exist before logout", profileDao.getProfileForPatientOnce("server_patient_usr-race-B"))
+
+    val startLogoutMs = System.currentTimeMillis()
+    coordinator.performLogout()
+    val elapsedLocalLogoutMs = System.currentTimeMillis() - startLogoutMs
+
+    assertTrue(
+      "Local logout, UI transition, and Room cleanup must complete immediately without waiting 800ms for /api/v1/auth/logout (took ${elapsedLocalLogoutMs}ms)",
+      elapsedLocalLogoutMs < 500
+    )
+    assertEquals("UI state must immediately be UNAUTHENTICATED", AppSessionState.UNAUTHENTICATED, coordinator.appSessionState.value)
+    assertNull("In-memory auth session user must immediately be null", authRepo.sessionState.value.user)
+    assertFalse("Client Bearer token must immediately be cleared", client.hasActiveSessionToken())
+    assertNull("Active profile owner must immediately be null", patientRepo.activeOwnerUserId)
+    assertNull(
+      "Patient B Room cache must be wiped immediately without waiting for network logout",
+      profileDao.getProfileForPatientOnce("server_patient_usr-race-B")
+    )
+  }
+
+  @Test
+  fun testCheckpoint4Remediation_findCp4003_backupRulesAndDataExtractionRulesExcludeSensitiveStorage() {
+    val backupXmlFile = java.io.File("src/main/res/xml/backup_rules.xml").let {
+      if (it.exists()) it else java.io.File("app/src/main/res/xml/backup_rules.xml")
+    }
+    val extractionXmlFile = java.io.File("src/main/res/xml/data_extraction_rules.xml").let {
+      if (it.exists()) it else java.io.File("app/src/main/res/xml/data_extraction_rules.xml")
+    }
+    assertTrue("backup_rules.xml must exist", backupXmlFile.exists())
+    assertTrue("data_extraction_rules.xml must exist", extractionXmlFile.exists())
+
+    val dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+    val backupDoc = dbf.newDocumentBuilder().parse(backupXmlFile)
+    val excludeNodes = backupDoc.getElementsByTagName("exclude")
+    val backupExcludes = (0 until excludeNodes.length).map { idx ->
+      val el = excludeNodes.item(idx) as org.w3c.dom.Element
+      "${el.getAttribute("domain")}:${el.getAttribute("path")}"
+    }.toSet()
+
+    assertTrue("backup_rules.xml must exclude Room DB", backupExcludes.contains("database:nitya_ayu_local.db"))
+    assertTrue("backup_rules.xml must exclude SecureSessionTokenStore", backupExcludes.contains("sharedpref:nitya_ayu_secure_session_store.xml"))
+    assertTrue("backup_rules.xml must exclude DataStore directory", backupExcludes.contains("file:datastore"))
+
+    val extractionDoc = dbf.newDocumentBuilder().parse(extractionXmlFile)
+    for (sectionTag in listOf("cloud-backup", "device-transfer")) {
+      val sectionList = extractionDoc.getElementsByTagName(sectionTag)
+      assertEquals("data_extraction_rules.xml must contain <$sectionTag>", 1, sectionList.length)
+      val sectionEl = sectionList.item(0) as org.w3c.dom.Element
+      val sectionExcludeNodes = sectionEl.getElementsByTagName("exclude")
+      val sectionExcludes = (0 until sectionExcludeNodes.length).map { idx ->
+        val el = sectionExcludeNodes.item(idx) as org.w3c.dom.Element
+        "${el.getAttribute("domain")}:${el.getAttribute("path")}"
+      }.toSet()
+
+      assertTrue("<$sectionTag> must exclude Room DB", sectionExcludes.contains("database:nitya_ayu_local.db"))
+      assertTrue("<$sectionTag> must exclude SecureSessionTokenStore", sectionExcludes.contains("sharedpref:nitya_ayu_secure_session_store.xml"))
+      assertTrue("<$sectionTag> must exclude DataStore directory", sectionExcludes.contains("file:datastore"))
+    }
+  }
+
+  private class InMemorySessionBackingStore : SessionKeyValueBackingStore {
+    private val map = mutableMapOf<String, String>()
+
+    override fun readRaw(key: String): String? = map[key]
+
+    override fun writeRaw(key: String, value: String) {
+      map[key] = value
+    }
+
+    override fun removeRaw(key: String) {
+      map.remove(key)
+    }
+  }
+
+  /**
+   * Test-only JVM `AES/GCM/NoPadding` cipher engine separated from [AndroidKeystoreSessionCipherEngine].
+   * Uses standard JCE 256-bit AES key, fresh 12-byte random IV per encryption, and 128-bit GCM auth tag.
+   */
+  private class JvmTestAesGcmCipherEngine : SessionCipherEngine {
+    private val secureRandom = java.security.SecureRandom()
+    private var secretKey: javax.crypto.SecretKey = generateKey()
+
+    override fun encrypt(plaintext: ByteArray, aad: ByteArray): CiphertextEnvelope {
+      val iv = ByteArray(SecureSessionTokenStore.GCM_IV_LENGTH_BYTES)
+      secureRandom.nextBytes(iv)
+      val cipher = javax.crypto.Cipher.getInstance(SecureSessionTokenStore.AES_GCM_TRANSFORMATION)
+      val spec = javax.crypto.spec.GCMParameterSpec(SecureSessionTokenStore.GCM_TAG_LENGTH_BITS, iv)
+      cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey, spec)
+      cipher.updateAAD(aad)
+      val ciphertextWithTag = cipher.doFinal(plaintext)
+      return CiphertextEnvelope(iv = iv, ciphertextWithTag = ciphertextWithTag)
+    }
+
+    override fun decrypt(envelope: CiphertextEnvelope, aad: ByteArray): ByteArray {
+      val cipher = javax.crypto.Cipher.getInstance(SecureSessionTokenStore.AES_GCM_TRANSFORMATION)
+      val spec = javax.crypto.spec.GCMParameterSpec(SecureSessionTokenStore.GCM_TAG_LENGTH_BITS, envelope.iv)
+      cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey, spec)
+      cipher.updateAAD(aad)
+      return cipher.doFinal(envelope.ciphertextWithTag)
+    }
+
+    override fun resetKeyOnCorruption() {
+      secretKey = generateKey()
+    }
+
+    private fun generateKey(): javax.crypto.SecretKey {
+      val keyGen = javax.crypto.KeyGenerator.getInstance("AES")
+      keyGen.init(SecureSessionTokenStore.AES_KEY_SIZE_BITS, secureRandom)
+      return keyGen.generateKey()
+    }
   }
 }

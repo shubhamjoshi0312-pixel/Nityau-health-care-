@@ -39,89 +39,134 @@ fun HomeCareAndServerSyncSection(
   isHindi: Boolean,
   localProfile: PatientLocalProfileEntity?,
   backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance,
+  appSessionState: AppSessionState = AppSessionState.SERVER_AUTHENTICATED,
+  authRepository: BackendAuthRepository? = null,
+  patientRepository: BackendPatientRepository? = null,
+  homeCareRepository: BackendHomeCareRepository? = null,
   onSessionExpiredOrRevoked: () -> Unit = {}
 ) {
   val coroutineScope = rememberCoroutineScope()
-  val patientRepository = remember(backendClient) { BackendPatientRepository(backendClient) }
-  val homeCareRepository = remember(backendClient) { BackendHomeCareRepository(backendClient) }
+  val resolvedPatientRepository = remember(patientRepository, backendClient, authRepository) {
+    patientRepository ?: BackendPatientRepository(backendClient, authRepository)
+  }
+  val resolvedHomeCareRepository = remember(homeCareRepository, backendClient, authRepository) {
+    homeCareRepository ?: BackendHomeCareRepository(backendClient, authRepository)
+  }
+
+  val sharedProfileState by resolvedPatientRepository.profileState.collectAsState()
 
   val isRemoteConfigured = backendClient.isBackendConfigured
   val hasServerToken = backendClient.hasActiveSessionToken()
-  val isServerSessionActive = isRemoteConfigured && hasServerToken && !isGuest
+  val isServerSessionActive =
+    appSessionState == AppSessionState.SERVER_AUTHENTICATED &&
+      isRemoteConfigured &&
+      hasServerToken &&
+      !isGuest &&
+      (authRepository?.isServerAuthenticated() ?: true)
 
-  var profileSyncState by remember {
-    mutableStateOf<RemoteResourceState<RemotePatientProfileDto>>(
-      if (!isRemoteConfigured) {
+  fun buildOfflineProfileNotice(): RemoteResourceState<RemotePatientProfileDto> {
+    return when {
+      appSessionState == AppSessionState.GUEST_PREVIEW || isGuest ->
+        RemoteResourceState.OfflineLocalOnly(
+          noticeEn = "Guest Preview Mode (Read-Only): Server profile synchronization and local modifications are disabled.",
+          noticeHi = "अतिथि पूर्वावलोकन मोड (Read-Only): सर्वर प्रोफ़ाइल सिंक और स्थानीय बदलाव बंद हैं।"
+        )
+      appSessionState == AppSessionState.LOCAL_DEBUG_DEMO ->
+        RemoteResourceState.OfflineLocalOnly(
+          noticeEn = "Local Debug Demo Sandbox: Sample data only. Disconnected from NityaAyu server.",
+          noticeHi = "लोकल डिबग डेमो सैंडबॉक्स: केवल नमूना डेटा। नित्यायु सर्वर से अलग।"
+        )
+      appSessionState == AppSessionState.OFFLINE_UNVERIFIED ->
+        RemoteResourceState.OfflineLocalOnly(
+          noticeEn = "Offline Unverified Session: Server verification (/api/v1/auth/me) is required before accessing server profile or bookings.",
+          noticeHi = "ऑफ़लाइन असत्यापित सत्र: सर्वर प्रोफ़ाइल या बुकिंग के लिए पहले सर्वर सत्यापन आवश्यक है।"
+        )
+      !isRemoteConfigured ->
         RemoteResourceState.OfflineLocalOnly(
           noticeEn = "Local Offline Development Mode: Profile & vitals are stored only in on-device Room storage.",
           noticeHi = "लोकल ऑफ़लाइन डेवलपमेंट मोड: प्रोफ़ाइल और संकेत केवल डिवाइस के Room स्टोरेज में सुरक्षित हैं।"
         )
-      } else if (!hasServerToken || isGuest) {
+      else ->
         RemoteResourceState.OfflineLocalOnly(
           noticeEn = "Local Session Only: Sign in with a verified backend account to synchronize with the server.",
           noticeHi = "केवल स्थानीय सत्र: सर्वर से सिंक करने के लिए सत्यापित खाते से लॉगिन करें।"
         )
-      } else {
-        RemoteResourceState.Idle
-      }
-    )
+    }
   }
 
-  var bookingsState by remember {
-    mutableStateOf<RemoteResourceState<List<RemoteHomeCareBookingDto>>>(
-      if (!isRemoteConfigured) {
+  fun buildOfflineBookingsNotice(): RemoteResourceState<List<RemoteHomeCareBookingDto>> {
+    return when {
+      appSessionState == AppSessionState.GUEST_PREVIEW || isGuest ->
+        RemoteResourceState.OfflineLocalOnly(
+          noticeEn = "Guest Preview Mode (Read-Only): Sign in with a verified patient account to request or view Home-Care bookings.",
+          noticeHi = "अतिथि पूर्वावलोकन मोड (Read-Only): होम-केयर बुकिंग देखने या अनुरोध करने के लिए सत्यापित खाते से लॉगिन करें।"
+        )
+      appSessionState == AppSessionState.LOCAL_DEBUG_DEMO ->
+        RemoteResourceState.OfflineLocalOnly(
+          noticeEn = "Local Debug Demo Sandbox: Server Home-Care bookings are disabled in Demo Sandbox mode.",
+          noticeHi = "लोकल डिबग डेमो सैंडबॉक्स: डेमो सैंडबॉक्स मोड में सर्वर होम-केयर बुकिंग बंद हैं।"
+        )
+      appSessionState == AppSessionState.OFFLINE_UNVERIFIED ->
+        RemoteResourceState.OfflineLocalOnly(
+          noticeEn = "Offline Unverified Session: Reconnect and verify your session with the server before accessing Home-Care bookings.",
+          noticeHi = "ऑफ़लाइन असत्यापित सत्र: होम-केयर बुकिंग के लिए पहले इंटरनेट से जुड़कर सत्र सत्यापित करें।"
+        )
+      !isRemoteConfigured ->
         RemoteResourceState.OfflineLocalOnly(
           noticeEn = "Home-care nursing bookings require a configured NityaAyu backend server (currently in LOCAL_OFFLINE_DEV mode).",
           noticeHi = "होम-केयर नर्सिंग बुकिंग के लिए नित्यायु बैकएंड सर्वर आवश्यक है (वर्तमान में LOCAL_OFFLINE_DEV मोड सक्रिय है)।"
         )
-      } else if (!hasServerToken || isGuest) {
+      else ->
         RemoteResourceState.OfflineLocalOnly(
           noticeEn = "Sign in with a server-authenticated patient account to view or request home-care nursing bookings.",
           noticeHi = "होम-केयर बुकिंग देखने या अनुरोध करने के लिए सर्वर-प्रमाणित मरीज खाते से लॉगिन करें।"
         )
+    }
+  }
+
+  var profileSyncState by remember(patientId, appSessionState, isServerSessionActive) {
+    mutableStateOf<RemoteResourceState<RemotePatientProfileDto>>(
+      if (!isServerSessionActive) {
+        buildOfflineProfileNotice()
+      } else if (sharedProfileState !is RemoteResourceState.Idle) {
+        sharedProfileState
       } else {
         RemoteResourceState.Idle
       }
     )
   }
 
-  var bookingActionBanner by remember { mutableStateOf<String?>(null) }
-  var bookingActionIsError by remember { mutableStateOf(false) }
-  var isSubmittingBooking by remember { mutableStateOf(false) }
-  var showCreateBookingDialog by remember { mutableStateOf(false) }
+  LaunchedEffect(sharedProfileState, isServerSessionActive) {
+    if (isServerSessionActive && sharedProfileState !is RemoteResourceState.Idle) {
+      profileSyncState = sharedProfileState
+    } else if (!isServerSessionActive) {
+      profileSyncState = buildOfflineProfileNotice()
+    }
+  }
 
-  fun refreshServerData() {
-    if (!isServerSessionActive) return
-    coroutineScope.launch {
-      profileSyncState = RemoteResourceState.Loading
-      when (val profRes = patientRepository.getProfile()) {
-        is BackendApiResult.Success -> {
-          profileSyncState = RemoteResourceState.Success(profRes.data, profRes.requestId)
-        }
-        is BackendApiResult.OfflineMode -> {
-          profileSyncState = RemoteResourceState.OfflineLocalOnly(profRes.messageEn, profRes.messageHi)
-        }
-        is BackendApiResult.Unauthorized -> {
-          profileSyncState = RemoteResourceState.Unauthorized(profRes.messageEn, profRes.messageHi)
-        }
-        is BackendApiResult.ValidationError -> {
-          profileSyncState = RemoteResourceState.ValidationError(profRes.messageEn, profRes.messageHi, profRes.fieldIssues)
-        }
-        is BackendApiResult.ApiError -> {
-          profileSyncState = RemoteResourceState.ServerError(profRes.code, false, profRes.messageEn, profRes.messageHi)
-        }
-        is BackendApiResult.NetworkError -> {
-          profileSyncState = RemoteResourceState.ServerError(
-            code = if (profRes.isTimeout) BackendErrorCodes.NETWORK_TIMEOUT else BackendErrorCodes.NETWORK_UNREACHABLE,
-            isTimeout = profRes.isTimeout,
-            messageEn = profRes.messageEn,
-            messageHi = profRes.messageHi
-          )
-        }
+  var bookingsState by remember(patientId, appSessionState, isServerSessionActive) {
+    mutableStateOf<RemoteResourceState<List<RemoteHomeCareBookingDto>>>(
+      if (!isServerSessionActive) {
+        buildOfflineBookingsNotice()
+      } else {
+        RemoteResourceState.Idle
       }
+    )
+  }
 
+  var bookingActionBanner by remember(patientId) { mutableStateOf<String?>(null) }
+  var bookingActionIsError by remember(patientId) { mutableStateOf(false) }
+  var isSubmittingBooking by remember(patientId) { mutableStateOf(false) }
+  var showCreateBookingDialog by remember(patientId) { mutableStateOf(false) }
+
+  fun refreshBookingsOnly() {
+    if (!isServerSessionActive) {
+      bookingsState = buildOfflineBookingsNotice()
+      return
+    }
+    coroutineScope.launch {
       bookingsState = RemoteResourceState.Loading
-      when (val bookRes = homeCareRepository.listBookings()) {
+      when (val bookRes = resolvedHomeCareRepository.listBookings()) {
         is BackendApiResult.Success -> {
           val items = bookRes.data.items
           bookingsState = if (items.isEmpty()) {
@@ -139,6 +184,7 @@ fun HomeCareAndServerSyncSection(
         }
         is BackendApiResult.Unauthorized -> {
           bookingsState = RemoteResourceState.Unauthorized(bookRes.messageEn, bookRes.messageHi)
+          onSessionExpiredOrRevoked()
         }
         is BackendApiResult.ValidationError -> {
           bookingsState = RemoteResourceState.ValidationError(bookRes.messageEn, bookRes.messageHi, bookRes.fieldIssues)
@@ -158,9 +204,57 @@ fun HomeCareAndServerSyncSection(
     }
   }
 
+  fun refreshServerData() {
+    if (!isServerSessionActive) {
+      profileSyncState = buildOfflineProfileNotice()
+      bookingsState = buildOfflineBookingsNotice()
+      return
+    }
+    coroutineScope.launch {
+      if (sharedProfileState !is RemoteResourceState.Success && sharedProfileState !is RemoteResourceState.Loading) {
+        profileSyncState = RemoteResourceState.Loading
+        when (val profRes = resolvedPatientRepository.getProfile()) {
+          is BackendApiResult.Success -> {
+            profileSyncState = RemoteResourceState.Success(profRes.data, profRes.requestId)
+          }
+          is BackendApiResult.OfflineMode -> {
+            profileSyncState = RemoteResourceState.OfflineLocalOnly(profRes.messageEn, profRes.messageHi)
+          }
+          is BackendApiResult.Unauthorized -> {
+            profileSyncState = RemoteResourceState.Unauthorized(profRes.messageEn, profRes.messageHi)
+            onSessionExpiredOrRevoked()
+          }
+          is BackendApiResult.ValidationError -> {
+            profileSyncState = RemoteResourceState.ValidationError(profRes.messageEn, profRes.messageHi, profRes.fieldIssues)
+          }
+          is BackendApiResult.ApiError -> {
+            profileSyncState = RemoteResourceState.ServerError(profRes.code, false, profRes.messageEn, profRes.messageHi)
+          }
+          is BackendApiResult.NetworkError -> {
+            profileSyncState = RemoteResourceState.ServerError(
+              code = if (profRes.isTimeout) BackendErrorCodes.NETWORK_TIMEOUT else BackendErrorCodes.NETWORK_UNREACHABLE,
+              isTimeout = profRes.isTimeout,
+              messageEn = profRes.messageEn,
+              messageHi = profRes.messageHi
+            )
+          }
+        }
+      }
+      refreshBookingsOnly()
+    }
+  }
+
   LaunchedEffect(patientId, isServerSessionActive) {
     if (isServerSessionActive) {
-      refreshServerData()
+      if (patientRepository != null) {
+        // PatientPortalScreen already triggers profile load via shared patientRepository; load bookings here
+        refreshBookingsOnly()
+      } else {
+        refreshServerData()
+      }
+    } else {
+      profileSyncState = buildOfflineProfileNotice()
+      bookingsState = buildOfflineBookingsNotice()
     }
   }
 
@@ -296,27 +390,37 @@ fun HomeCareAndServerSyncSection(
           Spacer(modifier = Modifier.height(8.dp))
           OutlinedButton(
             onClick = {
+              if (!isServerSessionActive) return@OutlinedButton
               coroutineScope.launch {
+                val currentServerProfile =
+                  (resolvedPatientRepository.profileState.value as? RemoteResourceState.Success<RemotePatientProfileDto>)?.data
                 profileSyncState = RemoteResourceState.Loading
-                val allergyList = localProfile.allergies
+                val parsedLocalAllergies = localProfile.allergies
                   .split(",")
                   .map { it.trim() }
                   .filter { it.isNotBlank() }
                   .map { RemoteAllergyDto(allergen = it, severity = "MILD") }
+                val allergyList: List<RemoteAllergyDto> =
+                  if (parsedLocalAllergies.isNotEmpty()) parsedLocalAllergies
+                  else currentServerProfile?.allergies ?: emptyList()
+
+                val effectiveBloodGroup: String? = localProfile.bloodGroup.takeIf { it.isNotBlank() }
+                  ?: currentServerProfile?.bloodGroupDisplay?.takeIf { it.isNotBlank() }
 
                 val updateReq = UpdatePatientProfileRequest(
-                  bloodGroup = localProfile.bloodGroup.takeIf { it.isNotBlank() },
+                  bloodGroup = effectiveBloodGroup,
                   city = localProfile.city.takeIf { it.isNotBlank() },
                   pincode = localProfile.pincode.takeIf { it.isNotBlank() },
                   allergies = if (allergyList.isNotEmpty()) allergyList else null,
                   preferredLanguage = if (isHindi) "hi" else "en"
                 )
-                when (val res = patientRepository.updateProfile(updateReq)) {
+                when (val res = resolvedPatientRepository.updateProfile(updateReq)) {
                   is BackendApiResult.Success -> {
                     profileSyncState = RemoteResourceState.Success(res.data, res.requestId)
                   }
                   is BackendApiResult.Unauthorized -> {
                     profileSyncState = RemoteResourceState.Unauthorized(res.messageEn, res.messageHi)
+                    onSessionExpiredOrRevoked()
                   }
                   is BackendApiResult.ValidationError -> {
                     profileSyncState = RemoteResourceState.ValidationError(res.messageEn, res.messageHi, res.fieldIssues)
@@ -442,9 +546,11 @@ fun HomeCareAndServerSyncSection(
               Spacer(modifier = Modifier.height(10.dp))
               Button(
                 onClick = {
+                  if (!isServerSessionActive) return@Button
                   bookingActionBanner = null
                   showCreateBookingDialog = true
                 },
+                enabled = isServerSessionActive,
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth().testTag("open_create_booking_dialog_btn")
@@ -500,9 +606,10 @@ fun HomeCareAndServerSyncSection(
                       Spacer(modifier = Modifier.height(8.dp))
                       OutlinedButton(
                         onClick = {
+                          if (!isServerSessionActive) return@OutlinedButton
                           coroutineScope.launch {
                             isSubmittingBooking = true
-                            val cancelRes = homeCareRepository.cancelBooking(
+                            val cancelRes = resolvedHomeCareRepository.cancelBooking(
                               bookingId = booking.id,
                               reason = "Cancelled by patient from Android app"
                             )
@@ -515,10 +622,11 @@ fun HomeCareAndServerSyncSection(
                                 } else {
                                   "Server confirmed cancellation of booking ${cancelRes.data.bookingReference}."
                                 }
-                                refreshServerData()
+                                refreshBookingsOnly()
                               }
                               is BackendApiResult.Unauthorized -> {
                                 bookingsState = RemoteResourceState.Unauthorized(cancelRes.messageEn, cancelRes.messageHi)
+                                onSessionExpiredOrRevoked()
                               }
                               is BackendApiResult.ValidationError -> {
                                 bookingActionIsError = true
@@ -538,7 +646,7 @@ fun HomeCareAndServerSyncSection(
                             }
                           }
                         },
-                        enabled = !isSubmittingBooking,
+                        enabled = !isSubmittingBooking && isServerSessionActive,
                         modifier = Modifier.testTag("cancel_booking_btn_${booking.id}")
                       ) {
                         Text(if (isHindi) "बुकिंग रद्द करें" else "Cancel Booking", fontSize = 11.sp, color = EmergencyRed)
@@ -550,9 +658,11 @@ fun HomeCareAndServerSyncSection(
 
               Button(
                 onClick = {
+                  if (!isServerSessionActive) return@Button
                   bookingActionBanner = null
                   showCreateBookingDialog = true
                 },
+                enabled = isServerSessionActive,
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth().testTag("open_create_booking_dialog_btn")
@@ -617,6 +727,7 @@ fun HomeCareAndServerSyncSection(
           is RemoteResourceState.Idle -> {
             OutlinedButton(
               onClick = { refreshServerData() },
+              enabled = isServerSessionActive,
               modifier = Modifier.fillMaxWidth()
             ) {
               Text(if (isHindi) "बुकिंग लोड करें" else "Load Server Bookings", fontSize = 12.sp)
@@ -716,6 +827,10 @@ fun HomeCareAndServerSyncSection(
       confirmButton = {
         Button(
           onClick = {
+            if (!isServerSessionActive) {
+              showCreateBookingDialog = false
+              return@Button
+            }
             coroutineScope.launch {
               isSubmittingBooking = true
               bookingActionBanner = null
@@ -729,7 +844,7 @@ fun HomeCareAndServerSyncSection(
                 pincode = pincode,
                 careRequirements = careRequirements.takeIf { it.isNotBlank() }
               )
-              val res = homeCareRepository.createBooking(req)
+              val res = resolvedHomeCareRepository.createBooking(req)
               isSubmittingBooking = false
               when (res) {
                 is BackendApiResult.Success -> {
@@ -740,7 +855,7 @@ fun HomeCareAndServerSyncSection(
                     "Server confirmed booking: ${res.data.bookingReference} (${res.data.statusLabel})"
                   }
                   showCreateBookingDialog = false
-                  refreshServerData()
+                  refreshBookingsOnly()
                 }
                 is BackendApiResult.ValidationError -> {
                   bookingActionIsError = true
@@ -749,6 +864,7 @@ fun HomeCareAndServerSyncSection(
                 is BackendApiResult.Unauthorized -> {
                   showCreateBookingDialog = false
                   bookingsState = RemoteResourceState.Unauthorized(res.messageEn, res.messageHi)
+                  onSessionExpiredOrRevoked()
                 }
                 is BackendApiResult.ApiError -> {
                   bookingActionIsError = true
@@ -765,7 +881,7 @@ fun HomeCareAndServerSyncSection(
               }
             }
           },
-          enabled = !isSubmittingBooking,
+          enabled = !isSubmittingBooking && isServerSessionActive,
           colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
           modifier = Modifier.testTag("submit_booking_btn")
         ) {

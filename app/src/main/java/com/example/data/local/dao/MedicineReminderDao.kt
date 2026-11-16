@@ -40,6 +40,9 @@ interface MedicineReminderDao {
   @Query("DELETE FROM medicine_reminders WHERE patient_id = :patientId AND id = :id")
   suspend fun delete(patientId: String, id: String)
 
+  @Query("SELECT id FROM medicine_reminders WHERE patient_id = :patientId")
+  suspend fun getReminderIdsForPatient(patientId: String): List<String>
+
   @Query("DELETE FROM medicine_reminders WHERE patient_id = :patientId")
   suspend fun deleteAllForPatient(patientId: String)
 

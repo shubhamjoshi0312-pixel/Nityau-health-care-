@@ -192,6 +192,12 @@ class NityaAyuBackendClient(
   @Volatile
   private var sessionInvalidationListener: ((SessionInvalidationEvent) -> Unit)? = null
 
+  private val internalInvalidationObservers =
+    java.util.concurrent.CopyOnWriteArrayList<(SessionInvalidationEvent) -> Unit>()
+
+  private val activeAuthenticatedConnections =
+    java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<HttpURLConnection, Boolean>())
+
   val isBackendConfigured: Boolean
     get() = isVerifiedBackendBaseUrl(normalizedBaseUrl)
 
@@ -220,6 +226,12 @@ class NityaAyuBackendClient(
     sessionInvalidationListener = listener
   }
 
+  internal fun addInternalSessionInvalidationObserver(observer: (SessionInvalidationEvent) -> Unit) {
+    if (!internalInvalidationObservers.contains(observer)) {
+      internalInvalidationObservers.add(observer)
+    }
+  }
+
   fun setSessionAccessToken(token: String?) {
     ephemeralAccessToken = token?.takeIf { it.isNotBlank() }
     if (ephemeralAccessToken != null) {
@@ -236,9 +248,20 @@ class NityaAyuBackendClient(
 
   fun getAuthenticatedSessionUser(): RemoteAuthenticatedUser? = activeSessionUser
 
+  internal fun peekAccessTokenForRevocation(): String? = ephemeralAccessToken
+
   fun clearSessionAccessToken() {
     ephemeralAccessToken = null
     activeSessionUser = null
+    abortActiveAuthenticatedConnections()
+  }
+
+  fun abortActiveAuthenticatedConnections() {
+    val snapshot = activeAuthenticatedConnections.toList()
+    activeAuthenticatedConnections.clear()
+    for (conn in snapshot) {
+      runCatching { conn.disconnect() }
+    }
   }
 
   fun hasActiveSessionToken(): Boolean = !ephemeralAccessToken.isNullOrBlank()
@@ -246,8 +269,12 @@ class NityaAyuBackendClient(
   /**
    * Builds standard tracing and authorization headers for backend API calls.
    */
-  fun buildAuthenticatedHeaders(requestId: String = UUID.randomUUID().toString()): Map<String, String> {
-    val token = ephemeralAccessToken
+  fun buildAuthenticatedHeaders(
+    requestId: String = UUID.randomUUID().toString(),
+    bearerTokenOverride: String? = null
+  ): Map<String, String> {
+    val token = bearerTokenOverride?.takeIf { it.isNotBlank() }
+      ?: ephemeralAccessToken
       ?: throw IllegalStateException("Missing active Bearer access token for authenticated backend request")
     require(requestId.isNotBlank()) { "X-Request-Id must not be blank" }
 
@@ -284,6 +311,7 @@ class NityaAyuBackendClient(
     requiresAuth: Boolean = true,
     requestBodyJson: JSONObject? = null,
     requestId: String = UUID.randomUUID().toString(),
+    bearerTokenOverride: String? = null,
     responseParser: (JSONObject) -> T
   ): BackendApiResult<T> = withContext(ioDispatcher) {
     coroutineContext.ensureActive()
@@ -297,7 +325,7 @@ class NityaAyuBackendClient(
 
     val cleanRequestId = requestId.ifBlank { UUID.randomUUID().toString() }
     val headers = if (requiresAuth) {
-      val token = ephemeralAccessToken
+      val token = bearerTokenOverride?.takeIf { it.isNotBlank() } ?: ephemeralAccessToken
       if (token.isNullOrBlank()) {
         val reason = SessionInvalidationReason.UNAUTHORIZED
         val event = SessionInvalidationEvent(
@@ -316,7 +344,7 @@ class NityaAyuBackendClient(
           requestId = cleanRequestId
         )
       }
-      buildAuthenticatedHeaders(cleanRequestId)
+      buildAuthenticatedHeaders(cleanRequestId, token)
     } else {
       buildPublicHeaders(cleanRequestId)
     }
@@ -324,23 +352,33 @@ class NityaAyuBackendClient(
     val normalizedPath = if (path.startsWith("/")) path else "/$path"
     val targetUrl = URL("$normalizedBaseUrl$normalizedPath")
     var connection: HttpURLConnection? = null
+    var cancelDisconnectHandle: kotlinx.coroutines.DisposableHandle? = null
 
     try {
       coroutineContext.ensureActive()
-      connection = (targetUrl.openConnection() as HttpURLConnection).apply {
+      val openedConnection = (targetUrl.openConnection() as HttpURLConnection).apply {
         connectTimeout = boundedConnectTimeoutMs
         readTimeout = boundedReadTimeoutMs
         useCaches = false
         instanceFollowRedirects = false
       }
+      connection = openedConnection
+      if (requiresAuth && bearerTokenOverride == null) {
+        activeAuthenticatedConnections.add(openedConnection)
+      }
+      cancelDisconnectHandle = coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion { cause ->
+        if (cause is CancellationException) {
+          runCatching { openedConnection.disconnect() }
+        }
+      }
 
       val upperMethod = method.uppercase(Locale.US)
       var usePatchOverride = false
       try {
-        connection.requestMethod = upperMethod
+        openedConnection.requestMethod = upperMethod
       } catch (_: ProtocolException) {
         if (upperMethod == "PATCH") {
-          connection.requestMethod = "POST"
+          openedConnection.requestMethod = "POST"
           usePatchOverride = true
         } else {
           throw ProtocolException("Unsupported HTTP method: $upperMethod")
@@ -348,32 +386,30 @@ class NityaAyuBackendClient(
       }
 
       headers.forEach { (key, value) ->
-        connection.setRequestProperty(key, value)
+        openedConnection.setRequestProperty(key, value)
       }
       if (usePatchOverride) {
-        connection.setRequestProperty("X-HTTP-Method-Override", "PATCH")
+        openedConnection.setRequestProperty("X-HTTP-Method-Override", "PATCH")
       }
 
       if (requestBodyJson != null && (upperMethod == "POST" || upperMethod == "PUT" || upperMethod == "PATCH")) {
-        connection.doOutput = true
-        val payloadBytes = requestBodyJson.toString().toByteArray(StandardCharsets.UTF_8)
-        connection.setFixedLengthStreamingMode(payloadBytes.size)
-        OutputStreamWriter(connection.outputStream, StandardCharsets.UTF_8).use { writer ->
+        openedConnection.doOutput = true
+        OutputStreamWriter(openedConnection.outputStream, StandardCharsets.UTF_8).use { writer ->
           writer.write(requestBodyJson.toString())
           writer.flush()
         }
       }
 
       coroutineContext.ensureActive()
-      val statusCode = connection.responseCode
-      val serverRequestId = connection.getHeaderField("X-Request-Id")
-        ?: connection.getHeaderField("x-request-id")
+      val statusCode = openedConnection.responseCode
+      val serverRequestId = openedConnection.getHeaderField("X-Request-Id")
+        ?: openedConnection.getHeaderField("x-request-id")
         ?: cleanRequestId
 
       val stream = if (statusCode in 200..299) {
-        connection.inputStream
+        openedConnection.inputStream
       } else {
-        connection.errorStream ?: connection.inputStream
+        openedConnection.errorStream ?: openedConnection.inputStream
       }
 
       val rawResponseText = stream?.let { input ->
@@ -388,11 +424,13 @@ class NityaAyuBackendClient(
         rawResponseText = rawResponseText,
         fallbackRequestId = serverRequestId,
         requiresAuth = requiresAuth,
+        requestPath = normalizedPath,
         responseParser = responseParser
       )
     } catch (cancelEx: CancellationException) {
       throw cancelEx
     } catch (_: SocketTimeoutException) {
+      coroutineContext.ensureActive()
       BackendApiResult.NetworkError(
         isTimeout = true,
         messageEn = "Server request timed out after ${boundedReadTimeoutMs}ms. Local data remains intact.",
@@ -400,6 +438,7 @@ class NityaAyuBackendClient(
         requestId = cleanRequestId
       )
     } catch (ioEx: Exception) {
+      coroutineContext.ensureActive()
       val safeReason = SensitiveDataRedactor.sanitizeMessage(ioEx.message)
       BackendApiResult.NetworkError(
         isTimeout = false,
@@ -408,6 +447,8 @@ class NityaAyuBackendClient(
         requestId = cleanRequestId
       )
     } finally {
+      cancelDisconnectHandle?.dispose()
+      connection?.let { activeAuthenticatedConnections.remove(it) }
       runCatching { connection?.disconnect() }
     }
   }
@@ -417,6 +458,7 @@ class NityaAyuBackendClient(
     rawResponseText: String,
     fallbackRequestId: String,
     requiresAuth: Boolean,
+    requestPath: String = "",
     responseParser: (JSONObject) -> T
   ): BackendApiResult<T> {
     val rootJson = runCatching {
@@ -464,7 +506,8 @@ class NityaAyuBackendClient(
     }
 
     val errorJson = rootJson.optJSONObject("error")
-    val errorCode = errorJson?.optString("code")?.takeIf { it.isNotBlank() }
+    val rawErrorCode = errorJson?.optString("code")?.takeIf { it.isNotBlank() }
+    val errorCode = rawErrorCode
       ?: when (statusCode) {
         401 -> BackendErrorCodes.UNAUTHORIZED
         403 -> BackendErrorCodes.INSUFFICIENT_PERMISSIONS
@@ -480,12 +523,37 @@ class NityaAyuBackendClient(
       ?: "Request failed with HTTP $statusCode"
     val safeMessageEn = SensitiveDataRedactor.sanitizeMessage(rawServerMessage)
 
+    val isLoginCredentialError =
+      errorCode == BackendErrorCodes.INVALID_CREDENTIALS ||
+        (!requiresAuth &&
+          requestPath.endsWith("/auth/login") &&
+          (statusCode == 401 || errorCode == BackendErrorCodes.UNAUTHORIZED))
+
     if (
+      isLoginCredentialError ||
       statusCode == 401 ||
       errorCode == BackendErrorCodes.UNAUTHORIZED ||
       errorCode == BackendErrorCodes.TOKEN_EXPIRED ||
       errorCode == BackendErrorCodes.INVALID_TOKEN
     ) {
+      if (isLoginCredentialError) {
+        val credentialMessageEn =
+          if (safeMessageEn.isNotBlank() && !safeMessageEn.startsWith("Request failed")) {
+            safeMessageEn
+          } else {
+            "Invalid mobile number or password. Please verify your credentials and try again."
+          }
+        val credentialMessageHi =
+          "मोबाइल नंबर या पासवर्ड गलत है। कृपया अपनी जानकारी जाँचकर पुनः प्रयास करें।"
+        return BackendApiResult.Unauthorized(
+          code = BackendErrorCodes.INVALID_CREDENTIALS,
+          reason = SessionInvalidationReason.UNAUTHORIZED,
+          messageEn = credentialMessageEn,
+          messageHi = credentialMessageHi,
+          requestId = resolvedRequestId
+        )
+      }
+
       val reason = when (errorCode) {
         BackendErrorCodes.TOKEN_EXPIRED -> SessionInvalidationReason.EXPIRED
         BackendErrorCodes.INVALID_TOKEN -> SessionInvalidationReason.REVOKED_OR_INVALID
@@ -494,7 +562,7 @@ class NityaAyuBackendClient(
       val messageHi = when (reason) {
         SessionInvalidationReason.EXPIRED -> "आपका सत्र समाप्त हो गया है। कृपया पुनः लॉगिन करें।"
         SessionInvalidationReason.REVOKED_OR_INVALID -> "आपका सत्र अमान्य या निरस्त कर दिया गया है। कृपया पुनः लॉगिन करें।"
-        else -> "प्रमाणीकरण विफल: $safeMessageEn"
+        else -> "प्रमाणीकरण विफल: कृपया पुनः लॉगिन करें।"
       }
 
       if (requiresAuth || hasActiveSessionToken()) {
@@ -508,6 +576,9 @@ class NityaAyuBackendClient(
         )
         lastSessionInvalidation = event
         sessionInvalidationListener?.invoke(event)
+        internalInvalidationObservers.forEach { observer ->
+          runCatching { observer(event) }
+        }
       }
 
       return BackendApiResult.Unauthorized(
@@ -529,16 +600,71 @@ class NityaAyuBackendClient(
           if (msg != null) issues.add(SensitiveDataRedactor.sanitizeMessage(msg))
         }
       }
+      val validationMsgEn =
+        if (safeMessageEn.isNotBlank() && !safeMessageEn.startsWith("Request failed")) {
+          safeMessageEn
+        } else if (issues.isNotEmpty()) {
+          issues.joinToString("; ")
+        } else {
+          "Please check the entered details and try again."
+        }
       return BackendApiResult.ValidationError(
-        messageEn = safeMessageEn,
-        messageHi = "डेटा सत्यापन त्रुटि: $safeMessageEn",
+        messageEn = validationMsgEn,
+        messageHi = "डेटा सत्यापन त्रुटि: कृपया दर्ज की गई जानकारी जाँचें ($validationMsgEn)",
         fieldIssues = issues,
         requestId = resolvedRequestId
       )
     }
 
+    val isDuplicateMobileConflict =
+      errorCode == BackendErrorCodes.DUPLICATE_MOBILE ||
+        (statusCode == 409 &&
+          (requestPath.endsWith("/auth/register") ||
+            safeMessageEn.contains("already registered", ignoreCase = true) ||
+            safeMessageEn.contains("mobile number", ignoreCase = true)))
+
+    if (isDuplicateMobileConflict) {
+      val dupMsgEn =
+        if (safeMessageEn.isNotBlank() && !safeMessageEn.startsWith("Request failed")) {
+          safeMessageEn
+        } else {
+          "An account with this mobile number is already registered. Please sign in instead."
+        }
+      val dupMsgHi = "यह मोबाइल नंबर पहले से पंजीकृत है। कृपया अपने पासवर्ड से लॉगिन करें।"
+      return BackendApiResult.ApiError(
+        statusCode = if (statusCode == 200) 409 else statusCode,
+        code = BackendErrorCodes.DUPLICATE_MOBILE,
+        messageEn = dupMsgEn,
+        messageHi = dupMsgHi,
+        requestId = resolvedRequestId
+      )
+    }
+
+    if (
+      statusCode == 429 ||
+      errorCode == BackendErrorCodes.RATE_LIMITED ||
+      errorCode == BackendErrorCodes.RATE_LIMIT_EXCEEDED
+    ) {
+      val resolvedRateCode =
+        if (rawErrorCode == BackendErrorCodes.RATE_LIMITED) BackendErrorCodes.RATE_LIMITED
+        else BackendErrorCodes.RATE_LIMIT_EXCEEDED
+      val rateMsgEn =
+        if (safeMessageEn.isNotBlank() && !safeMessageEn.startsWith("Request failed")) {
+          safeMessageEn
+        } else {
+          "Too many requests. Please wait a moment and try again."
+        }
+      val rateMsgHi = "अधिक प्रयास किए गए हैं। कृपया कुछ समय प्रतीक्षा करके पुनः प्रयास करें।"
+      return BackendApiResult.ApiError(
+        statusCode = if (statusCode == 200) 429 else statusCode,
+        code = resolvedRateCode,
+        messageEn = rateMsgEn,
+        messageHi = rateMsgHi,
+        requestId = resolvedRequestId
+      )
+    }
+
     val localizedErrorHi = when (errorCode) {
-      BackendErrorCodes.RATE_LIMIT_EXCEEDED -> "अधिक प्रयास किए गए हैं। कृपया कुछ समय बाद प्रयास करें।"
       BackendErrorCodes.CONFLICT -> "डेटा विरोध (409): $safeMessageEn"
       BackendErrorCodes.INSUFFICIENT_PERMISSIONS -> "अनुमति अस्वीकृत (403): $safeMessageEn"
       BackendErrorCodes.RESOURCE_NOT_FOUND -> "रिकॉर्ड नहीं मिला (404): $safeMessageEn"

@@ -10,9 +10,22 @@ sealed class DemoAuthResult {
  *
  * Ensures consistent handling of 10-digit mobile numbers across keyboard typing,
  * clipboard paste (e.g. "+91 98765 43210", "09876543210", "98765-43210"), and
- * Devanagari numeral keyboards ("९८७६५४३२१०"), while preserving strict 10-digit validation.
+ * Devanagari numeral keyboards ("९८७६५४३२१०"), while preserving strict 10-digit validation
+ * and backend-aligned Indian mobile (`^[6-9][0-9]{9}$`) & password rules.
  */
 object AuthInputValidator {
+  const val MIN_LOGIN_PASSWORD_LENGTH = 1
+  const val MAX_PASSWORD_LENGTH = 128
+  const val MIN_REGISTRATION_PASSWORD_LENGTH = 8
+  const val MIN_FULL_NAME_LENGTH = 2
+  const val MAX_FULL_NAME_LENGTH = 120
+
+  data class ValidationResult(
+    val isValid: Boolean,
+    val errorEn: String = "",
+    val errorHi: String = ""
+  )
+
   fun normalizeMobileInput(raw: String): String {
     val asciiDigits = buildString {
       for (ch in raw) {
@@ -32,6 +45,88 @@ object AuthInputValidator {
   fun isValidTenDigitMobile(mobile: String): Boolean {
     val clean = mobile.trim()
     return clean.length == 10 && clean.all { it in '0'..'9' }
+  }
+
+  /**
+   * Matches backend `INDIAN_MOBILE_REGEX = /^[6-9][0-9]{9}$/` in `auth.schemas.ts`.
+   */
+  fun isValidIndianMobile(mobile: String): Boolean {
+    val clean = normalizeMobileInput(mobile)
+    return clean.length == 10 && clean[0] in '6'..'9' && clean.all { it in '0'..'9' }
+  }
+
+  /**
+   * Matches backend `loginZodSchema` password constraints (1..128 characters).
+   */
+  fun isValidLoginPassword(password: String): Boolean {
+    return password.length in MIN_LOGIN_PASSWORD_LENGTH..MAX_PASSWORD_LENGTH
+  }
+
+  /**
+   * Matches backend `registerZodSchema` password constraints (8..128 characters, at least 1 letter and 1 digit).
+   */
+  fun isValidRegistrationPassword(password: String): Boolean {
+    if (password.length !in MIN_REGISTRATION_PASSWORD_LENGTH..MAX_PASSWORD_LENGTH) return false
+    val hasAsciiLetter = password.any { it in 'A'..'Z' || it in 'a'..'z' }
+    val hasAsciiDigit = password.any { it in '0'..'9' }
+    return hasAsciiLetter && hasAsciiDigit
+  }
+
+  fun validateBackendLoginInput(mobile: String, password: String): ValidationResult {
+    val cleanMobile = normalizeMobileInput(mobile)
+    if (!isValidIndianMobile(cleanMobile)) {
+      return ValidationResult(
+        isValid = false,
+        errorEn = "Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.",
+        errorHi = "कृपया 6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का वैध भारतीय मोबाइल नंबर दर्ज करें।"
+      )
+    }
+    if (password.isEmpty()) {
+      return ValidationResult(
+        isValid = false,
+        errorEn = "Password is required to sign in.",
+        errorHi = "लॉगिन करने के लिए पासवर्ड आवश्यक है।"
+      )
+    }
+    if (password.length > MAX_PASSWORD_LENGTH) {
+      return ValidationResult(
+        isValid = false,
+        errorEn = "Password must not exceed $MAX_PASSWORD_LENGTH characters.",
+        errorHi = "पासवर्ड $MAX_PASSWORD_LENGTH अक्षरों से अधिक नहीं होना चाहिए।"
+      )
+    }
+    return ValidationResult(isValid = true)
+  }
+
+  fun validateBackendRegistrationInput(
+    fullName: String,
+    mobile: String,
+    password: String
+  ): ValidationResult {
+    val trimmedName = fullName.trim()
+    if (trimmedName.length !in MIN_FULL_NAME_LENGTH..MAX_FULL_NAME_LENGTH) {
+      return ValidationResult(
+        isValid = false,
+        errorEn = "Full name must be between $MIN_FULL_NAME_LENGTH and $MAX_FULL_NAME_LENGTH characters.",
+        errorHi = "पूरा नाम $MIN_FULL_NAME_LENGTH से $MAX_FULL_NAME_LENGTH अक्षरों के बीच होना चाहिए।"
+      )
+    }
+    val cleanMobile = normalizeMobileInput(mobile)
+    if (!isValidIndianMobile(cleanMobile)) {
+      return ValidationResult(
+        isValid = false,
+        errorEn = "Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.",
+        errorHi = "कृपया 6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का वैध भारतीय मोबाइल नंबर दर्ज करें।"
+      )
+    }
+    if (!isValidRegistrationPassword(password)) {
+      return ValidationResult(
+        isValid = false,
+        errorEn = "Password must be 8–128 characters and include at least one letter and one number.",
+        errorHi = "पासवर्ड 8 से 128 अक्षरों का होना चाहिए और उसमें कम से कम एक अक्षर और एक अंक होना चाहिए।"
+      )
+    }
+    return ValidationResult(isValid = true)
   }
 }
 

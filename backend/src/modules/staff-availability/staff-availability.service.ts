@@ -21,6 +21,10 @@ import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { parseBoundedPagination } from '../../common/types/common.types.js';
+import {
+  getShiftWindow,
+  validateServiceDateInIst,
+} from '../home-care/home-care.service.js';
 
 const createAvailabilityZodSchema = z
   .object({
@@ -45,12 +49,7 @@ export class StaffAvailabilityService {
   }
 
   static mapEntityToResponse(entity: StaffAvailabilityEntity): StaffAvailabilityResponse {
-    const shiftDisplay =
-      entity.shiftType === HomeCareShiftType.MORNING
-        ? { startTime: '08:00 AM', endTime: '02:00 PM', durationHours: 6 }
-        : entity.shiftType === HomeCareShiftType.AFTERNOON
-          ? { startTime: '02:00 PM', endTime: '08:00 PM', durationHours: 6 }
-          : { startTime: '08:00 PM', endTime: '08:00 AM', durationHours: 12 };
+    const { shiftDisplay } = getShiftWindow(entity.serviceDate, entity.shiftType);
 
     return {
       id: entity.id,
@@ -130,6 +129,9 @@ export class StaffAvailabilityService {
     }
     const input = parsed.data;
 
+    // FIND-CP4-004: Enforce identical Asia/Kolkata (IST) calendar & past-date validation as HomeCareService
+    validateServiceDateInIst(input.serviceDate);
+
     const existing = await prisma.staffAvailability.findUnique({
       where: {
         staffUserId_serviceDate_shiftType: {
@@ -146,24 +148,9 @@ export class StaffAvailabilityService {
       );
     }
 
-    const { startDateTime, endDateTime } =
-      input.shiftType === HomeCareShiftType.MORNING
-        ? {
-            startDateTime: new Date(`${input.serviceDate}T08:00:00.000Z`),
-            endDateTime: new Date(`${input.serviceDate}T14:00:00.000Z`),
-          }
-        : input.shiftType === HomeCareShiftType.AFTERNOON
-          ? {
-              startDateTime: new Date(`${input.serviceDate}T14:00:00.000Z`),
-              endDateTime: new Date(`${input.serviceDate}T20:00:00.000Z`),
-            }
-          : (() => {
-              const start = new Date(`${input.serviceDate}T20:00:00.000Z`);
-              return {
-                startDateTime: start,
-                endDateTime: new Date(start.getTime() + 12 * 60 * 60 * 1000),
-              };
-            })();
+    // FIND-CP4-004: Compute shift window using shared getShiftWindow() so booking and availability
+    // startDateTime and endDateTime are 100% identical across MORNING, AFTERNOON, and NIGHT shifts.
+    const { startDateTime, endDateTime } = getShiftWindow(input.serviceDate, input.shiftType);
     const professionalId = `NA-S-${staffUserId.slice(0, 6).toUpperCase()}`;
 
     try {

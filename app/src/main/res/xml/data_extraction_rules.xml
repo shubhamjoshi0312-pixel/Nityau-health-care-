@@ -4,10 +4,16 @@
         <exclude domain="database" path="nitya_ayu_local.db" />
         <exclude domain="database" path="nitya_ayu_local.db-shm" />
         <exclude domain="database" path="nitya_ayu_local.db-wal" />
+        <exclude domain="sharedpref" path="nitya_ayu_secure_session_store.xml" />
+        <exclude domain="file" path="datastore" />
+        <exclude domain="file" path="datastore/nitya_ayu_user_preferences.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="nitya_ayu_local.db" />
         <exclude domain="database" path="nitya_ayu_local.db-shm" />
         <exclude domain="database" path="nitya_ayu_local.db-wal" />
+        <exclude domain="sharedpref" path="nitya_ayu_secure_session_store.xml" />
+        <exclude domain="file" path="datastore" />
+        <exclude domain="file" path="datastore/nitya_ayu_user_preferences.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

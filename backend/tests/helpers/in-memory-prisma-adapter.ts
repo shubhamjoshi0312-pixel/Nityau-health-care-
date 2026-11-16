@@ -475,9 +475,35 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     },
 
     create: async ({ data }) => {
+      const targetStatus = data.status ?? HomeCareBookingStatus.PENDING_ASSIGNMENT;
+      const isTargetActive =
+        targetStatus === HomeCareBookingStatus.PENDING_ASSIGNMENT ||
+        targetStatus === HomeCareBookingStatus.ASSIGNED ||
+        targetStatus === HomeCareBookingStatus.IN_PROGRESS;
+
       for (const b of this.bookingsById.values()) {
         if (b.bookingReference === data.bookingReference) {
           throw createUniqueConstraintError(['bookingReference']);
+        }
+        if (isTargetActive) {
+          const isExistingActive =
+            b.status === HomeCareBookingStatus.PENDING_ASSIGNMENT ||
+            b.status === HomeCareBookingStatus.ASSIGNED ||
+            b.status === HomeCareBookingStatus.IN_PROGRESS;
+          if (
+            isExistingActive &&
+            b.patientUserId === data.patientUserId &&
+            b.serviceDate === data.serviceDate &&
+            b.shiftType === data.shiftType &&
+            b.serviceType === data.serviceType
+          ) {
+            throw createUniqueConstraintError([
+              'patientUserId',
+              'serviceDate',
+              'shiftType',
+              'serviceType',
+            ]);
+          }
         }
       }
       const now = new Date();

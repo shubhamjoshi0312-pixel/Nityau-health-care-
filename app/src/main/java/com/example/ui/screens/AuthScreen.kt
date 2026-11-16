@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,15 +32,217 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.AuthInputValidator
 import com.example.BuildConfig
+import com.example.DemoAuthProvider
 import com.example.DemoAuthResult
 import com.example.DemoCredentialsProvider
 import com.example.data.remote.BackendApiResult
 import com.example.data.remote.BackendAuthRepository
 import com.example.data.remote.BackendConnectionMode
 import com.example.data.remote.NityaAyuBackendClient
+import com.example.data.remote.RemoteAuthSession
+import com.example.data.remote.SecureSessionTokenStore
 import com.example.security.ReleaseSigningAudit
 import com.example.ui.theme.*
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.launch
+
+/**
+ * Structured outcome of an authentication action on [AuthScreen].
+ *
+ * Guarantees strict separation between:
+ * - [RealBackendAuthenticated]: Verified server JWT session (`/api/v1/auth/login` or `/api/v1/auth/register`).
+ * - [OfflineDemoSandboxEntered]: Explicit Debug-only local sample sandbox (never triggered by real Sign In / Register).
+ * - [Failed]: Validation, Offline/Unconfigured Backend, 401/409/422/429, or NetworkError with bilingual messages.
+ * - [IgnoredDuplicateTap]: Duplicate tap blocked while an authentication request is already in flight.
+ */
+sealed class PatientAuthSubmissionOutcome {
+  data class RealBackendAuthenticated(
+    val session: RemoteAuthSession
+  ) : PatientAuthSubmissionOutcome()
+
+  data class OfflineDemoSandboxEntered(
+    val demoMobile: String
+  ) : PatientAuthSubmissionOutcome()
+
+  data class Failed(
+    val messageEn: String,
+    val messageHi: String
+  ) : PatientAuthSubmissionOutcome() {
+    fun localizedMessage(isHindi: Boolean): String = if (isHindi) messageHi else messageEn
+  }
+
+  object IgnoredDuplicateTap : PatientAuthSubmissionOutcome()
+}
+
+/**
+ * Coordinator used by [AuthScreen] for Patient Sign In, Patient Registration, and the
+ * explicit Debug-only Offline Demo Sandbox.
+ *
+ * Security Invariants:
+ * 1. Primary Sign In (`submitRealPatientLogin`) calls ONLY [BackendAuthRepository.loginWithBackend].
+ * 2. Primary Registration (`submitRealPatientRegistration`) calls ONLY [BackendAuthRepository.registerPatientWithBackend].
+ * 3. Neither method ever falls back to [DemoAuthProvider] when the backend URL is missing or the network fails.
+ * 4. [enterOfflineDemoSandbox] is strictly gated by `isDebugSandboxEnabled` (`BuildConfig.DEBUG && demoProvider.isDemoModeActive`).
+ * 5. Protects against duplicate taps using an atomic in-flight guard.
+ */
+class PatientAuthFlowController(
+  private val authRepository: BackendAuthRepository,
+  private val backendClient: NityaAyuBackendClient,
+  private val demoAuthProvider: DemoAuthProvider = DemoCredentialsProvider,
+  val isDebugSandboxEnabled: Boolean = BuildConfig.DEBUG && demoAuthProvider.isDemoModeActive
+) {
+  private val inFlightGuard = AtomicBoolean(false)
+
+  val isSubmitting: Boolean
+    get() = inFlightGuard.get()
+
+  suspend fun submitRealPatientLogin(
+    rawMobile: String,
+    password: String
+  ): PatientAuthSubmissionOutcome {
+    if (!inFlightGuard.compareAndSet(false, true)) {
+      return PatientAuthSubmissionOutcome.IgnoredDuplicateTap
+    }
+    try {
+      val cleanMobile = AuthInputValidator.normalizeMobileInput(rawMobile)
+      val validation = AuthInputValidator.validateBackendLoginInput(cleanMobile, password)
+      if (!validation.isValid) {
+        return PatientAuthSubmissionOutcome.Failed(
+          messageEn = validation.errorEn,
+          messageHi = validation.errorHi
+        )
+      }
+
+      val apiResult = authRepository.loginWithBackend(cleanMobile, password)
+      return mapBackendAuthResult(apiResult)
+    } finally {
+      inFlightGuard.set(false)
+    }
+  }
+
+  suspend fun submitRealPatientRegistration(
+    fullName: String,
+    rawMobile: String,
+    password: String
+  ): PatientAuthSubmissionOutcome {
+    if (!inFlightGuard.compareAndSet(false, true)) {
+      return PatientAuthSubmissionOutcome.IgnoredDuplicateTap
+    }
+    try {
+      val cleanMobile = AuthInputValidator.normalizeMobileInput(rawMobile)
+      val validation = AuthInputValidator.validateBackendRegistrationInput(fullName, cleanMobile, password)
+      if (!validation.isValid) {
+        return PatientAuthSubmissionOutcome.Failed(
+          messageEn = validation.errorEn,
+          messageHi = validation.errorHi
+        )
+      }
+
+      val apiResult = authRepository.registerPatientWithBackend(fullName.trim(), cleanMobile, password)
+      return mapBackendAuthResult(apiResult)
+    } finally {
+      inFlightGuard.set(false)
+    }
+  }
+
+  fun enterOfflineDemoSandbox(
+    rawMobile: String = "",
+    password: String = ""
+  ): PatientAuthSubmissionOutcome {
+    if (inFlightGuard.get()) {
+      return PatientAuthSubmissionOutcome.IgnoredDuplicateTap
+    }
+    if (!isDebugSandboxEnabled || !demoAuthProvider.isDemoModeActive) {
+      return PatientAuthSubmissionOutcome.Failed(
+        messageEn = "Offline Demo Sandbox is disabled in release builds. Please sign in with your NityaAyu server account.",
+        messageHi = "रिलीज़ बिल्ड में ऑफ़लाइन डेमो सैंडबॉक्स बंद है। कृपया अपने नित्यायु सर्वर खाते से लॉगिन करें।"
+      )
+    }
+
+    val normalizedCandidate = AuthInputValidator.normalizeMobileInput(rawMobile)
+    val sandboxMobile =
+      if (AuthInputValidator.isValidIndianMobile(normalizedCandidate)) normalizedCandidate
+      else DEFAULT_DEMO_SANDBOX_MOBILE
+    val sandboxPassword = password.ifBlank { DEFAULT_DEMO_SANDBOX_PASSWORD }
+
+    return when (val demoRes = demoAuthProvider.authenticatePatientPassword(sandboxMobile, sandboxPassword)) {
+      is DemoAuthResult.Success -> {
+        // Clear both RAM access token and persisted encrypted session token so no old server session can restore later
+        val entered = authRepository.enterDebugDemoSandboxSession(
+          demoMobile = demoRes.identifier,
+          isDebugBuild = isDebugSandboxEnabled && demoAuthProvider.isDemoModeActive
+        )
+        if (!entered) {
+          PatientAuthSubmissionOutcome.Failed(
+            messageEn = "Offline Demo Sandbox is disabled in release builds.",
+            messageHi = "रिलीज़ बिल्ड में ऑफ़लाइन डेमो सैंडबॉक्स बंद है।"
+          )
+        } else {
+          PatientAuthSubmissionOutcome.OfflineDemoSandboxEntered(demoMobile = demoRes.identifier)
+        }
+      }
+      is DemoAuthResult.Failure -> {
+        PatientAuthSubmissionOutcome.Failed(
+          messageEn = demoRes.messageEn,
+          messageHi = demoRes.messageHi
+        )
+      }
+    }
+  }
+
+  fun enterGuestPreview(guestSessionId: String = "guest_preview"): Boolean {
+    if (inFlightGuard.get()) {
+      return false
+    }
+    authRepository.enterGuestPreviewSession(guestSessionId)
+    return true
+  }
+
+  private fun mapBackendAuthResult(
+    result: BackendApiResult<RemoteAuthSession>
+  ): PatientAuthSubmissionOutcome {
+    return when (result) {
+      is BackendApiResult.Success -> {
+        PatientAuthSubmissionOutcome.RealBackendAuthenticated(session = result.data)
+      }
+      is BackendApiResult.OfflineMode -> {
+        PatientAuthSubmissionOutcome.Failed(
+          messageEn = "Real Server Sign-In Failed: Backend server URL is not configured. ${result.messageEn}",
+          messageHi = "सर्वर लॉगिन विफल: बैकएंड सर्वर URL कॉन्फ़िगर नहीं है। ${result.messageHi}"
+        )
+      }
+      is BackendApiResult.Unauthorized -> {
+        PatientAuthSubmissionOutcome.Failed(
+          messageEn = result.messageEn,
+          messageHi = result.messageHi
+        )
+      }
+      is BackendApiResult.ValidationError -> {
+        PatientAuthSubmissionOutcome.Failed(
+          messageEn = result.messageEn,
+          messageHi = result.messageHi
+        )
+      }
+      is BackendApiResult.ApiError -> {
+        PatientAuthSubmissionOutcome.Failed(
+          messageEn = result.messageEn,
+          messageHi = result.messageHi
+        )
+      }
+      is BackendApiResult.NetworkError -> {
+        PatientAuthSubmissionOutcome.Failed(
+          messageEn = result.messageEn,
+          messageHi = result.messageHi
+        )
+      }
+    }
+  }
+
+  companion object {
+    const val DEFAULT_DEMO_SANDBOX_MOBILE = "9876543210"
+    private const val DEFAULT_DEMO_SANDBOX_PASSWORD = "demo_sandbox_local"
+  }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,12 +253,32 @@ fun AuthScreen(
   onStaffLoginSuccess: (staffMobile: String, role: String) -> Unit,
   onExploreGuest: () -> Unit,
   backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance,
+  authRepository: BackendAuthRepository? = null,
+  onPatientBackendSessionVerified: ((RemoteAuthSession) -> Unit)? = null,
+  onEnterDebugDemoSandbox: ((demoMobile: String) -> Unit)? = null,
+  isDebugSandboxEnabled: Boolean = BuildConfig.DEBUG && DemoCredentialsProvider.isDemoModeActive,
   initialSessionNotice: String? = null
 ) {
   val context = LocalContext.current
   val focusManager = LocalFocusManager.current
   val coroutineScope = rememberCoroutineScope()
-  val authRepository = remember(backendClient) { BackendAuthRepository(backendClient) }
+
+  val resolvedAuthRepository = remember(authRepository, backendClient, context) {
+    authRepository ?: BackendAuthRepository(
+      backendClient = backendClient,
+      tokenStore = SecureSessionTokenStore(context.applicationContext)
+    )
+  }
+
+  val patientFlowController = remember(resolvedAuthRepository, backendClient, isDebugSandboxEnabled) {
+    PatientAuthFlowController(
+      authRepository = resolvedAuthRepository,
+      backendClient = backendClient,
+      demoAuthProvider = DemoCredentialsProvider,
+      isDebugSandboxEnabled = isDebugSandboxEnabled
+    )
+  }
+
   val isRemoteBackendConfigured = backendClient.isBackendConfigured
 
   val signingAudit = remember(context) {
@@ -80,11 +303,29 @@ fun AuthScreen(
   var errorMessage by remember(initialSessionNotice) { mutableStateOf(initialSessionNotice) }
 
   val isMobileInvalidAfterAttempt =
-    hasAttemptedSubmit && !AuthInputValidator.isValidTenDigitMobile(mobileNumber)
+    hasAttemptedSubmit &&
+      if (selectedTab == 0) {
+        !AuthInputValidator.isValidIndianMobile(mobileNumber)
+      } else {
+        !AuthInputValidator.isValidTenDigitMobile(mobileNumber)
+      }
+
   val isPasswordInvalidAfterAttempt =
-    hasAttemptedSubmit && !isOtpMode && password.isBlank()
+    hasAttemptedSubmit &&
+      !isOtpMode &&
+      if (selectedTab == 0 && isRegistering) {
+        !AuthInputValidator.isValidRegistrationPassword(password)
+      } else if (selectedTab == 0) {
+        !AuthInputValidator.isValidLoginPassword(password)
+      } else {
+        password.isBlank()
+      }
+
   val isNameInvalidAfterAttempt =
-    hasAttemptedSubmit && selectedTab == 0 && isRegistering && fullName.isBlank()
+    hasAttemptedSubmit &&
+      selectedTab == 0 &&
+      isRegistering &&
+      fullName.trim().length !in AuthInputValidator.MIN_FULL_NAME_LENGTH..AuthInputValidator.MAX_FULL_NAME_LENGTH
 
   val scrollState = rememberScrollState()
 
@@ -242,11 +483,13 @@ fun AuthScreen(
         Tab(
           selected = selectedTab == 0,
           onClick = {
-            selectedTab = 0
-            errorMessage = null
-            hasAttemptedSubmit = false
-            isRegistering = false
-            isOtpMode = false
+            if (!isSubmitting) {
+              selectedTab = 0
+              errorMessage = null
+              hasAttemptedSubmit = false
+              isRegistering = false
+              isOtpMode = false
+            }
           },
           modifier = Modifier.heightIn(min = 48.dp).testTag("auth_tab_patient"),
           text = {
@@ -260,11 +503,13 @@ fun AuthScreen(
         Tab(
           selected = selectedTab == 1,
           onClick = {
-            selectedTab = 1
-            errorMessage = null
-            hasAttemptedSubmit = false
-            isRegistering = false
-            isOtpMode = false
+            if (!isSubmitting) {
+              selectedTab = 1
+              errorMessage = null
+              hasAttemptedSubmit = false
+              isRegistering = false
+              isOtpMode = false
+            }
           },
           modifier = Modifier.heightIn(min = 48.dp).testTag("auth_tab_staff"),
           text = {
@@ -279,7 +524,7 @@ fun AuthScreen(
 
       Spacer(modifier = Modifier.height(20.dp))
 
-      // Error message card with Polite LiveRegion so TalkBack announces validation errors immediately
+      // Error message card with Polite LiveRegion so TalkBack announces validation/server errors immediately
       errorMessage?.let { error ->
         Card(
           shape = RoundedCornerShape(10.dp),
@@ -310,14 +555,12 @@ fun AuthScreen(
       ) {
         Column(modifier = Modifier.padding(20.dp)) {
           if (selectedTab == 0) {
-            // Patient Portal Flow
-            val modeSuffixEn = if (isRemoteBackendConfigured) "(Server Auth)" else "(Local Demo)"
-            val modeSuffixHi = if (isRemoteBackendConfigured) "(सर्वर प्रमाणीकरण)" else "(लोकल डेमो)"
+            // Patient Portal Flow (Always uses Real Backend Authentication for primary Sign In / Register)
             Text(
               text = if (isRegistering) {
-                if (isHindi) "नया मरीज पंजीकरण $modeSuffixHi" else "New Patient Registration $modeSuffixEn"
+                if (isHindi) "नया मरीज पंजीकरण (सर्वर प्रमाणीकरण)" else "New Patient Registration (Server Auth)"
               } else {
-                if (isHindi) "मरीज लॉगिन $modeSuffixHi" else "Patient Login $modeSuffixEn"
+                if (isHindi) "मरीज लॉगिन (सर्वर प्रमाणीकरण)" else "Patient Login (Server Auth)"
               },
               fontWeight = FontWeight.Bold,
               fontSize = 18.sp,
@@ -325,12 +568,17 @@ fun AuthScreen(
             )
             Text(
               text = if (isRemoteBackendConfigured) {
-                if (isHindi) "बैकएंड सर्वर (/api/v1/auth) से सीधा सत्यापन" else "Verified directly against NityaAyu backend (/api/v1/auth)"
+                if (isHindi) {
+                  "नित्यायु बैकएंड सर्वर (/api/v1/auth) से सीधा JWT प्रमाणीकरण"
+                } else {
+                  "Verified directly against NityaAyu backend (/api/v1/auth)"
+                }
               } else {
-                if (isHindi)
-                  "केवल स्थानीय उपकरण सत्र • वास्तविक सर्वर प्रमाणीकरण आवश्यक है"
-                else
-                  "Local device session only • Real server authentication is a production prerequisite"
+                if (isHindi) {
+                  "बैकएंड सर्वर URL कॉन्फ़िगर नहीं है • वास्तविक लॉगिन के लिए सर्वर कनेक्शन आवश्यक है"
+                } else {
+                  "Backend server URL not configured • Real Sign-In requires server connectivity"
+                }
               },
               fontSize = 12.sp,
               color = TextMuted
@@ -344,15 +592,16 @@ fun AuthScreen(
                   fullName = it
                   errorMessage = null
                 },
+                enabled = !isSubmitting,
                 label = { Text(if (isHindi) "पूरा नाम" else "Full Name") },
                 leadingIcon = { Icon(Icons.Filled.Badge, contentDescription = null, tint = TealPrimary) },
                 isError = isNameInvalidAfterAttempt,
                 supportingText = {
                   Text(
                     text = if (isNameInvalidAfterAttempt) {
-                      if (isHindi) "कृपया अपना पूरा नाम दर्ज करें।" else "Please enter your full name."
+                      if (isHindi) "पूरा नाम 2 से 120 अक्षरों के बीच होना चाहिए।" else "Full name must be 2–120 characters."
                     } else {
-                      if (isHindi) "मरीज का पूरा नाम" else "Patient's full name"
+                      if (isHindi) "मरीज का पूरा नाम (2–120 अक्षर)" else "Patient's full name (2–120 characters)"
                     },
                     fontSize = 11.sp
                   )
@@ -374,7 +623,8 @@ fun AuthScreen(
                 mobileNumber = AuthInputValidator.normalizeMobileInput(raw)
                 errorMessage = null
               },
-              label = { Text(if (isHindi) "मोबाइल नंबर (10 अंक)" else "Mobile Number (10 digits)") },
+              enabled = !isSubmitting,
+              label = { Text(if (isHindi) "भारतीय मोबाइल नंबर (10 अंक)" else "Indian Mobile Number (10 digits)") },
               placeholder = { Text("9876543210") },
               leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null, tint = TealPrimary) },
               isError = isMobileInvalidAfterAttempt,
@@ -385,7 +635,11 @@ fun AuthScreen(
                 ) {
                   Text(
                     text = if (isMobileInvalidAfterAttempt) {
-                      if (isHindi) "10 अंकों का मोबाइल नंबर आवश्यक है" else "10-digit mobile number required"
+                      if (isHindi) {
+                        "6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर आवश्यक है"
+                      } else {
+                        "Valid 10-digit Indian mobile (starting 6–9) required"
+                      }
                     } else {
                       if (isHindi) "केवल 10 अंक दर्ज करें (+91 स्वतः हटेगा)" else "Enter 10 digits (+91 auto-trimmed)"
                     },
@@ -394,8 +648,8 @@ fun AuthScreen(
                   Text(
                     text = "${mobileNumber.length}/10",
                     fontSize = 11.sp,
-                    fontWeight = if (mobileNumber.length == 10) FontWeight.Bold else FontWeight.Normal,
-                    color = if (mobileNumber.length == 10) SuccessGreen else TextMuted
+                    fontWeight = if (AuthInputValidator.isValidIndianMobile(mobileNumber)) FontWeight.Bold else FontWeight.Normal,
+                    color = if (AuthInputValidator.isValidIndianMobile(mobileNumber)) SuccessGreen else TextMuted
                   )
                 }
               },
@@ -418,11 +672,13 @@ fun AuthScreen(
                   password = it
                   errorMessage = null
                 },
+                enabled = !isSubmitting,
                 label = { Text(if (isHindi) "पासवर्ड" else "Password") },
                 leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null, tint = TealPrimary) },
                 trailingIcon = {
                   IconButton(
                     onClick = { isPasswordVisible = !isPasswordVisible },
+                    enabled = !isSubmitting,
                     modifier = Modifier.testTag("auth_password_visibility_toggle")
                   ) {
                     Icon(
@@ -440,17 +696,25 @@ fun AuthScreen(
                 supportingText = {
                   Text(
                     text = when {
-                      isPasswordInvalidAfterAttempt -> {
-                        if (isHindi) "कृपया पासवर्ड दर्ज करें।" else "Please enter your password."
+                      isPasswordInvalidAfterAttempt && isRegistering -> {
+                        if (isHindi) {
+                          "पासवर्ड 8–128 अक्षरों का हो तथा कम से कम 1 अक्षर और 1 अंक शामिल हो।"
+                        } else {
+                          "Password must be 8–128 chars with at least 1 letter & 1 number."
+                        }
                       }
-                      isRemoteBackendConfigured -> {
-                        if (isHindi) "सर्वर खाता पासवर्ड दर्ज करें" else "Enter your server account password"
+                      isPasswordInvalidAfterAttempt -> {
+                        if (isHindi) "कृपया अपना पासवर्ड दर्ज करें।" else "Please enter your password."
+                      }
+                      isRegistering -> {
+                        if (isHindi) {
+                          "कम से कम 8 अक्षर (1 अक्षर और 1 अंक अनिवार्य)"
+                        } else {
+                          "Minimum 8 characters (at least 1 letter and 1 digit)"
+                        }
                       }
                       else -> {
-                        if (isHindi)
-                          "लोकल डिबग डेमो: 10 अंकों के मोबाइल नंबर के साथ कोई भी गैर-खाली पासवर्ड"
-                        else
-                          "Local debug demo: any non-empty password with a 10-digit mobile number"
+                        if (isHindi) "अपना नित्यायु सर्वर पासवर्ड दर्ज करें" else "Enter your NityaAyu server account password"
                       }
                     },
                     fontSize = 11.sp
@@ -496,83 +760,52 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Action Button
+            // Primary Patient Action Button (Strictly Real Backend Login or Registration — Never Demo Fallback)
             Button(
               onClick = {
+                if (isSubmitting) return@Button
                 focusManager.clearFocus()
                 hasAttemptedSubmit = true
+
                 if (isOtpMode) {
                   val otpRes = DemoCredentialsProvider.dispatchPatientOtp(mobileNumber)
                   if (otpRes is DemoAuthResult.Failure) {
                     errorMessage = if (isHindi) otpRes.messageHi else otpRes.messageEn
                   }
-                } else if (isRemoteBackendConfigured) {
-                  // Client-side field validation before making network request
-                  val cleanMobile = AuthInputValidator.normalizeMobileInput(mobileNumber)
-                  if (isRegistering && fullName.isBlank()) {
-                    errorMessage = if (isHindi) "कृपया अपना पूरा नाम दर्ज करें।" else "Please enter your full name."
-                    return@Button
-                  }
-                  if (!AuthInputValidator.isValidTenDigitMobile(cleanMobile)) {
-                    errorMessage = if (isHindi) {
-                      "कृपया मान्य 10 अंकों का मोबाइल नंबर दर्ज करें।"
-                    } else {
-                      "Please enter a valid 10-digit mobile number."
-                    }
-                    return@Button
-                  }
-                  if (password.isBlank()) {
-                    errorMessage = if (isHindi) "कृपया पासवर्ड दर्ज करें।" else "Please enter your password."
-                    return@Button
-                  }
-                  // Real backend authentication against /api/v1/auth/register or /api/v1/auth/login
-                  coroutineScope.launch {
-                    isSubmitting = true
-                    errorMessage = null
-                    val apiRes = if (isRegistering) {
-                      authRepository.registerPatient(fullName.trim(), cleanMobile, password)
-                    } else {
-                      authRepository.loginPatient(cleanMobile, password)
-                    }
-                    isSubmitting = false
-                    when (apiRes) {
-                      is BackendApiResult.Success -> {
-                        errorMessage = null
-                        hasAttemptedSubmit = false
-                        onPatientLoginSuccess(apiRes.data.user.mobile)
-                      }
-                      is BackendApiResult.Unauthorized -> {
-                        errorMessage = if (isHindi) apiRes.messageHi else apiRes.messageEn
-                      }
-                      is BackendApiResult.ValidationError -> {
-                        errorMessage = if (isHindi) apiRes.messageHi else apiRes.messageEn
-                      }
-                      is BackendApiResult.ApiError -> {
-                        errorMessage = if (isHindi) apiRes.messageHi else apiRes.messageEn
-                      }
-                      is BackendApiResult.NetworkError -> {
-                        errorMessage = if (isHindi) apiRes.messageHi else apiRes.messageEn
-                      }
-                      is BackendApiResult.OfflineMode -> {
-                        errorMessage = if (isHindi) apiRes.messageHi else apiRes.messageEn
-                      }
-                    }
-                  }
-                } else {
-                  // Local Offline Development Mode (`LOCAL_OFFLINE_DEV`)
-                  val authResult = if (isRegistering) {
-                    DemoCredentialsProvider.registerPatient(fullName, mobileNumber, password)
+                  return@Button
+                }
+
+                coroutineScope.launch {
+                  isSubmitting = true
+                  errorMessage = null
+                  val outcome = if (isRegistering) {
+                    patientFlowController.submitRealPatientRegistration(
+                      fullName = fullName,
+                      rawMobile = mobileNumber,
+                      password = password
+                    )
                   } else {
-                    DemoCredentialsProvider.authenticatePatientPassword(mobileNumber, password)
+                    patientFlowController.submitRealPatientLogin(
+                      rawMobile = mobileNumber,
+                      password = password
+                    )
                   }
-                  when (authResult) {
-                    is DemoAuthResult.Success -> {
+                  isSubmitting = false
+
+                  when (outcome) {
+                    is PatientAuthSubmissionOutcome.RealBackendAuthenticated -> {
                       errorMessage = null
                       hasAttemptedSubmit = false
-                      onPatientLoginSuccess(authResult.identifier)
+                      onPatientBackendSessionVerified?.invoke(outcome.session)
                     }
-                    is DemoAuthResult.Failure -> {
-                      errorMessage = if (isHindi) authResult.messageHi else authResult.messageEn
+                    is PatientAuthSubmissionOutcome.Failed -> {
+                      errorMessage = outcome.localizedMessage(isHindi)
+                    }
+                    is PatientAuthSubmissionOutcome.OfflineDemoSandboxEntered -> {
+                      // Unreachable from primary button
+                    }
+                    is PatientAuthSubmissionOutcome.IgnoredDuplicateTap -> {
+                      // Duplicate tap safely ignored while request in flight
                     }
                   }
                 }
@@ -583,15 +816,30 @@ fun AuthScreen(
               modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auth_submit_button")
             ) {
               if (isSubmitting) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = CardWhite)
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.Center
+                ) {
+                  CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp).testTag("auth_loading_indicator"),
+                    strokeWidth = 2.dp,
+                    color = CardWhite
+                  )
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Text(
+                    text = if (isHindi) "सर्वर से सत्यापन हो रहा है..." else "Verifying with server...",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                  )
+                }
               } else {
                 Text(
                   text = if (isRegistering) {
-                    if (isHindi) "पंजीकरण पूर्ण करें" else "Complete Registration"
+                    if (isHindi) "नया मरीज खाता बनाएं (Create Patient Account)" else "Create Patient Account"
                   } else if (isOtpMode) {
                     if (isHindi) "OTP स्थिति जांचें" else "Request SMS OTP"
                   } else {
-                    if (isHindi) "लॉगिन करें" else "Sign In"
+                    if (isHindi) "लॉगिन करें (Sign In)" else "Sign In"
                   },
                   fontWeight = FontWeight.Bold
                 )
@@ -607,13 +855,16 @@ fun AuthScreen(
             ) {
               TextButton(
                 onClick = {
-                  isOtpMode = !isOtpMode
-                  if (isOtpMode) {
-                    isRegistering = false
+                  if (!isSubmitting) {
+                    isOtpMode = !isOtpMode
+                    if (isOtpMode) {
+                      isRegistering = false
+                    }
+                    hasAttemptedSubmit = false
+                    errorMessage = null
                   }
-                  hasAttemptedSubmit = false
-                  errorMessage = null
                 },
+                enabled = !isSubmitting,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("auth_otp_mode_toggle")
               ) {
                 Text(
@@ -629,13 +880,16 @@ fun AuthScreen(
 
               TextButton(
                 onClick = {
-                  isRegistering = !isRegistering
-                  if (isRegistering) {
-                    isOtpMode = false
+                  if (!isSubmitting) {
+                    isRegistering = !isRegistering
+                    if (isRegistering) {
+                      isOtpMode = false
+                    }
+                    hasAttemptedSubmit = false
+                    errorMessage = null
                   }
-                  hasAttemptedSubmit = false
-                  errorMessage = null
                 },
+                enabled = !isSubmitting,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("auth_register_mode_toggle")
               ) {
                 Text(
@@ -650,8 +904,91 @@ fun AuthScreen(
               }
             }
 
+            // Explicit Separate Debug-Only Offline Demo Sandbox Option
+            if (patientFlowController.isDebugSandboxEnabled) {
+              HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = SurfaceBackground
+              )
+              Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = WarningLight),
+                modifier = Modifier.fillMaxWidth().testTag("auth_debug_demo_sandbox_card")
+              ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                  Text(
+                    text = if (isHindi) {
+                      "डेवलपर ऑफ़लाइन सैंडबॉक्स (केवल Debug बिल्ड)"
+                    } else {
+                      "Developer Offline Sandbox (Debug Build Only)"
+                    },
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = WarningAmber
+                  )
+                  Spacer(modifier = Modifier.height(4.dp))
+                  Text(
+                    text = if (isHindi) {
+                      "यह विकल्प वास्तविक सर्वर लॉगिन नहीं है। यह केवल स्थानीय नमूना डेटा (Sample Data) दिखाता है।"
+                    } else {
+                      "This option is NOT a real server login. It opens an isolated local sample-data sandbox."
+                    },
+                    fontSize = 11.sp,
+                    color = TextDark,
+                    lineHeight = 15.sp
+                  )
+                  Spacer(modifier = Modifier.height(10.dp))
+                  OutlinedButton(
+                    onClick = {
+                      if (isSubmitting) return@OutlinedButton
+                      focusManager.clearFocus()
+                      when (val sandboxOutcome = patientFlowController.enterOfflineDemoSandbox(mobileNumber, password)) {
+                        is PatientAuthSubmissionOutcome.OfflineDemoSandboxEntered -> {
+                          errorMessage = null
+                          hasAttemptedSubmit = false
+                          if (onEnterDebugDemoSandbox != null) {
+                            onEnterDebugDemoSandbox(sandboxOutcome.demoMobile)
+                          } else {
+                            onPatientLoginSuccess(sandboxOutcome.demoMobile)
+                          }
+                        }
+                        is PatientAuthSubmissionOutcome.Failed -> {
+                          errorMessage = sandboxOutcome.localizedMessage(isHindi)
+                        }
+                        else -> Unit
+                      }
+                    },
+                    enabled = !isSubmitting,
+                    border = BorderStroke(1.dp, WarningAmber),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextDark),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .heightIn(min = 48.dp)
+                      .testTag("auth_debug_demo_sandbox_button")
+                  ) {
+                    Icon(
+                      imageVector = Icons.Filled.Science,
+                      contentDescription = null,
+                      tint = WarningAmber,
+                      modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                      text = if (isHindi) {
+                        "Enter Offline Demo Sandbox (Sample Data)"
+                      } else {
+                        "Enter Offline Demo Sandbox (Sample Data)"
+                      },
+                      fontSize = 12.sp,
+                      fontWeight = FontWeight.SemiBold
+                    )
+                  }
+                }
+              }
+            }
           } else {
-            // Clinical Staff Flow
+            // Clinical Staff Flow (Preserved intact)
             Text(
               text = if (isRemoteBackendConfigured) {
                 if (isHindi) "स्टाफ पोर्टल (सर्वर प्रमाणीकरण)" else "Staff Portal (Server Auth)"
@@ -696,7 +1033,8 @@ fun AuthScreen(
               ) {
                 RadioButton(
                   selected = selectedStaffRole == role,
-                  onClick = { selectedStaffRole = role }
+                  onClick = { selectedStaffRole = role },
+                  enabled = !isSubmitting
                 )
                 Text(text = role, fontSize = 13.sp, color = TextDark)
               }
@@ -710,6 +1048,7 @@ fun AuthScreen(
                 mobileNumber = AuthInputValidator.normalizeMobileInput(raw)
                 errorMessage = null
               },
+              enabled = !isSubmitting,
               label = { Text(if (isHindi) "स्टाफ मोबाइल नंबर (10 अंक)" else "Staff Mobile ID (10 digits)") },
               placeholder = { Text("9811122233") },
               leadingIcon = { Icon(Icons.Filled.Badge, contentDescription = null, tint = StaffNavy) },
@@ -750,11 +1089,13 @@ fun AuthScreen(
                 password = it
                 errorMessage = null
               },
+              enabled = !isSubmitting,
               label = { Text(if (isHindi) "क्लिनिकल पासवर्ड" else "Clinical Password") },
               leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null, tint = StaffNavy) },
               trailingIcon = {
                 IconButton(
                   onClick = { isPasswordVisible = !isPasswordVisible },
+                  enabled = !isSubmitting,
                   modifier = Modifier.testTag("auth_staff_password_visibility_toggle")
                 ) {
                   Icon(
@@ -797,6 +1138,7 @@ fun AuthScreen(
 
             Button(
               onClick = {
+                if (isSubmitting) return@Button
                 focusManager.clearFocus()
                 hasAttemptedSubmit = true
                 if (isRemoteBackendConfigured) {
@@ -820,7 +1162,7 @@ fun AuthScreen(
                   coroutineScope.launch {
                     isSubmitting = true
                     errorMessage = null
-                    val apiRes = authRepository.loginStaff(cleanMobile, password)
+                    val apiRes = resolvedAuthRepository.loginStaff(cleanMobile, password)
                     isSubmitting = false
                     when (apiRes) {
                       is BackendApiResult.Success -> {
@@ -879,9 +1221,16 @@ fun AuthScreen(
 
       Spacer(modifier = Modifier.height(24.dp))
 
-      // Guest Explore Button
+      // Guest Explore Button (Read-Only Preview)
       OutlinedButton(
-        onClick = onExploreGuest,
+        onClick = {
+          if (isSubmitting) return@OutlinedButton
+          focusManager.clearFocus()
+          if (patientFlowController.enterGuestPreview()) {
+            onExploreGuest()
+          }
+        },
+        enabled = !isSubmitting,
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = TealDark),
         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auth_guest_button")
