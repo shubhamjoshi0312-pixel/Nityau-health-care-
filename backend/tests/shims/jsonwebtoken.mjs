@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 
-const require = createRequire(import.meta.url);
-const jwt = require('/usr/local/lib/node_modules/firebase-tools/node_modules/jsonwebtoken/index.js');
+const require = createRequire(new URL('../../package.json', import.meta.url));
+const jwt = require('jsonwebtoken');
 
 export default jwt;
 export const sign = jwt.sign;

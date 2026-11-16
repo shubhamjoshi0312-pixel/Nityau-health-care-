@@ -3,20 +3,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const generatedPrismaIndex = path.resolve(
-  __dirname,
-  '..',
-  'node_modules',
-  '.prisma',
-  'client',
-  'index.js'
-);
 
 export async function resolve(specifier, context, nextResolve) {
   if (specifier === '@prisma/client') {
-    if (fs.existsSync(generatedPrismaIndex)) {
-      return nextResolve(specifier, context);
-    }
     return {
       shortCircuit: true,
       url: pathToFileURL(path.join(__dirname, 'shims', 'prisma-client.mjs')).href,

@@ -1,11 +1,32 @@
-export const Gender = {
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const backendRequire = createRequire(new URL('../../package.json', import.meta.url));
+const generatedPrismaIndex = path.resolve(
+  __dirname,
+  '..',
+  '..',
+  'node_modules',
+  '.prisma',
+  'client',
+  'index.js'
+);
+
+const realPrismaModule = fs.existsSync(generatedPrismaIndex)
+  ? backendRequire('@prisma/client')
+  : null;
+
+export const Gender = realPrismaModule?.Gender ?? {
   MALE: 'MALE',
   FEMALE: 'FEMALE',
   OTHER: 'OTHER',
   NOT_SPECIFIED: 'NOT_SPECIFIED',
 };
 
-export const BloodGroup = {
+export const BloodGroup = realPrismaModule?.BloodGroup ?? {
   A_POSITIVE: 'A_POSITIVE',
   A_NEGATIVE: 'A_NEGATIVE',
   B_POSITIVE: 'B_POSITIVE',
@@ -18,7 +39,7 @@ export const BloodGroup = {
   NOT_SPECIFIED: 'NOT_SPECIFIED',
 };
 
-export const HomeCareServiceType = {
+export const HomeCareServiceType = realPrismaModule?.HomeCareServiceType ?? {
   STAFF_NURSE: 'STAFF_NURSE',
   GDA: 'GDA',
   CRITICAL_CARE_NURSE: 'CRITICAL_CARE_NURSE',
@@ -26,13 +47,13 @@ export const HomeCareServiceType = {
   PHYSIOTHERAPY: 'PHYSIOTHERAPY',
 };
 
-export const HomeCareShiftType = {
+export const HomeCareShiftType = realPrismaModule?.HomeCareShiftType ?? {
   MORNING: 'MORNING',
   AFTERNOON: 'AFTERNOON',
   NIGHT: 'NIGHT',
 };
 
-export const HomeCareBookingStatus = {
+export const HomeCareBookingStatus = realPrismaModule?.HomeCareBookingStatus ?? {
   PENDING_ASSIGNMENT: 'PENDING_ASSIGNMENT',
   ASSIGNED: 'ASSIGNED',
   IN_PROGRESS: 'IN_PROGRESS',
@@ -40,13 +61,13 @@ export const HomeCareBookingStatus = {
   CANCELLED: 'CANCELLED',
 };
 
-export const StaffAvailabilityStatus = {
+export const StaffAvailabilityStatus = realPrismaModule?.StaffAvailabilityStatus ?? {
   AVAILABLE: 'AVAILABLE',
   ASSIGNED: 'ASSIGNED',
   CANCELLED: 'CANCELLED',
 };
 
-export const HomeCareAssignmentStatus = {
+export const HomeCareAssignmentStatus = realPrismaModule?.HomeCareAssignmentStatus ?? {
   OFFERED: 'OFFERED',
   ACCEPTED: 'ACCEPTED',
   REJECTED: 'REJECTED',
@@ -55,26 +76,26 @@ export const HomeCareAssignmentStatus = {
   CANCELLED: 'CANCELLED',
 };
 
-export const ShiftAttendanceStatus = {
+export const ShiftAttendanceStatus = realPrismaModule?.ShiftAttendanceStatus ?? {
   PENDING_START: 'PENDING_START',
   IN_PROGRESS: 'IN_PROGRESS',
   COMPLETED: 'COMPLETED',
 };
 
-export const CareTaskStatus = {
+export const CareTaskStatus = realPrismaModule?.CareTaskStatus ?? {
   PENDING: 'PENDING',
   IN_PROGRESS: 'IN_PROGRESS',
   COMPLETED: 'COMPLETED',
   SKIPPED: 'SKIPPED',
 };
 
-export const ConsentPurpose = {
+export const ConsentPurpose = realPrismaModule?.ConsentPurpose ?? {
   HOME_CARE_CLINICAL_DELIVERY: 'HOME_CARE_CLINICAL_DELIVERY',
   EMERGENCY_CONTACT_DISCLOSURE: 'EMERGENCY_CONTACT_DISCLOSURE',
   CARE_RECORD_PROCESSING: 'CARE_RECORD_PROCESSING',
 };
 
-export const AuditAction = {
+export const AuditAction = realPrismaModule?.AuditAction ?? {
   USER_REGISTERED: 'USER_REGISTERED',
   USER_LOGIN_SUCCESS: 'USER_LOGIN_SUCCESS',
   USER_LOGIN_FAILED: 'USER_LOGIN_FAILED',
@@ -97,11 +118,7 @@ export const AuditAction = {
   UNAUTHORIZED_ACCESS_BLOCKED: 'UNAUTHORIZED_ACCESS_BLOCKED',
 };
 
-/**
- * Real PrismaClient placeholder class when running under Node test shim without a live PostgreSQL binary.
- * Production code instantiates PrismaClient against DATABASE_URL, while tests inject InMemoryPrismaAdapter.
- */
-export class PrismaClient {
+class FallbackPrismaClient {
   constructor(options = {}) {
     this._options = options;
   }
@@ -112,3 +129,7 @@ export class PrismaClient {
   }
   async $disconnect() {}
 }
+
+export const PrismaClient = realPrismaModule?.PrismaClient ?? FallbackPrismaClient;
+export const Prisma = realPrismaModule?.Prisma ?? {};
+

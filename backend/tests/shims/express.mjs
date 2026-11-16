@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 
-const require = createRequire(import.meta.url);
-const express = require('/usr/local/lib/node_modules/firebase-tools/node_modules/express/index.js');
+const require = createRequire(new URL('../../package.json', import.meta.url));
+const express = require('express');
 
 export default express;
 export const Router = express.Router;
