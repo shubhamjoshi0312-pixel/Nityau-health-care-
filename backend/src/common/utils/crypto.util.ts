@@ -130,3 +130,226 @@ export const cryptoUtil = {
     }) as AccessTokenPayload;
   },
 };
+
+function deriveFieldEncryptionKey(): Buffer {
+  const rawSecret =
+    process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY ||
+    process.env.JWT_ACCESS_SECRET ||
+    env.JWT_ACCESS_SECRET;
+  return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v1:${rawSecret}`, 'utf8').digest();
+}
+
+/**
+ * Encrypts sensitive field data (payout bank details, license registration numbers,
+ * patient visit addresses, clinical notes, completion OTPs) using AES-256-GCM with
+ * a random 12-byte IV and 16-byte authentication tag.
+ */
+export function encryptFieldAes256Gcm(plaintext: string): string {
+  const key = deriveFieldEncryptionKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `v1:${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+/**
+ * Decrypts AES-256-GCM ciphertext produced by encryptFieldAes256Gcm.
+ */
+export function decryptFieldAes256Gcm(serialized: string): string {
+  const parts = serialized.split(':');
+  if (parts.length !== 4 || parts[0] !== 'v1') {
+    throw new Error('Invalid AES-256-GCM serialized ciphertext envelope');
+  }
+  const [, ivHex, authTagHex, ciphertextHex] = parts;
+  const key = deriveFieldEncryptionKey();
+  const iv = Buffer.from(ivHex, 'hex');
+  const authTag = Buffer.from(authTagHex, 'hex');
+  const ciphertext = Buffer.from(ciphertextHex, 'hex');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(authTag);
+  const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  return decrypted.toString('utf8');
+}
+
+/**
+ * Computes a deterministic SHA-256 hex digest for uniqueness indexing (e.g. license number hash,
+ * account destination hash, idempotency payload hash) without storing plaintext.
+ */
+export function hashDeterministicSha256(value: string, domain = 'marketplace'): string {
+  return crypto
+    .createHash('sha256')
+    .update(`${domain}:${value.trim().toUpperCase()}`, 'utf8')
+    .digest('hex');
+}
+
+/**
+ * Computes a SHA-256 hex digest over raw bytes (e.g. raw webhook request body).
+ */
+export function hashRawPayloadSha256(rawBuffer: Buffer): string {
+  return crypto.createHash('sha256').update(rawBuffer).digest('hex');
+}
+
+/**
+ * Masks a registration/license number showing only the last 4 alphanumeric characters.
+ */
+export function maskLicenseNumber(rawLicense: string): string {
+  const cleaned = rawLicense.trim();
+  if (cleaned.length <= 4) {
+    return `****${cleaned}`;
+  }
+  return `${'*'.repeat(Math.max(4, cleaned.length - 4))}${cleaned.slice(-4)}`;
+}
+
+/**
+ * Masks a bank account or UPI destination showing only the last 4 characters.
+ */
+export function maskAccountDestination(rawDestination: string): string {
+  const cleaned = rawDestination.trim();
+  if (cleaned.length <= 4) {
+    return `****${cleaned}`;
+  }
+  return `XXXX-${cleaned.slice(-4)}`;
+}
+
+/**
+ * Generates a cryptographically random 6-digit completion OTP.
+ */
+export function generateSixDigitOtp(): string {
+  return crypto.randomInt(100000, 1000000).toString();
+}
+
+/**
+ * Computes an HMAC-SHA256 digest for a booking completion OTP bound to bookingId.
+ */
+export function hashCompletionOtpHmac(otp: string, bookingId: string): string {
+  return cryptoUtil.hashOtp(otp, `marketplace-completion:${bookingId}`);
+}
+
+/**
+ * Verifies a booking completion OTP in constant time against its stored HMAC-SHA256 digest.
+ */
+export function verifyCompletionOtpHmac(
+  otp: string,
+  bookingId: string,
+  expectedHmacHex: string | null
+): boolean {
+  return cryptoUtil.verifyOtpHash(otp, `marketplace-completion:${bookingId}`, expectedHmacHex);
+}
+
+/**
+ * Returns the configured HMAC signing secret for a payment gateway webhook provider.
+ */
+export function getWebhookSigningSecret(providerCode = 'RAZORPAY'): string {
+  const envKey = `MARKETPLACE_WEBHOOK_SECRET_${providerCode.toUpperCase()}`;
+  return (
+    process.env[envKey] ||
+    process.env.MARKETPLACE_WEBHOOK_SECRET ||
+    `whsec_nityaayu_${env.JWT_ACCESS_SECRET}`
+  );
+}
+
+export interface WebhookVerificationResult {
+  verified: boolean;
+  reason?: string;
+  payloadSha256: string;
+  eventTimestamp: Date;
+}
+export const WebhookVerificationResult = {};
+
+/**
+ * Computes the expected HMAC-SHA256 signature over `<timestamp>.<rawBodyBytes>`.
+ */
+export function computeWebhookHmacSignature(
+  rawBody: Buffer,
+  timestampHeader: string,
+  secret: string
+): string {
+  const hmac = crypto.createHmac('sha256', secret);
+  hmac.update(`${timestampHeader}.`, 'utf8');
+  hmac.update(rawBody);
+  return hmac.digest('hex');
+}
+
+/**
+ * Verifies a payment webhook HMAC-SHA256 signature over raw request bytes in constant time,
+ * enforcing a 5-minute timestamp skew window and computing payloadSha256.
+ */
+export function verifyWebhookHmacSignature(params: {
+  providerCode?: string;
+  timestampHeader: string;
+  signatureHeader: string;
+  rawBodyBuffer: Buffer;
+  nowMs?: number;
+  maxSkewSeconds?: number;
+}): WebhookVerificationResult {
+  const payloadSha256 = Buffer.isBuffer(params.rawBodyBuffer)
+    ? hashRawPayloadSha256(params.rawBodyBuffer)
+    : '';
+  const tsTrimmed = (params.timestampHeader || '').trim();
+  const parsedEpochSec = Number(tsTrimmed);
+  const eventTimestamp =
+    Number.isFinite(parsedEpochSec) && parsedEpochSec > 1_000_000_000
+      ? new Date(parsedEpochSec > 1e12 ? parsedEpochSec : parsedEpochSec * 1000)
+      : new Date(tsTrimmed);
+
+  if (
+    !params.signatureHeader ||
+    !tsTrimmed ||
+    !Buffer.isBuffer(params.rawBodyBuffer) ||
+    Number.isNaN(eventTimestamp.getTime())
+  ) {
+    return {
+      verified: false,
+      reason: 'Missing or malformed webhook timestamp or signature header',
+      payloadSha256,
+      eventTimestamp: new Date(),
+    };
+  }
+
+  const nowMs = params.nowMs ?? Date.now();
+  const maxSkewMs = (params.maxSkewSeconds ?? 300) * 1000;
+  if (Math.abs(nowMs - eventTimestamp.getTime()) > maxSkewMs) {
+    return {
+      verified: false,
+      reason: 'Webhook timestamp outside allowed 5-minute replay window',
+      payloadSha256,
+      eventTimestamp,
+    };
+  }
+
+  const secret = getWebhookSigningSecret(params.providerCode || 'NITYAAYU_PG');
+  const expectedHex = computeWebhookHmacSignature(params.rawBodyBuffer, tsTrimmed, secret);
+  const rawSig = params.signatureHeader.trim().replace(/^sha256=/i, '');
+  if (!/^[0-9a-fA-F]+$/.test(rawSig) || rawSig.length !== expectedHex.length) {
+    return {
+      verified: false,
+      reason: 'Webhook HMAC signature mismatch',
+      payloadSha256,
+      eventTimestamp,
+    };
+  }
+
+  const candidateBuf = Buffer.from(rawSig, 'hex');
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  if (
+    candidateBuf.length === 0 ||
+    candidateBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(candidateBuf, expectedBuf)
+  ) {
+    return {
+      verified: false,
+      reason: 'Webhook HMAC signature mismatch',
+      payloadSha256,
+      eventTimestamp,
+    };
+  }
+
+  return {
+    verified: true,
+    payloadSha256,
+    eventTimestamp,
+  };
+}
+
+

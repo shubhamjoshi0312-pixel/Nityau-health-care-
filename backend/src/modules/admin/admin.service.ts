@@ -48,6 +48,23 @@ const FORBIDDEN_DETAIL_KEYS = new Set([
   'endotphash',
   'secret',
   'bootstraptoken',
+  'accountnumber',
+  'ifsccode',
+  'upiid',
+  'accountdetailsencrypted',
+  'accountdestination',
+  'registrationnumber',
+  'registrationnumberencrypted',
+  'clinicaddress',
+  'clinicaddressencrypted',
+  'patientaddress',
+  'patientaddressencrypted',
+  'clinicalnotes',
+  'clinicalnotesencrypted',
+  'completionotp',
+  'completionotpciphertext',
+  'completionotphmac',
+  'webhooksignature',
 ]);
 
 function sanitizeUser(user: UserEntity): SanitizedUserResponse {

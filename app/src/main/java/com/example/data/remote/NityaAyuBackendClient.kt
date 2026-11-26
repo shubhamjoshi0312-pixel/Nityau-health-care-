@@ -86,6 +86,19 @@ enum class BackendConnectionMode {
   REMOTE_CONFIGURED
 }
 
+internal sealed class DirectClientMutationCommand {
+  data class SetAuthenticatedSession(
+    val user: RemoteAuthenticatedUser,
+    val accessToken: String
+  ) : DirectClientMutationCommand()
+
+  data class SetSessionAccessToken(
+    val accessToken: String?
+  ) : DirectClientMutationCommand()
+
+  object ClearSessionAccessToken : DirectClientMutationCommand()
+}
+
 /**
  * Typed Android-to-Backend HTTP client & integration policy (Phase 7 + Phase 8C).
  *
@@ -133,6 +146,24 @@ class NityaAyuBackendClient(
     @Volatile
     var sharedInstance: NityaAyuBackendClient = NityaAyuBackendClient()
 
+    internal fun computeNextGenerationOrThrow(
+      currentClientGeneration: Long,
+      minGenerationFloor: Long = 0L
+    ): Long {
+      if (currentClientGeneration < 0L || minGenerationFloor < 0L) {
+        throw IllegalStateException("Session generation corrupted: negative generation value detected.")
+      }
+      val baseGeneration = maxOf(currentClientGeneration, minGenerationFloor)
+      if (baseGeneration == Long.MAX_VALUE) {
+        throw IllegalStateException("Session generation exhausted: Long.MAX_VALUE reached.")
+      }
+      val nextGeneration = baseGeneration + 1L
+      if (nextGeneration <= baseGeneration || nextGeneration <= 0L) {
+        throw IllegalStateException("Session generation overflow detected.")
+      }
+      return nextGeneration
+    }
+
     fun resolveDefaultBaseUrl(): String {
       return runCatching {
         val field = BuildConfig::class.java.getDeclaredField("NITYAAYU_API_BASE_URL")
@@ -179,6 +210,13 @@ class NityaAyuBackendClient(
   val boundedConnectTimeoutMs: Int = connectTimeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_CONNECT_TIMEOUT_MS)
   val boundedReadTimeoutMs: Int = readTimeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_READ_TIMEOUT_MS)
 
+  private val clientSessionLock = Any()
+
+  private var activeClientSessionGeneration: Long = 0L
+
+  val currentSessionGeneration: Long
+    get() = synchronized(clientSessionLock) { activeClientSessionGeneration }
+
   @Volatile
   private var ephemeralAccessToken: String? = null
 
@@ -192,11 +230,35 @@ class NityaAyuBackendClient(
   @Volatile
   private var sessionInvalidationListener: ((SessionInvalidationEvent) -> Unit)? = null
 
+  @Volatile
+  private var onConnectionRegisteredListener: ((HttpURLConnection) -> Unit)? = null
+
+  @Volatile
+  private var onBeforeConnectionRegisterHook: ((HttpURLConnection, Long?) -> Unit)? = null
+
+  @Volatile
+  internal var directMutationSyncHandler: ((DirectClientMutationCommand) -> Unit)? = null
+    private set
+
+  @Volatile
+  internal var authoritative401InvalidationHandler: ((Long, SessionInvalidationEvent) -> Boolean)? = null
+    private set
+
+  private val isExecutingDirectMutationSync = object : ThreadLocal<Boolean>() {
+    override fun initialValue(): Boolean = false
+  }
+
   private val internalInvalidationObservers =
     java.util.concurrent.CopyOnWriteArrayList<(SessionInvalidationEvent) -> Unit>()
 
   private val activeAuthenticatedConnections =
-    java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<HttpURLConnection, Boolean>())
+    java.util.Collections.newSetFromMap(java.util.IdentityHashMap<HttpURLConnection, Boolean>())
+
+  private val connectionGenerationMap =
+    java.util.IdentityHashMap<HttpURLConnection, Long>()
+
+  private val activeRestoreConnections =
+    mutableMapOf<Long, MutableSet<HttpURLConnection>>()
 
   val isBackendConfigured: Boolean
     get() = isVerifiedBackendBaseUrl(normalizedBaseUrl)
@@ -226,45 +288,258 @@ class NityaAyuBackendClient(
     sessionInvalidationListener = listener
   }
 
+  fun setOnConnectionRegisteredListener(listener: ((HttpURLConnection) -> Unit)?) {
+    onConnectionRegisteredListener = listener
+  }
+
+  internal fun setOnBeforeConnectionRegisterHook(hook: ((HttpURLConnection, Long?) -> Unit)?) {
+    onBeforeConnectionRegisterHook = hook
+  }
+
   internal fun addInternalSessionInvalidationObserver(observer: (SessionInvalidationEvent) -> Unit) {
     if (!internalInvalidationObservers.contains(observer)) {
       internalInvalidationObservers.add(observer)
     }
   }
 
-  fun setSessionAccessToken(token: String?) {
-    ephemeralAccessToken = token?.takeIf { it.isNotBlank() }
-    if (ephemeralAccessToken != null) {
-      lastSessionInvalidation = null
+  internal fun notifyInternalInvalidationObservers(event: SessionInvalidationEvent) {
+    internalInvalidationObservers.forEach { observer ->
+      runCatching { observer(event) }
     }
   }
 
-  fun setAuthenticatedSession(user: RemoteAuthenticatedUser, accessToken: String) {
-    require(accessToken.isNotBlank()) { "Access token must not be blank" }
-    activeSessionUser = user
-    ephemeralAccessToken = accessToken
-    lastSessionInvalidation = null
+  internal fun notifyExternalSessionInvalidationListener(event: SessionInvalidationEvent) {
+    runCatching { sessionInvalidationListener?.invoke(event) }
   }
 
-  fun getAuthenticatedSessionUser(): RemoteAuthenticatedUser? = activeSessionUser
-
-  internal fun peekAccessTokenForRevocation(): String? = ephemeralAccessToken
-
-  fun clearSessionAccessToken() {
-    ephemeralAccessToken = null
-    activeSessionUser = null
-    abortActiveAuthenticatedConnections()
+  internal fun attachAuthRepositoryHandlers(
+    directMutationHandler: ((DirectClientMutationCommand) -> Unit)?,
+    authoritative401Handler: ((Long, SessionInvalidationEvent) -> Boolean)?
+  ): Long = synchronized(clientSessionLock) {
+    this.directMutationSyncHandler = directMutationHandler
+    this.authoritative401InvalidationHandler = authoritative401Handler
+    activeClientSessionGeneration
   }
 
-  fun abortActiveAuthenticatedConnections() {
-    val snapshot = activeAuthenticatedConnections.toList()
+  internal fun detachAuthRepositoryHandlers() {
+    synchronized(clientSessionLock) {
+      this.directMutationSyncHandler = null
+      this.authoritative401InvalidationHandler = null
+    }
+  }
+
+  internal fun seedSessionGenerationForTesting(generation: Long) {
+    if (generation < 0L) {
+      throw IllegalStateException("Session generation corrupted: negative generation value detected.")
+    }
+    synchronized(clientSessionLock) {
+      activeClientSessionGeneration = generation
+    }
+  }
+
+  private fun detachAllTrackedConnectionsLocked(): List<HttpURLConnection> {
+    val detached = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<HttpURLConnection, Boolean>())
+    detached.addAll(activeAuthenticatedConnections)
     activeAuthenticatedConnections.clear()
-    for (conn in snapshot) {
+    connectionGenerationMap.clear()
+    for (restoreSet in activeRestoreConnections.values) {
+      detached.addAll(restoreSet)
+    }
+    activeRestoreConnections.clear()
+    return detached.toList()
+  }
+
+  internal fun disconnectConnectionsSafely(connections: Collection<HttpURLConnection>) {
+    for (conn in connections) {
       runCatching { conn.disconnect() }
     }
   }
 
-  fun hasActiveSessionToken(): Boolean = !ephemeralAccessToken.isNullOrBlank()
+  internal fun commitAuthenticatedSessionAtomically(
+    user: RemoteAuthenticatedUser?,
+    accessToken: String,
+    minGenerationFloor: Long = 0L
+  ): Pair<Long, List<HttpURLConnection>> {
+    val normalizedToken = accessToken.trim()
+    require(normalizedToken.isNotEmpty()) { "Access token must not be blank" }
+    return synchronized(clientSessionLock) {
+      commitAuthenticatedSessionAtomicallyLocked(
+        user = user,
+        normalizedToken = normalizedToken,
+        minGenerationFloor = minGenerationFloor
+      )
+    }
+  }
+
+  private fun commitAuthenticatedSessionAtomicallyLocked(
+    user: RemoteAuthenticatedUser?,
+    normalizedToken: String,
+    minGenerationFloor: Long
+  ): Pair<Long, List<HttpURLConnection>> {
+    val committedGen = computeNextGenerationOrThrow(
+      currentClientGeneration = activeClientSessionGeneration,
+      minGenerationFloor = minGenerationFloor
+    )
+    activeClientSessionGeneration = committedGen
+    activeSessionUser = user
+    ephemeralAccessToken = normalizedToken
+    lastSessionInvalidation = null
+    val detached = detachAllTrackedConnectionsLocked()
+    return committedGen to detached
+  }
+
+  internal fun clearSessionAccessTokenAtomically(
+    minGenerationFloor: Long = 0L,
+    invalidationEvent: SessionInvalidationEvent? = null
+  ): Pair<Long, List<HttpURLConnection>> = synchronized(clientSessionLock) {
+    clearSessionAccessTokenAtomicallyLocked(
+      minGenerationFloor = minGenerationFloor,
+      invalidationEvent = invalidationEvent
+    )
+  }
+
+  private fun clearSessionAccessTokenAtomicallyLocked(
+    minGenerationFloor: Long,
+    invalidationEvent: SessionInvalidationEvent? = null
+  ): Pair<Long, List<HttpURLConnection>> {
+    val committedGen = computeNextGenerationOrThrow(
+      currentClientGeneration = activeClientSessionGeneration,
+      minGenerationFloor = minGenerationFloor
+    )
+    activeClientSessionGeneration = committedGen
+    ephemeralAccessToken = null
+    activeSessionUser = null
+    if (invalidationEvent != null) {
+      lastSessionInvalidation = invalidationEvent
+    }
+    val detached = detachAllTrackedConnectionsLocked()
+    return committedGen to detached
+  }
+
+  fun setSessionAccessToken(token: String?) {
+    val normalized = token?.trim()?.takeIf { it.isNotEmpty() }
+    if (normalized == null) {
+      clearSessionAccessToken()
+      return
+    }
+    while (true) {
+      val handler = directMutationSyncHandler
+      if (handler != null && isExecutingDirectMutationSync.get() == false) {
+        isExecutingDirectMutationSync.set(true)
+        try {
+          handler(DirectClientMutationCommand.SetSessionAccessToken(normalized))
+        } finally {
+          isExecutingDirectMutationSync.set(false)
+        }
+        return
+      }
+      val detachedOrNull = synchronized(clientSessionLock) {
+        if (directMutationSyncHandler != null && isExecutingDirectMutationSync.get() == false) {
+          null
+        } else {
+          val (_, detached) = commitAuthenticatedSessionAtomicallyLocked(
+            user = activeSessionUser,
+            normalizedToken = normalized,
+            minGenerationFloor = 0L
+          )
+          detached
+        }
+      }
+      if (detachedOrNull != null) {
+        disconnectConnectionsSafely(detachedOrNull)
+        return
+      }
+    }
+  }
+
+  fun setAuthenticatedSession(user: RemoteAuthenticatedUser, accessToken: String) {
+    val normalized = accessToken.trim()
+    require(normalized.isNotEmpty()) { "Access token must not be blank" }
+    while (true) {
+      val handler = directMutationSyncHandler
+      if (handler != null && isExecutingDirectMutationSync.get() == false) {
+        isExecutingDirectMutationSync.set(true)
+        try {
+          handler(DirectClientMutationCommand.SetAuthenticatedSession(user, normalized))
+        } finally {
+          isExecutingDirectMutationSync.set(false)
+        }
+        return
+      }
+      val detachedOrNull = synchronized(clientSessionLock) {
+        if (directMutationSyncHandler != null && isExecutingDirectMutationSync.get() == false) {
+          null
+        } else {
+          val (_, detached) = commitAuthenticatedSessionAtomicallyLocked(
+            user = user,
+            normalizedToken = normalized,
+            minGenerationFloor = 0L
+          )
+          detached
+        }
+      }
+      if (detachedOrNull != null) {
+        disconnectConnectionsSafely(detachedOrNull)
+        return
+      }
+    }
+  }
+
+  fun getAuthenticatedSessionUser(): RemoteAuthenticatedUser? =
+    synchronized(clientSessionLock) { activeSessionUser }
+
+  internal fun peekAccessTokenForRevocation(): String? =
+    synchronized(clientSessionLock) { ephemeralAccessToken }
+
+  fun clearSessionAccessToken() {
+    while (true) {
+      val handler = directMutationSyncHandler
+      if (handler != null && isExecutingDirectMutationSync.get() == false) {
+        isExecutingDirectMutationSync.set(true)
+        try {
+          handler(DirectClientMutationCommand.ClearSessionAccessToken)
+        } finally {
+          isExecutingDirectMutationSync.set(false)
+        }
+        return
+      }
+      val detachedOrNull = synchronized(clientSessionLock) {
+        if (directMutationSyncHandler != null && isExecutingDirectMutationSync.get() == false) {
+          null
+        } else {
+          val (_, detached) = clearSessionAccessTokenAtomicallyLocked(minGenerationFloor = 0L)
+          detached
+        }
+      }
+      if (detachedOrNull != null) {
+        disconnectConnectionsSafely(detachedOrNull)
+        return
+      }
+    }
+  }
+
+  fun abortActiveAuthenticatedConnections() {
+    val snapshot = synchronized(clientSessionLock) {
+      detachAllTrackedConnectionsLocked()
+    }
+    disconnectConnectionsSafely(snapshot)
+  }
+
+  internal fun abortActiveRestoreConnections(restoreTicket: Long) {
+    if (restoreTicket <= 0L) return
+    val snapshot = synchronized(clientSessionLock) {
+      val removedSet = activeRestoreConnections.remove(restoreTicket) ?: emptySet()
+      for (conn in removedSet) {
+        activeAuthenticatedConnections.remove(conn)
+        connectionGenerationMap.remove(conn)
+      }
+      removedSet.toList()
+    }
+    disconnectConnectionsSafely(snapshot)
+  }
+
+  fun hasActiveSessionToken(): Boolean =
+    synchronized(clientSessionLock) { !ephemeralAccessToken.isNullOrBlank() }
 
   /**
    * Builds standard tracing and authorization headers for backend API calls.
@@ -274,7 +549,7 @@ class NityaAyuBackendClient(
     bearerTokenOverride: String? = null
   ): Map<String, String> {
     val token = bearerTokenOverride?.takeIf { it.isNotBlank() }
-      ?: ephemeralAccessToken
+      ?: synchronized(clientSessionLock) { ephemeralAccessToken }
       ?: throw IllegalStateException("Missing active Bearer access token for authenticated backend request")
     require(requestId.isNotBlank()) { "X-Request-Id must not be blank" }
 
@@ -298,6 +573,17 @@ class NityaAyuBackendClient(
     )
   }
 
+  private fun isExpectedGenerationCurrentlyValidLocked(
+    expectedSessionGeneration: Long?,
+    isRestoreVerificationRequest: Boolean
+  ): Boolean {
+    if (expectedSessionGeneration == null) return true
+    if (isRestoreVerificationRequest && expectedSessionGeneration == 0L) {
+      return ephemeralAccessToken.isNullOrBlank() && activeSessionUser == null
+    }
+    return activeClientSessionGeneration == expectedSessionGeneration
+  }
+
   /**
    * Executes a real HTTP JSON request against the configured backend with bounded timeouts,
    * coroutine cancellation, request-ID tracing, and session expiry/revocation handling.
@@ -312,6 +598,10 @@ class NityaAyuBackendClient(
     requestBodyJson: JSONObject? = null,
     requestId: String = UUID.randomUUID().toString(),
     bearerTokenOverride: String? = null,
+    expectedSessionGeneration: Long? = null,
+    restoreRequestTicket: Long? = null,
+    registerInActiveConnectionsWhenOverridePresent: Boolean = false,
+    suppressSessionInvalidationOn401: Boolean = false,
     responseParser: (JSONObject) -> T
   ): BackendApiResult<T> = withContext(ioDispatcher) {
     coroutineContext.ensureActive()
@@ -324,8 +614,40 @@ class NityaAyuBackendClient(
     }
 
     val cleanRequestId = requestId.ifBlank { UUID.randomUUID().toString() }
+    val normalizedOverride = bearerTokenOverride?.trim()?.takeIf { it.isNotEmpty() }
+    val isRestoreVerificationRequest =
+      requiresAuth && normalizedOverride != null && (expectedSessionGeneration == 0L || restoreRequestTicket != null)
+
+    var boundToken: String? = null
+    var effectiveExpectedGeneration: Long? = expectedSessionGeneration
+
+    synchronized(clientSessionLock) {
+      if (!isExpectedGenerationCurrentlyValidLocked(expectedSessionGeneration, isRestoreVerificationRequest)) {
+        return@withContext BackendApiResult.Unauthorized(
+          code = BackendErrorCodes.UNAUTHORIZED,
+          reason = SessionInvalidationReason.UNAUTHORIZED,
+          messageEn = "Request aborted because active session state changed before dispatch.",
+          messageHi = "सत्र स्थिति बदलने के कारण अनुरोध प्रारंभ होने से पहले निरस्त कर दिया गया।",
+          requestId = cleanRequestId
+        )
+      }
+      if (requiresAuth) {
+        if (normalizedOverride != null) {
+          boundToken = normalizedOverride
+          if (isRestoreVerificationRequest && effectiveExpectedGeneration == null) {
+            effectiveExpectedGeneration = 0L
+          }
+        } else {
+          boundToken = ephemeralAccessToken
+          if (effectiveExpectedGeneration == null) {
+            effectiveExpectedGeneration = activeClientSessionGeneration
+          }
+        }
+      }
+    }
+
     val headers = if (requiresAuth) {
-      val token = bearerTokenOverride?.takeIf { it.isNotBlank() } ?: ephemeralAccessToken
+      val token = boundToken
       if (token.isNullOrBlank()) {
         val reason = SessionInvalidationReason.UNAUTHORIZED
         val event = SessionInvalidationEvent(
@@ -335,7 +657,11 @@ class NityaAyuBackendClient(
           messageHi = "सत्र प्रमाणित नहीं है। सर्वर से जुड़ने के लिए कृपया लॉगिन करें।",
           requestId = cleanRequestId
         )
-        lastSessionInvalidation = event
+        if (!suppressSessionInvalidationOn401) {
+          synchronized(clientSessionLock) {
+            lastSessionInvalidation = event
+          }
+        }
         return@withContext BackendApiResult.Unauthorized(
           code = BackendErrorCodes.UNAUTHORIZED,
           reason = reason,
@@ -363,9 +689,91 @@ class NityaAyuBackendClient(
         instanceFollowRedirects = false
       }
       connection = openedConnection
-      if (requiresAuth && bearerTokenOverride == null) {
-        activeAuthenticatedConnections.add(openedConnection)
+
+      onBeforeConnectionRegisterHook?.invoke(openedConnection, effectiveExpectedGeneration)
+
+      val registered = synchronized(clientSessionLock) {
+        if (!isExpectedGenerationCurrentlyValidLocked(effectiveExpectedGeneration, isRestoreVerificationRequest)) {
+          false
+        } else if (requiresAuth && normalizedOverride == null) {
+          val expectedGen = effectiveExpectedGeneration
+          if (
+            ephemeralAccessToken.isNullOrBlank() ||
+            ephemeralAccessToken != boundToken ||
+            expectedGen == null ||
+            activeClientSessionGeneration != expectedGen
+          ) {
+            false
+          } else {
+            activeAuthenticatedConnections.add(openedConnection)
+            connectionGenerationMap[openedConnection] = expectedGen
+            true
+          }
+        } else if (requiresAuth && normalizedOverride != null) {
+          if (restoreRequestTicket != null && restoreRequestTicket > 0L) {
+            val restoreSet = activeRestoreConnections.getOrPut(restoreRequestTicket) {
+              java.util.Collections.newSetFromMap(java.util.IdentityHashMap<HttpURLConnection, Boolean>())
+            }
+            restoreSet.add(openedConnection)
+          }
+          if (registerInActiveConnectionsWhenOverridePresent) {
+            activeAuthenticatedConnections.add(openedConnection)
+          }
+          true
+        } else {
+          true
+        }
       }
+
+      if (!registered) {
+        runCatching { openedConnection.disconnect() }
+        return@withContext BackendApiResult.Unauthorized(
+          code = BackendErrorCodes.UNAUTHORIZED,
+          reason = SessionInvalidationReason.UNAUTHORIZED,
+          messageEn = "Request aborted because active session state changed during connection registration.",
+          messageHi = "कनेक्शन पंजीकरण के दौरान सत्र स्थिति बदलने के कारण अनुरोध निरस्त कर दिया गया।",
+          requestId = cleanRequestId
+        )
+      }
+
+      val trackedInClient =
+        requiresAuth && (normalizedOverride == null || registerInActiveConnectionsWhenOverridePresent || (restoreRequestTicket != null && restoreRequestTicket > 0L))
+      if (trackedInClient) {
+        onConnectionRegisteredListener?.invoke(openedConnection)
+        val stillRegistered = synchronized(clientSessionLock) {
+          if (!isExpectedGenerationCurrentlyValidLocked(effectiveExpectedGeneration, isRestoreVerificationRequest)) {
+            false
+          } else if (normalizedOverride == null) {
+            activeAuthenticatedConnections.contains(openedConnection) &&
+              connectionGenerationMap[openedConnection] == effectiveExpectedGeneration &&
+              ephemeralAccessToken == boundToken
+          } else if (restoreRequestTicket != null && restoreRequestTicket > 0L) {
+            activeRestoreConnections[restoreRequestTicket]?.contains(openedConnection) == true
+          } else if (registerInActiveConnectionsWhenOverridePresent) {
+            activeAuthenticatedConnections.contains(openedConnection)
+          } else {
+            true
+          }
+        }
+        if (!stillRegistered) {
+          synchronized(clientSessionLock) {
+            activeAuthenticatedConnections.remove(openedConnection)
+            connectionGenerationMap.remove(openedConnection)
+            if (restoreRequestTicket != null) {
+              activeRestoreConnections[restoreRequestTicket]?.remove(openedConnection)
+            }
+          }
+          runCatching { openedConnection.disconnect() }
+          return@withContext BackendApiResult.Unauthorized(
+            code = BackendErrorCodes.UNAUTHORIZED,
+            reason = SessionInvalidationReason.UNAUTHORIZED,
+            messageEn = "Request aborted because session state changed after connection registration.",
+            messageHi = "कनेक्शन पंजीकरण के बाद सत्र स्थिति बदलने के कारण अनुरोध निरस्त कर दिया गया।",
+            requestId = cleanRequestId
+          )
+        }
+      }
+
       cancelDisconnectHandle = coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion { cause ->
         if (cause is CancellationException) {
           runCatching { openedConnection.disconnect() }
@@ -419,14 +827,33 @@ class NityaAyuBackendClient(
       }.orEmpty()
 
       coroutineContext.ensureActive()
-      parseEnvelopeResponse(
+      val parsedResult = parseEnvelopeResponse(
         statusCode = statusCode,
         rawResponseText = rawResponseText,
         fallbackRequestId = serverRequestId,
         requiresAuth = requiresAuth,
         requestPath = normalizedPath,
+        effectiveExpectedGeneration = effectiveExpectedGeneration,
+        isRestoreVerificationRequest = isRestoreVerificationRequest,
+        suppressSessionInvalidationOn401 = suppressSessionInvalidationOn401,
         responseParser = responseParser
       )
+      val generationStillValidAfterParse = synchronized(clientSessionLock) {
+        isExpectedGenerationCurrentlyValidLocked(effectiveExpectedGeneration, isRestoreVerificationRequest)
+      }
+      if (
+        !generationStillValidAfterParse &&
+        parsedResult !is BackendApiResult.Unauthorized
+      ) {
+        return@withContext BackendApiResult.Unauthorized(
+          code = BackendErrorCodes.UNAUTHORIZED,
+          reason = SessionInvalidationReason.UNAUTHORIZED,
+          messageEn = "Stale response ignored because active session state changed.",
+          messageHi = "सत्र स्थिति बदलने के कारण पुराना उत्तर अस्वीकार कर दिया गया।",
+          requestId = serverRequestId
+        )
+      }
+      parsedResult
     } catch (cancelEx: CancellationException) {
       throw cancelEx
     } catch (_: SocketTimeoutException) {
@@ -439,6 +866,23 @@ class NityaAyuBackendClient(
       )
     } catch (ioEx: Exception) {
       coroutineContext.ensureActive()
+      val (generationInvalidated, latestInvalidation) = synchronized(clientSessionLock) {
+        val invalidated = requiresAuth &&
+          normalizedOverride == null &&
+          !isExpectedGenerationCurrentlyValidLocked(effectiveExpectedGeneration, isRestoreVerificationRequest)
+        invalidated to lastSessionInvalidation
+      }
+      if (generationInvalidated) {
+        return@withContext BackendApiResult.Unauthorized(
+          code = latestInvalidation?.errorCode ?: BackendErrorCodes.UNAUTHORIZED,
+          reason = latestInvalidation?.reason ?: SessionInvalidationReason.UNAUTHORIZED,
+          messageEn = latestInvalidation?.messageEn
+            ?: "Request aborted because active session state changed.",
+          messageHi = latestInvalidation?.messageHi
+            ?: "सत्र स्थिति बदलने के कारण अनुरोध निरस्त कर दिया गया।",
+          requestId = cleanRequestId
+        )
+      }
       val safeReason = SensitiveDataRedactor.sanitizeMessage(ioEx.message)
       BackendApiResult.NetworkError(
         isTimeout = false,
@@ -448,8 +892,20 @@ class NityaAyuBackendClient(
       )
     } finally {
       cancelDisconnectHandle?.dispose()
-      connection?.let { activeAuthenticatedConnections.remove(it) }
-      runCatching { connection?.disconnect() }
+      connection?.let { conn ->
+        synchronized(clientSessionLock) {
+          activeAuthenticatedConnections.remove(conn)
+          connectionGenerationMap.remove(conn)
+          if (restoreRequestTicket != null) {
+            val restoreSet = activeRestoreConnections[restoreRequestTicket]
+            restoreSet?.remove(conn)
+            if (restoreSet != null && restoreSet.isEmpty()) {
+              activeRestoreConnections.remove(restoreRequestTicket)
+            }
+          }
+        }
+        runCatching { conn.disconnect() }
+      }
     }
   }
 
@@ -459,6 +915,9 @@ class NityaAyuBackendClient(
     fallbackRequestId: String,
     requiresAuth: Boolean,
     requestPath: String = "",
+    effectiveExpectedGeneration: Long? = null,
+    isRestoreVerificationRequest: Boolean = false,
+    suppressSessionInvalidationOn401: Boolean = false,
     responseParser: (JSONObject) -> T
   ): BackendApiResult<T> {
     val rootJson = runCatching {
@@ -565,19 +1024,44 @@ class NityaAyuBackendClient(
         else -> "प्रमाणीकरण विफल: कृपया पुनः लॉगिन करें।"
       }
 
-      if (requiresAuth || hasActiveSessionToken()) {
-        clearSessionAccessToken()
-        val event = SessionInvalidationEvent(
-          reason = reason,
-          errorCode = errorCode,
-          messageEn = safeMessageEn,
-          messageHi = messageHi,
-          requestId = resolvedRequestId
-        )
-        lastSessionInvalidation = event
-        sessionInvalidationListener?.invoke(event)
-        internalInvalidationObservers.forEach { observer ->
-          runCatching { observer(event) }
+      val event = SessionInvalidationEvent(
+        reason = reason,
+        errorCode = errorCode,
+        messageEn = safeMessageEn,
+        messageHi = messageHi,
+        requestId = resolvedRequestId
+      )
+
+      if (!suppressSessionInvalidationOn401 && !isRestoreVerificationRequest) {
+        val auth401Handler = authoritative401InvalidationHandler
+        if (auth401Handler != null) {
+          val expectedGen = effectiveExpectedGeneration
+          if (expectedGen != null && expectedGen > 0L) {
+            auth401Handler(expectedGen, event)
+          }
+        } else {
+          val detachedOrNull = synchronized(clientSessionLock) {
+            val expectedGen = effectiveExpectedGeneration
+            val generationMatches =
+              expectedGen != null &&
+                expectedGen > 0L &&
+                activeClientSessionGeneration == expectedGen &&
+                !ephemeralAccessToken.isNullOrBlank()
+            if (generationMatches) {
+              val (_, detached) = clearSessionAccessTokenAtomicallyLocked(
+                minGenerationFloor = 0L,
+                invalidationEvent = event
+              )
+              detached
+            } else {
+              null
+            }
+          }
+          if (detachedOrNull != null) {
+            disconnectConnectionsSafely(detachedOrNull)
+            notifyInternalInvalidationObservers(event)
+            notifyExternalSessionInvalidationListener(event)
+          }
         }
       }
 

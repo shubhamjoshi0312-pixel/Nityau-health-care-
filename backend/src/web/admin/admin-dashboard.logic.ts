@@ -5,7 +5,8 @@ export type AdminDashboardSection =
   | 'BOOKING_QUEUE'
   | 'BOOKING_DETAIL'
   | 'USERS'
-  | 'AUDIT_LOGS';
+  | 'AUDIT_LOGS'
+  | 'MARKETPLACE_OPS';
 
 export type AdminViewStatus =
   | 'IDLE'
@@ -28,6 +29,9 @@ export interface AdminRoleCapabilities {
   canMutateUserStatus: boolean;
   canCreateUsers: boolean;
   canViewAuditLogs: boolean;
+  canVerifyMarketplacePartners: boolean;
+  canManageMarketplaceFinance: boolean;
+  canViewClinicalDetails: boolean;
 }
 export const AdminRoleCapabilities = {};
 
@@ -36,11 +40,13 @@ const ALLOWED_ADMIN_ROLES = new Set<string>([
   UserRole.OPERATIONS_ADMIN,
   UserRole.CLINICAL_ADMIN,
   UserRole.SUPPORT_ADMIN,
+  UserRole.FINANCE_ADMIN,
 ]);
 
 /**
  * Evaluates administrative console capabilities for a user role.
  * Supplementary to server-side RBAC middleware (`requireRole`).
+ * Strictly blocks FINANCE_ADMIN from unnecessary clinical details (canViewClinicalDetails = false).
  */
 export function getAdminRoleCapabilities(role: string | null | undefined): AdminRoleCapabilities {
   const normalized = (role || '').trim().toUpperCase();
@@ -56,13 +62,18 @@ export function getAdminRoleCapabilities(role: string | null | undefined): Admin
       canMutateUserStatus: false,
       canCreateUsers: false,
       canViewAuditLogs: false,
+      canVerifyMarketplacePartners: false,
+      canManageMarketplaceFinance: false,
+      canViewClinicalDetails: false,
     };
   }
+
+  const isFinanceOnly = normalized === UserRole.FINANCE_ADMIN;
 
   return {
     isAllowedAdminConsole: true,
     canViewOverview: true,
-    canViewBookingQueue: true,
+    canViewBookingQueue: !isFinanceOnly,
     canDispatchBookings:
       normalized === UserRole.SUPER_ADMIN || normalized === UserRole.OPERATIONS_ADMIN,
     canViewUsers:
@@ -74,6 +85,13 @@ export function getAdminRoleCapabilities(role: string | null | undefined): Admin
       normalized === UserRole.SUPER_ADMIN ||
       normalized === UserRole.OPERATIONS_ADMIN ||
       normalized === UserRole.CLINICAL_ADMIN,
+    canVerifyMarketplacePartners:
+      normalized === UserRole.SUPER_ADMIN ||
+      normalized === UserRole.OPERATIONS_ADMIN ||
+      normalized === UserRole.CLINICAL_ADMIN,
+    canManageMarketplaceFinance:
+      normalized === UserRole.SUPER_ADMIN || normalized === UserRole.FINANCE_ADMIN,
+    canViewClinicalDetails: !isFinanceOnly,
   };
 }
 

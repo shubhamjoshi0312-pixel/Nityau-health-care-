@@ -23,6 +23,7 @@ import com.example.data.local.entity.CareTaskEntity
 import com.example.data.local.entity.ShiftHandoverEntity
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.security.StaffAccessPolicy
+import com.example.ui.components.PartnerMarketplaceConsoleSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StaffServerOperationsSection
 import com.example.ui.components.StatusPill
@@ -158,6 +159,16 @@ fun StaffConsoleScreen(
       // Phase 8D: Authenticated Staff Home-Care Server Operations (Availability, Assignments, Shift OTP, Care Tasks, Handover)
       item {
         StaffServerOperationsSection(
+          staffRole = staffRole,
+          isHindi = isHindi,
+          backendClient = backendClient,
+          onSessionExpired = { onLogout() }
+        )
+      }
+
+      // Day 2 / Checkpoint 4.5-B1: Authenticated Partner Marketplace Console (Onboarding, Catalog, Slots, Booking OTP, Payouts)
+      item {
+        PartnerMarketplaceConsoleSection(
           staffRole = staffRole,
           isHindi = isHindi,
           backendClient = backendClient,

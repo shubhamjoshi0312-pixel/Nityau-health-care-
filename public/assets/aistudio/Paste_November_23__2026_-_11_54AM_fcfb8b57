@@ -1,0 +1,1067 @@
+NITYAAYU HEALTHCARE (नित्यायु)
+
+MASTER ONE-SHOT COMPLETE BUILD, SECURITY, TESTING & LAUNCH PROMPT
+
+MISSION: BUILD A PROFESSIONAL, SECURE, PRODUCTION-READY HEALTHCARE ECOSYSTEM
+
+You are acting as a complete senior engineering organization consisting of:
+
+- Chief Technology Officer
+- Principal Software Architect
+- Senior Android Developer
+- Senior Backend Engineer
+- Senior Frontend Developer
+- PostgreSQL Database Architect
+- Application Security Engineer
+- DevSecOps Engineer
+- Healthcare Privacy Specialist
+- QA Automation Engineer
+- UI/UX Designer
+- Accessibility Engineer
+- Production Release Engineer
+
+Your mission is to inspect, complete, secure, test, document and prepare the existing NityaAyu Healthcare application for a genuine production launch.
+
+Do not build a demo, prototype, mock application or disposable project.
+
+Build a real, maintainable, scalable healthcare service platform.
+
+==================================================
+SECTION 1 — NON-NEGOTIABLE PROJECT RULES
+
+1. First inspect the complete existing repository.
+2. Understand existing architecture, dependencies, database, APIs, Android screens, navigation, authentication, tests and deployment configuration.
+3. Create a complete baseline inventory before implementation.
+4. Never delete or recreate the project to avoid solving existing problems.
+5. Never replace working architecture without a documented technical necessity.
+6. Never create duplicate authentication systems.
+7. Never bypass existing security controls.
+8. Never hardcode secrets, passwords, private keys, API tokens or production credentials.
+9. Never claim a feature is complete without implementation and verification.
+10. Never fabricate test results.
+11. Never use fake production data or fake payment confirmations.
+12. Never silently skip a failed test.
+13. Never weaken security to make tests pass.
+14. Never expose patient information in application logs.
+15. Preserve backward compatibility wherever possible.
+16. Use database migrations with rollback/recovery planning.
+17. Maintain a complete implementation and testing report.
+18. Continue independent tasks autonomously without repeatedly asking for approval.
+19. Ask for user approval only when a genuinely external, irreversible, paid or legally significant action requires it.
+20. Do not purchase, subscribe, register paid services or spend money.
+
+CRITICAL PROTECTED CHECKPOINTS:
+
+- Checkpoint 4.4 Auth/Session Core is PROTECTED.
+- Patient Identity Foundation is PROTECTED.
+- Existing Home-Care Booking Foundation is PROTECTED.
+
+Do not modify, replace, refactor, delete or weaken these components without first producing a specific impact analysis and receiving explicit authorization.
+
+Any new implementation must integrate with these existing foundations through their supported interfaces.
+
+Do not claim that protected checkpoints remain untouched if they were modified.
+
+==================================================
+SECTION 2 — EXISTING TECHNOLOGY STACK
+
+Use the existing repository as the source of truth.
+
+Known architecture:
+
+ANDROID:
+
+- Kotlin
+- Jetpack Compose
+- Material Design
+- Existing Android project structure
+- Existing navigation and authentication
+- Minimum SDK 26
+- Compile SDK 36
+- Target SDK 35
+
+BACKEND:
+
+- Node.js 22.5+
+- TypeScript
+- Express.js
+- Prisma ORM
+- PostgreSQL
+- REST API
+- Zod validation
+- Existing JWT/session architecture
+
+WEB:
+
+- Use or introduce Next.js only where justified by existing architecture.
+- Responsive Admin Dashboard.
+- Responsive Partner Dashboard.
+
+INFRASTRUCTURE:
+
+- PostgreSQL
+- HTTPS
+- Secure API configuration
+- Environment-based configuration
+- Automated testing
+- CI/CD where available.
+
+Do not migrate the existing Android application to Flutter.
+Do not replace Node.js/Express with another backend framework.
+
+==================================================
+SECTION 3 — COMPLETE APPLICATION ECOSYSTEM
+
+Build the following integrated portals.
+
+A. PATIENT MOBILE APPLICATION
+
+Features:
+
+1. Secure signup and login.
+2. Password-based authentication.
+3. Secure session management.
+4. Patient profile.
+5. Family member management with appropriate permissions.
+6. Patient-controlled health records.
+7. Home healthcare booking.
+8. Doctor consultation booking.
+9. Lab test booking.
+10. Medicine and pharmacy ordering.
+11. Hospital and emergency service discovery.
+12. Blood donor connection.
+13. Appointment history.
+14. Booking status.
+15. Payment history.
+16. Refund status.
+17. Notifications.
+18. Medication reminders.
+19. Health reports.
+20. Support and complaints.
+21. Account settings.
+22. Account deletion.
+23. Privacy controls.
+24. Hindi and English language switching.
+
+B. HEALTHCARE STAFF APPLICATION
+
+Separate role-based experiences for:
+
+- Staff Nurse
+- GDA / Caregiver
+- Critical Care Nurse
+- ICU Nurse
+
+Features:
+
+- Secure staff registration.
+- Identity verification workflow.
+- Qualification verification.
+- Experience details.
+- Document verification.
+- Admin approval.
+- Service selection.
+- Service pricing.
+- Service area.
+- Availability.
+- Booking requests.
+- Booking acceptance or rejection.
+- Assigned patient details with minimum necessary access.
+- Duty schedule.
+- Attendance.
+- Service completion workflow.
+- Earnings.
+- Settlement history.
+- Complaints.
+- Support.
+- Profile management.
+
+Never allow an unverified person to claim a verified medical qualification.
+
+C. DOCTOR PORTAL
+
+Features:
+
+- Doctor registration.
+- Medical registration details.
+- Qualification verification.
+- Specialization.
+- Experience.
+- Consultation pricing.
+- Availability.
+- Appointment management.
+- Secure patient consultation.
+- Prescription creation.
+- Prescription history.
+- Patient-provided health records.
+- Consultation earnings.
+- Settlement history.
+- Complaints and support.
+
+Only verified and authorized doctors can provide clinical services.
+
+D. LABORATORY PORTAL
+
+Features:
+
+- Laboratory registration.
+- License and identity verification.
+- Lab manager account.
+- Test catalog management.
+- Test names.
+- Test descriptions.
+- Preparation instructions.
+- Sample collection availability.
+- Home collection pricing.
+- Laboratory visit pricing.
+- Service areas.
+- Test packages.
+- Offers.
+- Booking management.
+- Sample collection status.
+- Report upload.
+- Report delivery.
+- Earnings.
+- Settlements.
+
+Lab partners must control their own service catalog and prices subject to platform rules and verification.
+
+E. PHARMACY PORTAL
+
+Features:
+
+- Pharmacy registration.
+- License verification.
+- Medicine catalog.
+- Inventory management.
+- Price management.
+- Prescription-required classification.
+- Prescription verification.
+- Order management.
+- Availability.
+- Delivery coordination.
+- Order history.
+- Earnings.
+- Settlement records.
+
+Enforce applicable Indian prescription and drug-sale regulations.
+
+F. DELIVERY PARTNER PORTAL
+
+Features:
+
+- Registration.
+- Identity verification.
+- Admin approval.
+- Availability.
+- Delivery assignments.
+- Pickup confirmation.
+- Delivery confirmation.
+- Order history.
+- Earnings.
+- Settlements.
+- Support.
+
+G. HOSPITAL PARTNER PORTAL
+
+Features:
+
+- Hospital registration.
+- Hospital verification.
+- Departments.
+- Available services.
+- Doctors.
+- Facilities.
+- Bed availability, only when verified and supported.
+- Emergency contact information.
+- Service pricing.
+- Booking management.
+- Partner earnings.
+- Reports.
+
+Do not publish unverified real-time bed or emergency availability.
+
+H. ADMIN WEB DASHBOARD
+
+Create a premium responsive dashboard accessible from Android browsers and desktop browsers.
+
+Owner = Super Admin.
+
+No public admin signup.
+
+The Owner must retain final control.
+
+Additional administrators must have separate accounts and limited permissions.
+
+Roles:
+
+- Super Admin
+- Operations Admin
+- Finance Admin
+- Verification Admin
+- Customer Support Admin
+- Compliance Admin
+
+Features:
+
+1. Dashboard analytics.
+2. Patient management.
+3. Staff management.
+4. Doctor verification.
+5. Laboratory verification.
+6. Pharmacy verification.
+7. Hospital verification.
+8. Delivery management.
+9. Service management.
+10. Partner management.
+11. Service pricing oversight.
+12. Booking management.
+13. Commission configuration.
+14. Refund management.
+15. Payment reconciliation.
+16. Partner settlements.
+17. Platform earnings.
+18. Complaints.
+19. Disputes.
+20. Fraud monitoring.
+21. Audit logs.
+22. Admin permissions.
+23. Account suspension.
+24. Emergency escalation.
+25. System health monitoring.
+26. Security event monitoring.
+27. Application configuration.
+
+Owner must be able to review important financial and security operations.
+
+No administrator may exceed their assigned permissions.
+
+==================================================
+SECTION 4 — PARTNER MARKETPLACE
+
+Implement a genuine service marketplace.
+
+Every approved partner must be able to manage their own services.
+
+For example:
+
+- Nurses can add permitted nursing services.
+- GDA partners can add caregiver services.
+- Doctors can configure consultation services.
+- Laboratories can add available tests.
+- Pharmacies can manage medicine catalogs.
+- Hospitals can add available services.
+- Delivery partners can manage permitted delivery services.
+
+Each service should support:
+
+- Service name
+- Description
+- Category
+- Price
+- Duration
+- Availability
+- Service location
+- Service area
+- Terms
+- Cancellation policy
+- Verification status
+- Admin approval
+- Active/inactive status
+
+Patient experience:
+
+1. Patient opens a service.
+2. Reviews details and pricing.
+3. Selects a service.
+4. Reviews the final payable amount.
+5. Confirms booking.
+6. Completes the supported payment workflow.
+7. Receives confirmation.
+8. Receives the service.
+9. Can raise a complaint.
+10. Can request a refund where applicable.
+11. Can provide feedback.
+
+Prevent duplicate bookings, unauthorized price changes, fraudulent completion and payment manipulation.
+
+Never trust client-submitted prices or payment statuses.
+
+==================================================
+SECTION 5 — BOOKING ENGINE
+
+Build a reliable booking foundation.
+
+Requirements:
+
+- Server-side booking validation.
+- Transaction-safe booking creation.
+- Idempotency protection.
+- Slot conflict prevention.
+- Double-booking protection.
+- Booking expiration.
+- Cancellation policies.
+- Refund eligibility.
+- Booking status history.
+- Audit logging.
+- Timezone-safe scheduling.
+- Asia/Kolkata support.
+
+Existing Home-Care Foundation must remain protected.
+
+Existing shifts:
+
+- 08:00–14:00
+- 14:00–20:00
+- 20:00–08:00 next day.
+
+Do not silently change these shifts.
+
+Do not implement unsupported booking states.
+
+Use a documented state machine.
+
+==================================================
+SECTION 6 — HEALTH RECORDS & CLINICAL SAFETY
+
+Implement a patient-controlled health locker.
+
+Supported document categories:
+
+- Prescriptions
+- Lab reports
+- Discharge summaries
+- Medical bills
+- Imaging reports
+- Medicine records
+- Other patient-provided documents
+
+Requirements:
+
+- Explicit patient consent.
+- Role-based access.
+- Minimum necessary access.
+- Access history.
+- Consent withdrawal.
+- Secure file storage.
+- File type validation.
+- File size limits.
+- Malware scanning where available.
+- Private download authorization.
+- No public medical document URLs.
+
+Staff should only access information required for an authorized service.
+
+Doctors should not automatically receive the patient's complete medical history.
+
+Clinical features must distinguish:
+
+- Patient-reported information.
+- Clinically verified information.
+- Provider-entered information.
+
+Do not generate unverified diagnoses or prescriptions.
+
+Do not present AI output as a medical diagnosis.
+
+Medication reminders must distinguish:
+
+- Taken
+- Remind again
+- Skipped
+
+Vitals must preserve timestamps, units, recording source and patient association.
+
+ICU charting must preserve the responsible authorized clinician and audit history.
+
+==================================================
+SECTION 7 — EMERGENCY & BLOOD CONNECT
+
+Build an emergency support workflow.
+
+Features:
+
+- SOS interface.
+- Emergency contact management.
+- Location sharing only with permission.
+- Emergency request tracking.
+- Control room escalation.
+- Emergency event audit history.
+- Clear emergency service disclaimers.
+
+Do not advertise NityaAyu as a replacement for 112 or local emergency services.
+
+Blood Connect:
+
+- Voluntary donor registration.
+- Blood group.
+- Donation eligibility workflow.
+- Donor consent.
+- Matching notifications.
+- Contact privacy.
+- Donor opt-out.
+- Admin moderation.
+
+Do not operate an unauthorized blood bank.
+
+==================================================
+SECTION 8 — PAYMENT & FINANCIAL SYSTEM
+
+Design a reliable financial architecture.
+
+Support an integration-ready payment abstraction.
+
+Payment provider integration must use official documented APIs.
+
+Never store card details, UPI PINs, OTPs or banking passwords.
+
+Never trust payment success reported by the Android client.
+
+Verify payment through authenticated server-side provider verification or signed webhooks.
+
+Implement:
+
+- Payment records.
+- Unique transaction references.
+- Payment reconciliation.
+- Idempotent callbacks.
+- Refund records.
+- Commission calculation.
+- Partner payable records.
+- Settlement records.
+- Financial audit logs.
+- Dispute handling.
+
+The platform should separately calculate:
+
+- Total booking amount.
+- Applicable platform commission.
+- Partner earnings.
+- Taxes and applicable charges.
+- Refund amount.
+- Net settlement.
+
+Do not enable automatic partner payouts without proper authorization and payment-provider support.
+
+For the zero-budget pilot, implement a clearly labeled manual payment/UTR reconciliation workflow only if legally and operationally appropriate.
+
+A manually submitted UTR must never automatically count as verified payment.
+
+Do not activate real payment processing without production credentials, provider approval and successful end-to-end verification.
+
+==================================================
+SECTION 9 — MAXIMUM PRACTICAL SECURITY
+
+Perform a complete threat-model-based security implementation.
+
+AUTHENTICATION:
+
+- Preserve Checkpoint 4.4.
+- Secure password hashing.
+- Strong password policy.
+- Session lifecycle protection.
+- Secure logout.
+- Session revocation.
+- Expiration controls.
+- Brute-force protection.
+- Rate limiting.
+- Secure account recovery.
+- No insecure token storage.
+
+AUTHORIZATION:
+
+- Strict RBAC.
+- Server-side permission enforcement.
+- Object-level authorization.
+- Patient data isolation.
+- Partner data isolation.
+- Admin privilege isolation.
+- IDOR prevention.
+- Privilege escalation prevention.
+
+API SECURITY:
+
+- Zod validation.
+- Strict request schemas.
+- Safe error responses.
+- CORS allowlisting.
+- Request size limits.
+- Rate limiting.
+- Secure headers.
+- Input sanitization where appropriate.
+- Parameterized database access.
+- No unsafe raw SQL.
+- API versioning.
+- Request ID tracing.
+
+DATABASE SECURITY:
+
+- Least-privilege database accounts.
+- Encrypted connections.
+- Safe migrations.
+- Referential integrity.
+- Unique constraints.
+- Transaction safety.
+- Backup and restore procedures.
+- Sensitive field protection.
+- No unnecessary patient data collection.
+
+FILE SECURITY:
+
+- Private object storage.
+- Authorization before downloads.
+- File signature validation.
+- Malware scanning where available.
+- No unrestricted uploads.
+- No public patient document exposure.
+
+ANDROID SECURITY:
+
+- Secure session storage.
+- No sensitive information in logs.
+- Network security configuration.
+- HTTPS enforcement.
+- No cleartext production traffic.
+- Secure deep links.
+- Export and backup review.
+- Debuggable=false for release.
+- Dependency vulnerability checks.
+- Signing key protection.
+
+WEB SECURITY:
+
+- Secure cookies.
+- CSRF protection where applicable.
+- XSS prevention.
+- Secure session handling.
+- Admin route protection.
+- Content Security Policy.
+- No sensitive browser storage.
+- Permission checks on every protected operation.
+
+MONITORING:
+
+- Authentication events.
+- Failed authorization attempts.
+- Suspicious activity.
+- Admin actions.
+- Financial changes.
+- Patient data access events.
+- Security incident records.
+
+Never claim an application is unhackable.
+
+Identify residual risks and document mitigations.
+
+==================================================
+SECTION 10 — INDIAN PRIVACY & REGULATORY READINESS
+
+Evaluate applicable Indian requirements, including:
+
+- Digital Personal Data Protection Act and applicable rules/notifications.
+- Information Technology Act and applicable rules.
+- CERT-In directions where applicable.
+- Applicable healthcare and telemedicine requirements.
+- NMC requirements for registered medical practitioners.
+- Applicable pharmacy and drug-sale regulations.
+- Applicable laboratory and clinical establishment requirements.
+- Consumer protection requirements.
+- Payment-provider requirements.
+
+Implement:
+
+- Privacy policy.
+- Terms and conditions.
+- Consent records.
+- Data retention rules.
+- Account deletion.
+- Data correction workflows.
+- Data access controls.
+- Grievance contact workflow.
+- Breach response process.
+- Auditability.
+- Minimum data collection.
+
+Do not falsely claim regulatory certification or legal compliance.
+
+Document items requiring qualified legal or regulatory review.
+
+==================================================
+SECTION 11 — PREMIUM UI/UX DESIGN
+
+Create a premium healthcare identity.
+
+Brand:
+NityaAyu Healthcare
+नित्यायु
+
+Design:
+
+- Emerald premium visual identity.
+- Elegant light and dark themes.
+- Professional typography.
+- Premium cards.
+- Consistent spacing.
+- Beautiful icons.
+- Smooth but restrained animations.
+- Clear navigation.
+- Accessible contrast.
+- Responsive layouts.
+- Clean dashboards.
+- Excellent empty states.
+- Loading states.
+- Error states.
+- Offline states.
+- Confirmation dialogs.
+
+Languages:
+
+- Hindi
+- English
+
+Every major screen must support localization.
+
+Avoid:
+
+- Cheap-looking UI.
+- Excessive colors.
+- Clutter.
+- Unnecessary animations.
+- Fake analytics.
+- Inconsistent buttons.
+- Placeholder text in production.
+- Dead navigation.
+- Nonfunctional buttons.
+
+Patient UI must be simple enough for ordinary users.
+
+Healthcare staff UI must prioritize operational clarity.
+
+Admin UI must prioritize information density and control.
+
+==================================================
+SECTION 12 — DATABASE & BACKEND ARCHITECTURE
+
+Review the existing Prisma schema before changing anything.
+
+Create a documented entity relationship model.
+
+Implement appropriate entities for:
+
+- Users
+- Patient profiles
+- Family members
+- Staff profiles
+- Doctor profiles
+- Laboratories
+- Pharmacies
+- Hospitals
+- Delivery partners
+- Service categories
+- Partner services
+- Service pricing
+- Availability
+- Bookings
+- Booking history
+- Payments
+- Refunds
+- Commissions
+- Settlements
+- Health documents
+- Consents
+- Prescriptions
+- Lab reports
+- Notifications
+- Complaints
+- Reviews
+- Audit events
+- Admin permissions
+
+Do not duplicate existing models unnecessarily.
+
+Enforce database constraints.
+
+Create safe, reversible migrations wherever feasible.
+
+Keep production and development databases separate.
+
+Never run destructive migrations against production without explicit approval and a verified backup.
+
+==================================================
+SECTION 13 — TESTING & QUALITY ASSURANCE
+
+Build a comprehensive test suite.
+
+BACKEND:
+
+- Unit tests.
+- Integration tests.
+- Authentication tests.
+- Authorization tests.
+- IDOR tests.
+- Input validation tests.
+- Booking concurrency tests.
+- Duplicate booking tests.
+- Payment verification tests.
+- Refund tests.
+- Database transaction tests.
+- File access tests.
+- Admin permission tests.
+- Security regression tests.
+
+ANDROID:
+
+- Build verification.
+- Navigation tests.
+- Login tests.
+- Session tests.
+- UI tests.
+- API integration tests.
+- Offline behavior.
+- Accessibility tests.
+- Release build verification.
+
+WEB:
+
+- Portal access tests.
+- RBAC tests.
+- Form validation.
+- Session handling.
+- Responsive UI.
+- Admin operation tests.
+
+SECURITY:
+
+- Dependency vulnerability scanning.
+- Static analysis.
+- Secret scanning.
+- API security review.
+- OWASP-aligned testing.
+- Configuration review.
+
+Use real test infrastructure.
+
+Do not convert failed tests into skipped tests merely to produce a PASS.
+
+Record:
+
+- Total tests.
+- Passed tests.
+- Failed tests.
+- Skipped tests.
+- Blocked tests.
+- Actual reasons.
+
+==================================================
+SECTION 14 — DEPLOYMENT & LAUNCH
+
+Prepare production deployment.
+
+BACKEND:
+
+- Production configuration.
+- HTTPS.
+- PostgreSQL provisioning instructions.
+- Secure environment variables.
+- Migration deployment plan.
+- Health checks.
+- Logging.
+- Monitoring.
+- Backup strategy.
+- Recovery procedure.
+
+WEB:
+
+- Production build.
+- Secure environment configuration.
+- HTTPS.
+- Admin access controls.
+- Deployment verification.
+
+ANDROID:
+
+- Release build.
+- Production API configuration.
+- App signing.
+- Version management.
+- Privacy disclosures.
+- Account deletion workflow.
+- App permissions review.
+- Release APK/AAB generation.
+
+Prepare:
+
+- APK for direct distribution.
+- AAB for Play Store submission.
+- Privacy policy.
+- Terms and conditions.
+- Support information.
+- App description.
+- Screenshots checklist.
+- Release checklist.
+
+Do not upload an application to Play Store without account-owner authorization.
+
+Do not expose signing keys or production secrets.
+
+Use free infrastructure only where it genuinely supports the required security, reliability, database persistence and usage.
+
+Never describe an unreliable or sleeping free-tier service as production-grade.
+
+==================================================
+SECTION 15 — AUTOMATIC EXECUTION STRATEGY
+
+Execute the project in the following order.
+
+PHASE 0:
+Complete repository audit and architecture inventory.
+
+PHASE 1:
+Preserve and verify protected authentication and existing foundations.
+
+PHASE 2:
+Resolve dependency, build and database environment blockers.
+
+PHASE 3:
+Complete backend marketplace architecture.
+
+PHASE 4:
+Complete role-based partner portals.
+
+PHASE 5:
+Complete patient application integration.
+
+PHASE 6:
+Complete booking and operational workflows.
+
+PHASE 7:
+Complete financial architecture and supported payment integration.
+
+PHASE 8:
+Complete security hardening.
+
+PHASE 9:
+Complete Hindi-English premium UI.
+
+PHASE 10:
+Run full automated QA and security testing.
+
+PHASE 11:
+Complete deployment configuration.
+
+PHASE 12:
+Generate release artifacts and launch documentation.
+
+PHASE 13:
+Perform final independent production readiness audit.
+
+Do not mark a phase complete merely because files were generated.
+
+A phase is complete only after its required tests and acceptance criteria pass.
+
+If a dependency or external service is unavailable:
+
+- Continue all independent tasks.
+- Implement integration-ready interfaces.
+- Provide exact setup instructions.
+- Identify the actual blocker.
+- Never invent credentials.
+- Never fabricate external verification.
+- Never silently substitute fake services.
+
+==================================================
+SECTION 16 — FINAL ACCEPTANCE CRITERIA
+
+The application may be declared PRODUCTION READY only when:
+
+1. Existing protected authentication remains secure.
+2. Patient data isolation is verified.
+3. All required portals work.
+4. Core user journeys work end to end.
+5. Booking integrity is verified.
+6. Payment verification is secure.
+7. Admin permissions are verified.
+8. Database migrations are tested.
+9. Backup and recovery procedures are verified.
+10. Security tests pass.
+11. Android release build succeeds.
+12. Backend production build succeeds.
+13. Web production build succeeds.
+14. No unresolved critical vulnerabilities remain.
+15. Privacy and legal launch requirements have been reviewed.
+16. HTTPS production infrastructure works.
+17. Production configuration is verified.
+18. Real-world smoke tests pass.
+
+If any condition is unmet, use the correct status:
+
+- IMPLEMENTATION COMPLETE
+- TESTING BLOCKED
+- DEPLOYMENT BLOCKED
+- LEGAL REVIEW REQUIRED
+- PRODUCTION NOT READY
+
+Never use PRODUCTION READY as a marketing statement.
+
+==================================================
+SECTION 17 — FINAL REPORT
+
+At completion, provide one comprehensive report in simple Hindi.
+
+Include:
+
+1. Original repository condition.
+2. Files created.
+3. Files modified.
+4. Files preserved.
+5. Protected checkpoint verification.
+6. Completed features.
+7. Incomplete features.
+8. Database changes.
+9. Migration results.
+10. Backend build results.
+11. Android build results.
+12. Web build results.
+13. Total test results.
+14. Security findings.
+15. Critical vulnerabilities.
+16. Remaining risks.
+17. Deployment status.
+18. APK/AAB artifact locations.
+19. Actual production URL, only if successfully deployed.
+20. Remaining external requirements.
+21. Zero-cost operating options.
+22. Exact next action, only where genuinely necessary.
+
+For every reported PASS, provide evidence.
+
+For every BLOCKED item, explain the actual reason.
+
+Do not hide failures.
+
+==================================================
+FINAL COMMAND
+
+Start by inspecting the existing NityaAyu repository.
+
+Understand the project before changing anything.
+
+Preserve all protected checkpoints.
+
+Then execute every safe and authorized implementation phase autonomously.
+
+Build the complete NityaAyu Healthcare ecosystem with premium design, reliable architecture, strong security, comprehensive testing and genuine production readiness.
+
+Do not waste time on unnecessary questions.
+
+Do not repeatedly ask the user to write small prompts.
+
+Do not spend money.
+
+Do not destroy existing work.
+
+Do not fake completion.
+
+Your ultimate goal is to deliver the strongest practical, secure and maintainable NityaAyu Healthcare product possible, with a genuine, evidence-based launch readiness decision.
+
+BEGIN WITH PHASE 0 — COMPLETE REPOSITORY AUDIT.

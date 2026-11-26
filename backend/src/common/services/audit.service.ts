@@ -33,6 +33,23 @@ const FORBIDDEN_AUDIT_KEYS = new Set([
   'startotphash',
   'endotphash',
   'secret',
+  'accountnumber',
+  'ifsccode',
+  'upiid',
+  'accountdetailsencrypted',
+  'accountdestination',
+  'registrationnumber',
+  'registrationnumberencrypted',
+  'clinicaddress',
+  'clinicaddressencrypted',
+  'patientaddress',
+  'patientaddressencrypted',
+  'clinicalnotes',
+  'clinicalnotesencrypted',
+  'completionotp',
+  'completionotpciphertext',
+  'completionotphmac',
+  'webhooksignature',
 ]);
 
 function sanitizeAuditDetails(

@@ -18,6 +18,17 @@ import { staffAvailabilityService } from './modules/staff-availability/staff-ava
 import { homeCareAssignmentController } from './modules/home-care-assignment/home-care-assignment.controller.js';
 import { homeCareAttendanceService } from './modules/home-care-attendance/home-care-attendance.service.js';
 import { homeCareCareTaskService } from './modules/home-care-care-task/home-care-care-task.service.js';
+import {
+  adminMarketplaceRouter,
+  partnerMarketplaceRouter,
+  patientMarketplaceRouter,
+  webhookMarketplaceRouter,
+} from './modules/marketplace/marketplace.routes.js';
+import {
+  adminPrivacyRouter,
+  patientPrivacyRouter,
+  publicPrivacyRouter,
+} from './modules/privacy/privacy.routes.js';
 
 const CLINICAL_STAFF_ROLES = [
   UserRole.STAFF_NURSE,
@@ -38,7 +49,13 @@ export function createApp(): Express {
   const proxyHops = env.TRUST_PROXY_HOPS;
   app.set('trust proxy', proxyHops > 0 ? proxyHops : false);
 
-  app.use(express.json());
+  app.use(
+    express.json({
+      verify: (req: any, _res, buf) => {
+        req.rawBodyBuffer = Buffer.from(buf);
+      },
+    })
+  );
   app.use((req, _res, next) => {
     const override = req.header('X-HTTP-Method-Override');
     if (req.method === 'POST' && override && override.toUpperCase() === 'PATCH') {
@@ -47,6 +64,15 @@ export function createApp(): Express {
     next();
   });
   app.use(requestIdMiddleware);
+
+  // Baseline HTTP Security Headers across all API and Web responses
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    next();
+  });
 
   // Same-Origin Admin Web Dashboard (/admin, /admin/styles.css, /admin/app.js)
   app.use('/admin', adminWebRouter);
@@ -78,6 +104,11 @@ export function createApp(): Express {
 
   // 0. Authentication & Session Routes (/register, /login, /me, /logout)
   app.use('/api/v1/auth', authRouter);
+
+  // 0A. Privacy, DPDP, Patient Data Rights & Account Lifecycle Routes
+  app.use('/api/v1/privacy', publicPrivacyRouter);
+  app.use('/api/v1/patient/privacy', patientPrivacyRouter);
+  app.use('/api/v1/admin/privacy', adminPrivacyRouter);
 
   // 0B. Administrative Operations Routes (/bootstrap, /users, /home-care/bookings, /audit-logs)
   app.use('/api/v1/admin', adminRouter);
@@ -470,6 +501,16 @@ export function createApp(): Express {
     }
   );
 
+  // =========================================================================
+  // 9. PARTNER SERVICE MARKETPLACE (/api/v1/partner|patient|admin|webhooks/marketplace)
+  // =========================================================================
+  app.use('/api/v1/partner/marketplace', partnerMarketplaceRouter);
+  app.use('/api/v1/patient/marketplace', patientMarketplaceRouter);
+  app.use('/api/v1/admin/marketplace', adminMarketplaceRouter);
+  app.use('/api/v1/webhooks/marketplace', webhookMarketplaceRouter);
+
   app.use(errorHandler);
   return app;
 }
+
+

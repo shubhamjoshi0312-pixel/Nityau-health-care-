@@ -2298,6 +2298,1611 @@ class Phase8CBackendIntegrationTest {
     }
   }
 
+  // ============================================================================================
+  // CHECKPOINT 4.4-B — PHASE 1: BLOCKER 1 (RESTORE TOKEN ISOLATION) DETERMINISTIC TESTS
+  // ============================================================================================
+
+  @Test
+  fun testPhase1Blocker1_restoreTokenRemainsInactiveBeforeVerificationAndCommitsOnlyAfterActive200() = runBlocking {
+    val meRequestEnteredLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseMeResponseLatch = java.util.concurrent.CountDownLatch(1)
+    val observedMeAuthHeader = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    val activeServerResponse = java.util.concurrent.atomic.AtomicBoolean(true)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/auth/me") { exchange ->
+      observedMeAuthHeader.set(exchange.requestHeaders.getFirst("Authorization"))
+      meRequestEnteredLatch.countDown()
+      releaseMeResponseLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+
+      val isActive = activeServerResponse.get()
+      val responseJson = """
+        {
+          "success": true,
+          "requestId": "req-phase1-test1",
+          "data": {
+            "id": "usr-restore-p1-1",
+            "mobile": "9811122233",
+            "fullName": "Meera Nair",
+            "role": "PATIENT",
+            "isActive": $isActive
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+      exchange.sendResponseHeaders(200, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.start()
+
+    try {
+      val port = server.address.port
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      val persistedUser = RemoteAuthenticatedUser(
+        id = "usr-restore-p1-1",
+        mobile = "9811122233",
+        fullName = "Meera Nair",
+        role = "PATIENT",
+        isActive = true
+      )
+      assertTrue(
+        tokenStore.saveSession(
+          RemoteAuthSession(
+            user = persistedUser,
+            accessToken = "jwt-restore-isolated-token-1",
+            expiresIn = "15m"
+          )
+        )
+      )
+
+      val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val restoreDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        authRepo.restoreAndVerifyPersistedSession()
+      }
+
+      assertTrue(
+        "GET /api/v1/auth/me must arrive at server",
+        meRequestEnteredLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      )
+
+      // 1. While /api/v1/auth/me is in flight, verify the restore token is passed ONLY via bearerTokenOverride
+      // and is NEVER globally active in NityaAyuBackendClient.
+      assertEquals("Bearer jwt-restore-isolated-token-1", observedMeAuthHeader.get())
+      assertFalse(
+        "Global ephemeralAccessToken must remain inactive while restore verification is in flight",
+        client.hasActiveSessionToken()
+      )
+      assertNull(
+        "activeSessionUser must remain null while restore verification is in flight",
+        client.getAuthenticatedSessionUser()
+      )
+      assertEquals(AppSessionState.RESTORING_SESSION, authRepo.sessionState.value.appSessionState)
+      assertFalse("isServerAuthenticated() must be false before verification completes", authRepo.isServerAuthenticated())
+
+      // Release HTTP 200 OK with isActive == true
+      releaseMeResponseLatch.countDown()
+      val restoreResult = restoreDeferred.await()
+
+      assertTrue("Restore must succeed with Verified", restoreResult is SessionRestoreResult.Verified)
+      assertTrue("Global token must be committed after HTTP 200 and isActive == true", client.hasActiveSessionToken())
+      assertEquals("usr-restore-p1-1", client.getAuthenticatedSessionUser()?.id)
+      assertEquals(AppSessionState.SERVER_AUTHENTICATED, authRepo.sessionState.value.appSessionState)
+      assertTrue(authRepo.isServerAuthenticated())
+
+      // 2. Verify that HTTP 200 with isActive == false NEVER commits the session token globally
+      activeServerResponse.set(false)
+      val clientInactive = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+      val authRepoInactive = BackendAuthRepository(backendClient = clientInactive, tokenStore = tokenStore)
+      val inactiveOutcome = authRepoInactive.restoreAndVerifyPersistedSession()
+      assertTrue(
+        "Deactivated user must fail restore with ExpiredOrRevoked",
+        inactiveOutcome is SessionRestoreResult.ExpiredOrRevoked
+      )
+      assertFalse(
+        "Deactivated account restore must never leave an active bearer token",
+        clientInactive.hasActiveSessionToken()
+      )
+      assertNull(clientInactive.getAuthenticatedSessionUser())
+      assertEquals(AppSessionState.SESSION_EXPIRED, authRepoInactive.sessionState.value.appSessionState)
+      assertNull("Deactivated account session must be wiped from store", tokenStore.loadSession())
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testPhase1Blocker1_concurrentPatientAndHomeCareRepositoryCallsFailClosedDuringUnverifiedRestore() = runBlocking {
+    val meRequestEnteredLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseMeResponseLatch = java.util.concurrent.CountDownLatch(1)
+    val patientProfileHitCount = java.util.concurrent.atomic.AtomicInteger(0)
+    val homeCareHitCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/auth/me") { exchange ->
+      meRequestEnteredLatch.countDown()
+      releaseMeResponseLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      val responseJson = """
+        {
+          "success": true,
+          "requestId": "req-phase1-test2",
+          "data": {
+            "id": "usr-restore-p1-2",
+            "mobile": "9822233344",
+            "fullName": "Rohan Kulkarni",
+            "role": "PATIENT",
+            "isActive": true
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+      exchange.sendResponseHeaders(200, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.createContext("/api/v1/patient/profile") { exchange ->
+      patientProfileHitCount.incrementAndGet()
+      val bytes = """{"success":true,"data":{}}""".toByteArray(Charsets.UTF_8)
+      exchange.sendResponseHeaders(200, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.createContext("/api/v1/patient/home-care/bookings") { exchange ->
+      homeCareHitCount.incrementAndGet()
+      val bytes = """{"success":true,"data":{"items":[]}}""".toByteArray(Charsets.UTF_8)
+      exchange.sendResponseHeaders(200, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.start()
+
+    try {
+      val port = server.address.port
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      tokenStore.saveSession(
+        RemoteAuthSession(
+          user = RemoteAuthenticatedUser(
+            id = "usr-restore-p1-2",
+            mobile = "9822233344",
+            fullName = "Rohan Kulkarni",
+            role = "PATIENT",
+            isActive = true
+          ),
+          accessToken = "jwt-restore-unverified-2",
+          expiresIn = "15m"
+        )
+      )
+
+      val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+      val patientRepo = BackendPatientRepository(backendClient = client)
+      val homeCareRepo = com.example.data.remote.BackendHomeCareRepository(backendClient = client)
+
+      val restoreDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        authRepo.restoreAndVerifyPersistedSession()
+      }
+
+      assertTrue(
+        "GET /api/v1/auth/me must be in flight",
+        meRequestEnteredLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      )
+
+      // While /api/v1/auth/me is suspended, execute concurrent repository calls that require authentication
+      val profileFetchDuringRestore = patientRepo.getProfile()
+      val homeCareFetchDuringRestore = homeCareRepo.listBookings()
+
+      assertTrue(
+        "Concurrent BackendPatientRepository call must fail closed as Unauthorized before restore completes",
+        profileFetchDuringRestore is BackendApiResult.Unauthorized
+      )
+      assertTrue(
+        "Concurrent BackendHomeCareRepository call must fail closed as Unauthorized before restore completes",
+        homeCareFetchDuringRestore is BackendApiResult.Unauthorized
+      )
+      assertEquals(
+        "Zero /api/v1/patient/profile network calls may be sent with an unverified restore token",
+        0,
+        patientProfileHitCount.get()
+      )
+      assertEquals(
+        "Zero /api/v1/patient/home-care/bookings network calls may be sent with an unverified restore token",
+        0,
+        homeCareHitCount.get()
+      )
+
+      // Release /api/v1/auth/me and confirm restore still completes cleanly (the local MISSING_ACCESS_TOKEN
+      // failure from concurrent repo calls did not corrupt the in-flight restore)
+      releaseMeResponseLatch.countDown()
+      val restoreOutcome = restoreDeferred.await()
+      assertTrue("In-flight restore must complete as Verified", restoreOutcome is SessionRestoreResult.Verified)
+      assertTrue(authRepo.isServerAuthenticated())
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testPhase1Blocker1_logoutCancelsInFlightRestoreImmediately() = runBlocking {
+    val connectionRegisteredLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseMeResponseLatch = java.util.concurrent.CountDownLatch(1)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/auth/me") { exchange ->
+      releaseMeResponseLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      val responseJson = """
+        {
+          "success": true,
+          "requestId": "req-phase1-test3",
+          "data": {
+            "id": "usr-restore-p1-3",
+            "mobile": "9833344455",
+            "fullName": "Kavita Joshi",
+            "role": "PATIENT",
+            "isActive": true
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      runCatching {
+        exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+      }
+    }
+    server.start()
+
+    val port = server.address.port
+    val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+    try {
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      tokenStore.saveSession(
+        RemoteAuthSession(
+          user = RemoteAuthenticatedUser(
+            id = "usr-restore-p1-3",
+            mobile = "9833344455",
+            fullName = "Kavita Joshi",
+            role = "PATIENT",
+            isActive = true
+          ),
+          accessToken = "jwt-restore-cancel-on-logout-3",
+          expiresIn = "15m"
+        )
+      )
+
+      client.setOnConnectionRegisteredListener { _ ->
+        connectionRegisteredLatch.countDown()
+      }
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val restoreDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        authRepo.restoreAndVerifyPersistedSession()
+      }
+
+      assertTrue(
+        "Restore connection must be deterministically registered via onConnectionRegistered",
+        connectionRegisteredLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      )
+
+      // Trigger immediate logout while restore is in flight
+      val (loggedOutUserId, revokedToken) = authRepo.clearLocalSessionImmediatelyForLogout()
+      assertEquals("usr-restore-p1-3", loggedOutUserId)
+      assertEquals("jwt-restore-cancel-on-logout-3", revokedToken)
+      assertEquals(AppSessionState.UNAUTHENTICATED, authRepo.sessionState.value.appSessionState)
+      assertEquals(authRepo.currentAuthoritativeGeneration, client.currentSessionGeneration)
+
+      // Unblock server handler as fallback in case socket disconnect happens after headers
+      releaseMeResponseLatch.countDown()
+
+      val restoreOutcome = restoreDeferred.await()
+      assertEquals(
+        "Cancelled restore after logout must return NoStoredSession",
+        SessionRestoreResult.NoStoredSession,
+        restoreOutcome
+      )
+      assertEquals(
+        "Session state must remain UNAUTHENTICATED after cancelled restore finishes",
+        AppSessionState.UNAUTHENTICATED,
+        authRepo.sessionState.value.appSessionState
+      )
+      assertFalse("No bearer token may be active after logout", client.hasActiveSessionToken())
+      assertNull("Token store must remain empty after logout", tokenStore.loadSession())
+      assertEquals(authRepo.currentAuthoritativeGeneration, client.currentSessionGeneration)
+    } finally {
+      client.setOnConnectionRegisteredListener(null)
+      connectionRegisteredLatch.countDown()
+      releaseMeResponseLatch.countDown()
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testPhase1Blocker1_loginBPreventsStaleRestoreAFromCommitting() = runBlocking {
+    val meRequestEnteredLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseMeResponseLatch = java.util.concurrent.CountDownLatch(1)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/auth/me") { exchange ->
+      meRequestEnteredLatch.countDown()
+      releaseMeResponseLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      val responseJson = """
+        {
+          "success": true,
+          "requestId": "req-phase1-test4-restoreA",
+          "data": {
+            "id": "usr-patient-restore-A",
+            "mobile": "9844455566",
+            "fullName": "Patient Restore A",
+            "role": "PATIENT",
+            "isActive": true
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+      exchange.sendResponseHeaders(200, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.createContext("/api/v1/auth/login") { exchange ->
+      val responseJson = """
+        {
+          "success": true,
+          "requestId": "req-phase1-test4-loginB",
+          "data": {
+            "accessToken": "jwt-fresh-login-B-token",
+            "expiresIn": "15m",
+            "user": {
+              "id": "usr-patient-login-B",
+              "mobile": "9899988877",
+              "fullName": "Patient Login B",
+              "role": "PATIENT",
+              "isActive": true
+            }
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+      exchange.sendResponseHeaders(200, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.start()
+
+    try {
+      val port = server.address.port
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      tokenStore.saveSession(
+        RemoteAuthSession(
+          user = RemoteAuthenticatedUser(
+            id = "usr-patient-restore-A",
+            mobile = "9844455566",
+            fullName = "Patient Restore A",
+            role = "PATIENT",
+            isActive = true
+          ),
+          accessToken = "jwt-stale-restore-A-token",
+          expiresIn = "15m"
+        )
+      )
+
+      val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val restoreADeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        authRepo.restoreAndVerifyPersistedSession()
+      }
+
+      assertTrue(
+        "Restore A /api/v1/auth/me must be in flight",
+        meRequestEnteredLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      )
+
+      // Perform Login B while Restore A is still suspended in /api/v1/auth/me
+      val loginBResult = authRepo.loginPatient("9899988877", "StrongPass@123")
+      assertTrue("Login B must succeed", loginBResult is BackendApiResult.Success)
+      assertEquals("usr-patient-login-B", authRepo.sessionState.value.user?.id)
+      assertEquals("Bearer jwt-fresh-login-B-token", client.buildAuthenticatedHeaders()["Authorization"])
+
+      // Release Restore A's response and await completion
+      releaseMeResponseLatch.countDown()
+      val restoreAOutcome = restoreADeferred.await()
+
+      assertEquals(
+        "Superseded Restore A must return NoStoredSession and never commit",
+        SessionRestoreResult.NoStoredSession,
+        restoreAOutcome
+      )
+      assertEquals("Active user must remain Login B", "usr-patient-login-B", authRepo.sessionState.value.user?.id)
+      assertEquals("Active client user must remain Login B", "usr-patient-login-B", client.getAuthenticatedSessionUser()?.id)
+      assertEquals("Bearer jwt-fresh-login-B-token", client.buildAuthenticatedHeaders()["Authorization"])
+      assertEquals("Persisted session must remain Login B", "usr-patient-login-B", tokenStore.loadSession()?.user?.id)
+      assertEquals("jwt-fresh-login-B-token", tokenStore.loadSession()?.accessToken)
+    } finally {
+      releaseMeResponseLatch.countDown()
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testPhase1Blocker1_staleRestoreHttp401CannotInvalidateLoginB() = runBlocking {
+    val meRequestEnteredLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseMe401Latch = java.util.concurrent.CountDownLatch(1)
+    val sessionInvalidatedEvents = java.util.concurrent.CopyOnWriteArrayList<SessionInvalidationEvent>()
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/auth/me") { exchange ->
+      meRequestEnteredLatch.countDown()
+      releaseMe401Latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      val responseJson = """
+        {
+          "success": false,
+          "requestId": "req-phase1-test5-401",
+          "error": {
+            "code": "TOKEN_EXPIRED",
+            "message": {
+              "en": "Session token has expired.",
+              "hi": "सत्र टोकन समाप्त हो गया है।"
+            }
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+      exchange.sendResponseHeaders(401, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.start()
+
+    try {
+      val port = server.address.port
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      tokenStore.saveSession(
+        RemoteAuthSession(
+          user = RemoteAuthenticatedUser(
+            id = "usr-stale-restore-401-A",
+            mobile = "9855566677",
+            fullName = "Stale Restore A",
+            role = "PATIENT",
+            isActive = true
+          ),
+          accessToken = "jwt-expired-restore-A",
+          expiresIn = "15m"
+        )
+      )
+
+      val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+      client.setOnSessionInvalidatedListener { event ->
+        sessionInvalidatedEvents.add(event)
+      }
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val restoreADeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        authRepo.restoreAndVerifyPersistedSession()
+      }
+
+      assertTrue(
+        "Restore A /api/v1/auth/me must reach server",
+        meRequestEnteredLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      )
+
+      // Commit Login B via acceptVerifiedAuthSession while Restore A is waiting on the server
+      val loginBSession = RemoteAuthSession(
+        user = RemoteAuthenticatedUser(
+          id = "usr-active-login-B",
+          mobile = "9877788899",
+          fullName = "Active Login B",
+          role = "PATIENT",
+          isActive = true
+        ),
+        accessToken = "jwt-valid-login-B",
+        expiresIn = "15m"
+      )
+      assertTrue(authRepo.acceptVerifiedAuthSession(loginBSession))
+      assertEquals(AppSessionState.SERVER_AUTHENTICATED, authRepo.sessionState.value.appSessionState)
+      assertEquals("usr-active-login-B", authRepo.sessionState.value.user?.id)
+
+      // Now release Restore A's HTTP 401 TOKEN_EXPIRED response
+      releaseMe401Latch.countDown()
+      val restoreAOutcome = restoreADeferred.await()
+
+      assertEquals(
+        "Stale Restore A returning 401 after Login B must return NoStoredSession without wiping Login B",
+        SessionRestoreResult.NoStoredSession,
+        restoreAOutcome
+      )
+      assertEquals(
+        "Login B must remain SERVER_AUTHENTICATED after stale Restore A 401",
+        AppSessionState.SERVER_AUTHENTICATED,
+        authRepo.sessionState.value.appSessionState
+      )
+      assertEquals("usr-active-login-B", authRepo.sessionState.value.user?.id)
+      assertTrue("Login B bearer token must remain active in client", client.hasActiveSessionToken())
+      assertEquals("Bearer jwt-valid-login-B", client.buildAuthenticatedHeaders()["Authorization"])
+      assertEquals("Login B token must remain intact in SecureSessionTokenStore", "jwt-valid-login-B", tokenStore.loadSession()?.accessToken)
+      assertTrue(
+        "Stale restore 401 must not fire global SessionInvalidatedListener",
+        sessionInvalidatedEvents.isEmpty()
+      )
+    } finally {
+      releaseMe401Latch.countDown()
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testPhase1Blocker1_staleRestoreHttp200CannotOverwriteLoginB() = runBlocking {
+    val meRequestEnteredLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseMe200Latch = java.util.concurrent.CountDownLatch(1)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/auth/me") { exchange ->
+      meRequestEnteredLatch.countDown()
+      releaseMe200Latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      val responseJson = """
+        {
+          "success": true,
+          "requestId": "req-phase1-test6-200",
+          "data": {
+            "id": "usr-stale-restore-200-A",
+            "mobile": "9866677788",
+            "fullName": "Stale Restore 200 A",
+            "role": "PATIENT",
+            "isActive": true
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+      exchange.sendResponseHeaders(200, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.start()
+
+    try {
+      val port = server.address.port
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      tokenStore.saveSession(
+        RemoteAuthSession(
+          user = RemoteAuthenticatedUser(
+            id = "usr-stale-restore-200-A",
+            mobile = "9866677788",
+            fullName = "Stale Restore 200 A",
+            role = "PATIENT",
+            isActive = true
+          ),
+          accessToken = "jwt-stale-restore-200-A",
+          expiresIn = "15m"
+        )
+      )
+
+      val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val restoreADeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        authRepo.restoreAndVerifyPersistedSession()
+      }
+
+      assertTrue(
+        "Restore A /api/v1/auth/me must reach server",
+        meRequestEnteredLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      )
+
+      // Commit Login B (e.g., Doctor staff session) while Restore A is waiting on the server
+      val loginBSession = RemoteAuthSession(
+        user = RemoteAuthenticatedUser(
+          id = "usr-doctor-login-B",
+          mobile = "9812398123",
+          fullName = "Dr. Vikram Sethi",
+          role = "DOCTOR",
+          isActive = true
+        ),
+        accessToken = "jwt-doctor-login-B",
+        expiresIn = "15m"
+      )
+      assertTrue(authRepo.acceptVerifiedAuthSession(loginBSession))
+      assertEquals("usr-doctor-login-B", authRepo.sessionState.value.user?.id)
+
+      // Release Restore A's HTTP 200 OK response
+      releaseMe200Latch.countDown()
+      val restoreAOutcome = restoreADeferred.await()
+
+      assertEquals(
+        "Stale Restore A HTTP 200 after Login B must be rejected and return NoStoredSession",
+        SessionRestoreResult.NoStoredSession,
+        restoreAOutcome
+      )
+      assertEquals(
+        "Session state must remain SERVER_AUTHENTICATED for Login B",
+        AppSessionState.SERVER_AUTHENTICATED,
+        authRepo.sessionState.value.appSessionState
+      )
+      assertEquals("usr-doctor-login-B", authRepo.sessionState.value.user?.id)
+      assertEquals("DOCTOR", authRepo.sessionState.value.user?.role)
+      assertEquals("usr-doctor-login-B", client.getAuthenticatedSessionUser()?.id)
+      assertEquals("Bearer jwt-doctor-login-B", client.buildAuthenticatedHeaders()["Authorization"])
+      assertEquals("usr-doctor-login-B", tokenStore.loadSession()?.user?.id)
+      assertEquals("jwt-doctor-login-B", tokenStore.loadSession()?.accessToken)
+    } finally {
+      releaseMe200Latch.countDown()
+      server.stop(0)
+    }
+  }
+
+  // ============================================================================================
+  // CHECKPOINT 4.4-C.2 — ATOMIC SESSION GENERATION & HTTP 401 OBSERVER ORDERING TESTS (1–16)
+  // ============================================================================================
+
+  @Test
+  fun testC2_01_atomicGenerationAllocation_strictlyIncreasesOnEveryTransition() {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    assertEquals(0L, client.currentSessionGeneration)
+
+    val userA = RemoteAuthenticatedUser(
+      id = "usr-c2-01-a",
+      mobile = "9810010001",
+      role = "PATIENT",
+      fullName = "Patient A",
+      isActive = true
+    )
+    val (gen1, detached1) = client.commitAuthenticatedSessionAtomically(
+      user = userA,
+      accessToken = "jwt-c2-01-a",
+      minGenerationFloor = 0L
+    )
+    assertEquals(1L, gen1)
+    assertEquals(1L, client.currentSessionGeneration)
+    assertTrue(detached1.isEmpty())
+    assertEquals("usr-c2-01-a", client.getAuthenticatedSessionUser()?.id)
+    assertEquals("Bearer jwt-c2-01-a", client.buildAuthenticatedHeaders()["Authorization"])
+
+    val (gen2, _) = client.commitAuthenticatedSessionAtomically(
+      user = userA,
+      accessToken = "jwt-c2-01-b",
+      minGenerationFloor = 5L
+    )
+    assertEquals(6L, gen2)
+    assertEquals(6L, client.currentSessionGeneration)
+
+    val (gen3, _) = client.clearSessionAccessTokenAtomically(minGenerationFloor = 6L)
+    assertEquals(7L, gen3)
+    assertEquals(7L, client.currentSessionGeneration)
+    assertFalse(client.hasActiveSessionToken())
+    assertNull(client.getAuthenticatedSessionUser())
+  }
+
+  @Test
+  fun testC2_02_singleInterveningPublicClientMutation_neverCollidesOrDiverges() {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val tokenStore = SecureSessionTokenStore(
+      backingStore = InMemorySessionBackingStore(),
+      cipherEngine = JvmTestAesGcmCipherEngine()
+    )
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+    val userA = RemoteAuthenticatedUser(
+      id = "usr-c2-02-a",
+      mobile = "9810020001",
+      role = "PATIENT",
+      fullName = "Patient A",
+      isActive = true
+    )
+    val userB = RemoteAuthenticatedUser(
+      id = "usr-c2-02-b",
+      mobile = "9810020002",
+      role = "PATIENT",
+      fullName = "Patient B",
+      isActive = true
+    )
+
+    assertTrue(authRepo.acceptVerifiedAuthSession(RemoteAuthSession(userA, "jwt-c2-02-a", "15m")))
+    val genAfterA = authRepo.currentAuthoritativeGeneration
+    assertEquals(1L, genAfterA)
+    assertEquals(genAfterA, client.currentSessionGeneration)
+
+    // Intervening public client mutation
+    client.clearSessionAccessToken()
+    val genAfterDirectClear = client.currentSessionGeneration
+    assertEquals(2L, genAfterDirectClear)
+    assertEquals(genAfterDirectClear, authRepo.currentAuthoritativeGeneration)
+
+    // Next repository commit must allocate strictly greater generation (3L), never colliding at 2L
+    assertTrue(authRepo.acceptVerifiedAuthSession(RemoteAuthSession(userB, "jwt-c2-02-b", "15m")))
+    assertEquals(3L, authRepo.currentAuthoritativeGeneration)
+    assertEquals(3L, client.currentSessionGeneration)
+    assertEquals("usr-c2-02-b", client.getAuthenticatedSessionUser()?.id)
+    assertEquals("Bearer jwt-c2-02-b", client.buildAuthenticatedHeaders()["Authorization"])
+  }
+
+  @Test
+  fun testC2_03_multipleInterveningPublicClientMutations_neverThrowsIllegalArgumentExceptionOrDiverges() {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val tokenStore = SecureSessionTokenStore(
+      backingStore = InMemorySessionBackingStore(),
+      cipherEngine = JvmTestAesGcmCipherEngine()
+    )
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+    val userA = RemoteAuthenticatedUser(
+      id = "usr-c2-03-a",
+      mobile = "9810030001",
+      role = "PATIENT",
+      fullName = "Patient A",
+      isActive = true
+    )
+    val userB = RemoteAuthenticatedUser(
+      id = "usr-c2-03-b",
+      mobile = "9810030002",
+      role = "PATIENT",
+      fullName = "Patient B",
+      isActive = true
+    )
+
+    assertTrue(authRepo.acceptVerifiedAuthSession(RemoteAuthSession(userA, "jwt-c2-03-a", "15m")))
+    assertEquals(1L, authRepo.currentAuthoritativeGeneration)
+    assertEquals(1L, client.currentSessionGeneration)
+
+    // Multiple intervening public client mutations
+    client.setSessionAccessToken("jwt-temp-1")
+    assertEquals(2L, client.currentSessionGeneration)
+    assertEquals(2L, authRepo.currentAuthoritativeGeneration)
+
+    client.clearSessionAccessToken()
+    assertEquals(3L, client.currentSessionGeneration)
+    assertEquals(3L, authRepo.currentAuthoritativeGeneration)
+
+    client.setAuthenticatedSession(userA, "jwt-temp-2")
+    assertEquals(4L, client.currentSessionGeneration)
+    assertEquals(4L, authRepo.currentAuthoritativeGeneration)
+
+    // Repository commit after multiple public mutations must succeed cleanly at generation 5L
+    assertTrue(authRepo.acceptVerifiedAuthSession(RemoteAuthSession(userB, "jwt-c2-03-b", "15m")))
+    assertEquals(5L, authRepo.currentAuthoritativeGeneration)
+    assertEquals(5L, client.currentSessionGeneration)
+    assertEquals("usr-c2-03-b", authRepo.sessionState.value.user?.id)
+  }
+
+  @Test
+  fun testC2_04_concurrentDirectPublicMutationsAndRepositoryTransitions_remainStrictlyMonotonicAndEqual() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val tokenStore = SecureSessionTokenStore(
+      backingStore = InMemorySessionBackingStore(),
+      cipherEngine = JvmTestAesGcmCipherEngine()
+    )
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+    val startBarrier = java.util.concurrent.CyclicBarrier(6)
+    val workerPool = java.util.concurrent.Executors.newFixedThreadPool(6)
+    val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+
+    try {
+      val futures = (0 until 6).map { workerIdx ->
+        workerPool.submit {
+          try {
+            startBarrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            for (step in 1..25) {
+              val user = RemoteAuthenticatedUser(
+                id = "usr-c2-04-$workerIdx-$step",
+                mobile = "981004000$workerIdx",
+                role = "PATIENT",
+                fullName = "Concurrent User $workerIdx",
+                isActive = true
+              )
+              when ((workerIdx + step) % 5) {
+                0 -> client.setAuthenticatedSession(user, "jwt-direct-$workerIdx-$step")
+                1 -> client.setSessionAccessToken("jwt-token-only-$workerIdx-$step")
+                2 -> client.clearSessionAccessToken()
+                3 -> authRepo.acceptVerifiedAuthSession(RemoteAuthSession(user, "jwt-repo-$workerIdx-$step", "15m"))
+                else -> authRepo.clearLocalSessionImmediatelyForLogout()
+              }
+            }
+          } catch (t: Throwable) {
+            errors.add(t)
+          }
+        }
+      }
+      futures.forEach { it.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+      assertTrue("Concurrent direct and repository mutations must not throw: $errors", errors.isEmpty())
+      assertEquals(
+        "Repository and client generations must be identical after concurrent mutations",
+        authRepo.currentAuthoritativeGeneration,
+        client.currentSessionGeneration
+      )
+      assertEquals(6L * 25L, authRepo.currentAuthoritativeGeneration)
+    } finally {
+      workerPool.shutdownNow()
+    }
+  }
+
+  @Test
+  fun testC2_05_repositoryAndClientGenerationEquality_acrossAllLifecycleTransitions() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val tokenStore = SecureSessionTokenStore(
+      backingStore = InMemorySessionBackingStore(),
+      cipherEngine = JvmTestAesGcmCipherEngine()
+    )
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+    fun assertGenerationsAligned(expectedMin: Long) {
+      val repoGen = authRepo.currentAuthoritativeGeneration
+      val clientGen = client.currentSessionGeneration
+      assertEquals("repoGen and clientGen must match", repoGen, clientGen)
+      assertTrue("Generation ($repoGen) must be >= $expectedMin", repoGen >= expectedMin)
+    }
+
+    // 1. Cold start
+    assertEquals(0L, authRepo.currentAuthoritativeGeneration)
+    assertEquals(0L, client.currentSessionGeneration)
+
+    // 2. Login success
+    customHandler = { exchange ->
+      val response = JSONObject()
+        .put("success", true)
+        .put(
+          "data",
+          JSONObject()
+            .put(
+              "user",
+              JSONObject()
+                .put("id", "usr-c2-05-1")
+                .put("mobile", "9876543210")
+                .put("role", "PATIENT")
+                .put("fullName", "Gen Equality User")
+                .put("isActive", true)
+            )
+            .put("accessToken", "jwt-c2-05-login")
+            .put("expiresIn", "15m")
+        )
+      sendJson(exchange, 200, response)
+    }
+    assertTrue(authRepo.loginPatient("9876543210", "SecurePass123") is BackendApiResult.Success)
+    assertGenerationsAligned(1L)
+
+    // 3. Restore verified
+    customHandler = { exchange ->
+      val response = JSONObject()
+        .put("success", true)
+        .put(
+          "data",
+          JSONObject()
+            .put("id", "usr-c2-05-1")
+            .put("mobile", "9876543210")
+            .put("role", "PATIENT")
+            .put("fullName", "Gen Equality User")
+            .put("isActive", true)
+        )
+      sendJson(exchange, 200, response)
+    }
+    assertTrue(authRepo.restoreAndVerifyPersistedSession() is SessionRestoreResult.Verified)
+    assertGenerationsAligned(3L)
+
+    // 4. Debug Demo Mode
+    assertTrue(authRepo.enterDebugDemoSandboxSession("9876543210", isDebugBuild = true))
+    assertGenerationsAligned(4L)
+
+    // 5. Guest Preview Mode
+    authRepo.enterGuestPreviewSession("guest_c2_05")
+    assertGenerationsAligned(5L)
+
+    // 6. Explicit Logout
+    authRepo.clearLocalSessionImmediatelyForLogout()
+    assertGenerationsAligned(6L)
+  }
+
+  @Test
+  fun testC2_06_generationOverflowRejection_throwsExplicitExceptionAndPreventsWraparoundOrNegativeGeneration() {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    val tokenStore = SecureSessionTokenStore(
+      backingStore = InMemorySessionBackingStore(),
+      cipherEngine = JvmTestAesGcmCipherEngine()
+    )
+    val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+    // 1. Negative generation rejection
+    try {
+      NityaAyuBackendClient.computeNextGenerationOrThrow(-1L, 0L)
+      fail("Negative generation must throw IllegalStateException")
+    } catch (expected: IllegalStateException) {
+      assertTrue(expected.message.orEmpty().contains("negative", ignoreCase = true))
+    }
+
+    try {
+      authRepo.seedAuthoritativeGenerationForTesting(-5L)
+      fail("Seeding negative generation must throw IllegalStateException")
+    } catch (expected: IllegalStateException) {
+      assertTrue(expected.message.orEmpty().contains("negative", ignoreCase = true))
+    }
+
+    // 2. Long.MAX_VALUE exhaustion rejection without wraparound
+    authRepo.seedAuthoritativeGenerationForTesting(Long.MAX_VALUE)
+    assertEquals(Long.MAX_VALUE, authRepo.currentAuthoritativeGeneration)
+    assertEquals(Long.MAX_VALUE, client.currentSessionGeneration)
+
+    try {
+      client.clearSessionAccessToken()
+      fail("Incrementing from Long.MAX_VALUE must throw IllegalStateException")
+    } catch (expected: IllegalStateException) {
+      assertTrue(expected.message.orEmpty().contains("Long.MAX_VALUE", ignoreCase = true))
+    }
+
+    // Verify generation did not wrap around to Long.MIN_VALUE or negative
+    assertEquals(Long.MAX_VALUE, authRepo.currentAuthoritativeGeneration)
+    assertEquals(Long.MAX_VALUE, client.currentSessionGeneration)
+  }
+
+  @Test
+  fun testC2_07_staleSessionAHttp401_cannotInvalidateActiveSessionB() = runBlocking {
+    val requestAEnteredServerLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseRequestA401Latch = java.util.concurrent.CountDownLatch(1)
+    val invalidationEvents = java.util.concurrent.CopyOnWriteArrayList<SessionInvalidationEvent>()
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/patient/profile") { exchange ->
+      requestAEnteredServerLatch.countDown()
+      releaseRequestA401Latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      val errJson = """
+        {
+          "success": false,
+          "error": {
+            "code": "TOKEN_EXPIRED",
+            "message": "Session A token expired"
+          }
+        }
+      """.trimIndent()
+      val bytes = errJson.toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+      exchange.sendResponseHeaders(401, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.start()
+
+    try {
+      val port = server.address.port
+      val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+      client.setOnSessionInvalidatedListener { invalidationEvents.add(it) }
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val sessionA = RemoteAuthSession(
+        user = RemoteAuthenticatedUser("usr-session-A", "9811100001", "PATIENT", "User A", true),
+        accessToken = "jwt-session-A",
+        expiresIn = "15m"
+      )
+      val sessionB = RemoteAuthSession(
+        user = RemoteAuthenticatedUser("usr-session-B", "9811100002", "PATIENT", "User B", true),
+        accessToken = "jwt-session-B",
+        expiresIn = "15m"
+      )
+
+      assertTrue(authRepo.acceptVerifiedAuthSession(sessionA))
+      val genA = authRepo.currentAuthoritativeGeneration
+
+      val staleRequestDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        client.executeJsonRequest(
+          method = "GET",
+          path = "/api/v1/patient/profile",
+          requiresAuth = true,
+          responseParser = { it }
+        )
+      }
+
+      assertTrue(requestAEnteredServerLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+      // Commit Session B while Session A's request is in flight
+      assertTrue(authRepo.acceptVerifiedAuthSession(sessionB))
+      val genB = authRepo.currentAuthoritativeGeneration
+      assertTrue(genB > genA)
+
+      // Release HTTP 401 for Session A's request
+      releaseRequestA401Latch.countDown()
+      val staleResult = staleRequestDeferred.await()
+      assertTrue(staleResult is BackendApiResult.Unauthorized)
+
+      // Also verify that even if a late 401 parser reaches handleAuthoritative401Invalidation(genA)
+      // after Session B (genB) has committed, it is rejected under sessionStateLock
+      authRepo.handleAuthoritative401Invalidation(
+        expectedGeneration = genA,
+        event = SessionInvalidationEvent(
+          reason = SessionInvalidationReason.EXPIRED,
+          errorCode = BackendErrorCodes.TOKEN_EXPIRED,
+          messageEn = "Late Session A 401",
+          messageHi = "पुराना सत्र A 401",
+          requestId = "req-late-session-a-401"
+        )
+      )
+
+      // Session B must remain 100% active and untouched
+      assertEquals(AppSessionState.SERVER_AUTHENTICATED, authRepo.sessionState.value.appSessionState)
+      assertEquals("usr-session-B", authRepo.sessionState.value.user?.id)
+      assertEquals(genB, authRepo.currentAuthoritativeGeneration)
+      assertEquals(genB, client.currentSessionGeneration)
+      assertEquals("Bearer jwt-session-B", client.buildAuthenticatedHeaders()["Authorization"])
+      assertEquals("jwt-session-B", tokenStore.loadSession()?.accessToken)
+      assertTrue("Stale Session A 401 must not fire invalidation listener for Session B", invalidationEvents.isEmpty())
+    } finally {
+      releaseRequestA401Latch.countDown()
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testC2_08_fourConcurrentHttp401Responses_invalidateSessionExactlyOnce() = runBlocking {
+    val allFourArrivedBarrier = java.util.concurrent.CyclicBarrier(4)
+    val externalInvalidationCount = java.util.concurrent.atomic.AtomicInteger(0)
+    val cleanupListenerCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newFixedThreadPool(4)
+    server.createContext("/api/v1/patient/profile") { exchange ->
+      runCatching { allFourArrivedBarrier.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+      val errJson = """
+        {
+          "success": false,
+          "error": {
+            "code": "TOKEN_EXPIRED",
+            "message": "Concurrent 401 expiration"
+          }
+        }
+      """.trimIndent()
+      val bytes = errJson.toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+      exchange.sendResponseHeaders(401, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.start()
+
+    try {
+      val port = server.address.port
+      val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+      client.setOnSessionInvalidatedListener { externalInvalidationCount.incrementAndGet() }
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+      authRepo.addSessionCleanupListener { cleanupListenerCount.incrementAndGet() }
+
+      val sessionB = RemoteAuthSession(
+        user = RemoteAuthenticatedUser("usr-c2-08", "9811100008", "PATIENT", "User 401x4", true),
+        accessToken = "jwt-c2-08",
+        expiresIn = "15m"
+      )
+      assertTrue(authRepo.acceptVerifiedAuthSession(sessionB))
+      val genBefore401 = authRepo.currentAuthoritativeGeneration
+
+      val jobs = (1..4).map {
+        async(kotlinx.coroutines.Dispatchers.IO) {
+          client.executeJsonRequest(
+            method = "GET",
+            path = "/api/v1/patient/profile",
+            requiresAuth = true,
+            responseParser = { it }
+          )
+        }
+      }
+      val results = jobs.map { it.await() }
+      assertTrue(results.all { it is BackendApiResult.Unauthorized })
+
+      assertEquals(
+        "4 concurrent 401s for the same session must increment generation exactly once",
+        genBefore401 + 1L,
+        authRepo.currentAuthoritativeGeneration
+      )
+      assertEquals(authRepo.currentAuthoritativeGeneration, client.currentSessionGeneration)
+      assertEquals(1, cleanupListenerCount.get())
+      assertEquals(1, externalInvalidationCount.get())
+      assertEquals(AppSessionState.SESSION_EXPIRED, authRepo.sessionState.value.appSessionState)
+      assertNull(tokenStore.loadSession())
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testC2_09_http401ObserverNotificationOrdering_preservesPatientRepositoryUnauthorizedState() = runBlocking {
+    val notificationOrder = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/patient/profile") { exchange ->
+      val errJson = """
+        {
+          "success": false,
+          "error": {
+            "code": "TOKEN_EXPIRED",
+            "message": "Session expired during profile fetch"
+          }
+        }
+      """.trimIndent()
+      val bytes = errJson.toByteArray(Charsets.UTF_8)
+      exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+      exchange.sendResponseHeaders(401, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.start()
+
+    try {
+      val port = server.address.port
+      val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+      val patientRepo = BackendPatientRepository(backendClient = client, authRepository = authRepo)
+
+      authRepo.addSessionCleanupListener {
+        assertEquals(
+          "Session state must already be SESSION_EXPIRED when cleanup listener runs",
+          AppSessionState.SESSION_EXPIRED,
+          authRepo.sessionState.value.appSessionState
+        )
+        assertNull("Persisted token must already be cleared before cleanup listener runs", tokenStore.loadSession())
+        notificationOrder.add("1_sessionCleanupListener")
+      }
+      client.addInternalSessionInvalidationObserver {
+        notificationOrder.add("2_internalInvalidationObserver")
+      }
+      client.setOnSessionInvalidatedListener {
+        notificationOrder.add("3_externalInvalidationListener")
+      }
+
+      val session = RemoteAuthSession(
+        user = RemoteAuthenticatedUser("usr-c2-09", "9811100009", "PATIENT", "Order User", true),
+        accessToken = "jwt-c2-09",
+        expiresIn = "15m"
+      )
+      assertTrue(authRepo.acceptVerifiedAuthSession(session))
+
+      val profileRes = patientRepo.getProfile()
+      assertTrue(profileRes is BackendApiResult.Unauthorized)
+
+      assertEquals(
+        listOf(
+          "1_sessionCleanupListener",
+          "2_internalInvalidationObserver",
+          "3_externalInvalidationListener"
+        ),
+        notificationOrder.toList()
+      )
+      assertTrue(
+        "PatientRepository profileState must remain RemoteResourceState.Unauthorized (not overwritten with Idle)",
+        patientRepo.profileState.value is RemoteResourceState.Unauthorized
+      )
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testC2_10_restoreVersusLogout_logoutPreventsRestoreCommitAndClearsToken() = runBlocking {
+    val connectionRegisteredLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseMeResponseLatch = java.util.concurrent.CountDownLatch(1)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/auth/me") { exchange ->
+      releaseMeResponseLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      val responseJson = """
+        {
+          "success": true,
+          "data": {
+            "id": "usr-c2-10",
+            "mobile": "9811100010",
+            "fullName": "Restore Logout User",
+            "role": "PATIENT",
+            "isActive": true
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      runCatching {
+        exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+      }
+    }
+    server.start()
+
+    val port = server.address.port
+    val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+    try {
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      tokenStore.saveSession(
+        RemoteAuthSession(
+          user = RemoteAuthenticatedUser("usr-c2-10", "9811100010", "PATIENT", "Restore Logout User", true),
+          accessToken = "jwt-c2-10",
+          expiresIn = "15m"
+        )
+      )
+      client.setOnConnectionRegisteredListener { connectionRegisteredLatch.countDown() }
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val restoreDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        authRepo.restoreAndVerifyPersistedSession()
+      }
+      assertTrue(connectionRegisteredLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+      authRepo.clearLocalSessionImmediatelyForLogout()
+      releaseMeResponseLatch.countDown()
+
+      assertEquals(SessionRestoreResult.NoStoredSession, restoreDeferred.await())
+      assertEquals(AppSessionState.UNAUTHENTICATED, authRepo.sessionState.value.appSessionState)
+      assertFalse(client.hasActiveSessionToken())
+      assertNull(tokenStore.loadSession())
+      assertEquals(authRepo.currentAuthoritativeGeneration, client.currentSessionGeneration)
+    } finally {
+      client.setOnConnectionRegisteredListener(null)
+      connectionRegisteredLatch.countDown()
+      releaseMeResponseLatch.countDown()
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testC2_11_restoreVersusLoginB_loginBSupersedesRestoreAndPreservesTokenB() = runBlocking {
+    val connectionRegisteredLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseMeResponseLatch = java.util.concurrent.CountDownLatch(1)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/auth/me") { exchange ->
+      releaseMeResponseLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      val responseJson = """
+        {
+          "success": true,
+          "data": {
+            "id": "usr-c2-11-restoreA",
+            "mobile": "9811100011",
+            "fullName": "Restore A",
+            "role": "PATIENT",
+            "isActive": true
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      runCatching {
+        exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+      }
+    }
+    server.start()
+
+    val port = server.address.port
+    val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+    try {
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      tokenStore.saveSession(
+        RemoteAuthSession(
+          user = RemoteAuthenticatedUser("usr-c2-11-restoreA", "9811100011", "PATIENT", "Restore A", true),
+          accessToken = "jwt-c2-11-restoreA",
+          expiresIn = "15m"
+        )
+      )
+      client.setOnConnectionRegisteredListener { connectionRegisteredLatch.countDown() }
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val restoreDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        authRepo.restoreAndVerifyPersistedSession()
+      }
+      assertTrue(connectionRegisteredLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+      val sessionB = RemoteAuthSession(
+        user = RemoteAuthenticatedUser("usr-c2-11-loginB", "9822200011", "PATIENT", "Login B", true),
+        accessToken = "jwt-c2-11-loginB",
+        expiresIn = "15m"
+      )
+      assertTrue(authRepo.acceptVerifiedAuthSession(sessionB))
+      releaseMeResponseLatch.countDown()
+
+      assertEquals(SessionRestoreResult.NoStoredSession, restoreDeferred.await())
+      assertEquals(AppSessionState.SERVER_AUTHENTICATED, authRepo.sessionState.value.appSessionState)
+      assertEquals("usr-c2-11-loginB", authRepo.sessionState.value.user?.id)
+      assertEquals("jwt-c2-11-loginB", tokenStore.loadSession()?.accessToken)
+      assertEquals(authRepo.currentAuthoritativeGeneration, client.currentSessionGeneration)
+    } finally {
+      client.setOnConnectionRegisteredListener(null)
+      connectionRegisteredLatch.countDown()
+      releaseMeResponseLatch.countDown()
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testC2_12_restoreVersusDemoMode_demoModeCancelsInFlightRestoreAndPreventsRestoreCommit() = runBlocking {
+    val connectionRegisteredLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseMeResponseLatch = java.util.concurrent.CountDownLatch(1)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/auth/me") { exchange ->
+      releaseMeResponseLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      val responseJson = """
+        {
+          "success": true,
+          "data": {
+            "id": "usr-c2-12-restore",
+            "mobile": "9811100012",
+            "fullName": "Restore User",
+            "role": "PATIENT",
+            "isActive": true
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      runCatching {
+        exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+      }
+    }
+    server.start()
+
+    val port = server.address.port
+    val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+    try {
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      tokenStore.saveSession(
+        RemoteAuthSession(
+          user = RemoteAuthenticatedUser("usr-c2-12-restore", "9811100012", "PATIENT", "Restore User", true),
+          accessToken = "jwt-c2-12-restore",
+          expiresIn = "15m"
+        )
+      )
+      client.setOnConnectionRegisteredListener { connectionRegisteredLatch.countDown() }
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val restoreDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        authRepo.restoreAndVerifyPersistedSession()
+      }
+      assertTrue(connectionRegisteredLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+      assertTrue(authRepo.enterDebugDemoSandboxSession("9876543210", isDebugBuild = true))
+      releaseMeResponseLatch.countDown()
+
+      assertEquals(SessionRestoreResult.NoStoredSession, restoreDeferred.await())
+      assertEquals(AppSessionState.LOCAL_DEBUG_DEMO, authRepo.sessionState.value.appSessionState)
+      assertFalse(client.hasActiveSessionToken())
+      assertNull(tokenStore.loadSession())
+      assertEquals(authRepo.currentAuthoritativeGeneration, client.currentSessionGeneration)
+    } finally {
+      client.setOnConnectionRegisteredListener(null)
+      connectionRegisteredLatch.countDown()
+      releaseMeResponseLatch.countDown()
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testC2_13_restoreVersusGuestPreview_guestPreviewCancelsInFlightRestoreAndPreventsRestoreCommit() = runBlocking {
+    val connectionRegisteredLatch = java.util.concurrent.CountDownLatch(1)
+    val releaseMeResponseLatch = java.util.concurrent.CountDownLatch(1)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/auth/me") { exchange ->
+      releaseMeResponseLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      val responseJson = """
+        {
+          "success": true,
+          "data": {
+            "id": "usr-c2-13-restore",
+            "mobile": "9811100013",
+            "fullName": "Restore User",
+            "role": "PATIENT",
+            "isActive": true
+          }
+        }
+      """.trimIndent()
+      val bytes = responseJson.toByteArray(Charsets.UTF_8)
+      runCatching {
+        exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+      }
+    }
+    server.start()
+
+    val port = server.address.port
+    val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+    try {
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      tokenStore.saveSession(
+        RemoteAuthSession(
+          user = RemoteAuthenticatedUser("usr-c2-13-restore", "9811100013", "PATIENT", "Restore User", true),
+          accessToken = "jwt-c2-13-restore",
+          expiresIn = "15m"
+        )
+      )
+      client.setOnConnectionRegisteredListener { connectionRegisteredLatch.countDown() }
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val restoreDeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        authRepo.restoreAndVerifyPersistedSession()
+      }
+      assertTrue(connectionRegisteredLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+      authRepo.enterGuestPreviewSession("guest_c2_13")
+      releaseMeResponseLatch.countDown()
+
+      assertEquals(SessionRestoreResult.NoStoredSession, restoreDeferred.await())
+      assertEquals(AppSessionState.GUEST_PREVIEW, authRepo.sessionState.value.appSessionState)
+      assertFalse(client.hasActiveSessionToken())
+      assertNull(tokenStore.loadSession())
+      assertEquals(authRepo.currentAuthoritativeGeneration, client.currentSessionGeneration)
+    } finally {
+      client.setOnConnectionRegisteredListener(null)
+      connectionRegisteredLatch.countDown()
+      releaseMeResponseLatch.countDown()
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testC2_14_oldSessionAConnectionRegistrationRejectedAfterSessionBCommits() = runBlocking {
+    val pausedBeforeRegisterLatch = java.util.concurrent.CountDownLatch(1)
+    val allowRegisterAttemptLatch = java.util.concurrent.CountDownLatch(1)
+    val serverHitCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/patient/profile") { exchange ->
+      serverHitCount.incrementAndGet()
+      val bytes = """{"success":true,"data":{}}""".toByteArray(Charsets.UTF_8)
+      exchange.sendResponseHeaders(200, bytes.size.toLong())
+      exchange.responseBody.use { it.write(bytes) }
+    }
+    server.start()
+
+    val port = server.address.port
+    val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+    try {
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+
+      val sessionA = RemoteAuthSession(
+        user = RemoteAuthenticatedUser("usr-c2-14-A", "9811100014", "PATIENT", "User A", true),
+        accessToken = "jwt-c2-14-A",
+        expiresIn = "15m"
+      )
+      val sessionB = RemoteAuthSession(
+        user = RemoteAuthenticatedUser("usr-c2-14-B", "9822200014", "PATIENT", "User B", true),
+        accessToken = "jwt-c2-14-B",
+        expiresIn = "15m"
+      )
+      assertTrue(authRepo.acceptVerifiedAuthSession(sessionA))
+
+      client.setOnBeforeConnectionRegisterHook { _, _ ->
+        pausedBeforeRegisterLatch.countDown()
+        allowRegisterAttemptLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+      }
+
+      val requestADeferred = async(kotlinx.coroutines.Dispatchers.IO) {
+        client.executeJsonRequest(
+          method = "GET",
+          path = "/api/v1/patient/profile",
+          requiresAuth = true,
+          responseParser = { it }
+        )
+      }
+
+      assertTrue(pausedBeforeRegisterLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+      // Commit Session B before Request A registers its connection
+      assertTrue(authRepo.acceptVerifiedAuthSession(sessionB))
+      client.setOnBeforeConnectionRegisterHook(null)
+      allowRegisterAttemptLatch.countDown()
+
+      val requestAResult = requestADeferred.await()
+      assertTrue(
+        "Late Session A connection registration must be rejected as Unauthorized after Session B commits",
+        requestAResult is BackendApiResult.Unauthorized
+      )
+      assertEquals("Stale Session A request must never hit the server after registration rejection", 0, serverHitCount.get())
+      assertEquals("usr-c2-14-B", authRepo.sessionState.value.user?.id)
+      assertEquals(authRepo.currentAuthoritativeGeneration, client.currentSessionGeneration)
+    } finally {
+      client.setOnBeforeConnectionRegisterHook(null)
+      pausedBeforeRegisterLatch.countDown()
+      allowRegisterAttemptLatch.countDown()
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun testC2_15_connectionCleanupAndRegistrationHook_executeOutsideClientLockWithoutLockInversion() = runBlocking {
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = java.util.concurrent.Executors.newCachedThreadPool()
+    server.createContext("/api/v1/patient/profile") { exchange ->
+      val bytes = """{"success":true,"data":{}}""".toByteArray(Charsets.UTF_8)
+      runCatching {
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+      }
+    }
+    server.start()
+
+    val port = server.address.port
+    val client = NityaAyuBackendClient(configuredBaseUrl = "http://127.0.0.1:$port")
+    try {
+      val tokenStore = SecureSessionTokenStore(
+        backingStore = InMemorySessionBackingStore(),
+        cipherEngine = JvmTestAesGcmCipherEngine()
+      )
+      val authRepo = BackendAuthRepository(backendClient = client, tokenStore = tokenStore)
+      val sessionA = RemoteAuthSession(
+        user = RemoteAuthenticatedUser("usr-c2-15-A", "9811100015", "PATIENT", "User A", true),
+        accessToken = "jwt-c2-15-A",
+        expiresIn = "15m"
+      )
+      assertTrue(authRepo.acceptVerifiedAuthSession(sessionA))
+
+      // Inside onConnectionRegisteredListener, invoke a repository mutation that acquires
+      // tokenStoreIoLock -> sessionStateLock -> clientSessionLock. Because onConnectionRegisteredListener
+      // runs strictly outside clientSessionLock, this must never deadlock or invert lock ordering.
+      client.setOnConnectionRegisteredListener {
+        authRepo.clearLocalSessionImmediatelyForLogout()
+      }
+
+      val result = client.executeJsonRequest(
+        method = "GET",
+        path = "/api/v1/patient/profile",
+        requiresAuth = true,
+        responseParser = { it }
+      )
+      assertTrue(
+        "Request whose session was logged out during onConnectionRegisteredListener must abort as Unauthorized",
+        result is BackendApiResult.Unauthorized
+      )
+      assertEquals(AppSessionState.UNAUTHENTICATED, authRepo.sessionState.value.appSessionState)
+      assertEquals(authRepo.currentAuthoritativeGeneration, client.currentSessionGeneration)
+    } finally {
+      client.setOnConnectionRegisteredListener(null)
+      server.stop(0)
+    }
+  }
+
   private class InMemorySessionBackingStore : SessionKeyValueBackingStore {
     private val map = mutableMapOf<String, String>()
 

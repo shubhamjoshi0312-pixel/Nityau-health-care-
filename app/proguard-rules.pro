@@ -8,3 +8,9 @@
 -keepclassmembers class com.example.data.local.entity.** { *; }
 -keep class com.example.notification.MedicineAlarmReceiver
 -keep class com.example.notification.BootAndRescheduleReceiver
+
+# Preserve additive remote data models, repositories, and release signing audit metadata
+-keep class com.example.model.** { *; }
+-keep class com.example.data.remote.** { *; }
+-keep class com.example.security.ReleaseSigningAudit** { *; }
+

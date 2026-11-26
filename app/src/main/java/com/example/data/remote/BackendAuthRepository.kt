@@ -1,11 +1,16 @@
 package com.example.data.remote
 
 import com.example.AuthInputValidator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -164,16 +169,142 @@ class BackendAuthRepository(
   }
 
   private val authMutex = Mutex()
-  private val restoreCoordinationLock = Any()
+  private val tokenStoreIoLock = Any()
+  private val sessionStateLock = Any()
+  private var authoritativeSessionGeneration: Long = 0L
+  private var restoreTicketCounter: Long = 0L
+  private var minimumValidRestoreTicket: Long = 0L
   private var inFlightRestore: kotlinx.coroutines.CompletableDeferred<SessionRestoreResult>? = null
+  private var inFlightRestoreTicket: Long = 0L
+  private var inFlightRestoreHttpJob: Job? = null
   private val sessionCleanupListeners = java.util.concurrent.CopyOnWriteArrayList<(previousUserId: String?) -> Unit>()
   private val _sessionState = MutableStateFlow(BackendAuthSessionState())
   val sessionState: StateFlow<BackendAuthSessionState> = _sessionState.asStateFlow()
 
+  val currentAuthoritativeGeneration: Long
+    get() = synchronized(sessionStateLock) { authoritativeSessionGeneration }
+
   init {
-    backendClient.addInternalSessionInvalidationObserver { event ->
-      val previousUserId = _sessionState.value.user?.id
-      tokenStore?.clearSession()
+    synchronized(sessionStateLock) {
+      val clientGen = backendClient.attachAuthRepositoryHandlers(
+        directMutationHandler = ::handleDirectClientMutation,
+        authoritative401Handler = ::handleAuthoritative401Invalidation
+      )
+      authoritativeSessionGeneration = maxOf(authoritativeSessionGeneration, clientGen)
+    }
+  }
+
+  internal fun seedAuthoritativeGenerationForTesting(generation: Long) {
+    if (generation < 0L) {
+      throw IllegalStateException("Session generation corrupted: negative generation value detected.")
+    }
+    synchronized(sessionStateLock) {
+      authoritativeSessionGeneration = generation
+      backendClient.seedSessionGenerationForTesting(generation)
+    }
+  }
+
+  private fun commitClientSessionLocked(
+    user: RemoteAuthenticatedUser?,
+    accessToken: String
+  ): Pair<Long, List<java.net.HttpURLConnection>> {
+    val (committedGen, detachedConnections) = backendClient.commitAuthenticatedSessionAtomically(
+      user = user,
+      accessToken = accessToken,
+      minGenerationFloor = authoritativeSessionGeneration
+    )
+    authoritativeSessionGeneration = committedGen
+    return committedGen to detachedConnections
+  }
+
+  private fun clearClientSessionLocked(
+    invalidationEvent: SessionInvalidationEvent? = null
+  ): Pair<Long, List<java.net.HttpURLConnection>> {
+    val (committedGen, detachedConnections) = backendClient.clearSessionAccessTokenAtomically(
+      minGenerationFloor = authoritativeSessionGeneration,
+      invalidationEvent = invalidationEvent
+    )
+    authoritativeSessionGeneration = committedGen
+    return committedGen to detachedConnections
+  }
+
+  private fun handleDirectClientMutation(command: DirectClientMutationCommand) {
+    var httpJobToCancel: Job? = null
+    var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+    synchronized(sessionStateLock) {
+      httpJobToCancel = invalidateRestoreTicketLocked(cancelInFlightHttp = true)
+      when (command) {
+        is DirectClientMutationCommand.SetAuthenticatedSession -> {
+          val (_, detached) = commitClientSessionLocked(
+            user = command.user,
+            accessToken = command.accessToken
+          )
+          detachedConnections = detached
+        }
+
+        is DirectClientMutationCommand.SetSessionAccessToken -> {
+          val normalized = command.accessToken?.trim()?.takeIf { it.isNotEmpty() }
+          if (normalized == null) {
+            val (_, detached) = clearClientSessionLocked()
+            detachedConnections = detached
+          } else {
+            val existingUser = backendClient.getAuthenticatedSessionUser() ?: _sessionState.value.user
+            val (_, detached) = commitClientSessionLocked(
+              user = existingUser,
+              accessToken = normalized
+            )
+            detachedConnections = detached
+          }
+        }
+
+        is DirectClientMutationCommand.ClearSessionAccessToken -> {
+          val (_, detached) = clearClientSessionLocked()
+          detachedConnections = detached
+        }
+      }
+    }
+    httpJobToCancel?.cancel(
+      CancellationException("Session restore superseded by direct client session mutation.")
+    )
+    backendClient.disconnectConnectionsSafely(detachedConnections)
+  }
+
+  /**
+   * Authoritative HTTP 401 session invalidation gate (C1-2).
+   *
+   * Strict execution order:
+   * 1. Complete authoritative state transition under [sessionStateLock] (acquiring leaf [clientSessionLock]).
+   * 2. Release all JVM monitors and disconnect detached sockets.
+   * 3. Clear persisted token using generation-safe synchronization ([tokenStoreIoLock] -> [sessionStateLock]).
+   * 4. Invoke session cleanup listeners.
+   * 5. Invoke internal invalidation observers.
+   * 6. Invoke external invalidation listener.
+   */
+  internal fun handleAuthoritative401Invalidation(
+    expectedGeneration: Long,
+    event: SessionInvalidationEvent
+  ): Boolean {
+    var previousUserId: String? = null
+    var httpJobToCancel: Job? = null
+    var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+    var committedGeneration = 0L
+
+    // 1. Complete authoritative state transition under sessionStateLock
+    val invalidated = synchronized(sessionStateLock) {
+      val currentState = _sessionState.value
+      val hasActiveToken = backendClient.hasActiveSessionToken()
+      if (
+        expectedGeneration <= 0L ||
+        authoritativeSessionGeneration != expectedGeneration ||
+        (!currentState.isServerAuthenticated && !hasActiveToken)
+      ) {
+        return@synchronized false
+      }
+      previousUserId = currentState.user?.id ?: backendClient.getAuthenticatedSessionUser()?.id
+      httpJobToCancel = invalidateRestoreTicketLocked(cancelInFlightHttp = true)
+      val (committedGen, detached) = clearClientSessionLocked(invalidationEvent = event)
+      committedGeneration = committedGen
+      detachedConnections = detached
       _sessionState.value = BackendAuthSessionState(
         appSessionState = AppSessionState.SESSION_EXPIRED,
         isLoading = false,
@@ -184,8 +315,60 @@ class BackendAuthRepository(
         errorEn = event.messageEn,
         errorHi = event.messageHi
       )
-      notifySessionCleanupListeners(previousUserId)
+      true
     }
+
+    // 2. Release all JVM monitors and disconnect detached connections
+    if (!invalidated) {
+      return false
+    }
+    httpJobToCancel?.cancel(
+      CancellationException("Session restore invalidated by 401 unauthorized event.")
+    )
+    backendClient.disconnectConnectionsSafely(detachedConnections)
+
+    // 3. Clear persisted token using generation-safe synchronization
+    synchronized(tokenStoreIoLock) {
+      val shouldClearStore = synchronized(sessionStateLock) {
+        authoritativeSessionGeneration == committedGeneration &&
+          _sessionState.value.appSessionState != AppSessionState.SERVER_AUTHENTICATED
+      }
+      if (shouldClearStore) {
+        tokenStore?.clearSession()
+      }
+    }
+
+    // 4. Invoke session cleanup listeners
+    notifySessionCleanupListeners(previousUserId)
+
+    // 5. Invoke internal invalidation observers
+    backendClient.notifyInternalInvalidationObservers(event)
+
+    // 6. Invoke external invalidation listener
+    backendClient.notifyExternalSessionInvalidationListener(event)
+    return true
+  }
+
+  private fun isRestoreTicketStillValidLocked(restoreTicket: Long): Boolean {
+    return restoreTicket > 0L &&
+      restoreTicket >= minimumValidRestoreTicket &&
+      inFlightRestoreTicket == restoreTicket
+  }
+
+  private fun invalidateRestoreTicketLocked(cancelInFlightHttp: Boolean): Job? {
+    val nextTicket = NityaAyuBackendClient.computeNextGenerationOrThrow(
+      currentClientGeneration = restoreTicketCounter,
+      minGenerationFloor = minimumValidRestoreTicket
+    )
+    restoreTicketCounter = nextTicket
+    minimumValidRestoreTicket = nextTicket
+    inFlightRestore = null
+    inFlightRestoreTicket = 0L
+    val activeJob = if (cancelInFlightHttp) inFlightRestoreHttpJob else null
+    if (cancelInFlightHttp) {
+      inFlightRestoreHttpJob = null
+    }
+    return activeJob
   }
 
   fun addSessionCleanupListener(listener: (previousUserId: String?) -> Unit) {
@@ -199,21 +382,25 @@ class BackendAuthRepository(
   }
 
   fun markInitializing() {
-    _sessionState.value = _sessionState.value.copy(
-      appSessionState = AppSessionState.INITIALIZING,
-      isLoading = true,
-      errorEn = null,
-      errorHi = null
-    )
+    synchronized(sessionStateLock) {
+      _sessionState.value = _sessionState.value.copy(
+        appSessionState = AppSessionState.INITIALIZING,
+        isLoading = true,
+        errorEn = null,
+        errorHi = null
+      )
+    }
   }
 
   fun isServerAuthenticated(): Boolean =
-    _sessionState.value.isServerAuthenticated && backendClient.hasActiveSessionToken()
+    synchronized(sessionStateLock) {
+      _sessionState.value.isServerAuthenticated && backendClient.hasActiveSessionToken()
+    }
 
   fun canExecuteProtectedServerCall(): Boolean = isServerAuthenticated()
 
   fun canMutatePatientDataInCurrentMode(): Boolean {
-    val state = _sessionState.value.appSessionState
+    val state = synchronized(sessionStateLock) { _sessionState.value.appSessionState }
     return state == AppSessionState.SERVER_AUTHENTICATED || state == AppSessionState.LOCAL_DEBUG_DEMO
   }
 
@@ -229,21 +416,36 @@ class BackendAuthRepository(
     if (!isDebugBuild) {
       return false
     }
-    val previousUserId = _sessionState.value.user?.id
-    tokenStore?.clearSession()
-    backendClient.clearSessionAccessToken()
-    _sessionState.value = BackendAuthSessionState(
-      appSessionState = AppSessionState.LOCAL_DEBUG_DEMO,
-      isLoading = false,
-      isRestoringSession = false,
-      verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
-      syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-      user = null,
-      demoMobile = demoMobile.trim(),
-      guestSessionId = null,
-      errorEn = null,
-      errorHi = null
+    var previousUserId: String? = null
+    var httpJobToCancel: Job? = null
+    var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+
+    synchronized(tokenStoreIoLock) {
+      synchronized(sessionStateLock) {
+        previousUserId = _sessionState.value.user?.id
+        httpJobToCancel = invalidateRestoreTicketLocked(cancelInFlightHttp = true)
+        val (_, detached) = clearClientSessionLocked()
+        detachedConnections = detached
+        _sessionState.value = BackendAuthSessionState(
+          appSessionState = AppSessionState.LOCAL_DEBUG_DEMO,
+          isLoading = false,
+          isRestoringSession = false,
+          verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
+          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+          user = null,
+          demoMobile = demoMobile.trim(),
+          guestSessionId = null,
+          errorEn = null,
+          errorHi = null
+        )
+      }
+      tokenStore?.clearSession()
+    }
+
+    httpJobToCancel?.cancel(
+      CancellationException("Session restore cancelled by entering debug demo sandbox.")
     )
+    backendClient.disconnectConnectionsSafely(detachedConnections)
     notifySessionCleanupListeners(previousUserId)
     return true
   }
@@ -254,21 +456,36 @@ class BackendAuthRepository(
    * is completely isolated from any prior server session.
    */
   fun enterGuestPreviewSession(guestSessionId: String) {
-    val previousUserId = _sessionState.value.user?.id
-    tokenStore?.clearSession()
-    backendClient.clearSessionAccessToken()
-    _sessionState.value = BackendAuthSessionState(
-      appSessionState = AppSessionState.GUEST_PREVIEW,
-      isLoading = false,
-      isRestoringSession = false,
-      verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
-      syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-      user = null,
-      demoMobile = null,
-      guestSessionId = guestSessionId.trim(),
-      errorEn = null,
-      errorHi = null
+    var previousUserId: String? = null
+    var httpJobToCancel: Job? = null
+    var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+
+    synchronized(tokenStoreIoLock) {
+      synchronized(sessionStateLock) {
+        previousUserId = _sessionState.value.user?.id
+        httpJobToCancel = invalidateRestoreTicketLocked(cancelInFlightHttp = true)
+        val (_, detached) = clearClientSessionLocked()
+        detachedConnections = detached
+        _sessionState.value = BackendAuthSessionState(
+          appSessionState = AppSessionState.GUEST_PREVIEW,
+          isLoading = false,
+          isRestoringSession = false,
+          verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
+          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+          user = null,
+          demoMobile = null,
+          guestSessionId = guestSessionId.trim(),
+          errorEn = null,
+          errorHi = null
+        )
+      }
+      tokenStore?.clearSession()
+    }
+
+    httpJobToCancel?.cancel(
+      CancellationException("Session restore cancelled by entering guest preview.")
     )
+    backendClient.disconnectConnectionsSafely(detachedConnections)
     notifySessionCleanupListeners(previousUserId)
   }
 
@@ -280,48 +497,72 @@ class BackendAuthRepository(
     if (session.accessToken.isBlank() || session.user.id.isBlank()) {
       return false
     }
-    val previousUserId = _sessionState.value.user?.id
-    if (previousUserId != null && previousUserId != session.user.id) {
-      notifySessionCleanupListeners(previousUserId)
-    }
-    val store = tokenStore
-    if (store != null) {
-      val saved = store.saveSession(session)
-      if (!saved) {
-        store.clearSession()
-        backendClient.clearSessionAccessToken()
-        _sessionState.value = BackendAuthSessionState(
-          appSessionState = AppSessionState.AUTH_ERROR,
-          isLoading = false,
-          verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
-          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-          user = null,
-          errorEn = "Secure session storage failed on this device.",
-          errorHi = "डिवाइस पर सुरक्षित सत्र संग्रहण विफल रहा।"
-        )
-        return false
+    var cleanupUserId: String? = null
+    var httpJobToCancel: Job? = null
+    var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+
+    val accepted = synchronized(tokenStoreIoLock) {
+      val store = tokenStore
+      val saved = store?.saveSession(session) ?: true
+      val committed = synchronized(sessionStateLock) {
+        httpJobToCancel = invalidateRestoreTicketLocked(cancelInFlightHttp = true)
+        val previousUserId = _sessionState.value.user?.id
+        if (previousUserId != null && previousUserId != session.user.id) {
+          cleanupUserId = previousUserId
+        }
+        if (!saved) {
+          val (_, detached) = clearClientSessionLocked()
+          detachedConnections = detached
+          _sessionState.value = BackendAuthSessionState(
+            appSessionState = AppSessionState.AUTH_ERROR,
+            isLoading = false,
+            verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
+            syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+            user = null,
+            errorEn = "Secure session storage failed on this device.",
+            errorHi = "डिवाइस पर सुरक्षित सत्र संग्रहण विफल रहा।"
+          )
+          false
+        } else {
+          val (_, detached) = commitClientSessionLocked(session.user, session.accessToken)
+          detachedConnections = detached
+          _sessionState.value = BackendAuthSessionState(
+            appSessionState = AppSessionState.SERVER_AUTHENTICATED,
+            isLoading = false,
+            isRestoringSession = false,
+            verificationStatus = SessionVerificationStatus.SERVER_VERIFIED,
+            syncOrigin = SessionSyncOrigin.SERVER_AUTHENTICATED,
+            user = session.user,
+            demoMobile = null,
+            guestSessionId = null,
+            errorEn = null,
+            errorHi = null
+          )
+          true
+        }
       }
+      if (!committed) {
+        store?.clearSession()
+      }
+      committed
     }
-    backendClient.setAuthenticatedSession(session.user, session.accessToken)
-    _sessionState.value = BackendAuthSessionState(
-      appSessionState = AppSessionState.SERVER_AUTHENTICATED,
-      isLoading = false,
-      isRestoringSession = false,
-      verificationStatus = SessionVerificationStatus.SERVER_VERIFIED,
-      syncOrigin = SessionSyncOrigin.SERVER_AUTHENTICATED,
-      user = session.user,
-      demoMobile = null,
-      guestSessionId = null,
-      errorEn = null,
-      errorHi = null
+
+    httpJobToCancel?.cancel(
+      CancellationException("Session restore superseded by verified session handoff.")
     )
-    return true
+    backendClient.disconnectConnectionsSafely(detachedConnections)
+    if (cleanupUserId != null) {
+      notifySessionCleanupListeners(cleanupUserId)
+    }
+    return accepted
   }
 
   fun clearError() {
-    val current = _sessionState.value
-    if (current.errorEn != null || current.errorHi != null) {
-      _sessionState.value = current.copy(errorEn = null, errorHi = null)
+    synchronized(sessionStateLock) {
+      val current = _sessionState.value
+      if (current.errorEn != null || current.errorHi != null) {
+        _sessionState.value = current.copy(errorEn = null, errorHi = null)
+      }
     }
   }
 
@@ -346,11 +587,13 @@ class BackendAuthRepository(
     val cleanMobile = AuthInputValidator.normalizeMobileInput(mobile)
     val validation = AuthInputValidator.validateBackendRegistrationInput(fullName, cleanMobile, password)
     if (!validation.isValid) {
-      _sessionState.value = _sessionState.value.copy(
-        isLoading = false,
-        errorEn = validation.errorEn,
-        errorHi = validation.errorHi
-      )
+      synchronized(sessionStateLock) {
+        _sessionState.value = _sessionState.value.copy(
+          isLoading = false,
+          errorEn = validation.errorEn,
+          errorHi = validation.errorHi
+        )
+      }
       return@withLock BackendApiResult.ValidationError(
         messageEn = validation.errorEn,
         messageHi = validation.errorHi,
@@ -358,11 +601,13 @@ class BackendAuthRepository(
       )
     }
 
-    _sessionState.value = _sessionState.value.copy(
-      isLoading = true,
-      errorEn = null,
-      errorHi = null
-    )
+    synchronized(sessionStateLock) {
+      _sessionState.value = _sessionState.value.copy(
+        isLoading = true,
+        errorEn = null,
+        errorHi = null
+      )
+    }
 
     val payload = JSONObject().apply {
       put("mobile", cleanMobile)
@@ -405,11 +650,13 @@ class BackendAuthRepository(
     val cleanMobile = AuthInputValidator.normalizeMobileInput(mobile)
     val validation = AuthInputValidator.validateBackendLoginInput(cleanMobile, password)
     if (!validation.isValid) {
-      _sessionState.value = _sessionState.value.copy(
-        isLoading = false,
-        errorEn = validation.errorEn,
-        errorHi = validation.errorHi
-      )
+      synchronized(sessionStateLock) {
+        _sessionState.value = _sessionState.value.copy(
+          isLoading = false,
+          errorEn = validation.errorEn,
+          errorHi = validation.errorHi
+        )
+      }
       return@withLock BackendApiResult.ValidationError(
         messageEn = validation.errorEn,
         messageHi = validation.errorHi,
@@ -417,11 +664,13 @@ class BackendAuthRepository(
       )
     }
 
-    _sessionState.value = _sessionState.value.copy(
-      isLoading = true,
-      errorEn = null,
-      errorHi = null
-    )
+    synchronized(sessionStateLock) {
+      _sessionState.value = _sessionState.value.copy(
+        isLoading = true,
+        errorEn = null,
+        errorHi = null
+      )
+    }
 
     val payload = JSONObject().apply {
       put("mobile", cleanMobile)
@@ -457,11 +706,13 @@ class BackendAuthRepository(
     val cleanMobile = AuthInputValidator.normalizeMobileInput(mobile)
     val validation = AuthInputValidator.validateBackendLoginInput(cleanMobile, password)
     if (!validation.isValid) {
-      _sessionState.value = _sessionState.value.copy(
-        isLoading = false,
-        errorEn = validation.errorEn,
-        errorHi = validation.errorHi
-      )
+      synchronized(sessionStateLock) {
+        _sessionState.value = _sessionState.value.copy(
+          isLoading = false,
+          errorEn = validation.errorEn,
+          errorHi = validation.errorHi
+        )
+      }
       return@withLock BackendApiResult.ValidationError(
         messageEn = validation.errorEn,
         messageHi = validation.errorHi,
@@ -469,11 +720,13 @@ class BackendAuthRepository(
       )
     }
 
-    _sessionState.value = _sessionState.value.copy(
-      isLoading = true,
-      errorEn = null,
-      errorHi = null
-    )
+    synchronized(sessionStateLock) {
+      _sessionState.value = _sessionState.value.copy(
+        isLoading = true,
+        errorEn = null,
+        errorHi = null
+      )
+    }
 
     val payload = JSONObject().apply {
       put("mobile", cleanMobile)
@@ -507,18 +760,39 @@ class BackendAuthRepository(
    *   (`isServerAuthenticated = false`).
    */
   suspend fun restoreAndVerifyPersistedSession(): SessionRestoreResult {
+    val callerJob = currentCoroutineContext()[Job]
     val existingDeferred: kotlinx.coroutines.CompletableDeferred<SessionRestoreResult>?
     val ownDeferred: kotlinx.coroutines.CompletableDeferred<SessionRestoreResult>?
-    synchronized(restoreCoordinationLock) {
+    val allocatedTicket: Long
+    val createdHttpJob: Job?
+
+    synchronized(sessionStateLock) {
       val current = inFlightRestore
-      if (current != null && current.isActive) {
+      if (
+        current != null &&
+        current.isActive &&
+        inFlightRestoreTicket > 0L &&
+        inFlightRestoreTicket >= minimumValidRestoreTicket
+      ) {
         existingDeferred = current
         ownDeferred = null
+        allocatedTicket = inFlightRestoreTicket
+        createdHttpJob = null
       } else {
         existingDeferred = null
+        val nextTicket = NityaAyuBackendClient.computeNextGenerationOrThrow(
+          currentClientGeneration = restoreTicketCounter,
+          minGenerationFloor = minimumValidRestoreTicket
+        )
+        restoreTicketCounter = nextTicket
+        allocatedTicket = nextTicket
         val created = kotlinx.coroutines.CompletableDeferred<SessionRestoreResult>()
+        val job = Job(callerJob)
         inFlightRestore = created
+        inFlightRestoreTicket = allocatedTicket
+        inFlightRestoreHttpJob = job
         ownDeferred = created
+        createdHttpJob = job
       }
     }
 
@@ -527,78 +801,174 @@ class BackendAuthRepository(
     }
 
     val deferred = checkNotNull(ownDeferred)
+    val restoreHttpJob = checkNotNull(createdHttpJob)
     return try {
-      val outcome = executeRestoreAndVerifyPersistedSessionInternal()
+      val outcome = executeRestoreAndVerifyPersistedSessionInternal(
+        restoreTicket = allocatedTicket,
+        restoreHttpJob = restoreHttpJob
+      )
       deferred.complete(outcome)
       outcome
     } catch (t: Throwable) {
       deferred.completeExceptionally(t)
       throw t
     } finally {
-      synchronized(restoreCoordinationLock) {
+      restoreHttpJob.cancel()
+      backendClient.abortActiveRestoreConnections(allocatedTicket)
+      synchronized(sessionStateLock) {
         if (inFlightRestore === deferred) {
           inFlightRestore = null
+        }
+        if (inFlightRestoreTicket == allocatedTicket) {
+          inFlightRestoreTicket = 0L
+        }
+        if (inFlightRestoreHttpJob === restoreHttpJob) {
+          inFlightRestoreHttpJob = null
         }
       }
     }
   }
 
-  private suspend fun executeRestoreAndVerifyPersistedSessionInternal(): SessionRestoreResult = authMutex.withLock {
+  private suspend fun executeRestoreAndVerifyPersistedSessionInternal(
+    restoreTicket: Long,
+    restoreHttpJob: Job
+  ): SessionRestoreResult {
     val store = tokenStore
     if (store == null) {
-      backendClient.clearSessionAccessToken()
-      _sessionState.value = BackendAuthSessionState(
-        appSessionState = AppSessionState.UNAUTHENTICATED
-      )
-      return@withLock SessionRestoreResult.NoStoredSession
+      var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+      synchronized(sessionStateLock) {
+        if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+          return SessionRestoreResult.NoStoredSession
+        }
+        val (_, detached) = clearClientSessionLocked()
+        detachedConnections = detached
+        _sessionState.value = BackendAuthSessionState(
+          appSessionState = AppSessionState.UNAUTHENTICATED
+        )
+      }
+      backendClient.disconnectConnectionsSafely(detachedConnections)
+      return SessionRestoreResult.NoStoredSession
     }
 
-    val persisted = store.loadSession()
+    val canLoad = synchronized(sessionStateLock) {
+      isRestoreTicketStillValidLocked(restoreTicket)
+    }
+    if (!canLoad) {
+      return SessionRestoreResult.NoStoredSession
+    }
+
+    val persisted = synchronized(tokenStoreIoLock) {
+      store.loadSession()
+    }
     if (persisted == null) {
-      backendClient.clearSessionAccessToken()
-      _sessionState.value = BackendAuthSessionState(
-        appSessionState = AppSessionState.UNAUTHENTICATED
-      )
-      return@withLock SessionRestoreResult.NoStoredSession
+      var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+      synchronized(sessionStateLock) {
+        if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+          return SessionRestoreResult.NoStoredSession
+        }
+        val (_, detached) = clearClientSessionLocked()
+        detachedConnections = detached
+        _sessionState.value = BackendAuthSessionState(
+          appSessionState = AppSessionState.UNAUTHENTICATED
+        )
+      }
+      backendClient.disconnectConnectionsSafely(detachedConnections)
+      return SessionRestoreResult.NoStoredSession
     }
 
-    _sessionState.value = BackendAuthSessionState(
-      appSessionState = AppSessionState.RESTORING_SESSION,
-      isLoading = true,
-      isRestoringSession = true,
-      verificationStatus = SessionVerificationStatus.VERIFYING,
-      syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-      user = persisted.user
-    )
+    var preRestoreDetached: List<java.net.HttpURLConnection> = emptyList()
+    val preparedRestore = synchronized(sessionStateLock) {
+      if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+        false
+      } else {
+        // Blocker 1 (Restore Token Isolation):
+        // Never set persisted.accessToken globally via backendClient.setSessionAccessToken() before
+        // GET /api/v1/auth/me succeeds. Keep global ephemeralAccessToken cleared while the restore
+        // verification request is in flight.
+        val (_, detached) = clearClientSessionLocked()
+        preRestoreDetached = detached
+        _sessionState.value = BackendAuthSessionState(
+          appSessionState = AppSessionState.RESTORING_SESSION,
+          isLoading = true,
+          isRestoringSession = true,
+          verificationStatus = SessionVerificationStatus.VERIFYING,
+          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+          user = persisted.user
+        )
+        true
+      }
+    }
+    backendClient.disconnectConnectionsSafely(preRestoreDetached)
+    if (!preparedRestore) {
+      return SessionRestoreResult.NoStoredSession
+    }
 
-    backendClient.setSessionAccessToken(persisted.accessToken)
-    val meResult = backendClient.executeJsonRequest(
-      method = "GET",
-      path = "/api/v1/auth/me",
-      requiresAuth = true,
-      responseParser = ::parseUserJson
-    )
+    val meResult = try {
+      withContext(restoreHttpJob) {
+        backendClient.executeJsonRequest(
+          method = "GET",
+          path = "/api/v1/auth/me",
+          requiresAuth = true,
+          bearerTokenOverride = persisted.accessToken,
+          expectedSessionGeneration = 0L,
+          restoreRequestTicket = restoreTicket,
+          registerInActiveConnectionsWhenOverridePresent = true,
+          suppressSessionInvalidationOn401 = true,
+          responseParser = ::parseUserJson
+        )
+      }
+    } catch (cancelEx: CancellationException) {
+      currentCoroutineContext().ensureActive()
+      return SessionRestoreResult.NoStoredSession
+    } finally {
+      backendClient.abortActiveRestoreConnections(restoreTicket)
+    }
+
+    val validAfterHttp = synchronized(sessionStateLock) {
+      isRestoreTicketStillValidLocked(restoreTicket)
+    }
+    if (!validAfterHttp) {
+      return SessionRestoreResult.NoStoredSession
+    }
 
     when (meResult) {
       is BackendApiResult.Success -> {
         val verifiedUser = meResult.data
         if (!verifiedUser.isActive) {
-          store.clearSession()
-          backendClient.clearSessionAccessToken()
           val msgEn = "Account is deactivated. Please contact hospital support."
           val msgHi = "खाता निष्क्रिय कर दिया गया है। कृपया अस्पताल सहायता से संपर्क करें।"
-          _sessionState.value = BackendAuthSessionState(
-            appSessionState = AppSessionState.SESSION_EXPIRED,
-            isLoading = false,
-            isRestoringSession = false,
-            verificationStatus = SessionVerificationStatus.EXPIRED_OR_REVOKED,
-            syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-            user = null,
-            errorEn = msgEn,
-            errorHi = msgHi
-          )
+          var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+          val expiredApplied = synchronized(tokenStoreIoLock) {
+            val applied = synchronized(sessionStateLock) {
+              if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+                false
+              } else {
+                val (_, detached) = clearClientSessionLocked()
+                detachedConnections = detached
+                _sessionState.value = BackendAuthSessionState(
+                  appSessionState = AppSessionState.SESSION_EXPIRED,
+                  isLoading = false,
+                  isRestoringSession = false,
+                  verificationStatus = SessionVerificationStatus.EXPIRED_OR_REVOKED,
+                  syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+                  user = null,
+                  errorEn = msgEn,
+                  errorHi = msgHi
+                )
+                true
+              }
+            }
+            if (applied) {
+              store.clearSession()
+            }
+            applied
+          }
+          backendClient.disconnectConnectionsSafely(detachedConnections)
+          if (!expiredApplied) {
+            return SessionRestoreResult.NoStoredSession
+          }
           notifySessionCleanupListeners(persisted.user.id)
-          return@withLock SessionRestoreResult.ExpiredOrRevoked(
+          return SessionRestoreResult.ExpiredOrRevoked(
             code = BackendErrorCodes.INSUFFICIENT_PERMISSIONS,
             reason = SessionInvalidationReason.REVOKED_OR_INVALID,
             messageEn = msgEn,
@@ -612,58 +982,104 @@ class BackendAuthRepository(
           accessToken = persisted.accessToken,
           expiresIn = persisted.expiresIn
         )
-        val saved = store.saveSession(refreshedSession, savedAtEpochMs = persisted.savedAtEpochMs)
-        if (!saved) {
-          store.clearSession()
-          backendClient.clearSessionAccessToken()
-          val msgEn = "Unable to update secure session storage on this device. Please sign in again."
-          val msgHi = "डिवाइस पर सुरक्षित सत्र संग्रहण अपडेट नहीं हो सका। कृपया पुनः लॉगिन करें।"
-          _sessionState.value = BackendAuthSessionState(
-            appSessionState = AppSessionState.UNAUTHENTICATED,
-            isLoading = false,
-            isRestoringSession = false,
-            verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
-            syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-            user = null,
-            errorEn = msgEn,
-            errorHi = msgHi
-          )
-          notifySessionCleanupListeners(persisted.user.id)
-          return@withLock SessionRestoreResult.NoStoredSession
+        var storageFailedDuringCommit = false
+        var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+        val committed = synchronized(tokenStoreIoLock) {
+          val stillValidBeforeSave = synchronized(sessionStateLock) {
+            isRestoreTicketStillValidLocked(restoreTicket)
+          }
+          if (!stillValidBeforeSave) {
+            false
+          } else {
+            val saved = store.saveSession(refreshedSession, savedAtEpochMs = persisted.savedAtEpochMs)
+            val applied = synchronized(sessionStateLock) {
+              if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+                false
+              } else if (!saved) {
+                storageFailedDuringCommit = true
+                val (_, detached) = clearClientSessionLocked()
+                detachedConnections = detached
+                val msgEn = "Unable to update secure session storage on this device. Please sign in again."
+                val msgHi = "डिवाइस पर सुरक्षित सत्र संग्रहण अपडेट नहीं हो सका। कृपया पुनः लॉगिन करें।"
+                _sessionState.value = BackendAuthSessionState(
+                  appSessionState = AppSessionState.UNAUTHENTICATED,
+                  isLoading = false,
+                  isRestoringSession = false,
+                  verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
+                  syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+                  user = null,
+                  errorEn = msgEn,
+                  errorHi = msgHi
+                )
+                false
+              } else {
+                val (_, detached) = commitClientSessionLocked(verifiedUser, persisted.accessToken)
+                detachedConnections = detached
+                _sessionState.value = BackendAuthSessionState(
+                  appSessionState = AppSessionState.SERVER_AUTHENTICATED,
+                  isLoading = false,
+                  isRestoringSession = false,
+                  verificationStatus = SessionVerificationStatus.SERVER_VERIFIED,
+                  syncOrigin = SessionSyncOrigin.SERVER_AUTHENTICATED,
+                  user = verifiedUser,
+                  errorEn = null,
+                  errorHi = null
+                )
+                true
+              }
+            }
+            if (!applied && storageFailedDuringCommit) {
+              store.clearSession()
+            }
+            applied
+          }
         }
-
-        backendClient.setAuthenticatedSession(verifiedUser, persisted.accessToken)
-        _sessionState.value = BackendAuthSessionState(
-          appSessionState = AppSessionState.SERVER_AUTHENTICATED,
-          isLoading = false,
-          isRestoringSession = false,
-          verificationStatus = SessionVerificationStatus.SERVER_VERIFIED,
-          syncOrigin = SessionSyncOrigin.SERVER_AUTHENTICATED,
-          user = verifiedUser,
-          errorEn = null,
-          errorHi = null
-        )
-        return@withLock SessionRestoreResult.Verified(
+        backendClient.disconnectConnectionsSafely(detachedConnections)
+        if (!committed) {
+          if (storageFailedDuringCommit) {
+            notifySessionCleanupListeners(persisted.user.id)
+          }
+          return SessionRestoreResult.NoStoredSession
+        }
+        return SessionRestoreResult.Verified(
           user = verifiedUser,
           requestId = meResult.requestId
         )
       }
 
       is BackendApiResult.Unauthorized -> {
-        store.clearSession()
-        backendClient.clearSessionAccessToken()
-        _sessionState.value = BackendAuthSessionState(
-          appSessionState = AppSessionState.SESSION_EXPIRED,
-          isLoading = false,
-          isRestoringSession = false,
-          verificationStatus = SessionVerificationStatus.EXPIRED_OR_REVOKED,
-          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-          user = null,
-          errorEn = meResult.messageEn,
-          errorHi = meResult.messageHi
-        )
+        var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+        val expiredApplied = synchronized(tokenStoreIoLock) {
+          val applied = synchronized(sessionStateLock) {
+            if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+              false
+            } else {
+              val (_, detached) = clearClientSessionLocked()
+              detachedConnections = detached
+              _sessionState.value = BackendAuthSessionState(
+                appSessionState = AppSessionState.SESSION_EXPIRED,
+                isLoading = false,
+                isRestoringSession = false,
+                verificationStatus = SessionVerificationStatus.EXPIRED_OR_REVOKED,
+                syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+                user = null,
+                errorEn = meResult.messageEn,
+                errorHi = meResult.messageHi
+              )
+              true
+            }
+          }
+          if (applied) {
+            store.clearSession()
+          }
+          applied
+        }
+        backendClient.disconnectConnectionsSafely(detachedConnections)
+        if (!expiredApplied) {
+          return SessionRestoreResult.NoStoredSession
+        }
         notifySessionCleanupListeners(persisted.user.id)
-        return@withLock SessionRestoreResult.ExpiredOrRevoked(
+        return SessionRestoreResult.ExpiredOrRevoked(
           code = meResult.code,
           reason = meResult.reason,
           messageEn = meResult.messageEn,
@@ -675,18 +1091,31 @@ class BackendAuthRepository(
       is BackendApiResult.NetworkError -> {
         // Keep encrypted token in SecureSessionTokenStore, but clear active RAM bearer token
         // and never claim verified server authentication while offline.
-        backendClient.clearSessionAccessToken()
-        _sessionState.value = BackendAuthSessionState(
-          appSessionState = AppSessionState.OFFLINE_UNVERIFIED,
-          isLoading = false,
-          isRestoringSession = false,
-          verificationStatus = SessionVerificationStatus.OFFLINE_CACHED_UNVERIFIED,
-          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-          user = persisted.user,
-          errorEn = meResult.messageEn,
-          errorHi = meResult.messageHi
-        )
-        return@withLock SessionRestoreResult.OfflineUnverified(
+        var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+        val offlineApplied = synchronized(sessionStateLock) {
+          if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+            false
+          } else {
+            val (_, detached) = clearClientSessionLocked()
+            detachedConnections = detached
+            _sessionState.value = BackendAuthSessionState(
+              appSessionState = AppSessionState.OFFLINE_UNVERIFIED,
+              isLoading = false,
+              isRestoringSession = false,
+              verificationStatus = SessionVerificationStatus.OFFLINE_CACHED_UNVERIFIED,
+              syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+              user = persisted.user,
+              errorEn = meResult.messageEn,
+              errorHi = meResult.messageHi
+            )
+            true
+          }
+        }
+        backendClient.disconnectConnectionsSafely(detachedConnections)
+        if (!offlineApplied) {
+          return SessionRestoreResult.NoStoredSession
+        }
+        return SessionRestoreResult.OfflineUnverified(
           cachedUser = persisted.user,
           isTimeout = meResult.isTimeout,
           noticeEn = meResult.messageEn,
@@ -695,18 +1124,31 @@ class BackendAuthRepository(
       }
 
       is BackendApiResult.OfflineMode -> {
-        backendClient.clearSessionAccessToken()
-        _sessionState.value = BackendAuthSessionState(
-          appSessionState = AppSessionState.OFFLINE_UNVERIFIED,
-          isLoading = false,
-          isRestoringSession = false,
-          verificationStatus = SessionVerificationStatus.OFFLINE_CACHED_UNVERIFIED,
-          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-          user = persisted.user,
-          errorEn = meResult.messageEn,
-          errorHi = meResult.messageHi
-        )
-        return@withLock SessionRestoreResult.OfflineUnverified(
+        var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+        val offlineApplied = synchronized(sessionStateLock) {
+          if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+            false
+          } else {
+            val (_, detached) = clearClientSessionLocked()
+            detachedConnections = detached
+            _sessionState.value = BackendAuthSessionState(
+              appSessionState = AppSessionState.OFFLINE_UNVERIFIED,
+              isLoading = false,
+              isRestoringSession = false,
+              verificationStatus = SessionVerificationStatus.OFFLINE_CACHED_UNVERIFIED,
+              syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+              user = persisted.user,
+              errorEn = meResult.messageEn,
+              errorHi = meResult.messageHi
+            )
+            true
+          }
+        }
+        backendClient.disconnectConnectionsSafely(detachedConnections)
+        if (!offlineApplied) {
+          return SessionRestoreResult.NoStoredSession
+        }
+        return SessionRestoreResult.OfflineUnverified(
           cachedUser = persisted.user,
           isTimeout = false,
           noticeEn = meResult.messageEn,
@@ -716,20 +1158,38 @@ class BackendAuthRepository(
 
       is BackendApiResult.ApiError -> {
         if (meResult.statusCode == 403 || meResult.statusCode == 404) {
-          store.clearSession()
-          backendClient.clearSessionAccessToken()
-          _sessionState.value = BackendAuthSessionState(
-            appSessionState = AppSessionState.SESSION_EXPIRED,
-            isLoading = false,
-            isRestoringSession = false,
-            verificationStatus = SessionVerificationStatus.EXPIRED_OR_REVOKED,
-            syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-            user = null,
-            errorEn = meResult.messageEn,
-            errorHi = meResult.messageHi
-          )
+          var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+          val expiredApplied = synchronized(tokenStoreIoLock) {
+            val applied = synchronized(sessionStateLock) {
+              if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+                false
+              } else {
+                val (_, detached) = clearClientSessionLocked()
+                detachedConnections = detached
+                _sessionState.value = BackendAuthSessionState(
+                  appSessionState = AppSessionState.SESSION_EXPIRED,
+                  isLoading = false,
+                  isRestoringSession = false,
+                  verificationStatus = SessionVerificationStatus.EXPIRED_OR_REVOKED,
+                  syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+                  user = null,
+                  errorEn = meResult.messageEn,
+                  errorHi = meResult.messageHi
+                )
+                true
+              }
+            }
+            if (applied) {
+              store.clearSession()
+            }
+            applied
+          }
+          backendClient.disconnectConnectionsSafely(detachedConnections)
+          if (!expiredApplied) {
+            return SessionRestoreResult.NoStoredSession
+          }
           notifySessionCleanupListeners(persisted.user.id)
-          return@withLock SessionRestoreResult.ExpiredOrRevoked(
+          return SessionRestoreResult.ExpiredOrRevoked(
             code = meResult.code,
             reason = SessionInvalidationReason.REVOKED_OR_INVALID,
             messageEn = meResult.messageEn,
@@ -739,18 +1199,31 @@ class BackendAuthRepository(
         }
 
         // Transient 5xx server error: preserve encrypted token, mark unverified offline cached
-        backendClient.clearSessionAccessToken()
-        _sessionState.value = BackendAuthSessionState(
-          appSessionState = AppSessionState.OFFLINE_UNVERIFIED,
-          isLoading = false,
-          isRestoringSession = false,
-          verificationStatus = SessionVerificationStatus.OFFLINE_CACHED_UNVERIFIED,
-          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-          user = persisted.user,
-          errorEn = meResult.messageEn,
-          errorHi = meResult.messageHi
-        )
-        return@withLock SessionRestoreResult.OfflineUnverified(
+        var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+        val offlineApplied = synchronized(sessionStateLock) {
+          if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+            false
+          } else {
+            val (_, detached) = clearClientSessionLocked()
+            detachedConnections = detached
+            _sessionState.value = BackendAuthSessionState(
+              appSessionState = AppSessionState.OFFLINE_UNVERIFIED,
+              isLoading = false,
+              isRestoringSession = false,
+              verificationStatus = SessionVerificationStatus.OFFLINE_CACHED_UNVERIFIED,
+              syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+              user = persisted.user,
+              errorEn = meResult.messageEn,
+              errorHi = meResult.messageHi
+            )
+            true
+          }
+        }
+        backendClient.disconnectConnectionsSafely(detachedConnections)
+        if (!offlineApplied) {
+          return SessionRestoreResult.NoStoredSession
+        }
+        return SessionRestoreResult.OfflineUnverified(
           cachedUser = persisted.user,
           isTimeout = false,
           noticeEn = meResult.messageEn,
@@ -759,20 +1232,38 @@ class BackendAuthRepository(
       }
 
       is BackendApiResult.ValidationError -> {
-        store.clearSession()
-        backendClient.clearSessionAccessToken()
-        _sessionState.value = BackendAuthSessionState(
-          appSessionState = AppSessionState.SESSION_EXPIRED,
-          isLoading = false,
-          isRestoringSession = false,
-          verificationStatus = SessionVerificationStatus.EXPIRED_OR_REVOKED,
-          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-          user = null,
-          errorEn = meResult.messageEn,
-          errorHi = meResult.messageHi
-        )
+        var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+        val expiredApplied = synchronized(tokenStoreIoLock) {
+          val applied = synchronized(sessionStateLock) {
+            if (!isRestoreTicketStillValidLocked(restoreTicket)) {
+              false
+            } else {
+              val (_, detached) = clearClientSessionLocked()
+              detachedConnections = detached
+              _sessionState.value = BackendAuthSessionState(
+                appSessionState = AppSessionState.SESSION_EXPIRED,
+                isLoading = false,
+                isRestoringSession = false,
+                verificationStatus = SessionVerificationStatus.EXPIRED_OR_REVOKED,
+                syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+                user = null,
+                errorEn = meResult.messageEn,
+                errorHi = meResult.messageHi
+              )
+              true
+            }
+          }
+          if (applied) {
+            store.clearSession()
+          }
+          applied
+        }
+        backendClient.disconnectConnectionsSafely(detachedConnections)
+        if (!expiredApplied) {
+          return SessionRestoreResult.NoStoredSession
+        }
         notifySessionCleanupListeners(persisted.user.id)
-        return@withLock SessionRestoreResult.ExpiredOrRevoked(
+        return SessionRestoreResult.ExpiredOrRevoked(
           code = BackendErrorCodes.VALIDATION_ERROR,
           reason = SessionInvalidationReason.REVOKED_OR_INVALID,
           messageEn = meResult.messageEn,
@@ -784,54 +1275,85 @@ class BackendAuthRepository(
   }
 
   suspend fun getMe(): BackendApiResult<RemoteAuthenticatedUser> = authMutex.withLock {
+    val expectedGeneration = currentAuthoritativeGeneration
     val result = backendClient.executeJsonRequest(
       method = "GET",
       path = "/api/v1/auth/me",
       requiresAuth = true,
+      expectedSessionGeneration = expectedGeneration,
       responseParser = ::parseUserJson
     )
 
     when (result) {
       is BackendApiResult.Success -> {
-        if (backendClient.hasActiveSessionToken()) {
-          val existingTokenHeader = runCatching {
-            backendClient.buildAuthenticatedHeaders()["Authorization"]?.removePrefix("Bearer ")?.trim()
-          }.getOrNull()
-          if (!existingTokenHeader.isNullOrBlank()) {
-            backendClient.setAuthenticatedSession(result.data, existingTokenHeader)
+        var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+        synchronized(tokenStoreIoLock) {
+          var tokenToPersist: String? = null
+          synchronized(sessionStateLock) {
+            if (authoritativeSessionGeneration == expectedGeneration && backendClient.hasActiveSessionToken()) {
+              val existingToken = backendClient.peekAccessTokenForRevocation()
+              if (!existingToken.isNullOrBlank()) {
+                val (_, detached) = commitClientSessionLocked(result.data, existingToken)
+                detachedConnections = detached
+                tokenToPersist = existingToken
+                _sessionState.value = BackendAuthSessionState(
+                  appSessionState = AppSessionState.SERVER_AUTHENTICATED,
+                  isLoading = false,
+                  isRestoringSession = false,
+                  verificationStatus = SessionVerificationStatus.SERVER_VERIFIED,
+                  syncOrigin = SessionSyncOrigin.SERVER_AUTHENTICATED,
+                  user = result.data
+                )
+              }
+            }
+          }
+          if (!tokenToPersist.isNullOrBlank()) {
             tokenStore?.saveSession(
               RemoteAuthSession(
                 user = result.data,
-                accessToken = existingTokenHeader,
+                accessToken = tokenToPersist!!,
                 expiresIn = "15m"
               )
             )
-            _sessionState.value = BackendAuthSessionState(
-              appSessionState = AppSessionState.SERVER_AUTHENTICATED,
-              isLoading = false,
-              isRestoringSession = false,
-              verificationStatus = SessionVerificationStatus.SERVER_VERIFIED,
-              syncOrigin = SessionSyncOrigin.SERVER_AUTHENTICATED,
-              user = result.data
-            )
           }
         }
+        backendClient.disconnectConnectionsSafely(detachedConnections)
       }
       is BackendApiResult.Unauthorized -> {
-        val previousUserId = _sessionState.value.user?.id
-        tokenStore?.clearSession()
-        backendClient.clearSessionAccessToken()
-        _sessionState.value = BackendAuthSessionState(
-          appSessionState = AppSessionState.SESSION_EXPIRED,
-          isLoading = false,
-          isRestoringSession = false,
-          verificationStatus = SessionVerificationStatus.EXPIRED_OR_REVOKED,
-          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-          user = null,
-          errorEn = result.messageEn,
-          errorHi = result.messageHi
-        )
-        notifySessionCleanupListeners(previousUserId)
+        // If handleAuthoritative401Invalidation already transitioned the session, do not duplicate.
+        var previousUserId: String? = null
+        var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+        var transitionedHere = false
+        synchronized(tokenStoreIoLock) {
+          synchronized(sessionStateLock) {
+            if (
+              authoritativeSessionGeneration == expectedGeneration &&
+              _sessionState.value.appSessionState != AppSessionState.SESSION_EXPIRED
+            ) {
+              previousUserId = _sessionState.value.user?.id
+              val (_, detached) = clearClientSessionLocked()
+              detachedConnections = detached
+              _sessionState.value = BackendAuthSessionState(
+                appSessionState = AppSessionState.SESSION_EXPIRED,
+                isLoading = false,
+                isRestoringSession = false,
+                verificationStatus = SessionVerificationStatus.EXPIRED_OR_REVOKED,
+                syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+                user = null,
+                errorEn = result.messageEn,
+                errorHi = result.messageHi
+              )
+              transitionedHere = true
+            }
+          }
+          if (transitionedHere) {
+            tokenStore?.clearSession()
+          }
+        }
+        backendClient.disconnectConnectionsSafely(detachedConnections)
+        if (transitionedHere) {
+          notifySessionCleanupListeners(previousUserId)
+        }
       }
       else -> Unit
     }
@@ -846,13 +1368,30 @@ class BackendAuthRepository(
    * immediate local Room cleanup and dispatch [dispatchBestEffortServerLogout] asynchronously.
    */
   fun clearLocalSessionImmediatelyForLogout(): Pair<String?, String?> {
-    val previousUserId = _sessionState.value.user?.id ?: tokenStore?.loadSession()?.user?.id
-    val tokenToRevoke = backendClient.peekAccessTokenForRevocation() ?: tokenStore?.loadSession()?.accessToken
-    tokenStore?.clearSession()
-    backendClient.clearSessionAccessToken()
-    _sessionState.value = BackendAuthSessionState(
-      appSessionState = AppSessionState.UNAUTHENTICATED
+    var previousUserId: String? = null
+    var tokenToRevoke: String? = null
+    var httpJobToCancel: Job? = null
+    var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+
+    synchronized(tokenStoreIoLock) {
+      val persistedSession = tokenStore?.loadSession()
+      synchronized(sessionStateLock) {
+        previousUserId = _sessionState.value.user?.id ?: persistedSession?.user?.id
+        tokenToRevoke = backendClient.peekAccessTokenForRevocation() ?: persistedSession?.accessToken
+        httpJobToCancel = invalidateRestoreTicketLocked(cancelInFlightHttp = true)
+        val (_, detached) = clearClientSessionLocked()
+        detachedConnections = detached
+        _sessionState.value = BackendAuthSessionState(
+          appSessionState = AppSessionState.UNAUTHENTICATED
+        )
+      }
+      tokenStore?.clearSession()
+    }
+
+    httpJobToCancel?.cancel(
+      CancellationException("Session restore cancelled by explicit logout.")
     )
+    backendClient.disconnectConnectionsSafely(detachedConnections)
     notifySessionCleanupListeners(previousUserId)
     return previousUserId to tokenToRevoke
   }
@@ -877,6 +1416,7 @@ class BackendAuthRepository(
       requiresAuth = true,
       requestBodyJson = JSONObject(),
       bearerTokenOverride = tokenToRevoke,
+      suppressSessionInvalidationOn401 = true,
       responseParser = { json ->
         RemoteLogoutResponse(
           loggedOut = json.optBoolean("loggedOut", true),
@@ -898,152 +1438,192 @@ class BackendAuthRepository(
     expectedPatientPortal: Boolean,
     expectedStaffPortal: Boolean
   ): BackendApiResult<RemoteAuthSession> {
-    val previousUserId = _sessionState.value.user?.id
     return when (result) {
       is BackendApiResult.Success -> {
         val session = result.data
-        if (previousUserId != null && previousUserId != session.user.id) {
-          notifySessionCleanupListeners(previousUserId)
-        }
-        if (expectedPatientPortal && session.user.role != "PATIENT") {
-          tokenStore?.clearSession()
-          backendClient.clearSessionAccessToken()
-          val msgEn = "Role mismatch: Account role '${session.user.role}' cannot sign in to the Patient Portal."
-          val msgHi = "खाता भूमिका असंगत: '${session.user.role}' मरीज पोर्टल में लॉगिन नहीं कर सकता।"
-          _sessionState.value = BackendAuthSessionState(
-            appSessionState = AppSessionState.AUTH_ERROR,
-            isLoading = false,
-            verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
-            syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-            user = null,
-            errorEn = msgEn,
-            errorHi = msgHi
-          )
-          return BackendApiResult.ApiError(
-            statusCode = 403,
-            code = BackendErrorCodes.INSUFFICIENT_PERMISSIONS,
-            messageEn = msgEn,
-            messageHi = msgHi,
-            requestId = result.requestId
-          )
+        var cleanupUserId: String? = null
+        var httpJobToCancel: Job? = null
+        var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+
+        val outcome = synchronized(tokenStoreIoLock) {
+          val roleMismatchPatient = expectedPatientPortal && session.user.role != "PATIENT"
+          val roleMismatchStaff = expectedStaffPortal && session.user.role !in CLINICAL_STAFF_ROLES
+
+          if (roleMismatchPatient || roleMismatchStaff) {
+            val apiError = synchronized(sessionStateLock) {
+              httpJobToCancel = invalidateRestoreTicketLocked(cancelInFlightHttp = false)
+              val (_, detached) = clearClientSessionLocked()
+              detachedConnections = detached
+              val msgEn = if (roleMismatchPatient) {
+                "Role mismatch: Account role '${session.user.role}' cannot sign in to the Patient Portal."
+              } else {
+                "Unauthorized clinical role: Account role '${session.user.role}' is not authorized for the Clinical Staff Portal."
+              }
+              val msgHi = if (roleMismatchPatient) {
+                "खाता भूमिका असंगत: '${session.user.role}' मरीज पोर्टल में लॉगिन नहीं कर सकता।"
+              } else {
+                "अनधिकृत क्लिनिकल भूमिका: '${session.user.role}' को स्टाफ पोर्टल की अनुमति नहीं है।"
+              }
+              _sessionState.value = BackendAuthSessionState(
+                appSessionState = AppSessionState.AUTH_ERROR,
+                isLoading = false,
+                verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
+                syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+                user = null,
+                errorEn = msgEn,
+                errorHi = msgHi
+              )
+              BackendApiResult.ApiError(
+                statusCode = 403,
+                code = BackendErrorCodes.INSUFFICIENT_PERMISSIONS,
+                messageEn = msgEn,
+                messageHi = msgHi,
+                requestId = result.requestId
+              )
+            }
+            tokenStore?.clearSession()
+            apiError
+          } else {
+            val store = tokenStore
+            val saved = store?.saveSession(session) ?: true
+            if (!saved) {
+              val storageError = synchronized(sessionStateLock) {
+                httpJobToCancel = invalidateRestoreTicketLocked(cancelInFlightHttp = false)
+                val (_, detached) = clearClientSessionLocked()
+                detachedConnections = detached
+                val msgEn = "Secure session storage failed on this device. Sign-in was aborted for safety."
+                val msgHi = "डिवाइस पर सुरक्षित सत्र संग्रहण विफल रहा। सुरक्षा कारणों से लॉगिन रोक दिया गया है।"
+                _sessionState.value = BackendAuthSessionState(
+                  appSessionState = AppSessionState.AUTH_ERROR,
+                  isLoading = false,
+                  verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
+                  syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
+                  user = null,
+                  errorEn = msgEn,
+                  errorHi = msgHi
+                )
+                BackendApiResult.ApiError(
+                  statusCode = 500,
+                  code = BackendErrorCodes.INTERNAL_ERROR,
+                  messageEn = msgEn,
+                  messageHi = msgHi,
+                  requestId = result.requestId
+                )
+              }
+              store?.clearSession()
+              storageError
+            } else {
+              synchronized(sessionStateLock) {
+                httpJobToCancel = invalidateRestoreTicketLocked(cancelInFlightHttp = false)
+                val previousUserId = _sessionState.value.user?.id
+                if (previousUserId != null && previousUserId != session.user.id) {
+                  cleanupUserId = previousUserId
+                }
+                val (_, detached) = commitClientSessionLocked(session.user, session.accessToken)
+                detachedConnections = detached
+                _sessionState.value = BackendAuthSessionState(
+                  appSessionState = AppSessionState.SERVER_AUTHENTICATED,
+                  isLoading = false,
+                  isRestoringSession = false,
+                  verificationStatus = SessionVerificationStatus.SERVER_VERIFIED,
+                  syncOrigin = SessionSyncOrigin.SERVER_AUTHENTICATED,
+                  user = session.user,
+                  errorEn = null,
+                  errorHi = null
+                )
+                result
+              }
+            }
+          }
         }
 
-        if (expectedStaffPortal && session.user.role !in CLINICAL_STAFF_ROLES) {
-          tokenStore?.clearSession()
-          backendClient.clearSessionAccessToken()
-          val msgEn =
-            "Unauthorized clinical role: Account role '${session.user.role}' is not authorized for the Clinical Staff Portal."
-          val msgHi = "अनधिकृत क्लिनिकल भूमिका: '${session.user.role}' को स्टाफ पोर्टल की अनुमति नहीं है।"
-          _sessionState.value = BackendAuthSessionState(
-            appSessionState = AppSessionState.AUTH_ERROR,
-            isLoading = false,
-            verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
-            syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-            user = null,
-            errorEn = msgEn,
-            errorHi = msgHi
-          )
-          return BackendApiResult.ApiError(
-            statusCode = 403,
-            code = BackendErrorCodes.INSUFFICIENT_PERMISSIONS,
-            messageEn = msgEn,
-            messageHi = msgHi,
-            requestId = result.requestId
-          )
+        httpJobToCancel?.cancel(
+          CancellationException("Session restore superseded by new login.")
+        )
+        backendClient.disconnectConnectionsSafely(detachedConnections)
+        if (cleanupUserId != null) {
+          notifySessionCleanupListeners(cleanupUserId)
         }
+        outcome
+      }
 
-        val store = tokenStore
-        if (store != null) {
-          val saved = store.saveSession(session)
-          if (!saved) {
-            store.clearSession()
-            backendClient.clearSessionAccessToken()
-            val msgEn = "Secure session storage failed on this device. Sign-in was aborted for safety."
-            val msgHi = "डिवाइस पर सुरक्षित सत्र संग्रहण विफल रहा। सुरक्षा कारणों से लॉगिन रोक दिया गया है।"
+      is BackendApiResult.Unauthorized -> {
+        var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
+        synchronized(sessionStateLock) {
+          val current = _sessionState.value
+          if (current.isServerAuthenticated && backendClient.hasActiveSessionToken()) {
+            _sessionState.value = current.copy(
+              isLoading = false,
+              errorEn = result.messageEn,
+              errorHi = result.messageHi
+            )
+          } else {
+            val (_, detached) = clearClientSessionLocked()
+            detachedConnections = detached
             _sessionState.value = BackendAuthSessionState(
               appSessionState = AppSessionState.AUTH_ERROR,
               isLoading = false,
               verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
               syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
               user = null,
-              errorEn = msgEn,
-              errorHi = msgHi
-            )
-            return BackendApiResult.ApiError(
-              statusCode = 500,
-              code = BackendErrorCodes.INTERNAL_ERROR,
-              messageEn = msgEn,
-              messageHi = msgHi,
-              requestId = result.requestId
+              errorEn = result.messageEn,
+              errorHi = result.messageHi
             )
           }
         }
-
-        backendClient.setAuthenticatedSession(session.user, session.accessToken)
-        _sessionState.value = BackendAuthSessionState(
-          appSessionState = AppSessionState.SERVER_AUTHENTICATED,
-          isLoading = false,
-          isRestoringSession = false,
-          verificationStatus = SessionVerificationStatus.SERVER_VERIFIED,
-          syncOrigin = SessionSyncOrigin.SERVER_AUTHENTICATED,
-          user = session.user,
-          errorEn = null,
-          errorHi = null
-        )
-        result
-      }
-
-      is BackendApiResult.Unauthorized -> {
-        backendClient.clearSessionAccessToken()
-        _sessionState.value = BackendAuthSessionState(
-          appSessionState = AppSessionState.AUTH_ERROR,
-          isLoading = false,
-          verificationStatus = SessionVerificationStatus.UNAUTHENTICATED,
-          syncOrigin = SessionSyncOrigin.LOCAL_OFFLINE_DEV,
-          user = null,
-          errorEn = result.messageEn,
-          errorHi = result.messageHi
-        )
+        backendClient.disconnectConnectionsSafely(detachedConnections)
         result
       }
 
       is BackendApiResult.ValidationError -> {
-        _sessionState.value = _sessionState.value.copy(
-          appSessionState = AppSessionState.AUTH_ERROR,
-          isLoading = false,
-          errorEn = result.messageEn,
-          errorHi = result.messageHi
-        )
+        synchronized(sessionStateLock) {
+          val current = _sessionState.value
+          _sessionState.value = current.copy(
+            appSessionState = if (current.isServerAuthenticated) AppSessionState.SERVER_AUTHENTICATED else AppSessionState.AUTH_ERROR,
+            isLoading = false,
+            errorEn = result.messageEn,
+            errorHi = result.messageHi
+          )
+        }
         result
       }
 
       is BackendApiResult.ApiError -> {
-        _sessionState.value = _sessionState.value.copy(
-          appSessionState = AppSessionState.AUTH_ERROR,
-          isLoading = false,
-          errorEn = result.messageEn,
-          errorHi = result.messageHi
-        )
+        synchronized(sessionStateLock) {
+          val current = _sessionState.value
+          _sessionState.value = current.copy(
+            appSessionState = if (current.isServerAuthenticated) AppSessionState.SERVER_AUTHENTICATED else AppSessionState.AUTH_ERROR,
+            isLoading = false,
+            errorEn = result.messageEn,
+            errorHi = result.messageHi
+          )
+        }
         result
       }
 
       is BackendApiResult.NetworkError -> {
-        _sessionState.value = _sessionState.value.copy(
-          appSessionState = AppSessionState.AUTH_ERROR,
-          isLoading = false,
-          errorEn = result.messageEn,
-          errorHi = result.messageHi
-        )
+        synchronized(sessionStateLock) {
+          val current = _sessionState.value
+          _sessionState.value = current.copy(
+            appSessionState = if (current.isServerAuthenticated) AppSessionState.SERVER_AUTHENTICATED else AppSessionState.AUTH_ERROR,
+            isLoading = false,
+            errorEn = result.messageEn,
+            errorHi = result.messageHi
+          )
+        }
         result
       }
 
       is BackendApiResult.OfflineMode -> {
-        _sessionState.value = _sessionState.value.copy(
-          appSessionState = AppSessionState.AUTH_ERROR,
-          isLoading = false,
-          errorEn = result.messageEn,
-          errorHi = result.messageHi
-        )
+        synchronized(sessionStateLock) {
+          val current = _sessionState.value
+          _sessionState.value = current.copy(
+            appSessionState = if (current.isServerAuthenticated) AppSessionState.SERVER_AUTHENTICATED else AppSessionState.AUTH_ERROR,
+            isLoading = false,
+            errorEn = result.messageEn,
+            errorHi = result.messageHi
+          )
+        }
         result
       }
     }

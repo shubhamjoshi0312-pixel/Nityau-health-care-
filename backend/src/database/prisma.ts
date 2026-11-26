@@ -261,6 +261,18 @@ export interface DatabaseClient {
       where: { patientUserId: string };
       orderBy?: { updatedAt?: 'asc' | 'desc' };
     }): Promise<PatientConsentEntity[]>;
+    create?(args: {
+      data: {
+        id?: string;
+        patientUserId: string;
+        patientProfileId?: string | null;
+        purpose: ConsentPurpose;
+        isGranted: boolean;
+        consentVersion?: string;
+        grantedAt?: Date | null;
+        revokedAt?: Date | null;
+      };
+    }): Promise<PatientConsentEntity>;
     upsert(args: {
       where: { patientUserId_purpose: { patientUserId: string; purpose: ConsentPurpose } };
       create: {
@@ -446,12 +458,54 @@ export interface DatabaseClient {
       where?: { actorId?: string; resourceType?: string; resourceId?: string; action?: AuditAction };
     }): Promise<number>;
   };
+  partnerProfile: MarketplaceModelDelegate;
+  partnerPayoutAccount: MarketplaceModelDelegate;
+  partnerServiceCatalog: MarketplaceModelDelegate;
+  partnerServicePriceHistory: MarketplaceModelDelegate;
+  partnerAvailabilitySlot: MarketplaceModelDelegate;
+  platformCommissionConfig: MarketplaceModelDelegate;
+  marketplaceBooking: MarketplaceModelDelegate;
+  bookingRescheduleReceipt: MarketplaceModelDelegate;
+  paymentLedgerEntry: MarketplaceModelDelegate;
+  paymentWebhookEventReceipt: MarketplaceModelDelegate;
+  platformRefundReserveAccount: MarketplaceModelDelegate;
+  platformRefundReserveLedger: MarketplaceModelDelegate;
+  refundRequest: MarketplaceModelDelegate;
+  partnerSettlementLedger: MarketplaceModelDelegate;
+  partnerPayoutRequest: MarketplaceModelDelegate;
+  serviceDisputeTicket: MarketplaceModelDelegate;
+  partnerRecoveryLedger: MarketplaceModelDelegate;
+  partnerRecoveryDeduction: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
   ): Promise<T>;
 }
 export const DatabaseClient = {};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export interface MarketplaceModelDelegate<T = any> {
+  findUnique(args: { where: Record<string, unknown> }): Promise<T | null>;
+  findFirst(args?: {
+    where?: Record<string, unknown>;
+    orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
+  }): Promise<T | null>;
+  findMany(args?: {
+    where?: Record<string, unknown>;
+    orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
+    take?: number;
+    skip?: number;
+  }): Promise<T[]>;
+  create(args: { data: Record<string, unknown> }): Promise<T>;
+  update(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<T>;
+  updateMany(args: {
+    where?: Record<string, unknown>;
+    data: Record<string, unknown>;
+  }): Promise<{ count: number }>;
+  delete(args: { where: Record<string, unknown> }): Promise<T>;
+  count(args?: { where?: Record<string, unknown> }): Promise<number>;
+}
+export const MarketplaceModelDelegate = {};
 
 export interface TransactionOptions {
   isolationLevel?: 'ReadCommitted' | 'RepeatableRead' | 'Serializable';
@@ -466,6 +520,15 @@ export function isPrismaUniqueConstraintError(err: unknown): boolean {
     typeof err === 'object' &&
     'code' in (err as Record<string, unknown>) &&
     (err as { code?: unknown }).code === 'P2002'
+  );
+}
+
+export function isPrismaForeignKeyConstraintError(err: unknown): boolean {
+  return (
+    Boolean(err) &&
+    typeof err === 'object' &&
+    'code' in (err as Record<string, unknown>) &&
+    (err as { code?: unknown }).code === 'P2003'
   );
 }
 
@@ -596,6 +659,60 @@ export const prisma: DatabaseClient = {
   get auditLog() {
     return getActiveClient().auditLog;
   },
+  get partnerProfile() {
+    return getActiveClient().partnerProfile;
+  },
+  get partnerPayoutAccount() {
+    return getActiveClient().partnerPayoutAccount;
+  },
+  get partnerServiceCatalog() {
+    return getActiveClient().partnerServiceCatalog;
+  },
+  get partnerServicePriceHistory() {
+    return getActiveClient().partnerServicePriceHistory;
+  },
+  get partnerAvailabilitySlot() {
+    return getActiveClient().partnerAvailabilitySlot;
+  },
+  get platformCommissionConfig() {
+    return getActiveClient().platformCommissionConfig;
+  },
+  get marketplaceBooking() {
+    return getActiveClient().marketplaceBooking;
+  },
+  get bookingRescheduleReceipt() {
+    return getActiveClient().bookingRescheduleReceipt;
+  },
+  get paymentLedgerEntry() {
+    return getActiveClient().paymentLedgerEntry;
+  },
+  get paymentWebhookEventReceipt() {
+    return getActiveClient().paymentWebhookEventReceipt;
+  },
+  get platformRefundReserveAccount() {
+    return getActiveClient().platformRefundReserveAccount;
+  },
+  get platformRefundReserveLedger() {
+    return getActiveClient().platformRefundReserveLedger;
+  },
+  get refundRequest() {
+    return getActiveClient().refundRequest;
+  },
+  get partnerSettlementLedger() {
+    return getActiveClient().partnerSettlementLedger;
+  },
+  get partnerPayoutRequest() {
+    return getActiveClient().partnerPayoutRequest;
+  },
+  get serviceDisputeTicket() {
+    return getActiveClient().serviceDisputeTicket;
+  },
+  get partnerRecoveryLedger() {
+    return getActiveClient().partnerRecoveryLedger;
+  },
+  get partnerRecoveryDeduction() {
+    return getActiveClient().partnerRecoveryDeduction;
+  },
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
@@ -634,3 +751,4 @@ export async function runSerializableTransaction<T>(
     }
   }
 }
+

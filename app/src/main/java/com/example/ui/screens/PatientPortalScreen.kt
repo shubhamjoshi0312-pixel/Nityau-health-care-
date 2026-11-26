@@ -26,6 +26,8 @@ import com.example.data.local.entity.PatientLocalProfileEntity
 import com.example.data.local.entity.SelfReportedVitalEntity
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.ui.components.HomeCareAndServerSyncSection
+import com.example.ui.components.PatientMarketplaceSection
+import com.example.ui.components.PatientPrivacyRightsSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.VitalMetricCard
@@ -375,7 +377,12 @@ fun PatientPortalScreen(
         NavigationTab.RECORDS -> {
           AbhaRecordsContent(
             patientId = effectivePatientId,
-            isHindi = isHindi
+            isGuest = isReadOnlyGuest,
+            isHindi = isHindi,
+            backendClient = backendClient,
+            appSessionState = appSessionState,
+            authRepository = authRepository,
+            onSessionExpiredOrRevoked = onLogout
           )
         }
       }
@@ -914,6 +921,33 @@ private fun HomeDashboardContent(
         authRepository = authRepository,
         patientRepository = patientRepository,
         homeCareRepository = homeCareRepository,
+        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+      )
+    }
+
+    // Verified Partner Service Marketplace Integration (Day 2 / Checkpoint 4.5-B1)
+    item {
+      PatientMarketplaceSection(
+        patientId = patientId,
+        isGuest = isReadOnlyGuest,
+        isHindi = isHindi,
+        defaultPincode = verifiedServerProfile?.address?.pincode ?: patientProfile?.pincode ?: "",
+        backendClient = backendClient,
+        appSessionState = appSessionState,
+        authRepository = authRepository,
+        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+      )
+    }
+
+    // Privacy, DPDP Consent Management, Account Deactivation/Deletion & Data Rights (Day 3)
+    item {
+      PatientPrivacyRightsSection(
+        patientId = patientId,
+        isGuest = isReadOnlyGuest,
+        isHindi = isHindi,
+        backendClient = backendClient,
+        appSessionState = appSessionState,
+        authRepository = authRepository,
         onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
       )
     }
@@ -1570,7 +1604,12 @@ private fun FamilyCareCircleContent(
 @Composable
 private fun AbhaRecordsContent(
   patientId: String,
-  isHindi: Boolean
+  isGuest: Boolean = false,
+  isHindi: Boolean,
+  backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance,
+  appSessionState: com.example.data.remote.AppSessionState = com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO,
+  authRepository: com.example.data.remote.BackendAuthRepository? = null,
+  onSessionExpiredOrRevoked: () -> Unit = {}
 ) {
   LazyColumn(
     modifier = Modifier
@@ -1707,6 +1746,18 @@ private fun AbhaRecordsContent(
           )
         }
       }
+    }
+
+    item {
+      PatientPrivacyRightsSection(
+        patientId = patientId,
+        isGuest = isGuest,
+        isHindi = isHindi,
+        backendClient = backendClient,
+        appSessionState = appSessionState,
+        authRepository = authRepository,
+        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+      )
     }
   }
 }

@@ -1,0 +1,987 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.remote.*
+import com.example.ui.theme.*
+import kotlinx.coroutines.launch
+
+/**
+ * Patient Marketplace UI Section (Day 2 / Checkpoint 4.5-B1).
+ *
+ * Allows authenticated patients to:
+ * 1. Browse verified healthcare partners across all 11 categories (DOCTOR, LAB, NURSE, GDA,
+ *    PHYSIOTHERAPIST, PHLEBOTOMIST, ICU, CRITICAL CARE, PHARMACY, DELIVERY, HOSPITAL).
+ * 2. Search by service keyword, category, and 6-digit Indian PIN Code.
+ * 3. Inspect partner verification badge (`VERIFIED_APPROVED` only; unverified providers are never bookable).
+ * 4. Inspect transparent integer-paise service prices, home-visit fees, duration, and availability slots.
+ * 5. Create bookings with server-verified `MARKETPLACE_SERVICE_DELIVERY` consent and commission breakdown.
+ * 6. View booking status & history, submit Manual UTR payments (`PAYMENT_PENDING_VERIFICATION` until
+ *    Finance Admin verification), and view patient-only 6-digit Completion OTP or confirm completion.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PatientMarketplaceSection(
+  patientId: String,
+  isGuest: Boolean,
+  isHindi: Boolean,
+  defaultPincode: String = "",
+  backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance,
+  appSessionState: AppSessionState = AppSessionState.SERVER_AUTHENTICATED,
+  authRepository: BackendAuthRepository? = null,
+  marketplaceRepository: BackendMarketplaceRepository? = null,
+  onSessionExpiredOrRevoked: () -> Unit = {}
+) {
+  val coroutineScope = rememberCoroutineScope()
+  val resolvedRepository = remember(marketplaceRepository, backendClient, authRepository) {
+    marketplaceRepository ?: BackendMarketplaceRepository(backendClient, authRepository)
+  }
+
+  val isRemoteConfigured = backendClient.isBackendConfigured
+  val hasServerToken = backendClient.hasActiveSessionToken()
+  val isServerSessionActive =
+    appSessionState == AppSessionState.SERVER_AUTHENTICATED &&
+      isRemoteConfigured &&
+      hasServerToken &&
+      !isGuest &&
+      (authRepository?.isServerAuthenticated() ?: true)
+
+  var selectedCategoryCode by remember { mutableStateOf<String?>(null) }
+  var searchQueryInput by remember { mutableStateOf("") }
+  var pincodeFilterInput by remember(defaultPincode) { mutableStateOf(defaultPincode) }
+
+  var catalogState by remember(patientId, appSessionState, isServerSessionActive) {
+    mutableStateOf<RemoteResourceState<List<RemoteMarketplaceCatalogItemDto>>>(
+      if (!isServerSessionActive) {
+        RemoteResourceState.OfflineLocalOnly(
+          noticeEn = "Local Offline / Sandbox Mode: Sign in with a server-verified patient account to browse and book verified healthcare partners.",
+          noticeHi = "लोकल ऑफ़लाइन / सैंडबॉक्स मोड: सत्यापित स्वास्थ्य पार्टनर्स को खोजने और बुक करने के लिए सर्वर-प्रमाणित मरीज खाते से लॉगिन करें।"
+        )
+      } else {
+        RemoteResourceState.Idle
+      }
+    )
+  }
+
+  var bookingsState by remember(patientId, appSessionState, isServerSessionActive) {
+    mutableStateOf<RemoteResourceState<List<RemoteMarketplaceBookingDto>>>(
+      if (!isServerSessionActive) {
+        RemoteResourceState.OfflineLocalOnly(
+          noticeEn = "Marketplace bookings are available only in an active server-authenticated patient session.",
+          noticeHi = "मार्केटप्लेस बुकिंग केवल सर्वर-प्रमाणित मरीज सत्र में उपलब्ध हैं।"
+        )
+      } else {
+        RemoteResourceState.Idle
+      }
+    )
+  }
+
+  var selectedCatalogItemForBooking by remember { mutableStateOf<RemoteMarketplaceCatalogItemDto?>(null) }
+  var selectedSlotIdForBooking by remember { mutableStateOf<String?>(null) }
+  var bookingAddressInput by remember { mutableStateOf("") }
+  var bookingClinicalNotesInput by remember { mutableStateOf("") }
+
+  var utrInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+  var isSubmittingAction by remember { mutableStateOf(false) }
+
+  fun loadCatalogAndBookings() {
+    if (!isServerSessionActive) {
+      catalogState = RemoteResourceState.OfflineLocalOnly(
+        noticeEn = "Local Offline / Sandbox Mode: Connect to the NityaAyu backend server and sign in to browse verified partners.",
+        noticeHi = "लोकल ऑफ़लाइन / सैंडबॉक्स मोड: सत्यापित पार्टनर्स देखने के लिए नित्यायु सर्वर से जुड़ें और लॉगिन करें।"
+      )
+      bookingsState = RemoteResourceState.OfflineLocalOnly(
+        noticeEn = "No server marketplace bookings loaded in offline mode.",
+        noticeHi = "ऑफ़लाइन मोड में कोई सर्वर मार्केटप्लेस बुकिंग लोड नहीं हुई।"
+      )
+      return
+    }
+
+    coroutineScope.launch {
+      catalogState = RemoteResourceState.Loading
+      when (
+        val catRes = resolvedRepository.listPublicCatalog(
+          category = selectedCategoryCode,
+          pincode = pincodeFilterInput.trim().takeIf { it.isNotEmpty() },
+          searchQuery = searchQueryInput.trim().takeIf { it.isNotEmpty() }
+        )
+      ) {
+        is BackendApiResult.Success -> {
+          catalogState = if (catRes.data.isEmpty()) {
+            RemoteResourceState.Empty(
+              messageEn = "No verified healthcare partners match the selected category or PIN code filter.",
+              messageHi = "चयनित श्रेणी या पिनकोड के लिए कोई सत्यापित स्वास्थ्य पार्टनर उपलब्ध नहीं है।",
+              requestId = catRes.requestId
+            )
+          } else {
+            RemoteResourceState.Success(catRes.data, catRes.requestId)
+          }
+        }
+        is BackendApiResult.OfflineMode -> {
+          catalogState = RemoteResourceState.OfflineLocalOnly(catRes.messageEn, catRes.messageHi)
+        }
+        is BackendApiResult.Unauthorized -> {
+          catalogState = RemoteResourceState.Unauthorized(catRes.messageEn, catRes.messageHi)
+          resolvedRepository.clearMarketplaceState()
+          onSessionExpiredOrRevoked()
+        }
+        is BackendApiResult.ValidationError -> {
+          catalogState = RemoteResourceState.ValidationError(catRes.messageEn, catRes.messageHi, catRes.fieldIssues)
+        }
+        is BackendApiResult.ApiError -> {
+          catalogState = RemoteResourceState.ServerError(catRes.code, false, catRes.messageEn, catRes.messageHi)
+        }
+        is BackendApiResult.NetworkError -> {
+          catalogState = RemoteResourceState.ServerError(
+            code = if (catRes.isTimeout) BackendErrorCodes.NETWORK_TIMEOUT else BackendErrorCodes.NETWORK_UNREACHABLE,
+            isTimeout = catRes.isTimeout,
+            messageEn = catRes.messageEn,
+            messageHi = catRes.messageHi
+          )
+        }
+      }
+
+      bookingsState = RemoteResourceState.Loading
+      when (val bRes = resolvedRepository.listPatientBookings()) {
+        is BackendApiResult.Success -> {
+          bookingsState = if (bRes.data.isEmpty()) {
+            RemoteResourceState.Empty(
+              messageEn = "You have no partner marketplace bookings yet.",
+              messageHi = "आपकी अभी कोई पार्टनर मार्केटप्लेस बुकिंग नहीं है।",
+              requestId = bRes.requestId
+            )
+          } else {
+            RemoteResourceState.Success(bRes.data, bRes.requestId)
+          }
+        }
+        is BackendApiResult.OfflineMode -> {
+          bookingsState = RemoteResourceState.OfflineLocalOnly(bRes.messageEn, bRes.messageHi)
+        }
+        is BackendApiResult.Unauthorized -> {
+          bookingsState = RemoteResourceState.Unauthorized(bRes.messageEn, bRes.messageHi)
+          resolvedRepository.clearMarketplaceState()
+          onSessionExpiredOrRevoked()
+        }
+        is BackendApiResult.ValidationError -> {
+          bookingsState = RemoteResourceState.ValidationError(bRes.messageEn, bRes.messageHi, bRes.fieldIssues)
+        }
+        is BackendApiResult.ApiError -> {
+          bookingsState = RemoteResourceState.ServerError(bRes.code, false, bRes.messageEn, bRes.messageHi)
+        }
+        is BackendApiResult.NetworkError -> {
+          bookingsState = RemoteResourceState.ServerError(
+            code = if (bRes.isTimeout) BackendErrorCodes.NETWORK_TIMEOUT else BackendErrorCodes.NETWORK_UNREACHABLE,
+            isTimeout = bRes.isTimeout,
+            messageEn = bRes.messageEn,
+            messageHi = bRes.messageHi
+          )
+        }
+      }
+    }
+  }
+
+  LaunchedEffect(patientId, isServerSessionActive) {
+    if (isServerSessionActive) {
+      loadCatalogAndBookings()
+    } else {
+      resolvedRepository.clearMarketplaceState()
+    }
+  }
+
+  Card(
+    shape = RoundedCornerShape(14.dp),
+    colors = CardDefaults.cardColors(containerColor = CardWhite),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    modifier = Modifier.fillMaxWidth().testTag("patient_marketplace_section_card")
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      // Header Row
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+          Icon(
+            Icons.Filled.MedicalServices,
+            contentDescription = null,
+            tint = TealPrimary,
+            modifier = Modifier.size(22.dp)
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Column {
+            Text(
+              text = if (isHindi)
+                "सत्यापित पार्टनर सेवा मार्केटप्लेस (Partner Marketplace)"
+              else
+                "Verified Partner Healthcare Marketplace",
+              fontWeight = FontWeight.Bold,
+              fontSize = 15.sp,
+              color = TextDark
+            )
+            Text(
+              text = if (isHindi)
+                "डॉक्टर, लैब, नर्स, जीडीए, फिजियो, आईसीयू, फार्मेसी व अस्पताल सेवाएं"
+              else
+                "Doctors, Labs, Nurses, GDA, Physio, Phlebotomy, ICU, Pharmacy & Hospitals",
+              fontSize = 11.sp,
+              color = TextMuted
+            )
+          }
+        }
+        if (isServerSessionActive) {
+          IconButton(
+            onClick = { loadCatalogAndBookings() },
+            modifier = Modifier.testTag("marketplace_refresh_btn")
+          ) {
+            Icon(
+              Icons.Filled.Refresh,
+              contentDescription = if (isHindi) "रीफ्रेश करें" else "Refresh Marketplace",
+              tint = TealPrimary
+            )
+          }
+        }
+      }
+
+      // Action Feedback Banner
+      actionFeedbackBanner?.let { (isSuccess, msg) ->
+        Card(
+          shape = RoundedCornerShape(8.dp),
+          colors = CardDefaults.cardColors(
+            containerColor = if (isSuccess) SuccessLight else EmergencyBg
+          ),
+          modifier = Modifier.fillMaxWidth().testTag("marketplace_feedback_banner")
+        ) {
+          Text(
+            text = msg,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (isSuccess) SuccessGreen else EmergencyRed,
+            modifier = Modifier.padding(10.dp)
+          )
+        }
+      }
+
+      // 11 Partner Category Filter Chips
+      Text(
+        text = if (isHindi) "सेवा श्रेणी चुनें (11 श्रेणियां):" else "Filter by Partner Category (11 Categories):",
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        color = TextDark
+      )
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+        FilterChip(
+          selected = selectedCategoryCode == null,
+          onClick = {
+            selectedCategoryCode = null
+            if (isServerSessionActive) loadCatalogAndBookings()
+          },
+          label = { Text(if (isHindi) "सभी (All)" else "All Categories", fontSize = 11.sp) },
+          modifier = Modifier.testTag("marketplace_category_chip_ALL")
+        )
+        MarketplacePartnerCategory.entries.forEach { cat ->
+          FilterChip(
+            selected = selectedCategoryCode == cat.apiCode,
+            onClick = {
+              selectedCategoryCode = cat.apiCode
+              if (isServerSessionActive) loadCatalogAndBookings()
+            },
+            label = { Text(if (isHindi) cat.labelHi else cat.labelEn, fontSize = 11.sp) },
+            modifier = Modifier.testTag("marketplace_category_chip_${cat.apiCode}")
+          )
+        }
+      }
+
+      // Search by Service & 6-Digit PIN Code Filter
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        OutlinedTextField(
+          value = searchQueryInput,
+          onValueChange = { searchQueryInput = it },
+          label = {
+            Text(
+              if (isHindi) "सेवा या पार्टनर खोजें" else "Search Service / Partner",
+              fontSize = 11.sp
+            )
+          },
+          singleLine = true,
+          modifier = Modifier.weight(1.2f).testTag("marketplace_search_input")
+        )
+        OutlinedTextField(
+          value = pincodeFilterInput,
+          onValueChange = { if (it.length <= 6) pincodeFilterInput = it },
+          label = {
+            Text(
+              if (isHindi) "6-अंक पिनकोड" else "6-Digit PIN",
+              fontSize = 11.sp
+            )
+          },
+          singleLine = true,
+          modifier = Modifier.weight(0.8f).testTag("marketplace_pincode_input")
+        )
+        Button(
+          onClick = { loadCatalogAndBookings() },
+          colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+          shape = RoundedCornerShape(8.dp),
+          modifier = Modifier.testTag("marketplace_apply_filter_btn")
+        ) {
+          Text(if (isHindi) "खोजें" else "Filter", fontSize = 12.sp)
+        }
+      }
+
+      // Catalog State Display
+      when (val cState = catalogState) {
+        is RemoteResourceState.Loading -> {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 8.dp).testTag("marketplace_catalog_loading")
+          ) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TealPrimary)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = if (isHindi) "सत्यापित स्वास्थ्य पार्टनर लोड हो रहे हैं..." else "Loading verified healthcare partners...",
+              fontSize = 12.sp,
+              color = TextMuted
+            )
+          }
+        }
+        is RemoteResourceState.OfflineLocalOnly -> {
+          Card(
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(containerColor = WarningLight),
+            modifier = Modifier.fillMaxWidth().testTag("marketplace_offline_banner")
+          ) {
+            Text(
+              text = if (isHindi) cState.noticeHi else cState.noticeEn,
+              fontSize = 12.sp,
+              color = TextDark,
+              modifier = Modifier.padding(12.dp)
+            )
+          }
+        }
+        is RemoteResourceState.ValidationError -> {
+          Card(
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(containerColor = EmergencyBg),
+            modifier = Modifier.fillMaxWidth().testTag("marketplace_validation_error")
+          ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+              Text(
+                text = if (isHindi) cState.messageHi else cState.messageEn,
+                fontSize = 12.sp,
+                color = EmergencyRed,
+                fontWeight = FontWeight.SemiBold
+              )
+              Spacer(modifier = Modifier.height(6.dp))
+              OutlinedButton(
+                onClick = {
+                  pincodeFilterInput = ""
+                  loadCatalogAndBookings()
+                },
+                modifier = Modifier.testTag("marketplace_reset_filter_btn")
+              ) {
+                Text(if (isHindi) "फ़िल्टर रीसेट करें" else "Reset Filter", fontSize = 11.sp)
+              }
+            }
+          }
+        }
+        is RemoteResourceState.ServerError -> {
+          Card(
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(containerColor = EmergencyBg),
+            modifier = Modifier.fillMaxWidth().testTag("marketplace_server_error")
+          ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+              Text(
+                text = if (isHindi) cState.messageHi else cState.messageEn,
+                fontSize = 12.sp,
+                color = EmergencyRed
+              )
+              Spacer(modifier = Modifier.height(6.dp))
+              OutlinedButton(
+                onClick = { loadCatalogAndBookings() },
+                modifier = Modifier.testTag("marketplace_retry_btn")
+              ) {
+                Text(if (isHindi) "पुनः प्रयास करें" else "Retry", fontSize = 11.sp)
+              }
+            }
+          }
+        }
+        is RemoteResourceState.Unauthorized -> {
+          Text(
+            text = if (isHindi) cState.messageHi else cState.messageEn,
+            fontSize = 12.sp,
+            color = EmergencyRed,
+            modifier = Modifier.testTag("marketplace_unauthorized_text")
+          )
+        }
+        is RemoteResourceState.Empty -> {
+          Text(
+            text = if (isHindi) cState.messageHi else cState.messageEn,
+            fontSize = 12.sp,
+            color = TextMuted,
+            modifier = Modifier.testTag("marketplace_empty_catalog")
+          )
+        }
+        is RemoteResourceState.Idle -> Unit
+        is RemoteResourceState.Success -> {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            cState.data.forEach { item ->
+              val svc = item.service
+              val partner = item.partner
+              val catLabel = MarketplacePartnerCategory.fromApiCode(partner.partnerCategory)?.let {
+                if (isHindi) it.labelHi else it.labelEn
+              } ?: partner.partnerCategory
+
+              Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceBackground),
+                modifier = Modifier.fillMaxWidth().testTag("marketplace_catalog_card_${svc.id}")
+              ) {
+                Column(
+                  modifier = Modifier.padding(12.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = if (isHindi) svc.serviceNameHi.ifBlank { svc.serviceNameEn } else svc.serviceNameEn,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = TextDark
+                      )
+                      Text(
+                        text = "${partner.displayName} • $catLabel • ${partner.serviceCity} (${partner.servicePincode})",
+                        fontSize = 11.sp,
+                        color = TextMuted
+                      )
+                    }
+                    StatusPill(
+                      text = if (isHindi) "सत्यापित (VERIFIED)" else "VERIFIED_APPROVED",
+                      bg = SuccessLight,
+                      textColor = SuccessGreen
+                    )
+                  }
+
+                  val desc = if (isHindi) svc.descriptionHi ?: svc.descriptionEn else svc.descriptionEn
+                  if (!desc.isNullOrBlank()) {
+                    Text(text = desc, fontSize = 12.sp, color = TextDark)
+                  }
+
+                  // Transparent integer-paise pricing & home visit fee
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                  ) {
+                    Text(
+                      text = if (isHindi)
+                        "मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)}"
+                      else
+                        "Base Price: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)}",
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.SemiBold,
+                      color = TextDark
+                    )
+                    if (svc.homeVisitFeePaise > 0L) {
+                      Text(
+                        text = if (isHindi)
+                          "होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
+                        else
+                          "Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}",
+                        fontSize = 11.sp,
+                        color = TealDark
+                      )
+                    }
+                  }
+
+                  Text(
+                    text = if (isHindi)
+                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • मोड: ${svc.deliveryMode}"
+                    else
+                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: ${svc.deliveryMode}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TealPrimary
+                  )
+
+                  if (item.availableSlots.isEmpty()) {
+                    Text(
+                      text = if (isHindi) "वर्तमान में कोई खुला समय स्लॉट उपलब्ध नहीं है।" else "No open availability slots currently published.",
+                      fontSize = 11.sp,
+                      color = WarningAmber
+                    )
+                  } else {
+                    Text(
+                      text = if (isHindi)
+                        "उपलब्ध स्लॉट (${item.availableSlots.size}): ${item.availableSlots.first().slotStartTime.take(16)}"
+                      else
+                        "Available Slots (${item.availableSlots.size}): Next ${item.availableSlots.first().slotStartTime.take(16)}",
+                      fontSize = 11.sp,
+                      color = SuccessGreen
+                    )
+                    Button(
+                      onClick = {
+                        selectedCatalogItemForBooking = item
+                        selectedSlotIdForBooking = item.availableSlots.first().id
+                      },
+                      colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                      shape = RoundedCornerShape(8.dp),
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_select_service_btn_${svc.id}")
+                    ) {
+                      Text(
+                        text = if (isHindi)
+                          "स्लॉट चुनें और बुक करें (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})"
+                        else
+                          "Select Slot & Book (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Selected Service Booking Confirmation Card
+      selectedCatalogItemForBooking?.let { selectedItem ->
+        val svc = selectedItem.service
+        val partner = selectedItem.partner
+        Card(
+          shape = RoundedCornerShape(12.dp),
+          colors = CardDefaults.cardColors(containerColor = TealLight),
+          modifier = Modifier.fillMaxWidth().testTag("marketplace_booking_checkout_card")
+        ) {
+          Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Text(
+              text = if (isHindi)
+                "बुकिंग विवरण और मूल्य विभाजन (Booking Breakdown)"
+              else
+                "Booking Summary & Transparent Price Breakdown",
+              fontWeight = FontWeight.Bold,
+              fontSize = 14.sp,
+              color = TealDark
+            )
+            Text(
+              text = "${if (isHindi) svc.serviceNameHi else svc.serviceNameEn} • ${partner.displayName} (VERIFIED_APPROVED)",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TextDark
+            )
+            Text(
+              text = if (isHindi)
+                "सेवा शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise, true)} = कुल अंतिम राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)}"
+              else
+                "Base Service: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise, true)} = Final Payable Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)}",
+              fontSize = 11.sp,
+              color = TextDark
+            )
+
+            // Slot selection chips
+            Text(
+              text = if (isHindi) "उपलब्ध समय स्लॉट चुनें:" else "Select Availability Slot:",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TextDark
+            )
+            Row(
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              selectedItem.availableSlots.forEach { slot ->
+                FilterChip(
+                  selected = selectedSlotIdForBooking == slot.id,
+                  onClick = { selectedSlotIdForBooking = slot.id },
+                  label = {
+                    Text(
+                      "${slot.slotStartTime.take(16)} (${slot.remainingCapacity} left)",
+                      fontSize = 11.sp
+                    )
+                  },
+                  modifier = Modifier.testTag("marketplace_slot_chip_${slot.id}")
+                )
+              }
+            }
+
+            OutlinedTextField(
+              value = bookingAddressInput,
+              onValueChange = { bookingAddressInput = it },
+              label = {
+                Text(
+                  if (isHindi) "सेवा का पता (Address for Home Visit / Delivery)" else "Service / Home Visit Address",
+                  fontSize = 11.sp
+                )
+              },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth().testTag("marketplace_booking_address_input")
+            )
+
+            OutlinedTextField(
+              value = bookingClinicalNotesInput,
+              onValueChange = { bookingClinicalNotesInput = it },
+              label = {
+                Text(
+                  if (isHindi) "लक्षण / क्लिनिकल नोट्स (ऐच्छिक)" else "Symptoms / Clinical Notes (Optional)",
+                  fontSize = 11.sp
+                )
+              },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth().testTag("marketplace_booking_notes_input")
+            )
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              OutlinedButton(
+                onClick = { selectedCatalogItemForBooking = null },
+                modifier = Modifier.weight(1f).testTag("marketplace_cancel_checkout_btn")
+              ) {
+                Text(if (isHindi) "रद्द करें" else "Cancel", fontSize = 12.sp)
+              }
+              Button(
+                onClick = {
+                  val slotId = selectedSlotIdForBooking ?: return@Button
+                  isSubmittingAction = true
+                  coroutineScope.launch {
+                    // Ensure MARKETPLACE_SERVICE_DELIVERY consent is granted before creating booking
+                    resolvedRepository.grantMarketplaceConsent(isGranted = true)
+                    val res = resolvedRepository.createBooking(
+                      CreateMarketplaceBookingInput(
+                        partnerProfileId = partner.id,
+                        serviceCatalogId = svc.id,
+                        availabilitySlotId = slotId,
+                        patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() },
+                        clinicalNotes = bookingClinicalNotesInput.trim().takeIf { it.isNotEmpty() }
+                      )
+                    )
+                    isSubmittingAction = false
+                    when (res) {
+                      is BackendApiResult.Success -> {
+                        selectedCatalogItemForBooking = null
+                        bookingAddressInput = ""
+                        bookingClinicalNotesInput = ""
+                        actionFeedbackBanner = true to (
+                          if (isHindi)
+                            "बुकिंग निर्मित (#${res.data.id.take(8)}): कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (प्लेटफ़ॉर्म कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). कृपया नीचे UTR भुगतान संदर्भ जमा करें।"
+                          else
+                            "Booking created (#${res.data.id.take(8)}): Final Amount ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (Platform Commission: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). Submit your UTR payment reference below."
+                          )
+                        loadCatalogAndBookings()
+                      }
+                      is BackendApiResult.Unauthorized -> {
+                        resolvedRepository.clearMarketplaceState()
+                        onSessionExpiredOrRevoked()
+                      }
+                      is BackendApiResult.ValidationError -> {
+                        actionFeedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                      }
+                      is BackendApiResult.ApiError -> {
+                        actionFeedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                      }
+                      is BackendApiResult.NetworkError -> {
+                        actionFeedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                      }
+                      is BackendApiResult.OfflineMode -> {
+                        actionFeedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                      }
+                    }
+                  }
+                },
+                enabled = !isSubmittingAction && selectedSlotIdForBooking != null,
+                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                modifier = Modifier.weight(1.4f).testTag("marketplace_confirm_booking_btn")
+              ) {
+                Text(
+                  text = if (isHindi) "सहमति दें और बुक करें" else "Grant Consent & Book",
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Bold
+                )
+              }
+            }
+          }
+        }
+      }
+
+      HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+      // Patient Marketplace Booking History, Manual UTR Payment & Completion OTP Section
+      Text(
+        text = if (isHindi)
+          "आपकी मार्केटप्लेस बुकिंग, UTR भुगतान और सेवा पूर्णता OTP"
+        else
+          "Your Marketplace Bookings, Manual UTR Payment & Completion OTP",
+        fontWeight = FontWeight.Bold,
+        fontSize = 14.sp,
+        color = TextDark
+      )
+
+      when (val bState = bookingsState) {
+        is RemoteResourceState.Loading -> {
+          Text(
+            text = if (isHindi) "बुकिंग इतिहास लोड हो रहा है..." else "Loading your marketplace bookings...",
+            fontSize = 12.sp,
+            color = TextMuted
+          )
+        }
+        is RemoteResourceState.Empty -> {
+          Text(
+            text = if (isHindi) bState.messageHi else bState.messageEn,
+            fontSize = 12.sp,
+            color = TextMuted,
+            modifier = Modifier.testTag("marketplace_bookings_empty")
+          )
+        }
+        is RemoteResourceState.Success -> {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            bState.data.forEach { booking ->
+              Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceBackground),
+                modifier = Modifier.fillMaxWidth().testTag("marketplace_booking_card_${booking.id}")
+              ) {
+                Column(
+                  modifier = Modifier.padding(12.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Text(
+                      text = "${booking.serviceNameEn ?: booking.partnerCategorySnapshot} • #${booking.id.take(8)}",
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 13.sp,
+                      color = TextDark
+                    )
+                    StatusPill(
+                      text = booking.bookingStatus,
+                      bg = if (booking.bookingStatus == "COMPLETED") SuccessLight else WarningLight,
+                      textColor = if (booking.bookingStatus == "COMPLETED") SuccessGreen else WarningAmber
+                    )
+                  }
+
+                  Text(
+                    text = if (isHindi)
+                      "कुल राशि: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise, true)} (मूल: ${BackendMarketplaceRepository.formatPaiseToInr(booking.quotedBasePricePaise)}, होम विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(booking.quotedHomeVisitFeePaise)}, कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(booking.platformCommissionPaise)})"
+                    else
+                      "Final Amount: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise, true)} (Base: ${BackendMarketplaceRepository.formatPaiseToInr(booking.quotedBasePricePaise)}, Visit: ${BackendMarketplaceRepository.formatPaiseToInr(booking.quotedHomeVisitFeePaise)}, Commission: ${BackendMarketplaceRepository.formatPaiseToInr(booking.platformCommissionPaise)})",
+                    fontSize = 11.sp,
+                    color = TextDark
+                  )
+
+                  Text(
+                    text = if (isHindi)
+                      "भुगतान स्थिति: ${booking.paymentStatus} • रिफंड स्थिति: ${booking.refundStatus}"
+                    else
+                      "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
+                    modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
+                  )
+
+                  // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
+                  if (
+                    booking.paymentStatus == "UNPAID" ||
+                    booking.paymentStatus == "PAYMENT_REJECTED"
+                  ) {
+                    Card(
+                      shape = RoundedCornerShape(8.dp),
+                      colors = CardDefaults.cardColors(containerColor = CardWhite),
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_utr_submission_box_${booking.id}")
+                    ) {
+                      Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                      ) {
+                        Text(
+                          text = if (isHindi)
+                            "मैनुअल बैंक/UPI UTR भुगतान निर्देश: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)} का भुगतान करने के बाद अपना 6-64 अंकों का UTR / बैंक संदर्भ नंबर दर्ज करें। वित्त एडमिन (Finance Admin) के सत्यापन तक भुगतान स्थिति PAYMENT_PENDING_VERIFICATION रहेगी।"
+                          else
+                            "Manual Bank/UPI UTR Payment Instructions: After transferring ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)}, submit your 6–64 character UTR reference below. Payment remains PAYMENT_PENDING_VERIFICATION until verified by Finance Admin.",
+                          fontSize = 11.sp,
+                          color = TextDark
+                        )
+                        val currentUtr = utrInputByBookingId[booking.id] ?: ""
+                        Row(
+                          modifier = Modifier.fillMaxWidth(),
+                          horizontalArrangement = Arrangement.spacedBy(8.dp),
+                          verticalAlignment = Alignment.CenterVertically
+                        ) {
+                          OutlinedTextField(
+                            value = currentUtr,
+                            onValueChange = { newVal ->
+                              utrInputByBookingId = utrInputByBookingId + (booking.id to newVal)
+                            },
+                            label = {
+                              Text(
+                                if (isHindi) "UTR / बैंक संदर्भ नंबर" else "UTR / Bank Reference",
+                                fontSize = 11.sp
+                              )
+                            },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("marketplace_utr_input_${booking.id}")
+                          )
+                          Button(
+                            onClick = {
+                              isSubmittingAction = true
+                              coroutineScope.launch {
+                                val payRes = resolvedRepository.submitManualUtrPayment(
+                                  bookingId = booking.id,
+                                  amountPaise = booking.grossTotalAmountPaise,
+                                  utrOrBankReference = currentUtr
+                                )
+                                isSubmittingAction = false
+                                when (payRes) {
+                                  is BackendApiResult.Success -> {
+                                    actionFeedbackBanner = true to (
+                                      if (isHindi)
+                                        "UTR (${payRes.data.utrOrBankReference}) जमा किया गया। स्थिति: ${payRes.data.verificationStatus} (Finance Admin सत्यापन प्रतीक्षित)।"
+                                      else
+                                        "UTR (${payRes.data.utrOrBankReference}) submitted. Status: ${payRes.data.verificationStatus} (Awaiting Finance Admin verification)."
+                                      )
+                                    loadCatalogAndBookings()
+                                  }
+                                  is BackendApiResult.ValidationError -> {
+                                    actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
+                                  }
+                                  is BackendApiResult.ApiError -> {
+                                    actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
+                                  }
+                                  is BackendApiResult.Unauthorized -> {
+                                    resolvedRepository.clearMarketplaceState()
+                                    onSessionExpiredOrRevoked()
+                                  }
+                                  else -> Unit
+                                }
+                              }
+                            },
+                            enabled = !isSubmittingAction && currentUtr.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            modifier = Modifier.testTag("marketplace_submit_utr_btn_${booking.id}")
+                          ) {
+                            Text(if (isHindi) "UTR जमा करें" else "Submit UTR", fontSize = 11.sp)
+                          }
+                        }
+                      }
+                    }
+                  } else if (booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
+                    Text(
+                      text = if (isHindi)
+                        "UTR संदर्भ (${booking.latestPayment?.utrOrBankReference ?: "--"}) वित्त एडमिन सत्यापन की प्रतीक्षा में है (PAYMENT_PENDING_VERIFICATION)।"
+                      else
+                        "UTR Reference (${booking.latestPayment?.utrOrBankReference ?: "--"}) is awaiting Finance Admin verification (PAYMENT_PENDING_VERIFICATION).",
+                      fontSize = 11.sp,
+                      color = WarningAmber,
+                      modifier = Modifier.testTag("marketplace_utr_pending_notice_${booking.id}")
+                    )
+                  }
+
+                  // Patient-only Completion OTP Display & Direct Completion Confirmation
+                  if (booking.completionOtpForPatient != null) {
+                    Card(
+                      shape = RoundedCornerShape(8.dp),
+                      colors = CardDefaults.cardColors(containerColor = SuccessLight),
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_patient_completion_otp_box_${booking.id}")
+                    ) {
+                      Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                          text = if (isHindi)
+                            "सेवा पूर्णता OTP (केवल मरीज के लिए): ${booking.completionOtpForPatient}"
+                          else
+                            "Service Completion OTP (Patient-Only): ${booking.completionOtpForPatient}",
+                          fontWeight = FontWeight.Bold,
+                          fontSize = 13.sp,
+                          color = SuccessGreen,
+                          modifier = Modifier.testTag("marketplace_patient_completion_otp_${booking.id}")
+                        )
+                        Text(
+                          text = if (isHindi)
+                            "यह 6-अंकीय OTP केवल सेवा पूर्ण होने पर पार्टनर को बताएं, या नीचे सीधे पुष्टि करें।"
+                          else
+                            "Share this 6-digit OTP with the partner only after service delivery is completed, or confirm directly below.",
+                          fontSize = 11.sp,
+                          color = TextDark
+                        )
+                      }
+                    }
+                  }
+
+                  if (booking.bookingStatus == "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION") {
+                    Button(
+                      onClick = {
+                        isSubmittingAction = true
+                        coroutineScope.launch {
+                          val confRes = resolvedRepository.confirmServiceCompletionByPatient(
+                            bookingId = booking.id,
+                            confirmationNotes = "Confirmed directly by patient in NityaAyu Android app"
+                          )
+                          isSubmittingAction = false
+                          if (confRes is BackendApiResult.Success) {
+                            actionFeedbackBanner = true to (
+                              if (isHindi) "सेवा पूर्णता की पुष्टि हो गई है (COMPLETED)।"
+                              else "Service completion confirmed (COMPLETED)."
+                              )
+                            loadCatalogAndBookings()
+                          } else if (confRes is BackendApiResult.ApiError) {
+                            actionFeedbackBanner = false to (if (isHindi) confRes.messageHi else confRes.messageEn)
+                          }
+                        }
+                      },
+                      enabled = !isSubmittingAction,
+                      colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_patient_confirm_completion_btn_${booking.id}")
+                    ) {
+                      Text(
+                        text = if (isHindi) "सेवा पूर्ण होने की पुष्टि करें" else "Confirm Service Completed",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        else -> Unit
+      }
+    }
+  }
+}

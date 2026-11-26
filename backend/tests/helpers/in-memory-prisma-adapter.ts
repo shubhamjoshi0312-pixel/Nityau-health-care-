@@ -33,10 +33,140 @@ function createUniqueConstraintError(target: string[]): Error {
   return err;
 }
 
+function createForeignKeyConstraintError(fieldName: string): Error {
+  const err: any = new Error(`Foreign key constraint failed on the field: ${fieldName}`);
+  err.code = 'P2003';
+  err.meta = { field_name: fieldName };
+  return err;
+}
+
+function createCheckConstraintError(constraintName: string): Error {
+  const err: any = new Error(`Check constraint violation: ${constraintName}`);
+  err.code = 'P2004';
+  err.meta = { constraint: constraintName };
+  return err;
+}
+
 function createNotFoundError(entityName: string): Error {
   const err: any = new Error(`${entityName} record not found`);
   err.code = 'P2025';
   return err;
+}
+
+type MarketplaceTableKey =
+  | 'partnerProfile'
+  | 'partnerPayoutAccount'
+  | 'partnerServiceCatalog'
+  | 'partnerServicePriceHistory'
+  | 'partnerAvailabilitySlot'
+  | 'platformCommissionConfig'
+  | 'marketplaceBooking'
+  | 'bookingRescheduleReceipt'
+  | 'paymentLedgerEntry'
+  | 'paymentWebhookEventReceipt'
+  | 'platformRefundReserveAccount'
+  | 'platformRefundReserveLedger'
+  | 'refundRequest'
+  | 'partnerSettlementLedger'
+  | 'partnerPayoutRequest'
+  | 'serviceDisputeTicket'
+  | 'partnerRecoveryLedger'
+  | 'partnerRecoveryDeduction';
+
+const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
+  'partnerProfile',
+  'partnerPayoutAccount',
+  'partnerServiceCatalog',
+  'partnerServicePriceHistory',
+  'partnerAvailabilitySlot',
+  'platformCommissionConfig',
+  'marketplaceBooking',
+  'bookingRescheduleReceipt',
+  'paymentLedgerEntry',
+  'paymentWebhookEventReceipt',
+  'platformRefundReserveAccount',
+  'platformRefundReserveLedger',
+  'refundRequest',
+  'partnerSettlementLedger',
+  'partnerPayoutRequest',
+  'serviceDisputeTicket',
+  'partnerRecoveryLedger',
+  'partnerRecoveryDeduction',
+];
+
+function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
+  if (!where) return true;
+  for (const [key, cond] of Object.entries(where)) {
+    if (cond === undefined) continue;
+    if (key === 'OR' && Array.isArray(cond)) {
+      if (!cond.some((sub) => matchesWhereClause(item, sub))) return false;
+      continue;
+    }
+    if (key === 'AND' && Array.isArray(cond)) {
+      if (!cond.every((sub) => matchesWhereClause(item, sub))) return false;
+      continue;
+    }
+    const val = item[key];
+    if (cond !== null && typeof cond === 'object' && !(cond instanceof Date) && !Array.isArray(cond)) {
+      if ('in' in cond && Array.isArray(cond.in)) {
+        if (!cond.in.includes(val)) return false;
+      }
+      if ('notIn' in cond && Array.isArray(cond.notIn)) {
+        if (cond.notIn.includes(val)) return false;
+      }
+      if ('not' in cond) {
+        if (val === cond.not) return false;
+      }
+      if ('gt' in cond) {
+        const a = val instanceof Date ? val.getTime() : val;
+        const b = cond.gt instanceof Date ? cond.gt.getTime() : cond.gt;
+        if (!(a > b)) return false;
+      }
+      if ('gte' in cond) {
+        const a = val instanceof Date ? val.getTime() : val;
+        const b = cond.gte instanceof Date ? cond.gte.getTime() : cond.gte;
+        if (!(a >= b)) return false;
+      }
+      if ('lt' in cond) {
+        const a = val instanceof Date ? val.getTime() : val;
+        const b = cond.lt instanceof Date ? cond.lt.getTime() : cond.lt;
+        if (!(a < b)) return false;
+      }
+      if ('lte' in cond) {
+        const a = val instanceof Date ? val.getTime() : val;
+        const b = cond.lte instanceof Date ? cond.lte.getTime() : cond.lte;
+        if (!(a <= b)) return false;
+      }
+      continue;
+    }
+    if (val instanceof Date && cond instanceof Date) {
+      if (val.getTime() !== cond.getTime()) return false;
+    } else if (val !== cond) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sortItems(
+  items: Record<string, any>[],
+  orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>
+): Record<string, any>[] {
+  if (!orderBy) return items;
+  const specs = Array.isArray(orderBy) ? orderBy : [orderBy];
+  return [...items].sort((a, b) => {
+    for (const spec of specs) {
+      for (const [field, dir] of Object.entries(spec)) {
+        const va = a[field] instanceof Date ? a[field].getTime() : a[field];
+        const vb = b[field] instanceof Date ? b[field].getTime() : b[field];
+        if (va === vb) continue;
+        if (va === null || va === undefined) return dir === 'asc' ? -1 : 1;
+        if (vb === null || vb === undefined) return dir === 'asc' ? 1 : -1;
+        return dir === 'asc' ? (va < vb ? -1 : 1) : va > vb ? -1 : 1;
+      }
+    }
+    return 0;
+  });
 }
 
 /**
@@ -55,6 +185,26 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   private attendancesByAssignmentId = new Map<string, HomeCareAttendanceEntity>();
   private tasksById = new Map<string, HomeCareCareTaskEntity>();
   private auditLogs: AuditLogEntity[] = [];
+  private marketplaceStores: Record<MarketplaceTableKey, Map<string, Record<string, any>>> = {
+    partnerProfile: new Map(),
+    partnerPayoutAccount: new Map(),
+    partnerServiceCatalog: new Map(),
+    partnerServicePriceHistory: new Map(),
+    partnerAvailabilitySlot: new Map(),
+    platformCommissionConfig: new Map(),
+    marketplaceBooking: new Map(),
+    bookingRescheduleReceipt: new Map(),
+    paymentLedgerEntry: new Map(),
+    paymentWebhookEventReceipt: new Map(),
+    platformRefundReserveAccount: new Map(),
+    platformRefundReserveLedger: new Map(),
+    refundRequest: new Map(),
+    partnerSettlementLedger: new Map(),
+    partnerPayoutRequest: new Map(),
+    serviceDisputeTicket: new Map(),
+    partnerRecoveryLedger: new Map(),
+    partnerRecoveryDeduction: new Map(),
+  };
 
   /**
    * Resets all in-memory test tables between test cases.
@@ -70,6 +220,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     this.attendancesByAssignmentId.clear();
     this.tasksById.clear();
     this.auditLogs = [];
+    for (const key of MARKETPLACE_TABLE_KEYS) {
+      this.marketplaceStores[key].clear();
+    }
   }
 
   /**
@@ -365,6 +518,25 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         (c) => c.patientUserId === where.patientUserId
       );
       return results.map((r) => ({ ...r }));
+    },
+
+    create: async ({ data }) => {
+      const key = `${data.patientUserId}:${data.purpose}`;
+      const now = new Date();
+      const created: PatientConsentEntity = {
+        id: data.id || crypto.randomUUID(),
+        patientUserId: data.patientUserId,
+        patientProfileId: data.patientProfileId ?? null,
+        purpose: data.purpose,
+        isGranted: data.isGranted,
+        consentVersion: data.consentVersion ?? '1.0',
+        grantedAt: data.grantedAt ?? null,
+        revokedAt: data.revokedAt ?? null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      this.consentsByKey.set(key, created);
+      return { ...created };
     },
 
     upsert: async ({ where, create, update }) => {
@@ -972,6 +1144,590 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     },
   };
 
+  private enforceMarketplaceConstraints(
+    table: MarketplaceTableKey,
+    candidate: Record<string, any>,
+    existingId?: string
+  ): void {
+    const store = this.marketplaceStores[table];
+    for (const [id, row] of store.entries()) {
+      if (existingId && id === existingId) continue;
+
+      if (table === 'partnerProfile') {
+        if (row.userId === candidate.userId) {
+          throw createUniqueConstraintError(['userId']);
+        }
+        if (row.licenseNumberHash === candidate.licenseNumberHash) {
+          throw createUniqueConstraintError(['licenseNumberHash']);
+        }
+      } else if (table === 'partnerPayoutAccount') {
+        if (
+          row.partnerProfileId === candidate.partnerProfileId &&
+          row.accountDestinationHash === candidate.accountDestinationHash
+        ) {
+          throw createUniqueConstraintError(['partnerProfileId', 'accountDestinationHash']);
+        }
+      } else if (table === 'partnerServiceCatalog') {
+        if (
+          row.partnerProfileId === candidate.partnerProfileId &&
+          row.serviceCode === candidate.serviceCode
+        ) {
+          throw createUniqueConstraintError(['partnerProfileId', 'serviceCode']);
+        }
+      } else if (table === 'partnerAvailabilitySlot') {
+        const sA =
+          row.slotStartTime instanceof Date
+            ? row.slotStartTime.getTime()
+            : new Date(row.slotStartTime).getTime();
+        const eA =
+          row.slotEndTime instanceof Date
+            ? row.slotEndTime.getTime()
+            : new Date(row.slotEndTime).getTime();
+        const sB =
+          candidate.slotStartTime instanceof Date
+            ? candidate.slotStartTime.getTime()
+            : new Date(candidate.slotStartTime).getTime();
+        const eB =
+          candidate.slotEndTime instanceof Date
+            ? candidate.slotEndTime.getTime()
+            : new Date(candidate.slotEndTime).getTime();
+        if (row.partnerProfileId === candidate.partnerProfileId && sA === sB && eA === eB) {
+          throw createUniqueConstraintError([
+            'partnerProfileId',
+            'slotStartTime',
+            'slotEndTime',
+          ]);
+        }
+      } else if (table === 'platformCommissionConfig') {
+        if (candidate.isActive && row.isActive && row.scopeType === candidate.scopeType) {
+          if (candidate.scopeType === 'GLOBAL_DEFAULT') {
+            throw createUniqueConstraintError(['PlatformCommissionConfig_one_active_global_default_key']);
+          }
+          if (
+            candidate.scopeType === 'CATEGORY_OVERRIDE' &&
+            row.partnerCategory === candidate.partnerCategory
+          ) {
+            throw createUniqueConstraintError(['PlatformCommissionConfig_one_active_category_override_key']);
+          }
+          if (
+            candidate.scopeType === 'PARTNER_OVERRIDE' &&
+            row.partnerProfileId === candidate.partnerProfileId
+          ) {
+            throw createUniqueConstraintError(['PlatformCommissionConfig_one_active_partner_override_key']);
+          }
+          if (
+            candidate.scopeType === 'SERVICE_OVERRIDE' &&
+            row.serviceCatalogId === candidate.serviceCatalogId
+          ) {
+            throw createUniqueConstraintError(['PlatformCommissionConfig_one_active_service_override_key']);
+          }
+        }
+      } else if (table === 'marketplaceBooking') {
+        if (row.idempotencyKey === candidate.idempotencyKey) {
+          throw createUniqueConstraintError(['idempotencyKey']);
+        }
+        // Enforce GiST individual practitioner non-overlap exclusion constraint
+        const activeStatuses = new Set([
+          'PENDING_PAYMENT',
+          'PAYMENT_SUBMITTED_AWAITING_VERIFICATION',
+          'CONFIRMED',
+          'PARTNER_ACCEPTED',
+          'IN_PROGRESS',
+          'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION',
+          'UNRESPONSIVE_ESCALATED_ADMIN_REVIEW',
+          'COMPLETED',
+          'DISPUTED',
+        ]);
+        const facilityCategories = new Set([
+          'LAB',
+          'LABORATORY',
+          'PHARMACY',
+          'HOSPITAL',
+          'HOSPITAL_PARTNER',
+        ]);
+        if (
+          row.partnerProfileId === candidate.partnerProfileId &&
+          !facilityCategories.has(candidate.partnerCategorySnapshot) &&
+          !facilityCategories.has(row.partnerCategorySnapshot) &&
+          activeStatuses.has(row.bookingStatus) &&
+          activeStatuses.has(candidate.bookingStatus)
+        ) {
+          const sA = new Date(row.startDateTime).getTime();
+          const eA = new Date(row.endDateTime).getTime();
+          const sB = new Date(candidate.startDateTime).getTime();
+          const eB = new Date(candidate.endDateTime).getTime();
+          if (Math.max(sA, sB) < Math.min(eA, eB)) {
+            throw createUniqueConstraintError([
+              'MarketplaceBooking_individual_partner_no_time_overlap_excl',
+            ]);
+          }
+        }
+      } else if (table === 'bookingRescheduleReceipt') {
+        if (row.rescheduleIdempotencyKey === candidate.rescheduleIdempotencyKey) {
+          throw createUniqueConstraintError(['rescheduleIdempotencyKey']);
+        }
+      } else if (table === 'paymentLedgerEntry') {
+        if (row.idempotencyKey === candidate.idempotencyKey) {
+          throw createUniqueConstraintError(['idempotencyKey']);
+        }
+        if (row.externalReferenceUtr === candidate.externalReferenceUtr) {
+          throw createUniqueConstraintError(['externalReferenceUtr']);
+        }
+        if (
+          candidate.gatewayEventId &&
+          row.gatewayEventId &&
+          row.gatewayEventId === candidate.gatewayEventId
+        ) {
+          throw createUniqueConstraintError(['gatewayEventId']);
+        }
+        if (
+          candidate.entryType === 'COLLECTION_CREDIT' &&
+          candidate.verificationStatus === 'VERIFIED' &&
+          row.bookingId === candidate.bookingId &&
+          row.entryType === 'COLLECTION_CREDIT' &&
+          row.verificationStatus === 'VERIFIED'
+        ) {
+          throw createUniqueConstraintError([
+            'PaymentLedgerEntry_one_verified_collection_per_booking_key',
+          ]);
+        }
+      } else if (table === 'paymentWebhookEventReceipt') {
+        if (
+          candidate.paymentLedgerEntryId &&
+          row.paymentLedgerEntryId &&
+          row.paymentLedgerEntryId === candidate.paymentLedgerEntryId
+        ) {
+          throw createUniqueConstraintError(['paymentLedgerEntryId']);
+        }
+        if (
+          row.providerCode === candidate.providerCode &&
+          row.providerEventId === candidate.providerEventId
+        ) {
+          throw createUniqueConstraintError(['providerCode', 'providerEventId']);
+        }
+        if (
+          row.providerCode === candidate.providerCode &&
+          row.payloadSha256 === candidate.payloadSha256
+        ) {
+          throw createUniqueConstraintError(['providerCode', 'payloadSha256']);
+        }
+      } else if (table === 'platformRefundReserveLedger') {
+        if (
+          candidate.referenceRecoveryDeductionId &&
+          row.referenceRecoveryDeductionId &&
+          row.referenceRecoveryDeductionId === candidate.referenceRecoveryDeductionId
+        ) {
+          throw createUniqueConstraintError(['referenceRecoveryDeductionId']);
+        }
+        if (
+          candidate.bankTreasuryReferenceUtr &&
+          row.bankTreasuryReferenceUtr &&
+          row.bankTreasuryReferenceUtr === candidate.bankTreasuryReferenceUtr
+        ) {
+          throw createUniqueConstraintError(['bankTreasuryReferenceUtr']);
+        }
+      } else if (table === 'refundRequest') {
+        if (row.idempotencyKey === candidate.idempotencyKey) {
+          throw createUniqueConstraintError(['idempotencyKey']);
+        }
+        if (
+          candidate.disbursementReferenceUtr &&
+          row.disbursementReferenceUtr &&
+          row.disbursementReferenceUtr === candidate.disbursementReferenceUtr
+        ) {
+          throw createUniqueConstraintError(['disbursementReferenceUtr']);
+        }
+        if (
+          candidate.paymentLedgerEntryId &&
+          row.paymentLedgerEntryId &&
+          row.paymentLedgerEntryId === candidate.paymentLedgerEntryId
+        ) {
+          throw createUniqueConstraintError(['paymentLedgerEntryId']);
+        }
+        const activePendingStatuses = new Set([
+          'REFUND_REQUESTED',
+          'REFUND_PROCESSING',
+          'REFUND_GATEWAY_RECONCILIATION_REQUIRED',
+        ]);
+        const rowIsActive = activePendingStatuses.has(row.refundStatus) || row.reserveLocked === true;
+        const candIsActive =
+          activePendingStatuses.has(candidate.refundStatus) || candidate.reserveLocked === true;
+        if (row.bookingId === candidate.bookingId && rowIsActive && candIsActive) {
+          throw createUniqueConstraintError(['RefundRequest_one_active_pending_per_booking_key']);
+        }
+      } else if (table === 'partnerSettlementLedger') {
+        if (row.bookingId === candidate.bookingId) {
+          throw createUniqueConstraintError(['bookingId']);
+        }
+      } else if (table === 'partnerPayoutRequest') {
+        if (row.idempotencyKey === candidate.idempotencyKey) {
+          throw createUniqueConstraintError(['idempotencyKey']);
+        }
+        if (
+          candidate.bankReferenceUtr &&
+          row.bankReferenceUtr &&
+          row.bankReferenceUtr === candidate.bankReferenceUtr
+        ) {
+          throw createUniqueConstraintError(['bankReferenceUtr']);
+        }
+      } else if (table === 'partnerRecoveryLedger') {
+        if (row.refundRequestId === candidate.refundRequestId) {
+          throw createUniqueConstraintError(['refundRequestId']);
+        }
+      } else if (table === 'partnerRecoveryDeduction') {
+        if (
+          candidate.directRepaymentUtr &&
+          row.directRepaymentUtr &&
+          row.directRepaymentUtr === candidate.directRepaymentUtr
+        ) {
+          throw createUniqueConstraintError(['directRepaymentUtr']);
+        }
+        if (
+          candidate.payoutRequestId &&
+          row.payoutRequestId &&
+          row.recoveryLedgerId === candidate.recoveryLedgerId &&
+          row.payoutRequestId === candidate.payoutRequestId
+        ) {
+          throw createUniqueConstraintError(['recoveryLedgerId', 'payoutRequestId']);
+        }
+      }
+    }
+
+    // Enforce CHECK constraints matching migration.sql
+    if (table === 'partnerAvailabilitySlot') {
+      if (
+        candidate.bookedCount < 0 ||
+        candidate.bookedCount > candidate.maxConcurrentCapacity ||
+        candidate.maxConcurrentCapacity < 1 ||
+        candidate.maxConcurrentCapacity > 50
+      ) {
+        throw createCheckConstraintError('PartnerAvailabilitySlot_capacity_chk');
+      }
+    }
+    if (table === 'marketplaceBooking') {
+      if (
+        candidate.quotedBasePricePaise + candidate.quotedHomeVisitFeePaise !==
+          candidate.grossTotalAmountPaise ||
+        candidate.platformCommissionPaise + candidate.partnerNetPayablePaise !==
+          candidate.grossTotalAmountPaise
+      ) {
+        throw createCheckConstraintError('MarketplaceBooking_total_conservation_chk');
+      }
+    }
+  }
+
+  private enforceMarketplaceDeleteRestrict(table: MarketplaceTableKey, id: string): void {
+    const checkRef = (childTable: MarketplaceTableKey, field: string) => {
+      for (const row of this.marketplaceStores[childTable].values()) {
+        if (row[field] === id) {
+          throw createForeignKeyConstraintError(`${childTable}.${field}`);
+        }
+      }
+    };
+
+    if (table === 'partnerProfile') {
+      checkRef('partnerPayoutAccount', 'partnerProfileId');
+      checkRef('partnerServiceCatalog', 'partnerProfileId');
+      checkRef('partnerAvailabilitySlot', 'partnerProfileId');
+      checkRef('platformCommissionConfig', 'partnerProfileId');
+      checkRef('marketplaceBooking', 'partnerProfileId');
+      checkRef('partnerSettlementLedger', 'partnerProfileId');
+      checkRef('partnerPayoutRequest', 'partnerProfileId');
+      checkRef('partnerRecoveryLedger', 'partnerProfileId');
+    } else if (table === 'partnerPayoutAccount') {
+      checkRef('partnerPayoutRequest', 'payoutAccountId');
+    } else if (table === 'partnerServiceCatalog') {
+      checkRef('partnerServicePriceHistory', 'serviceCatalogId');
+      checkRef('partnerAvailabilitySlot', 'serviceCatalogId');
+      checkRef('platformCommissionConfig', 'serviceCatalogId');
+      checkRef('marketplaceBooking', 'serviceCatalogId');
+    } else if (table === 'partnerAvailabilitySlot') {
+      checkRef('marketplaceBooking', 'availabilitySlotId');
+      checkRef('bookingRescheduleReceipt', 'oldAvailabilitySlotId');
+      checkRef('bookingRescheduleReceipt', 'newAvailabilitySlotId');
+    } else if (table === 'platformCommissionConfig') {
+      checkRef('marketplaceBooking', 'appliedCommissionConfigId');
+    } else if (table === 'marketplaceBooking') {
+      checkRef('bookingRescheduleReceipt', 'bookingId');
+      checkRef('paymentLedgerEntry', 'bookingId');
+      checkRef('paymentWebhookEventReceipt', 'bookingId');
+      checkRef('refundRequest', 'bookingId');
+      checkRef('partnerSettlementLedger', 'bookingId');
+      checkRef('serviceDisputeTicket', 'bookingId');
+      checkRef('partnerRecoveryLedger', 'bookingId');
+    } else if (table === 'paymentLedgerEntry') {
+      checkRef('paymentWebhookEventReceipt', 'paymentLedgerEntryId');
+      checkRef('refundRequest', 'paymentLedgerEntryId');
+    } else if (table === 'platformRefundReserveAccount') {
+      checkRef('platformRefundReserveLedger', 'reserveAccountId');
+    } else if (table === 'refundRequest') {
+      checkRef('platformRefundReserveLedger', 'referenceRefundRequestId');
+      checkRef('partnerRecoveryLedger', 'refundRequestId');
+    } else if (table === 'partnerPayoutRequest') {
+      checkRef('partnerSettlementLedger', 'payoutRequestId');
+      checkRef('partnerRecoveryLedger', 'originalPayoutRequestId');
+      checkRef('partnerRecoveryDeduction', 'payoutRequestId');
+    } else if (table === 'partnerRecoveryLedger') {
+      checkRef('partnerRecoveryDeduction', 'recoveryLedgerId');
+    } else if (table === 'partnerRecoveryDeduction') {
+      checkRef('platformRefundReserveLedger', 'referenceRecoveryDeductionId');
+    }
+  }
+
+  private createMarketplaceDelegate(table: MarketplaceTableKey) {
+    return {
+      findUnique: async ({ where }: { where: Record<string, unknown> }) => {
+        const store = this.marketplaceStores[table];
+        if (typeof where.id === 'string') {
+          const found = store.get(where.id);
+          return found ? { ...found } : null;
+        }
+        for (const item of store.values()) {
+          let match = true;
+          for (const [k, v] of Object.entries(where)) {
+            if (v && typeof v === 'object' && !(v instanceof Date)) {
+              for (const [subK, subV] of Object.entries(v as Record<string, unknown>)) {
+                if (item[subK] !== subV) {
+                  match = false;
+                  break;
+                }
+              }
+            } else if (item[k] !== v) {
+              match = false;
+              break;
+            }
+          }
+          if (match) return { ...item };
+        }
+        return null;
+      },
+
+      findFirst: async (args?: {
+        where?: Record<string, unknown>;
+        orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
+      }) => {
+        const store = this.marketplaceStores[table];
+        let items = Array.from(store.values()).filter((item) =>
+          matchesWhereClause(item, args?.where)
+        );
+        items = sortItems(items, args?.orderBy);
+        return items.length > 0 ? { ...items[0] } : null;
+      },
+
+      findMany: async (args?: {
+        where?: Record<string, unknown>;
+        orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
+        take?: number;
+        skip?: number;
+      }) => {
+        const store = this.marketplaceStores[table];
+        let items = Array.from(store.values()).filter((item) =>
+          matchesWhereClause(item, args?.where)
+        );
+        items = sortItems(items, args?.orderBy);
+        const start = args?.skip ?? 0;
+        const end = args?.take !== undefined ? start + args.take : undefined;
+        return items.slice(start, end).map((item) => ({ ...item }));
+      },
+
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        const store = this.marketplaceStores[table];
+        const now = new Date();
+        const id = (data.id as string) || crypto.randomUUID();
+        if (store.has(id)) {
+          throw createUniqueConstraintError(['id']);
+        }
+        const tableDefaults: Record<string, any> =
+          table === 'marketplaceBooking'
+            ? {
+                refundedGrossAmountPaise: 0,
+                refundedServiceGrossPaise: 0,
+                refundedHomeVisitGrossPaise: 0,
+                refundedCommissionPaise: 0,
+                refundedPartnerAmountPaise: 0,
+                otpFailedAttempts: 0,
+                continuityHandoverRequired: false,
+                version: 1,
+              }
+            : table === 'partnerAvailabilitySlot'
+              ? {
+                  bookedCount: 0,
+                  maxConcurrentCapacity: 1,
+                  isBlocked: false,
+                  version: 1,
+                }
+              : table === 'refundRequest'
+                ? {
+                    approvedAmountPaise: 0,
+                    serviceGrossRefundedPaise: 0,
+                    homeVisitGrossRefundedPaise: 0,
+                    commissionReversedPaise: 0,
+                    partnerPayableReducedPaise: 0,
+                    reserveLockedPaise: 0,
+                    reserveLocked: false,
+                    version: 1,
+                  }
+                : table === 'partnerSettlementLedger'
+                  ? {
+                      refundDeductionPaise: 0,
+                      version: 1,
+                    }
+                  : table === 'partnerRecoveryLedger'
+                    ? {
+                        recoveredAmountPaise: 0,
+                        version: 1,
+                      }
+                    : {};
+        const record: Record<string, any> = {
+          ...tableDefaults,
+          ...data,
+          id,
+          createdAt: (data.createdAt as Date) ?? now,
+          updatedAt: (data.updatedAt as Date) ?? now,
+        };
+        this.enforceMarketplaceConstraints(table, record);
+        store.set(id, record);
+        return { ...record };
+      },
+
+      update: async ({
+        where,
+        data,
+      }: {
+        where: Record<string, unknown>;
+        data: Record<string, unknown>;
+      }) => {
+        const store = this.marketplaceStores[table];
+        let existing: Record<string, any> | undefined;
+        if (typeof where.id === 'string') {
+          existing = store.get(where.id);
+        } else {
+          for (const item of store.values()) {
+            if (matchesWhereClause(item, where)) {
+              existing = item;
+              break;
+            }
+          }
+        }
+        if (!existing) {
+          throw createNotFoundError(table);
+        }
+        const resolvedPatch: Record<string, any> = {};
+        for (const [k, v] of Object.entries(data)) {
+          if (v === undefined) continue;
+          if (
+            v &&
+            typeof v === 'object' &&
+            !(v instanceof Date) &&
+            ('increment' in (v as Record<string, unknown>) ||
+              'decrement' in (v as Record<string, unknown>))
+          ) {
+            const op = v as { increment?: number; decrement?: number };
+            const currentVal = typeof existing[k] === 'number' ? existing[k] : 0;
+            if (typeof op.increment === 'number') {
+              resolvedPatch[k] = currentVal + op.increment;
+            } else if (typeof op.decrement === 'number') {
+              resolvedPatch[k] = currentVal - op.decrement;
+            }
+          } else {
+            resolvedPatch[k] = v;
+          }
+        }
+        const updated: Record<string, any> = {
+          ...existing,
+          ...resolvedPatch,
+          updatedAt: new Date(),
+        };
+        this.enforceMarketplaceConstraints(table, updated, existing.id);
+        store.set(existing.id, updated);
+        return { ...updated };
+      },
+
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where?: Record<string, unknown>;
+        data: Record<string, unknown>;
+      }) => {
+        const store = this.marketplaceStores[table];
+        let count = 0;
+        for (const [id, item] of store.entries()) {
+          if (matchesWhereClause(item, where)) {
+            const resolvedPatch: Record<string, any> = {};
+            for (const [k, v] of Object.entries(data)) {
+              if (v === undefined) continue;
+              if (
+                v &&
+                typeof v === 'object' &&
+                !(v instanceof Date) &&
+                ('increment' in (v as Record<string, unknown>) ||
+                  'decrement' in (v as Record<string, unknown>))
+              ) {
+                const op = v as { increment?: number; decrement?: number };
+                const currentVal = typeof item[k] === 'number' ? item[k] : 0;
+                if (typeof op.increment === 'number') {
+                  resolvedPatch[k] = currentVal + op.increment;
+                } else if (typeof op.decrement === 'number') {
+                  resolvedPatch[k] = currentVal - op.decrement;
+                }
+              } else {
+                resolvedPatch[k] = v;
+              }
+            }
+            const updated: Record<string, any> = {
+              ...item,
+              ...resolvedPatch,
+              updatedAt: new Date(),
+            };
+            this.enforceMarketplaceConstraints(table, updated, id);
+            store.set(id, updated);
+            count++;
+          }
+        }
+        return { count };
+      },
+
+      delete: async ({ where }: { where: Record<string, unknown> }) => {
+        const store = this.marketplaceStores[table];
+        const id = where.id as string;
+        const existing = store.get(id);
+        if (!existing) {
+          throw createNotFoundError(table);
+        }
+        this.enforceMarketplaceDeleteRestrict(table, id);
+        store.delete(id);
+        return { ...existing };
+      },
+
+      count: async (args?: { where?: Record<string, unknown> }) => {
+        const store = this.marketplaceStores[table];
+        return Array.from(store.values()).filter((item) =>
+          matchesWhereClause(item, args?.where)
+        ).length;
+      },
+    };
+  }
+
+  partnerProfile = this.createMarketplaceDelegate('partnerProfile');
+  partnerPayoutAccount = this.createMarketplaceDelegate('partnerPayoutAccount');
+  partnerServiceCatalog = this.createMarketplaceDelegate('partnerServiceCatalog');
+  partnerServicePriceHistory = this.createMarketplaceDelegate('partnerServicePriceHistory');
+  partnerAvailabilitySlot = this.createMarketplaceDelegate('partnerAvailabilitySlot');
+  platformCommissionConfig = this.createMarketplaceDelegate('platformCommissionConfig');
+  marketplaceBooking = this.createMarketplaceDelegate('marketplaceBooking');
+  bookingRescheduleReceipt = this.createMarketplaceDelegate('bookingRescheduleReceipt');
+  paymentLedgerEntry = this.createMarketplaceDelegate('paymentLedgerEntry');
+  paymentWebhookEventReceipt = this.createMarketplaceDelegate('paymentWebhookEventReceipt');
+  platformRefundReserveAccount = this.createMarketplaceDelegate('platformRefundReserveAccount');
+  platformRefundReserveLedger = this.createMarketplaceDelegate('platformRefundReserveLedger');
+  refundRequest = this.createMarketplaceDelegate('refundRequest');
+  partnerSettlementLedger = this.createMarketplaceDelegate('partnerSettlementLedger');
+  partnerPayoutRequest = this.createMarketplaceDelegate('partnerPayoutRequest');
+  serviceDisputeTicket = this.createMarketplaceDelegate('serviceDisputeTicket');
+  partnerRecoveryLedger = this.createMarketplaceDelegate('partnerRecoveryLedger');
+  partnerRecoveryDeduction = this.createMarketplaceDelegate('partnerRecoveryDeduction');
+
   private txQueue: Promise<unknown> = Promise.resolve();
 
   async $transaction<T>(fn: (tx: DatabaseClient) => Promise<T>): Promise<T> {
@@ -987,6 +1743,11 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       const snapAttendances = new Map(this.attendancesByAssignmentId);
       const snapTasks = new Map(this.tasksById);
       const snapAudits = [...this.auditLogs];
+      const snapMarketplace: Partial<Record<MarketplaceTableKey, Map<string, Record<string, any>>>> =
+        {};
+      for (const key of MARKETPLACE_TABLE_KEYS) {
+        snapMarketplace[key] = new Map(this.marketplaceStores[key]);
+      }
 
       try {
         return await fn(this);
@@ -1001,6 +1762,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         this.attendancesByAssignmentId = snapAttendances;
         this.tasksById = snapTasks;
         this.auditLogs = snapAudits;
+        for (const key of MARKETPLACE_TABLE_KEYS) {
+          this.marketplaceStores[key] = snapMarketplace[key]!;
+        }
         throw err;
       }
     };
@@ -1015,3 +1779,4 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
 }
 
 export const testPrismaAdapter = new InMemoryPrismaAdapter();
+
