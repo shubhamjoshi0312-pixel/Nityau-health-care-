@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M48,6 A42,42 0 1,1 47.99,6 Z" />
+    <path
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="2.5"
+        android:pathData="M48,10 A38,38 0 1,1 47.99,10 Z" />
+    <!-- Medicine Delivery Package & Express Wheels -->
+    <path
+        android:fillColor="#075B49"
+        android:pathData="M24,34 h30 v24 h-30 z" />
+    <path
+        android:fillColor="#0E8B70"
+        android:pathData="M54,42 h12 l8,8 v8 h-20 z" />
+    <!-- Medical Cross on Delivery Box -->
+    <path
+        android:fillColor="#D7B66D"
+        android:pathData="M37,40 h4 v4 h4 v4 h-4 v4 h-4 v-4 h-4 v-4 h4 z" />
+    <!-- Wheels -->
+    <path
+        android:fillColor="#075B49"
+        android:pathData="M34,62 A5,5 0 1,1 33.99,62 Z M62,62 A5,5 0 1,1 61.99,62 Z" />
+</vector>

@@ -331,8 +331,16 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       if (!existing) {
         throw createNotFoundError('User');
       }
+      if (data.mobile !== undefined && data.mobile !== existing.mobile) {
+        for (const u of this.usersById.values()) {
+          if (u.id !== where.id && u.mobile === data.mobile) {
+            throw createUniqueConstraintError(['mobile']);
+          }
+        }
+      }
       const updated: UserEntity = {
         ...existing,
+        ...(data.mobile !== undefined ? { mobile: data.mobile } : {}),
         ...(data.fullName !== undefined ? { fullName: data.fullName } : {}),
         ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
         ...(data.lastLoginAt !== undefined ? { lastLoginAt: data.lastLoginAt } : {}),
@@ -476,6 +484,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         dateOfBirth: data.dateOfBirth !== undefined ? data.dateOfBirth : existing.dateOfBirth,
         gender: data.gender !== undefined ? data.gender : existing.gender,
         bloodGroup: data.bloodGroup !== undefined ? data.bloodGroup : existing.bloodGroup,
+        profilePhotoUrl:
+          data.profilePhotoUrl !== undefined ? data.profilePhotoUrl : existing.profilePhotoUrl,
         addressLine1: data.addressLine1 !== undefined ? data.addressLine1 : existing.addressLine1,
         addressLine2: data.addressLine2 !== undefined ? data.addressLine2 : existing.addressLine2,
         city: data.city !== undefined ? data.city : existing.city,
@@ -515,7 +525,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
 
     findMany: async ({ where }) => {
       const results = Array.from(this.consentsByKey.values()).filter(
-        (c) => c.patientUserId === where.patientUserId
+        (c) =>
+          c.patientUserId === where.patientUserId &&
+          (where.isGranted === undefined || c.isGranted === where.isGranted)
       );
       return results.map((r) => ({ ...r }));
     },
@@ -1106,6 +1118,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
 
     findMany: async (args) => {
       let items = [...this.auditLogs];
+      if (args?.where?.id) {
+        items = items.filter((a) => a.id === args.where!.id);
+      }
       if (args?.where?.actorId) {
         items = items.filter((a) => a.actorId === args.where!.actorId);
       }
@@ -1128,6 +1143,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
 
     count: async (args) => {
       let items = [...this.auditLogs];
+      if (args?.where?.id) {
+        items = items.filter((a) => a.id === args.where!.id);
+      }
       if (args?.where?.actorId) {
         items = items.filter((a) => a.actorId === args.where!.actorId);
       }

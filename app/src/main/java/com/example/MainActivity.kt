@@ -87,8 +87,66 @@ class SessionLifecycleCoordinator(
   val isDebugBuild: Boolean = BuildConfig.DEBUG && DemoCredentialsProvider.isDemoModeActive,
   private val cleanupScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
+  companion object {
+    const val MAX_CONSUMED_NOTIFICATION_EVENT_IDS = 64
+    const val PREFS_CONSUMED_NOTIFICATION_EVENTS = "nityaayu_consumed_notification_events"
+    const val KEY_CONSUMED_EVENT_IDS_JSON = "consumed_event_ids_ordered_v1"
+
+    internal fun isValidNotificationEventId(rawEventId: String?): Boolean {
+      if (rawEventId == null) return false
+      val trimmed = rawEventId.trim()
+      if (trimmed.isEmpty() || trimmed.length > 256) return false
+      return trimmed.none { it == '\n' || it == '\r' || it.isISOControl() }
+    }
+  }
+
+  /**
+   * Compile-time and provider-enforced debug boundary:
+   * In Release builds (`BuildConfig.DEBUG == false` and `DemoCredentialsProvider.isDemoModeActive == false`),
+   * [effectiveIsDebugBuild] is unconditionally `false` regardless of any caller-supplied [isDebugBuild] argument.
+   */
+  val effectiveIsDebugBuild: Boolean =
+    BuildConfig.DEBUG && DemoCredentialsProvider.isDemoModeActive && isDebugBuild
+
   private val lifecycleMutex = Mutex()
+
+  /**
+   * Pure leaf JVM monitor guarding in-memory state commits of [SessionLifecycleCoordinator].
+   * LOCK CONTRACT: Never invoke any external repository/client getter, callback, I/O, or suspend
+   * function while holding [stateCommitLock].
+   */
+  private val stateCommitLock = Any()
+
+  /**
+   * Dedicated leaf JVM monitor guarding the bounded 64-event [consumedNotificationEventIds] FIFO/LRU set
+   * and its synchronous `SharedPreferences` JSON array persistence.
+   */
+  private val consumedEventsPersistenceLock = Any()
+
   private var initialStartupRestoreCompleted = false
+  private var boundAuthRepositoryGeneration: Long = 0L
+  private var boundAuthenticatedUserId: String? = null
+
+  private var consumedEventsInitialized = false
+  private val consumedNotificationEventIds = LinkedHashSet<String>()
+
+  @Volatile
+  internal var forceEventPersistenceFailureForTesting: Boolean = false
+
+  private val _lastEventIdPersistenceSucceeded = MutableStateFlow<Boolean?>(null)
+  val lastEventIdPersistenceSucceeded: StateFlow<Boolean?> = _lastEventIdPersistenceSucceeded.asStateFlow()
+
+  private val _sessionGeneration = MutableStateFlow(0L)
+  val sessionGeneration: StateFlow<Long> = _sessionGeneration.asStateFlow()
+
+  private val _authorizedReminderTabTrigger = MutableStateFlow(0)
+  val authorizedReminderTabTrigger: StateFlow<Int> = _authorizedReminderTabTrigger.asStateFlow()
+
+  private val _authorizedReminderTargetPatientId = MutableStateFlow<String?>(null)
+  val authorizedReminderTargetPatientId: StateFlow<String?> = _authorizedReminderTargetPatientId.asStateFlow()
+
+  private val _authorizedReminderSessionGeneration = MutableStateFlow(-1L)
+  val authorizedReminderSessionGeneration: StateFlow<Long> = _authorizedReminderSessionGeneration.asStateFlow()
 
   private val _appSessionState = MutableStateFlow(AppSessionState.INITIALIZING)
   val appSessionState: StateFlow<AppSessionState> = _appSessionState.asStateFlow()
@@ -111,19 +169,197 @@ class SessionLifecycleCoordinator(
   private val _lastLocalCleanupSucceeded = MutableStateFlow<Boolean?>(null)
   val lastLocalCleanupSucceeded: StateFlow<Boolean?> = _lastLocalCleanupSucceeded.asStateFlow()
 
+  private fun clearAuthorizedReminderNavigationLocked() {
+    _authorizedReminderTabTrigger.value = 0
+    _authorizedReminderTargetPatientId.value = null
+    _authorizedReminderSessionGeneration.value = -1L
+  }
+
+  private fun ensureConsumedEventIdsInitializedLocked() {
+    if (consumedEventsInitialized) return
+    consumedEventsInitialized = true
+    val ctx = appContext ?: return
+    runCatching {
+      val prefs = ctx.getSharedPreferences(PREFS_CONSUMED_NOTIFICATION_EVENTS, android.content.Context.MODE_PRIVATE)
+      val rawJson = prefs.getString(KEY_CONSUMED_EVENT_IDS_JSON, null)
+      if (!rawJson.isNullOrBlank()) {
+        val arr = org.json.JSONArray(rawJson)
+        val loaded = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) {
+          val candidate = arr.optString(i, "").trim()
+          if (isValidNotificationEventId(candidate)) {
+            loaded.add(candidate)
+          }
+        }
+        val startIndex = (loaded.size - MAX_CONSUMED_NOTIFICATION_EVENT_IDS).coerceAtLeast(0)
+        for (i in startIndex until loaded.size) {
+          val id = loaded[i]
+          consumedNotificationEventIds.remove(id)
+          consumedNotificationEventIds.add(id)
+        }
+      }
+    }
+  }
+
+  private fun trimConsumedEventIdsToBoundLocked() {
+    while (consumedNotificationEventIds.size > MAX_CONSUMED_NOTIFICATION_EVENT_IDS) {
+      val iterator = consumedNotificationEventIds.iterator()
+      if (iterator.hasNext()) {
+        iterator.next()
+        iterator.remove()
+      } else {
+        break
+      }
+    }
+  }
+
+  private fun persistConsumedEventIdsLocked(): Boolean {
+    if (forceEventPersistenceFailureForTesting) {
+      _lastEventIdPersistenceSucceeded.value = false
+      return false
+    }
+    val ctx = appContext
+    if (ctx == null) {
+      _lastEventIdPersistenceSucceeded.value = true
+      return true
+    }
+    val succeeded = runCatching {
+      val arr = org.json.JSONArray()
+      for (id in consumedNotificationEventIds) {
+        arr.put(id)
+      }
+      val prefs = ctx.getSharedPreferences(PREFS_CONSUMED_NOTIFICATION_EVENTS, android.content.Context.MODE_PRIVATE)
+      prefs.edit().putString(KEY_CONSUMED_EVENT_IDS_JSON, arr.toString()).commit()
+    }.getOrDefault(false)
+    _lastEventIdPersistenceSucceeded.value = succeeded
+    return succeeded
+  }
+
+  /**
+   * Restores previously consumed event IDs (e.g. from Activity `savedInstanceState` / `rememberSaveable`),
+   * merging them in order with any durable `SharedPreferences` entries up to [MAX_CONSUMED_NOTIFICATION_EVENT_IDS].
+   */
+  fun restoreConsumedNotificationEventIds(savedIds: Collection<String>?) {
+    if (savedIds.isNullOrEmpty()) return
+    synchronized(consumedEventsPersistenceLock) {
+      ensureConsumedEventIdsInitializedLocked()
+      var mutated = false
+      for (raw in savedIds) {
+        val clean = raw.trim()
+        if (isValidNotificationEventId(clean) && clean !in consumedNotificationEventIds) {
+          consumedNotificationEventIds.add(clean)
+          mutated = true
+        }
+      }
+      if (mutated) {
+        trimConsumedEventIdsToBoundLocked()
+        persistConsumedEventIdsLocked()
+      }
+    }
+  }
+
+  fun getConsumedNotificationEventIdsSnapshot(): List<String> =
+    synchronized(consumedEventsPersistenceLock) {
+      ensureConsumedEventIdsInitializedLocked()
+      consumedNotificationEventIds.toList()
+    }
+
+  private fun checkAndRecordConsumedEventIdAtomically(cleanEventId: String): Boolean =
+    synchronized(consumedEventsPersistenceLock) {
+      ensureConsumedEventIdsInitializedLocked()
+      if (cleanEventId in consumedNotificationEventIds) {
+        return@synchronized false
+      }
+      consumedNotificationEventIds.add(cleanEventId)
+      trimConsumedEventIdsToBoundLocked()
+      persistConsumedEventIdsLocked()
+      true
+    }
+
   init {
+    synchronized(consumedEventsPersistenceLock) {
+      ensureConsumedEventIdsInitializedLocked()
+    }
     authRepository.markInitializing()
     backendClient.addInternalSessionInvalidationObserver { event ->
-      val previousUserId = _authenticatedUser.value?.id ?: authRepository.sessionState.value.user?.id
-      _authenticatedUser.value = null
-      _scopedPatientId.value = "unauthenticated_session"
-      _appSessionState.value = AppSessionState.SESSION_EXPIRED
-      _activePortal.value = ActivePortal.AUTH
-      _sessionNoticeEn.value = event.messageEn
-      _sessionNoticeHi.value = event.messageHi
-      patientRepository.markSessionUnauthorized(event.messageEn, event.messageHi)
-      cleanupScope.launch {
-        clearServerPatientRoomCacheSafely(previousUserId, preserveUnauthorizedState = true)
+      // 1. Capture all external snapshots BEFORE acquiring leaf stateCommitLock:
+      val repoStateSnapshot = authRepository.sessionState.value
+      val repoAuthoritativeGen = authRepository.currentAuthoritativeGeneration
+      val clientAuthoritativeGen = backendClient.currentSessionGeneration
+      val clientLastInvalidation = backendClient.lastSessionInvalidation
+      val clientHasActiveToken = backendClient.hasActiveSessionToken()
+
+      // Verify authoritative 401 identity:
+      // The event must be the active invalidation recorded by NityaAyuBackendClient,
+      // and BackendAuthRepository must not have already transitioned to a newer SERVER_AUTHENTICATED session.
+      val isAuthoritativeInvalidationEvent =
+        clientLastInvalidation === event &&
+          !clientHasActiveToken &&
+          repoStateSnapshot.appSessionState != AppSessionState.SERVER_AUTHENTICATED &&
+          !repoStateSnapshot.isServerAuthenticated &&
+          repoStateSnapshot.user == null
+
+      if (!isAuthoritativeInvalidationEvent) {
+        return@addInternalSessionInvalidationObserver
+      }
+
+      val candidateInvalidationGen = maxOf(repoAuthoritativeGen, clientAuthoritativeGen)
+
+      // 2. Commit coordinator state atomically under leaf stateCommitLock (ZERO external calls):
+      val committedExpiry: Pair<String?, Long>? = synchronized(stateCommitLock) {
+        val currentState = _appSessionState.value
+        val currentUser = _authenticatedUser.value
+
+        val isEligibleAuthenticatedSession =
+          (currentState == AppSessionState.SERVER_AUTHENTICATED ||
+            currentState == AppSessionState.OFFLINE_UNVERIFIED) &&
+            currentUser != null &&
+            boundAuthenticatedUserId != null &&
+            currentUser.id == boundAuthenticatedUserId
+
+        // Reject stale 401 if coordinator is not in the bound authenticated session
+        // or if boundAuthRepositoryGeneration has already advanced to/beyond candidateInvalidationGen.
+        if (
+          !isEligibleAuthenticatedSession ||
+            (boundAuthRepositoryGeneration > 0L && candidateInvalidationGen <= boundAuthRepositoryGeneration)
+        ) {
+          return@synchronized null
+        }
+
+        val previousUserId = currentUser?.id
+        _sessionGeneration.value += 1L
+        boundAuthRepositoryGeneration = candidateInvalidationGen
+        boundAuthenticatedUserId = null
+        clearAuthorizedReminderNavigationLocked()
+        _authenticatedUser.value = null
+        _scopedPatientId.value = "unauthenticated_session"
+        _appSessionState.value = AppSessionState.SESSION_EXPIRED
+        _activePortal.value = ActivePortal.AUTH
+        _sessionNoticeEn.value = event.messageEn
+        _sessionNoticeHi.value = event.messageHi
+        previousUserId to _sessionGeneration.value
+      }
+
+      // 3. Perform external repository notification and mutex-serialized Room cleanup outside stateCommitLock:
+      if (committedExpiry != null) {
+        val (previousUserId, expiredCoordinatorGen) = committedExpiry
+        if (
+          authRepository.currentAuthoritativeGeneration == repoAuthoritativeGen &&
+            authRepository.sessionState.value.appSessionState != AppSessionState.SERVER_AUTHENTICATED
+        ) {
+          patientRepository.markSessionUnauthorized(event.messageEn, event.messageHi)
+        }
+        cleanupScope.launch {
+          lifecycleMutex.withLock {
+            val shouldCleanPreviousUser = synchronized(stateCommitLock) {
+              _sessionGeneration.value == expiredCoordinatorGen ||
+                _authenticatedUser.value?.id != previousUserId
+            }
+            if (shouldCleanPreviousUser) {
+              clearServerPatientRoomCacheSafely(previousUserId, preserveUnauthorizedState = true)
+            }
+          }
+        }
       }
     }
   }
@@ -173,7 +409,7 @@ class SessionLifecycleCoordinator(
   }
 
   fun canMutateLocalPatientData(): Boolean {
-    val state = _appSessionState.value
+    val state = synchronized(stateCommitLock) { _appSessionState.value }
     return state == AppSessionState.SERVER_AUTHENTICATED || state == AppSessionState.LOCAL_DEBUG_DEMO
   }
 
@@ -182,53 +418,83 @@ class SessionLifecycleCoordinator(
    * Deduplicated so duplicate startup calls do not trigger redundant network requests.
    */
   suspend fun restoreStartupSession(forceRetry: Boolean = false): SessionRestoreResult {
-    lifecycleMutex.withLock {
-      if (initialStartupRestoreCompleted && !forceRetry) {
-        val currentState = _appSessionState.value
-        val currentUser = _authenticatedUser.value
-        return when {
-          currentState == AppSessionState.SERVER_AUTHENTICATED && currentUser != null ->
-            SessionRestoreResult.Verified(currentUser, "deduplicated_startup_restore")
-          currentState == AppSessionState.OFFLINE_UNVERIFIED && currentUser != null ->
-            SessionRestoreResult.OfflineUnverified(
-              cachedUser = currentUser,
-              isTimeout = false,
-              noticeEn = _sessionNoticeEn.value.orEmpty(),
-              noticeHi = _sessionNoticeHi.value.orEmpty()
-            )
-          else -> SessionRestoreResult.NoStoredSession
+    val preRestoreUserId: String? = lifecycleMutex.withLock {
+      val cachedShortcut: SessionRestoreResult? = synchronized(stateCommitLock) {
+        if (initialStartupRestoreCompleted && !forceRetry) {
+          val currentState = _appSessionState.value
+          val currentUser = _authenticatedUser.value
+          when {
+            currentState == AppSessionState.SERVER_AUTHENTICATED && currentUser != null ->
+              SessionRestoreResult.Verified(currentUser, "deduplicated_startup_restore")
+            currentState == AppSessionState.OFFLINE_UNVERIFIED && currentUser != null ->
+              SessionRestoreResult.OfflineUnverified(
+                cachedUser = currentUser,
+                isTimeout = false,
+                noticeEn = _sessionNoticeEn.value.orEmpty(),
+                noticeHi = _sessionNoticeHi.value.orEmpty()
+              )
+            else -> SessionRestoreResult.NoStoredSession
+          }
+        } else {
+          _appSessionState.value = AppSessionState.RESTORING_SESSION
+          null
         }
       }
-      _appSessionState.value = AppSessionState.RESTORING_SESSION
+      if (cachedShortcut != null) {
+        return cachedShortcut
+      }
+      val coordinatorUserId = synchronized(stateCommitLock) { _authenticatedUser.value?.id }
+      coordinatorUserId ?: authRepository.sessionState.value.user?.id
     }
 
-    val preRestoreUserId = _authenticatedUser.value?.id ?: authRepository.sessionState.value.user?.id
     val restoreResult = authRepository.restoreAndVerifyPersistedSession()
 
     return lifecycleMutex.withLock {
-      initialStartupRestoreCompleted = true
+      val postRestoreAuthGen = maxOf(
+        authRepository.currentAuthoritativeGeneration,
+        backendClient.currentSessionGeneration
+      )
       when (restoreResult) {
         is SessionRestoreResult.NoStoredSession -> {
-          _authenticatedUser.value = null
-          _scopedPatientId.value = "unauthenticated_session"
-          _appSessionState.value = AppSessionState.UNAUTHENTICATED
-          _activePortal.value = ActivePortal.AUTH
+          synchronized(stateCommitLock) {
+            initialStartupRestoreCompleted = true
+            _sessionGeneration.value += 1L
+            boundAuthRepositoryGeneration = postRestoreAuthGen
+            boundAuthenticatedUserId = null
+            clearAuthorizedReminderNavigationLocked()
+            _authenticatedUser.value = null
+            _scopedPatientId.value = "unauthenticated_session"
+            _appSessionState.value = AppSessionState.UNAUTHENTICATED
+            _activePortal.value = ActivePortal.AUTH
+          }
           patientRepository.clearProfileState()
           restoreResult
         }
 
         is SessionRestoreResult.Verified -> {
           val verifiedUser = restoreResult.user
-          _authenticatedUser.value = verifiedUser
-          _sessionNoticeEn.value = null
-          _sessionNoticeHi.value = null
-          _appSessionState.value = AppSessionState.SERVER_AUTHENTICATED
-          if (verifiedUser.role in BackendAuthRepository.CLINICAL_STAFF_ROLES) {
-            _scopedPatientId.value = "staff_${verifiedUser.id}"
-            _activePortal.value = ActivePortal.STAFF_PORTAL
-          } else {
-            _scopedPatientId.value = BackendAuthRepository.scopedServerPatientId(verifiedUser.id)
-            _activePortal.value = ActivePortal.PATIENT_PORTAL
+          val isClinicalStaff = verifiedUser.role in BackendAuthRepository.CLINICAL_STAFF_ROLES
+          val targetScopedId =
+            if (isClinicalStaff) "staff_${verifiedUser.id}"
+            else BackendAuthRepository.scopedServerPatientId(verifiedUser.id)
+          val targetPortal =
+            if (isClinicalStaff) ActivePortal.STAFF_PORTAL
+            else ActivePortal.PATIENT_PORTAL
+
+          synchronized(stateCommitLock) {
+            initialStartupRestoreCompleted = true
+            _sessionGeneration.value += 1L
+            boundAuthRepositoryGeneration = postRestoreAuthGen
+            boundAuthenticatedUserId = verifiedUser.id
+            clearAuthorizedReminderNavigationLocked()
+            _authenticatedUser.value = verifiedUser
+            _sessionNoticeEn.value = null
+            _sessionNoticeHi.value = null
+            _appSessionState.value = AppSessionState.SERVER_AUTHENTICATED
+            _scopedPatientId.value = targetScopedId
+            _activePortal.value = targetPortal
+          }
+          if (!isClinicalStaff) {
             patientRepository.loadAuthenticatedPatientProfile(
               expectedUser = verifiedUser,
               profileDao = profileDao
@@ -238,25 +504,42 @@ class SessionLifecycleCoordinator(
         }
 
         is SessionRestoreResult.ExpiredOrRevoked -> {
-          val prevId = restoreResult.expiredUserId ?: preRestoreUserId ?: _authenticatedUser.value?.id
-          _authenticatedUser.value = null
-          _scopedPatientId.value = "unauthenticated_session"
-          _appSessionState.value = AppSessionState.SESSION_EXPIRED
-          _activePortal.value = ActivePortal.AUTH
-          _sessionNoticeEn.value = restoreResult.messageEn
-          _sessionNoticeHi.value = restoreResult.messageHi
+          val prevId = synchronized(stateCommitLock) {
+            val resolvedPrev =
+              restoreResult.expiredUserId ?: preRestoreUserId ?: _authenticatedUser.value?.id
+            initialStartupRestoreCompleted = true
+            _sessionGeneration.value += 1L
+            boundAuthRepositoryGeneration = postRestoreAuthGen
+            boundAuthenticatedUserId = null
+            clearAuthorizedReminderNavigationLocked()
+            _authenticatedUser.value = null
+            _scopedPatientId.value = "unauthenticated_session"
+            _appSessionState.value = AppSessionState.SESSION_EXPIRED
+            _activePortal.value = ActivePortal.AUTH
+            _sessionNoticeEn.value = restoreResult.messageEn
+            _sessionNoticeHi.value = restoreResult.messageHi
+            resolvedPrev
+          }
           clearServerPatientRoomCacheSafely(prevId)
           restoreResult
         }
 
         is SessionRestoreResult.OfflineUnverified -> {
           val cachedUser = restoreResult.cachedUser
-          _authenticatedUser.value = cachedUser
-          _scopedPatientId.value = BackendAuthRepository.scopedServerPatientId(cachedUser.id)
-          _appSessionState.value = AppSessionState.OFFLINE_UNVERIFIED
-          _activePortal.value = ActivePortal.PATIENT_PORTAL
-          _sessionNoticeEn.value = restoreResult.noticeEn
-          _sessionNoticeHi.value = restoreResult.noticeHi
+          val targetScopedId = BackendAuthRepository.scopedServerPatientId(cachedUser.id)
+          synchronized(stateCommitLock) {
+            initialStartupRestoreCompleted = true
+            _sessionGeneration.value += 1L
+            boundAuthRepositoryGeneration = postRestoreAuthGen
+            boundAuthenticatedUserId = cachedUser.id
+            clearAuthorizedReminderNavigationLocked()
+            _authenticatedUser.value = cachedUser
+            _scopedPatientId.value = targetScopedId
+            _appSessionState.value = AppSessionState.OFFLINE_UNVERIFIED
+            _activePortal.value = ActivePortal.PATIENT_PORTAL
+            _sessionNoticeEn.value = restoreResult.noticeEn
+            _sessionNoticeHi.value = restoreResult.noticeHi
+          }
           patientRepository.clearProfileState()
           restoreResult
         }
@@ -269,17 +552,27 @@ class SessionLifecycleCoordinator(
    * Cleans up any previous patient's in-memory and Room profile data before binding the new user.
    */
   suspend fun onVerifiedPatientSessionHandoff(session: RemoteAuthSession): Boolean = lifecycleMutex.withLock {
-    val previousUserId = _authenticatedUser.value?.id
+    val previousUserId = synchronized(stateCommitLock) { _authenticatedUser.value?.id }
     if (previousUserId != null && previousUserId != session.user.id) {
       val cleanupOk = clearServerPatientRoomCacheSafely(previousUserId)
       if (!cleanupOk) {
         authRepository.clearLocalSessionImmediatelyForLogout()
-        _authenticatedUser.value = null
-        _scopedPatientId.value = "unauthenticated_session"
-        _appSessionState.value = AppSessionState.AUTH_ERROR
-        _sessionNoticeEn.value = "Account switch blocked because previous local cache cleanup failed."
-        _sessionNoticeHi.value = "पिछला लोकल कैश साफ़ न हो पाने के कारण खाता बदलना रोक दिया गया।"
-        _activePortal.value = ActivePortal.AUTH
+        val errGen = maxOf(
+          authRepository.currentAuthoritativeGeneration,
+          backendClient.currentSessionGeneration
+        )
+        synchronized(stateCommitLock) {
+          _sessionGeneration.value += 1L
+          boundAuthRepositoryGeneration = errGen
+          boundAuthenticatedUserId = null
+          clearAuthorizedReminderNavigationLocked()
+          _authenticatedUser.value = null
+          _scopedPatientId.value = "unauthenticated_session"
+          _appSessionState.value = AppSessionState.AUTH_ERROR
+          _sessionNoticeEn.value = "Account switch blocked because previous local cache cleanup failed."
+          _sessionNoticeHi.value = "पिछला लोकल कैश साफ़ न हो पाने के कारण खाता बदलना रोक दिया गया।"
+          _activePortal.value = ActivePortal.AUTH
+        }
         return@withLock false
       }
     } else {
@@ -288,20 +581,41 @@ class SessionLifecycleCoordinator(
 
     val accepted = authRepository.acceptVerifiedAuthSession(session)
     if (!accepted) {
-      _authenticatedUser.value = null
-      _scopedPatientId.value = "unauthenticated_session"
-      _appSessionState.value = AppSessionState.AUTH_ERROR
-      _activePortal.value = ActivePortal.AUTH
+      val errGen = maxOf(
+        authRepository.currentAuthoritativeGeneration,
+        backendClient.currentSessionGeneration
+      )
+      synchronized(stateCommitLock) {
+        _sessionGeneration.value += 1L
+        boundAuthRepositoryGeneration = errGen
+        boundAuthenticatedUserId = null
+        clearAuthorizedReminderNavigationLocked()
+        _authenticatedUser.value = null
+        _scopedPatientId.value = "unauthenticated_session"
+        _appSessionState.value = AppSessionState.AUTH_ERROR
+        _activePortal.value = ActivePortal.AUTH
+      }
       return@withLock false
     }
 
-    initialStartupRestoreCompleted = true
-    _authenticatedUser.value = session.user
-    _scopedPatientId.value = BackendAuthRepository.scopedServerPatientId(session.user.id)
-    _appSessionState.value = AppSessionState.SERVER_AUTHENTICATED
-    _sessionNoticeEn.value = null
-    _sessionNoticeHi.value = null
-    _activePortal.value = ActivePortal.PATIENT_PORTAL
+    val committedAuthGen = maxOf(
+      authRepository.currentAuthoritativeGeneration,
+      backendClient.currentSessionGeneration
+    )
+    val scopedId = BackendAuthRepository.scopedServerPatientId(session.user.id)
+    synchronized(stateCommitLock) {
+      initialStartupRestoreCompleted = true
+      _sessionGeneration.value += 1L
+      boundAuthRepositoryGeneration = committedAuthGen
+      boundAuthenticatedUserId = session.user.id
+      clearAuthorizedReminderNavigationLocked()
+      _authenticatedUser.value = session.user
+      _scopedPatientId.value = scopedId
+      _appSessionState.value = AppSessionState.SERVER_AUTHENTICATED
+      _sessionNoticeEn.value = null
+      _sessionNoticeHi.value = null
+      _activePortal.value = ActivePortal.PATIENT_PORTAL
+    }
 
     patientRepository.loadAuthenticatedPatientProfile(
       expectedUser = session.user,
@@ -312,47 +626,208 @@ class SessionLifecycleCoordinator(
 
   /**
    * Enters the Debug-only Demo Sandbox (`LOCAL_DEBUG_DEMO`).
-   * Strictly rejected in Release builds (`isDebugBuild == false`).
+   * Strictly rejected in Release builds (`effectiveIsDebugBuild == false`).
    * Wipes both RAM token and persisted encrypted session token so an old server session is never restored.
    */
   suspend fun onEnterDebugDemoSandbox(demoMobile: String): Boolean = lifecycleMutex.withLock {
-    if (!isDebugBuild) {
+    if (!effectiveIsDebugBuild) {
       return@withLock false
     }
-    val previousUserId = _authenticatedUser.value?.id
+    val previousUserId = synchronized(stateCommitLock) { _authenticatedUser.value?.id }
     val entered = authRepository.enterDebugDemoSandboxSession(demoMobile, isDebugBuild = true)
     if (!entered) {
       return@withLock false
     }
-    initialStartupRestoreCompleted = true
-    _authenticatedUser.value = null
-    _scopedPatientId.value = "demo_patient_${demoMobile.trim()}"
-    _appSessionState.value = AppSessionState.LOCAL_DEBUG_DEMO
-    _sessionNoticeEn.value = null
-    _sessionNoticeHi.value = null
-    _activePortal.value = ActivePortal.PATIENT_PORTAL
+    val demoAuthGen = maxOf(
+      authRepository.currentAuthoritativeGeneration,
+      backendClient.currentSessionGeneration
+    )
+    val cleanDemoScopedId = "demo_patient_${demoMobile.trim()}"
+    synchronized(stateCommitLock) {
+      initialStartupRestoreCompleted = true
+      _sessionGeneration.value += 1L
+      boundAuthRepositoryGeneration = demoAuthGen
+      boundAuthenticatedUserId = null
+      clearAuthorizedReminderNavigationLocked()
+      _authenticatedUser.value = null
+      _scopedPatientId.value = cleanDemoScopedId
+      _appSessionState.value = AppSessionState.LOCAL_DEBUG_DEMO
+      _sessionNoticeEn.value = null
+      _sessionNoticeHi.value = null
+      _activePortal.value = ActivePortal.PATIENT_PORTAL
+    }
     clearServerPatientRoomCacheSafely(previousUserId)
     return@withLock true
   }
 
   /**
+   * Shared internal Guest Preview transition implementation.
+   *
+   * PRECONDITION: [lifecycleMutex] MUST already be held by the caller.
+   * Strictly rejects Release builds (`!effectiveIsDebugBuild`) on line 1 before any token, state,
+   * Room, or alarm mutation.
+   */
+  private suspend fun enterGuestPreviewLocked(
+    guestId: String,
+    authorizeMedicineRemindersTab: Boolean
+  ): Boolean {
+    if (!effectiveIsDebugBuild) {
+      return false
+    }
+    val previousUserId = synchronized(stateCommitLock) { _authenticatedUser.value?.id }
+    authRepository.enterGuestPreviewSession(guestId)
+    val guestAuthGen = maxOf(
+      authRepository.currentAuthoritativeGeneration,
+      backendClient.currentSessionGeneration
+    )
+    synchronized(stateCommitLock) {
+      initialStartupRestoreCompleted = true
+      _sessionGeneration.value += 1L
+      boundAuthRepositoryGeneration = guestAuthGen
+      boundAuthenticatedUserId = null
+      _authenticatedUser.value = null
+      _scopedPatientId.value = "guest_readonly_preview"
+      _appSessionState.value = AppSessionState.GUEST_PREVIEW
+      _sessionNoticeEn.value = null
+      _sessionNoticeHi.value = null
+      _activePortal.value = ActivePortal.PATIENT_PORTAL
+      if (authorizeMedicineRemindersTab) {
+        _authorizedReminderTabTrigger.value += 1
+        _authorizedReminderTargetPatientId.value = "guest_readonly_preview"
+        _authorizedReminderSessionGeneration.value = _sessionGeneration.value
+      } else {
+        clearAuthorizedReminderNavigationLocked()
+      }
+    }
+    clearServerPatientRoomCacheSafely(previousUserId)
+    return true
+  }
+
+  /**
    * Enters Read-Only Guest Preview (`GUEST_PREVIEW`).
+   * Strictly rejected in Release builds (`effectiveIsDebugBuild == false`) before any mutation.
    * Wipes both RAM token and persisted encrypted session token, and blocks all profile/vital mutations.
    */
   suspend fun onEnterGuestPreview(
     guestId: String = "guest_session_${System.currentTimeMillis()}_${UUID.randomUUID().toString().substring(0, 4)}"
   ): Boolean = lifecycleMutex.withLock {
-    val previousUserId = _authenticatedUser.value?.id
-    authRepository.enterGuestPreviewSession(guestId)
-    initialStartupRestoreCompleted = true
-    _authenticatedUser.value = null
-    _scopedPatientId.value = "guest_readonly_preview"
-    _appSessionState.value = AppSessionState.GUEST_PREVIEW
-    _sessionNoticeEn.value = null
-    _sessionNoticeHi.value = null
-    _activePortal.value = ActivePortal.PATIENT_PORTAL
-    clearServerPatientRoomCacheSafely(previousUserId)
-    return@withLock true
+    enterGuestPreviewLocked(
+      guestId = guestId,
+      authorizeMedicineRemindersTab = false
+    )
+  }
+
+  /**
+   * Evaluates and consumes an explicit, non-blank [notificationEventId] at most once within the
+   * bounded 64-event deduplication window after startup session restoration settles.
+   *
+   * Replay-Protection & Persistence Contract:
+   * 1. Rejects missing, blank, or malformed [notificationEventId] values (`false`); never mints
+   *    fallback UUIDs or process-local counter IDs.
+   * 2. Defers evaluation while `INITIALIZING` or `RESTORING_SESSION` without marking the event consumed.
+   * 3. Atomically checks and records [notificationEventId] in the ordered 64-ID FIFO/LRU set backed
+   *    by `SharedPreferences` JSON array (`consumed_event_ids_ordered_v1`). Replay protection is
+   *    guaranteed across the 64 most recently consumed distinct notification events; if `commit()`
+   *    returns `false` or throws, [lastEventIdPersistenceSucceeded] is recorded as `false` while
+   *    retaining the consumed ID in memory fail-safely.
+   * 4. Authenticated patient navigation (`SERVER_AUTHENTICATED` or `OFFLINE_UNVERIFIED`) requires
+   *    exact non-blank equality between [notificationPatientId] and the current patient's
+   *    `BackendAuthRepository.scopedServerPatientId(authenticatedUser.id)`.
+   * 5. Unauthenticated notification in Release (`!effectiveIsDebugBuild`) is consumed and rejected
+   *    without leaving `ActivePortal.AUTH`.
+   */
+  suspend fun consumeNotificationReminderEvent(
+    notificationEventId: String?,
+    notificationPatientId: String?
+  ): Boolean = lifecycleMutex.withLock {
+    if (!isValidNotificationEventId(notificationEventId)) {
+      return@withLock false
+    }
+    val cleanEventId = notificationEventId!!.trim()
+
+    val isRestoringOrInitializing = synchronized(stateCommitLock) {
+      val currentState = _appSessionState.value
+      currentState == AppSessionState.INITIALIZING ||
+        currentState == AppSessionState.RESTORING_SESSION
+    }
+    if (isRestoringOrInitializing) {
+      return@withLock false
+    }
+
+    if (!checkAndRecordConsumedEventIdAtomically(cleanEventId)) {
+      return@withLock false
+    }
+
+    val directPortalDecision: Boolean? = synchronized(stateCommitLock) {
+      val currentState = _appSessionState.value
+      val currentPortal = _activePortal.value
+      val currentUser = _authenticatedUser.value
+      val currentScopedId = _scopedPatientId.value
+
+      val expectedServerScopedId =
+        currentUser?.id?.takeIf { it.isNotBlank() }?.let {
+          BackendAuthRepository.scopedServerPatientId(it)
+        }
+
+      val isVerifiedAuthenticatedPatientPortal =
+        (currentState == AppSessionState.SERVER_AUTHENTICATED ||
+          currentState == AppSessionState.OFFLINE_UNVERIFIED) &&
+          currentPortal == ActivePortal.PATIENT_PORTAL &&
+          !expectedServerScopedId.isNullOrBlank() &&
+          currentScopedId == expectedServerScopedId
+
+      if (isVerifiedAuthenticatedPatientPortal) {
+        if (!notificationPatientId.isNullOrBlank() && notificationPatientId == expectedServerScopedId) {
+          _authorizedReminderTabTrigger.value += 1
+          _authorizedReminderTargetPatientId.value = expectedServerScopedId
+          _authorizedReminderSessionGeneration.value = _sessionGeneration.value
+          return@synchronized true
+        }
+        return@synchronized false
+      }
+
+      if (
+        currentState == AppSessionState.LOCAL_DEBUG_DEMO &&
+          currentPortal == ActivePortal.PATIENT_PORTAL &&
+          effectiveIsDebugBuild
+      ) {
+        if (!notificationPatientId.isNullOrBlank() && notificationPatientId == currentScopedId) {
+          _authorizedReminderTabTrigger.value += 1
+          _authorizedReminderTargetPatientId.value = currentScopedId
+          _authorizedReminderSessionGeneration.value = _sessionGeneration.value
+          return@synchronized true
+        }
+        return@synchronized false
+      }
+
+      if (currentPortal == ActivePortal.AUTH && effectiveIsDebugBuild) {
+        null // Delegate to shared enterGuestPreviewLocked outside stateCommitLock
+      } else {
+        false
+      }
+    }
+
+    if (directPortalDecision != null) {
+      return@withLock directPortalDecision
+    }
+
+    val guestIdToEnter =
+      when {
+        notificationPatientId != null && notificationPatientId.startsWith("guest_session_") ->
+          notificationPatientId
+        notificationPatientId.isNullOrBlank() ->
+          "guest_session_${System.currentTimeMillis()}_notification"
+        else -> null
+      }
+
+    if (guestIdToEnter != null) {
+      return@withLock enterGuestPreviewLocked(
+        guestId = guestIdToEnter,
+        authorizeMedicineRemindersTab = true
+      )
+    }
+
+    return@withLock false
   }
 
   /**
@@ -368,17 +843,27 @@ class SessionLifecycleCoordinator(
    *    (plus setting [lastLocalCleanupSucceeded] = `false` and a non-sensitive notice) if cleanup failed.
    */
   suspend fun performLogout(): Boolean = lifecycleMutex.withLock {
-    val activeUserBeforeLogout = _authenticatedUser.value?.id
+    val activeUserBeforeLogout = synchronized(stateCommitLock) { _authenticatedUser.value?.id }
     patientRepository.clearProfileState()
     val (authPreviousUserId, tokenToRevoke) = authRepository.clearLocalSessionImmediatelyForLogout()
     val previousUserId = activeUserBeforeLogout ?: authPreviousUserId
+    val logoutAuthGen = maxOf(
+      authRepository.currentAuthoritativeGeneration,
+      backendClient.currentSessionGeneration
+    )
 
-    _authenticatedUser.value = null
-    _scopedPatientId.value = "unauthenticated_session"
-    _appSessionState.value = AppSessionState.UNAUTHENTICATED
-    _sessionNoticeEn.value = null
-    _sessionNoticeHi.value = null
-    _activePortal.value = ActivePortal.AUTH
+    synchronized(stateCommitLock) {
+      _sessionGeneration.value += 1L
+      boundAuthRepositoryGeneration = logoutAuthGen
+      boundAuthenticatedUserId = null
+      clearAuthorizedReminderNavigationLocked()
+      _authenticatedUser.value = null
+      _scopedPatientId.value = "unauthenticated_session"
+      _appSessionState.value = AppSessionState.UNAUTHENTICATED
+      _sessionNoticeEn.value = null
+      _sessionNoticeHi.value = null
+      _activePortal.value = ActivePortal.AUTH
+    }
 
     if (!tokenToRevoke.isNullOrBlank()) {
       cleanupScope.launch {
@@ -390,8 +875,12 @@ class SessionLifecycleCoordinator(
 
     val cleanupSucceeded = clearServerPatientRoomCacheSafely(previousUserId)
     if (!cleanupSucceeded) {
-      _sessionNoticeEn.value = "Signed out, but local cache cleanup encountered an error."
-      _sessionNoticeHi.value = "लॉगआउट हो गया है, लेकिन लोकल कैश साफ़ करने में त्रुटि हुई।"
+      synchronized(stateCommitLock) {
+        if (_appSessionState.value == AppSessionState.UNAUTHENTICATED) {
+          _sessionNoticeEn.value = "Signed out, but local cache cleanup encountered an error."
+          _sessionNoticeHi.value = "लॉगआउट हो गया है, लेकिन लोकल कैश साफ़ करने में त्रुटि हुई।"
+        }
+      }
     }
     return@withLock cleanupSucceeded
   }
@@ -399,15 +888,61 @@ class SessionLifecycleCoordinator(
 
 class MainActivity : ComponentActivity() {
 
+  companion object {
+    private const val KEY_PENDING_NOTIFICATION_EVENT_ID = "key_pending_notification_event_id"
+    private const val KEY_PENDING_NOTIFICATION_PATIENT_ID = "key_pending_notification_patient_id"
+
+    /**
+     * Extracts an explicit, valid `EXTRA_NOTIFICATION_EVENT_ID` from [intent] if and only if
+     * `EXTRA_OPEN_MEDICINE_REMINDERS == true` and the launch is not a historical Recents replay.
+     *
+     * Never mints fallback UUIDs or counter IDs for legacy/malformed intents lacking an event ID,
+     * and always strips the consumed extras from [intent].
+     */
+    internal fun extractAndStripExplicitNotificationIntent(
+      intent: Intent?
+    ): Pair<String, String?>? {
+      if (intent == null) return null
+      val isLaunchedFromHistory =
+        (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+      val hasOpenReminderFlag =
+        intent.getBooleanExtra("EXTRA_OPEN_MEDICINE_REMINDERS", false)
+      val rawEventId = intent.getStringExtra("EXTRA_NOTIFICATION_EVENT_ID")
+      val rawPatientId = intent.getStringExtra("EXTRA_PATIENT_ID")
+
+      if (hasOpenReminderFlag || rawEventId != null) {
+        intent.removeExtra("EXTRA_OPEN_MEDICINE_REMINDERS")
+        intent.removeExtra("EXTRA_NOTIFICATION_EVENT_ID")
+      }
+
+      if (!hasOpenReminderFlag || isLaunchedFromHistory) {
+        return null
+      }
+      if (!SessionLifecycleCoordinator.isValidNotificationEventId(rawEventId)) {
+        return null
+      }
+      return rawEventId!!.trim() to rawPatientId
+    }
+  }
+
   private val openMedicineRemindersTrigger = mutableIntStateOf(0)
   private val notificationPatientIdState = mutableStateOf<String?>(null)
+  private val notificationEventIdState = mutableStateOf<String?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
 
-    if (intent?.getBooleanExtra("EXTRA_OPEN_MEDICINE_REMINDERS", false) == true) {
-      notificationPatientIdState.value = intent.getStringExtra("EXTRA_PATIENT_ID")
+    notificationEventIdState.value =
+      savedInstanceState?.getString(KEY_PENDING_NOTIFICATION_EVENT_ID)
+    notificationPatientIdState.value =
+      savedInstanceState?.getString(KEY_PENDING_NOTIFICATION_PATIENT_ID)
+
+    val extracted = extractAndStripExplicitNotificationIntent(intent)
+    if (extracted != null) {
+      val (explicitEventId, patientId) = extracted
+      notificationEventIdState.value = explicitEventId
+      notificationPatientIdState.value = patientId
       openMedicineRemindersTrigger.intValue++
     }
 
@@ -426,6 +961,7 @@ class MainActivity : ComponentActivity() {
             initialOpenReminders = openMedicineRemindersTrigger.intValue > 0,
             openRemindersTrigger = openMedicineRemindersTrigger.intValue,
             notificationPatientId = notificationPatientIdState.value,
+            notificationEventId = notificationEventIdState.value,
             userPreferences = userPreferences,
             onToggleLanguage = {
               lifecycleScope.launch(Dispatchers.IO) {
@@ -452,13 +988,22 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    outState.putString(KEY_PENDING_NOTIFICATION_EVENT_ID, notificationEventIdState.value)
+    outState.putString(KEY_PENDING_NOTIFICATION_PATIENT_ID, notificationPatientIdState.value)
+  }
+
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    setIntent(intent)
-    if (intent.getBooleanExtra("EXTRA_OPEN_MEDICINE_REMINDERS", false)) {
-      notificationPatientIdState.value = intent.getStringExtra("EXTRA_PATIENT_ID")
+    val extracted = extractAndStripExplicitNotificationIntent(intent)
+    if (extracted != null) {
+      val (explicitEventId, patientId) = extracted
+      notificationEventIdState.value = explicitEventId
+      notificationPatientIdState.value = patientId
       openMedicineRemindersTrigger.intValue++
     }
+    setIntent(intent)
   }
 }
 
@@ -467,6 +1012,7 @@ fun NityaAyuAppRoot(
   initialOpenReminders: Boolean,
   openRemindersTrigger: Int = 0,
   notificationPatientId: String? = null,
+  notificationEventId: String? = null,
   userPreferences: AppUserPreferences,
   onToggleLanguage: () -> Unit,
   onCleanGuestSessions: () -> Unit
@@ -524,6 +1070,10 @@ fun NityaAyuAppRoot(
   val activePortal by sessionCoordinator.activePortal.collectAsStateWithLifecycle()
   val authenticatedUser by sessionCoordinator.authenticatedUser.collectAsStateWithLifecycle()
   val activePatientId by sessionCoordinator.scopedPatientId.collectAsStateWithLifecycle()
+  val sessionGeneration by sessionCoordinator.sessionGeneration.collectAsStateWithLifecycle()
+  val authorizedReminderTabTrigger by sessionCoordinator.authorizedReminderTabTrigger.collectAsStateWithLifecycle()
+  val authorizedReminderTargetPatientId by sessionCoordinator.authorizedReminderTargetPatientId.collectAsStateWithLifecycle()
+  val authorizedReminderSessionGeneration by sessionCoordinator.authorizedReminderSessionGeneration.collectAsStateWithLifecycle()
   val noticeEn by sessionCoordinator.sessionNoticeEn.collectAsStateWithLifecycle()
   val noticeHi by sessionCoordinator.sessionNoticeHi.collectAsStateWithLifecycle()
 
@@ -551,24 +1101,37 @@ fun NityaAyuAppRoot(
   val isGuest = appSessionState == AppSessionState.GUEST_PREVIEW
   val sessionInvalidationNotice = if (userPreferences.isHindi) noticeHi else noticeEn
 
-  val initialTab = remember(initialOpenReminders, openRemindersTrigger) {
-    if (initialOpenReminders || openRemindersTrigger > 0) NavigationTab.MEDICINE else NavigationTab.HOME
-  }
-
-  LaunchedEffect(initialOpenReminders, openRemindersTrigger, notificationPatientId, appSessionState) {
+  LaunchedEffect(
+    notificationEventId,
+    notificationPatientId,
+    appSessionState,
+    activePortal,
+    activePatientId,
+    sessionGeneration
+  ) {
     if (
-      (initialOpenReminders || openRemindersTrigger > 0) &&
-      activePortal == ActivePortal.AUTH &&
-      appSessionState != AppSessionState.INITIALIZING &&
-      appSessionState != AppSessionState.RESTORING_SESSION
+      !notificationEventId.isNullOrBlank() &&
+        appSessionState != AppSessionState.INITIALIZING &&
+        appSessionState != AppSessionState.RESTORING_SESSION
     ) {
-      if (notificationPatientId != null && notificationPatientId.startsWith("guest_session_")) {
-        sessionCoordinator.onEnterGuestPreview(notificationPatientId)
-      } else if (notificationPatientId.isNullOrBlank()) {
-        sessionCoordinator.onEnterGuestPreview("guest_session_${System.currentTimeMillis()}_notification")
-      }
+      sessionCoordinator.consumeNotificationReminderEvent(
+        notificationEventId = notificationEventId,
+        notificationPatientId = notificationPatientId
+      )
     }
   }
+
+  val isReminderNavigationValidForActiveSession =
+    authorizedReminderTabTrigger > 0 &&
+      authorizedReminderSessionGeneration == sessionGeneration &&
+      authorizedReminderTargetPatientId == activePatientId
+
+  val initialTab =
+    if (isReminderNavigationValidForActiveSession) NavigationTab.MEDICINE
+    else NavigationTab.HOME
+  val effectivePortalRemindersTrigger =
+    if (isReminderNavigationValidForActiveSession) authorizedReminderTabTrigger
+    else 0
 
   if (appSessionState == AppSessionState.INITIALIZING || appSessionState == AppSessionState.RESTORING_SESSION) {
     Box(
@@ -650,7 +1213,7 @@ fun NityaAyuAppRoot(
           isGuest = isGuest,
           isHindi = userPreferences.isHindi,
           initialTab = initialTab,
-          openRemindersTrigger = openRemindersTrigger,
+          openRemindersTrigger = effectivePortalRemindersTrigger,
           onLanguageToggle = onToggleLanguage,
           onLogout = {
             terminateSessionAndReturnToAuth()
@@ -665,7 +1228,8 @@ fun NityaAyuAppRoot(
             coroutineScope.launch {
               sessionCoordinator.restoreStartupSession(forceRetry = true)
             }
-          }
+          },
+          isDebugDemoModeEnabled = sessionCoordinator.effectiveIsDebugBuild
         )
       }
     }

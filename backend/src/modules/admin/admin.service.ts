@@ -17,8 +17,10 @@ import { HomeCareService } from '../home-care/home-care.service.js';
 import type { HomeCareBookingResponse } from '../home-care/home-care.types.js';
 import type { SanitizedUserResponse } from '../auth/auth.service.js';
 import {
+  adminResetUserPasswordSchema,
   bootstrapSuperAdminSchema,
   createManagedUserSchema,
+  recoverSuperAdminSchema,
   updateUserStatusSchema,
   validateAdminAuditLogQuery,
   validateAdminBookingQueueQuery,
@@ -35,6 +37,8 @@ const RESTRICTED_ADMIN_ROLES = new Set<UserRole>([
 
 const FORBIDDEN_DETAIL_KEYS = new Set([
   'password',
+  'newpassword',
+  'currentpassword',
   'passwordhash',
   'passwordsalt',
   'token',
@@ -64,6 +68,17 @@ const FORBIDDEN_DETAIL_KEYS = new Set([
   'completionotp',
   'completionotpciphertext',
   'completionotphmac',
+  'collectionotp',
+  'collectionotpciphertext',
+  'collectionotphmac',
+  'documentnumber',
+  'documentnumberencrypted',
+  'reportsummary',
+  'reportsummaryencrypted',
+  'reportcontent',
+  'reportcontentencrypted',
+  'reportbase64',
+  'reportpayloadencrypted',
   'webhooksignature',
 ]);
 
@@ -734,6 +749,220 @@ export class AdminService {
       },
     };
   }
+
+  /**
+   * Allows an authenticated active SUPER_ADMIN to reset a user's password with a mandatory audit reason.
+   * Never logs or returns plaintext passwords, hashes, or salts.
+   */
+  async adminResetUserPassword(
+    actor: { id: string; role: UserRole },
+    targetUserId: string,
+    rawBody: unknown,
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<{ user: SanitizedUserResponse; passwordResetAt: string }> {
+    if (actor.role !== UserRole.SUPER_ADMIN) {
+      await auditService.record({
+        actorId: actor.id,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'UserPassword',
+        resourceId: targetUserId,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: {
+          actorRole: actor.role,
+          reason: 'SUPER_ADMIN_REQUIRED_FOR_ADMIN_PASSWORD_RESET',
+        },
+      });
+      throw AppError.forbidden(
+        'Only SUPER_ADMIN can reset user passwords administratively',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const parsed = adminResetUserPasswordSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      const msg = parsed.error.issues.map((i) => i.message).join('; ');
+      throw AppError.validation(msg || 'Invalid administrative password reset payload', parsed.error.issues);
+    }
+    const input = parsed.data;
+
+    const targetUser = await prisma.user.findUnique({
+      where: { id: targetUserId },
+    });
+    if (!targetUser) {
+      throw AppError.notFound('Target user account not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    const { hash, salt } = await cryptoUtil.hashPassword(input.newPassword);
+    const now = new Date();
+
+    const updatedUser = await runSerializableTransaction(async (tx) => {
+      const currentActor = await tx.user.findUnique({
+        where: { id: actor.id },
+      });
+      if (!currentActor || !currentActor.isActive || currentActor.role !== UserRole.SUPER_ADMIN) {
+        throw AppError.forbidden(
+          'Active SUPER_ADMIN account is required to perform administrative password reset',
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+
+      const saved = await tx.user.update({
+        where: { id: targetUser.id },
+        data: {
+          passwordHash: hash,
+          passwordSalt: salt,
+        },
+      });
+
+      await auditService.record(
+        {
+          actorId: actor.id,
+          action: AuditAction.USER_LOGOUT,
+          resourceType: 'UserPassword',
+          resourceId: saved.id,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+          details: {
+            operation: 'ADMIN_USER_PASSWORD_RESET',
+            resetBySuperAdminId: actor.id,
+            targetRole: saved.role,
+            reason: input.reason,
+          },
+        },
+        tx
+      );
+
+      return saved;
+    });
+
+    return {
+      user: sanitizeUser(updatedUser),
+      passwordResetAt: now.toISOString(),
+    };
+  }
+
+  /**
+   * Fail-closed emergency SUPER_ADMIN password recovery protected by constant-time X-Admin-Bootstrap-Token verification.
+   *
+   * Security Invariants:
+   * 1. Disabled (503) unless ADMIN_BOOTSTRAP_TOKEN is explicitly configured (>= 32 chars, non-placeholder).
+   * 2. Requires constant-time matching X-Admin-Bootstrap-Token header (403 on mismatch).
+   * 3. Strictly restricted to existing accounts with role === UserRole.SUPER_ADMIN (403 if target is not SUPER_ADMIN).
+   * 4. Reactivates the SUPER_ADMIN account if deactivated and rotates passwordHash + passwordSalt.
+   */
+  async recoverSuperAdminPassword(
+    rawInput: unknown,
+    providedBootstrapToken: string | undefined,
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<{ user: SanitizedUserResponse; recoveredAt: string }> {
+    const configuredToken = (process.env.ADMIN_BOOTSTRAP_TOKEN || '').trim();
+    const lowerConfigured = configuredToken.toLowerCase();
+    if (
+      configuredToken.length < 32 ||
+      lowerConfigured.includes('placeholder') ||
+      lowerConfigured.includes('changeme')
+    ) {
+      throw AppError.serviceUnavailable(
+        'Super Admin recovery is disabled: ADMIN_BOOTSTRAP_TOKEN is not configured',
+        ErrorCodes.SERVICE_UNAVAILABLE
+      );
+    }
+
+    if (
+      !providedBootstrapToken ||
+      !isConstantTimeMatch(providedBootstrapToken.trim(), configuredToken)
+    ) {
+      await auditService.record({
+        actorId: 'anonymous',
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'SuperAdminRecovery',
+        resourceId: 'recover_super_admin',
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: { reason: 'INVALID_ADMIN_BOOTSTRAP_TOKEN_FOR_RECOVERY' },
+      });
+      throw AppError.forbidden(
+        'Invalid or missing admin bootstrap token for SUPER_ADMIN recovery',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const parsed = recoverSuperAdminSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      const msg = parsed.error.issues.map((i) => i.message).join('; ');
+      throw AppError.validation(msg || 'Invalid SUPER_ADMIN recovery payload', parsed.error.issues);
+    }
+    const input = parsed.data;
+
+    const existingUser = await prisma.user.findUnique({
+      where: { mobile: input.mobile },
+    });
+    if (!existingUser) {
+      throw AppError.notFound(
+        'No SUPER_ADMIN account found for the provided mobile number',
+        ErrorCodes.RESOURCE_NOT_FOUND
+      );
+    }
+
+    if ((existingUser.role as UserRole) !== UserRole.SUPER_ADMIN) {
+      await auditService.record({
+        actorId: existingUser.id,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'SuperAdminRecovery',
+        resourceId: existingUser.id,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: {
+          targetRole: existingUser.role,
+          reason: 'BOOTSTRAP_RECOVERY_RESTRICTED_TO_SUPER_ADMIN_ONLY',
+        },
+      });
+      throw AppError.forbidden(
+        'Emergency bootstrap-token recovery is strictly restricted to SUPER_ADMIN accounts',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const { hash, salt } = await cryptoUtil.hashPassword(input.newPassword);
+    const now = new Date();
+
+    const updatedSuperAdmin = await runSerializableTransaction(async (tx) => {
+      const saved = await tx.user.update({
+        where: { id: existingUser.id },
+        data: {
+          passwordHash: hash,
+          passwordSalt: salt,
+          isActive: true,
+        },
+      });
+
+      await auditService.record(
+        {
+          actorId: saved.id,
+          action: AuditAction.USER_LOGOUT,
+          resourceType: 'SuperAdminRecovery',
+          resourceId: saved.id,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+          details: {
+            operation: 'SUPER_ADMIN_EMERGENCY_PASSWORD_RECOVERED',
+            role: UserRole.SUPER_ADMIN,
+            reason: input.reason,
+          },
+        },
+        tx
+      );
+
+      return saved;
+    });
+
+    return {
+      user: sanitizeUser(updatedSuperAdmin),
+      recoveredAt: now.toISOString(),
+    };
+  }
 }
 
 export const adminService = new AdminService();
+

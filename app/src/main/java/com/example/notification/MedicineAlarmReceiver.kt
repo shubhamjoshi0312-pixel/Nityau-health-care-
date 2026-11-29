@@ -20,6 +20,9 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
 
   companion object {
     const val CHANNEL_ID = "nitya_ayu_med_reminders"
+    const val ACTION_OPEN_MEDICINE_REMINDER_NOTIFICATION =
+      "com.example.ACTION_OPEN_MEDICINE_REMINDER_NOTIFICATION"
+    const val EXTRA_NOTIFICATION_EVENT_ID = "EXTRA_NOTIFICATION_EVENT_ID"
   }
 
   override fun onReceive(context: Context, intent: Intent) {
@@ -54,11 +57,23 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       notificationManager.createNotificationChannel(channel)
     }
 
-    // Tap action opens MainActivity to Medicine Reminders screen
+    // Tap action opens MainActivity to Medicine Reminders screen with a unique event identity
+    // and unique encoded data URI per (patientId, reminderId) so colliding hashCodes never share a PendingIntent.
+    val notificationEventId =
+      "med_evt_${reminderId}_${System.currentTimeMillis()}_${java.util.UUID.randomUUID()}"
     val tapIntent = Intent(context, MainActivity::class.java).apply {
+      action = ACTION_OPEN_MEDICINE_REMINDER_NOTIFICATION
+      data = android.net.Uri.Builder()
+        .scheme("nityaayu")
+        .authority("medicine_reminder_tap")
+        .appendPath(patientId)
+        .appendPath(reminderId)
+        .build()
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
       putExtra("EXTRA_OPEN_MEDICINE_REMINDERS", true)
       putExtra("EXTRA_PATIENT_ID", patientId)
+      putExtra("EXTRA_REMINDER_ID", reminderId)
+      putExtra(EXTRA_NOTIFICATION_EVENT_ID, notificationEventId)
     }
     val contentPendingIntent = PendingIntent.getActivity(
       context,
@@ -96,6 +111,6 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       .setSilent(!audioAlertsEnabled)
       .build()
 
-    notificationManager.notify(reminderId.hashCode(), notification)
+    notificationManager.notify(reminderId, reminderId.hashCode(), notification)
   }
 }

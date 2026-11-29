@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M48,6 A42,42 0 1,1 47.99,6 Z" />
+    <path
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="2.5"
+        android:pathData="M48,10 A38,38 0 1,1 47.99,10 Z" />
+    <!-- Alert Shield -->
+    <path
+        android:fillColor="#075B49"
+        android:pathData="M48,20 L72,66 H24 Z" />
+    <path
+        android:fillColor="#D7B66D"
+        android:pathData="M46,36 h4 v14 h-4 z M46,54 h4 v4 h-4 z" />
+</vector>

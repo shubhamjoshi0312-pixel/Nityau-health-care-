@@ -1,7 +1,8 @@
-import { AuditAction, BloodGroup, Gender } from '@prisma/client';
+import { AuditAction, BloodGroup, ConsentPurpose, Gender } from '@prisma/client';
 import { prisma } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
+import { assertActivePatientConsent } from '../../common/middleware/consent.middleware.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { generatePatientId } from '../../common/utils/patient-id.util.js';
 import { logger } from '../../common/utils/logger.util.js';
@@ -177,92 +178,124 @@ export class PatientService {
   }
 
   /**
-   * Updates allowed patient profile fields
+   * Updates allowed patient profile fields.
+   * - Clinical fields (bloodGroup, allergies, importantMedicalInfo) require active CARE_RECORD_PROCESSING consent.
+   * - Emergency contacts (emergencyContacts) require active EMERGENCY_CONTACT_DISCLOSURE consent.
+   * - Basic demographic updates proceed without requiring clinical or emergency-contact consent.
    */
   async updateProfile(
     userId: string,
     input: UpdatePatientProfileInput,
     clientContext?: { ip?: string; userAgent?: string }
   ): Promise<PatientProfileResponse> {
-    const existing = await prisma.patient.findUnique({
-      where: { userId },
-      include: { user: true },
-    });
-
-    if (!existing) {
-      throw AppError.notFound('Patient record not found for update', ErrorCodes.RESOURCE_NOT_FOUND);
+    if (!userId || typeof userId !== 'string' || userId.trim().length === 0) {
+      throw AppError.unauthorized(
+        'Authenticated patient identity is required to update profile',
+        ErrorCodes.UNAUTHORIZED
+      );
     }
 
-    const firstName = input.firstName !== undefined ? input.firstName : existing.firstName;
-    const middleName = input.middleName !== undefined ? input.middleName : existing.middleName;
-    const lastName = input.lastName !== undefined ? input.lastName : existing.lastName;
+    const requiresCareRecordConsent =
+      input.bloodGroup !== undefined ||
+      input.allergies !== undefined ||
+      input.importantMedicalInfo !== undefined;
 
-    const nameParts = [firstName, middleName, lastName].filter(Boolean);
-    const fullName = nameParts.length > 0 ? nameParts.join(' ') : existing.fullName;
+    const requiresEmergencyContactConsent = input.emergencyContacts !== undefined;
 
-    let emergencyContacts: EmergencyContact[] = [];
-    if (input.emergencyContacts) {
-      emergencyContacts = input.emergencyContacts;
-    } else if (existing.emergencyContactsJson) {
-      try {
-        emergencyContacts = JSON.parse(existing.emergencyContactsJson);
-      } catch (_) {
-        emergencyContacts = [];
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.patient.findUnique({
+        where: { userId },
+        include: { user: true },
+      });
+
+      if (!existing) {
+        throw AppError.notFound('Patient record not found for update', ErrorCodes.RESOURCE_NOT_FOUND);
       }
-    }
 
-    const completion = PatientService.calculateCompletion({
-      firstName,
-      lastName,
-      dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : existing.dateOfBirth,
-      gender: input.gender ?? existing.gender,
-      bloodGroup: input.bloodGroup ?? existing.bloodGroup,
-      city: input.city !== undefined ? input.city : existing.city,
-      state: input.state !== undefined ? input.state : existing.state,
-      pincode: input.pincode !== undefined ? input.pincode : existing.pincode,
-      emergencyContacts,
-    });
+      if (requiresCareRecordConsent) {
+        await assertActivePatientConsent(tx, userId, ConsentPurpose.CARE_RECORD_PROCESSING);
+      }
 
-    const updated = await prisma.patient.update({
-      where: { userId },
-      data: {
-        firstName: input.firstName !== undefined ? input.firstName : undefined,
-        middleName: input.middleName !== undefined ? input.middleName : undefined,
-        lastName: input.lastName !== undefined ? input.lastName : undefined,
-        fullName,
-        dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : undefined,
-        gender: input.gender,
-        bloodGroup: input.bloodGroup,
-        addressLine1: input.addressLine1 !== undefined ? input.addressLine1 : undefined,
-        addressLine2: input.addressLine2 !== undefined ? input.addressLine2 : undefined,
-        city: input.city !== undefined ? input.city : undefined,
-        state: input.state !== undefined ? input.state : undefined,
-        pincode: input.pincode !== undefined ? input.pincode : undefined,
-        emergencyContactsJson: input.emergencyContacts
-          ? JSON.stringify(input.emergencyContacts)
-          : undefined,
-        allergiesJson: input.allergies ? JSON.stringify(input.allergies) : undefined,
-        importantMedicalInfoJson: input.importantMedicalInfo
-          ? JSON.stringify({ ...input.importantMedicalInfo, classification: 'PATIENT_REPORTED' })
-          : undefined,
-        preferredLanguage: input.preferredLanguage,
-        profileCompletionPercentage: completion.percentage,
-      },
-      include: { user: true },
-    });
+      if (requiresEmergencyContactConsent) {
+        await assertActivePatientConsent(tx, userId, ConsentPurpose.EMERGENCY_CONTACT_DISCLOSURE);
+      }
 
-    await auditService.record({
-      actorId: userId,
-      action: AuditAction.PATIENT_PROFILE_UPDATED,
-      resourceType: 'PatientProfile',
-      resourceId: updated.patientId,
-      ipAddress: clientContext?.ip,
-      userAgent: clientContext?.userAgent,
-      details: {
-        completionPercentage: completion.percentage,
-        updatedFieldsCount: Object.keys(input).length,
-        updatedFieldNames: Object.keys(input),
-      },
+      const firstName = input.firstName !== undefined ? input.firstName : existing.firstName;
+      const middleName = input.middleName !== undefined ? input.middleName : existing.middleName;
+      const lastName = input.lastName !== undefined ? input.lastName : existing.lastName;
+
+      const nameParts = [firstName, middleName, lastName].filter(Boolean);
+      const fullName = nameParts.length > 0 ? nameParts.join(' ') : existing.fullName;
+
+      let emergencyContacts: EmergencyContact[] = [];
+      if (input.emergencyContacts) {
+        emergencyContacts = input.emergencyContacts;
+      } else if (existing.emergencyContactsJson) {
+        try {
+          emergencyContacts = JSON.parse(existing.emergencyContactsJson);
+        } catch (_) {
+          emergencyContacts = [];
+        }
+      }
+
+      const completion = PatientService.calculateCompletion({
+        firstName,
+        lastName,
+        dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : existing.dateOfBirth,
+        gender: input.gender ?? existing.gender,
+        bloodGroup: input.bloodGroup ?? existing.bloodGroup,
+        city: input.city !== undefined ? input.city : existing.city,
+        state: input.state !== undefined ? input.state : existing.state,
+        pincode: input.pincode !== undefined ? input.pincode : existing.pincode,
+        emergencyContacts,
+      });
+
+      const saved = await tx.patient.update({
+        where: { userId },
+        data: {
+          firstName: input.firstName !== undefined ? input.firstName : undefined,
+          middleName: input.middleName !== undefined ? input.middleName : undefined,
+          lastName: input.lastName !== undefined ? input.lastName : undefined,
+          fullName,
+          dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : undefined,
+          gender: input.gender,
+          bloodGroup: input.bloodGroup,
+          addressLine1: input.addressLine1 !== undefined ? input.addressLine1 : undefined,
+          addressLine2: input.addressLine2 !== undefined ? input.addressLine2 : undefined,
+          city: input.city !== undefined ? input.city : undefined,
+          state: input.state !== undefined ? input.state : undefined,
+          pincode: input.pincode !== undefined ? input.pincode : undefined,
+          emergencyContactsJson: input.emergencyContacts
+            ? JSON.stringify(input.emergencyContacts)
+            : undefined,
+          allergiesJson: input.allergies ? JSON.stringify(input.allergies) : undefined,
+          importantMedicalInfoJson: input.importantMedicalInfo
+            ? JSON.stringify({ ...input.importantMedicalInfo, classification: 'PATIENT_REPORTED' })
+            : undefined,
+          preferredLanguage: input.preferredLanguage,
+          profileCompletionPercentage: completion.percentage,
+        },
+        include: { user: true },
+      });
+
+      await auditService.record(
+        {
+          actorId: userId,
+          action: AuditAction.PATIENT_PROFILE_UPDATED,
+          resourceType: 'PatientProfile',
+          resourceId: saved.patientId,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+          details: {
+            completionPercentage: completion.percentage,
+            updatedFieldsCount: Object.keys(input).length,
+            updatedFieldNames: Object.keys(input),
+          },
+        },
+        tx
+      );
+
+      return saved;
     });
 
     logger.info('Patient profile successfully updated', { userId, patientId: updated.patientId });

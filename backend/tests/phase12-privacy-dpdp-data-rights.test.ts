@@ -584,4 +584,593 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     );
     assert.equal(postLogoutAccountReq.status, 401);
   });
+
+  it('6. Phase 1C SG-01: Home-Care Booking Creation Enforces Active HOME_CARE_CLINICAL_DELIVERY Consent (403 Missing, 403 Revoked, 201 Granted)', async () => {
+    const patient = await seedActor(UserRole.PATIENT, 'Gopal Sharma');
+
+    const bookingPayload = {
+      serviceType: HomeCareServiceType.STAFF_NURSE,
+      shiftType: HomeCareShiftType.MORNING,
+      serviceDate: '2027-11-20',
+      address: 'Ward 7, Todabhim',
+      city: 'Todabhim',
+      state: 'Rajasthan',
+      pincode: '321611',
+      patientNotes: 'Daily vitals and dressing check',
+    };
+
+    // 6a. Missing consent -> 403 INSUFFICIENT_PERMISSIONS
+    const missingConsentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/home-care/bookings',
+      {
+        token: patient.token,
+        body: bookingPayload,
+      }
+    );
+    assert.equal(missingConsentRes.status, 403);
+    assert.equal(missingConsentRes.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+
+    // 6b. Grant consent -> 201 Created
+    const grantRes = await sendRequest(baseUrl, 'PUT', '/api/v1/patient/consents', {
+      token: patient.token,
+      body: {
+        purpose: ConsentPurpose.HOME_CARE_CLINICAL_DELIVERY,
+        isGranted: true,
+        consentVersion: '1.0',
+      },
+    });
+    assert.equal(grantRes.status, 200);
+
+    const grantedBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/home-care/bookings',
+      {
+        token: patient.token,
+        body: bookingPayload,
+      }
+    );
+    assert.equal(grantedBookingRes.status, 201);
+    assert.ok(grantedBookingRes.body.data.id);
+
+    // 6c. Revoke consent -> subsequent booking fails with 403 INSUFFICIENT_PERMISSIONS
+    const revokeRes = await sendRequest(baseUrl, 'PUT', '/api/v1/patient/consents', {
+      token: patient.token,
+      body: {
+        purpose: ConsentPurpose.HOME_CARE_CLINICAL_DELIVERY,
+        isGranted: false,
+        consentVersion: '1.0',
+      },
+    });
+    assert.equal(revokeRes.status, 200);
+
+    const revokedBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/home-care/bookings',
+      {
+        token: patient.token,
+        body: {
+          ...bookingPayload,
+          serviceDate: '2027-11-21',
+        },
+      }
+    );
+    assert.equal(revokedBookingRes.status, 403);
+    assert.equal(revokedBookingRes.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+  });
+
+  it('7. Phase 1C SG-02: Patient Profile Update Enforces CARE_RECORD_PROCESSING for Clinical Fields and EMERGENCY_CONTACT_DISCLOSURE for Emergency Contacts Without Partial Writes', async () => {
+    const patient = await seedActor(UserRole.PATIENT, 'Radha Bai');
+
+    // 7a. Basic demographic update succeeds without clinical or emergency consent (200)
+    const demoRes = await sendRequest(baseUrl, 'PATCH', '/api/v1/patient/profile', {
+      token: patient.token,
+      body: {
+        firstName: 'Radha',
+        lastName: 'Bai',
+        dateOfBirth: '1988-04-12',
+        gender: 'FEMALE',
+        addressLine1: 'Near Subhash Chowk',
+        city: 'Todabhim',
+        state: 'Rajasthan',
+        pincode: '321611',
+      },
+    });
+    assert.equal(demoRes.status, 200);
+    assert.equal(demoRes.body.data.firstName, 'Radha');
+    assert.equal(demoRes.body.data.gender, 'FEMALE');
+
+    // 7b. Missing CARE_RECORD_PROCESSING blocks bloodGroup, allergies, and importantMedicalInfo (403) and does not partially write demographic fields in the same request
+    const missingClinicalRes = await sendRequest(baseUrl, 'PATCH', '/api/v1/patient/profile', {
+      token: patient.token,
+      body: {
+        firstName: 'ShouldNotWrite',
+        bloodGroup: 'B+',
+        allergies: [{ allergen: 'Sulfa', severity: 'SEVERE' }],
+      },
+    });
+    assert.equal(missingClinicalRes.status, 403);
+    assert.equal(missingClinicalRes.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+
+    const profileAfterBlockedClinical = await prisma.patient.findUnique({
+      where: { userId: patient.userId },
+    });
+    assert.equal(profileAfterBlockedClinical!.firstName, 'Radha');
+
+    // 7c. Missing EMERGENCY_CONTACT_DISCLOSURE blocks emergencyContacts (403)
+    const missingEmergencyRes = await sendRequest(baseUrl, 'PATCH', '/api/v1/patient/profile', {
+      token: patient.token,
+      body: {
+        emergencyContacts: [
+          {
+            name: 'Suresh Meena',
+            relationship: 'Spouse',
+            mobile: '9812345678',
+            priority: 1,
+            isActive: true,
+          },
+        ],
+      },
+    });
+    assert.equal(missingEmergencyRes.status, 403);
+    assert.equal(missingEmergencyRes.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+
+    // 7d. Grant CARE_RECORD_PROCESSING and EMERGENCY_CONTACT_DISCLOSURE -> clinical & emergency updates succeed (200)
+    await sendRequest(baseUrl, 'PUT', '/api/v1/patient/consents', {
+      token: patient.token,
+      body: {
+        purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+        isGranted: true,
+        consentVersion: '1.0',
+      },
+    });
+    await sendRequest(baseUrl, 'PUT', '/api/v1/patient/consents', {
+      token: patient.token,
+      body: {
+        purpose: ConsentPurpose.EMERGENCY_CONTACT_DISCLOSURE,
+        isGranted: true,
+        consentVersion: '1.0',
+      },
+    });
+
+    const grantedUpdateRes = await sendRequest(baseUrl, 'PATCH', '/api/v1/patient/profile', {
+      token: patient.token,
+      body: {
+        bloodGroup: 'B+',
+        allergies: [{ allergen: 'Sulfa', severity: 'SEVERE', reaction: 'Rash' }],
+        importantMedicalInfo: {
+          conditions: ['Type 2 Diabetes'],
+          surgeries: [],
+          implants: [],
+          alerts: [],
+        },
+        emergencyContacts: [
+          {
+            name: 'Suresh Meena',
+            relationship: 'Spouse',
+            mobile: '9812345678',
+            priority: 1,
+            isActive: true,
+          },
+        ],
+      },
+    });
+    assert.equal(grantedUpdateRes.status, 200);
+    assert.equal(grantedUpdateRes.body.data.bloodGroupDisplay, 'B+');
+    assert.equal(grantedUpdateRes.body.data.allergies[0].allergen, 'Sulfa');
+    assert.equal(grantedUpdateRes.body.data.emergencyContacts[0].name, 'Suresh Meena');
+
+    // 7e. Revoke CARE_RECORD_PROCESSING -> subsequent clinical field update fails with 403
+    await sendRequest(baseUrl, 'PUT', '/api/v1/patient/consents', {
+      token: patient.token,
+      body: {
+        purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+        isGranted: false,
+        consentVersion: '1.0',
+      },
+    });
+    const revokedClinicalRes = await sendRequest(baseUrl, 'PATCH', '/api/v1/patient/profile', {
+      token: patient.token,
+      body: {
+        importantMedicalInfo: {
+          conditions: ['Updated Condition After Revocation'],
+        },
+      },
+    });
+    assert.equal(revokedClinicalRes.status, 403);
+  });
+
+  it('8. Phase 1C SG-03: Marketplace Booking Reschedule Enforces Active MARKETPLACE_SERVICE_DELIVERY Consent (403 Missing, 403 Revoked, 200 Granted)', async () => {
+    const patient = await seedActor(UserRole.PATIENT, 'Anil Kumar');
+    const doctor = await seedActor(UserRole.DOCTOR, 'Dr. Verma');
+    const opsAdmin = await seedActor(UserRole.OPERATIONS_ADMIN, 'Ops Admin');
+
+    // Grant initial marketplace consent so booking creation succeeds
+    await sendRequest(baseUrl, 'PUT', '/api/v1/patient/consents', {
+      token: patient.token,
+      body: {
+        purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+        isGranted: true,
+        consentVersion: '1.0',
+      },
+    });
+
+    // Register & verify partner profile, service, and two slots
+    const regProfile = await sendRequest(baseUrl, 'POST', '/api/v1/partner/marketplace/profile', {
+      token: doctor.token,
+      body: {
+        displayName: 'Dr. Verma Clinic',
+        legalBusinessName: 'Dr. Verma Healthcare LLP',
+        registrationNumber: 'NMC-SG03-9988',
+        licenseAuthority: 'National Medical Commission',
+        licenseExpiryDate: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString(),
+        qualificationSummary: 'MBBS, MD',
+        yearsOfExperience: 10,
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        serviceRadiusKm: 15,
+        clinicAddress: 'Main Road, Todabhim',
+        submitForVerification: true,
+      },
+    });
+    assert.equal(regProfile.status, 201);
+    const partnerProfileId = regProfile.body.data.id as string;
+
+    await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${partnerProfileId}/verify`,
+      {
+        token: opsAdmin.token,
+        body: {
+          verificationStatus: 'VERIFIED_APPROVED',
+          isPubliclyListed: true,
+        },
+      }
+    );
+
+    const svcRes = await sendRequest(baseUrl, 'POST', '/api/v1/partner/marketplace/services', {
+      token: doctor.token,
+      body: {
+        serviceCode: 'CONSULT_SG03',
+        title: 'Home Consultation',
+        titleHindi: 'गृह परामर्श',
+        description: 'Home physician consultation',
+        deliveryMode: 'HOME_VISIT',
+        basePricePaise: 50_000,
+        homeVisitFeePaise: 10_000,
+        durationMinutes: 60,
+      },
+    });
+    assert.equal(svcRes.status, 201);
+    const serviceId = svcRes.body.data.id as string;
+
+    await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/services/${serviceId}/approve`,
+      {
+        token: opsAdmin.token,
+        body: { approvalStatus: 'APPROVED' },
+      }
+    );
+
+    const slot1Start = new Date(Date.now() + 48 * 3600 * 1000);
+    const slot1End = new Date(slot1Start.getTime() + 60 * 60 * 1000);
+    const slot2Start = new Date(Date.now() + 72 * 3600 * 1000);
+    const slot2End = new Date(slot2Start.getTime() + 60 * 60 * 1000);
+
+    const slot1Res = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: doctor.token,
+        body: {
+          serviceCatalogId: serviceId,
+          slotStartTime: slot1Start.toISOString(),
+          slotEndTime: slot1End.toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    const slot2Res = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: doctor.token,
+        body: {
+          serviceCatalogId: serviceId,
+          slotStartTime: slot2Start.toISOString(),
+          slotEndTime: slot2End.toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(slot1Res.status, 201);
+    assert.equal(slot2Res.status, 201);
+    const slot1Id = slot1Res.body.data.id as string;
+    const slot2Id = slot2Res.body.data.id as string;
+
+    const createBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-sg03-create-0001',
+          partnerProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slot1Id,
+          patientAddress: 'Ward 4, Todabhim, Rajasthan 321611',
+        },
+      }
+    );
+    assert.equal(createBookingRes.status, 201);
+    const bookingId = createBookingRes.body.data.id as string;
+
+    // 8a. Revoke MARKETPLACE_SERVICE_DELIVERY consent -> rescheduling is blocked with 403
+    await sendRequest(baseUrl, 'PUT', '/api/v1/patient/consents', {
+      token: patient.token,
+      body: {
+        purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+        isGranted: false,
+        consentVersion: '1.0',
+      },
+    });
+
+    const revokedRescheduleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/reschedule`,
+      {
+        token: patient.token,
+        body: {
+          rescheduleIdempotencyKey: 'idem-sg03-resched-revoked',
+          newAvailabilitySlotId: slot2Id,
+          reason: 'Attempting reschedule after revoking marketplace consent',
+        },
+      }
+    );
+    assert.equal(revokedRescheduleRes.status, 403);
+    assert.equal(revokedRescheduleRes.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+
+    // 8b. Re-grant MARKETPLACE_SERVICE_DELIVERY consent -> rescheduling succeeds with 200
+    await sendRequest(baseUrl, 'PUT', '/api/v1/patient/consents', {
+      token: patient.token,
+      body: {
+        purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+        isGranted: true,
+        consentVersion: '1.0',
+      },
+    });
+
+    const grantedRescheduleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/reschedule`,
+      {
+        token: patient.token,
+        body: {
+          rescheduleIdempotencyKey: 'idem-sg03-resched-granted',
+          newAvailabilitySlotId: slot2Id,
+          reason: 'Valid reschedule with active marketplace consent',
+        },
+      }
+    );
+    assert.equal(grantedRescheduleRes.status, 200);
+    assert.equal(grantedRescheduleRes.body.data.booking.availabilitySlotId, slot2Id);
+  });
+
+  it('9. Phase 1C SG-04 & SG-05: Duplicate Open Request Prevention (409), Patient Isolation, Unbounded Admin Lookup, Complete PII/PHI Anonymization, Pseudonymized Mobile, and Session Invalidation', async () => {
+    const patient = await seedActor(UserRole.PATIENT, 'Laxmi Narayan');
+    const otherPatient = await seedActor(UserRole.PATIENT, 'Other Patient');
+    const opsAdmin = await seedActor(UserRole.OPERATIONS_ADMIN, 'Ops Admin');
+
+    // Populate all PII/PHI fields on Patient (including dateOfBirth, gender, bloodGroup, profilePhotoUrl, city, state, pincode)
+    await prisma.patient.update({
+      where: { userId: patient.userId },
+      data: {
+        firstName: 'Laxmi',
+        middleName: 'Prasad',
+        lastName: 'Narayan',
+        dateOfBirth: new Date('1980-05-15T00:00:00.000Z'),
+        gender: 'MALE',
+        bloodGroup: 'A_POSITIVE',
+        profilePhotoUrl: 'https://cdn.nityaayu.example/profiles/laxmi.jpg',
+        addressLine1: '108 Temple Road',
+        addressLine2: 'Near Post Office',
+        city: 'Todabhim',
+        state: 'Rajasthan',
+        pincode: '321611',
+        allergiesJson: JSON.stringify([{ allergen: 'Pollen', severity: 'MILD' }]),
+        emergencyContactsJson: JSON.stringify([
+          { name: 'Kishan', relationship: 'Son', mobile: '9876501234', isActive: true },
+        ]),
+        importantMedicalInfoJson: JSON.stringify({
+          conditions: ['Asthma'],
+          classification: 'PATIENT_REPORTED',
+        }),
+        profileCompletionPercentage: 100,
+      },
+    });
+
+    // Grant a consent and create a completed booking to verify consent revocation & completed booking retention
+    await sendRequest(baseUrl, 'PUT', '/api/v1/patient/consents', {
+      token: patient.token,
+      body: {
+        purpose: ConsentPurpose.HOME_CARE_CLINICAL_DELIVERY,
+        isGranted: true,
+        consentVersion: '1.0',
+      },
+    });
+
+    const completedBooking = await prisma.homeCareBooking.create({
+      data: {
+        bookingReference: 'HC-SG04-COMP-01',
+        patientUserId: patient.userId,
+        serviceType: HomeCareServiceType.STAFF_NURSE,
+        shiftType: HomeCareShiftType.MORNING,
+        serviceDate: '2026-09-10',
+        startDateTime: new Date('2026-09-10T08:00:00.000Z'),
+        endDateTime: new Date('2026-09-10T14:00:00.000Z'),
+        addressLine: '108 Temple Road',
+        landmark: null,
+        city: 'Todabhim',
+        state: 'Rajasthan',
+        pincode: '321611',
+        patientNotes: 'Completed visit note',
+        careRequirements: 'Vitals check',
+        status: HomeCareBookingStatus.COMPLETED,
+        cancellationReason: null,
+        cancelledAt: null,
+      },
+    });
+
+    // 9a. Submit two concurrent PERMANENT_DELETION requests -> exactly one 201 and one 409 CONFLICT
+    const [req1, req2] = await Promise.all([
+      sendRequest(baseUrl, 'POST', '/api/v1/patient/privacy/account-requests', {
+        token: patient.token,
+        body: {
+          requestType: 'PERMANENT_DELETION',
+          reason: 'Concurrent permanent deletion request 1',
+          confirmUnderstandConsequences: true,
+        },
+      }),
+      sendRequest(baseUrl, 'POST', '/api/v1/patient/privacy/account-requests', {
+        token: patient.token,
+        body: {
+          requestType: 'PERMANENT_DELETION',
+          reason: 'Concurrent permanent deletion request 2',
+          confirmUnderstandConsequences: true,
+        },
+      }),
+    ]);
+    const statuses = [req1.status, req2.status].sort();
+    assert.deepEqual(statuses, [201, 409]);
+
+    const createdReq = req1.status === 201 ? req1.body.data : req2.body.data;
+    const referenceId = createdReq.referenceId as string;
+
+    // Sequential duplicate open request also fails with 409 CONFLICT
+    const dupSeqRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/privacy/account-requests',
+      {
+        token: patient.token,
+        body: {
+          requestType: 'TEMPORARY_DEACTIVATION',
+          reason: 'Attempting another open request while one is pending review',
+          confirmUnderstandConsequences: true,
+        },
+      }
+    );
+    assert.equal(dupSeqRes.status, 409);
+
+    // 9b. Seed 215 account lifecycle audit records for otherPatient to exceed old take: 100 / take: 200 limits
+    for (let i = 0; i < 215; i += 1) {
+      await auditService.record({
+        actorId: otherPatient.userId,
+        action: AuditAction.ADMIN_USER_STATUS_CHANGED,
+        resourceType: 'PatientAccountLifecycleRequest',
+        resourceId: `ACR-DEACT-OTHER${String(i).padStart(4, '0')}`,
+        details: {
+          referenceId: `ACR-DEACT-OTHER${String(i).padStart(4, '0')}`,
+          requestId: `req-other-${i}`,
+          patientUserId: otherPatient.userId,
+          patientId: 'PAT-OTHER',
+          requestType: 'TEMPORARY_DEACTIVATION',
+          status: 'SUBMITTED_PENDING_REVIEW',
+          reason: 'Bulk other patient request',
+        },
+      });
+    }
+
+    // Patient's own list endpoint still returns their request isolated from otherPatient's 215 records
+    const patientListRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/privacy/account-requests',
+      { token: patient.token }
+    );
+    assert.equal(patientListRes.status, 200);
+    assert.equal(patientListRes.body.data.items.length, 1);
+    assert.equal(patientListRes.body.data.items[0].referenceId, referenceId);
+
+    // 9c. Admin can locate and approve the patient's request even after >200 newer records were written
+    const approveRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/privacy/account-requests/${referenceId}/review`,
+      {
+        token: opsAdmin.token,
+        body: {
+          decision: 'APPROVE',
+          reviewNotes: 'Approved permanent deletion and full DPDP anonymization',
+        },
+      }
+    );
+    assert.equal(approveRes.status, 200);
+    assert.equal(approveRes.body.data.status, 'APPROVED_ANONYMIZED_WITH_RETENTION');
+
+    // 9d. Verify all required Patient PII/PHI fields are null
+    const anonymizedPatient = await prisma.patient.findUnique({
+      where: { userId: patient.userId },
+    });
+    assert.ok(anonymizedPatient);
+    assert.equal(anonymizedPatient!.firstName, null);
+    assert.equal(anonymizedPatient!.middleName, null);
+    assert.equal(anonymizedPatient!.lastName, null);
+    assert.equal(anonymizedPatient!.dateOfBirth, null);
+    assert.equal(anonymizedPatient!.gender, null);
+    assert.equal(anonymizedPatient!.bloodGroup, null);
+    assert.equal(anonymizedPatient!.profilePhotoUrl, null);
+    assert.equal(anonymizedPatient!.addressLine1, null);
+    assert.equal(anonymizedPatient!.addressLine2, null);
+    assert.equal(anonymizedPatient!.city, null);
+    assert.equal(anonymizedPatient!.state, null);
+    assert.equal(anonymizedPatient!.pincode, null);
+    assert.equal(anonymizedPatient!.emergencyContactsJson, null);
+    assert.equal(anonymizedPatient!.allergiesJson, null);
+    assert.equal(anonymizedPatient!.importantMedicalInfoJson, null);
+    assert.equal(anonymizedPatient!.profileCompletionPercentage, 0);
+
+    // 9e. Verify User.mobile is pseudonymized, fullName is null, isActive is false, and active consents are revoked
+    const anonymizedUser = await prisma.user.findUnique({
+      where: { id: patient.userId },
+    });
+    assert.ok(anonymizedUser);
+    assert.equal(anonymizedUser!.isActive, false);
+    assert.equal(anonymizedUser!.fullName, null);
+    assert.notEqual(anonymizedUser!.mobile, patient.mobile);
+    assert.match(anonymizedUser!.mobile, /^DELETED_[A-Z0-9]{12}_[A-F0-9]{16}$/);
+
+    const activeConsents = await prisma.patientConsent.findMany({
+      where: { patientUserId: patient.userId, isGranted: true },
+    });
+    assert.equal(activeConsents.length, 0);
+
+    // 9f. Completed booking record remains intact for statutory retention
+    const retainedBooking = await prisma.homeCareBooking.findUnique({
+      where: { id: completedBooking.id },
+    });
+    assert.ok(retainedBooking);
+    assert.equal(retainedBooking!.status, HomeCareBookingStatus.COMPLETED);
+
+    // 9g. Patient session is invalidated (subsequent authenticated calls return 401)
+    const postDeletionProfileRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/profile',
+      { token: patient.token }
+    );
+    assert.equal(postDeletionProfileRes.status, 401);
+  });
 });
+

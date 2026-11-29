@@ -1,11 +1,17 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
@@ -17,18 +23,31 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.PatientLocalProfileEntity
 import com.example.data.local.entity.SelfReportedVitalEntity
+import com.example.data.preferences.AppPreferencesRepository
+import com.example.data.remote.BackendPrivacyRepository
+import com.example.data.remote.MarketplacePartnerCategory
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.ui.components.HomeCareAndServerSyncSection
+import com.example.ui.components.NityaAyuConsentGovernanceManager
+import com.example.ui.components.NityaAyuIllustratedStateCard
+import com.example.ui.components.NityaAyuPatientDashboardHeroBanner
+import com.example.ui.components.NityaAyuPortalLogoEmblem
+import com.example.ui.components.NityaAyuServiceVisualGalleryStrip
+import com.example.ui.components.NityaAyuUiStateIllustration
+import com.example.ui.components.NityaAyuVisualAsset
 import com.example.ui.components.PatientMarketplaceSection
 import com.example.ui.components.PatientPrivacyRightsSection
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.ServicePurposeConsentDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.components.VitalMetricCard
 import com.example.ui.components.VoiceAssistantActionType
@@ -49,6 +68,120 @@ enum class NavigationTab {
   RECORDS
 }
 
+enum class PatientHomeFocusSection {
+  HOME_CARE_BOOKINGS,
+  PARTNER_MARKETPLACE
+}
+
+data class PatientServiceCardDestination(
+  val asset: NityaAyuVisualAsset,
+  val targetTab: NavigationTab,
+  val focusSection: PatientHomeFocusSection?,
+  val marketplaceCategory: MarketplacePartnerCategory?
+)
+
+/**
+ * Deterministic Phase 1A resolver mapping all 12 service cards in [NityaAyuServiceVisualGalleryStrip]
+ * to their exact existing NityaAyu destinations and [MarketplacePartnerCategory] filters.
+ */
+fun resolvePatientServiceCardDestination(asset: NityaAyuVisualAsset): PatientServiceCardDestination {
+  return when (asset) {
+    NityaAyuVisualAsset.DOCTOR_SERVICES -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = MarketplacePartnerCategory.DOCTOR
+    )
+    NityaAyuVisualAsset.LAB_TESTING -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = MarketplacePartnerCategory.LABORATORY
+    )
+    NityaAyuVisualAsset.HOME_SAMPLE_COLLECTION -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = MarketplacePartnerCategory.PHLEBOTOMIST
+    )
+    NityaAyuVisualAsset.NURSING_SERVICES -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = MarketplacePartnerCategory.STAFF_NURSE
+    )
+    NityaAyuVisualAsset.GDA_HOME_CARE -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = MarketplacePartnerCategory.GDA_CAREGIVER
+    )
+    NityaAyuVisualAsset.CRITICAL_CARE -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = MarketplacePartnerCategory.CRITICAL_CARE_NURSE
+    )
+    NityaAyuVisualAsset.ICU_CARE -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = MarketplacePartnerCategory.ICU_NURSE
+    )
+    NityaAyuVisualAsset.PHARMACY -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = MarketplacePartnerCategory.PHARMACY
+    )
+    NityaAyuVisualAsset.HOSPITAL_SERVICES -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = MarketplacePartnerCategory.HOSPITAL_PARTNER
+    )
+    NityaAyuVisualAsset.MEDICINE_DELIVERY -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = MarketplacePartnerCategory.DELIVERY_PARTNER
+    )
+    NityaAyuVisualAsset.HEALTH_RECORDS -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.RECORDS,
+      focusSection = null,
+      marketplaceCategory = null
+    )
+    NityaAyuVisualAsset.APPOINTMENT_BOOKING -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = null
+    )
+    NityaAyuVisualAsset.PATIENT_HERO_BANNER -> PatientServiceCardDestination(
+      asset = asset,
+      targetTab = NavigationTab.HOME,
+      focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
+      marketplaceCategory = null
+    )
+  }
+}
+
+private tailrec fun android.content.Context.findActivitySafely(): android.app.Activity? = when (this) {
+  is android.app.Activity -> this
+  is android.content.ContextWrapper -> baseContext?.findActivitySafely()
+  else -> null
+}
+
+private fun moveActivityToBackgroundSafely(context: android.content.Context): Boolean {
+  return try {
+    val activity = context.findActivitySafely()
+    activity?.moveTaskToBack(true) ?: false
+  } catch (_: Exception) {
+    false
+  }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PatientPortalScreen(
@@ -67,10 +200,14 @@ fun PatientPortalScreen(
   authRepository: com.example.data.remote.BackendAuthRepository? = null,
   patientRepository: com.example.data.remote.BackendPatientRepository? = null,
   homeCareRepository: com.example.data.remote.BackendHomeCareRepository? = null,
-  onRetryOfflineVerification: (() -> Unit)? = null
+  onRetryOfflineVerification: (() -> Unit)? = null,
+  isDebugDemoModeEnabled: Boolean = com.example.BuildConfig.DEBUG && com.example.DemoCredentialsProvider.isDemoModeActive
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val preferencesRepo = remember(context) {
+    AppPreferencesRepository.getInstance(context.applicationContext)
+  }
   val db = remember { NityaAyuDatabase.getInstance(context) }
   val profileDao = remember { db.patientLocalProfileDao() }
   val vitalDao = remember { db.selfReportedVitalDao() }
@@ -87,8 +224,12 @@ fun PatientPortalScreen(
   val resolvedHomeCareRepository = remember(homeCareRepository, backendClient, authRepository) {
     homeCareRepository ?: com.example.data.remote.BackendHomeCareRepository(backendClient, authRepository)
   }
+  val resolvedPrivacyRepository = remember(backendClient, authRepository) {
+    BackendPrivacyRepository(backendClient, authRepository)
+  }
 
   val isReadOnlyGuest = isGuest || appSessionState == com.example.data.remote.AppSessionState.GUEST_PREVIEW
+  val isReleaseGuestBlocked = isReadOnlyGuest && !isDebugDemoModeEnabled
   val isServerAuthenticated =
     appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED &&
       authenticatedUser != null &&
@@ -115,6 +256,65 @@ fun PatientPortalScreen(
 
   var activeTab by remember { mutableStateOf(initialTab) }
   var showVoiceModal by remember { mutableStateOf(false) }
+  var showGuestDemoExitConfirmDialog by remember { mutableStateOf(false) }
+
+  // Phase 1B Contextual CARE_RECORD_PROCESSING gate for server medical profile sync
+  var pendingProfileSaveData by remember { mutableStateOf< quadrupletProfileInput? >(null) }
+  var showPortalCareRecordConsentDialog by remember { mutableStateOf(false) }
+  var portalCareRecordDeclinedNotice by remember { mutableStateOf<String?>(null) }
+
+  // Phase 1A Home Navigation & Service Category Focus State
+  var activeHomeFocusSection by remember { mutableStateOf<PatientHomeFocusSection?>(null) }
+  var activeFocusedAsset by remember { mutableStateOf<NityaAyuVisualAsset?>(null) }
+  var externalMarketplaceCategoryCode by remember { mutableStateOf<String?>(null) }
+  var externalMarketplaceFilterTrigger by remember { mutableStateOf(0) }
+  var homeScrollTrigger by remember { mutableStateOf(0) }
+
+  fun clearHomeServiceFocus() {
+    val hadCategoryFilter = externalMarketplaceCategoryCode != null
+    activeHomeFocusSection = null
+    activeFocusedAsset = null
+    externalMarketplaceCategoryCode = null
+    if (hadCategoryFilter) {
+      externalMarketplaceFilterTrigger += 1
+    }
+    homeScrollTrigger += 1
+  }
+
+  // Phase 1F-B Always-Enabled Safe BackHandler:
+  // 1. Closes open portal-level dialogs first.
+  // 2. Returns to HOME from secondary tabs without touching session/logout.
+  // 3. Clears active Home service focus without touching session/logout.
+  // 4. At HOME root:
+  //    - SERVER_AUTHENTICATED / OFFLINE_UNVERIFIED: moves Activity to background without logout or data deletion.
+  //    - GUEST_PREVIEW / LOCAL_DEBUG_DEMO: shows an exit confirmation dialog before returning to AuthScreen.
+  BackHandler(enabled = !isReleaseGuestBlocked) {
+    when {
+      showGuestDemoExitConfirmDialog -> {
+        showGuestDemoExitConfirmDialog = false
+      }
+      showVoiceModal -> {
+        showVoiceModal = false
+      }
+      showPortalCareRecordConsentDialog -> {
+        showPortalCareRecordConsentDialog = false
+        pendingProfileSaveData = null
+      }
+      activeTab != NavigationTab.HOME -> {
+        activeTab = NavigationTab.HOME
+      }
+      activeHomeFocusSection != null -> {
+        clearHomeServiceFocus()
+      }
+      appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED ||
+        appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED -> {
+        moveActivityToBackgroundSafely(context)
+      }
+      else -> {
+        showGuestDemoExitConfirmDialog = true
+      }
+    }
+  }
 
   // Trigger GET /api/v1/patient/profile strictly when session state is SERVER_AUTHENTICATED
   LaunchedEffect(appSessionState, authenticatedUser?.id, isServerAuthenticated) {
@@ -156,35 +356,118 @@ fun PatientPortalScreen(
     )
   }
 
+  // Defense-in-depth UI boundary: If an external Intent (such as a notification intent in protected MainActivity)
+  // triggers GUEST_PREVIEW while in a Release build (!isDebugDemoModeEnabled), block usable portal rendering.
+  if (isReleaseGuestBlocked) {
+    var releaseBlockedLogoutDispatched by remember { mutableStateOf(false) }
+    val dispatchSingleReleaseBlockLogout = {
+      if (!releaseBlockedLogoutDispatched) {
+        releaseBlockedLogoutDispatched = true
+        onLogout()
+      }
+    }
+    BackHandler(enabled = !releaseBlockedLogoutDispatched) {
+      dispatchSingleReleaseBlockLogout()
+    }
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(24.dp)
+        .testTag("release_guest_preview_blocked_screen"),
+      contentAlignment = Alignment.Center
+    ) {
+      Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Column(
+          modifier = Modifier.padding(24.dp),
+          horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+          Icon(
+            imageVector = Icons.Filled.Lock,
+            contentDescription = null,
+            tint = EmergencyRed,
+            modifier = Modifier.size(40.dp)
+          )
+          Spacer(modifier = Modifier.height(12.dp))
+          Text(
+            text = if (isHindi)
+              "रिलीज़ बिल्ड में अतिथि पूर्वावलोकन बंद है"
+            else
+              "Guest Preview Disabled in Release Build",
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp,
+            color = TextDark,
+            textAlign = TextAlign.Center
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+          Text(
+            text = if (isHindi)
+              "उत्पादन रिलीज़ बिल्ड में अतिथि पूर्वावलोकन (Guest Preview) अनुमत नहीं है। कृपया अपने पंजीकृत नित्यायु खाते से साइन इन करें।"
+            else
+              "Guest preview is not permitted in production release builds. Please sign in with your registered NityaAyu account.",
+            fontSize = 13.sp,
+            color = TextMuted,
+            textAlign = TextAlign.Center,
+            lineHeight = 18.sp
+          )
+          Spacer(modifier = Modifier.height(20.dp))
+          Button(
+            onClick = dispatchSingleReleaseBlockLogout,
+            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(48.dp)
+              .testTag("release_guest_blocked_return_btn")
+          ) {
+            Text(
+              text = if (isHindi) "साइन इन स्क्रीन पर लौटें" else "Return to Sign In",
+              fontWeight = FontWeight.Bold
+            )
+          }
+        }
+      }
+    }
+    return
+  }
+
   Scaffold(
     topBar = {
       TopAppBar(
         title = {
-          Column {
-            Text(
-              text = if (isHindi) "नित्यायु स्वास्थ्य पोर्टल" else "NityaAyu Patient Care",
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
-            val subtitleText = when {
-              isReadOnlyGuest ->
-                if (isHindi) "अतिथि पूर्वावलोकन (केवल पढ़ने के लिए • Read-Only)" else "Guest Preview (Read-Only Mode)"
-              appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED -> {
-                val verifiedProfile = (remoteProfileState as? com.example.data.remote.RemoteResourceState.Success)?.data
-                  ?.takeIf { it.userId == authenticatedUser?.id }
-                val label = verifiedProfile?.patientId ?: authenticatedUser?.mobile ?: effectivePatientId
-                if (isHindi) "सर्वर प्रमाणित मरीज: $label" else "Server Verified Patient: $label"
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            NityaAyuPortalLogoEmblem(size = 36.dp)
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+              Text(
+                text = if (isHindi) "नित्यायु स्वास्थ्य पोर्टल" else "NityaAyu Patient Care",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+              )
+              val subtitleText = when {
+                isReadOnlyGuest ->
+                  if (isHindi) "अतिथि पूर्वावलोकन (केवल पढ़ने के लिए • Read-Only)" else "Guest Preview (Read-Only Mode)"
+                appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED -> {
+                  val verifiedProfile = (remoteProfileState as? com.example.data.remote.RemoteResourceState.Success)?.data
+                    ?.takeIf { it.userId == authenticatedUser?.id }
+                  val label = verifiedProfile?.patientId ?: authenticatedUser?.mobile ?: effectivePatientId
+                  if (isHindi) "सर्वर प्रमाणित मरीज: $label" else "Server Verified Patient: $label"
+                }
+                appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED ->
+                  if (isHindi) "ऑफ़लाइन असत्यापित सत्र (${authenticatedUser?.mobile ?: ""})" else "Offline Unverified Session (${authenticatedUser?.mobile ?: ""})"
+                appSessionState == com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO ->
+                  if (isHindi) "लोकल डेमो सैंडबॉक्स (नमूना डेटा): $effectivePatientId" else "Local Demo Sandbox (Sample Data): $effectivePatientId"
+                else ->
+                  if (isHindi) "सक्रिय मरीज: $effectivePatientId" else "Patient ID: $effectivePatientId"
               }
-              appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED ->
-                if (isHindi) "ऑफ़लाइन असत्यापित सत्र (${authenticatedUser?.mobile ?: ""})" else "Offline Unverified Session (${authenticatedUser?.mobile ?: ""})"
-              appSessionState == com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO ->
-                if (isHindi) "लोकल डेमो सैंडबॉक्स (नमूना डेटा): $effectivePatientId" else "Local Demo Sandbox (Sample Data): $effectivePatientId"
-              else ->
-                if (isHindi) "सक्रिय मरीज: $effectivePatientId" else "Patient ID: $effectivePatientId"
+              Text(
+                text = subtitleText,
+                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
+              )
             }
-            Text(
-              text = subtitleText,
-              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
-            )
           }
         },
         actions = {
@@ -210,35 +493,35 @@ fun PatientPortalScreen(
           selected = activeTab == NavigationTab.HOME,
           onClick = { activeTab = NavigationTab.HOME },
           icon = { Icon(Icons.Filled.Home, contentDescription = null) },
-          label = { Text(if (isHindi) "होम" else "Home", fontSize = 11.sp) },
+          label = { Text(if (isHindi) "होम" else "Home", fontSize = 12.sp) },
           modifier = Modifier.testTag("tab_home")
         )
         NavigationBarItem(
           selected = activeTab == NavigationTab.MEDICINE,
           onClick = { activeTab = NavigationTab.MEDICINE },
           icon = { Icon(Icons.Filled.Medication, contentDescription = null) },
-          label = { Text(if (isHindi) "दवाएं" else "Medicines", fontSize = 11.sp) },
+          label = { Text(if (isHindi) "दवाएं" else "Medicines", fontSize = 12.sp) },
           modifier = Modifier.testTag("tab_medicine")
         )
         NavigationBarItem(
           selected = activeTab == NavigationTab.EMERGENCY,
           onClick = { activeTab = NavigationTab.EMERGENCY },
           icon = { Icon(Icons.Filled.Emergency, contentDescription = null, tint = EmergencyRed) },
-          label = { Text(if (isHindi) "SOS" else "SOS", fontSize = 11.sp, color = EmergencyRed) },
+          label = { Text(if (isHindi) "SOS" else "SOS", fontSize = 12.sp, color = EmergencyRed) },
           modifier = Modifier.testTag("tab_sos")
         )
         NavigationBarItem(
           selected = activeTab == NavigationTab.FAMILY,
           onClick = { activeTab = NavigationTab.FAMILY },
           icon = { Icon(Icons.Filled.Groups, contentDescription = null) },
-          label = { Text(if (isHindi) "परिवार" else "Family", fontSize = 11.sp) },
+          label = { Text(if (isHindi) "परिवार" else "Family", fontSize = 12.sp) },
           modifier = Modifier.testTag("tab_family")
         )
         NavigationBarItem(
           selected = activeTab == NavigationTab.RECORDS,
           onClick = { activeTab = NavigationTab.RECORDS },
           icon = { Icon(Icons.Filled.Badge, contentDescription = null) },
-          label = { Text(if (isHindi) "ABHA" else "Records", fontSize = 11.sp) },
+          label = { Text(if (isHindi) "ABHA" else "Records", fontSize = 12.sp) },
           modifier = Modifier.testTag("tab_records")
         )
       }
@@ -258,9 +541,28 @@ fun PatientPortalScreen(
               if (isReadOnlyGuest || appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED) {
                 return@HomeDashboardContent
               }
+              val isServerSession = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED
+              val hasOptionalMedicalFields = bloodGroup.trim().isNotBlank() || allergies.trim().isNotBlank()
+              val hasVerifiedCareConsent =
+                NityaAyuConsentGovernanceManager.isPurposeConsentGranted(
+                  preferencesRepo = preferencesRepo,
+                  patientId = effectivePatientId,
+                  isGuest = isReadOnlyGuest,
+                  purpose = "CARE_RECORD_PROCESSING",
+                  requireServerVerified = true
+                )
+              if (isServerSession && hasOptionalMedicalFields && !hasVerifiedCareConsent) {
+                pendingProfileSaveData = quadrupletProfileInput(
+                  bloodGroup = bloodGroup,
+                  allergies = allergies,
+                  city = city,
+                  pincode = pincode
+                )
+                showPortalCareRecordConsentDialog = true
+                return@HomeDashboardContent
+              }
               coroutineScope.launch {
                 val now = System.currentTimeMillis()
-                val isServerSession = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED
                 // In SERVER_AUTHENTICATED mode, keep Room cache strictly data-minimized (bloodGroup = "", allergies = "")
                 val minimizedBloodGroup = if (isServerSession) "" else bloodGroup.trim()
                 val minimizedAllergies = if (isServerSession) "" else allergies.trim()
@@ -294,6 +596,8 @@ fun PatientPortalScreen(
                 }
               }
             },
+            portalCareRecordDeclinedNotice = portalCareRecordDeclinedNotice,
+            onOpenPrivacyCenter = { activeTab = NavigationTab.RECORDS },
             onLogSelfVital = { sys, dia, pulse, spo2, glucose, notes ->
               if (isReadOnlyGuest) {
                 return@HomeDashboardContent
@@ -328,6 +632,36 @@ fun PatientPortalScreen(
             onOpenMedicines = { activeTab = NavigationTab.MEDICINE },
             onOpenEmergency = { activeTab = NavigationTab.EMERGENCY },
             onOpenVoice = { showVoiceModal = true },
+            onExploreMarketplaceServices = {
+              activeHomeFocusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE
+              activeFocusedAsset = null
+              externalMarketplaceCategoryCode = null
+              externalMarketplaceFilterTrigger += 1
+              homeScrollTrigger += 1
+            },
+            onOpenHomeCareBookings = {
+              activeHomeFocusSection = PatientHomeFocusSection.HOME_CARE_BOOKINGS
+              activeFocusedAsset = null
+              homeScrollTrigger += 1
+            },
+            onServiceCardSelected = { asset ->
+              val destination = resolvePatientServiceCardDestination(asset)
+              if (destination.targetTab != NavigationTab.HOME) {
+                activeTab = destination.targetTab
+              } else {
+                activeHomeFocusSection = destination.focusSection
+                activeFocusedAsset = asset
+                externalMarketplaceCategoryCode = destination.marketplaceCategory?.apiCode
+                externalMarketplaceFilterTrigger += 1
+                homeScrollTrigger += 1
+              }
+            },
+            activeHomeFocusSection = activeHomeFocusSection,
+            activeFocusedAsset = activeFocusedAsset,
+            externalMarketplaceCategoryCode = externalMarketplaceCategoryCode,
+            externalMarketplaceFilterTrigger = externalMarketplaceFilterTrigger,
+            homeScrollTrigger = homeScrollTrigger,
+            onClearServiceFocus = { clearHomeServiceFocus() },
             isGuest = isReadOnlyGuest,
             appSessionState = appSessionState,
             authenticatedUser = authenticatedUser,
@@ -350,27 +684,34 @@ fun PatientPortalScreen(
             authRepository = authRepository,
             patientRepository = resolvedPatientRepository,
             homeCareRepository = resolvedHomeCareRepository,
-            onSessionExpiredOrRevoked = onLogout
+            onSessionExpiredOrRevoked = onLogout,
+            isDebugDemoModeEnabled = isDebugDemoModeEnabled
           )
         }
         NavigationTab.MEDICINE -> {
           MedicineRemindersScreen(
             patientId = effectivePatientId,
             isHindi = isHindi,
-            onBack = { activeTab = NavigationTab.HOME }
+            onBack = { activeTab = NavigationTab.HOME },
+            isReadOnlyGuest = isReadOnlyGuest
           )
         }
         NavigationTab.EMERGENCY -> {
           EmergencySosScreen(
             patientId = effectivePatientId,
             isHindi = isHindi,
-            onBack = { activeTab = NavigationTab.HOME }
+            onBack = { activeTab = NavigationTab.HOME },
+            isReadOnlyGuest = isReadOnlyGuest
           )
         }
         NavigationTab.FAMILY -> {
           FamilyCareCircleContent(
             patientId = effectivePatientId,
+            isGuest = isReadOnlyGuest,
             isHindi = isHindi,
+            appSessionState = appSessionState,
+            preferencesRepo = preferencesRepo,
+            privacyRepository = resolvedPrivacyRepository,
             onOpenEmergency = { activeTab = NavigationTab.EMERGENCY }
           )
         }
@@ -387,6 +728,89 @@ fun PatientPortalScreen(
         }
       }
     }
+  }
+
+  if (showPortalCareRecordConsentDialog) {
+    val pending = pendingProfileSaveData
+    ServicePurposeConsentDialog(
+      isHindi = isHindi,
+      purpose = "CARE_RECORD_PROCESSING",
+      titleEn = "Health Profile & Clinical Record Processing Consent",
+      titleHi = "स्वास्थ्य प्रोफ़ाइल और क्लिनिकल रिकॉर्ड प्रसंस्करण सहमति",
+      explanationEn = "To store and synchronize your optional medical profile (blood group and allergies) on the NityaAyu backend server, your explicit CARE_RECORD_PROCESSING consent is required.",
+      explanationHi = "नित्यायु बैकएंड सर्वर पर अपनी ऐच्छिक चिकित्सा प्रोफ़ाइल (रक्त समूह और एलर्जी) को सहेजने और सिंक करने के लिए आपकी स्पष्ट CARE_RECORD_PROCESSING सहमति आवश्यक है।",
+      dataSharedSummaryEn = "Medical data synchronized: Blood Group (${pending?.bloodGroup.orEmpty().ifBlank { "--" }}) and Allergies (${pending?.allergies.orEmpty().ifBlank { "--" }}).",
+      dataSharedSummaryHi = "सिंक किया जाने वाला डेटा: रक्त समूह (${pending?.bloodGroup.orEmpty().ifBlank { "--" }}) और एलर्जी (${pending?.allergies.orEmpty().ifBlank { "--" }})।",
+      onGrantConsent = {
+        showPortalCareRecordConsentDialog = false
+        val data = pendingProfileSaveData ?: return@ServicePurposeConsentDialog
+        pendingProfileSaveData = null
+        portalCareRecordDeclinedNotice = null
+        coroutineScope.launch {
+          resolvedPrivacyRepository.updateSingleConsent(
+            purpose = "CARE_RECORD_PROCESSING",
+            isGranted = true,
+            consentVersion = "1.0"
+          )
+          NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+            preferencesRepo = preferencesRepo,
+            patientId = effectivePatientId,
+            isGuest = isReadOnlyGuest,
+            purpose = "CARE_RECORD_PROCESSING",
+            isGranted = true,
+            consentVersion = "1.0",
+            isServerVerified = true
+          )
+          val now = System.currentTimeMillis()
+          profileDao.upsert(
+            PatientLocalProfileEntity(
+              patientId = effectivePatientId,
+              bloodGroup = "",
+              allergies = "",
+              city = data.city.trim(),
+              pincode = data.pincode.trim(),
+              isClinicianVerified = false,
+              updatedAt = now,
+              createdAt = patientProfile?.createdAt ?: now
+            )
+          )
+          val allergyList = data.allergies
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .map { com.example.data.remote.RemoteAllergyDto(allergen = it, severity = "MILD") }
+          resolvedPatientRepository.updateProfile(
+            com.example.data.remote.UpdatePatientProfileRequest(
+              bloodGroup = data.bloodGroup.trim().takeIf { it.isNotBlank() },
+              city = data.city.trim().takeIf { it.isNotBlank() },
+              pincode = data.pincode.trim().takeIf { it.isNotBlank() },
+              allergies = if (allergyList.isNotEmpty()) allergyList else null,
+              preferredLanguage = if (isHindi) "hi" else "en"
+            )
+          )
+        }
+      },
+      onDeclineConsent = {
+        showPortalCareRecordConsentDialog = false
+        pendingProfileSaveData = null
+        coroutineScope.launch {
+          NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+            preferencesRepo = preferencesRepo,
+            patientId = effectivePatientId,
+            isGuest = isReadOnlyGuest,
+            purpose = "CARE_RECORD_PROCESSING",
+            isGranted = false,
+            consentVersion = "1.0",
+            isServerVerified = false
+          )
+        }
+        portalCareRecordDeclinedNotice = if (isHindi) {
+          "चिकित्सा प्रोफ़ाइल सर्वर सिंक रोका गया: CARE_RECORD_PROCESSING सहमति अस्वीकार की गई। रक्त समूह और एलर्जी सर्वर पर नहीं भेजे गए।"
+        } else {
+          "Medical profile server sync paused: CARE_RECORD_PROCESSING consent was declined. Blood group and allergies were not transmitted to the server."
+        }
+      }
+    )
   }
 
   // Voice Assistant Modal wired to real local state and real navigation actions
@@ -408,6 +832,63 @@ fun PatientPortalScreen(
       }
     )
   }
+
+  // Phase 1F-B Guest Preview / Local Debug Demo Exit Confirmation Dialog
+  if (showGuestDemoExitConfirmDialog) {
+    AlertDialog(
+      onDismissRequest = { showGuestDemoExitConfirmDialog = false },
+      title = {
+        Text(
+          text = if (isReadOnlyGuest) {
+            if (isHindi) "अतिथि पूर्वावलोकन से बाहर निकलें?" else "Exit Guest Preview?"
+          } else {
+            if (isHindi) "डेमो सैंडबॉक्स से बाहर निकलें?" else "Exit Demo Sandbox?"
+          },
+          fontWeight = FontWeight.Bold,
+          fontSize = 17.sp,
+          color = TextDark
+        )
+      },
+      text = {
+        Text(
+          text = if (isReadOnlyGuest) {
+            if (isHindi)
+              "क्या आप अतिथि पूर्वावलोकन बंद करके लॉगिन स्क्रीन पर वापस जाना चाहते हैं?"
+            else
+              "Do you want to exit Guest Preview and return to the Sign-In screen?"
+          } else {
+            if (isHindi)
+              "क्या आप लोकल डेमो सैंडबॉक्स बंद करके लॉगिन स्क्रीन पर वापस जाना चाहते हैं?"
+            else
+              "Do you want to exit the Local Demo Sandbox and return to the Sign-In screen?"
+          },
+          fontSize = 13.sp,
+          color = TextDark
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            showGuestDemoExitConfirmDialog = false
+            onLogout()
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+          modifier = Modifier.testTag("guest_demo_exit_confirm_btn")
+        ) {
+          Text(if (isHindi) "हाँ, लॉगिन स्क्रीन पर जाएँ" else "Exit to Sign In")
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = { showGuestDemoExitConfirmDialog = false },
+          modifier = Modifier.testTag("guest_demo_exit_cancel_btn")
+        ) {
+          Text(if (isHindi) "यहीं रहें (Stay)" else "Stay Here")
+        }
+      },
+      modifier = Modifier.testTag("guest_demo_exit_confirm_dialog")
+    )
+  }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -423,6 +904,17 @@ private fun HomeDashboardContent(
   onOpenMedicines: () -> Unit,
   onOpenEmergency: () -> Unit,
   onOpenVoice: () -> Unit,
+  portalCareRecordDeclinedNotice: String? = null,
+  onOpenPrivacyCenter: () -> Unit = {},
+  onExploreMarketplaceServices: () -> Unit = {},
+  onOpenHomeCareBookings: () -> Unit = {},
+  onServiceCardSelected: (NityaAyuVisualAsset) -> Unit = {},
+  activeHomeFocusSection: PatientHomeFocusSection? = null,
+  activeFocusedAsset: NityaAyuVisualAsset? = null,
+  externalMarketplaceCategoryCode: String? = null,
+  externalMarketplaceFilterTrigger: Int = 0,
+  homeScrollTrigger: Int = 0,
+  onClearServiceFocus: () -> Unit = {},
   isGuest: Boolean = false,
   appSessionState: com.example.data.remote.AppSessionState = com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO,
   authenticatedUser: com.example.data.remote.RemoteAuthenticatedUser? = null,
@@ -434,12 +926,24 @@ private fun HomeDashboardContent(
   authRepository: com.example.data.remote.BackendAuthRepository? = null,
   patientRepository: com.example.data.remote.BackendPatientRepository? = null,
   homeCareRepository: com.example.data.remote.BackendHomeCareRepository? = null,
-  onSessionExpiredOrRevoked: () -> Unit = {}
+  onSessionExpiredOrRevoked: () -> Unit = {},
+  isDebugDemoModeEnabled: Boolean = com.example.BuildConfig.DEBUG && com.example.DemoCredentialsProvider.isDemoModeActive
 ) {
   // Normal patient dashboard never displays fabricated clinical readings by default
   var showSampleVitalsPreview by remember { mutableStateOf(false) }
+  val canShowSampleVitalsDemo =
+    isDebugDemoModeEnabled &&
+      appSessionState != com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED
   var showEditProfileDialog by remember { mutableStateOf(false) }
   var showLogVitalDialog by remember { mutableStateOf(false) }
+
+  // Close open Home dashboard dialogs on Back press without falling through to Home root Back
+  BackHandler(enabled = showEditProfileDialog || showLogVitalDialog) {
+    when {
+      showEditProfileDialog -> showEditProfileDialog = false
+      showLogVitalDialog -> showLogVitalDialog = false
+    }
+  }
 
   val isReadOnlyGuest = isGuest || appSessionState == com.example.data.remote.AppSessionState.GUEST_PREVIEW
   val verifiedServerProfile =
@@ -454,635 +958,590 @@ private fun HomeDashboardContent(
       patientProfile.pincode.isNotBlank()
     )
 
-  LazyColumn(
-    modifier = Modifier
-      .fillMaxSize()
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp)
-  ) {
-    // Session Mode Banner for Guest Preview / Offline Unverified / Local Debug Demo
-    if (isReadOnlyGuest) {
-      item {
-        Card(
-          shape = RoundedCornerShape(12.dp),
-          colors = CardDefaults.cardColors(containerColor = WarningLight),
-          modifier = Modifier.fillMaxWidth().testTag("guest_preview_readonly_banner")
-        ) {
-          Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-              text = if (isHindi) "अतिथि पूर्वावलोकन मोड (केवल पढ़ने के लिए • Read-Only)" else "Guest Preview Mode (Read-Only)",
-              fontWeight = FontWeight.Bold,
-              fontSize = 13.sp,
-              color = WarningAmber
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = if (isHindi)
-                "अतिथि मोड में कोई भी सर्वर डेटा लोड नहीं किया जाता और स्थानीय प्रोफ़ाइल या स्वास्थ्य संकेतों में बदलाव (Write/Edit) बंद हैं।"
-              else
-                "No server data is fetched in Guest Preview, and creating or modifying profile or vitals records is disabled.",
-              fontSize = 11.sp,
-              color = TextDark
-            )
-          }
-        }
-      }
-    } else if (appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED) {
-      item {
-        Card(
-          shape = RoundedCornerShape(12.dp),
-          colors = CardDefaults.cardColors(containerColor = WarningLight),
-          modifier = Modifier.fillMaxWidth().testTag("offline_unverified_session_banner")
-        ) {
-          Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-              text = if (isHindi)
-                "ऑफ़लाइन असत्यापित सत्र (Offline Unverified Session)"
-              else
-                "Offline Unverified Session — Server Verification Pending",
-              fontWeight = FontWeight.Bold,
-              fontSize = 13.sp,
-              color = WarningAmber
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = if (isHindi)
-                "नेटवर्क अनुपलब्ध होने के कारण आपके सहेजे गए सत्र को सर्वर (/api/v1/auth/me) से सत्यापित नहीं किया जा सका। सत्यापन होने तक सर्वर प्रोफ़ाइल और बुकिंग कार्य रुके हुए हैं।"
-              else
-                "Your saved session could not be verified with the server (/api/v1/auth/me) because the network is unreachable. Protected server actions are blocked until verified.",
-              fontSize = 11.sp,
-              color = TextDark
-            )
-            if (onRetryOfflineVerification != null) {
-              Spacer(modifier = Modifier.height(8.dp))
-              OutlinedButton(
-                onClick = onRetryOfflineVerification,
-                modifier = Modifier.testTag("retry_offline_session_verify_btn")
-              ) {
-                Text(
-                  text = if (isHindi) "सर्वर सत्यापन पुनः प्रयास करें" else "Retry Server Verification",
-                  fontSize = 11.sp
-                )
-              }
-            }
-          }
-        }
-      }
-    } else if (appSessionState == com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO) {
-      item {
-        Card(
-          shape = RoundedCornerShape(12.dp),
-          colors = CardDefaults.cardColors(containerColor = WarningLight),
-          modifier = Modifier.fillMaxWidth().testTag("local_debug_demo_banner")
-        ) {
-          Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-              text = if (isHindi)
-                "लोकल डिबग डेमो सैंडबॉक्स (Sample Data • Not Server Authenticated)"
-              else
-                "Local Debug Demo Sandbox (Sample Data • Not Server Authenticated)",
-              fontWeight = FontWeight.Bold,
-              fontSize = 12.sp,
-              color = WarningAmber
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-              text = if (isHindi)
-                "यह सत्र केवल स्थानीय परीक्षण के लिए है और नित्यायु बैकएंड सर्वर से जुड़ा नहीं है।"
-              else
-                "This session is strictly local for debug testing and is disconnected from the NityaAyu backend server.",
-              fontSize = 11.sp,
-              color = TextDark
-            )
-          }
-        }
-      }
-    }
+  val lazyListState = rememberLazyListState()
+  val hasTopSessionBanner = isReadOnlyGuest ||
+    appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED ||
+    appSessionState == com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO
 
-    // Hero Rural Vani Banner
-    item {
+  val baseItemOffset = if (hasTopSessionBanner) 1 else 0
+  val homeCareSectionIndex = baseItemOffset + 6
+  val marketplaceSectionIndex = baseItemOffset + 7
+
+  LaunchedEffect(homeScrollTrigger, activeHomeFocusSection, baseItemOffset) {
+    if (homeScrollTrigger > 0) {
+      val targetIndex = when (activeHomeFocusSection) {
+        PatientHomeFocusSection.HOME_CARE_BOOKINGS -> homeCareSectionIndex
+        PatientHomeFocusSection.PARTNER_MARKETPLACE -> marketplaceSectionIndex
+        null -> 0
+      }
+      lazyListState.scrollToItem(targetIndex)
+    }
+  }
+
+  Column(modifier = Modifier.fillMaxSize()) {
+    // Pinned Active Service Focus Indicator & "All Services" Reset Action
+    if (activeHomeFocusSection != null) {
+      val categoryObj = MarketplacePartnerCategory.fromApiCode(externalMarketplaceCategoryCode)
+      val focusTitle = when (activeHomeFocusSection) {
+        PatientHomeFocusSection.HOME_CARE_BOOKINGS ->
+          if (isHindi) "सक्रिय अनुभाग: होम-केयर नर्सिंग एवं केयरगिवर विज़िट"
+          else "Active Section: Home-Care Nursing & Caregiver Visits"
+        PatientHomeFocusSection.PARTNER_MARKETPLACE -> {
+          val assetLabel = activeFocusedAsset?.let { if (isHindi) it.titleHi else it.titleEn }
+          val categoryLabel = categoryObj?.let { if (isHindi) it.labelHi else it.labelEn }
+            ?: if (isHindi) "सभी श्रेणियां (All)" else "All Categories"
+          if (assetLabel != null) {
+            if (isHindi) "सक्रिय सेवा: $assetLabel • $categoryLabel"
+            else "Active Service: $assetLabel • $categoryLabel"
+          } else {
+            if (isHindi) "सक्रिय सेवा: सत्यापित पार्टनर मार्केटप्लेस • $categoryLabel"
+            else "Active Service: Partner Marketplace • $categoryLabel"
+          }
+        }
+      }
+      val focusTargetTag = "active_focus_target_${activeHomeFocusSection.name}_${externalMarketplaceCategoryCode ?: "ALL"}"
+
       Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = TealLight),
-        modifier = Modifier.fillMaxWidth().clickable { onOpenVoice() }
+        shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
+        colors = CardDefaults.cardColors(containerColor = NityaIvory),
+        border = BorderStroke(1.dp, NityaGold),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("active_service_focus_banner")
       ) {
         Row(
-          modifier = Modifier.padding(16.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Box(
+          Column(
             modifier = Modifier
-              .size(48.dp)
-              .clip(CircleShape)
-              .background(TealPrimary),
-            contentAlignment = Alignment.Center
+              .weight(1f)
+              .testTag(focusTargetTag)
           ) {
-            Icon(Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-          }
-          Spacer(modifier = Modifier.width(14.dp))
-          Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = if (isHindi) "नित्यायु वाणी सहायक (बोलकर पूछें)" else "NityaAyu Voice Assistant (Speak)",
+              text = focusTitle,
               fontWeight = FontWeight.Bold,
-              fontSize = 15.sp,
-              color = TealDark
+              fontSize = 12.sp,
+              color = NityaDeepEmerald
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
               text = if (isHindi)
-                "दवाओं का समय, आपातकालीन सहायता व स्वास्थ्य मार्गदर्शन जानें।"
+                "वापस जाने के लिए 'सभी सेवाएं देखें' या Back बटन दबाएं"
               else
-                "Tap to ask dose timings, emergency helpline & health guidance.",
-              fontSize = 11.sp,
-              color = TextDark,
-              lineHeight = 15.sp
+                "Tap 'All Services' or press Back to return to full dashboard",
+              fontSize = 12.sp,
+              color = TextMuted
             )
           }
-          Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TealPrimary)
+          Spacer(modifier = Modifier.width(8.dp))
+          OutlinedButton(
+            onClick = onClearServiceFocus,
+            border = BorderStroke(1.dp, NityaDeepEmerald),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = NityaDeepEmerald),
+            shape = RoundedCornerShape(8.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+              .heightIn(min = 48.dp)
+              .minimumInteractiveComponentSize()
+              .testTag("clear_service_focus_btn")
+          ) {
+            Text(
+              text = if (isHindi) "सभी सेवाएं देखें" else "All Services",
+              fontWeight = FontWeight.Bold,
+              fontSize = 12.sp
+            )
+          }
         }
       }
     }
 
-    // Emergency Quick Strip
-    item {
-      Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = EmergencyBg),
-        modifier = Modifier.fillMaxWidth().clickable { onOpenEmergency() }.testTag("home_sos_strip")
-      ) {
-        Row(
-          modifier = Modifier.padding(14.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Warning, contentDescription = null, tint = EmergencyRed)
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
+    LazyColumn(
+      state = lazyListState,
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(horizontal = 16.dp, vertical = 12.dp)
+        .testTag("patient_home_lazy_column"),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+      // Session Mode Banner for Guest Preview / Offline Unverified / Local Debug Demo
+      if (isReadOnlyGuest) {
+        item(key = "section_session_mode_banner") {
+          Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = WarningLight),
+            modifier = Modifier.fillMaxWidth().testTag("guest_preview_readonly_banner")
+          ) {
+            Column(modifier = Modifier.padding(12.dp)) {
               Text(
-                text = if (isHindi) "108 आपातकालीन एम्बुलेंस सहायता" else "108 Emergency Ambulance Call",
+                text = if (isHindi) "अतिथि पूर्वावलोकन मोड (केवल पढ़ने के लिए • Read-Only)" else "Guest Preview Mode (Read-Only)",
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                color = EmergencyRed
+                fontSize = 13.sp,
+                color = WarningAmber
               )
+              Spacer(modifier = Modifier.height(4.dp))
               Text(
-                text = if (isHindi) "तत्काल सहायता हेतु एक टैप में कॉल करें" else "One-tap emergency dialing & care network",
+                text = if (isHindi)
+                  "अतिथि मोड में कोई भी सर्वर डेटा लोड नहीं किया जाता और स्थानीय प्रोफ़ाइल या स्वास्थ्य संकेतों में बदलाव (Write/Edit) बंद हैं।"
+                else
+                  "No server data is fetched in Guest Preview, and creating or modifying profile or vitals records is disabled.",
                 fontSize = 11.sp,
                 color = TextDark
               )
             }
           }
-          Icon(Icons.Filled.Call, contentDescription = null, tint = EmergencyRed)
         }
-      }
-    }
-
-    // Patient Profile Section (Server-Authenticated API Profile when SERVER_AUTHENTICATED, or Local Profile otherwise)
-    item {
-      SectionHeader(
-        title = if (appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED) {
-          if (isHindi) "सर्वर स्वास्थ्य प्रोफ़ाइल (Server Patient Profile)" else "Server Patient Profile"
-        } else {
-          if (isHindi) "स्थानीय स्वास्थ्य प्रोफ़ाइल (Local Profile)" else "Local Patient Profile"
-        },
-        subtitle = when {
-          isReadOnlyGuest -> if (isHindi) "अतिथि पूर्वावलोकन (Read-Only)" else "Guest Preview (Read-Only)"
-          verifiedServerProfile != null ->
-            if (verifiedServerProfile.importantMedicalInfo.classification == "CLINICIAN_VERIFIED") {
-              if (isHindi) "चिकित्सक द्वारा सत्यापित" else "Clinician Verified"
-            } else {
-              if (isHindi) "रोगी द्वारा दर्ज (PATIENT_REPORTED)" else "Patient Reported (PATIENT_REPORTED)"
-            }
-          else -> if (isHindi) "रोगी द्वारा स्वयं दर्ज" else "Patient Self-Reported"
-        }
-      )
-    }
-
-    item {
-      Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth().testTag("patient_profile_card")
-      ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-          val isClinicianVerifiedClassification =
-            verifiedServerProfile?.importantMedicalInfo?.classification == "CLINICIAN_VERIFIED"
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+      } else if (appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED) {
+        item(key = "section_session_mode_banner") {
+          Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = WarningLight),
+            modifier = Modifier.fillMaxWidth().testTag("offline_unverified_session_banner")
           ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
-              Spacer(modifier = Modifier.width(8.dp))
-              val headerId = verifiedServerProfile?.patientId ?: patientId
+            Column(modifier = Modifier.padding(12.dp)) {
               Text(
-                text = if (isHindi) "रोगी विवरण ($headerId)" else "Profile Details ($headerId)",
+                text = if (isHindi)
+                  "ऑफ़लाइन असत्यापित सत्र (Offline Unverified Session)"
+                else
+                  "Offline Unverified Session — Server Verification Pending",
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
+                color = WarningAmber
+              )
+              Spacer(modifier = Modifier.height(4.dp))
+              Text(
+                text = if (isHindi)
+                  "नेटवर्क अनुपलब्ध होने के कारण आपके सहेजे गए सत्र को सर्वर (/api/v1/auth/me) से सत्यापित नहीं किया जा सका। सत्यापन होने तक सर्वर प्रोफ़ाइल और बुकिंग कार्य रुके हुए हैं।"
+                else
+                  "Your saved session could not be verified with the server (/api/v1/auth/me) because the network is unreachable. Protected server actions are blocked until verified.",
+                fontSize = 11.sp,
+                color = TextDark
+              )
+              if (onRetryOfflineVerification != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                  onClick = onRetryOfflineVerification,
+                  modifier = Modifier.testTag("retry_offline_session_verify_btn")
+                ) {
+                  Text(
+                    text = if (isHindi) "सर्वर सत्यापन पुनः प्रयास करें" else "Retry Server Verification",
+                    fontSize = 11.sp
+                  )
+                }
+              }
+            }
+          }
+        }
+      } else if (appSessionState == com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO) {
+        item(key = "section_session_mode_banner") {
+          Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = WarningLight),
+            modifier = Modifier.fillMaxWidth().testTag("local_debug_demo_banner")
+          ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+              Text(
+                text = if (isHindi)
+                  "लोकल डिबग डेमो सैंडबॉक्स (Sample Data • Not Server Authenticated)"
+                else
+                  "Local Debug Demo Sandbox (Sample Data • Not Server Authenticated)",
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = WarningAmber
+              )
+              Spacer(modifier = Modifier.height(2.dp))
+              Text(
+                text = if (isHindi)
+                  "यह सत्र केवल स्थानीय परीक्षण के लिए है और नित्यायु बैकएंड सर्वर से जुड़ा नहीं है।"
+                else
+                  "This session is strictly local for debug testing and is disconnected from the NityaAyu backend server.",
+                fontSize = 11.sp,
                 color = TextDark
               )
             }
-            StatusPill(
-              text = when {
-                isReadOnlyGuest -> if (isHindi) "केवल पठन (Read-Only)" else "Read-Only Guest"
-                isClinicianVerifiedClassification -> if (isHindi) "चिकित्सक सत्यापित" else "Clinician Verified"
-                else -> if (isHindi) "स्वयं दर्ज (असत्यापित)" else "Self-Reported • Unverified"
-              },
-              bg = if (isClinicianVerifiedClassification) SuccessLight else WarningLight,
-              textColor = if (isClinicianVerifiedClassification) SuccessGreen else WarningAmber
-            )
-          }
-
-          Spacer(modifier = Modifier.height(10.dp))
-
-          if (appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED) {
-            when (val rState = remoteProfileState) {
-              is com.example.data.remote.RemoteResourceState.Loading -> {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  modifier = Modifier.testTag("server_profile_loading_state")
-                ) {
-                  CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TealPrimary)
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Text(
-                    text = if (isHindi) "सर्वर से मरीज प्रोफ़ाइल लोड हो रही है..." else "Loading patient profile from server...",
-                    fontSize = 12.sp,
-                    color = TextMuted
-                  )
-                }
-              }
-              is com.example.data.remote.RemoteResourceState.Success -> {
-                if (verifiedServerProfile == null) {
-                  Text(
-                    text = if (isHindi) "सुरक्षा त्रुटि: प्रोफ़ाइल स्वामित्व सत्यापित नहीं हो सका।" else "Security error: Profile ownership could not be verified.",
-                    fontSize = 12.sp,
-                    color = EmergencyRed,
-                    modifier = Modifier.testTag("server_profile_error_state")
-                  )
-                } else {
-                  Text(
-                    text = if (isHindi)
-                      "नाम: ${verifiedServerProfile.fullName.ifBlank { "--" }} • मोबाइल: ${verifiedServerProfile.mobile}"
-                    else
-                      "Name: ${verifiedServerProfile.fullName.ifBlank { "--" }} • Mobile: ${verifiedServerProfile.mobile}",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    color = TextDark
-                  )
-                  Spacer(modifier = Modifier.height(6.dp))
-                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(modifier = Modifier.weight(1f)) {
-                      Text(
-                        text = if (isHindi) "रक्त समूह (Blood Group)" else "Blood Group",
-                        fontSize = 11.sp,
-                        color = TextMuted
-                      )
-                      Text(
-                        text = verifiedServerProfile.bloodGroupDisplay.ifBlank { "--" },
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = TextDark
-                      )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                      Text(
-                        text = if (isHindi) "शहर / पिनकोड" else "City / Pincode",
-                        fontSize = 11.sp,
-                        color = TextMuted
-                      )
-                      val locStr = listOfNotNull(
-                        verifiedServerProfile.address.city,
-                        verifiedServerProfile.address.pincode
-                      ).filter { it.isNotBlank() }.joinToString(" - ")
-                      Text(
-                        text = locStr.ifBlank { "--" },
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = TextDark
-                      )
-                    }
-                  }
-                  Spacer(modifier = Modifier.height(8.dp))
-                  val allergySummary = verifiedServerProfile.allergies.joinToString(", ") {
-                    "${it.allergen} (${it.severity})"
-                  }
-                  Text(
-                    text = if (isHindi) "एलर्जी (Allergies)" else "Known Allergies (${verifiedServerProfile.importantMedicalInfo.classification})",
-                    fontSize = 11.sp,
-                    color = TextMuted
-                  )
-                  Text(
-                    text = allergySummary.ifBlank { if (isHindi) "कोई उल्लेख नहीं" else "None reported" },
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    color = TextDark
-                  )
-                }
-              }
-              is com.example.data.remote.RemoteResourceState.Unauthorized -> {
-                Column(modifier = Modifier.testTag("server_profile_unauthorized_state")) {
-                  Text(
-                    text = if (isHindi) rState.messageHi else rState.messageEn,
-                    fontSize = 12.sp,
-                    color = EmergencyRed
-                  )
-                  Spacer(modifier = Modifier.height(6.dp))
-                  OutlinedButton(onClick = onSessionExpiredOrRevoked) {
-                    Text(if (isHindi) "पुनः लॉगिन करें" else "Sign In Again", fontSize = 11.sp)
-                  }
-                }
-              }
-              is com.example.data.remote.RemoteResourceState.ValidationError -> {
-                Column(modifier = Modifier.testTag("server_profile_error_state")) {
-                  Text(
-                    text = if (isHindi) rState.messageHi else rState.messageEn,
-                    fontSize = 12.sp,
-                    color = EmergencyRed
-                  )
-                  Spacer(modifier = Modifier.height(6.dp))
-                  OutlinedButton(onClick = onRetryServerProfile) {
-                    Text(if (isHindi) "पुनः प्रयास करें" else "Retry Profile Load", fontSize = 11.sp)
-                  }
-                }
-              }
-              is com.example.data.remote.RemoteResourceState.ServerError -> {
-                Column(modifier = Modifier.testTag("server_profile_error_state")) {
-                  Text(
-                    text = if (isHindi) rState.messageHi else rState.messageEn,
-                    fontSize = 12.sp,
-                    color = EmergencyRed
-                  )
-                  Spacer(modifier = Modifier.height(6.dp))
-                  OutlinedButton(onClick = onRetryServerProfile) {
-                    Text(if (isHindi) "पुनः प्रयास करें" else "Retry Profile Load", fontSize = 11.sp)
-                  }
-                }
-              }
-              is com.example.data.remote.RemoteResourceState.OfflineLocalOnly -> {
-                Text(
-                  text = if (isHindi) rState.noticeHi else rState.noticeEn,
-                  fontSize = 12.sp,
-                  color = TextMuted
-                )
-              }
-              is com.example.data.remote.RemoteResourceState.Empty,
-              is com.example.data.remote.RemoteResourceState.Idle -> {
-                Text(
-                  text = if (isHindi) "प्रोफ़ाइल डेटा उपलब्ध नहीं है।" else "No server profile data loaded yet.",
-                  fontSize = 12.sp,
-                  color = TextMuted
-                )
-              }
-            }
-          } else if (!hasProfileDetails) {
-            Text(
-              text = if (isHindi)
-                "रक्त समूह (Blood Group), एलर्जी, शहर और पिनकोड अभी दर्ज नहीं हैं।"
-              else
-                "No blood group, allergies, city, or pincode saved for this patient yet.",
-              fontSize = 12.sp,
-              color = TextMuted
-            )
-          } else {
-            val profile = patientProfile!!
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = if (isHindi) "रक्त समूह (Blood Group)" else "Blood Group",
-                  fontSize = 11.sp,
-                  color = TextMuted
-                )
-                Text(
-                  text = profile.bloodGroup.ifBlank { "--" },
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 14.sp,
-                  color = TextDark
-                )
-              }
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = if (isHindi) "शहर / पिनकोड" else "City / Pincode",
-                  fontSize = 11.sp,
-                  color = TextMuted
-                )
-                val locStr = listOf(profile.city, profile.pincode).filter { it.isNotBlank() }.joinToString(" - ")
-                Text(
-                  text = locStr.ifBlank { "--" },
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 13.sp,
-                  color = TextDark
-                )
-              }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-              text = if (isHindi) "एलर्जी (Allergies)" else "Known Allergies (Self-Reported)",
-              fontSize = 11.sp,
-              color = TextMuted
-            )
-            Text(
-              text = profile.allergies.ifBlank { if (isHindi) "कोई उल्लेख नहीं" else "None reported" },
-              fontWeight = FontWeight.Medium,
-              fontSize = 13.sp,
-              color = TextDark
-            )
-          }
-
-          Spacer(modifier = Modifier.height(12.dp))
-          if (!isReadOnlyGuest && appSessionState != com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED) {
-            OutlinedButton(
-              onClick = { showEditProfileDialog = true },
-              shape = RoundedCornerShape(8.dp),
-              modifier = Modifier.fillMaxWidth().testTag("edit_profile_btn")
-            ) {
-              Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = if (isHindi) "प्रोफ़ाइल संपादित करें (Edit Profile)" else "Edit Local Profile (Blood Group, Allergies, City)",
-                fontSize = 12.sp
-              )
-            }
           }
         }
       }
-    }
 
-    // Backend Profile Sync & Home-Care Nursing Bookings Integration (Phase 8C / Checkpoint 4)
-    item {
-      HomeCareAndServerSyncSection(
-        patientId = patientId,
-        isGuest = isReadOnlyGuest,
-        isHindi = isHindi,
-        localProfile = patientProfile,
-        backendClient = backendClient,
-        appSessionState = appSessionState,
-        authRepository = authRepository,
-        patientRepository = patientRepository,
-        homeCareRepository = homeCareRepository,
-        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
-      )
-    }
+      // Official Patient Dashboard Hero Banner & 12-Specialty Healthcare Visual Gallery
+      item(key = "section_hero_banner") {
+        NityaAyuPatientDashboardHeroBanner(
+          isHindi = isHindi,
+          patientName = verifiedServerProfile?.fullName ?: authenticatedUser?.fullName,
+          onExploreServicesClick = onExploreMarketplaceServices,
+          onBookHomeCareClick = onOpenHomeCareBookings
+        )
+      }
 
-    // Verified Partner Service Marketplace Integration (Day 2 / Checkpoint 4.5-B1)
-    item {
-      PatientMarketplaceSection(
-        patientId = patientId,
-        isGuest = isReadOnlyGuest,
-        isHindi = isHindi,
-        defaultPincode = verifiedServerProfile?.address?.pincode ?: patientProfile?.pincode ?: "",
-        backendClient = backendClient,
-        appSessionState = appSessionState,
-        authRepository = authRepository,
-        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
-      )
-    }
+      item(key = "section_service_gallery") {
+        NityaAyuServiceVisualGalleryStrip(
+          isHindi = isHindi,
+          onServiceSelected = onServiceCardSelected
+        )
+      }
 
-    // Privacy, DPDP Consent Management, Account Deactivation/Deletion & Data Rights (Day 3)
-    item {
-      PatientPrivacyRightsSection(
-        patientId = patientId,
-        isGuest = isReadOnlyGuest,
-        isHindi = isHindi,
-        backendClient = backendClient,
-        appSessionState = appSessionState,
-        authRepository = authRepository,
-        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
-      )
-    }
-
-    // Vitals Section (Truthful Empty State by Default; Self-Reported Vitals Explicitly Labeled)
-    item {
-      SectionHeader(
-        title = if (isHindi) "दैनिक स्वास्थ्य संकेत (Patient Vitals)" else "Patient Clinical Vitals",
-        subtitle = when {
-          showSampleVitalsPreview -> if (isHindi) "केवल नमूना/डेमो डेटा" else "SAMPLE / DEMO ONLY"
-          selfReportedVitals.isNotEmpty() -> if (isHindi) "रोगी द्वारा स्वयं दर्ज" else "PATIENT SELF-REPORTED"
-          else -> if (isHindi) "कोई रीडिंग दर्ज नहीं" else "No Recorded Data"
+      // Hero Rural Vani Banner
+      item(key = "section_voice_banner") {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = TealLight),
+          modifier = Modifier.fillMaxWidth().clickable { onOpenVoice() }
+        ) {
+          Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Box(
+              modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(TealPrimary),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = if (isHindi) "नित्यायु वाणी सहायक (बोलकर पूछें)" else "NityaAyu Voice Assistant (Speak)",
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = TealDark
+              )
+              Spacer(modifier = Modifier.height(2.dp))
+              Text(
+                text = if (isHindi)
+                  "दवाओं का समय, आपातकालीन सहायता व स्वास्थ्य मार्गदर्शन जानें।"
+                else
+                  "Tap to ask dose timings, emergency helpline & health guidance.",
+                fontSize = 12.sp,
+                color = TextDark,
+                lineHeight = 16.sp
+              )
+            }
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TealPrimary)
+          }
         }
-      )
-    }
+      }
 
-    if (selfReportedVitals.isNotEmpty() && !showSampleVitalsPreview) {
-      item {
-        val latest = latestSelfVital!!
-        val timeFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
-        val formattedTime = timeFmt.format(Date(latest.recordedAt))
+      // Emergency Quick Strip
+      item(key = "section_emergency_strip") {
+        Card(
+          shape = RoundedCornerShape(14.dp),
+          colors = CardDefaults.cardColors(containerColor = EmergencyBg),
+          modifier = Modifier.fillMaxWidth().clickable { onOpenEmergency() }.testTag("home_sos_strip")
+        ) {
+          Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Filled.Warning, contentDescription = null, tint = EmergencyRed)
+              Spacer(modifier = Modifier.width(10.dp))
+              Column {
+                Text(
+                  text = if (isHindi) "108 आपातकालीन एम्बुलेंस सहायता" else "108 Emergency Ambulance Call",
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 14.sp,
+                  color = EmergencyRed
+                )
+                Text(
+                  text = if (isHindi) "तत्काल सहायता हेतु एक टैप में कॉल करें" else "One-tap emergency dialing & care network",
+                  fontSize = 12.sp,
+                  color = TextDark
+                )
+              }
+            }
+            Icon(Icons.Filled.Call, contentDescription = null, tint = EmergencyRed)
+          }
+        }
+      }
 
+      // Patient Profile Section (Server-Authenticated API Profile when SERVER_AUTHENTICATED, or Local Profile otherwise)
+      item(key = "section_profile_header") {
+        SectionHeader(
+          title = if (appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED) {
+            if (isHindi) "सर्वर स्वास्थ्य प्रोफ़ाइल (Server Patient Profile)" else "Server Patient Profile"
+          } else {
+            if (isHindi) "स्थानीय स्वास्थ्य प्रोफ़ाइल (Local Profile)" else "Local Patient Profile"
+          },
+          subtitle = when {
+            isReadOnlyGuest -> if (isHindi) "अतिथि पूर्वावलोकन (Read-Only)" else "Guest Preview (Read-Only)"
+            verifiedServerProfile != null ->
+              if (verifiedServerProfile.importantMedicalInfo.classification == "CLINICIAN_VERIFIED") {
+                if (isHindi) "चिकित्सक द्वारा सत्यापित" else "Clinician Verified"
+              } else {
+                if (isHindi) "रोगी द्वारा दर्ज (PATIENT_REPORTED)" else "Patient Reported (PATIENT_REPORTED)"
+              }
+            else -> if (isHindi) "रोगी द्वारा स्वयं दर्ज" else "Patient Self-Reported"
+          }
+        )
+      }
+
+      item(key = "section_profile_card") {
         Card(
           shape = RoundedCornerShape(14.dp),
           colors = CardDefaults.cardColors(containerColor = CardWhite),
           elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-          modifier = Modifier.fillMaxWidth().testTag("self_reported_vitals_card")
+          modifier = Modifier.fillMaxWidth().testTag("patient_profile_card")
         ) {
-          Column(modifier = Modifier.padding(14.dp)) {
+          Column(modifier = Modifier.padding(16.dp)) {
+            val isClinicianVerifiedClassification =
+              verifiedServerProfile?.importantMedicalInfo?.classification == "CLINICIAN_VERIFIED"
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically
             ) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                val headerId = verifiedServerProfile?.patientId ?: patientId
+                Text(
+                  text = if (isHindi) "रोगी विवरण ($headerId)" else "Profile Details ($headerId)",
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 14.sp,
+                  color = TextDark
+                )
+              }
               StatusPill(
-                text = if (isHindi)
-                  "रोगी द्वारा स्वयं दर्ज • चिकित्सक द्वारा सत्यापित नहीं"
-                else
-                  "PATIENT SELF-REPORTED • NOT CLINICIAN-VERIFIED",
-                bg = WarningLight,
-                textColor = WarningAmber
+                text = when {
+                  isReadOnlyGuest -> if (isHindi) "केवल पठन (Read-Only)" else "Read-Only Guest"
+                  isClinicianVerifiedClassification -> if (isHindi) "चिकित्सक सत्यापित" else "Clinician Verified"
+                  else -> if (isHindi) "स्वयं दर्ज (असत्यापित)" else "Self-Reported • Unverified"
+                },
+                bg = if (isClinicianVerifiedClassification) SuccessLight else WarningLight,
+                textColor = if (isClinicianVerifiedClassification) SuccessGreen else WarningAmber
               )
-              if (!isReadOnlyGuest) {
-                IconButton(
-                  onClick = { onDeleteSelfVital(latest.id) },
-                  modifier = Modifier.size(28.dp).testTag("delete_latest_vital_btn")
-                ) {
-                  Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete Vital Entry", tint = TextMuted, modifier = Modifier.size(18.dp))
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED) {
+              when (val rState = remoteProfileState) {
+                is com.example.data.remote.RemoteResourceState.Loading -> {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("server_profile_loading_state")
+                  ) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TealPrimary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                      text = if (isHindi) "सर्वर से मरीज प्रोफ़ाइल लोड हो रही है..." else "Loading patient profile from server...",
+                      fontSize = 12.sp,
+                      color = TextMuted
+                    )
+                  }
+                }
+                is com.example.data.remote.RemoteResourceState.Success -> {
+                  if (verifiedServerProfile == null) {
+                    Text(
+                      text = if (isHindi) "सुरक्षा त्रुटि: प्रोफ़ाइल स्वामित्व सत्यापित नहीं हो सका।" else "Security error: Profile ownership could not be verified.",
+                      fontSize = 12.sp,
+                      color = EmergencyRed,
+                      modifier = Modifier.testTag("server_profile_error_state")
+                    )
+                  } else {
+                    Text(
+                      text = if (isHindi)
+                        "नाम: ${verifiedServerProfile.fullName.ifBlank { "--" }} • मोबाइल: ${verifiedServerProfile.mobile}"
+                      else
+                        "Name: ${verifiedServerProfile.fullName.ifBlank { "--" }} • Mobile: ${verifiedServerProfile.mobile}",
+                      fontWeight = FontWeight.SemiBold,
+                      fontSize = 13.sp,
+                      color = TextDark
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                      Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                          text = if (isHindi) "रक्त समूह (Blood Group)" else "Blood Group",
+                          fontSize = 11.sp,
+                          color = TextMuted
+                        )
+                        Text(
+                          text = verifiedServerProfile.bloodGroupDisplay.ifBlank { "--" },
+                          fontWeight = FontWeight.Bold,
+                          fontSize = 14.sp,
+                          color = TextDark
+                        )
+                      }
+                      Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                          text = if (isHindi) "शहर / पिनकोड" else "City / Pincode",
+                          fontSize = 11.sp,
+                          color = TextMuted
+                        )
+                        val locStr = listOfNotNull(
+                          verifiedServerProfile.address.city,
+                          verifiedServerProfile.address.pincode
+                        ).filter { it.isNotBlank() }.joinToString(" - ")
+                        Text(
+                          text = locStr.ifBlank { "--" },
+                          fontWeight = FontWeight.Bold,
+                          fontSize = 13.sp,
+                          color = TextDark
+                        )
+                      }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val allergySummary = verifiedServerProfile.allergies.joinToString(", ") {
+                      "${it.allergen} (${it.severity})"
+                    }
+                    Text(
+                      text = if (isHindi) "एलर्जी (Allergies)" else "Known Allergies (${verifiedServerProfile.importantMedicalInfo.classification})",
+                      fontSize = 11.sp,
+                      color = TextMuted
+                    )
+                    Text(
+                      text = allergySummary.ifBlank { if (isHindi) "कोई उल्लेख नहीं" else "None reported" },
+                      fontWeight = FontWeight.Medium,
+                      fontSize = 13.sp,
+                      color = TextDark
+                    )
+                  }
+                }
+                is com.example.data.remote.RemoteResourceState.Unauthorized -> {
+                  Column(modifier = Modifier.testTag("server_profile_unauthorized_state")) {
+                    Text(
+                      text = if (isHindi) rState.messageHi else rState.messageEn,
+                      fontSize = 12.sp,
+                      color = EmergencyRed
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(onClick = onSessionExpiredOrRevoked) {
+                      Text(if (isHindi) "पुनः लॉगिन करें" else "Sign In Again", fontSize = 11.sp)
+                    }
+                  }
+                }
+                is com.example.data.remote.RemoteResourceState.ValidationError -> {
+                  Column(modifier = Modifier.testTag("server_profile_error_state")) {
+                    Text(
+                      text = if (isHindi) rState.messageHi else rState.messageEn,
+                      fontSize = 12.sp,
+                      color = EmergencyRed
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(onClick = onRetryServerProfile) {
+                      Text(if (isHindi) "पुनः प्रयास करें" else "Retry Profile Load", fontSize = 11.sp)
+                    }
+                  }
+                }
+                is com.example.data.remote.RemoteResourceState.ServerError -> {
+                  Column(modifier = Modifier.testTag("server_profile_error_state")) {
+                    Text(
+                      text = if (isHindi) rState.messageHi else rState.messageEn,
+                      fontSize = 12.sp,
+                      color = EmergencyRed
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(onClick = onRetryServerProfile) {
+                      Text(if (isHindi) "पुनः प्रयास करें" else "Retry Profile Load", fontSize = 11.sp)
+                    }
+                  }
+                }
+                is com.example.data.remote.RemoteResourceState.OfflineLocalOnly -> {
+                  Text(
+                    text = if (isHindi) rState.noticeHi else rState.noticeEn,
+                    fontSize = 12.sp,
+                    color = TextMuted
+                  )
+                }
+                is com.example.data.remote.RemoteResourceState.Empty,
+                is com.example.data.remote.RemoteResourceState.Idle -> {
+                  Text(
+                    text = if (isHindi) "प्रोफ़ाइल डेटा उपलब्ध नहीं है।" else "No server profile data loaded yet.",
+                    fontSize = 12.sp,
+                    color = TextMuted
+                  )
                 }
               }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-              text = if (isHindi) "दर्ज समय: $formattedTime" else "Recorded at: $formattedTime",
-              fontSize = 11.sp,
-              color = TextMuted
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              val bpValue = if (latest.systolicBp != null && latest.diastolicBp != null) {
-                "${latest.systolicBp}/${latest.diastolicBp}"
-              } else {
-                "--/--"
+            } else if (!hasProfileDetails) {
+              Text(
+                text = if (isHindi)
+                  "रक्त समूह (Blood Group), एलर्जी, शहर और पिनकोड अभी दर्ज नहीं हैं।"
+                else
+                  "No blood group, allergies, city, or pincode saved for this patient yet.",
+                fontSize = 12.sp,
+                color = TextMuted
+              )
+            } else {
+              val profile = patientProfile!!
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = if (isHindi) "रक्त समूह (Blood Group)" else "Blood Group",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                  )
+                  Text(
+                    text = profile.bloodGroup.ifBlank { "--" },
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = TextDark
+                  )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = if (isHindi) "शहर / पिनकोड" else "City / Pincode",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                  )
+                  val locStr = listOf(profile.city, profile.pincode).filter { it.isNotBlank() }.joinToString(" - ")
+                  Text(
+                    text = locStr.ifBlank { "--" },
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = TextDark
+                  )
+                }
               }
-              VitalMetricCard(
-                title = if (isHindi) "रक्तचाप (स्वयं दर्ज)" else "BP (Self-Reported)",
-                value = bpValue,
-                unit = "mmHg",
-                status = if (isHindi) "चिकित्सक असत्यापित" else "Unverified Self-Entry",
-                icon = Icons.Filled.Favorite,
-                statusColor = WarningAmber,
-                modifier = Modifier.weight(1f)
-              )
-              VitalMetricCard(
-                title = if (isHindi) "पल्स (स्वयं दर्ज)" else "Pulse (Self-Reported)",
-                value = latest.pulseBpm?.toString() ?: "--",
-                unit = "bpm",
-                status = if (isHindi) "चिकित्सक असत्यापित" else "Unverified Self-Entry",
-                icon = Icons.Filled.MonitorHeart,
-                statusColor = WarningAmber,
-                modifier = Modifier.weight(1f)
-              )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              VitalMetricCard(
-                title = if (isHindi) "SpO2 (स्वयं दर्ज)" else "SpO2 (Self-Reported)",
-                value = latest.spo2Percent?.let { "$it%" } ?: "--%",
-                unit = "%",
-                status = if (isHindi) "चिकित्सक असत्यापित" else "Unverified Self-Entry",
-                icon = Icons.Filled.Air,
-                statusColor = WarningAmber,
-                modifier = Modifier.weight(1f)
-              )
-              VitalMetricCard(
-                title = if (isHindi) "शर्करा (स्वयं दर्ज)" else "Glucose (Self-Reported)",
-                value = latest.bloodGlucoseMgDl?.toString() ?: "--",
-                unit = "mg/dL",
-                status = if (isHindi) "चिकित्सक असत्यापित" else "Unverified Self-Entry",
-                icon = Icons.Filled.Bloodtype,
-                statusColor = WarningAmber,
-                modifier = Modifier.weight(1f)
-              )
-            }
-
-            if (latest.notes.isNotBlank()) {
               Spacer(modifier = Modifier.height(8.dp))
               Text(
-                text = if (isHindi) "टिप्पणी: ${latest.notes}" else "Note: ${latest.notes}",
+                text = if (isHindi) "एलर्जी (Allergies)" else "Known Allergies (Self-Reported)",
                 fontSize = 11.sp,
+                color = TextMuted
+              )
+              Text(
+                text = profile.allergies.ifBlank { if (isHindi) "कोई उल्लेख नहीं" else "None reported" },
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
                 color = TextDark
               )
             }
 
-            if (!isReadOnlyGuest) {
-              Spacer(modifier = Modifier.height(12.dp))
-              Button(
-                onClick = { showLogVitalDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+            if (portalCareRecordDeclinedNotice != null) {
+              Spacer(modifier = Modifier.height(8.dp))
+              Card(
                 shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth().testTag("log_self_vitals_btn")
+                colors = CardDefaults.cardColors(containerColor = EmergencyBg),
+                modifier = Modifier.fillMaxWidth().testTag("portal_care_consent_declined_notice")
               ) {
-                Icon(Icons.Filled.AddChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text(
+                  text = portalCareRecordDeclinedNotice,
+                  fontSize = 11.sp,
+                  color = EmergencyRed,
+                  fontWeight = FontWeight.Medium,
+                  modifier = Modifier.padding(10.dp)
+                )
+              }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            if (!isReadOnlyGuest && appSessionState != com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED) {
+              OutlinedButton(
+                onClick = { showEditProfileDialog = true },
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth().testTag("edit_profile_btn")
+              ) {
+                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                  text = if (isHindi) "नया स्वयं दर्ज संकेत जोड़ें" else "Log New Self-Reported Vitals",
+                  text = if (isHindi) "प्रोफ़ाइल संपादित करें (Edit Profile)" else "Edit Local Profile (Blood Group, Allergies, City)",
                   fontSize = 12.sp
                 )
               }
@@ -1090,230 +1549,477 @@ private fun HomeDashboardContent(
           }
         }
       }
-    } else if (!showSampleVitalsPreview) {
-      item {
+
+      // Backend Profile Sync & Home-Care Nursing Bookings Integration (Phase 8C / Checkpoint 4)
+      item(key = "section_home_care") {
+        HomeCareAndServerSyncSection(
+          patientId = patientId,
+          isGuest = isReadOnlyGuest,
+          isHindi = isHindi,
+          localProfile = patientProfile,
+          backendClient = backendClient,
+          appSessionState = appSessionState,
+          authRepository = authRepository,
+          patientRepository = patientRepository,
+          homeCareRepository = homeCareRepository,
+          onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+        )
+      }
+
+      // Verified Partner Service Marketplace Integration (Day 2 / Checkpoint 4.5-B1)
+      item(key = "section_marketplace") {
+        PatientMarketplaceSection(
+          patientId = patientId,
+          isGuest = isReadOnlyGuest,
+          isHindi = isHindi,
+          defaultPincode = verifiedServerProfile?.address?.pincode ?: patientProfile?.pincode ?: "",
+          externalSelectedCategoryCode = externalMarketplaceCategoryCode,
+          externalFilterTrigger = externalMarketplaceFilterTrigger,
+          backendClient = backendClient,
+          appSessionState = appSessionState,
+          authRepository = authRepository,
+          onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+        )
+      }
+
+      // Centralized Privacy, DPDP Consent Management & Data Rights Entry Card (Phase 1B — No Duplicate Full 5-Tab Rendering on Home)
+      item(key = "section_privacy_rights") {
         Card(
           shape = RoundedCornerShape(14.dp),
           colors = CardDefaults.cardColors(containerColor = CardWhite),
           elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-          modifier = Modifier.fillMaxWidth().testTag("vitals_empty_state")
+          modifier = Modifier.fillMaxWidth().testTag("home_privacy_center_summary_card")
         ) {
-          Column(
-            modifier = Modifier.padding(20.dp).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+          Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(
+                  Icons.Filled.PrivacyTip,
+                  contentDescription = null,
+                  tint = TealPrimary,
+                  modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                  Text(
+                    text = if (isHindi)
+                      "गोपनीयता, DPDP सहमति एवं डेटा अधिकार केंद्र"
+                    else
+                      "Centralized Privacy, DPDP Consent & Data Rights Center",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = TextDark
+                  )
+                  Text(
+                    text = if (isHindi)
+                      "सेवा की शर्तें, गोपनीयता नीति, सहमति इतिहास और खाता नियंत्रण एक ही स्थान पर"
+                    else
+                      "Terms, Privacy Policy, Granular Consents, Audit History & Account Controls in one place",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                  )
+                }
+              }
+              StatusPill(
+                text = if (isHindi) "केंद्रीकृत (DPDP)" else "CENTRALIZED",
+                bg = TealLight,
+                textColor = TealDark
+              )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+              onClick = onOpenPrivacyCenter,
+              shape = RoundedCornerShape(8.dp),
+              modifier = Modifier.fillMaxWidth().testTag("open_central_privacy_center_btn")
+            ) {
+              Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(16.dp), tint = TealPrimary)
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = if (isHindi)
+                  "गोपनीयता एवं सहमति केंद्र खोलें (Records टैब)"
+                else
+                  "Open Full Privacy & Consent Center (Records Tab)",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = TealPrimary
+              )
+            }
+          }
+        }
+      }
+
+      // Vitals Section (Truthful Empty State by Default; Self-Reported Vitals Explicitly Labeled)
+      item(key = "section_vitals_header") {
+        SectionHeader(
+          title = if (isHindi) "दैनिक स्वास्थ्य संकेत (Patient Vitals)" else "Patient Clinical Vitals",
+          subtitle = when {
+            canShowSampleVitalsDemo && showSampleVitalsPreview -> if (isHindi) "केवल नमूना/डेमो डेटा" else "SAMPLE / DEMO ONLY"
+            selfReportedVitals.isNotEmpty() -> if (isHindi) "रोगी द्वारा स्वयं दर्ज" else "PATIENT SELF-REPORTED"
+            else -> if (isHindi) "कोई रीडिंग दर्ज नहीं" else "No Recorded Data"
+          }
+        )
+      }
+
+      if (selfReportedVitals.isNotEmpty() && !(canShowSampleVitalsDemo && showSampleVitalsPreview)) {
+        item(key = "section_vitals_content") {
+          val latest = latestSelfVital!!
+          val timeFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
+          val formattedTime = timeFmt.format(Date(latest.recordedAt))
+
+          Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = CardWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth().testTag("self_reported_vitals_card")
           ) {
-            Icon(
-              Icons.Filled.MonitorHeart,
-              contentDescription = null,
-              tint = TextMuted,
-              modifier = Modifier.size(36.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-              text = if (isHindi)
-                "कोई सत्यापित स्वास्थ्य संकेत उपलब्ध नहीं है"
-              else
-                "No Verified Clinical Vitals Available",
-              fontWeight = FontWeight.Bold,
-              fontSize = 14.sp,
-              color = TextDark,
-              textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = if (isHindi)
-                "इस खाते के लिए रक्तचाप (BP), हृदय गति (Pulse), ऑक्सीजन (SpO2) या रक्त शर्करा की कोई वास्तविक रीडिंग दर्ज नहीं है। भ्रामक स्वास्थ्य जानकारी से बचने के लिए काल्पनिक आंकड़े नहीं दिखाए जाते।"
-              else
-                "No real blood pressure, pulse, SpO2, or blood glucose readings are recorded for this patient. Fabricated clinical values are hidden to prevent misleading medical interpretation.",
-              fontSize = 11.sp,
-              color = TextMuted,
-              textAlign = TextAlign.Center,
-              lineHeight = 16.sp
-            )
-            if (!isReadOnlyGuest) {
-              Spacer(modifier = Modifier.height(12.dp))
-              Button(
-                onClick = { showLogVitalDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth().testTag("log_self_vitals_btn")
+            Column(modifier = Modifier.padding(14.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                Icon(Icons.Filled.AddChart, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                  text = if (isHindi) "स्वयं मापे गए संकेत दर्ज करें (Self-Report Vitals)" else "Log Self-Reported Vitals (BP, Pulse, SpO2, Glucose)",
-                  fontSize = 11.sp
+                StatusPill(
+                  text = if (isHindi)
+                    "रोगी द्वारा स्वयं दर्ज • चिकित्सक द्वारा सत्यापित नहीं"
+                  else
+                    "PATIENT SELF-REPORTED • NOT CLINICIAN-VERIFIED",
+                  bg = WarningLight,
+                  textColor = WarningAmber
+                )
+                if (!isReadOnlyGuest) {
+                  IconButton(
+                    onClick = { onDeleteSelfVital(latest.id) },
+                    modifier = Modifier
+                      .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                      .minimumInteractiveComponentSize()
+                      .testTag("delete_latest_vital_btn")
+                  ) {
+                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete Vital Entry", tint = TextMuted, modifier = Modifier.size(18.dp))
+                  }
+                }
+              }
+
+              Spacer(modifier = Modifier.height(6.dp))
+              Text(
+                text = if (isHindi) "दर्ज समय: $formattedTime" else "Recorded at: $formattedTime",
+                fontSize = 12.sp,
+                color = TextMuted
+              )
+
+              Spacer(modifier = Modifier.height(10.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                val bpValue = if (latest.systolicBp != null && latest.diastolicBp != null) {
+                  "${latest.systolicBp}/${latest.diastolicBp}"
+                } else {
+                  "--/--"
+                }
+                VitalMetricCard(
+                  title = if (isHindi) "रक्तचाप (स्वयं दर्ज)" else "BP (Self-Reported)",
+                  value = bpValue,
+                  unit = "mmHg",
+                  status = if (isHindi) "चिकित्सक असत्यापित" else "Unverified Self-Entry",
+                  icon = Icons.Filled.Favorite,
+                  statusColor = WarningAmber,
+                  modifier = Modifier.weight(1f)
+                )
+                VitalMetricCard(
+                  title = if (isHindi) "पल्स (स्वयं दर्ज)" else "Pulse (Self-Reported)",
+                  value = latest.pulseBpm?.toString() ?: "--",
+                  unit = "bpm",
+                  status = if (isHindi) "चिकित्सक असत्यापित" else "Unverified Self-Entry",
+                  icon = Icons.Filled.MonitorHeart,
+                  statusColor = WarningAmber,
+                  modifier = Modifier.weight(1f)
                 )
               }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-              onClick = { showSampleVitalsPreview = true },
-              shape = RoundedCornerShape(8.dp),
-              modifier = Modifier.testTag("toggle_sample_vitals_btn")
-            ) {
-              Text(
-                text = if (isHindi) "नमूना लेआउट देखें (Sample Demo Data)" else "Preview Sample UI Layout (Demo Only)",
-                fontSize = 11.sp
-              )
+
+              Spacer(modifier = Modifier.height(10.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                VitalMetricCard(
+                  title = if (isHindi) "SpO2 (स्वयं दर्ज)" else "SpO2 (Self-Reported)",
+                  value = latest.spo2Percent?.let { "$it%" } ?: "--%",
+                  unit = "%",
+                  status = if (isHindi) "चिकित्सक असत्यापित" else "Unverified Self-Entry",
+                  icon = Icons.Filled.Air,
+                  statusColor = WarningAmber,
+                  modifier = Modifier.weight(1f)
+                )
+                VitalMetricCard(
+                  title = if (isHindi) "शर्करा (स्वयं दर्ज)" else "Glucose (Self-Reported)",
+                  value = latest.bloodGlucoseMgDl?.toString() ?: "--",
+                  unit = "mg/dL",
+                  status = if (isHindi) "चिकित्सक असत्यापित" else "Unverified Self-Entry",
+                  icon = Icons.Filled.Bloodtype,
+                  statusColor = WarningAmber,
+                  modifier = Modifier.weight(1f)
+                )
+              }
+
+              if (latest.notes.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                  text = if (isHindi) "टिप्पणी: ${latest.notes}" else "Note: ${latest.notes}",
+                  fontSize = 11.sp,
+                  color = TextDark
+                )
+              }
+
+              if (!isReadOnlyGuest) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                  onClick = { showLogVitalDialog = true },
+                  colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                  shape = RoundedCornerShape(8.dp),
+                  modifier = Modifier.fillMaxWidth().testTag("log_self_vitals_btn")
+                ) {
+                  Icon(Icons.Filled.AddChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    text = if (isHindi) "नया स्वयं दर्ज संकेत जोड़ें" else "Log New Self-Reported Vitals",
+                    fontSize = 12.sp
+                  )
+                }
+              }
             }
           }
         }
-      }
-    } else {
-      item {
-        Card(
-          shape = RoundedCornerShape(10.dp),
-          colors = CardDefaults.cardColors(containerColor = WarningLight),
-          modifier = Modifier.fillMaxWidth().testTag("vitals_sample_warning_banner")
-        ) {
-          Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+      } else if (!(canShowSampleVitalsDemo && showSampleVitalsPreview)) {
+        item(key = "section_vitals_content") {
+          Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = CardWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth().testTag("vitals_empty_state")
           ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = if (isHindi)
-                  "नमूना/डेमो डेटा — वास्तविक मरीज के संकेत नहीं"
-                else
-                  "SAMPLE / DEMO DATA — NOT REAL PATIENT VITALS",
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                color = WarningAmber
-              )
-              Text(
-                text = if (isHindi)
-                  "नीचे दिए गए मान केवल यूआई पूर्वावलोकन के लिए हैं, इनका क्लिनिकल उपयोग न करें।"
-                else
-                  "Values below are static UI layout placeholders only and must never be used for clinical decisions.",
-                fontSize = 10.sp,
-                color = TextDark
-              )
-            }
-            TextButton(
-              onClick = { showSampleVitalsPreview = false },
-              modifier = Modifier.testTag("hide_sample_vitals_btn")
+            Column(
+              modifier = Modifier.padding(20.dp).fillMaxWidth(),
+              horizontalAlignment = Alignment.CenterHorizontally
             ) {
-              Text(if (isHindi) "छुपाएं" else "Hide Sample", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+              Icon(
+                Icons.Filled.MonitorHeart,
+                contentDescription = null,
+                tint = TextMuted,
+                modifier = Modifier.size(36.dp)
+              )
+              Spacer(modifier = Modifier.height(8.dp))
+              Text(
+                text = if (isHindi)
+                  "कोई सत्यापित स्वास्थ्य संकेत उपलब्ध नहीं है"
+                else
+                  "No Verified Clinical Vitals Available",
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                color = TextDark,
+                textAlign = TextAlign.Center
+              )
+              Spacer(modifier = Modifier.height(4.dp))
+              Text(
+                text = if (isHindi)
+                  "इस खाते के लिए रक्तचाप (BP), हृदय गति (Pulse), ऑक्सीजन (SpO2) या रक्त शर्करा की कोई वास्तविक रीडिंग दर्ज नहीं है। भ्रामक स्वास्थ्य जानकारी से बचने के लिए काल्पनिक आंकड़े नहीं दिखाए जाते।"
+                else
+                  "No real blood pressure, pulse, SpO2, or blood glucose readings are recorded for this patient. Fabricated clinical values are hidden to prevent misleading medical interpretation.",
+                fontSize = 12.sp,
+                color = TextMuted,
+                textAlign = TextAlign.Center,
+                lineHeight = 16.sp
+              )
+              if (!isReadOnlyGuest) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                  onClick = { showLogVitalDialog = true },
+                  colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                  shape = RoundedCornerShape(8.dp),
+                  modifier = Modifier.fillMaxWidth().testTag("log_self_vitals_btn")
+                ) {
+                  Icon(Icons.Filled.AddChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    text = if (isHindi) "स्वयं मापे गए संकेत दर्ज करें (Self-Report Vitals)" else "Log Self-Reported Vitals (BP, Pulse, SpO2, Glucose)",
+                    fontSize = 12.sp
+                  )
+                }
+              }
+              if (canShowSampleVitalsDemo) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                  onClick = { showSampleVitalsPreview = true },
+                  shape = RoundedCornerShape(8.dp),
+                  modifier = Modifier.testTag("toggle_sample_vitals_btn")
+                ) {
+                  Text(
+                    text = if (isHindi) "नमूना लेआउट देखें (Sample Demo Data)" else "Preview Sample UI Layout (Demo Only)",
+                    fontSize = 12.sp
+                  )
+                }
+              }
             }
           }
         }
-      }
-
-      item {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          VitalMetricCard(
-            title = if (isHindi) "रक्तचाप (नमूना)" else "BP [SAMPLE]",
-            value = "--/--",
-            unit = "Sample UI",
-            status = if (isHindi) "डेमो प्लेसहोल्डर" else "Demo Placeholder",
-            icon = Icons.Filled.Favorite,
-            modifier = Modifier.weight(1f)
-          )
-          VitalMetricCard(
-            title = if (isHindi) "पल्स (नमूना)" else "Pulse [SAMPLE]",
-            value = "--",
-            unit = "Sample UI",
-            status = if (isHindi) "डेमो प्लेसहोल्डर" else "Demo Placeholder",
-            icon = Icons.Filled.MonitorHeart,
-            modifier = Modifier.weight(1f)
-          )
+      } else {
+        item(key = "section_vitals_sample_banner") {
+          Card(
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(containerColor = WarningLight),
+            modifier = Modifier.fillMaxWidth().testTag("vitals_sample_warning_banner")
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = if (isHindi)
+                    "नमूना/डेमो डेटा — वास्तविक मरीज के संकेत नहीं"
+                  else
+                    "SAMPLE / DEMO DATA — NOT REAL PATIENT VITALS",
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 11.sp,
+                  color = WarningAmber
+                )
+                Text(
+                  text = if (isHindi)
+                    "नीचे दिए गए मान केवल यूआई पूर्वावलोकन के लिए हैं, इनका क्लिनिकल उपयोग न करें।"
+                  else
+                    "Values below are static UI layout placeholders only and must never be used for clinical decisions.",
+                  fontSize = 10.sp,
+                  color = TextDark
+                )
+              }
+              TextButton(
+                onClick = { showSampleVitalsPreview = false },
+                modifier = Modifier.testTag("hide_sample_vitals_btn")
+              ) {
+                Text(if (isHindi) "छुपाएं" else "Hide Sample", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+              }
+            }
+          }
         }
-      }
 
-      item {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          VitalMetricCard(
-            title = if (isHindi) "SpO2 (नमूना)" else "SpO2 [SAMPLE]",
-            value = "--%",
-            unit = "Sample UI",
-            status = if (isHindi) "डेमो प्लेसहोल्डर" else "Demo Placeholder",
-            icon = Icons.Filled.Air,
-            modifier = Modifier.weight(1f)
-          )
-          VitalMetricCard(
-            title = if (isHindi) "शर्करा (नमूना)" else "Glucose [SAMPLE]",
-            value = "--",
-            unit = "Sample UI",
-            status = if (isHindi) "डेमो प्लेसहोल्डर" else "Demo Placeholder",
-            icon = Icons.Filled.Bloodtype,
-            modifier = Modifier.weight(1f)
-          )
-        }
-      }
-    }
-
-    // Medication & Teleconsultation Quick Actions
-    item {
-      SectionHeader(
-        title = if (isHindi) "दवा अनुस्मारक एवं परामर्श स्थिति" else "Medication Reminders & Consultations",
-        subtitle = if (isHindi) "स्थानीय अनुस्मारक सक्रिय" else "Local Alarms Active"
-      )
-    }
-
-    item {
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        item(key = "section_vitals_sample_row_1") {
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
           ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = if (isHindi) "कोई निर्धारित टेली-परामर्श नहीं" else "No Scheduled Teleconsultations",
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                color = TextDark
-              )
-              Text(
-                text = if (isHindi)
-                  "टेली-परामर्श हेतु अस्पताल सर्वर एकीकरण आवश्यक है। स्थानीय दवा अलार्म नीचे उपलब्ध हैं।"
-                else
-                  "Live doctor teleconsultation requires backend hospital integration. Manage local dose reminders below.",
-                fontSize = 11.sp,
-                color = TextMuted,
-                lineHeight = 15.sp
-              )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            StatusPill(
-              text = if (isHindi) "ऑफ़लाइन" else "Not Linked",
-              bg = WarningLight,
-              textColor = WarningAmber
+            VitalMetricCard(
+              title = if (isHindi) "रक्तचाप (नमूना)" else "BP [SAMPLE]",
+              value = "--/--",
+              unit = "Sample UI",
+              status = if (isHindi) "डेमो प्लेसहोल्डर" else "Demo Placeholder",
+              icon = Icons.Filled.Favorite,
+              modifier = Modifier.weight(1f)
+            )
+            VitalMetricCard(
+              title = if (isHindi) "पल्स (नमूना)" else "Pulse [SAMPLE]",
+              value = "--",
+              unit = "Sample UI",
+              status = if (isHindi) "डेमो प्लेसहोल्डर" else "Demo Placeholder",
+              icon = Icons.Filled.MonitorHeart,
+              modifier = Modifier.weight(1f)
             )
           }
+        }
 
-          Spacer(modifier = Modifier.height(12.dp))
-
-          Button(
-            onClick = onOpenMedicines,
-            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.fillMaxWidth().testTag("home_open_medicines_btn")
+        item(key = "section_vitals_sample_row_2") {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
           ) {
-            Icon(Icons.Filled.Alarm, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(if (isHindi) "दवा समय और अनुस्मारक देखें" else "Manage Medicine Reminders", fontSize = 12.sp)
+            VitalMetricCard(
+              title = if (isHindi) "SpO2 (नमूना)" else "SpO2 [SAMPLE]",
+              value = "--%",
+              unit = "Sample UI",
+              status = if (isHindi) "डेमो प्लेसहोल्डर" else "Demo Placeholder",
+              icon = Icons.Filled.Air,
+              modifier = Modifier.weight(1f)
+            )
+            VitalMetricCard(
+              title = if (isHindi) "शर्करा (नमूना)" else "Glucose [SAMPLE]",
+              value = "--",
+              unit = "Sample UI",
+              status = if (isHindi) "डेमो प्लेसहोल्डर" else "Demo Placeholder",
+              icon = Icons.Filled.Bloodtype,
+              modifier = Modifier.weight(1f)
+            )
           }
         }
       }
-    }
 
-    item {
-      Spacer(modifier = Modifier.height(24.dp))
+      // Medication & Teleconsultation Quick Actions
+      item(key = "section_medication_header") {
+        SectionHeader(
+          title = if (isHindi) "दवा अनुस्मारक एवं परामर्श स्थिति" else "Medication Reminders & Consultations",
+          subtitle = if (isHindi) "स्थानीय अनुस्मारक सक्रिय" else "Local Alarms Active"
+        )
+      }
+
+      item(key = "section_medication_card") {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = CardWhite),
+          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = if (isHindi) "कोई निर्धारित टेली-परामर्श नहीं" else "No Scheduled Teleconsultations",
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 15.sp,
+                  color = TextDark
+                )
+                Text(
+                  text = if (isHindi)
+                    "टेली-परामर्श हेतु अस्पताल सर्वर एकीकरण आवश्यक है। स्थानीय दवा अलार्म नीचे उपलब्ध हैं।"
+                  else
+                    "Live doctor teleconsultation requires backend hospital integration. Manage local dose reminders below.",
+                  fontSize = 11.sp,
+                  color = TextMuted,
+                  lineHeight = 15.sp
+                )
+              }
+              Spacer(modifier = Modifier.width(8.dp))
+              StatusPill(
+                text = if (isHindi) "ऑफ़लाइन" else "Not Linked",
+                bg = WarningLight,
+                textColor = WarningAmber
+              )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+              onClick = onOpenMedicines,
+              colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+              shape = RoundedCornerShape(8.dp),
+              modifier = Modifier.fillMaxWidth().testTag("home_open_medicines_btn")
+            ) {
+              Icon(Icons.Filled.Alarm, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(if (isHindi) "दवा समय और अनुस्मारक देखें" else "Manage Medicine Reminders", fontSize = 12.sp)
+            }
+          }
+        }
+      }
+
+      item(key = "section_bottom_spacer") {
+        Spacer(modifier = Modifier.height(24.dp))
+      }
     }
   }
 
@@ -1349,13 +2055,19 @@ private fun HomeDashboardContent(
               "रोगी द्वारा स्वयं दर्ज • चिकित्सक द्वारा सत्यापित नहीं"
             else
               "Patient Self-Reported • Not Clinician-Verified",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = WarningAmber
           )
         }
       },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
           Text(
             text = if (isHindi) "रक्त समूह चुनें (Blood Group):" else "Select Blood Group:",
             fontSize = 12.sp,
@@ -1369,7 +2081,7 @@ private fun HomeDashboardContent(
               FilterChip(
                 selected = bloodGroup == bg,
                 onClick = { bloodGroup = bg },
-                label = { Text(bg, fontSize = 11.sp) }
+                label = { Text(bg, fontSize = 12.sp) }
               )
             }
           }
@@ -1381,7 +2093,7 @@ private fun HomeDashboardContent(
               FilterChip(
                 selected = bloodGroup == bg,
                 onClick = { bloodGroup = bg },
-                label = { Text(bg, fontSize = 11.sp) }
+                label = { Text(bg, fontSize = 12.sp) }
               )
             }
           }
@@ -1458,13 +2170,19 @@ private fun HomeDashboardContent(
               "रोगी द्वारा स्वयं दर्ज • चिकित्सक द्वारा सत्यापित नहीं"
             else
               "Patient Self-Reported • Never Labeled Clinician-Verified",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = WarningAmber
           )
         }
       },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
               value = sysText,
@@ -1541,12 +2259,40 @@ private fun HomeDashboardContent(
   }
 }
 
+private data class quadrupletProfileInput(
+  val bloodGroup: String,
+  val allergies: String,
+  val city: String,
+  val pincode: String
+)
+
 @Composable
 private fun FamilyCareCircleContent(
   patientId: String,
+  isGuest: Boolean = false,
   isHindi: Boolean,
+  appSessionState: com.example.data.remote.AppSessionState = com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO,
+  preferencesRepo: AppPreferencesRepository,
+  privacyRepository: BackendPrivacyRepository,
   onOpenEmergency: () -> Unit
 ) {
+  val coroutineScope = rememberCoroutineScope()
+  val isServerSession =
+    appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED && !isGuest
+
+  var isEmergencyDisclosureGranted by remember(patientId, isGuest) {
+    mutableStateOf(
+      NityaAyuConsentGovernanceManager.isPurposeConsentGranted(
+        preferencesRepo = preferencesRepo,
+        patientId = patientId,
+        isGuest = isGuest,
+        purpose = "EMERGENCY_CONTACT_DISCLOSURE",
+        requireServerVerified = false
+      )
+    )
+  }
+  var emergencyConsentAuditBanner by remember(patientId) { mutableStateOf<String?>(null) }
+
   LazyColumn(
     modifier = Modifier
       .fillMaxSize()
@@ -1558,6 +2304,113 @@ private fun FamilyCareCircleContent(
         title = if (isHindi) "परिवार एवं देखभाल नेटवर्क" else "Family & Care Circle",
         subtitle = "Caregiver Coordination"
       )
+    }
+
+    item {
+      Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth().testTag("emergency_contact_consent_card")
+      ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = if (isHindi)
+                "आपातकालीन संपर्क प्रकटीकरण सहमति (EMERGENCY_CONTACT_DISCLOSURE)"
+              else
+                "Emergency Contact Disclosure Consent (EMERGENCY_CONTACT_DISCLOSURE)",
+              fontWeight = FontWeight.Bold,
+              fontSize = 14.sp,
+              color = TextDark,
+              modifier = Modifier.weight(1f)
+            )
+            StatusPill(
+              text = if (isEmergencyDisclosureGranted) {
+                if (isHindi) "सक्रिय (GRANTED)" else "GRANTED"
+              } else {
+                if (isHindi) "निष्क्रिय (WITHDRAWN)" else "NOT GRANTED"
+              },
+              bg = if (isEmergencyDisclosureGranted) SuccessLight else WarningLight,
+              textColor = if (isEmergencyDisclosureGranted) SuccessGreen else WarningAmber
+            )
+          }
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text = if (isHindi)
+              "यह सहमति केवल आपातकालीन देखभाल समन्वय के दौरान आपके नामित परिजनों के साथ संपर्क साझाकरण को नियंत्रित और ऑडिट करती है। जीवन-रक्षक 108 एम्बुलेंस, 112 आपातकालीन हेल्पलाइन और प्रत्यक्ष SOS कॉलिंग कभी भी अवरुद्ध नहीं होती।"
+            else
+              "This consent audits and governs sharing emergency contact details during care coordination. Life-safety 108 Ambulance, 112 National Helpline, and direct emergency calling are NEVER blocked even if this consent is withdrawn.",
+            fontSize = 11.sp,
+            color = TextMuted,
+            lineHeight = 16.sp
+          )
+          emergencyConsentAuditBanner?.let { msg ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+              text = msg,
+              fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TealPrimary,
+              modifier = Modifier.testTag("emergency_consent_audit_notice")
+            )
+          }
+          if (!isGuest) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+              onClick = {
+                val targetState = !isEmergencyDisclosureGranted
+                coroutineScope.launch {
+                  if (isServerSession) {
+                    privacyRepository.updateSingleConsent(
+                      purpose = "EMERGENCY_CONTACT_DISCLOSURE",
+                      isGranted = targetState,
+                      consentVersion = "1.0"
+                    )
+                  }
+                  NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+                    preferencesRepo = preferencesRepo,
+                    patientId = patientId,
+                    isGuest = isGuest,
+                    purpose = "EMERGENCY_CONTACT_DISCLOSURE",
+                    isGranted = targetState,
+                    consentVersion = "1.0",
+                    isServerVerified = isServerSession
+                  )
+                  isEmergencyDisclosureGranted = targetState
+                  emergencyConsentAuditBanner = if (targetState) {
+                    if (isHindi)
+                      "EMERGENCY_CONTACT_DISCLOSURE सहमति प्रदान की गई और ऑडिट इतिहास में दर्ज की गई।"
+                    else
+                      "EMERGENCY_CONTACT_DISCLOSURE consent GRANTED and recorded in audit history."
+                  } else {
+                    if (isHindi)
+                      "EMERGENCY_CONTACT_DISCLOSURE सहमति वापस ले ली गई। 108/112 आपातकालीन कॉलिंग पूर्णतः चालू है।"
+                    else
+                      "EMERGENCY_CONTACT_DISCLOSURE consent WITHDRAWN. 108/112 life-safety emergency calling remains 100% unrestricted."
+                  }
+                }
+              },
+              shape = RoundedCornerShape(8.dp),
+              modifier = Modifier.fillMaxWidth().testTag("emergency_consent_toggle_btn")
+            ) {
+              Text(
+                text = if (isEmergencyDisclosureGranted) {
+                  if (isHindi) "आपातकालीन संपर्क साझाकरण सहमति वापस लें" else "Withdraw Emergency Contact Disclosure Consent"
+                } else {
+                  if (isHindi) "आपातकालीन संपर्क साझाकरण सहमति दें" else "Grant Emergency Contact Disclosure Consent"
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+              )
+            }
+          }
+        }
+      }
     }
 
     item {
@@ -1598,6 +2451,17 @@ private fun FamilyCareCircleContent(
         }
       }
     }
+
+    item {
+      NityaAyuIllustratedStateCard(
+        stateType = NityaAyuUiStateIllustration.EMPTY_NOTIFICATIONS,
+        isHindi = isHindi,
+        titleEn = "No Pending Family Care Alerts",
+        titleHi = "परिवार देखभाल की कोई लंबित सूचना नहीं",
+        messageEn = "Your family care circle notifications and medicine alerts will appear here when triggered.",
+        messageHi = "आपके परिवार नेटवर्क की स्वास्थ्य सूचनाएं और दवा अलर्ट यहाँ दिखाई देंगे।"
+      )
+    }
   }
 }
 
@@ -1614,17 +2478,18 @@ private fun AbhaRecordsContent(
   LazyColumn(
     modifier = Modifier
       .fillMaxSize()
-      .padding(horizontal = 16.dp, vertical = 12.dp),
+      .padding(horizontal = 16.dp, vertical = 12.dp)
+      .testTag("abha_records_lazy_column"),
     verticalArrangement = Arrangement.spacedBy(14.dp)
   ) {
-    item {
+    item(key = "section_abha_header") {
       SectionHeader(
         title = if (isHindi) "आयुष्मान भारत स्वास्थ्य खाता (ABHA)" else "Ayushman Bharat Digital Health (ABHA)",
         subtitle = if (isHindi) "असंबद्ध (Not Connected)" else "ABDM Gateway Not Connected"
       )
     }
 
-    item {
+    item(key = "section_abha_card") {
       // Truthful ABHA Status Card — Never invents an ABHA number or implies ABDM connectivity
       Card(
         shape = RoundedCornerShape(18.dp),
@@ -1659,7 +2524,7 @@ private fun AbhaRecordsContent(
                 Text(
                   text = if (isHindi) "कोई राष्ट्रीय स्वास्थ्य आईडी लिंक नहीं है" else "No National Health ID Linked",
                   color = Color.White.copy(alpha = 0.75f),
-                  fontSize = 10.sp
+                  fontSize = 12.sp
                 )
               }
             }
@@ -1697,14 +2562,14 @@ private fun AbhaRecordsContent(
       }
     }
 
-    item {
+    item(key = "section_clinical_records_header") {
       SectionHeader(
         title = if (isHindi) "क्लिनिकल पर्चे एवं स्वास्थ्य रिकॉर्ड" else "Clinical Prescriptions & Health Records",
         subtitle = if (isHindi) "कोई रिकॉर्ड नहीं" else "Empty"
       )
     }
 
-    item {
+    item(key = "section_clinical_records_empty") {
       // Truthful Empty State for Clinical Records — Never auto-populates fake prescriptions or lab results
       Card(
         shape = RoundedCornerShape(14.dp),
@@ -1716,11 +2581,10 @@ private fun AbhaRecordsContent(
           modifier = Modifier.padding(24.dp).fillMaxWidth(),
           horizontalAlignment = Alignment.CenterHorizontally
         ) {
-          Icon(
-            Icons.Filled.FolderOff,
-            contentDescription = null,
-            tint = TextMuted,
-            modifier = Modifier.size(40.dp)
+          Image(
+            painter = painterResource(id = R.drawable.ill_empty_reports),
+            contentDescription = if (isHindi) "कोई क्लिनिकल रिपोर्ट नहीं" else "Empty Medical Reports Illustration",
+            modifier = Modifier.size(72.dp)
           )
           Spacer(modifier = Modifier.height(10.dp))
           Text(
@@ -1748,7 +2612,7 @@ private fun AbhaRecordsContent(
       }
     }
 
-    item {
+    item(key = "section_central_privacy_rights") {
       PatientPrivacyRightsSection(
         patientId = patientId,
         isGuest = isGuest,

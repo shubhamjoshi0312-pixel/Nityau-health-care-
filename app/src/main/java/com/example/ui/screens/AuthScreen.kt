@@ -30,18 +30,27 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.AuthInputValidator
 import com.example.BuildConfig
 import com.example.DemoAuthProvider
 import com.example.DemoAuthResult
 import com.example.DemoCredentialsProvider
+import com.example.data.preferences.AppPreferencesRepository
+import com.example.data.preferences.AppUserPreferences
 import com.example.data.remote.BackendApiResult
 import com.example.data.remote.BackendAuthRepository
 import com.example.data.remote.BackendConnectionMode
+import com.example.data.remote.BackendPrivacyRepository
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.data.remote.RemoteAuthSession
 import com.example.data.remote.SecureSessionTokenStore
 import com.example.security.ReleaseSigningAudit
+import com.example.ui.components.LegalDocumentViewerDialog
+import com.example.ui.components.NityaAyuConsentGovernanceManager
+import com.example.ui.components.NityaAyuOfficialBrandHeroCard
+import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.theme.*
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.launch
@@ -194,6 +203,12 @@ class PatientAuthFlowController(
     if (inFlightGuard.get()) {
       return false
     }
+    if (!isDebugSandboxEnabled || !demoAuthProvider.isDemoModeActive) {
+      return false
+    }
+    if (demoAuthProvider.exploreGuest() !is DemoAuthResult.Success) {
+      return false
+    }
     authRepository.enterGuestPreviewSession(guestSessionId)
     return true
   }
@@ -257,11 +272,43 @@ fun AuthScreen(
   onPatientBackendSessionVerified: ((RemoteAuthSession) -> Unit)? = null,
   onEnterDebugDemoSandbox: ((demoMobile: String) -> Unit)? = null,
   isDebugSandboxEnabled: Boolean = BuildConfig.DEBUG && DemoCredentialsProvider.isDemoModeActive,
-  initialSessionNotice: String? = null
+  initialSessionNotice: String? = null,
+  requiredTermsVersion: String = BackendPrivacyRepository.getDefaultBilingualLegalDocuments().termsVersion,
+  requiredPrivacyVersion: String = BackendPrivacyRepository.getDefaultBilingualLegalDocuments().privacyPolicyVersion
 ) {
   val context = LocalContext.current
   val focusManager = LocalFocusManager.current
   val coroutineScope = rememberCoroutineScope()
+  val preferencesRepo = remember(context) {
+    AppPreferencesRepository.getInstance(context.applicationContext)
+  }
+  val legalDocs = remember(requiredTermsVersion, requiredPrivacyVersion) {
+    BackendPrivacyRepository.getDefaultBilingualLegalDocuments().copy(
+      termsVersion = requiredTermsVersion,
+      privacyPolicyVersion = requiredPrivacyVersion
+    )
+  }
+  var consentRevisionCounter by remember { mutableIntStateOf(0) }
+  val acceptedLegalRecord = remember(preferencesRepo, requiredTermsVersion, requiredPrivacyVersion, consentRevisionCounter) {
+    preferencesRepo.getLegalAcceptanceRecord(AppPreferencesRepository.SCOPE_FIRST_LAUNCH_DEVICE)
+  }
+  val isFirstLaunchAccepted = remember(preferencesRepo, requiredTermsVersion, requiredPrivacyVersion, consentRevisionCounter, acceptedLegalRecord) {
+    NityaAyuConsentGovernanceManager.isFirstLaunchLegalAccepted(
+      preferencesRepo = preferencesRepo,
+      requiredTermsVersion = requiredTermsVersion,
+      requiredPrivacyVersion = requiredPrivacyVersion
+    )
+  }
+  var showLegalViewerDialog by remember { mutableStateOf(false) }
+  var legalViewerShowTermsFirst by remember { mutableStateOf(true) }
+  var registrationTermsChecked by remember { mutableStateOf(false) }
+  var registrationPrivacyChecked by remember { mutableStateOf(false) }
+  var pendingPostLoginSession by remember { mutableStateOf<RemoteAuthSession?>(null) }
+  var pendingPostLoginDemoMobile by remember { mutableStateOf<String?>(null) }
+  var postLoginTermsChecked by remember { mutableStateOf(false) }
+  var postLoginPrivacyChecked by remember { mutableStateOf(false) }
+  var postLoginGateError by remember { mutableStateOf<String?>(null) }
+  var hasCompletedVerifiedAuthInSession by remember { mutableStateOf(false) }
 
   val resolvedAuthRepository = remember(authRepository, backendClient, context) {
     authRepository ?: BackendAuthRepository(
@@ -270,11 +317,15 @@ fun AuthScreen(
     )
   }
 
-  val patientFlowController = remember(resolvedAuthRepository, backendClient, isDebugSandboxEnabled) {
+  val activeDemoProvider = remember(isDebugSandboxEnabled) {
+    if (isDebugSandboxEnabled) DemoCredentialsProvider else com.example.ProductionDisabledAuthProvider
+  }
+
+  val patientFlowController = remember(resolvedAuthRepository, backendClient, isDebugSandboxEnabled, activeDemoProvider) {
     PatientAuthFlowController(
       authRepository = resolvedAuthRepository,
       backendClient = backendClient,
-      demoAuthProvider = DemoCredentialsProvider,
+      demoAuthProvider = activeDemoProvider,
       isDebugSandboxEnabled = isDebugSandboxEnabled
     )
   }
@@ -333,15 +384,19 @@ fun AuthScreen(
     topBar = {
       TopAppBar(
         title = {
-          Column {
-            Text(
-              text = if (isHindi) "नित्यायु स्वास्थ्य सेवा" else "NityaAyu Healthcare",
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
-            Text(
-              text = if (isHindi) "ग्रामीण एवं डिजिटल क्लिनिकल पोर्टल" else "Rural & Digital Clinical Portal",
-              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
-            )
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            NityaAyuPortalLogoEmblem(size = 36.dp)
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+              Text(
+                text = if (isHindi) "नित्यायु स्वास्थ्य सेवा" else "NityaAyu Healthcare",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+              )
+              Text(
+                text = if (isHindi) "ग्रामीण एवं डिजिटल क्लिनिकल पोर्टल" else "Rural & Digital Clinical Portal",
+                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
+              )
+            }
           }
         },
         actions = {
@@ -372,6 +427,12 @@ fun AuthScreen(
         .padding(horizontal = 20.dp, vertical = 16.dp),
       horizontalAlignment = Alignment.CenterHorizontally
     ) {
+      // Official NityaAyu Healthcare Brand Logo Splash & Login/Signup Hero Banner
+      NityaAyuOfficialBrandHeroCard(
+        isHindi = isHindi,
+        modifier = Modifier.padding(bottom = 12.dp)
+      )
+
       // Release Signing Safety Audit Banner (Blocks silent debug-keystore usage in release builds)
       if (signingAudit.isUnsafeReleaseSignedWithDebugKey) {
         Card(
@@ -400,7 +461,7 @@ fun AuthScreen(
       val modeTitle = if (isRemoteBackendConfigured) {
         if (isHindi) "रिमोट बैकएंड सर्वर कॉन्फ़िगर किया गया" else "REMOTE BACKEND SERVER CONFIGURED"
       } else {
-        if (isHindi) DemoCredentialsProvider.badgeLabelHi else DemoCredentialsProvider.badgeLabelEn
+        if (isHindi) activeDemoProvider.badgeLabelHi else activeDemoProvider.badgeLabelEn
       }
       val noticeText = when {
         isRemoteBackendConfigured -> {
@@ -410,11 +471,11 @@ fun AuthScreen(
             "${backendClient.connectionStatusLabelEn} • Real server authentication (/api/v1/auth) active."
           }
         }
-        selectedTab == 1 && DemoCredentialsProvider.isDemoModeActive -> {
-          if (isHindi) DemoCredentialsProvider.staffCredentialHintHi else DemoCredentialsProvider.staffCredentialHintEn
+        selectedTab == 1 && activeDemoProvider.isDemoModeActive -> {
+          if (isHindi) activeDemoProvider.staffCredentialHintHi else activeDemoProvider.staffCredentialHintEn
         }
         else -> {
-          if (isHindi) DemoCredentialsProvider.bannerNoticeHi else DemoCredentialsProvider.bannerNoticeEn
+          if (isHindi) activeDemoProvider.bannerNoticeHi else activeDemoProvider.bannerNoticeEn
         }
       }
 
@@ -423,7 +484,7 @@ fun AuthScreen(
         colors = CardDefaults.cardColors(
           containerColor = when {
             isRemoteBackendConfigured -> SuccessLight
-            DemoCredentialsProvider.isDemoModeActive -> WarningLight
+            activeDemoProvider.isDemoModeActive -> WarningLight
             else -> EmergencyBg
           }
         ),
@@ -443,7 +504,7 @@ fun AuthScreen(
             contentDescription = null,
             tint = when {
               isRemoteBackendConfigured -> SuccessGreen
-              DemoCredentialsProvider.isDemoModeActive -> WarningAmber
+              activeDemoProvider.isDemoModeActive -> WarningAmber
               else -> EmergencyRed
             },
             modifier = Modifier.size(20.dp)
@@ -456,7 +517,7 @@ fun AuthScreen(
               fontSize = 12.sp,
               color = when {
                 isRemoteBackendConfigured -> SuccessGreen
-                DemoCredentialsProvider.isDemoModeActive -> WarningAmber
+                activeDemoProvider.isDemoModeActive -> WarningAmber
                 else -> EmergencyRed
               }
             )
@@ -469,7 +530,223 @@ fun AuthScreen(
           }
         }
       }
-      Spacer(modifier = Modifier.height(16.dp))
+      Spacer(modifier = Modifier.height(14.dp))
+
+      if (showLegalViewerDialog) {
+        LegalDocumentViewerDialog(
+          isHindi = isHindi,
+          initialShowTerms = legalViewerShowTermsFirst,
+          legalDocs = legalDocs,
+          onDismiss = { showLegalViewerDialog = false }
+        )
+      } else if (pendingPostLoginSession != null || pendingPostLoginDemoMobile != null) {
+        AlertDialog(
+          onDismissRequest = {
+            // Mandatory post-login legal gate remains active until both documents are accepted
+          },
+          containerColor = CardWhite,
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.testTag("post_login_legal_consent_gate_dialog"),
+          title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(
+                imageVector = Icons.Filled.Gavel,
+                contentDescription = null,
+                tint = TealPrimary,
+                modifier = Modifier.size(22.dp)
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                text = if (isHindi) {
+                  "सेवा की शर्तें एवं गोपनीयता नीति स्वीकार करें"
+                } else {
+                  "Terms & Privacy Policy Acceptance Required"
+                },
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = TextDark
+              )
+            }
+          },
+          text = {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+            ) {
+              Text(
+                text = if (isHindi) {
+                  "मरीज पोर्टल में प्रवेश करने से पहले कृपया नित्यायु सेवा की शर्तें ($requiredTermsVersion) और डीपीडीपी गोपनीयता नीति ($requiredPrivacyVersion) पढ़ें और स्वीकार करें। यह सामान्य कानूनी सहमति किसी भी वैकल्पिक स्वास्थ्य-डेटा साझाकरण (डॉक्टर/लैब/होम-केयर) की अनुमति स्वतः नहीं देती है।"
+                } else {
+                  "Before entering the Patient Portal, please review and accept the NityaAyu Terms & Conditions ($requiredTermsVersion) and DPDP Privacy Policy ($requiredPrivacyVersion). Accepting these mandatory legal documents never auto-grants optional service or health-record sharing consents."
+                },
+                fontSize = 12.sp,
+                color = TextDark,
+                lineHeight = 16.sp
+              )
+              Spacer(modifier = Modifier.height(12.dp))
+
+              // Mandatory Checkbox 1: Terms & Conditions
+              Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceBackground),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Checkbox(
+                    checked = postLoginTermsChecked,
+                    onCheckedChange = { checked ->
+                      postLoginTermsChecked = checked
+                      postLoginGateError = null
+                    },
+                    modifier = Modifier.testTag("post_login_terms_checkbox")
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = if (isHindi) {
+                        "मैं नियम एवं शर्तों से सहमत हूँ। ($requiredTermsVersion)"
+                      } else {
+                        "I agree to the Terms & Conditions ($requiredTermsVersion)"
+                      },
+                      fontSize = 12.sp,
+                      fontWeight = FontWeight.Medium,
+                      color = TextDark
+                    )
+                    Text(
+                      text = if (isHindi) "शर्तें पढ़ें (Read Terms)" else "Read Terms & Conditions",
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = TealPrimary,
+                      modifier = Modifier
+                        .padding(top = 2.dp)
+                        .clickable {
+                          legalViewerShowTermsFirst = true
+                          showLegalViewerDialog = true
+                        }
+                        .testTag("post_login_read_terms_link")
+                    )
+                  }
+                }
+              }
+
+              Spacer(modifier = Modifier.height(8.dp))
+
+              // Mandatory Checkbox 2: Privacy Policy
+              Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceBackground),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Checkbox(
+                    checked = postLoginPrivacyChecked,
+                    onCheckedChange = { checked ->
+                      postLoginPrivacyChecked = checked
+                      postLoginGateError = null
+                    },
+                    modifier = Modifier.testTag("post_login_privacy_checkbox")
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = if (isHindi) {
+                        "मैं गोपनीयता नीति को स्वीकार करता/करती हूँ। ($requiredPrivacyVersion)"
+                      } else {
+                        "I acknowledge the Privacy Policy ($requiredPrivacyVersion)"
+                      },
+                      fontSize = 12.sp,
+                      fontWeight = FontWeight.Medium,
+                      color = TextDark
+                    )
+                    Text(
+                      text = if (isHindi) "गोपनीयता नीति पढ़ें (Read Privacy Policy)" else "Read Privacy Policy",
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = TealPrimary,
+                      modifier = Modifier
+                        .padding(top = 2.dp)
+                        .clickable {
+                          legalViewerShowTermsFirst = false
+                          showLegalViewerDialog = true
+                        }
+                        .testTag("post_login_read_privacy_link")
+                    )
+                  }
+                }
+              }
+
+              postLoginGateError?.let { gateErr ->
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                  text = gateErr,
+                  color = EmergencyRed,
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  modifier = Modifier.testTag("post_login_legal_error_text")
+                )
+              }
+            }
+          },
+          confirmButton = {
+            Button(
+              onClick = {
+                if (!postLoginTermsChecked || !postLoginPrivacyChecked) {
+                  postLoginGateError = if (isHindi) {
+                    "जारी रखने के लिए कृपया नियम एवं शर्तें ($requiredTermsVersion) और गोपनीयता नीति ($requiredPrivacyVersion) दोनों स्वीकार करें।"
+                  } else {
+                    "Please check both Terms & Conditions ($requiredTermsVersion) and Privacy Policy ($requiredPrivacyVersion) to continue to the Patient Portal."
+                  }
+                  return@Button
+                }
+                coroutineScope.launch {
+                  NityaAyuConsentGovernanceManager.recordFirstLaunchLegalAcceptance(
+                    preferencesRepo = preferencesRepo,
+                    termsVersion = requiredTermsVersion,
+                    privacyVersion = requiredPrivacyVersion
+                  )
+                  consentRevisionCounter += 1
+                  val verifiedSession = pendingPostLoginSession
+                  val demoMobile = pendingPostLoginDemoMobile
+                  pendingPostLoginSession = null
+                  pendingPostLoginDemoMobile = null
+                  postLoginGateError = null
+                  if (verifiedSession != null) {
+                    onPatientBackendSessionVerified?.invoke(verifiedSession)
+                  } else if (demoMobile != null) {
+                    if (onEnterDebugDemoSandbox != null) {
+                      onEnterDebugDemoSandbox(demoMobile)
+                    } else {
+                      onPatientLoginSuccess(demoMobile)
+                    }
+                  }
+                }
+              },
+              colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("post_login_legal_accept_continue_btn")
+            ) {
+              Text(
+                text = if (isHindi) "स्वीकार करें और पोर्टल में प्रवेश करें" else "Accept & Continue to Portal",
+                fontWeight = FontWeight.Bold
+              )
+            }
+          }
+        )
+      }
 
       // Portal Switcher Tabs
       TabRow(
@@ -758,6 +1035,104 @@ fun AuthScreen(
               }
             }
 
+            if (isRegistering) {
+              Spacer(modifier = Modifier.height(10.dp))
+              Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceBackground),
+                modifier = Modifier.fillMaxWidth().testTag("auth_register_legal_consent_box")
+              ) {
+                Column(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  // Mandatory Registration Checkbox 1: Terms & Conditions
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Checkbox(
+                      checked = registrationTermsChecked,
+                      onCheckedChange = { checked ->
+                        registrationTermsChecked = checked
+                        errorMessage = null
+                      },
+                      modifier = Modifier.testTag("auth_register_terms_checkbox")
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = if (isHindi) {
+                          "मैं नियम एवं शर्तों से सहमत हूँ। ($requiredTermsVersion)"
+                        } else {
+                          "I agree to the Terms & Conditions ($requiredTermsVersion)"
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextDark,
+                        lineHeight = 15.sp
+                      )
+                      Text(
+                        text = if (isHindi) "शर्तें पढ़ें" else "Read Terms",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TealPrimary,
+                        modifier = Modifier
+                          .clickable {
+                            legalViewerShowTermsFirst = true
+                            showLegalViewerDialog = true
+                          }
+                          .testTag("auth_register_read_terms_link")
+                      )
+                    }
+                  }
+
+                  // Mandatory Registration Checkbox 2: Privacy Policy
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Checkbox(
+                      checked = registrationPrivacyChecked,
+                      onCheckedChange = { checked ->
+                        registrationPrivacyChecked = checked
+                        errorMessage = null
+                      },
+                      modifier = Modifier.testTag("auth_register_privacy_checkbox")
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = if (isHindi) {
+                          "मैं गोपनीयता नीति को स्वीकार करता/करती हूँ। ($requiredPrivacyVersion)"
+                        } else {
+                          "I acknowledge the Privacy Policy ($requiredPrivacyVersion)"
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextDark,
+                        lineHeight = 15.sp
+                      )
+                      Text(
+                        text = if (isHindi) "गोपनीयता नीति पढ़ें" else "Read Privacy Policy",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TealPrimary,
+                        modifier = Modifier
+                          .clickable {
+                            legalViewerShowTermsFirst = false
+                            showLegalViewerDialog = true
+                          }
+                          .testTag("auth_register_read_privacy_link")
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             // Primary Patient Action Button (Strictly Real Backend Login or Registration — Never Demo Fallback)
@@ -775,9 +1150,27 @@ fun AuthScreen(
                   return@Button
                 }
 
+                // Mandatory two-checkbox legal acceptance gate before account creation
+                if (isRegistering && (!registrationTermsChecked || !registrationPrivacyChecked)) {
+                  errorMessage = if (isHindi) {
+                    "पंजीकरण से पहले नियम एवं शर्तें ($requiredTermsVersion) और गोपनीयता नीति ($requiredPrivacyVersion) दोनों चेकबॉक्स स्वीकार करना अनिवार्य है।"
+                  } else {
+                    "Please check both the Terms & Conditions ($requiredTermsVersion) and Privacy Policy ($requiredPrivacyVersion) checkboxes before creating a patient account."
+                  }
+                  return@Button
+                }
+
                 coroutineScope.launch {
                   isSubmitting = true
                   errorMessage = null
+                  if (isRegistering && registrationTermsChecked && registrationPrivacyChecked) {
+                    NityaAyuConsentGovernanceManager.recordFirstLaunchLegalAcceptance(
+                      preferencesRepo = preferencesRepo,
+                      termsVersion = requiredTermsVersion,
+                      privacyVersion = requiredPrivacyVersion
+                    )
+                    consentRevisionCounter += 1
+                  }
                   val outcome = if (isRegistering) {
                     patientFlowController.submitRealPatientRegistration(
                       fullName = fullName,
@@ -796,7 +1189,20 @@ fun AuthScreen(
                     is PatientAuthSubmissionOutcome.RealBackendAuthenticated -> {
                       errorMessage = null
                       hasAttemptedSubmit = false
-                      onPatientBackendSessionVerified?.invoke(outcome.session)
+                      hasCompletedVerifiedAuthInSession = true
+                      val hasCurrentLegalAcceptance = NityaAyuConsentGovernanceManager.isFirstLaunchLegalAccepted(
+                        preferencesRepo = preferencesRepo,
+                        requiredTermsVersion = requiredTermsVersion,
+                        requiredPrivacyVersion = requiredPrivacyVersion
+                      )
+                      if (isRegistering || hasCurrentLegalAcceptance) {
+                        onPatientBackendSessionVerified?.invoke(outcome.session)
+                      } else {
+                        postLoginTermsChecked = false
+                        postLoginPrivacyChecked = false
+                        postLoginGateError = null
+                        pendingPostLoginSession = outcome.session
+                      }
                     }
                     is PatientAuthSubmissionOutcome.Failed -> {
                       errorMessage = outcome.localizedMessage(isHindi)
@@ -884,6 +1290,8 @@ fun AuthScreen(
                     isRegistering = !isRegistering
                     if (isRegistering) {
                       isOtpMode = false
+                      registrationTermsChecked = false
+                      registrationPrivacyChecked = false
                     }
                     hasAttemptedSubmit = false
                     errorMessage = null
@@ -946,10 +1354,22 @@ fun AuthScreen(
                         is PatientAuthSubmissionOutcome.OfflineDemoSandboxEntered -> {
                           errorMessage = null
                           hasAttemptedSubmit = false
-                          if (onEnterDebugDemoSandbox != null) {
-                            onEnterDebugDemoSandbox(sandboxOutcome.demoMobile)
+                          val hasCurrentLegalAcceptance = NityaAyuConsentGovernanceManager.isFirstLaunchLegalAccepted(
+                            preferencesRepo = preferencesRepo,
+                            requiredTermsVersion = requiredTermsVersion,
+                            requiredPrivacyVersion = requiredPrivacyVersion
+                          )
+                          if (hasCurrentLegalAcceptance) {
+                            if (onEnterDebugDemoSandbox != null) {
+                              onEnterDebugDemoSandbox(sandboxOutcome.demoMobile)
+                            } else {
+                              onPatientLoginSuccess(sandboxOutcome.demoMobile)
+                            }
                           } else {
-                            onPatientLoginSuccess(sandboxOutcome.demoMobile)
+                            postLoginTermsChecked = false
+                            postLoginPrivacyChecked = false
+                            postLoginGateError = null
+                            pendingPostLoginDemoMobile = sandboxOutcome.demoMobile
                           }
                         }
                         is PatientAuthSubmissionOutcome.Failed -> {
@@ -990,26 +1410,35 @@ fun AuthScreen(
           } else {
             // Clinical Staff Flow (Preserved intact)
             Text(
-              text = if (isRemoteBackendConfigured) {
-                if (isHindi) "स्टाफ पोर्टल (सर्वर प्रमाणीकरण)" else "Staff Portal (Server Auth)"
-              } else {
-                if (isHindi) "स्टाफ पोर्टल (लोकल डेमो)" else "Staff Portal (Local Demo)"
+              text = when {
+                isRemoteBackendConfigured ->
+                  if (isHindi) "स्टाफ पोर्टल (सर्वर प्रमाणीकरण)" else "Staff Portal (Server Auth)"
+                patientFlowController.isDebugSandboxEnabled ->
+                  if (isHindi) "स्टाफ पोर्टल (लोकल डेमो)" else "Staff Portal (Local Demo)"
+                else ->
+                  if (isHindi) "स्टाफ पोर्टल (सर्वर कनेक्शन आवश्यक)" else "Staff Portal (Server Connection Required)"
               },
               fontWeight = FontWeight.Bold,
               fontSize = 18.sp,
               color = TextDark
             )
             Text(
-              text = if (isRemoteBackendConfigured) {
-                if (isHindi)
-                  "नित्यायु बैकएंड सर्वर RBAC प्रमाणीकरण सक्रिय"
-                else
-                  "Verified against NityaAyu backend RBAC (/api/v1/auth/login)"
-              } else {
-                if (isHindi)
-                  "लोकल डेमो सैंडबॉक्स • वास्तविक अस्पताल RBAC सर्वर आवश्यक है"
-                else
-                  "Local demo sandbox only • Hospital RBAC server & OTP provider required for production"
+              text = when {
+                isRemoteBackendConfigured ->
+                  if (isHindi)
+                    "नित्यायु बैकएंड सर्वर RBAC प्रमाणीकरण सक्रिय"
+                  else
+                    "Verified against NityaAyu backend RBAC (/api/v1/auth/login)"
+                patientFlowController.isDebugSandboxEnabled ->
+                  if (isHindi)
+                    "लोकल डेमो सैंडबॉक्स • वास्तविक अस्पताल RBAC सर्वर आवश्यक है"
+                  else
+                    "Local demo sandbox only • Hospital RBAC server & OTP provider required for production"
+                else ->
+                  if (isHindi)
+                    "सर्वर कनेक्शन आवश्यक • रिलीज़ बिल्ड में स्टाफ लॉगिन के लिए क्लिनिकल RBAC सर्वर आवश्यक है"
+                  else
+                    "Server Connection Required • Clinical staff RBAC server is required in release builds"
               },
               fontSize = 12.sp,
               color = TextMuted
@@ -1116,8 +1545,10 @@ fun AuthScreen(
                     if (isHindi) "कृपया अपना क्लिनिकल पासवर्ड दर्ज करें।" else "Please enter your clinical password."
                   } else if (isRemoteBackendConfigured) {
                     if (isHindi) "सर्वर द्वारा अधिकृत स्टाफ पासवर्ड" else "Server-authorized clinical staff password"
-                  } else {
+                  } else if (patientFlowController.isDebugSandboxEnabled) {
                     if (isHindi) "केवल अधिकृत डिबग स्टाफ क्रेडेंशियल" else "Authorized debug staff credentials only"
+                  } else {
+                    if (isHindi) "सर्वर कनेक्शन आवश्यक" else "Server Connection Required"
                   },
                   fontSize = 11.sp
                 )
@@ -1188,7 +1619,7 @@ fun AuthScreen(
                     }
                   }
                 } else {
-                  val res = DemoCredentialsProvider.authenticateStaff(mobileNumber, password, selectedStaffRole)
+                  val res = activeDemoProvider.authenticateStaff(mobileNumber, password, selectedStaffRole)
                   when (res) {
                     is DemoAuthResult.Success -> {
                       errorMessage = null
@@ -1207,10 +1638,13 @@ fun AuthScreen(
               modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auth_staff_submit")
             ) {
               Text(
-                text = if (isRemoteBackendConfigured) {
-                  if (isHindi) "सर्वर स्टाफ कंसोल में प्रवेश करें" else "Sign In to Staff Console"
-                } else {
-                  if (isHindi) "डेमो स्टाफ कंसोल में प्रवेश करें" else "Enter Demo Staff Console"
+                text = when {
+                  isRemoteBackendConfigured ->
+                    if (isHindi) "सर्वर स्टाफ कंसोल में प्रवेश करें" else "Sign In to Staff Console"
+                  patientFlowController.isDebugSandboxEnabled ->
+                    if (isHindi) "डेमो स्टाफ कंसोल में प्रवेश करें" else "Enter Demo Staff Console"
+                  else ->
+                    if (isHindi) "सर्वर कनेक्शन आवश्यक" else "Server Connection Required"
                 },
                 fontWeight = FontWeight.Bold
               )
@@ -1219,31 +1653,77 @@ fun AuthScreen(
         }
       }
 
-      Spacer(modifier = Modifier.height(24.dp))
+      if (patientFlowController.isDebugSandboxEnabled) {
+        Spacer(modifier = Modifier.height(24.dp))
 
-      // Guest Explore Button (Read-Only Preview)
-      OutlinedButton(
-        onClick = {
-          if (isSubmitting) return@OutlinedButton
-          focusManager.clearFocus()
-          if (patientFlowController.enterGuestPreview()) {
-            onExploreGuest()
-          }
-        },
-        enabled = !isSubmitting,
-        shape = RoundedCornerShape(10.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = TealDark),
-        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auth_guest_button")
-      ) {
-        Icon(Icons.Filled.PersonSearch, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-          text = if (isHindi) "अतिथि के रूप में देखें (Explore as Guest)" else "Explore as Guest (Preview)",
-          fontWeight = FontWeight.SemiBold
-        )
+        // Guest Explore Button (Read-Only Preview — Debug/Test Demo Only)
+        OutlinedButton(
+          onClick = {
+            if (isSubmitting) return@OutlinedButton
+            focusManager.clearFocus()
+            if (patientFlowController.enterGuestPreview()) {
+              onExploreGuest()
+            }
+          },
+          enabled = !isSubmitting,
+          shape = RoundedCornerShape(10.dp),
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = TealDark),
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auth_guest_button")
+        ) {
+          Icon(Icons.Filled.PersonSearch, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = if (isHindi) "अतिथि के रूप में देखें (Explore as Guest)" else "Explore as Guest (Preview)",
+            fontWeight = FontWeight.SemiBold
+          )
+        }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
+      Spacer(modifier = Modifier.height(12.dp))
+
+      // Non-blocking Legal Document Links (Terms & Conditions + DPDP Privacy Policy)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        TextButton(
+          onClick = {
+            legalViewerShowTermsFirst = true
+            showLegalViewerDialog = true
+          },
+          modifier = Modifier.testTag("auth_read_terms_link")
+        ) {
+          Text(
+            text = if (isHindi) "नियम एवं शर्तें ($requiredTermsVersion)" else "Terms & Conditions ($requiredTermsVersion)",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TealPrimary
+          )
+        }
+        Text(
+          text = "•",
+          fontSize = 11.sp,
+          color = TextMuted,
+          modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        TextButton(
+          onClick = {
+            legalViewerShowTermsFirst = false
+            showLegalViewerDialog = true
+          },
+          modifier = Modifier.testTag("auth_read_privacy_link")
+        ) {
+          Text(
+            text = if (isHindi) "गोपनीयता नीति ($requiredPrivacyVersion)" else "Privacy Policy ($requiredPrivacyVersion)",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TealPrimary
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
       Text(
         text = if (backendClient.connectionMode == BackendConnectionMode.REMOTE_CONFIGURED) {
           if (isHindi) "NityaAyu • रिमोट सर्वर मोड सक्रिय" else "NityaAyu • Remote Server Mode Active"

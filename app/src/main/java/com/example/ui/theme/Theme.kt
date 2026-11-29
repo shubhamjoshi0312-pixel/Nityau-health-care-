@@ -7,28 +7,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val LightColorScheme = lightColorScheme(
-  primary = TealPrimary,
-  onPrimary = Color.White,
-  primaryContainer = TealLight,
-  onPrimaryContainer = TealDark,
-  secondary = AyushmanOrange,
-  onSecondary = Color.White,
-  secondaryContainer = AyushmanOrangeLight,
-  onSecondaryContainer = AyushmanOrange,
-  surface = SurfaceBackground,
-  onSurface = TextDark,
-  background = SurfaceBackground,
-  onBackground = TextDark
+    primary = NityaDeepEmerald,
+    onPrimary = Color.White,
+    primaryContainer = TealLight,
+    onPrimaryContainer = NityaDeepEmerald,
+    secondary = NityaEmerald,
+    onSecondary = Color.White,
+    secondaryContainer = NityaGoldLight,
+    onSecondaryContainer = NityaDeepEmerald,
+    tertiary = NityaGold,
+    onTertiary = NityaDeepEmerald,
+    surface = SurfaceBackground,
+    onSurface = TextDark,
+    background = SurfaceBackground,
+    onBackground = TextDark
 )
 
 @Composable
 fun NityaAyuTheme(
-  darkTheme: Boolean = isSystemInDarkTheme(),
-  content: @Composable () -> Unit
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit
 ) {
-  MaterialTheme(
-    colorScheme = LightColorScheme,
-    typography = Typography,
-    content = content
-  )
+    MaterialTheme(
+        colorScheme = LightColorScheme,
+        typography = Typography,
+        content = content
+    )
 }

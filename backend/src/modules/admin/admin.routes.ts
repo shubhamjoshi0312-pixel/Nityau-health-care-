@@ -96,6 +96,54 @@ adminRouter.patch(
 );
 
 /**
+ * POST /api/v1/admin/users/:userId/reset-password
+ * Authenticated active SUPER_ADMIN endpoint to reset a user's password with mandatory audit reason.
+ */
+adminRouter.post(
+  '/users/:userId/reset-password',
+  authRateLimiter.middleware,
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.adminResetUserPassword(
+        req.user!,
+        req.params.userId as string,
+        req.body,
+        {
+          ip: req.ip || req.socket?.remoteAddress,
+          userAgent: req.get('user-agent'),
+        }
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/admin/recover-super-admin
+ * Fail-closed emergency SUPER_ADMIN password recovery gated by constant-time X-Admin-Bootstrap-Token verification.
+ */
+adminRouter.post(
+  '/recover-super-admin',
+  authRateLimiter.middleware,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const bootstrapToken = req.header('X-Admin-Bootstrap-Token');
+      const result = await adminService.recoverSuperAdminPassword(req.body, bootstrapToken, {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * GET /api/v1/admin/home-care/bookings
  * Paginated global home-care booking queue with status, serviceType, shiftType, serviceDate, and pincode filters.
  */

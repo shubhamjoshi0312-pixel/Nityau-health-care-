@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M48,6 A42,42 0 1,1 47.99,6 Z" />
+    <path
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="2"
+        android:pathData="M48,10 A38,38 0 1,1 47.99,10 Z" />
+    <!-- Folder & Medical Report Page -->
+    <path
+        android:strokeColor="#075B49"
+        android:strokeWidth="3"
+        android:pathData="M32,24 h24 l10,10 v36 h-34 z" />
+    <path
+        android:fillColor="#0E8B70"
+        android:pathData="M38,44 h20 v3 h-20 z M38,52 h14 v3 h-14 z" />
+    <path
+        android:fillColor="#D7B66D"
+        android:pathData="M56,60 A6,6 0 1,1 55.99,60 Z" />
+</vector>

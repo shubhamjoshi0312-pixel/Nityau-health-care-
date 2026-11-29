@@ -199,6 +199,23 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     });
     const patient2Token = patReg2.body.data.accessToken as string;
 
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patient2Token}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+
     const booking1Res = await request(app)
       .post('/api/v1/patient/home-care/bookings')
       .set('Authorization', `Bearer ${patientToken}`)
@@ -1297,6 +1314,28 @@ describe('Checkpoint 4.2 / 4.3 — Live PostgreSQL HomeCareBooking Partial Uniqu
         createdBookingIds.push(rebookAfterCompleted.id);
 
         // 11. Concurrent duplicate booking attempts via HomeCareService + Serializable PostgreSQL transaction + unique index cannot both succeed
+        await liveClient.patientConsent.upsert({
+          where: {
+            patientUserId_purpose: {
+              patientUserId: patientAId,
+              purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+            },
+          },
+          update: {
+            isGranted: true,
+            consentVersion: '1.0',
+            grantedAt: new Date(),
+            revokedAt: null,
+          },
+          create: {
+            patientUserId: patientAId,
+            purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+            isGranted: true,
+            consentVersion: '1.0',
+            grantedAt: new Date(),
+            revokedAt: null,
+          },
+        });
         injectTestDatabaseAdapter(liveClient as unknown as any);
         const concurrentPayload = {
           serviceType: 'CRITICAL_CARE_NURSE' as const,

@@ -1,6 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="teal_primary">#0D9488</color>
-    <color name="teal_dark">#0F766E</color>
-    <color name="teal_light">#E6FFFA</color>
-    <color name="surface_bg">#F8FAFC</color>
+    <color name="nitya_deep_emerald">#FF075B49</color>
+    <color name="nitya_emerald">#FF0E8B70</color>
+    <color name="nitya_ivory">#FFF7F8F3</color>
+    <color name="nitya_gold">#FFD7B66D</color>
+    <color name="teal_primary">#FF0E8B70</color>
+    <color name="teal_dark">#FF075B49</color>
+    <color name="teal_light">#FFE6F4F0</color>
+    <color name="surface_bg">#FFF7F8F3</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
 </resources>

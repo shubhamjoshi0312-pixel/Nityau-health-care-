@@ -200,6 +200,23 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       password: 'PatientPassword123!',
     });
 
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${pat1.body.data.accessToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${pat2.body.data.accessToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+
     const booking1Res = await request(app)
       .post('/api/v1/patient/home-care/bookings')
       .set('Authorization', `Bearer ${pat1.body.data.accessToken}`)
@@ -383,6 +400,14 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       mobile: '9876591010',
       password: 'PatientPassword123!',
     });
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${pat.body.data.accessToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
     const createdBooking = await request(app)
       .post('/api/v1/patient/home-care/bookings')
       .set('Authorization', `Bearer ${pat.body.data.accessToken}`)

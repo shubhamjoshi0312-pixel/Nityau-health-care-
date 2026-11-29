@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M48,6 A42,42 0 1,1 47.99,6 Z" />
+    <path
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="2.5"
+        android:pathData="M48,10 A38,38 0 1,1 47.99,10 Z" />
+    <!-- Nursing Care Heart & Pulse Shield -->
+    <path
+        android:fillColor="#0E8B70"
+        android:pathData="M48,72 C48,72 24,56 24,38 C24,29 31,23 39,23 C44,23 47,26 48,29 C49,26 52,23 57,23 C65,23 72,29 72,38 C72,56 48,72 48,72 Z" />
+    <!-- ECG Pulse Wave -->
+    <path
+        android:strokeColor="#F7F8F3"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M30,44 L39,44 L43,34 L48,54 L53,40 L57,44 L66,44" />
+    <!-- Gold Cap Emblem -->
+    <path
+        android:fillColor="#D7B66D"
+        android:pathData="M38,18 L58,18 L55,24 L41,24 Z" />
+</vector>

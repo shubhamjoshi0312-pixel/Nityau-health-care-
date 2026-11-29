@@ -119,33 +119,45 @@
   2. **Direct URL** (पोर्ट `5432`, बिना `-pooler` के) — **`npm run migrate:deploy` (`prisma migrate deploy`) चलाने के लिए Direct URL आवश्यक है** ताकि Prisma सुरक्षित रूप से एडवाइजरी लॉक (Advisory Lock) ले सके।
 - दोनों URL के अंत में `?sslmode=require` लगा होना चाहिए।
 
-### नियम B: माइग्रेशन से पहले चलने वाली 2 Read-Only Duplicate-Check SQL क्वेरी
-रिपॉजिटरी में दो माइग्रेशन फ़ोल्डर हैं:
-1. `backend/prisma/migrations/20261022000000_phase8b_real_backend_foundation/migration.sql`
-2. `backend/prisma/migrations/20261023000000_phase10e_postgres_concurrency_indexes/migration.sql`
+### नियम B: माइग्रेशन से पहले चलने वाली Read-Only Preflight SQL क्वेरी (सभी 4 माइग्रेशन)
+रिपॉजिटरी में कुल चार (4) माइग्रेशन फ़ोल्डर हैं:
+1. `backend/prisma/migrations/20261022000000_phase8b_real_backend_foundation/migration.sql` (22 मुख्य तालिकाएँ और 19 Enums)
+2. `backend/prisma/migrations/20261023000000_phase10e_postgres_concurrency_indexes/migration.sql` (`HomeCareAssignment` पर दो आंशिक यूनिक इंडेक्स)
+3. `backend/prisma/migrations/20261115000000_cp4_homecare_booking_active_unique_index/migration.sql` (`HomeCareBooking` पर सक्रिय बुकिंग आंशिक यूनिक इंडेक्स `HomeCareBooking_active_patient_date_shift_service_key`)
+4. `backend/prisma/migrations/20261119000000_cp45_partner_service_marketplace/migration.sql` (`CREATE EXTENSION IF NOT EXISTS btree_gist;`, 6 पार्टनर मार्केटप्लेस तालिकाएँ, और GiST ओवरलैप एक्सक्लूज़न बाधाएँ)
 
-दूसरी माइग्रेशन फ़ाइल (`20261023000000_phase10e_postgres_concurrency_indexes`) `HomeCareAssignment` टेबल पर दो आंशिक यूनिक इंडेक्स (`HomeCareAssignment_active_bookingId_key` और `HomeCareAssignment_active_availabilityId_key`) बनाती है।
-
-यदि डेटाबेस बिल्कुल नया और खाली है, तो दोनों माइग्रेशन एक साथ चल जाएँगे। लेकिन **यदि डेटाबेस में पहले से टेबल मौजूद हैं**, तो दूसरी माइग्रेशन लागू करने से पहले अपने डेटाबेस के SQL Editor में नीचे दी गई दोनों **Read-Only SELECT** क्वेरी चलाकर जाँचें:
+यदि डेटाबेस बिल्कुल नया और खाली है (जैसे नया Neon PostgreSQL डेटाबेस), तो `btree_gist` उपलब्ध होने पर चारों माइग्रेशन एक साथ चल जाएँगे। माइग्रेशन चलाने से पहले अपने डेटाबेस के SQL Editor में नीचे दी गई **Read-Only SELECT** क्वेरी चलाकर जाँच सकते हैं (या `Manual Staging Prisma Migration` GitHub Action यह जाँच अपने आप Fail-Closed रूप में करता है):
 
 ```sql
--- 1. जाँचें कि क्या किसी एक बुकिंग (bookingId) पर एक से अधिक सक्रिय असाइनमेंट हैं:
+-- 0. जाँचें कि PostgreSQL सर्वर पर btree_gist एक्सटेंशन उपलब्ध है (1 पंक्ति मिलनी चाहिए):
+SELECT name, default_version
+FROM pg_available_extensions
+WHERE name = 'btree_gist';
+
+-- 1. (यदि HomeCareAssignment टेबल पहले से मौजूद है) जाँचें कि किसी bookingId पर एक से अधिक सक्रिय असाइनमेंट न हों:
 SELECT "bookingId", COUNT(*) AS active_count
 FROM "HomeCareAssignment"
 WHERE "status" IN ('OFFERED', 'ACCEPTED', 'IN_PROGRESS')
 GROUP BY "bookingId"
 HAVING COUNT(*) > 1;
 
--- 2. जाँचें कि क्या किसी एक स्टाफ उपलब्धता स्लॉट (availabilityId) पर एक से अधिक सक्रिय असाइनमेंट हैं:
+-- 2. (यदि HomeCareAssignment टेबल पहले से मौजूद है) जाँचें कि किसी availabilityId पर एक से अधिक सक्रिय असाइनमेंट न हों:
 SELECT "availabilityId", COUNT(*) AS active_count
 FROM "HomeCareAssignment"
 WHERE "status" IN ('OFFERED', 'ACCEPTED', 'IN_PROGRESS')
 GROUP BY "availabilityId"
 HAVING COUNT(*) > 1;
+
+-- 3. (यदि HomeCareBooking टेबल पहले से मौजूद है) जाँचें कि एक ही मरीज़/तारीख/शिफ्ट/सेवा के लिए एक से अधिक सक्रिय बुकिंग न हों:
+SELECT "patientUserId", "serviceDate", "shiftType", "serviceType", COUNT(*) AS active_count
+FROM "HomeCareBooking"
+WHERE "status" IN ('PENDING_ASSIGNMENT', 'ASSIGNED', 'IN_PROGRESS')
+GROUP BY "patientUserId", "serviceDate", "shiftType", "serviceType"
+HAVING COUNT(*) > 1;
 ```
 
-- **अपेक्षित परिणाम**: दोनों क्वेरी का परिणाम **`0 rows` (शून्य पंक्तियाँ)** होना चाहिए।
-- यदि `0 rows` से अधिक कुछ भी दिखे, तो **रुकें (Stop)**—बिना समीक्षा के माइग्रेशन न चलाएँ।
+- **अपेक्षित परिणाम**: क्वेरी #0 में `btree_gist` दिखना चाहिए, और क्वेरी #1, #2, #3 का परिणाम **`0 rows` (शून्य पंक्तियाँ)** होना चाहिए।
+- यदि डुप्लिकेट क्वेरी में `0 rows` से अधिक कुछ भी दिखे, तो **रुकें (Stop)**—बिना समीक्षा के माइग्रेशन न चलाएँ।
 
 ### नियम C: Prisma `5.22.0` बिल्ड, जनरेट और सुरक्षित माइग्रेशन नियम (`backend/package.json` एवं `backend/scripts/build.mjs` से सत्यापित)
 `backend/package.json` और `backend/package-lock.json` में `@prisma/client` और `prisma` CLI दोनों को सटीक संस्करण **`5.22.0`** पर पिन (Pin) किया गया है, तथा `backend/scripts/build.mjs` हर बिल्ड के दौरान स्वचालित रूप से `prisma generate --schema ./prisma/schema.prisma` और `tsc -p tsconfig.build.json` चलाता है।

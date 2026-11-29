@@ -7,7 +7,11 @@ import { cryptoUtil } from '../../common/utils/crypto.util.js';
 import { generatePatientId } from '../../common/utils/patient-id.util.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { env } from '../../config/env.js';
-import { validateLoginInput, validateRegisterInput } from './auth.schemas.js';
+import {
+  validateChangePasswordInput,
+  validateLoginInput,
+  validateRegisterInput,
+} from './auth.schemas.js';
 
 export interface SanitizedUserResponse {
   id: string;
@@ -326,6 +330,121 @@ export class AuthService {
       revokedAt: now.toISOString(),
     };
   }
+
+  /**
+   * Changes the authenticated user's password after verifying currentPassword with scrypt + timingSafeEqual.
+   * Rejects identical newPassword, revokes the current token jti, issues a rotated session token,
+   * and logs a sanitized audit record without plaintext passwords or hashes.
+   */
+  async changePassword(
+    actor: { id: string; jti?: string; exp?: number },
+    rawInput: unknown,
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<AuthSessionResponse & { passwordChangedAt: string }> {
+    const input = validateChangePasswordInput(rawInput);
+
+    if (input.currentPassword === input.newPassword) {
+      throw AppError.validation(
+        'New password must be different from current password',
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: actor.id },
+    });
+    if (!user) {
+      throw AppError.notFound('User account not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    if (!user.isActive) {
+      throw AppError.forbidden('User account is deactivated', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+
+    const isCurrentValid = await cryptoUtil.verifyPassword(
+      input.currentPassword,
+      user.passwordHash,
+      user.passwordSalt
+    );
+    if (!isCurrentValid) {
+      await auditService.record({
+        actorId: user.id,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'UserPassword',
+        resourceId: user.id,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: {
+          operation: 'SELF_PASSWORD_CHANGE_FAILED',
+          reason: 'INVALID_CURRENT_PASSWORD',
+        },
+      });
+      throw AppError.unauthorized('Current password is incorrect', ErrorCodes.UNAUTHORIZED);
+    }
+
+    const { hash, salt } = await cryptoUtil.hashPassword(input.newPassword);
+    const now = new Date();
+
+    const updatedUser = await prisma.$transaction(async (tx) => {
+      const saved = await tx.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash: hash,
+          passwordSalt: salt,
+        },
+      });
+
+      if (actor.jti) {
+        const expiresAt = actor.exp
+          ? new Date(actor.exp * 1000)
+          : new Date(now.getTime() + 15 * 60 * 1000);
+        try {
+          await tx.revokedToken.create({
+            data: {
+              jti: actor.jti,
+              userId: user.id,
+              expiresAt,
+              reason: 'PASSWORD_CHANGED_TOKEN_ROTATED',
+            },
+          });
+        } catch {
+          // Ignore duplicate jti revocation
+        }
+      }
+
+      await auditService.record(
+        {
+          actorId: user.id,
+          action: AuditAction.USER_LOGOUT,
+          resourceType: 'UserPassword',
+          resourceId: user.id,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+          details: {
+            operation: 'SELF_PASSWORD_CHANGED',
+            previousTokenRevoked: Boolean(actor.jti),
+            role: user.role,
+          },
+        },
+        tx
+      );
+
+      return saved;
+    });
+
+    const accessToken = cryptoUtil.signAccessToken({
+      userId: updatedUser.id,
+      mobile: updatedUser.mobile,
+      role: updatedUser.role as UserRole,
+    });
+
+    return {
+      user: sanitizeUser(updatedUser),
+      accessToken,
+      expiresIn: env.JWT_ACCESS_EXPIRES_IN,
+      passwordChangedAt: now.toISOString(),
+    };
+  }
 }
 
 export const authService = new AuthService();
+

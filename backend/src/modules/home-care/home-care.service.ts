@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import {
   AuditAction,
+  ConsentPurpose,
   HomeCareAssignmentStatus,
   HomeCareBookingStatus,
   HomeCareServiceType,
@@ -19,6 +20,7 @@ import {
 } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
+import { assertActivePatientConsent } from '../../common/middleware/consent.middleware.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { parseBoundedPagination } from '../../common/types/common.types.js';
 
@@ -196,6 +198,13 @@ export class HomeCareService {
     patientUserId: string,
     rawInput: CreateHomeCareBookingInput
   ): Promise<HomeCareBookingResponse> {
+    if (!patientUserId || typeof patientUserId !== 'string' || patientUserId.trim().length === 0) {
+      throw AppError.unauthorized(
+        'Authenticated patient identity is required to create a home-care booking',
+        ErrorCodes.UNAUTHORIZED
+      );
+    }
+
     const parsed = createBookingZodSchema.safeParse(rawInput);
     if (!parsed.success) {
       const msg = parsed.error.issues.map((i) => i.message).join('; ');
@@ -211,6 +220,12 @@ export class HomeCareService {
 
     try {
       const created = await runSerializableTransaction(async (tx) => {
+        await assertActivePatientConsent(
+          tx,
+          patientUserId,
+          ConsentPurpose.HOME_CARE_CLINICAL_DELIVERY
+        );
+
         const existingBookings = await tx.homeCareBooking.findMany({
           where: {
             patientUserId,

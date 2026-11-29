@@ -58,32 +58,32 @@ fun PartnerMarketplaceConsoleSection(
     )
   }
 
-  // Partner Profile Registration Form State
-  var displayNameInput by remember { mutableStateOf("NityaAyu Verified Partner Clinic") }
-  var registrationNumberInput by remember { mutableStateOf("REG-2026-1001") }
-  var licenseAuthorityInput by remember { mutableStateOf("State Medical / Nursing Council") }
-  var licenseExpiryInput by remember { mutableStateOf("2028-12-31T00:00:00.000Z") }
-  var cityInput by remember { mutableStateOf("Todabhim") }
-  var pincodeInput by remember { mutableStateOf("321611") }
+  // Partner Profile Registration Form State (strictly empty initial values — never pre-filled with sample data)
+  var displayNameInput by remember { mutableStateOf("") }
+  var registrationNumberInput by remember { mutableStateOf("") }
+  var licenseAuthorityInput by remember { mutableStateOf("") }
+  var licenseExpiryInput by remember { mutableStateOf("") }
+  var cityInput by remember { mutableStateOf("") }
+  var pincodeInput by remember { mutableStateOf("") }
 
-  // Payout Account Form State
-  var beneficiaryNameInput by remember { mutableStateOf("NityaAyu Partner Settlement A/C") }
-  var accountNumberInput by remember { mutableStateOf("918273645512") }
-  var ifscInput by remember { mutableStateOf("HDFC0001234") }
+  // Payout Account Form State (strictly empty initial values — never pre-filled with sample bank/IFSC details)
+  var beneficiaryNameInput by remember { mutableStateOf("") }
+  var accountNumberInput by remember { mutableStateOf("") }
+  var ifscInput by remember { mutableStateOf("") }
 
-  // Service Catalog Form State
-  var serviceCodeInput by remember { mutableStateOf("HOME_CONSULT_01") }
-  var serviceNameEnInput by remember { mutableStateOf("Home Clinical Consultation") }
-  var serviceNameHiInput by remember { mutableStateOf("घर पर क्लिनिकल परामर्श") }
+  // Service Catalog Form State (strictly empty initial values)
+  var serviceCodeInput by remember { mutableStateOf("") }
+  var serviceNameEnInput by remember { mutableStateOf("") }
+  var serviceNameHiInput by remember { mutableStateOf("") }
   var deliveryModeInput by remember { mutableStateOf("HOME_VISIT") }
-  var durationMinutesInput by remember { mutableStateOf("45") }
-  var basePricePaiseInput by remember { mutableStateOf("50000") }
-  var homeVisitFeePaiseInput by remember { mutableStateOf("10000") }
+  var durationMinutesInput by remember { mutableStateOf("") }
+  var basePricePaiseInput by remember { mutableStateOf("") }
+  var homeVisitFeePaiseInput by remember { mutableStateOf("") }
 
-  // Availability Slot Form State
-  var slotStartInput by remember { mutableStateOf("2027-09-15T09:00:00.000Z") }
-  var slotEndInput by remember { mutableStateOf("2027-09-15T10:00:00.000Z") }
-  var slotCapacityInput by remember { mutableStateOf("1") }
+  // Availability Slot Form State (strictly empty initial values)
+  var slotStartInput by remember { mutableStateOf("") }
+  var slotEndInput by remember { mutableStateOf("") }
+  var slotCapacityInput by remember { mutableStateOf("") }
 
   // Booking OTP Input Map
   var otpInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -166,17 +166,20 @@ fun PartnerMarketplaceConsoleSection(
           )
           Text(
             text = if (isHindi)
-              "प्रोफ़ाइल सत्यापन, सेवा मूल्य (Paise), स्लॉट, बुकिंग OTP व पेआउट"
+              "प्रोफ़ाइल सत्यापन, सेवा मूल्य (Paise), स्लॉट, बुकिंग OTP व पेआउट ($staffRole)"
             else
               "Partner Verification, Service Catalog (Paise), Slots, Booking OTP & Payouts ($staffRole)",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextMuted
           )
         }
         if (isServerSessionActive) {
           IconButton(
             onClick = { refreshPartnerWorkspace() },
-            modifier = Modifier.testTag("partner_marketplace_refresh_btn")
+            modifier = Modifier
+              .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+              .minimumInteractiveComponentSize()
+              .testTag("partner_marketplace_refresh_btn")
           ) {
             Icon(Icons.Filled.Refresh, contentDescription = "Refresh Partner Workspace", tint = StaffNavy)
           }
@@ -244,9 +247,12 @@ fun PartnerMarketplaceConsoleSection(
               Spacer(modifier = Modifier.height(6.dp))
               OutlinedButton(
                 onClick = { refreshPartnerWorkspace() },
-                modifier = Modifier.testTag("partner_marketplace_retry_btn")
+                modifier = Modifier
+                  .heightIn(min = 48.dp)
+                  .minimumInteractiveComponentSize()
+                  .testTag("partner_marketplace_retry_btn")
               ) {
-                Text(if (isHindi) "पुनः प्रयास करें" else "Retry", fontSize = 11.sp)
+                Text(if (isHindi) "पुनः प्रयास करें" else "Retry", fontSize = 12.sp)
               }
             }
           }
@@ -291,16 +297,17 @@ fun PartnerMarketplaceConsoleSection(
               if (profile == null) {
                 Text(
                   text = if (isHindi)
-                    "आपका पार्टनर प्रोफ़ाइल अभी पंजीकृत नहीं है। कृपया सत्यापन के लिए विवरण जमा करें:"
+                    "आपका पार्टनर प्रोफ़ाइल अभी पंजीकृत नहीं है। कृपया सत्यापन के लिए वास्तविक विवरण दर्ज करें:"
                   else
-                    "No Partner Profile registered yet. Submit your credentials for Admin verification:",
-                  fontSize = 11.sp,
+                    "No Partner Profile registered yet. Enter your actual credentials for Admin verification:",
+                  fontSize = 12.sp,
                   color = TextMuted
                 )
                 OutlinedTextField(
                   value = displayNameInput,
                   onValueChange = { displayNameInput = it },
-                  label = { Text(if (isHindi) "क्लिनिक / पार्टनर का नाम" else "Partner Display Name", fontSize = 11.sp) },
+                  label = { Text(if (isHindi) "क्लिनिक / पार्टनर का नाम" else "Partner Display Name", fontSize = 12.sp) },
+                  placeholder = { Text(if (isHindi) "अपना वास्तविक क्लिनिक/पार्टनर नाम दर्ज करें" else "Enter clinic or partner name", fontSize = 12.sp) },
                   singleLine = true,
                   modifier = Modifier.fillMaxWidth().testTag("partner_display_name_input")
                 )
@@ -308,30 +315,85 @@ fun PartnerMarketplaceConsoleSection(
                   OutlinedTextField(
                     value = registrationNumberInput,
                     onValueChange = { registrationNumberInput = it },
-                    label = { Text(if (isHindi) "लाइसेंस / पंजीकरण संख्या" else "Registration No.", fontSize = 11.sp) },
+                    label = { Text(if (isHindi) "लाइसेंस / पंजीकरण संख्या" else "Registration No.", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "पंजीकरण संख्या" else "License / Reg. Number", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_reg_number_input")
                   )
                   OutlinedTextField(
                     value = pincodeInput,
-                    onValueChange = { if (it.length <= 6) pincodeInput = it },
-                    label = { Text(if (isHindi) "6-अंक पिनकोड" else "Service PIN", fontSize = 11.sp) },
+                    onValueChange = { pincodeInput = it.filter(Char::isDigit).take(6) },
+                    label = { Text(if (isHindi) "6-अंक पिनकोड" else "Service PIN", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "6-अंकीय पिन" else "6-digit PIN", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(0.8f).testTag("partner_pincode_input")
                   )
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  OutlinedTextField(
+                    value = licenseAuthorityInput,
+                    onValueChange = { licenseAuthorityInput = it },
+                    label = { Text(if (isHindi) "लाइसेंस प्राधिकरण" else "License Authority", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "उदा. राज्य चिकित्सा परिषद" else "State Medical / Nursing Council", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("partner_license_authority_input")
+                  )
+                  OutlinedTextField(
+                    value = licenseExpiryInput,
+                    onValueChange = { licenseExpiryInput = it },
+                    label = { Text(if (isHindi) "लाइसेंस समाप्ति तिथि" else "License Expiry Date", fontSize = 12.sp) },
+                    placeholder = { Text("YYYY-MM-DD", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.9f).testTag("partner_license_expiry_input")
+                  )
+                }
+                OutlinedTextField(
+                  value = cityInput,
+                  onValueChange = { cityInput = it },
+                  label = { Text(if (isHindi) "सेवा शहर / कस्बा" else "Service City / Town", fontSize = 12.sp) },
+                  placeholder = { Text(if (isHindi) "शहर या कस्बे का नाम दर्ज करें" else "Enter service city or town", fontSize = 12.sp) },
+                  singleLine = true,
+                  modifier = Modifier.fillMaxWidth().testTag("partner_city_input")
+                )
                 Button(
                   onClick = {
+                    val trimmedName = displayNameInput.trim()
+                    val trimmedReg = registrationNumberInput.trim()
+                    val trimmedAuth = licenseAuthorityInput.trim()
+                    val trimmedExpiry = licenseExpiryInput.trim()
+                    val trimmedCity = cityInput.trim()
+                    val trimmedPin = pincodeInput.trim()
+                    if (
+                      trimmedName.isBlank() ||
+                      trimmedReg.isBlank() ||
+                      trimmedAuth.isBlank() ||
+                      trimmedExpiry.isBlank() ||
+                      trimmedCity.isBlank() ||
+                      !BackendMarketplaceRepository.isValidIndianPincode(trimmedPin)
+                    ) {
+                      feedbackBanner = false to (
+                        if (isHindi)
+                          "कृपया क्लिनिक नाम, पंजीकरण संख्या, लाइसेंस प्राधिकरण, समाप्ति तिथि, शहर और वैध 6-अंकीय पिनकोड दर्ज करें।"
+                        else
+                          "Please enter partner name, registration number, license authority, expiry date, city, and a valid 6-digit Indian PIN code."
+                        )
+                      return@Button
+                    }
+                    val normalizedExpiry = if (trimmedExpiry.contains("T")) {
+                      trimmedExpiry
+                    } else {
+                      "${trimmedExpiry}T00:00:00.000Z"
+                    }
                     isSubmitting = true
                     coroutineScope.launch {
                       val res = marketplaceRepository.registerPartnerProfile(
                         RegisterPartnerProfileInput(
-                          displayName = displayNameInput,
-                          registrationNumber = registrationNumberInput,
-                          licenseAuthority = licenseAuthorityInput,
-                          licenseExpiryDate = licenseExpiryInput,
-                          serviceCity = cityInput,
-                          servicePincode = pincodeInput,
+                          displayName = trimmedName,
+                          registrationNumber = trimmedReg,
+                          licenseAuthority = trimmedAuth,
+                          licenseExpiryDate = normalizedExpiry,
+                          serviceCity = trimmedCity,
+                          servicePincode = trimmedPin,
                           submitForVerification = true
                         )
                       )
@@ -356,7 +418,10 @@ fun PartnerMarketplaceConsoleSection(
                   },
                   enabled = !isSubmitting,
                   colors = ButtonDefaults.buttonColors(containerColor = StaffNavy),
-                  modifier = Modifier.fillMaxWidth().testTag("partner_register_profile_btn")
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("partner_register_profile_btn")
                 ) {
                   Text(if (isHindi) "प्रोफ़ाइल पंजीकृत करें" else "Register Partner Profile", fontSize = 12.sp)
                 }
@@ -374,8 +439,11 @@ fun PartnerMarketplaceConsoleSection(
                       color = TextDark
                     )
                     Text(
-                      text = "Reg: ${profile.registrationNumber} • ${profile.serviceCity} - ${profile.servicePincode}",
-                      fontSize = 11.sp,
+                      text = if (isHindi)
+                        "पंजीकरण (Reg): ${profile.registrationNumber} • ${profile.serviceCity} - ${profile.servicePincode}"
+                      else
+                        "Reg: ${profile.registrationNumber} • ${profile.serviceCity} - ${profile.servicePincode}",
+                      fontSize = 12.sp,
                       color = TextMuted
                     )
                   }
@@ -397,53 +465,90 @@ fun PartnerMarketplaceConsoleSection(
                 overview.payoutAccounts.forEach { acc ->
                   Text(
                     text = "${acc.beneficiaryName} • ${acc.maskedAccountDisplay} • ${acc.verificationStatus}",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextDark,
                     modifier = Modifier.testTag("partner_payout_account_row_${acc.id}")
                   )
                 }
                 if (overview.payoutAccounts.isEmpty()) {
+                  OutlinedTextField(
+                    value = beneficiaryNameInput,
+                    onValueChange = { beneficiaryNameInput = it },
+                    label = { Text(if (isHindi) "खाताधारक का नाम (Beneficiary Name)" else "Account Beneficiary Name", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "बैंक खाते में दर्ज नाम" else "Exact name on bank account", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("partner_beneficiary_name_input")
+                  )
                   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                       value = accountNumberInput,
-                      onValueChange = { accountNumberInput = it },
-                      label = { Text(if (isHindi) "बैंक खाता संख्या" else "Bank Account No.", fontSize = 11.sp) },
+                      onValueChange = { accountNumberInput = it.filter(Char::isDigit).take(18) },
+                      label = { Text(if (isHindi) "बैंक खाता संख्या" else "Bank Account No.", fontSize = 12.sp) },
+                      placeholder = { Text(if (isHindi) "9-18 अंक" else "9-18 digits", fontSize = 12.sp) },
                       singleLine = true,
                       modifier = Modifier.weight(1f).testTag("partner_bank_account_input")
                     )
                     OutlinedTextField(
                       value = ifscInput,
-                      onValueChange = { ifscInput = it },
-                      label = { Text("IFSC", fontSize = 11.sp) },
+                      onValueChange = { ifscInput = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(11) },
+                      label = { Text(if (isHindi) "IFSC कोड" else "IFSC", fontSize = 12.sp) },
+                      placeholder = { Text("11-char IFSC", fontSize = 12.sp) },
                       singleLine = true,
                       modifier = Modifier.weight(0.8f).testTag("partner_ifsc_input")
                     )
                   }
                   OutlinedButton(
                     onClick = {
+                      val cleanBeneficiary = beneficiaryNameInput.trim().ifBlank { profile.displayName.trim() }
+                      val cleanAccount = accountNumberInput.trim()
+                      val cleanIfsc = ifscInput.trim().uppercase()
+                      val isValidAccount = cleanAccount.length in 9..18 && cleanAccount.all(Char::isDigit)
+                      val isValidIfsc = Regex("^[A-Z]{4}0[A-Z0-9]{6}$").matches(cleanIfsc)
+                      if (cleanBeneficiary.length < 3 || !isValidAccount || !isValidIfsc) {
+                        feedbackBanner = false to (
+                          if (isHindi)
+                            "कृपया वैध खाताधारक नाम, 9-18 अंकों की बैंक खाता संख्या और वैध 11-अक्षरों का IFSC कोड दर्ज करें।"
+                          else
+                            "Please enter a valid beneficiary name, 9–18 digit bank account number, and valid 11-character IFSC code."
+                          )
+                        return@OutlinedButton
+                      }
                       isSubmitting = true
                       coroutineScope.launch {
                         val res = marketplaceRepository.createPayoutAccount(
                           CreatePartnerPayoutAccountInput(
                             payoutMethod = "BANK_IMPS_NEFT",
-                            beneficiaryName = beneficiaryNameInput,
-                            accountNumber = accountNumberInput,
-                            ifscCode = ifscInput
+                            beneficiaryName = cleanBeneficiary,
+                            accountNumber = cleanAccount,
+                            ifscCode = cleanIfsc
                           )
                         )
                         isSubmitting = false
-                        if (res is BackendApiResult.Success) {
-                          feedbackBanner = true to "Payout account added (${res.data.maskedAccountDisplay})."
-                          refreshPartnerWorkspace()
-                        } else if (res is BackendApiResult.ApiError) {
-                          feedbackBanner = false to res.messageEn
+                        when (res) {
+                          is BackendApiResult.Success -> {
+                            feedbackBanner = true to (
+                              if (isHindi) "पेआउट खाता जोड़ा गया (${res.data.maskedAccountDisplay})।"
+                              else "Payout account added (${res.data.maskedAccountDisplay})."
+                              )
+                            refreshPartnerWorkspace()
+                          }
+                          is BackendApiResult.ValidationError -> {
+                            feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                          }
+                          is BackendApiResult.ApiError -> {
+                            feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                          }
+                          else -> Unit
                         }
                       }
                     },
                     enabled = !isSubmitting,
-                    modifier = Modifier.fillMaxWidth().testTag("partner_add_payout_account_btn")
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .heightIn(min = 48.dp)
+                      .testTag("partner_add_payout_account_btn")
                   ) {
-                    Text(if (isHindi) "पेआउट खाता जोड़ें" else "Add Payout Account", fontSize = 11.sp)
+                    Text(if (isHindi) "पेआउट खाता जोड़ें" else "Add Payout Account", fontSize = 12.sp)
                   }
                 }
 
@@ -460,8 +565,11 @@ fun PartnerMarketplaceConsoleSection(
                 )
                 overview.services.forEach { svc ->
                   Text(
-                    text = "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
-                    fontSize = 11.sp,
+                    text = if (isHindi)
+                      "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क (Base): ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट (Visit): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]"
+                    else
+                      "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
+                    fontSize = 12.sp,
                     color = TextDark,
                     modifier = Modifier.testTag("partner_service_row_${svc.id}")
                   )
@@ -470,30 +578,62 @@ fun PartnerMarketplaceConsoleSection(
                   OutlinedTextField(
                     value = serviceCodeInput,
                     onValueChange = { serviceCodeInput = it },
-                    label = { Text(if (isHindi) "सेवा कोड" else "Service Code", fontSize = 11.sp) },
+                    label = { Text(if (isHindi) "सेवा कोड" else "Service Code", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "उदा. CONSULT_01" else "e.g. CONSULT_01", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_service_code_input")
                   )
                   OutlinedTextField(
                     value = basePricePaiseInput,
                     onValueChange = { basePricePaiseInput = it.filter(Char::isDigit) },
-                    label = { Text(if (isHindi) "मूल्य (Paise)" else "Base Price (Paise)", fontSize = 11.sp) },
+                    label = { Text(if (isHindi) "मूल्य (Paise)" else "Base Price (Paise)", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "उदा. 50000" else "e.g. 50000", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_service_price_paise_input")
                   )
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  OutlinedTextField(
+                    value = serviceNameEnInput,
+                    onValueChange = { serviceNameEnInput = it },
+                    label = { Text(if (isHindi) "सेवा नाम (English)" else "Service Name (EN)", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "सेवा का अंग्रेजी नाम" else "Service title in English", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("partner_service_name_en_input")
+                  )
+                  OutlinedTextField(
+                    value = serviceNameHiInput,
+                    onValueChange = { serviceNameHiInput = it },
+                    label = { Text(if (isHindi) "सेवा नाम (हिंदी)" else "Service Name (HI)", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "सेवा का हिंदी नाम" else "Service title in Hindi", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("partner_service_name_hi_input")
+                  )
+                }
                 OutlinedButton(
                   onClick = {
-                    val basePaise = basePricePaiseInput.toLongOrNull() ?: 50000L
-                    val visitPaise = homeVisitFeePaiseInput.toLongOrNull() ?: 0L
-                    val durMins = durationMinutesInput.toIntOrNull() ?: 30
+                    val cleanCode = serviceCodeInput.trim()
+                    val basePaise = basePricePaiseInput.trim().toLongOrNull()
+                    if (cleanCode.isBlank() || basePaise == null || basePaise <= 0L) {
+                      feedbackBanner = false to (
+                        if (isHindi)
+                          "कृपया सेवा कोड और वैध धनात्मक मूल्य (Paise में) दर्ज करें।"
+                        else
+                          "Please enter a service code and a valid positive base price in integer paise."
+                        )
+                      return@OutlinedButton
+                    }
+                    val resolvedNameEn = serviceNameEnInput.trim().ifBlank { cleanCode }
+                    val resolvedNameHi = serviceNameHiInput.trim().ifBlank { resolvedNameEn }
+                    val visitPaise = homeVisitFeePaiseInput.trim().toLongOrNull() ?: 0L
+                    val durMins = durationMinutesInput.trim().toIntOrNull() ?: 30
                     isSubmitting = true
                     coroutineScope.launch {
                       val res = marketplaceRepository.createServiceCatalogItem(
                         CreatePartnerServiceCatalogInput(
-                          serviceCode = serviceCodeInput,
-                          serviceNameEn = serviceNameEnInput,
-                          serviceNameHi = serviceNameHiInput,
+                          serviceCode = cleanCode,
+                          serviceNameEn = resolvedNameEn,
+                          serviceNameHi = resolvedNameHi,
                           deliveryMode = deliveryModeInput,
                           durationMinutes = durMins,
                           basePricePaise = basePaise,
@@ -501,18 +641,33 @@ fun PartnerMarketplaceConsoleSection(
                         )
                       )
                       isSubmitting = false
-                      if (res is BackendApiResult.Success) {
-                        feedbackBanner = true to "Service '${res.data.serviceCode}' created (${BackendMarketplaceRepository.formatPaiseToInr(res.data.basePricePaise, true)})."
-                        refreshPartnerWorkspace()
-                      } else if (res is BackendApiResult.ApiError) {
-                        feedbackBanner = false to res.messageEn
+                      when (res) {
+                        is BackendApiResult.Success -> {
+                          feedbackBanner = true to (
+                            if (isHindi)
+                              "सेवा '${res.data.serviceCode}' बनाई गई (${BackendMarketplaceRepository.formatPaiseToInr(res.data.basePricePaise, true)})।"
+                            else
+                              "Service '${res.data.serviceCode}' created (${BackendMarketplaceRepository.formatPaiseToInr(res.data.basePricePaise, true)})."
+                            )
+                          refreshPartnerWorkspace()
+                        }
+                        is BackendApiResult.ValidationError -> {
+                          feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                        }
+                        is BackendApiResult.ApiError -> {
+                          feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                        }
+                        else -> Unit
                       }
                     }
                   },
                   enabled = !isSubmitting,
-                  modifier = Modifier.fillMaxWidth().testTag("partner_add_service_btn")
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("partner_add_service_btn")
                 ) {
-                  Text(if (isHindi) "नई सेवा जोड़ें (Add Service)" else "Add Service to Catalog", fontSize = 11.sp)
+                  Text(if (isHindi) "नई सेवा जोड़ें (Add Service)" else "Add Service to Catalog", fontSize = 12.sp)
                 }
 
                 // 4. Availability Slot Management
@@ -525,8 +680,11 @@ fun PartnerMarketplaceConsoleSection(
                 )
                 overview.availabilitySlots.forEach { slot ->
                   Text(
-                    text = "${slot.slotStartTime.take(16)} ➔ ${slot.slotEndTime.take(16)} • Booked: ${slot.bookedCount}/${slot.maxConcurrentCapacity}",
-                    fontSize = 11.sp,
+                    text = if (isHindi)
+                      "${slot.slotStartTime.take(16)} ➔ ${slot.slotEndTime.take(16)} • बुक किए गए (Booked): ${slot.bookedCount}/${slot.maxConcurrentCapacity}"
+                    else
+                      "${slot.slotStartTime.take(16)} ➔ ${slot.slotEndTime.take(16)} • Booked: ${slot.bookedCount}/${slot.maxConcurrentCapacity}",
+                    fontSize = 12.sp,
                     color = TextDark
                   )
                 }
@@ -534,43 +692,69 @@ fun PartnerMarketplaceConsoleSection(
                   OutlinedTextField(
                     value = slotStartInput,
                     onValueChange = { slotStartInput = it },
-                    label = { Text("Start ISO-8601", fontSize = 10.sp) },
+                    label = { Text(if (isHindi) "प्रारंभ समय (ISO-8601)" else "Start ISO-8601", fontSize = 12.sp) },
+                    placeholder = { Text("YYYY-MM-DDTHH:MM:00Z", fontSize = 11.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_slot_start_input")
                   )
                   OutlinedTextField(
                     value = slotEndInput,
                     onValueChange = { slotEndInput = it },
-                    label = { Text("End ISO-8601", fontSize = 10.sp) },
+                    label = { Text(if (isHindi) "समाप्ति समय (ISO-8601)" else "End ISO-8601", fontSize = 12.sp) },
+                    placeholder = { Text("YYYY-MM-DDTHH:MM:00Z", fontSize = 11.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_slot_end_input")
                   )
                 }
                 OutlinedButton(
                   onClick = {
+                    val cleanStart = slotStartInput.trim()
+                    val cleanEnd = slotEndInput.trim()
+                    if (cleanStart.isBlank() || cleanEnd.isBlank()) {
+                      feedbackBanner = false to (
+                        if (isHindi)
+                          "कृपया स्लॉट का प्रारंभ और समाप्ति समय (ISO-8601 प्रारूप में) दर्ज करें।"
+                        else
+                          "Please enter both slot start and end timestamps in ISO-8601 format."
+                        )
+                      return@OutlinedButton
+                    }
                     isSubmitting = true
                     coroutineScope.launch {
                       val res = marketplaceRepository.createAvailabilitySlot(
                         CreatePartnerAvailabilitySlotInput(
                           serviceCatalogId = overview.services.firstOrNull()?.id,
-                          slotStartTime = slotStartInput,
-                          slotEndTime = slotEndInput,
-                          maxConcurrentCapacity = slotCapacityInput.toIntOrNull() ?: 1
+                          slotStartTime = cleanStart,
+                          slotEndTime = cleanEnd,
+                          maxConcurrentCapacity = slotCapacityInput.trim().toIntOrNull() ?: 1
                         )
                       )
                       isSubmitting = false
-                      if (res is BackendApiResult.Success) {
-                        feedbackBanner = true to "Availability slot published."
-                        refreshPartnerWorkspace()
-                      } else if (res is BackendApiResult.ApiError) {
-                        feedbackBanner = false to res.messageEn
+                      when (res) {
+                        is BackendApiResult.Success -> {
+                          feedbackBanner = true to (
+                            if (isHindi) "उपलब्धता स्लॉट प्रकाशित किया गया।"
+                            else "Availability slot published."
+                            )
+                          refreshPartnerWorkspace()
+                        }
+                        is BackendApiResult.ValidationError -> {
+                          feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                        }
+                        is BackendApiResult.ApiError -> {
+                          feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                        }
+                        else -> Unit
                       }
                     }
                   },
                   enabled = !isSubmitting,
-                  modifier = Modifier.fillMaxWidth().testTag("partner_add_slot_btn")
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("partner_add_slot_btn")
                 ) {
-                  Text(if (isHindi) "उपलब्धता स्लॉट प्रकाशित करें" else "Publish Availability Slot", fontSize = 11.sp)
+                  Text(if (isHindi) "उपलब्धता स्लॉट प्रकाशित करें" else "Publish Availability Slot", fontSize = 12.sp)
                 }
 
                 // 5. Partner Booking Management (Accept/Reject, Start, Complete, Verify Patient OTP)
@@ -587,7 +771,7 @@ fun PartnerMarketplaceConsoleSection(
                 if (overview.bookings.isEmpty()) {
                   Text(
                     text = if (isHindi) "अभी कोई बुकिंग प्राप्त नहीं हुई है।" else "No bookings assigned yet.",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextMuted
                   )
                 }
@@ -602,7 +786,10 @@ fun PartnerMarketplaceConsoleSection(
                       verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                       Text(
-                        text = "#${b.id.take(8)} • ${b.bookingStatus} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
+                        text = if (isHindi)
+                          "#${b.id.take(8)} • ${b.bookingStatus} • शुद्ध देय राशि (Net Receivable): ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}"
+                        else
+                          "#${b.id.take(8)} • ${b.bookingStatus} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = TextDark
@@ -610,7 +797,7 @@ fun PartnerMarketplaceConsoleSection(
                       b.patientAddress?.let { addr ->
                         Text(
                           text = if (isHindi) "सेवा पता: $addr" else "Authorized Delivery Address: $addr",
-                          fontSize = 11.sp,
+                          fontSize = 12.sp,
                           color = TextDark
                         )
                       }
@@ -625,18 +812,23 @@ fun PartnerMarketplaceConsoleSection(
                                   val res = marketplaceRepository.respondToBooking(b.id, "ACCEPT")
                                   isSubmitting = false
                                   if (res is BackendApiResult.Success) {
-                                    feedbackBanner = true to "Booking accepted."
+                                    feedbackBanner = true to (
+                                      if (isHindi) "बुकिंग स्वीकार की गई।" else "Booking accepted."
+                                      )
                                     refreshPartnerWorkspace()
                                   } else if (res is BackendApiResult.ApiError) {
-                                    feedbackBanner = false to res.messageEn
+                                    feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                                   }
                                 }
                               },
                               enabled = !isSubmitting,
                               colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
-                              modifier = Modifier.weight(1f).testTag("partner_accept_booking_btn_${b.id}")
+                              modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("partner_accept_booking_btn_${b.id}")
                             ) {
-                              Text(if (isHindi) "स्वीकार करें" else "Accept", fontSize = 11.sp)
+                              Text(if (isHindi) "स्वीकार करें" else "Accept", fontSize = 12.sp)
                             }
                             OutlinedButton(
                               onClick = {
@@ -649,15 +841,22 @@ fun PartnerMarketplaceConsoleSection(
                                   )
                                   isSubmitting = false
                                   if (res is BackendApiResult.Success) {
-                                    feedbackBanner = true to "Booking rejected."
+                                    feedbackBanner = true to (
+                                      if (isHindi) "बुकिंग अस्वीकार की गई।" else "Booking rejected."
+                                      )
                                     refreshPartnerWorkspace()
+                                  } else if (res is BackendApiResult.ApiError) {
+                                    feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                                   }
                                 }
                               },
                               enabled = !isSubmitting,
-                              modifier = Modifier.weight(1f).testTag("partner_reject_booking_btn_${b.id}")
+                              modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("partner_reject_booking_btn_${b.id}")
                             ) {
-                              Text(if (isHindi) "अस्वीकार करें" else "Reject", fontSize = 11.sp)
+                              Text(if (isHindi) "अस्वीकार करें" else "Reject", fontSize = 12.sp)
                             }
                           }
                         }
@@ -669,18 +868,23 @@ fun PartnerMarketplaceConsoleSection(
                                 val res = marketplaceRepository.startService(b.id)
                                 isSubmitting = false
                                 if (res is BackendApiResult.Success) {
-                                  feedbackBanner = true to "Service started (IN_PROGRESS)."
+                                  feedbackBanner = true to (
+                                    if (isHindi) "सेवा प्रारंभ की गई (IN_PROGRESS)।" else "Service started (IN_PROGRESS)."
+                                    )
                                   refreshPartnerWorkspace()
                                 } else if (res is BackendApiResult.ApiError) {
-                                  feedbackBanner = false to res.messageEn
+                                  feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                                 }
                               }
                             },
                             enabled = !isSubmitting,
                             colors = ButtonDefaults.buttonColors(containerColor = StaffNavy),
-                            modifier = Modifier.fillMaxWidth().testTag("partner_start_service_btn_${b.id}")
+                            modifier = Modifier
+                              .fillMaxWidth()
+                              .heightIn(min = 48.dp)
+                              .testTag("partner_start_service_btn_${b.id}")
                           ) {
-                            Text(if (isHindi) "सेवा प्रारंभ करें (Start Service)" else "Start Service", fontSize = 11.sp)
+                            Text(if (isHindi) "सेवा प्रारंभ करें (Start Service)" else "Start Service", fontSize = 12.sp)
                           }
                         }
                         "IN_PROGRESS" -> {
@@ -694,20 +898,28 @@ fun PartnerMarketplaceConsoleSection(
                                 )
                                 isSubmitting = false
                                 if (res is BackendApiResult.Success) {
-                                  feedbackBanner = true to "Service marked completed. Enter 6-digit patient OTP to finalize."
+                                  feedbackBanner = true to (
+                                    if (isHindi)
+                                      "सेवा पूर्ण चिह्नित की गई। अंतिम पुष्टि के लिए मरीज का 6-अंकीय OTP दर्ज करें।"
+                                    else
+                                      "Service marked completed. Enter 6-digit patient OTP to finalize."
+                                    )
                                   refreshPartnerWorkspace()
                                 } else if (res is BackendApiResult.ApiError) {
-                                  feedbackBanner = false to res.messageEn
+                                  feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                                 }
                               }
                             },
                             enabled = !isSubmitting,
                             colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                            modifier = Modifier.fillMaxWidth().testTag("partner_mark_complete_btn_${b.id}")
+                            modifier = Modifier
+                              .fillMaxWidth()
+                              .heightIn(min = 48.dp)
+                              .testTag("partner_mark_complete_btn_${b.id}")
                           ) {
                             Text(
                               if (isHindi) "सेवा पूर्ण चिह्नित करें (Generate Patient OTP)" else "Mark Service Completed",
-                              fontSize = 11.sp
+                              fontSize = 12.sp
                             )
                           }
                         }
@@ -720,7 +932,7 @@ fun PartnerMarketplaceConsoleSection(
                             OutlinedTextField(
                               value = currentOtp,
                               onValueChange = { if (it.length <= 6) otpInputByBookingId = otpInputByBookingId + (b.id to it) },
-                              label = { Text(if (isHindi) "मरीज का 6-अंकीय OTP" else "Patient 6-Digit OTP", fontSize = 11.sp) },
+                              label = { Text(if (isHindi) "मरीज का 6-अंकीय OTP" else "Patient 6-Digit OTP", fontSize = 12.sp) },
                               singleLine = true,
                               modifier = Modifier.weight(1f).testTag("partner_otp_input_${b.id}")
                             )
@@ -732,7 +944,12 @@ fun PartnerMarketplaceConsoleSection(
                                   isSubmitting = false
                                   when (res) {
                                     is BackendApiResult.Success -> {
-                                      feedbackBanner = true to "OTP verified! Booking COMPLETED & settlement queued."
+                                      feedbackBanner = true to (
+                                        if (isHindi)
+                                          "OTP सत्यापित! बुकिंग पूर्ण (COMPLETED) और सेटलमेंट कतार में जोड़ा गया।"
+                                        else
+                                          "OTP verified! Booking COMPLETED & settlement queued."
+                                        )
                                       refreshPartnerWorkspace()
                                     }
                                     is BackendApiResult.ValidationError -> {
@@ -747,9 +964,11 @@ fun PartnerMarketplaceConsoleSection(
                               },
                               enabled = !isSubmitting && currentOtp.length == 6,
                               colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
-                              modifier = Modifier.testTag("partner_verify_otp_btn_${b.id}")
+                              modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("partner_verify_otp_btn_${b.id}")
                             ) {
-                              Text(if (isHindi) "OTP सत्यापित करें" else "Verify OTP", fontSize = 11.sp)
+                              Text(if (isHindi) "OTP सत्यापित करें" else "Verify OTP", fontSize = 12.sp)
                             }
                           }
                         }
@@ -776,14 +995,17 @@ fun PartnerMarketplaceConsoleSection(
                     "पेआउट योग्य राशि: ${BackendMarketplaceRepository.formatPaiseToInr(eligibleSumPaise, true)} (${eligibleSettlements.size} सेटलमेंट)"
                   else
                     "Eligible for Payout: ${BackendMarketplaceRepository.formatPaiseToInr(eligibleSumPaise, true)} (${eligibleSettlements.size} settlements)",
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   fontWeight = FontWeight.SemiBold,
                   color = TealDark
                 )
                 overview.payoutRequests.forEach { pr ->
                   Text(
-                    text = "Payout #${pr.id.take(8)}: Net ${BackendMarketplaceRepository.formatPaiseToInr(pr.netDisbursedPaise, true)} • Status: ${pr.payoutStatus}",
-                    fontSize = 11.sp,
+                    text = if (isHindi)
+                      "पेआउट (Payout) #${pr.id.take(8)}: शुद्ध राशि ${BackendMarketplaceRepository.formatPaiseToInr(pr.netDisbursedPaise, true)} • स्थिति: ${pr.payoutStatus}"
+                    else
+                      "Payout #${pr.id.take(8)}: Net ${BackendMarketplaceRepository.formatPaiseToInr(pr.netDisbursedPaise, true)} • Status: ${pr.payoutStatus}",
+                    fontSize = 12.sp,
                     color = TextDark,
                     modifier = Modifier.testTag("partner_payout_request_row_${pr.id}")
                   )
@@ -801,16 +1023,24 @@ fun PartnerMarketplaceConsoleSection(
                         )
                         isSubmitting = false
                         if (res is BackendApiResult.Success) {
-                          feedbackBanner = true to "Payout request created (#${res.data.id.take(8)}): ${BackendMarketplaceRepository.formatPaiseToInr(res.data.netDisbursedPaise, true)}"
+                          feedbackBanner = true to (
+                            if (isHindi)
+                              "पेआउट अनुरोध बनाया गया (#${res.data.id.take(8)}): ${BackendMarketplaceRepository.formatPaiseToInr(res.data.netDisbursedPaise, true)}"
+                            else
+                              "Payout request created (#${res.data.id.take(8)}): ${BackendMarketplaceRepository.formatPaiseToInr(res.data.netDisbursedPaise, true)}"
+                            )
                           refreshPartnerWorkspace()
                         } else if (res is BackendApiResult.ApiError) {
-                          feedbackBanner = false to res.messageEn
+                          feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                         }
                       }
                     },
                     enabled = !isSubmitting,
                     colors = ButtonDefaults.buttonColors(containerColor = StaffNavy),
-                    modifier = Modifier.fillMaxWidth().testTag("partner_request_payout_btn")
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .heightIn(min = 48.dp)
+                      .testTag("partner_request_payout_btn")
                   ) {
                     Text(
                       if (isHindi) "पेआउट अनुरोध भेजें (Request Payout)" else "Request Payout Settlement",

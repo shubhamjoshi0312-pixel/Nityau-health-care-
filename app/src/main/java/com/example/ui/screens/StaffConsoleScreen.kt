@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,13 +33,30 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+private tailrec fun android.content.Context.findStaffActivitySafely(): android.app.Activity? = when (this) {
+  is android.app.Activity -> this
+  is android.content.ContextWrapper -> baseContext?.findStaffActivitySafely()
+  else -> null
+}
+
+private fun moveStaffActivityToBackgroundSafely(context: android.content.Context): Boolean {
+  return try {
+    val activity = context.findStaffActivitySafely()
+    activity?.moveTaskToBack(true) ?: false
+  } catch (_: Exception) {
+    false
+  }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StaffConsoleScreen(
   staffMobile: String,
   staffRole: String,
   isHindi: Boolean,
-  onLogout: () -> Unit
+  onLogout: () -> Unit,
+  isDebugDemoModeEnabled: Boolean = com.example.BuildConfig.DEBUG && DemoCredentialsProvider.isDemoModeActive,
+  isServerSessionActiveOverride: Boolean? = null
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -46,7 +64,9 @@ fun StaffConsoleScreen(
   val careTaskDao = remember { db.careTaskDao() }
   val handoverDao = remember { db.shiftHandoverDao() }
   val backendClient = remember { NityaAyuBackendClient.sharedInstance }
-  val isServerSessionActive = backendClient.isBackendConfigured && backendClient.hasActiveSessionToken()
+  val isServerSessionActive =
+    isServerSessionActiveOverride ?: (backendClient.isBackendConfigured && backendClient.hasActiveSessionToken())
+  val showLocalDemoSandboxSections = isDebugDemoModeEnabled && !isServerSessionActive
 
   val shifts = listOf(
     "MORNING_8AM_2PM" to (if (isHindi) "सुबह शिफ्ट (8 AM – 2 PM)" else "Morning Shift (8 AM – 2 PM)"),
@@ -63,11 +83,11 @@ fun StaffConsoleScreen(
   var activeTargetScope by remember(defaultSandboxScope) { mutableStateOf(defaultSandboxScope) }
   var accessRejectionMessage by remember { mutableStateOf<String?>(null) }
 
-  val accessDecision = remember(staffMobile, activeTargetScope) {
+  val accessDecision = remember(staffMobile, activeTargetScope, isDebugDemoModeEnabled) {
     StaffAccessPolicy.evaluateAccess(
       staffMobile = staffMobile,
       targetScopeId = activeTargetScope,
-      isDemoModeActive = DemoCredentialsProvider.isDemoModeActive,
+      isDemoModeActive = isDebugDemoModeEnabled,
       hasServerVerifiedAuthorization = false
     )
   }
@@ -100,16 +120,29 @@ fun StaffConsoleScreen(
   var showAddTaskDialog by remember { mutableStateOf(false) }
   var showHandoverDialog by remember { mutableStateOf(false) }
 
+  // Phase 1F-B Always-Enabled Safe BackHandler for Staff Console:
+  // Closes open dialogs first, or moves Activity to background at root without invoking onLogout()
+  BackHandler(enabled = true) {
+    when {
+      showAddTaskDialog -> showAddTaskDialog = false
+      showHandoverDialog -> showHandoverDialog = false
+      else -> moveStaffActivityToBackgroundSafely(context)
+    }
+  }
+
   Scaffold(
     topBar = {
       TopAppBar(
         title = {
           Column {
             Text(
-              text = if (isServerSessionActive) {
-                if (isHindi) "स्टाफ कंसोल (सर्वर-सत्यापित सत्र)" else "Staff Console (Server-Authenticated)"
-              } else {
-                if (isHindi) "स्टाफ कंसोल (लोकल डेमो सैंडबॉक्स)" else "Staff Console (Local Demo Sandbox)"
+              text = when {
+                isServerSessionActive ->
+                  if (isHindi) "स्टाफ कंसोल (सर्वर-सत्यापित सत्र)" else "Staff Console (Server-Authenticated)"
+                showLocalDemoSandboxSections ->
+                  if (isHindi) "स्टाफ कंसोल (लोकल डेमो सैंडबॉक्स)" else "Staff Console (Local Demo Sandbox)"
+                else ->
+                  if (isHindi) "स्टाफ कंसोल (सर्वर कनेक्शन आवश्यक)" else "Staff Console (Server Connection Required)"
               },
               style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
@@ -134,7 +167,7 @@ fun StaffConsoleScreen(
       )
     },
     floatingActionButton = {
-      if (authorizedScopeId != null) {
+      if (showLocalDemoSandboxSections && authorizedScopeId != null) {
         ExtendedFloatingActionButton(
           onClick = { showAddTaskDialog = true },
           containerColor = StaffNavy,
@@ -176,9 +209,10 @@ fun StaffConsoleScreen(
         )
       }
 
-      // Prominent Local Demo & Patient Data Protection Banner
-      item {
-        Card(
+      if (showLocalDemoSandboxSections) {
+        // Prominent Local Demo & Patient Data Protection Banner
+        item {
+          Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = WarningLight),
           modifier = Modifier.fillMaxWidth().testTag("staff_demo_warning_banner")
@@ -267,7 +301,7 @@ fun StaffConsoleScreen(
                   val check = StaffAccessPolicy.evaluateAccess(
                     staffMobile = staffMobile,
                     targetScopeId = requestedScopeInput,
-                    isDemoModeActive = DemoCredentialsProvider.isDemoModeActive,
+                    isDemoModeActive = isDebugDemoModeEnabled,
                     hasServerVerifiedAuthorization = false
                   )
                   when (check) {
@@ -472,9 +506,14 @@ fun StaffConsoleScreen(
                   color = TextDark
                 )
                 Text(
-                  text = "Scheduled: ${task.scheduledTime} • [LOCAL DEMO]" +
-                    if (task.completedByStaffRole != null) " • Marked by: ${task.completedByStaffRole}" else "",
-                  fontSize = 11.sp,
+                  text = if (isHindi) {
+                    "निर्धारित समय: ${task.scheduledTime} • [लोकल डेमो / LOCAL DEMO]" +
+                      if (task.completedByStaffRole != null) " • पूर्णकर्ता: ${task.completedByStaffRole}" else ""
+                  } else {
+                    "Scheduled: ${task.scheduledTime} • [LOCAL DEMO]" +
+                      if (task.completedByStaffRole != null) " • Marked by: ${task.completedByStaffRole}" else ""
+                  },
+                  fontSize = 12.sp,
                   color = TextMuted
                 )
               }
@@ -524,9 +563,9 @@ fun StaffConsoleScreen(
                 )
                 StatusPill(
                   text = if (handover.isServerVerified) {
-                    "Server Verified"
+                    if (isHindi) "सर्वर सत्यापित (Server Verified)" else "Server Verified"
                   } else {
-                    "Local Demo (Unverified)"
+                    if (isHindi) "लोकल डेमो (असत्यापित)" else "Local Demo (Unverified)"
                   },
                   bg = if (handover.isServerVerified) SuccessLight else WarningLight,
                   textColor = if (handover.isServerVerified) SuccessGreen else WarningAmber
@@ -534,7 +573,7 @@ fun StaffConsoleScreen(
               }
               Spacer(modifier = Modifier.height(4.dp))
               Text(
-                text = "Demo Notes: ${handover.handoverNotes}",
+                text = if (isHindi) "डेमो नोट्स: ${handover.handoverNotes}" else "Demo Notes: ${handover.handoverNotes}",
                 fontSize = 12.sp,
                 color = TextMuted
               )
@@ -544,13 +583,14 @@ fun StaffConsoleScreen(
                     "• स्थानीय डेमो प्रविष्टि (कोई सर्वर या OTP सत्यापन नहीं)"
                   else
                     "• Local demo sandbox entry (No server authorization or SMS OTP verification)",
-                  fontSize = 10.sp,
+                  fontSize = 12.sp,
                   color = TextMuted,
                   modifier = Modifier.padding(top = 2.dp)
                 )
               }
             }
           }
+        }
         }
       }
 
@@ -561,7 +601,7 @@ fun StaffConsoleScreen(
   }
 
   // Add Task Modal
-  if (showAddTaskDialog && authorizedScopeId != null) {
+  if (showLocalDemoSandboxSections && showAddTaskDialog && authorizedScopeId != null) {
     var taskDesc by remember { mutableStateOf("") }
     var taskTime by remember { mutableStateOf("10:00 AM") }
 
@@ -632,7 +672,7 @@ fun StaffConsoleScreen(
   }
 
   // Handover Modal (Honest Local Demo — No Fake OTP Verification)
-  if (showHandoverDialog && authorizedScopeId != null) {
+  if (showLocalDemoSandboxSections && showHandoverDialog && authorizedScopeId != null) {
     var incomingStaffRole by remember { mutableStateOf("Medical Officer (चिकित्सा अधिकारी)") }
     var handoverNotes by remember { mutableStateOf("") }
 
@@ -661,7 +701,11 @@ fun StaffConsoleScreen(
               modifier = Modifier.padding(10.dp)
             )
           }
-          Text(text = "Outgoing Role: $staffRole", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+          Text(
+            text = if (isHindi) "जाने वाले स्टाफ का पद (Outgoing Role): $staffRole" else "Outgoing Role: $staffRole",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+          )
           OutlinedTextField(
             value = incomingStaffRole,
             onValueChange = { incomingStaffRole = it },

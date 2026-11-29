@@ -52,7 +52,16 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
       role: UserRole.OPERATIONS_ADMIN,
     });
 
-    // 2. Patient creates a home-care booking
+    // 2. Patient grants HOME_CARE_CLINICAL_DELIVERY consent and creates a home-care booking
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+
     const bookingRes = await request(app)
       .post('/api/v1/patient/home-care/bookings')
       .set('Authorization', `Bearer ${patientToken}`)
@@ -303,6 +312,15 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
     assert.strictEqual(nurseAssignAttempt.status, 403);
 
     // 3. Setup booking & assignment for Nurse A, then verify Nurse B is blocked from reading/handover/OTP
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+
     const bookingRes = await request(app)
       .post('/api/v1/patient/home-care/bookings')
       .set('Authorization', `Bearer ${patientToken}`)

@@ -56,12 +56,13 @@ fun StaffServerOperationsSection(
   }
 
   // Availability form state
-  var selectedServiceType by remember {
+  var selectedServiceType by remember(staffRole) {
     mutableStateOf(
       when {
         staffRole.contains("GDA", ignoreCase = true) -> "GDA"
         staffRole.contains("Critical", ignoreCase = true) -> "CRITICAL_CARE_NURSE"
         staffRole.contains("ICU", ignoreCase = true) -> "ICU_NURSE"
+        staffRole.contains("PHYSIO", ignoreCase = true) -> "PHYSIOTHERAPY"
         else -> "STAFF_NURSE"
       }
     )
@@ -295,7 +296,10 @@ fun StaffServerOperationsSection(
         if (isServerSessionActive) {
           IconButton(
             onClick = { refreshStaffWorkspace() },
-            modifier = Modifier.testTag("staff_server_refresh_btn")
+            modifier = Modifier
+              .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+              .minimumInteractiveComponentSize()
+              .testTag("staff_server_refresh_btn")
           ) {
             Icon(Icons.Filled.Refresh, contentDescription = "Refresh Staff Server Data", tint = TealPrimary)
           }

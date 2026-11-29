@@ -242,6 +242,23 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
       fullName: 'Mohan Lal',
     });
 
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${pat1.body.data.accessToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${pat2.body.data.accessToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+
     const b1Res = await request(app)
       .post('/api/v1/patient/home-care/bookings')
       .set('Authorization', `Bearer ${pat1.body.data.accessToken}`)

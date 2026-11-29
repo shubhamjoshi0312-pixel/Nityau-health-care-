@@ -101,3 +101,29 @@ authRouter.post(
     }
   }
 );
+
+/**
+ * POST /api/v1/auth/change-password
+ * Verifies current password, sets new strong password, revokes previous token jti, and issues a rotated session token.
+ */
+authRouter.post(
+  '/change-password',
+  authRateLimiter.middleware,
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      if (!req.user) {
+        throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
+      }
+      const result = await authService.changePassword(req.user, req.body, {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      setAuthSessionCookies(res, result.accessToken, req);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+

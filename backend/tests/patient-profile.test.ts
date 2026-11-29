@@ -131,7 +131,68 @@ describe('Step 3.1: Patient Identity & Profile Foundation (Test Adapter)', () =>
     assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
   });
 
-  test('PATCH /api/v1/patient/profile updates profile and recalculates completion percentage', async () => {
+  test('PATCH /api/v1/patient/profile allows basic demographic updates without clinical consent and blocks clinical/emergency fields without consent (403)', async () => {
+    const demoRes = await request(app)
+      .patch('/api/v1/patient/profile')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({
+        firstName: 'Aarav',
+        lastName: 'Verma',
+        dateOfBirth: '1992-08-20',
+        gender: Gender.MALE,
+        addressLine1: 'Flat 402, Shanti Niketan',
+        city: 'Pune',
+        state: 'Maharashtra',
+        pincode: '411001',
+      });
+    assert.strictEqual(demoRes.status, 200);
+    assert.strictEqual(demoRes.body.data.firstName, 'Aarav');
+
+    const blockedClinicalRes = await request(app)
+      .patch('/api/v1/patient/profile')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({
+        bloodGroup: 'O+',
+      });
+    assert.strictEqual(blockedClinicalRes.status, 403);
+    assert.strictEqual(blockedClinicalRes.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+
+    const blockedEmergencyRes = await request(app)
+      .patch('/api/v1/patient/profile')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({
+        emergencyContacts: [
+          {
+            name: 'Meera Verma',
+            relationship: 'Mother',
+            mobile: '9899988877',
+            priority: 1,
+            isActive: true,
+          },
+        ],
+      });
+    assert.strictEqual(blockedEmergencyRes.status, 403);
+    assert.strictEqual(blockedEmergencyRes.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+  });
+
+  test('PATCH /api/v1/patient/profile updates profile and recalculates completion percentage once required consents are granted', async () => {
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({
+        purpose: 'CARE_RECORD_PROCESSING',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({
+        purpose: 'EMERGENCY_CONTACT_DISCLOSURE',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+
     const updatePayload = {
       firstName: 'Aarav',
       lastName: 'Verma',

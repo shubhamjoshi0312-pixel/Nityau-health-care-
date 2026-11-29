@@ -17,7 +17,11 @@ const indianMobileSchema = z
 const strongPasswordSchema = z
   .string()
   .min(8, 'Password must be at least 8 characters')
-  .max(128, 'Password must not exceed 128 characters');
+  .max(128, 'Password must not exceed 128 characters')
+  .refine(
+    (val) => /[A-Za-z]/.test(val) && /[0-9]/.test(val),
+    'Password must contain at least one letter and one number'
+  );
 
 export const bootstrapSuperAdminSchema = z
   .object({
@@ -47,6 +51,29 @@ export const updateUserStatusSchema = z
       .trim()
       .min(3, 'Status change reason must be at least 3 characters')
       .max(300, 'Status change reason must not exceed 300 characters'),
+  })
+  .strict();
+
+export const adminResetUserPasswordSchema = z
+  .object({
+    newPassword: strongPasswordSchema,
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Password reset reason must be at least 5 characters')
+      .max(300, 'Password reset reason must not exceed 300 characters'),
+  })
+  .strict();
+
+export const recoverSuperAdminSchema = z
+  .object({
+    mobile: indianMobileSchema,
+    newPassword: strongPasswordSchema,
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Recovery reason must be at least 5 characters')
+      .max(300, 'Recovery reason must not exceed 300 characters'),
   })
   .strict();
 

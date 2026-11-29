@@ -51,8 +51,8 @@ export interface PatientEntity {
   lastName: string | null;
   fullName: string;
   dateOfBirth: Date | null;
-  gender: Gender;
-  bloodGroup: BloodGroup;
+  gender: Gender | null;
+  bloodGroup: BloodGroup | null;
   profilePhotoUrl: string | null;
   addressLine1: string | null;
   addressLine2: string | null;
@@ -218,6 +218,7 @@ export interface DatabaseClient {
     update(args: {
       where: { id: string };
       data: Partial<{
+        mobile: string;
         fullName: string | null;
         isActive: boolean;
         lastLoginAt: Date | null;
@@ -258,7 +259,7 @@ export interface DatabaseClient {
       where: { patientUserId_purpose: { patientUserId: string; purpose: ConsentPurpose } };
     }): Promise<PatientConsentEntity | null>;
     findMany(args: {
-      where: { patientUserId: string };
+      where: { patientUserId: string; isGranted?: boolean };
       orderBy?: { updatedAt?: 'asc' | 'desc' };
     }): Promise<PatientConsentEntity[]>;
     create?(args: {
@@ -449,13 +450,25 @@ export interface DatabaseClient {
       data: Omit<AuditLogEntity, 'id' | 'createdAt'> & { id?: string };
     }): Promise<AuditLogEntity>;
     findMany(args?: {
-      where?: { actorId?: string; resourceType?: string; resourceId?: string; action?: AuditAction };
+      where?: {
+        id?: string;
+        actorId?: string;
+        resourceType?: string;
+        resourceId?: string;
+        action?: AuditAction;
+      };
       orderBy?: { createdAt?: 'asc' | 'desc' };
       take?: number;
       skip?: number;
     }): Promise<AuditLogEntity[]>;
     count(args?: {
-      where?: { actorId?: string; resourceType?: string; resourceId?: string; action?: AuditAction };
+      where?: {
+        id?: string;
+        actorId?: string;
+        resourceType?: string;
+        resourceId?: string;
+        action?: AuditAction;
+      };
     }): Promise<number>;
   };
   partnerProfile: MarketplaceModelDelegate;

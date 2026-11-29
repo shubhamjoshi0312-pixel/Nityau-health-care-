@@ -343,6 +343,15 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     });
     const patientToken = regPatient.body.data.accessToken as string;
 
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+
     const createBookingRes = await request(app)
       .post('/api/v1/patient/home-care/bookings')
       .set('Authorization', `Bearer ${patientToken}`)

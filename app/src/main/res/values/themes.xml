@@ -1,6 +1,8 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.NityaAyu" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">@color/teal_dark</item>
-        <item name="android:navigationBarColor">@color/surface_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
+        <item name="android:windowBackground">@drawable/bg_splash_screen</item>
     </style>
 </resources>

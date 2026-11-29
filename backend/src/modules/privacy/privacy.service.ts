@@ -11,7 +11,11 @@ import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
-import { prisma } from '../../database/prisma.js';
+import {
+  prisma,
+  runSerializableTransaction,
+  type DatabaseClient,
+} from '../../database/prisma.js';
 import { patientService } from '../patient/patient.service.js';
 import {
   adminReviewAccountLifecycleRequestSchema,
@@ -617,6 +621,108 @@ export class PrivacyService {
    * Submits an authenticated Temporary Account Deactivation or Permanent Account Deletion request.
    * Never immediately hard-deletes clinical or financial records that must legally be retained.
    */
+  private readonly accountRequestLocksByUser = new Map<string, Promise<unknown>>();
+
+  private async runWithPatientAccountRequestLock<T>(
+    userId: string,
+    fn: () => Promise<T>
+  ): Promise<T> {
+    const previous = this.accountRequestLocksByUser.get(userId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = previous.then(() => current, () => current);
+    this.accountRequestLocksByUser.set(userId, chained);
+
+    await previous.catch(() => undefined);
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.accountRequestLocksByUser.get(userId) === chained) {
+        this.accountRequestLocksByUser.delete(userId);
+      }
+    }
+  }
+
+  private parseAccountLifecycleRequestRecord(
+    detailsJson: string | null | undefined
+  ): AccountLifecycleRequestRecord | null {
+    if (!detailsJson) return null;
+    try {
+      const parsed = JSON.parse(detailsJson) as Partial<AccountLifecycleRequestRecord>;
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        typeof parsed.referenceId === 'string' &&
+        typeof parsed.requestId === 'string' &&
+        typeof parsed.patientUserId === 'string' &&
+        typeof parsed.requestType === 'string' &&
+        typeof parsed.status === 'string'
+      ) {
+        return parsed as AccountLifecycleRequestRecord;
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+    return null;
+  }
+
+  private async listPatientAccountLifecycleRequestsFromDb(
+    db: Pick<DatabaseClient, 'auditLog'>,
+    userId: string
+  ): Promise<AccountLifecycleRequestRecord[]> {
+    // Query strictly scoped to actorId: userId (never fetches global 100 records across all patients)
+    const patientInitiatedLogs = await db.auditLog.findMany({
+      where: {
+        resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
+        actorId: userId,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const latestByReference = new Map<string, AccountLifecycleRequestRecord>();
+    for (const log of patientInitiatedLogs) {
+      const parsed = this.parseAccountLifecycleRequestRecord(log.detailsJson);
+      if (!parsed || parsed.patientUserId !== userId) continue;
+      if (!latestByReference.has(parsed.referenceId)) {
+        latestByReference.set(parsed.referenceId, parsed);
+      }
+    }
+
+    // For each referenceId owned by this patient, check if a newer status update (e.g. admin review)
+    // was recorded under resourceId = referenceId.
+    const resolvedRecords: AccountLifecycleRequestRecord[] = [];
+    for (const [referenceId, initialRecord] of latestByReference.entries()) {
+      const logsForReference = await db.auditLog.findMany({
+        where: {
+          resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
+          resourceId: referenceId,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      let resolved = initialRecord;
+      for (const refLog of logsForReference) {
+        const parsedLatest = this.parseAccountLifecycleRequestRecord(refLog.detailsJson);
+        if (parsedLatest && parsedLatest.patientUserId === userId) {
+          resolved = parsedLatest;
+          break;
+        }
+      }
+      resolvedRecords.push(resolved);
+    }
+
+    return resolvedRecords;
+  }
+
+  /**
+   * Submits an authenticated Temporary Account Deactivation or Permanent Account Deletion request.
+   * - Prevents duplicate open requests (SUBMITTED_PENDING_REVIEW or HOLD_ACTIVE_BOOKINGS_OR_DISPUTES) with HTTP 409 CONFLICT.
+   * - Serializes concurrent requests for the same patient to prevent race-condition duplicates.
+   * - Never immediately hard-deletes clinical or financial records that must legally be retained.
+   */
   async createAccountLifecycleRequest(
     userId: string,
     role: UserRole | string,
@@ -638,88 +744,177 @@ export class PrivacyService {
       );
     }
 
-    const patient = await prisma.patient.findUnique({ where: { userId } });
-    const retentionSummary = await this.getAccountRetentionSummary(userId);
+    return this.runWithPatientAccountRequestLock(userId, async () => {
+      return runSerializableTransaction(async (tx) => {
+        const existingRequests = await this.listPatientAccountLifecycleRequestsFromDb(tx, userId);
+        const existingOpenRequest = existingRequests.find(
+          (r) =>
+            r.status === 'SUBMITTED_PENDING_REVIEW' ||
+            r.status === 'HOLD_ACTIVE_BOOKINGS_OR_DISPUTES'
+        );
 
-    const requestId = crypto.randomUUID();
-    const shortHash = requestId.replace(/-/g, '').slice(0, 8).toUpperCase();
-    const prefix = input.requestType === 'PERMANENT_DELETION' ? 'DEL' : 'DEA';
-    const referenceId = `ACR-${prefix}-${shortHash}`;
-    const nowIso = new Date().toISOString();
+        if (existingOpenRequest) {
+          throw AppError.conflict(
+            `An open account lifecycle request (${existingOpenRequest.referenceId}) is already pending (${existingOpenRequest.status}) for this patient`,
+            ErrorCodes.CONFLICT
+          );
+        }
 
-    const initialStatus: AccountLifecycleRequestStatus =
-      input.requestType === 'PERMANENT_DELETION' && retentionSummary.hasActiveBlockers
-        ? 'HOLD_ACTIVE_BOOKINGS_OR_DISPUTES'
-        : 'SUBMITTED_PENDING_REVIEW';
+        const patient = await tx.patient.findUnique({ where: { userId } });
+        const retentionSummary = await this.getAccountRetentionSummary(userId);
 
-    const record: AccountLifecycleRequestRecord = {
-      requestId,
-      referenceId,
-      patientUserId: userId,
-      patientId: patient?.patientId ?? null,
-      requestType: input.requestType,
-      status: initialStatus,
-      reason: input.reason,
-      confirmedConsequences: true,
-      retentionSummary,
-      adminReviewNotes: null,
-      reviewedByAdminId: null,
-      reviewedAt: null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
+        const requestId = crypto.randomUUID();
+        const shortHash = requestId.replace(/-/g, '').slice(0, 8).toUpperCase();
+        const prefix = input.requestType === 'PERMANENT_DELETION' ? 'DEL' : 'DEA';
+        const referenceId = `ACR-${prefix}-${shortHash}`;
+        const nowIso = new Date().toISOString();
 
-    await prisma.auditLog.create({
-      data: {
-        id: requestId,
-        actorId: userId,
-        action: AuditAction.PATIENT_PROFILE_UPDATED,
-        resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
-        resourceId: referenceId,
-        ipAddress: clientContext?.ip ?? null,
-        userAgent: clientContext?.userAgent ?? null,
-        detailsJson: JSON.stringify(record),
-      },
+        const initialStatus: AccountLifecycleRequestStatus =
+          input.requestType === 'PERMANENT_DELETION' && retentionSummary.hasActiveBlockers
+            ? 'HOLD_ACTIVE_BOOKINGS_OR_DISPUTES'
+            : 'SUBMITTED_PENDING_REVIEW';
+
+        const record: AccountLifecycleRequestRecord = {
+          requestId,
+          referenceId,
+          patientUserId: userId,
+          patientId: patient?.patientId ?? null,
+          requestType: input.requestType,
+          status: initialStatus,
+          reason: input.reason,
+          confirmedConsequences: true,
+          retentionSummary,
+          adminReviewNotes: null,
+          reviewedByAdminId: null,
+          reviewedAt: null,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+
+        await tx.auditLog.create({
+          data: {
+            id: requestId,
+            actorId: userId,
+            action: AuditAction.PATIENT_PROFILE_UPDATED,
+            resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
+            resourceId: referenceId,
+            ipAddress: clientContext?.ip ?? null,
+            userAgent: clientContext?.userAgent ?? null,
+            detailsJson: JSON.stringify(record),
+          },
+        });
+
+        return record;
+      });
     });
-
-    return record;
   }
 
   /**
    * Lists the authenticated patient's own account deactivation/deletion requests.
+   * Uses actorId: userId in the Prisma query so other patients' requests never truncate or leak.
    */
   async listPatientAccountLifecycleRequests(
     userId: string
   ): Promise<AccountLifecycleRequestRecord[]> {
-    const logs = await prisma.auditLog.findMany({
+    return this.listPatientAccountLifecycleRequestsFromDb(prisma, userId);
+  }
+
+  /**
+   * Resolves the latest AccountLifecycleRequestRecord by referenceId (resourceId) or requestId (id)
+   * without relying on an arbitrary take: 200 global limit.
+   */
+  private async findAccountLifecycleRequestByReferenceOrId(
+    db: Pick<DatabaseClient, 'auditLog'>,
+    referenceOrRequestId: string
+  ): Promise<AccountLifecycleRequestRecord | null> {
+    const normalized = referenceOrRequestId.trim();
+    if (!normalized) return null;
+
+    // 1. Direct lookup by resourceId (referenceId e.g. ACR-DEL-XXXXXXXX)
+    const byResourceIdLogs = await db.auditLog.findMany({
       where: {
         resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
+        resourceId: normalized,
       },
       orderBy: { createdAt: 'desc' },
-      take: 100,
     });
 
-    const latestByReference = new Map<string, AccountLifecycleRequestRecord>();
-    for (const log of logs) {
-      if (!log.detailsJson) continue;
-      try {
-        const parsed = JSON.parse(log.detailsJson) as AccountLifecycleRequestRecord;
-        if (parsed.patientUserId !== userId) continue;
-        if (!latestByReference.has(parsed.referenceId)) {
-          latestByReference.set(parsed.referenceId, parsed);
-        }
-      } catch {
-        // Ignore malformed entries
+    for (const log of byResourceIdLogs) {
+      const parsed = this.parseAccountLifecycleRequestRecord(log.detailsJson);
+      if (parsed) {
+        return parsed;
       }
     }
-    return Array.from(latestByReference.values());
+
+    // 2. Direct lookup by auditLog.id (which equals requestId on initial creation)
+    const byIdLogs = await db.auditLog.findMany({
+      where: {
+        resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
+        id: normalized,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 1,
+    });
+
+    if (byIdLogs.length > 0) {
+      const matchedReferenceId = byIdLogs[0].resourceId;
+      if (matchedReferenceId) {
+        const latestByMatchedRef = await db.auditLog.findMany({
+          where: {
+            resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
+            resourceId: matchedReferenceId,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        for (const refLog of latestByMatchedRef) {
+          const parsed = this.parseAccountLifecycleRequestRecord(refLog.detailsJson);
+          if (parsed) {
+            return parsed;
+          }
+        }
+      }
+      const parsedById = this.parseAccountLifecycleRequestRecord(byIdLogs[0].detailsJson);
+      if (parsedById) {
+        return parsedById;
+      }
+    }
+
+    // 3. Unbounded fallback scan by requestId / referenceId across RESOURCE_TYPE_ACCOUNT_REQUEST logs
+    const allAccountRequestLogs = await db.auditLog.findMany({
+      where: { resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    for (const log of allAccountRequestLogs) {
+      const parsed = this.parseAccountLifecycleRequestRecord(log.detailsJson);
+      if (!parsed) continue;
+      if (parsed.referenceId === normalized || parsed.requestId === normalized) {
+        const latestLogs = await db.auditLog.findMany({
+          where: {
+            resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
+            resourceId: parsed.referenceId,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        for (const latestLog of latestLogs) {
+          const latestParsed = this.parseAccountLifecycleRequestRecord(latestLog.detailsJson);
+          if (latestParsed) {
+            return latestParsed;
+          }
+        }
+        return parsed;
+      }
+    }
+
+    return null;
   }
 
   /**
    * Admin review of an Account Deactivation or Permanent Deletion request.
    * Restricted to OPERATIONS_ADMIN and SUPER_ADMIN (FINANCE_ADMIN is blocked by the Clinical Firewall).
-   * When PERMANENT_DELETION is approved and no active bookings/disputes exist, personal profile fields
-   * are anonymized and active consents are revoked while statutory clinical & financial records are retained.
+   * When PERMANENT_DELETION is approved and no active bookings/disputes exist, personal & clinical profile fields
+   * are atomically anonymized, User.mobile is pseudonymized, active consents are revoked, and the account is
+   * deactivated while statutory clinical & financial records are retained.
    */
   async adminReviewAccountLifecycleRequest(
     adminActor: { userId: string; role: UserRole | string },
@@ -757,28 +952,10 @@ export class PrivacyService {
 
     const input = parseOrThrowValidation(adminReviewAccountLifecycleRequestSchema, rawInput);
 
-    const logs = await prisma.auditLog.findMany({
-      where: { resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST },
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-    });
-
-    let targetRecord: AccountLifecycleRequestRecord | null = null;
-    for (const log of logs) {
-      if (!log.detailsJson) continue;
-      try {
-        const parsed = JSON.parse(log.detailsJson) as AccountLifecycleRequestRecord;
-        if (
-          parsed.referenceId === referenceOrRequestId ||
-          parsed.requestId === referenceOrRequestId
-        ) {
-          targetRecord = parsed;
-          break;
-        }
-      } catch {
-        // Ignore
-      }
-    }
+    const targetRecord = await this.findAccountLifecycleRequestByReferenceOrId(
+      prisma,
+      referenceOrRequestId
+    );
 
     if (!targetRecord) {
       throw AppError.notFound(
@@ -791,113 +968,136 @@ export class PrivacyService {
     const now = new Date();
     const nowIso = now.toISOString();
 
-    let nextStatus: AccountLifecycleRequestStatus = targetRecord.status;
+    return prisma.$transaction(async (tx) => {
+      let nextStatus: AccountLifecycleRequestStatus = targetRecord.status;
 
-    if (input.decision === 'REJECT') {
-      nextStatus = 'REJECTED';
-    } else if (input.decision === 'PLACE_ON_HOLD') {
-      nextStatus = 'HOLD_ACTIVE_BOOKINGS_OR_DISPUTES';
-    } else if (input.decision === 'APPROVE') {
-      if (freshRetention.hasActiveBlockers) {
-        throw AppError.conflict(
-          `Cannot approve ${targetRecord.requestType} while active bookings, open disputes, or pending refunds exist: ${freshRetention.activeBlockerReasons.join(' ')}`,
-          ErrorCodes.CONFLICT
-        );
-      }
-
-      if (targetRecord.requestType === 'TEMPORARY_DEACTIVATION') {
-        nextStatus = 'APPROVED_DEACTIVATED';
-        await prisma.user.update({
-          where: { id: targetRecord.patientUserId },
-          data: { isActive: false },
-        });
-      } else {
-        // PERMANENT_DELETION: Anonymize mutable personal identifiers in Patient, revoke optional consents,
-        // deactivate login, and preserve statutory clinical/financial ledger entries.
-        nextStatus = 'APPROVED_ANONYMIZED_WITH_RETENTION';
-        const existingPatient = await prisma.patient.findUnique({
-          where: { userId: targetRecord.patientUserId },
-        });
-        if (existingPatient) {
-          await prisma.patient.update({
-            where: { userId: targetRecord.patientUserId },
-            data: {
-              firstName: null,
-              middleName: null,
-              lastName: null,
-              fullName: `Anonymized Patient (${existingPatient.patientId})`,
-              addressLine1: null,
-              addressLine2: null,
-              emergencyContactsJson: null,
-              allergiesJson: null,
-              importantMedicalInfoJson: null,
-              profileCompletionPercentage: 0,
-            },
-          });
+      if (input.decision === 'REJECT') {
+        nextStatus = 'REJECTED';
+      } else if (input.decision === 'PLACE_ON_HOLD') {
+        nextStatus = 'HOLD_ACTIVE_BOOKINGS_OR_DISPUTES';
+      } else if (input.decision === 'APPROVE') {
+        if (freshRetention.hasActiveBlockers) {
+          throw AppError.conflict(
+            `Cannot approve ${targetRecord.requestType} while active bookings, open disputes, or pending refunds exist: ${freshRetention.activeBlockerReasons.join(' ')}`,
+            ErrorCodes.CONFLICT
+          );
         }
 
-        const existingConsents = await prisma.patientConsent.findMany({
-          where: { patientUserId: targetRecord.patientUserId },
-        });
-        for (const c of existingConsents) {
-          if (c.isGranted) {
-            await prisma.patientConsent.upsert({
-              where: {
-                patientUserId_purpose: {
-                  patientUserId: targetRecord.patientUserId,
-                  purpose: c.purpose,
-                },
-              },
-              create: {
-                patientUserId: targetRecord.patientUserId,
-                patientProfileId: existingPatient?.id ?? null,
-                purpose: c.purpose,
-                isGranted: false,
-                consentVersion: c.consentVersion,
-                grantedAt: c.grantedAt,
-                revokedAt: now,
-              },
-              update: {
-                isGranted: false,
-                revokedAt: now,
+        if (targetRecord.requestType === 'TEMPORARY_DEACTIVATION') {
+          nextStatus = 'APPROVED_DEACTIVATED';
+          await tx.user.update({
+            where: { id: targetRecord.patientUserId },
+            data: { isActive: false },
+          });
+        } else {
+          // PERMANENT_DELETION: Atomically anonymize all personal & clinical identifiers in Patient,
+          // revoke all active consents, pseudonymize User.mobile, deactivate login, and preserve
+          // statutory clinical/financial ledger entries.
+          nextStatus = 'APPROVED_ANONYMIZED_WITH_RETENTION';
+          const existingPatient = await tx.patient.findUnique({
+            where: { userId: targetRecord.patientUserId },
+          });
+          if (existingPatient) {
+            await tx.patient.update({
+              where: { userId: targetRecord.patientUserId },
+              data: {
+                firstName: null,
+                middleName: null,
+                lastName: null,
+                fullName: `Anonymized Patient (${existingPatient.patientId})`,
+                dateOfBirth: null,
+                gender: null,
+                bloodGroup: null,
+                profilePhotoUrl: null,
+                addressLine1: null,
+                addressLine2: null,
+                city: null,
+                state: null,
+                pincode: null,
+                emergencyContactsJson: null,
+                allergiesJson: null,
+                importantMedicalInfoJson: null,
+                profileCompletionPercentage: 0,
               },
             });
           }
+
+          const existingConsents = await tx.patientConsent.findMany({
+            where: { patientUserId: targetRecord.patientUserId },
+          });
+          for (const c of existingConsents) {
+            if (c.isGranted) {
+              await tx.patientConsent.upsert({
+                where: {
+                  patientUserId_purpose: {
+                    patientUserId: targetRecord.patientUserId,
+                    purpose: c.purpose,
+                  },
+                },
+                create: {
+                  patientUserId: targetRecord.patientUserId,
+                  patientProfileId: existingPatient?.id ?? null,
+                  purpose: c.purpose,
+                  isGranted: false,
+                  consentVersion: c.consentVersion,
+                  grantedAt: c.grantedAt,
+                  revokedAt: now,
+                },
+                update: {
+                  isGranted: false,
+                  revokedAt: now,
+                },
+              });
+            }
+          }
+
+          const userPrefix = targetRecord.patientUserId
+            .replace(/-/g, '')
+            .slice(0, 12)
+            .toUpperCase();
+          const irreversibleDigest = crypto
+            .createHash('sha256')
+            .update(`NITYAAYU_DELETED_ACCOUNT:${targetRecord.patientUserId}:${targetRecord.requestId}`)
+            .digest('hex')
+            .slice(0, 16)
+            .toUpperCase();
+          const pseudonymizedMobile = `DELETED_${userPrefix}_${irreversibleDigest}`;
+
+          await tx.user.update({
+            where: { id: targetRecord.patientUserId },
+            data: {
+              mobile: pseudonymizedMobile,
+              fullName: null,
+              isActive: false,
+            },
+          });
         }
-
-        await prisma.user.update({
-          where: { id: targetRecord.patientUserId },
-          data: {
-            fullName: null,
-            isActive: false,
-          },
-        });
       }
-    }
 
-    const updatedRecord: AccountLifecycleRequestRecord = {
-      ...targetRecord,
-      status: nextStatus,
-      retentionSummary: freshRetention,
-      adminReviewNotes: input.reviewNotes,
-      reviewedByAdminId: adminActor.userId,
-      reviewedAt: nowIso,
-      updatedAt: nowIso,
-    };
+      const updatedRecord: AccountLifecycleRequestRecord = {
+        ...targetRecord,
+        status: nextStatus,
+        retentionSummary: freshRetention,
+        adminReviewNotes: input.reviewNotes,
+        reviewedByAdminId: adminActor.userId,
+        reviewedAt: nowIso,
+        updatedAt: nowIso,
+      };
 
-    await prisma.auditLog.create({
-      data: {
-        actorId: adminActor.userId,
-        action: AuditAction.PATIENT_PROFILE_UPDATED,
-        resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
-        resourceId: updatedRecord.referenceId,
-        ipAddress: clientContext?.ip ?? null,
-        userAgent: clientContext?.userAgent ?? null,
-        detailsJson: JSON.stringify(updatedRecord),
-      },
+      await tx.auditLog.create({
+        data: {
+          actorId: adminActor.userId,
+          action: AuditAction.PATIENT_PROFILE_UPDATED,
+          resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST,
+          resourceId: updatedRecord.referenceId,
+          ipAddress: clientContext?.ip ?? null,
+          userAgent: clientContext?.userAgent ?? null,
+          detailsJson: JSON.stringify(updatedRecord),
+        },
+      });
+
+      return updatedRecord;
     });
-
-    return updatedRecord;
   }
 
   /**

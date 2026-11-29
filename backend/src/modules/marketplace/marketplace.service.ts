@@ -24,6 +24,7 @@ import {
 } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
+import { assertActivePatientConsent } from '../../common/middleware/consent.middleware.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import {
@@ -1997,10 +1998,29 @@ export class MarketplaceService {
       if (!b) {
         throw new AppError('Booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
+      const partnerForReplay = await prisma.partnerProfile.findUnique({
+        where: { id: b.partnerProfileId },
+      });
+      const isPatientOwnerReplay = b.bookedByUserId === actor.userId;
+      const isPartnerOwnerReplay = partnerForReplay?.userId === actor.userId;
+      const isAdminReplay =
+        actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.OPERATIONS_ADMIN;
+      if (!isPatientOwnerReplay && !isPartnerOwnerReplay && !isAdminReplay) {
+        throw new AppError(
+          'Not authorized to reschedule this marketplace booking',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      await assertActivePatientConsent(
+        prisma,
+        b.bookedByUserId,
+        ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY
+      );
       return {
         booking: this.sanitizeBooking(b, {
           viewerRole: actor.role,
-          isPatientOwner: b.bookedByUserId === actor.userId,
+          isPatientOwner: isPatientOwnerReplay,
         }),
         receipt: existingReceipt,
       };
@@ -2013,9 +2033,25 @@ export class MarketplaceService {
       throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
 
+    if (actor.role === UserRole.PATIENT && preReadBooking.bookedByUserId !== actor.userId) {
+      throw new AppError(
+        'Not authorized to reschedule another patient\'s marketplace booking',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
     const tracker = new LockOrderTracker();
     const result = await runSerializableTransaction(async (tx) => {
       tracker.acquire(LockLevel.L1_USER, 'User', actor.userId);
+
+      const activeConsent = await assertActivePatientConsent(
+        tx,
+        preReadBooking.bookedByUserId,
+        ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY
+      );
+      tracker.acquire(LockLevel.L3_PATIENT_CONSENT, 'PatientConsent', activeConsent.id);
+
       tracker.acquire(
         LockLevel.L4_PARTNER_PROFILE,
         'PartnerProfile',

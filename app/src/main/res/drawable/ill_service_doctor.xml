@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- Ivory Badge with Gold Ring & Deep Emerald Stethoscope/Doctor Emblem -->
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M48,6 A42,42 0 1,1 47.99,6 Z" />
+    <path
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="2.5"
+        android:pathData="M48,10 A38,38 0 1,1 47.99,10 Z" />
+    <!-- Doctor Head & Shoulders -->
+    <path
+        android:fillColor="#075B49"
+        android:pathData="M48,22 A10,10 0 1,1 47.99,22 Z" />
+    <path
+        android:fillColor="#0E8B70"
+        android:pathData="M28,68 C28,53 36,46 48,46 C60,46 68,53 68,68 L68,72 L28,72 Z" />
+    <!-- Stethoscope & Gold Chestpiece -->
+    <path
+        android:strokeColor="#F7F8F3"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M39,48 L39,58 C39,62 43,65 48,65 C53,65 57,62 57,58 L57,48" />
+    <path
+        android:fillColor="#D7B66D"
+        android:pathData="M57,60 A4,4 0 1,1 56.99,60 Z" />
+    <!-- Medical Cross Badge -->
+    <path
+        android:fillColor="#D7B66D"
+        android:pathData="M46,52 h4 v3 h3 v4 h-3 v3 h-4 v-3 h-3 v-4 h3 z" />
+</vector>

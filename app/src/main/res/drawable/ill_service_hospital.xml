@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M48,6 A42,42 0 1,1 47.99,6 Z" />
+    <path
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="2.5"
+        android:pathData="M48,10 A38,38 0 1,1 47.99,10 Z" />
+    <!-- Hospital Building -->
+    <path
+        android:fillColor="#075B49"
+        android:pathData="M30,24 h36 v48 h-36 z M22,38 h8 v34 h-8 z M66,38 h8 v34 h-8 z" />
+    <!-- Gold Roof Pediment & Cross -->
+    <path
+        android:fillColor="#D7B66D"
+        android:pathData="M45,28 h6 v4 h4 v6 h-4 v4 h-6 v-4 h-4 v-6 h4 z" />
+    <!-- Windows & Entrance -->
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M36,46 h6 v6 h-6 z M45,46 h6 v6 h-6 z M54,46 h6 v6 h-6 z M43,58 h10 v14 h-10 z" />
+</vector>

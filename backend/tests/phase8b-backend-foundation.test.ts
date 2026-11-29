@@ -291,6 +291,15 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     const nurseBToken = nurseBRes.body.data.accessToken;
     const nurseAId = nurseARes.body.data.user.id;
 
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+
     // 1. Create booking
     const bookingRes = await request(app)
       .post('/api/v1/patient/home-care/bookings')
@@ -464,6 +473,23 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     });
     assert.strictEqual(patBRes.status, 201);
     const patBToken = patBRes.body.data.accessToken as string;
+
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patBToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
 
     const nurseRes = await request(app).post('/api/v1/auth/register').send({
       mobile: '9888877773',

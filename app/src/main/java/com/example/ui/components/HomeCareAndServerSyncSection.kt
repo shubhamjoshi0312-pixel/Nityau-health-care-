@@ -1,7 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -9,11 +11,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.PatientLocalProfileEntity
+import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
@@ -45,12 +49,19 @@ fun HomeCareAndServerSyncSection(
   homeCareRepository: BackendHomeCareRepository? = null,
   onSessionExpiredOrRevoked: () -> Unit = {}
 ) {
+  val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val preferencesRepo = remember(context) {
+    AppPreferencesRepository.getInstance(context.applicationContext)
+  }
   val resolvedPatientRepository = remember(patientRepository, backendClient, authRepository) {
     patientRepository ?: BackendPatientRepository(backendClient, authRepository)
   }
   val resolvedHomeCareRepository = remember(homeCareRepository, backendClient, authRepository) {
     homeCareRepository ?: BackendHomeCareRepository(backendClient, authRepository)
+  }
+  val resolvedPrivacyRepository = remember(backendClient, authRepository) {
+    BackendPrivacyRepository(backendClient, authRepository)
   }
 
   val sharedProfileState by resolvedPatientRepository.profileState.collectAsState()
@@ -63,6 +74,35 @@ fun HomeCareAndServerSyncSection(
       hasServerToken &&
       !isGuest &&
       (authRepository?.isServerAuthenticated() ?: true)
+
+  var hasCareRecordConsent by remember(patientId, isGuest, isServerSessionActive) {
+    mutableStateOf(
+      isServerSessionActive &&
+        NityaAyuConsentGovernanceManager.isPurposeConsentGranted(
+          preferencesRepo = preferencesRepo,
+          patientId = patientId,
+          isGuest = isGuest,
+          purpose = "CARE_RECORD_PROCESSING",
+          requireServerVerified = true
+        )
+    )
+  }
+  var hasHomeCareConsent by remember(patientId, isGuest, isServerSessionActive) {
+    mutableStateOf(
+      isServerSessionActive &&
+        NityaAyuConsentGovernanceManager.isPurposeConsentGranted(
+          preferencesRepo = preferencesRepo,
+          patientId = patientId,
+          isGuest = isGuest,
+          purpose = "HOME_CARE_CLINICAL_DELIVERY",
+          requireServerVerified = true
+        )
+    )
+  }
+  var showCareRecordConsentDialog by remember { mutableStateOf(false) }
+  var showHomeCareConsentDialog by remember { mutableStateOf(false) }
+  var pendingHomeCareBookingRequest by remember { mutableStateOf<CreateHomeCareBookingRequest?>(null) }
+  var profileSyncConsentNotice by remember(patientId) { mutableStateOf<String?>(null) }
 
   fun buildOfflineProfileNotice(): RemoteResourceState<RemotePatientProfileDto> {
     return when {
@@ -387,58 +427,148 @@ fun HomeCareAndServerSyncSection(
         }
 
         if (isServerSessionActive && localProfile != null) {
+          suspend fun performProfileSyncToServer() {
+            val currentServerProfile =
+              (resolvedPatientRepository.profileState.value as? RemoteResourceState.Success<RemotePatientProfileDto>)?.data
+            profileSyncState = RemoteResourceState.Loading
+            val parsedLocalAllergies = localProfile.allergies
+              .split(",")
+              .map { it.trim() }
+              .filter { it.isNotBlank() }
+              .map { RemoteAllergyDto(allergen = it, severity = "MILD") }
+            val allergyList: List<RemoteAllergyDto> =
+              if (parsedLocalAllergies.isNotEmpty()) parsedLocalAllergies
+              else currentServerProfile?.allergies ?: emptyList()
+
+            val effectiveBloodGroup: String? = localProfile.bloodGroup.takeIf { it.isNotBlank() }
+              ?: currentServerProfile?.bloodGroupDisplay?.takeIf { it.isNotBlank() }
+
+            val updateReq = UpdatePatientProfileRequest(
+              bloodGroup = effectiveBloodGroup,
+              city = localProfile.city.takeIf { it.isNotBlank() },
+              pincode = localProfile.pincode.takeIf { it.isNotBlank() },
+              allergies = if (allergyList.isNotEmpty()) allergyList else null,
+              preferredLanguage = if (isHindi) "hi" else "en"
+            )
+            when (val res = resolvedPatientRepository.updateProfile(updateReq)) {
+              is BackendApiResult.Success -> {
+                profileSyncConsentNotice = null
+                profileSyncState = RemoteResourceState.Success(res.data, res.requestId)
+              }
+              is BackendApiResult.Unauthorized -> {
+                profileSyncState = RemoteResourceState.Unauthorized(res.messageEn, res.messageHi)
+                onSessionExpiredOrRevoked()
+              }
+              is BackendApiResult.ValidationError -> {
+                profileSyncState = RemoteResourceState.ValidationError(res.messageEn, res.messageHi, res.fieldIssues)
+              }
+              is BackendApiResult.ApiError -> {
+                profileSyncState = RemoteResourceState.ServerError(res.code, false, res.messageEn, res.messageHi)
+              }
+              is BackendApiResult.NetworkError -> {
+                profileSyncState = RemoteResourceState.ServerError(
+                  code = if (res.isTimeout) BackendErrorCodes.NETWORK_TIMEOUT else BackendErrorCodes.NETWORK_UNREACHABLE,
+                  isTimeout = res.isTimeout,
+                  messageEn = res.messageEn,
+                  messageHi = res.messageHi
+                )
+              }
+              is BackendApiResult.OfflineMode -> {
+                profileSyncState = RemoteResourceState.OfflineLocalOnly(res.messageEn, res.messageHi)
+              }
+            }
+          }
+
+          if (showCareRecordConsentDialog) {
+            ServicePurposeConsentDialog(
+              isHindi = isHindi,
+              purpose = "CARE_RECORD_PROCESSING",
+              titleEn = "Health Profile & Clinical Record Sync Consent",
+              titleHi = "स्वास्थ्य प्रोफ़ाइल और क्लिनिकल रिकॉर्ड सिंक सहमति",
+              explanationEn = "To synchronize your optional health profile (blood group, allergies, and medical indicators) with the NityaAyu backend server, your explicit CARE_RECORD_PROCESSING consent is required.",
+              explanationHi = "अपनी ऐच्छिक स्वास्थ्य प्रोफ़ाइल (रक्त समूह, एलर्जी और चिकित्सा विवरण) को नित्यायु बैकएंड सर्वर के साथ सिंक करने के लिए आपकी स्पष्ट CARE_RECORD_PROCESSING सहमति आवश्यक है।",
+              dataSharedSummaryEn = "Data synchronized: Self-reported blood group, known allergies, city/PIN code, and language preference.",
+              dataSharedSummaryHi = "सिंक किया जाने वाला डेटा: स्वयं दर्ज रक्त समूह, एलर्जी, शहर/पिनकोड और भाषा प्राथमिकता।",
+              onGrantConsent = {
+                showCareRecordConsentDialog = false
+                coroutineScope.launch {
+                  resolvedPrivacyRepository.updateSingleConsent(
+                    purpose = "CARE_RECORD_PROCESSING",
+                    isGranted = true,
+                    consentVersion = "1.0"
+                  )
+                  NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+                    preferencesRepo = preferencesRepo,
+                    patientId = patientId,
+                    isGuest = isGuest,
+                    purpose = "CARE_RECORD_PROCESSING",
+                    isGranted = true,
+                    consentVersion = "1.0",
+                    isServerVerified = true
+                  )
+                  hasCareRecordConsent = true
+                  profileSyncConsentNotice = null
+                  performProfileSyncToServer()
+                }
+              },
+              onDeclineConsent = {
+                showCareRecordConsentDialog = false
+                coroutineScope.launch {
+                  NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+                    preferencesRepo = preferencesRepo,
+                    patientId = patientId,
+                    isGuest = isGuest,
+                    purpose = "CARE_RECORD_PROCESSING",
+                    isGranted = false,
+                    consentVersion = "1.0",
+                    isServerVerified = false
+                  )
+                }
+                hasCareRecordConsent = false
+                profileSyncConsentNotice = if (isHindi) {
+                  "सर्वर सिंक रोका गया: स्वास्थ्य रिकॉर्ड प्रसंस्करण सहमति (CARE_RECORD_PROCESSING) अस्वीकार की गई। आपकी प्रोफ़ाइल केवल स्थानीय डिवाइस पर सुरक्षित है।"
+                } else {
+                  "Server sync paused: Health record processing consent (CARE_RECORD_PROCESSING) was declined. Your profile remains stored locally on-device only."
+                }
+              }
+            )
+          }
+
+          profileSyncConsentNotice?.let { notice ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Card(
+              shape = RoundedCornerShape(8.dp),
+              colors = CardDefaults.cardColors(containerColor = EmergencyBg),
+              modifier = Modifier.fillMaxWidth().testTag("profile_sync_consent_declined_banner")
+            ) {
+              Text(
+                text = notice,
+                fontSize = 11.sp,
+                color = EmergencyRed,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(10.dp)
+              )
+            }
+          }
+
           Spacer(modifier = Modifier.height(8.dp))
           OutlinedButton(
             onClick = {
               if (!isServerSessionActive) return@OutlinedButton
-              coroutineScope.launch {
-                val currentServerProfile =
-                  (resolvedPatientRepository.profileState.value as? RemoteResourceState.Success<RemotePatientProfileDto>)?.data
-                profileSyncState = RemoteResourceState.Loading
-                val parsedLocalAllergies = localProfile.allergies
-                  .split(",")
-                  .map { it.trim() }
-                  .filter { it.isNotBlank() }
-                  .map { RemoteAllergyDto(allergen = it, severity = "MILD") }
-                val allergyList: List<RemoteAllergyDto> =
-                  if (parsedLocalAllergies.isNotEmpty()) parsedLocalAllergies
-                  else currentServerProfile?.allergies ?: emptyList()
-
-                val effectiveBloodGroup: String? = localProfile.bloodGroup.takeIf { it.isNotBlank() }
-                  ?: currentServerProfile?.bloodGroupDisplay?.takeIf { it.isNotBlank() }
-
-                val updateReq = UpdatePatientProfileRequest(
-                  bloodGroup = effectiveBloodGroup,
-                  city = localProfile.city.takeIf { it.isNotBlank() },
-                  pincode = localProfile.pincode.takeIf { it.isNotBlank() },
-                  allergies = if (allergyList.isNotEmpty()) allergyList else null,
-                  preferredLanguage = if (isHindi) "hi" else "en"
-                )
-                when (val res = resolvedPatientRepository.updateProfile(updateReq)) {
-                  is BackendApiResult.Success -> {
-                    profileSyncState = RemoteResourceState.Success(res.data, res.requestId)
-                  }
-                  is BackendApiResult.Unauthorized -> {
-                    profileSyncState = RemoteResourceState.Unauthorized(res.messageEn, res.messageHi)
-                    onSessionExpiredOrRevoked()
-                  }
-                  is BackendApiResult.ValidationError -> {
-                    profileSyncState = RemoteResourceState.ValidationError(res.messageEn, res.messageHi, res.fieldIssues)
-                  }
-                  is BackendApiResult.ApiError -> {
-                    profileSyncState = RemoteResourceState.ServerError(res.code, false, res.messageEn, res.messageHi)
-                  }
-                  is BackendApiResult.NetworkError -> {
-                    profileSyncState = RemoteResourceState.ServerError(
-                      code = if (res.isTimeout) BackendErrorCodes.NETWORK_TIMEOUT else BackendErrorCodes.NETWORK_UNREACHABLE,
-                      isTimeout = res.isTimeout,
-                      messageEn = res.messageEn,
-                      messageHi = res.messageHi
-                    )
-                  }
-                  is BackendApiResult.OfflineMode -> {
-                    profileSyncState = RemoteResourceState.OfflineLocalOnly(res.messageEn, res.messageHi)
-                  }
+              val verifiedCareConsent =
+                hasCareRecordConsent &&
+                  NityaAyuConsentGovernanceManager.isPurposeConsentGranted(
+                    preferencesRepo = preferencesRepo,
+                    patientId = patientId,
+                    isGuest = isGuest,
+                    purpose = "CARE_RECORD_PROCESSING",
+                    requireServerVerified = true
+                  )
+              if (!verifiedCareConsent) {
+                showCareRecordConsentDialog = true
+              } else {
+                coroutineScope.launch {
+                  performProfileSyncToServer()
                 }
               }
             },
@@ -473,6 +603,87 @@ fun HomeCareAndServerSyncSection(
       modifier = Modifier.fillMaxWidth().testTag("home_care_bookings_card")
     ) {
       Column(modifier = Modifier.padding(16.dp)) {
+        if (isServerSessionActive) {
+          Card(
+            shape = RoundedCornerShape(8.dp),
+            colors = CardDefaults.cardColors(
+              containerColor = if (hasHomeCareConsent) SuccessLight else SurfaceBackground
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(bottom = 10.dp)
+              .testTag("home_care_consent_status_card")
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = if (hasHomeCareConsent) {
+                    if (isHindi)
+                      "होम-केयर क्लिनिकल सहमति: सक्रिय (HOME_CARE_CLINICAL_DELIVERY)"
+                    else
+                      "Home-Care Clinical Consent: GRANTED (HOME_CARE_CLINICAL_DELIVERY)"
+                  } else {
+                    if (isHindi)
+                      "होम-केयर क्लिनिकल सहमति: निष्क्रिय (बुकिंग से पहले स्पष्ट अनुमति आवश्यक)"
+                    else
+                      "Home-Care Clinical Consent: NOT GRANTED (Required before nurse dispatch)"
+                  },
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 12.sp,
+                  color = if (hasHomeCareConsent) SuccessGreen else TextDark
+                )
+              }
+              if (hasHomeCareConsent) {
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(
+                  onClick = {
+                    hasHomeCareConsent = false
+                    bookingActionIsError = true
+                    bookingActionBanner = if (isHindi) {
+                      "होम-केयर क्लिनिकल सहमति (HOME_CARE_CLINICAL_DELIVERY) वापस ले ली गई है। नई बुकिंग के लिए पुनः अनुमति आवश्यक होगी।"
+                    } else {
+                      "Home-Care clinical delivery consent (HOME_CARE_CLINICAL_DELIVERY) withdrawn. New bookings are blocked until re-granted."
+                    }
+                    coroutineScope.launch {
+                      NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+                        preferencesRepo = preferencesRepo,
+                        patientId = patientId,
+                        isGuest = isGuest,
+                        purpose = "HOME_CARE_CLINICAL_DELIVERY",
+                        isGranted = false,
+                        consentVersion = "1.0",
+                        isServerVerified = false
+                      )
+                      resolvedPrivacyRepository.updateSingleConsent(
+                        purpose = "HOME_CARE_CLINICAL_DELIVERY",
+                        isGranted = false,
+                        consentVersion = "1.0"
+                      )
+                    }
+                  },
+                  modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("home_care_withdraw_consent_btn")
+                ) {
+                  Text(
+                    text = if (isHindi) "सहमति वापस लें" else "Withdraw Consent",
+                    fontSize = 12.sp,
+                    color = EmergencyRed,
+                    fontWeight = FontWeight.Bold
+                  )
+                }
+              }
+            }
+          }
+        }
+
         bookingActionBanner?.let { msg ->
           Card(
             shape = RoundedCornerShape(8.dp),
@@ -758,13 +969,19 @@ fun HomeCareAndServerSyncSection(
         )
       },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
           Text(
             text = if (isHindi)
               "सर्वर से पुष्टि मिलने के बाद ही बुकिंग संदर्भ (Booking Reference) जारी किया जाएगा।"
             else
               "A booking is confirmed only after the NityaAyu backend server validates and stores the request.",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextMuted
           )
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -772,7 +989,7 @@ fun HomeCareAndServerSyncSection(
               FilterChip(
                 selected = selectedServiceType == svc,
                 onClick = { selectedServiceType = svc },
-                label = { Text(svc, fontSize = 10.sp) }
+                label = { Text(svc, fontSize = 11.sp) }
               )
             }
           }
@@ -781,7 +998,7 @@ fun HomeCareAndServerSyncSection(
               FilterChip(
                 selected = selectedShiftType == shf,
                 onClick = { selectedShiftType = shf },
-                label = { Text(shf, fontSize = 10.sp) }
+                label = { Text(shf, fontSize = 11.sp) }
               )
             }
           }
@@ -831,19 +1048,33 @@ fun HomeCareAndServerSyncSection(
               showCreateBookingDialog = false
               return@Button
             }
+            val req = CreateHomeCareBookingRequest(
+              serviceType = selectedServiceType,
+              shiftType = selectedShiftType,
+              serviceDate = serviceDate,
+              address = addressLine,
+              city = city,
+              state = stateName,
+              pincode = pincode,
+              careRequirements = careRequirements.takeIf { it.isNotBlank() }
+            )
+            val verifiedHomeCareConsent =
+              hasHomeCareConsent &&
+                NityaAyuConsentGovernanceManager.isPurposeConsentGranted(
+                  preferencesRepo = preferencesRepo,
+                  patientId = patientId,
+                  isGuest = isGuest,
+                  purpose = "HOME_CARE_CLINICAL_DELIVERY",
+                  requireServerVerified = true
+                )
+            if (!verifiedHomeCareConsent) {
+              pendingHomeCareBookingRequest = req
+              showHomeCareConsentDialog = true
+              return@Button
+            }
             coroutineScope.launch {
               isSubmittingBooking = true
               bookingActionBanner = null
-              val req = CreateHomeCareBookingRequest(
-                serviceType = selectedServiceType,
-                shiftType = selectedShiftType,
-                serviceDate = serviceDate,
-                address = addressLine,
-                city = city,
-                state = stateName,
-                pincode = pincode,
-                careRequirements = careRequirements.takeIf { it.isNotBlank() }
-              )
               val res = resolvedHomeCareRepository.createBooking(req)
               isSubmittingBooking = false
               when (res) {
@@ -894,6 +1125,101 @@ fun HomeCareAndServerSyncSection(
           enabled = !isSubmittingBooking
         ) {
           Text(if (isHindi) "रद्द करें" else "Cancel")
+        }
+      }
+    )
+  }
+
+  if (showHomeCareConsentDialog) {
+    val req = pendingHomeCareBookingRequest
+    ServicePurposeConsentDialog(
+      isHindi = isHindi,
+      purpose = "HOME_CARE_CLINICAL_DELIVERY",
+      titleEn = "Home-Care Nursing & Caregiver Data-Sharing Consent",
+      titleHi = "होम-केयर नर्सिंग और केयरगिवर डेटा साझाकरण सहमति",
+      explanationEn = "To dispatch a verified Staff Nurse, GDA Caregiver, or Physiotherapist to your home, NityaAyu requires your explicit HOME_CARE_CLINICAL_DELIVERY consent to share your home address, shift schedule, and care requirements with the assigned clinical team.",
+      explanationHi = "आपके घर पर सत्यापित स्टाफ नर्स, जीडीए केयरगिवर या फिजियोथेरेपिस्ट भेजने के लिए, नित्यायु को आपका घर का पता, शिफ्ट समय और देखभाल आवश्यकताएं संबंधित क्लिनिकल टीम के साथ साझा करने हेतु आपकी स्पष्ट HOME_CARE_CLINICAL_DELIVERY सहमति चाहिए।",
+      dataSharedSummaryEn = "Data shared: Home visit address (${req?.address.orEmpty()}, ${req?.city.orEmpty()} - ${req?.pincode.orEmpty()}), service & shift (${req?.serviceType.orEmpty()} / ${req?.shiftType.orEmpty()}), and care requirements.",
+      dataSharedSummaryHi = "साझा डेटा: होम विज़िट पता (${req?.address.orEmpty()}, ${req?.city.orEmpty()} - ${req?.pincode.orEmpty()}), सेवा एवं शिफ्ट (${req?.serviceType.orEmpty()} / ${req?.shiftType.orEmpty()}), और देखभाल आवश्यकताएं।",
+      onGrantConsent = {
+        showHomeCareConsentDialog = false
+        val bookingReq = pendingHomeCareBookingRequest ?: return@ServicePurposeConsentDialog
+        coroutineScope.launch {
+          isSubmittingBooking = true
+          bookingActionBanner = null
+          resolvedPrivacyRepository.updateSingleConsent(
+            purpose = "HOME_CARE_CLINICAL_DELIVERY",
+            isGranted = true,
+            consentVersion = "1.0"
+          )
+          NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+            preferencesRepo = preferencesRepo,
+            patientId = patientId,
+            isGuest = isGuest,
+            purpose = "HOME_CARE_CLINICAL_DELIVERY",
+            isGranted = true,
+            consentVersion = "1.0",
+            isServerVerified = true
+          )
+          hasHomeCareConsent = true
+          val res = resolvedHomeCareRepository.createBooking(bookingReq)
+          isSubmittingBooking = false
+          pendingHomeCareBookingRequest = null
+          when (res) {
+            is BackendApiResult.Success -> {
+              bookingActionIsError = false
+              bookingActionBanner = if (isHindi) {
+                "सर्वर द्वारा बुकिंग की पुष्टि की गई: ${res.data.bookingReference}"
+              } else {
+                "Server confirmed booking: ${res.data.bookingReference} (${res.data.statusLabel})"
+              }
+              showCreateBookingDialog = false
+              refreshBookingsOnly()
+            }
+            is BackendApiResult.ValidationError -> {
+              bookingActionIsError = true
+              bookingActionBanner = if (isHindi) res.messageHi else res.messageEn
+            }
+            is BackendApiResult.Unauthorized -> {
+              showCreateBookingDialog = false
+              bookingsState = RemoteResourceState.Unauthorized(res.messageEn, res.messageHi)
+              onSessionExpiredOrRevoked()
+            }
+            is BackendApiResult.ApiError -> {
+              bookingActionIsError = true
+              bookingActionBanner = if (isHindi) res.messageHi else res.messageEn
+            }
+            is BackendApiResult.NetworkError -> {
+              bookingActionIsError = true
+              bookingActionBanner = if (isHindi) res.messageHi else res.messageEn
+            }
+            is BackendApiResult.OfflineMode -> {
+              showCreateBookingDialog = false
+              bookingsState = RemoteResourceState.OfflineLocalOnly(res.messageEn, res.messageHi)
+            }
+          }
+        }
+      },
+      onDeclineConsent = {
+        showHomeCareConsentDialog = false
+        pendingHomeCareBookingRequest = null
+        coroutineScope.launch {
+          NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+            preferencesRepo = preferencesRepo,
+            patientId = patientId,
+            isGuest = isGuest,
+            purpose = "HOME_CARE_CLINICAL_DELIVERY",
+            isGranted = false,
+            consentVersion = "1.0",
+            isServerVerified = false
+          )
+        }
+        hasHomeCareConsent = false
+        bookingActionIsError = true
+        bookingActionBanner = if (isHindi) {
+          "होम-केयर बुकिंग रोकी गई: होम-केयर क्लिनिकल सहमति (HOME_CARE_CLINICAL_DELIVERY) अस्वीकार की गई। नर्सिंग टीम के साथ कोई डेटा साझा नहीं किया गया।"
+        } else {
+          "Home-Care booking paused: Home-Care clinical delivery consent (HOME_CARE_CLINICAL_DELIVERY) was declined. No data was shared with the nursing team."
         }
       }
     )

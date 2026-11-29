@@ -71,3 +71,36 @@ export function validateLoginInput(raw: unknown): LoginInput {
   }
   return parsed.data;
 }
+
+export const changePasswordZodSchema = z
+  .object({
+    currentPassword: z
+      .string()
+      .min(1, 'Current password is required')
+      .max(128, 'Current password must not exceed 128 characters'),
+    newPassword: z
+      .string()
+      .min(8, 'New password must be at least 8 characters long')
+      .max(128, 'New password must not exceed 128 characters')
+      .refine(
+        (val) => /[A-Za-z]/.test(val) && /[0-9]/.test(val),
+        'New password must contain at least one letter and one number'
+      ),
+  })
+  .strict();
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+export const ChangePasswordInput = {};
+
+export function validateChangePasswordInput(raw: unknown): ChangePasswordInput {
+  const parsed = changePasswordZodSchema.safeParse(raw);
+  if (!parsed.success) {
+    const message = parsed.error.issues.map((i) => i.message).join('; ');
+    throw AppError.validation(message || 'Invalid password change payload', parsed.error.issues);
+  }
+  return parsed.data;
+}
+

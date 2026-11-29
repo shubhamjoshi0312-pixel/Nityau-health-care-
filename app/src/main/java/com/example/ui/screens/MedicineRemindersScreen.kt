@@ -60,7 +60,10 @@ fun evaluateReminderPermissions(context: Context): Pair<Boolean, Boolean> {
 fun MedicineRemindersScreen(
   patientId: String,
   isHindi: Boolean,
-  onBack: () -> Unit
+  onBack: () -> Unit,
+  initialHasNotificationPermissionOverride: Boolean? = null,
+  onNotificationPermissionRequested: ((String) -> Unit)? = null,
+  isReadOnlyGuest: Boolean = false
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -78,15 +81,20 @@ fun MedicineRemindersScreen(
   var showAddDialog by remember { mutableStateOf(false) }
 
   val initialPermissions = remember { evaluateReminderPermissions(context) }
-  var hasNotificationPermission by remember { mutableStateOf(initialPermissions.first) }
+  var hasNotificationPermission by remember(initialHasNotificationPermissionOverride) {
+    mutableStateOf(initialHasNotificationPermissionOverride ?: initialPermissions.first)
+  }
   var canScheduleExact by remember { mutableStateOf(initialPermissions.second) }
+  var showPermissionDeniedGracefulNotice by remember { mutableStateOf(false) }
 
   // Refresh notification permission and exact-alarm status when resuming from Android Settings
-  DisposableEffect(lifecycleOwner, context) {
+  DisposableEffect(lifecycleOwner, context, initialHasNotificationPermissionOverride) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
         val (notifGranted, exactAllowed) = evaluateReminderPermissions(context)
-        hasNotificationPermission = notifGranted
+        if (initialHasNotificationPermissionOverride == null) {
+          hasNotificationPermission = notifGranted
+        }
         canScheduleExact = exactAllowed
       }
     }
@@ -100,11 +108,20 @@ fun MedicineRemindersScreen(
     contract = ActivityResultContracts.RequestPermission()
   ) { isGranted ->
     hasNotificationPermission = isGranted
+    showPermissionDeniedGracefulNotice = !isGranted
   }
 
-  LaunchedEffect(Unit) {
+  fun requestNotificationPermissionContextually() {
+    onNotificationPermissionRequested?.invoke(Manifest.permission.POST_NOTIFICATIONS)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
-      notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+      try {
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+      } catch (_: Exception) {
+        showPermissionDeniedGracefulNotice = true
+      }
+    }
+    if (!hasNotificationPermission) {
+      showPermissionDeniedGracefulNotice = true
     }
   }
 
@@ -129,26 +146,30 @@ fun MedicineRemindersScreen(
           }
         },
         actions = {
-          IconButton(
-            onClick = { showAddDialog = true },
-            modifier = Modifier.testTag("med_add_button")
-          ) {
-            Icon(Icons.Filled.Add, contentDescription = "Add Reminder", tint = TealPrimary)
+          if (!isReadOnlyGuest) {
+            IconButton(
+              onClick = { showAddDialog = true },
+              modifier = Modifier.testTag("med_add_button")
+            ) {
+              Icon(Icons.Filled.Add, contentDescription = "Add Reminder", tint = TealPrimary)
+            }
           }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = CardWhite)
       )
     },
     floatingActionButton = {
-      ExtendedFloatingActionButton(
-        onClick = { showAddDialog = true },
-        containerColor = TealPrimary,
-        contentColor = Color.White,
-        modifier = Modifier.testTag("med_fab_add")
-      ) {
-        Icon(Icons.Filled.AlarmAdd, contentDescription = null)
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(if (isHindi) "नई दवा जोड़ें" else "Add Medicine")
+      if (!isReadOnlyGuest) {
+        ExtendedFloatingActionButton(
+          onClick = { showAddDialog = true },
+          containerColor = TealPrimary,
+          contentColor = Color.White,
+          modifier = Modifier.testTag("med_fab_add")
+        ) {
+          Icon(Icons.Filled.AlarmAdd, contentDescription = null)
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(if (isHindi) "नई दवा जोड़ें" else "Add Medicine")
+        }
       }
     },
     containerColor = SurfaceBackground
@@ -160,49 +181,115 @@ fun MedicineRemindersScreen(
         .padding(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      // Notification permission warning banner if notifications are disabled
-      if (!hasNotificationPermission) {
+      if (isReadOnlyGuest) {
+        item {
+          Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = WarningLight),
+            modifier = Modifier.fillMaxWidth().testTag("med_guest_readonly_banner")
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Icon(Icons.Filled.Lock, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(20.dp))
+              Spacer(modifier = Modifier.width(10.dp))
+              Text(
+                text = if (isHindi)
+                  "अतिथि पूर्वावलोकन (केवल पढ़ने के लिए): दवा अनुस्मारक जोड़ना, बदलना, हटाना या अलार्म शेड्यूल करना बंद है।"
+                else
+                  "Guest Preview (Read-Only): Adding, editing, deleting, or scheduling medicine alarms is disabled.",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextDark
+              )
+            }
+          }
+        }
+      }
+
+      // Notification permission warning banner if notifications are disabled (Contextual — never auto-prompted on entry)
+      if (!hasNotificationPermission && !isReadOnlyGuest) {
         item {
           Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = EmergencyBg),
             modifier = Modifier.fillMaxWidth().testTag("med_notification_perm_banner")
           ) {
-            Row(
-              modifier = Modifier.padding(12.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Icon(Icons.Filled.NotificationsOff, contentDescription = null, tint = EmergencyRed, modifier = Modifier.size(24.dp))
-              Spacer(modifier = Modifier.width(10.dp))
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = if (isHindi) "सूचना अनुमति अस्वीकृत है" else "Notification Permission Needed",
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 12.sp,
-                  color = EmergencyRed
-                )
-                Text(
-                  text = if (isHindi)
-                    "समय पर दवा अनुस्मारक प्राप्त करने के लिए ऐप को नोटिफिकेशन भेजने की अनुमति दें।"
-                  else
-                    "Allow notifications so the app can alert you when your prescribed doses are due.",
-                  fontSize = 11.sp,
-                  color = TextDark
-                )
-              }
-              TextButton(
-                onClick = {
-                  try {
-                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                      data = Uri.parse("package:${context.packageName}")
-                    }
-                    context.startActivity(intent)
-                  } catch (_: Exception) {}
+            Column(modifier = Modifier.padding(12.dp)) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.NotificationsOff, contentDescription = null, tint = EmergencyRed, modifier = Modifier.size(24.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = if (isHindi) "सूचना अनुमति आवश्यक है (ऐच्छिक)" else "Notification Permission Needed (Contextual)",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = EmergencyRed
+                  )
+                  Text(
+                    text = if (isHindi)
+                      "समय पर दवा अनुस्मारक अलर्ट प्राप्त करने के लिए सूचना अनुमति दें। अनुमति न देने पर भी आपकी दवा सूची स्थानीय Room डेटाबेस में सुरक्षित रहेगी।"
+                    else
+                      "Allow notifications to receive dose pop-up alerts. Even without notification permission, your reminders are safely saved in local Room storage.",
+                    fontSize = 11.sp,
+                    color = TextDark
+                  )
                 }
+              }
+              Spacer(modifier = Modifier.height(8.dp))
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
               ) {
-                Text(if (isHindi) "सेटिंग्स" else "Settings", color = EmergencyRed, fontWeight = FontWeight.Bold)
+                OutlinedButton(
+                  onClick = { requestNotificationPermissionContextually() },
+                  modifier = Modifier.testTag("med_request_notification_perm_btn")
+                ) {
+                  Text(
+                    text = if (isHindi) "अनुमति दें" else "Allow Notifications",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TealPrimary
+                  )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(
+                  onClick = {
+                    try {
+                      val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                      }
+                      context.startActivity(intent)
+                    } catch (_: Exception) {}
+                  },
+                  modifier = Modifier.testTag("med_open_notification_settings_btn")
+                ) {
+                  Text(if (isHindi) "सेटिंग्स" else "Settings", color = EmergencyRed, fontWeight = FontWeight.Bold)
+                }
               }
             }
+          }
+        }
+      }
+
+      if (showPermissionDeniedGracefulNotice && !hasNotificationPermission) {
+        item {
+          Card(
+            shape = RoundedCornerShape(10.dp),
+            colors = CardDefaults.cardColors(containerColor = WarningLight),
+            modifier = Modifier.fillMaxWidth().testTag("med_permission_denied_graceful_notice")
+          ) {
+            Text(
+              text = if (isHindi)
+                "सूचना अनुमति अस्वीकृत है, परंतु आपका दवा अनुस्मारक स्थानीय Room डेटाबेस में सफलतापूर्वक सहेज लिया गया है। आप इसे नीचे सूची में देख और ट्रैक कर सकते हैं।"
+              else
+                "Notification permission is not granted, but your medicine reminder has been safely saved in your local Room schedule below.",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Medium,
+              color = TextDark,
+              modifier = Modifier.padding(10.dp)
+            )
           }
         }
       }
@@ -345,7 +432,9 @@ fun MedicineRemindersScreen(
             }
             Switch(
               checked = userPreferences.audioAlertsEnabled,
+              enabled = !isReadOnlyGuest,
               onCheckedChange = { enabled ->
+                if (isReadOnlyGuest) return@Switch
                 coroutineScope.launch {
                   preferencesRepo.setAudioAlertsEnabled(enabled)
                 }
@@ -460,84 +549,90 @@ fun MedicineRemindersScreen(
               }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            if (!isReadOnlyGuest) {
+              Spacer(modifier = Modifier.height(12.dp))
 
-            // Action Row
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.End,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              if (!reminder.isTaken) {
-                // Snooze 15m
-                OutlinedButton(
-                  onClick = {
-                    coroutineScope.launch {
-                      val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, 15) }
-                      val snoozeTime = SimpleDateFormat("hh:mm a", Locale.US).format(cal.time)
-                      reminderDao.updateSnooze(patientId, reminder.id, snoozeTime)
-                      MedicineAlarmScheduler.scheduleReminder(
-                        context,
-                        reminder.copy(snoozedUntil = snoozeTime, isTaken = false)
-                      )
+              // Action Row
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                if (!reminder.isTaken) {
+                  // Snooze 15m
+                  OutlinedButton(
+                    onClick = {
+                      if (isReadOnlyGuest) return@OutlinedButton
+                      coroutineScope.launch {
+                        val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, 15) }
+                        val snoozeTime = SimpleDateFormat("hh:mm a", Locale.US).format(cal.time)
+                        reminderDao.updateSnooze(patientId, reminder.id, snoozeTime)
+                        MedicineAlarmScheduler.scheduleReminder(
+                          context,
+                          reminder.copy(snoozedUntil = snoozeTime, isTaken = false)
+                        )
+                      }
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.testTag("med_snooze_${reminder.id}")
+                  ) {
+                    Icon(Icons.Filled.Snooze, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (isHindi) "15 मिनट बाद" else "Snooze 15m", fontSize = 12.sp)
+                  }
+
+                  Spacer(modifier = Modifier.width(8.dp))
+
+                  // Mark Taken
+                  Button(
+                    onClick = {
+                      if (isReadOnlyGuest) return@Button
+                      coroutineScope.launch {
+                        val nowTime = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
+                        reminderDao.updateTakenStatus(patientId, reminder.id, true, nowTime)
+                        MedicineAlarmScheduler.cancelReminder(context, reminder.id)
+                      }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.testTag("med_take_${reminder.id}")
+                  ) {
+                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (isHindi) "दवा ली" else "Take Dose", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                  }
+                } else {
+                  TextButton(
+                    onClick = {
+                      if (isReadOnlyGuest) return@TextButton
+                      coroutineScope.launch {
+                        reminderDao.updateTakenStatus(patientId, reminder.id, false, null)
+                        MedicineAlarmScheduler.scheduleReminder(
+                          context,
+                          reminder.copy(isTaken = false, lastTakenTime = null, snoozedUntil = null)
+                        )
+                      }
                     }
-                  },
-                  shape = RoundedCornerShape(8.dp),
-                  modifier = Modifier.testTag("med_snooze_${reminder.id}")
-                ) {
-                  Icon(Icons.Filled.Snooze, contentDescription = null, modifier = Modifier.size(16.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text(if (isHindi) "15 मिनट बाद" else "Snooze 15m", fontSize = 12.sp)
+                  ) {
+                    Text(if (isHindi) "पुनः सक्रिय करें" else "Reset Status", fontSize = 12.sp, color = TealPrimary)
+                  }
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // Mark Taken
-                Button(
+                // Delete button
+                IconButton(
                   onClick = {
+                    if (isReadOnlyGuest) return@IconButton
                     coroutineScope.launch {
-                      val nowTime = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
-                      reminderDao.updateTakenStatus(patientId, reminder.id, true, nowTime)
+                      reminderDao.delete(patientId, reminder.id)
                       MedicineAlarmScheduler.cancelReminder(context, reminder.id)
                     }
                   },
-                  colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
-                  shape = RoundedCornerShape(8.dp),
-                  modifier = Modifier.testTag("med_take_${reminder.id}")
+                  modifier = Modifier.testTag("med_delete_${reminder.id}")
                 ) {
-                  Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text(if (isHindi) "दवा ली" else "Take Dose", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                  Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete", tint = TextMuted)
                 }
-              } else {
-                TextButton(
-                  onClick = {
-                    coroutineScope.launch {
-                      reminderDao.updateTakenStatus(patientId, reminder.id, false, null)
-                      MedicineAlarmScheduler.scheduleReminder(
-                        context,
-                        reminder.copy(isTaken = false, lastTakenTime = null, snoozedUntil = null)
-                      )
-                    }
-                  }
-                ) {
-                  Text(if (isHindi) "पुनः सक्रिय करें" else "Reset Status", fontSize = 12.sp, color = TealPrimary)
-                }
-              }
-
-              Spacer(modifier = Modifier.width(8.dp))
-
-              // Delete button
-              IconButton(
-                onClick = {
-                  coroutineScope.launch {
-                    reminderDao.delete(patientId, reminder.id)
-                    MedicineAlarmScheduler.cancelReminder(context, reminder.id)
-                  }
-                },
-                modifier = Modifier.testTag("med_delete_${reminder.id}")
-              ) {
-                Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete", tint = TextMuted)
               }
             }
           }
@@ -551,7 +646,7 @@ fun MedicineRemindersScreen(
   }
 
   // Add Reminder Modal
-  if (showAddDialog) {
+  if (showAddDialog && !isReadOnlyGuest) {
     var medName by remember { mutableStateOf("") }
     var dosage by remember { mutableStateOf("") }
     var timeStr by remember { mutableStateOf("09:00 AM") }
@@ -616,6 +711,7 @@ fun MedicineRemindersScreen(
       confirmButton = {
         Button(
           onClick = {
+            if (isReadOnlyGuest) return@Button
             if (medName.isNotBlank()) {
               val newReminder = MedicineReminderEntity(
                 id = "med_${UUID.randomUUID().toString().substring(0, 8)}",
@@ -627,6 +723,9 @@ fun MedicineRemindersScreen(
                 isEnabled = true,
                 isTaken = false
               )
+              if (!hasNotificationPermission) {
+                requestNotificationPermissionContextually()
+              }
               coroutineScope.launch {
                 reminderDao.insert(newReminder)
                 MedicineAlarmScheduler.scheduleReminder(context, newReminder)

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M48,6 A42,42 0 1,1 47.99,6 Z" />
+    <path
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="2.5"
+        android:pathData="M48,10 A38,38 0 1,1 47.99,10 Z" />
+    <!-- Medical Record Clipboard -->
+    <path
+        android:fillColor="#075B49"
+        android:pathData="M30,24 h36 c2,0 4,2 4,4 v44 c0,2 -2,4 -4,4 h-36 c-2,0 -4,-2 -4,-4 v-44 c0,-2 2,-4 4,-4 z" />
+    <path
+        android:fillColor="#D7B66D"
+        android:pathData="M40,20 h16 v8 h-16 z" />
+    <!-- Record Lines & Vitals Pulse -->
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M34,36 h28 v4 h-28 z M34,44 h20 v4 h-20 z" />
+    <path
+        android:strokeColor="#0E8B70"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M34,60 L41,60 L45,53 L50,67 L54,58 L62,58" />
+</vector>

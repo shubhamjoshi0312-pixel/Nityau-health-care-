@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M48,6 A42,42 0 1,1 47.99,6 Z" />
+    <path
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="2.5"
+        android:pathData="M48,10 A38,38 0 1,1 47.99,10 Z" />
+    <!-- ICU Telemetry Monitor Screen -->
+    <path
+        android:fillColor="#075B49"
+        android:pathData="M24,26 h48 c2,0 4,2 4,4 v30 c0,2 -2,4 -4,4 h-48 c-2,0 -4,-2 -4,-4 v-30 c0,-2 2,-4 4,-4 z" />
+    <path
+        android:fillColor="#0E8B70"
+        android:pathData="M27,30 h42 v24 h-42 z" />
+    <!-- Gold ECG Waveform -->
+    <path
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M30,43 L38,43 L42,33 L47,51 L52,38 L56,43 L66,43" />
+    <!-- Monitor Base -->
+    <path
+        android:fillColor="#075B49"
+        android:pathData="M42,64 h12 v6 h8 v4 h-28 v-4 h8 z" />
+</vector>

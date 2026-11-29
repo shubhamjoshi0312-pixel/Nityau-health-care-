@@ -1424,6 +1424,19 @@ class NityaAyuSecurityAndPersistenceTest {
         .performClick()
 
       composeTestRule.waitUntil(timeoutMillis = 5_000) {
+        composeTestRule.onAllNodes(androidx.compose.ui.test.hasTestTag("post_login_legal_consent_gate_dialog"))
+          .fetchSemanticsNodes().isNotEmpty() || verifiedCallbackCount.get() >= 1
+      }
+      if (
+        composeTestRule.onAllNodes(androidx.compose.ui.test.hasTestTag("post_login_legal_consent_gate_dialog"))
+          .fetchSemanticsNodes().isNotEmpty()
+      ) {
+        composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("post_login_terms_checkbox")).performClick()
+        composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("post_login_privacy_checkbox")).performClick()
+        composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("post_login_legal_accept_continue_btn")).performClick()
+      }
+
+      composeTestRule.waitUntil(timeoutMillis = 5_000) {
         verifiedCallbackCount.get() >= 1
       }
       composeTestRule.waitForIdle()
@@ -1438,7 +1451,7 @@ class NityaAyuSecurityAndPersistenceTest {
       assertEquals("server_patient_usr-ui-cp4-login", debugCoordinator.scopedPatientId.value)
       assertTrue("RAM Bearer token must remain active after Real Login in Debug mode", client.hasActiveSessionToken())
 
-      // 2. Real Backend Signup via Compose UI click on auth_submit_button
+      // 2. Real Backend Signup via Compose UI click on auth_submit_button (requires both registration checkboxes)
       composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_register_mode_toggle"))
         .performScrollTo()
         .performClick()
@@ -1453,6 +1466,12 @@ class NityaAyuSecurityAndPersistenceTest {
       composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_password_input"))
         .performScrollTo()
         .performTextReplacement("ValidPass123")
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_register_terms_checkbox"))
+        .performScrollTo()
+        .performClick()
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_register_privacy_checkbox"))
+        .performScrollTo()
+        .performClick()
       composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("auth_submit_button"))
         .performScrollTo()
         .performClick()

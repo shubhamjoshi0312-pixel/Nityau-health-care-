@@ -36,7 +36,8 @@ import java.util.UUID
 fun EmergencySosScreen(
   patientId: String,
   isHindi: Boolean,
-  onBack: () -> Unit
+  onBack: () -> Unit,
+  isReadOnlyGuest: Boolean = false
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
@@ -59,7 +60,7 @@ fun EmergencySosScreen(
             )
             Text(
               text = if (isHindi) "त्वरित एम्बुलेंस एवं व्यक्तिगत सहायता" else "Quick Ambulances & Care Network",
-              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
+              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
             )
           }
         },
@@ -69,26 +70,30 @@ fun EmergencySosScreen(
           }
         },
         actions = {
-          IconButton(
-            onClick = { showAddDialog = true },
-            modifier = Modifier.testTag("sos_add_button")
-          ) {
-            Icon(Icons.Filled.PersonAdd, contentDescription = "Add Contact", tint = EmergencyRed)
+          if (!isReadOnlyGuest) {
+            IconButton(
+              onClick = { showAddDialog = true },
+              modifier = Modifier.testTag("sos_add_button")
+            ) {
+              Icon(Icons.Filled.PersonAdd, contentDescription = "Add Contact", tint = EmergencyRed)
+            }
           }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = CardWhite)
       )
     },
     floatingActionButton = {
-      ExtendedFloatingActionButton(
-        onClick = { showAddDialog = true },
-        containerColor = EmergencyRed,
-        contentColor = Color.White,
-        modifier = Modifier.testTag("sos_fab_add")
-      ) {
-        Icon(Icons.Filled.Phone, contentDescription = null)
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(if (isHindi) "नया संपर्क जोड़ें" else "Add Contact")
+      if (!isReadOnlyGuest) {
+        ExtendedFloatingActionButton(
+          onClick = { showAddDialog = true },
+          containerColor = EmergencyRed,
+          contentColor = Color.White,
+          modifier = Modifier.testTag("sos_fab_add")
+        ) {
+          Icon(Icons.Filled.Phone, contentDescription = null)
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(if (isHindi) "नया संपर्क जोड़ें" else "Add Contact")
+        }
       }
     },
     containerColor = SurfaceBackground
@@ -100,6 +105,33 @@ fun EmergencySosScreen(
         .padding(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+      if (isReadOnlyGuest) {
+        item {
+          Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = WarningLight),
+            modifier = Modifier.fillMaxWidth().testTag("sos_guest_readonly_banner")
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Icon(Icons.Filled.Lock, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(20.dp))
+              Spacer(modifier = Modifier.width(10.dp))
+              Text(
+                text = if (isHindi)
+                  "अतिथि पूर्वावलोकन (केवल पढ़ने के लिए): आपातकालीन हेल्पलाइन (108/102/112/14416) सक्रिय हैं, परंतु व्यक्तिगत संपर्क जोड़ना या हटाना बंद है।"
+                else
+                  "Guest Preview (Read-Only): Emergency helplines (108/102/112/14416) remain active, while adding or deleting personal contacts is disabled.",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextDark
+              )
+            }
+          }
+        }
+      }
+
       // Emergency Banner (108 Direct Dial)
       item {
         Card(
@@ -151,7 +183,7 @@ fun EmergencySosScreen(
       item {
         SectionHeader(
           title = if (isHindi) "राष्ट्रीय आपातकालीन हेल्पलाइन" else "National Emergency Helplines",
-          subtitle = "Government Support"
+          subtitle = if (isHindi) "सरकारी सहायता (Government Support)" else "Government Support"
         )
       }
 
@@ -176,7 +208,11 @@ fun EmergencySosScreen(
               ) {
                 Column(modifier = Modifier.weight(1f)) {
                   Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextDark)
-                  Text(text = "Toll Free: $number", fontSize = 12.sp, color = TextMuted)
+                  Text(
+                    text = if (isHindi) "निःशुल्क हेल्पलाइन (Toll Free): $number" else "Toll Free: $number",
+                    fontSize = 12.sp,
+                    color = TextMuted
+                  )
                 }
                 FilledTonalButton(
                   onClick = {
@@ -200,7 +236,7 @@ fun EmergencySosScreen(
         Spacer(modifier = Modifier.height(4.dp))
         SectionHeader(
           title = if (isHindi) "व्यक्तिगत आपातकालीन संपर्क (Room Scoped)" else "Personal Emergency Contacts",
-          subtitle = "Active Patient ID: $patientId"
+          subtitle = if (isHindi) "सक्रिय मरीज आईडी (Active Patient ID): $patientId" else "Active Patient ID: $patientId"
         )
       }
 
@@ -285,15 +321,18 @@ fun EmergencySosScreen(
                 Icon(Icons.Filled.Call, contentDescription = "Call", tint = SuccessGreen)
               }
 
-              IconButton(
-                onClick = {
-                  coroutineScope.launch {
-                    contactDao.delete(patientId, contact.id)
-                  }
-                },
-                modifier = Modifier.testTag("delete_contact_${contact.id}")
-              ) {
-                Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete", tint = TextMuted)
+              if (!isReadOnlyGuest) {
+                IconButton(
+                  onClick = {
+                    if (isReadOnlyGuest) return@IconButton
+                    coroutineScope.launch {
+                      contactDao.delete(patientId, contact.id)
+                    }
+                  },
+                  modifier = Modifier.testTag("delete_contact_${contact.id}")
+                ) {
+                  Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete", tint = TextMuted)
+                }
               }
             }
           }
@@ -307,7 +346,7 @@ fun EmergencySosScreen(
   }
 
   // Add Contact Modal
-  if (showAddDialog) {
+  if (showAddDialog && !isReadOnlyGuest) {
     var name by remember { mutableStateOf("") }
     var relation by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -354,6 +393,7 @@ fun EmergencySosScreen(
       confirmButton = {
         Button(
           onClick = {
+            if (isReadOnlyGuest) return@Button
             if (name.isNotBlank() && phone.length >= 10) {
               val newContact = EmergencyContactEntity(
                 id = "contact_${UUID.randomUUID().toString().substring(0, 8)}",

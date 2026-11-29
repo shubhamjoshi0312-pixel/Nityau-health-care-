@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M48,6 A42,42 0 1,1 47.99,6 Z" />
+    <path
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="2.5"
+        android:pathData="M48,10 A38,38 0 1,1 47.99,10 Z" />
+    <!-- Home Care Shelter -->
+    <path
+        android:fillColor="#075B49"
+        android:pathData="M48,20 L22,42 H30 V68 H66 V42 H74 Z" />
+    <!-- GDA Caregiver & Elder Silhouettes -->
+    <path
+        android:fillColor="#D7B66D"
+        android:pathData="M41,41 A5,5 0 1,1 40.99,41 Z M55,44 A4.5,4.5 0 1,1 54.99,44 Z" />
+    <path
+        android:fillColor="#F7F8F3"
+        android:pathData="M33,64 C33,55 37,51 42,51 C47,51 50,55 50,64 Z M48,64 C48,57 51,53 55,53 C59,53 62,57 62,64 Z" />
+</vector>

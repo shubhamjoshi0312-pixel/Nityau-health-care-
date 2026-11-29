@@ -168,7 +168,9 @@ jobs:
           test -f backend/prisma/migrations/migration_lock.toml
           test -f backend/prisma/migrations/20261022000000_phase8b_real_backend_foundation/migration.sql
           test -f backend/prisma/migrations/20261023000000_phase10e_postgres_concurrency_indexes/migration.sql
-          echo "Verified Prisma schema and both migration SQL files."
+          test -f backend/prisma/migrations/20261115000000_cp4_homecare_booking_active_unique_index/migration.sql
+          test -f backend/prisma/migrations/20261119000000_cp45_partner_service_marketplace/migration.sql
+          echo "Verified Prisma schema and all 4 migration SQL files."
 
       - name: Install locked backend dependencies (including devDependencies)
         working-directory: backend
@@ -183,7 +185,7 @@ jobs:
           npx --no-install prisma validate --schema ./prisma/schema.prisma
           npm run db:generate
 
-      - name: Run read-only database identity and duplicate active-assignment checks (Fail-Closed)
+      - name: Run read-only database identity, extension, and duplicate active-record checks (Fail-Closed)
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
@@ -232,13 +234,25 @@ jobs:
               console.error('Blocked: Connected PostgreSQL current_database() does not match expected_db_name.');
               process.exitCode = 1;
             } else {
+              const extRows = await prisma.$queryRaw`
+                SELECT name, default_version
+                FROM pg_available_extensions
+                WHERE name = 'btree_gist'
+              `;
+              if (!Array.isArray(extRows) || extRows.length === 0) {
+                console.error('Blocked: PostgreSQL extension "btree_gist" is not available on target server (required by migration 20261119000000_cp45_partner_service_marketplace).');
+                process.exitCode = 1;
+              } else {
+                console.log('Verified btree_gist extension availability in pg_available_extensions.');
+              }
+
               const regRows = await prisma.$queryRaw`
                 SELECT to_regclass(format('%I.%I', current_schema(), 'HomeCareAssignment'))::text AS table_reg
               `;
               const tableExists = Boolean(Array.isArray(regRows) && regRows[0] && regRows[0].table_reg);
 
               if (!tableExists) {
-                console.log('HomeCareAssignment table does not exist yet in current_schema() (fresh database). Duplicate preflight passed.');
+                console.log('HomeCareAssignment table does not exist yet in current_schema() (fresh database). Assignment duplicate preflight passed.');
               } else {
                 const dupBookings = await prisma.$queryRaw`
                   SELECT "bookingId", COUNT(*)::int AS active_count
@@ -265,7 +279,34 @@ jobs:
                   );
                   process.exitCode = 1;
                 } else {
-                  console.log('Read-only duplicate check passed (0 duplicate active booking or availability assignments).');
+                  console.log('Read-only HomeCareAssignment duplicate check passed (0 duplicate active booking or availability assignments).');
+                }
+              }
+
+              const bookingRegRows = await prisma.$queryRaw`
+                SELECT to_regclass(format('%I.%I', current_schema(), 'HomeCareBooking'))::text AS table_reg
+              `;
+              const bookingTableExists = Boolean(Array.isArray(bookingRegRows) && bookingRegRows[0] && bookingRegRows[0].table_reg);
+
+              if (!bookingTableExists) {
+                console.log('HomeCareBooking table does not exist yet in current_schema() (fresh database). Booking duplicate preflight passed.');
+              } else {
+                const dupActiveHomeCareBookings = await prisma.$queryRaw`
+                  SELECT "patientUserId", "serviceDate", "shiftType", "serviceType", COUNT(*)::int AS active_count
+                  FROM "HomeCareBooking"
+                  WHERE "status" IN ('PENDING_ASSIGNMENT', 'ASSIGNED', 'IN_PROGRESS')
+                  GROUP BY "patientUserId", "serviceDate", "shiftType", "serviceType"
+                  HAVING COUNT(*) > 1
+                `;
+
+                const activeBookingDupCount = Array.isArray(dupActiveHomeCareBookings) ? dupActiveHomeCareBookings.length : 0;
+                if (activeBookingDupCount > 0) {
+                  console.error(
+                    `Blocked: Found duplicate active HomeCareBooking rows (${activeBookingDupCount} duplicate patient/date/shift/service groups). Resolve duplicates before applying HomeCareBooking_active_patient_date_shift_service_key.`
+                  );
+                  process.exitCode = 1;
+                } else {
+                  console.log('Read-only HomeCareBooking duplicate check passed (0 duplicate active patient/date/shift/service bookings).');
                 }
               }
             }
@@ -284,8 +325,53 @@ jobs:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
         run: npm run migrate:deploy
 
-      - name: Verify post-migration schema status
+      - name: Verify post-migration schema status and 4-migration invariants
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
-        run: npm run migrate:status
+        run: |
+          set -euo pipefail
+          npm run migrate:status
+          node --input-type=module << 'EOF'
+          import { PrismaClient } from '@prisma/client';
+
+          const prisma = new PrismaClient();
+          const expectedMigrations = [
+            '20261022000000_phase8b_real_backend_foundation',
+            '20261023000000_phase10e_postgres_concurrency_indexes',
+            '20261115000000_cp4_homecare_booking_active_unique_index',
+            '20261119000000_cp45_partner_service_marketplace'
+          ];
+
+          try {
+            const rows = await prisma.$queryRaw`
+              SELECT migration_name
+              FROM "_prisma_migrations"
+              WHERE finished_at IS NOT NULL
+                AND rolled_back_at IS NULL
+            `;
+            const applied = new Set(
+              Array.isArray(rows) ? rows.map((r) => String(r.migration_name || '')) : []
+            );
+            for (const name of expectedMigrations) {
+              if (!applied.has(name)) {
+                console.error(`Post-migration check failed: expected migration "${name}" is not recorded as finished.`);
+                process.exitCode = 1;
+              }
+            }
+
+            const extRows = await prisma.$queryRaw`
+              SELECT extname FROM pg_extension WHERE extname = 'btree_gist'
+            `;
+            if (!Array.isArray(extRows) || extRows.length === 0) {
+              console.error('Post-migration check failed: btree_gist extension is not active in pg_extension.');
+              process.exitCode = 1;
+            }
+
+            if (!process.exitCode) {
+              console.log('Verified all 4 Prisma migrations and btree_gist extension are active in staging.');
+            }
+          } finally {
+            await prisma.$disconnect();
+          }
+          EOF

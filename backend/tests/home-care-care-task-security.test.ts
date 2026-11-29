@@ -54,6 +54,15 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
    * Helper: Accepted booking and assignment without starting attendance
    */
   async function setupAcceptedAssignmentOnly() {
+    await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        purpose: 'HOME_CARE_CLINICAL_DELIVERY',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+
     const bookingRes = await request(app)
       .post('/api/v1/patient/home-care/bookings')
       .set('Authorization', `Bearer ${patientToken}`)
