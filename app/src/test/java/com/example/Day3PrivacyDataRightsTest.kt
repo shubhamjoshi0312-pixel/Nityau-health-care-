@@ -87,7 +87,7 @@ class Day3PrivacyDataRightsTest {
     val docs = BackendPrivacyRepository.getDefaultBilingualLegalDocuments()
 
     assertEquals(11, docs.privacyPolicySections.size)
-    assertEquals(11, docs.termsSections.size)
+    assertEquals(12, docs.termsSections.size)
 
     // Verify bilingual Hindi + English content in every section
     docs.privacyPolicySections.forEach { sec ->
@@ -111,6 +111,17 @@ class Day3PrivacyDataRightsTest {
     assertTrue(docs.nonEmergencyDisclaimerEn.contains("NOT a hospital"))
     assertTrue(docs.nonEmergencyDisclaimerEn.contains("108"))
     assertTrue(docs.nonEmergencyDisclaimerHi.contains("108"))
+
+    val lawfulDisclosure = docs.privacyPolicySections.first { it.sectionId == "8_lawful_disclosure_and_public_authorities" }
+    assertTrue(lawfulDisclosure.bodyEn.contains("court order"))
+    assertTrue(lawfulDisclosure.bodyHi.contains("न्यायालय"))
+
+    val legalCooperation = docs.termsSections.first { it.sectionId == "terms_7_lawful_orders_and_cooperation" }
+    assertTrue(legalCooperation.bodyEn.contains("lawful authorities"))
+    assertTrue(legalCooperation.bodyHi.contains("कानूनी"))
+
+    val liability = docs.termsSections.first { it.sectionId == "terms_11_liability_and_dispute_process" }
+    assertTrue(liability.bodyEn.contains("cannot legally be limited"))
   }
 
   @Test
