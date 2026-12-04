@@ -20,12 +20,12 @@ const OPERATIONAL_ADMIN_ROLES = [
   UserRole.CLINICAL_ADMIN,
   UserRole.SUPPORT_ADMIN,
 ];
-const FINANCE_ADMIN_ROLES = [UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN];
-const PAYOUT_ACCOUNT_ADMIN_ROLES = [
+const CLINICAL_GOVERNANCE_ADMIN_ROLES = [
   UserRole.SUPER_ADMIN,
   UserRole.OPERATIONS_ADMIN,
-  UserRole.FINANCE_ADMIN,
+  UserRole.CLINICAL_ADMIN,
 ];
+const FINANCE_ADMIN_ROLES = [UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN];
 
 function getActor(req: AuthenticatedRequest): { userId: string; role: UserRole } {
   return {
@@ -466,7 +466,7 @@ export const adminMarketplaceRouter = Router();
 adminMarketplaceRouter.patch(
   '/partners/:partnerId/verify',
   authenticateToken,
-  requireRole(...OPERATIONAL_ADMIN_ROLES),
+  requireRole(...CLINICAL_GOVERNANCE_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminVerifyPartnerProfile(
@@ -484,7 +484,7 @@ adminMarketplaceRouter.patch(
 adminMarketplaceRouter.patch(
   '/payout-accounts/:accountId/verify',
   authenticateToken,
-  requireRole(...PAYOUT_ACCOUNT_ADMIN_ROLES),
+  requireRole(...FINANCE_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminVerifyPayoutAccount(
@@ -502,7 +502,7 @@ adminMarketplaceRouter.patch(
 adminMarketplaceRouter.patch(
   '/services/:serviceId/approve',
   authenticateToken,
-  requireRole(...OPERATIONAL_ADMIN_ROLES),
+  requireRole(...CLINICAL_GOVERNANCE_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminApproveServiceCatalog(
