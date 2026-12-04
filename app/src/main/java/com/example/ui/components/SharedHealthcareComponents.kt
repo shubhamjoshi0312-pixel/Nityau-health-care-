@@ -27,10 +27,11 @@ import com.example.ui.theme.WarningAmber
 // ==============================================================================
 @Composable
 fun SectionHeader(title: String, subtitle: String) {
-  Row(
+  // Stack the title and status/subtitle so long Hindi or English labels do not
+  // compete for the same horizontal space on narrow phones and larger font scales.
+  Column(
     modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically
+    verticalArrangement = Arrangement.spacedBy(2.dp)
   ) {
     Text(
       text = title,
