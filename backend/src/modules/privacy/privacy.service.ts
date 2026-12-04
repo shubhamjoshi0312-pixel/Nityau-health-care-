@@ -186,7 +186,9 @@ export class PrivacyService {
         placeholdersRequiringOwnerConfirmation: [
           '[OWNER_CONFIRMATION_REQUIRED: Legal Operating Entity Name, Business Form and Applicable Registration Details (CIN/LLPIN/GSTIN only if applicable)]',
           '[OWNER_CONFIRMATION_REQUIRED: Registered Office Postal Address]',
-          '[OWNER_CONFIRMATION_REQUIRED: Data Protection / Grievance Officer Name, Email & Phone]',
+          '[OWNER_CONFIRMATION_REQUIRED: Data Protection / Privacy Grievance Contact Name, Email & Phone]',
+          '[OWNER_CONFIRMATION_REQUIRED: Consumer Grievance Officer Name, Designation, Email & Phone]',
+          '[OWNER_CONFIRMATION_REQUIRED: Customer Care Email & Phone]',
           '[OWNER_CONFIRMATION_REQUIRED: Public HTTPS Privacy Policy URL for Google Play Console]',
         ],
         sections: [
@@ -352,8 +354,8 @@ export class PrivacyService {
               hi: '3. बुकिंग, पुनर्निर्धारण एवं रद्दीकरण',
             },
             body: {
-              en: 'Bookings are confirmed subject to partner slot capacity and time-conflict checks. Patients or partners may cancel bookings prior to completion with a recorded cancellation reason. Unpaid bookings may expire automatically if payment is not submitted within the reservation window.',
-              hi: 'बुकिंग पार्टनर स्लॉट क्षमता और समय-उपलब्धता के आधार पर की जाती है। सेवा पूर्ण होने से पहले मरीज या पार्टनर कारण दर्ज करके बुकिंग रद्द कर सकते हैं। निर्धारित समय में भुगतान न होने पर अवैतनिक बुकिंग समाप्त हो सकती है।',
+              en: 'Bookings are confirmed subject to partner slot capacity and time-conflict checks. Cancellation, rescheduling, provider no-show, patient no-show, dispatch and refund rules must be shown clearly before confirmation. No cancellation charge may be imposed unless it was disclosed in advance and is lawful; any consumer cancellation charge must also comply with applicable requirements when the platform or seller cancels. Emergency exceptions and a dispute/waiver route must be available. Unpaid bookings may expire automatically if payment is not submitted within the reservation window.',
+              hi: 'बुकिंग पार्टनर स्लॉट क्षमता और समय-उपलब्धता के आधार पर की जाती है। रद्दीकरण, पुनर्निर्धारण, प्रदाता की अनुपस्थिति, मरीज की अनुपस्थिति, डिस्पैच और रिफंड नियम पुष्टि से पहले स्पष्ट दिखाए जाने चाहिए। रद्दीकरण शुल्क तभी लिया जा सकता है जब वह पहले से बताया गया हो और कानूनन मान्य हो; प्लेटफ़ॉर्म/विक्रेता द्वारा रद्द करने की स्थिति में उपभोक्ता से शुल्क लेने के नियम भी लागू कानून के अनुरूप होंगे। आपातकालीन अपवाद और विवाद/छूट का रास्ता उपलब्ध होना चाहिए। निर्धारित समय में भुगतान न होने पर अवैतनिक बुकिंग समाप्त हो सकती है।',
             },
           },
           {
@@ -443,6 +445,19 @@ export class PrivacyService {
             body: {
               en: 'Each party remains responsible for its own acts, omissions, representations and legal duties. NityaAyu does not guarantee that every partner will always be available or that technology will be uninterrupted, but this does not remove NityaAyu’s responsibility for its own platform operations, data protection duties or representations under applicable law. No clause excludes or limits liability for fraud, wilful misconduct, gross negligence, death or personal injury caused by negligence, or any other liability that cannot legally be limited. Raise service, billing, safety or privacy complaints through the in-app grievance system and retain the reference number. Disputes will be handled under applicable Indian law and by competent courts/fora; any venue clause is subject to mandatory consumer and other statutory jurisdiction rights.',
               hi: 'प्रत्येक पक्ष अपने कार्य, चूक, कथन और कानूनी दायित्व के लिए स्वयं जिम्मेदार रहेगा। नित्यायु यह गारंटी नहीं देता कि हर पार्टनर हर समय उपलब्ध होगा या तकनीक बिना रुकावट चलेगी; लेकिन इससे लागू कानून के तहत नित्यायु की अपनी प्लेटफ़ॉर्म संचालन, डेटा सुरक्षा या अपने कथनों से जुड़ी जिम्मेदारी समाप्त नहीं होती। कोई भी धारा धोखाधड़ी, जानबूझकर गलत आचरण, गंभीर लापरवाही, लापरवाही से हुई मृत्यु या व्यक्तिगत चोट, अथवा ऐसी किसी जिम्मेदारी को समाप्त या सीमित नहीं करती जिसे कानूनन सीमित नहीं किया जा सकता। सेवा, बिलिंग, सुरक्षा या गोपनीयता की शिकायत इन-ऐप शिकायत प्रणाली से करें और संदर्भ संख्या सुरक्षित रखें। विवाद लागू भारतीय कानून और सक्षम न्यायालय/मंच के अनुसार निपटाए जाएँगे; किसी भी स्थान संबंधी शर्त पर अनिवार्य उपभोक्ता और अन्य वैधानिक क्षेत्राधिकार अधिकार प्रभावी रहेंगे।',
+            },
+          },
+
+          {
+            sectionId: 'terms_12_legal_identity_and_grievance_contacts',
+            title: {
+              en: '12. Legal Entity, Customer Care & Grievance Contacts (Owner Confirmation Required)',
+              hi: '12. विधिक इकाई, ग्राहक सहायता और शिकायत संपर्क (स्वामी की पुष्टि आवश्यक)',
+            },
+            requiresOwnerConfirmation: true,
+            body: {
+              en: 'Before public marketplace operation, NityaAyu must prominently publish the actual legal operating entity name and applicable registration details, principal business address, customer-care contact details, website/app details, and the name, designation and contact details of the consumer Grievance Officer. A nodal contact must also be appointed where applicable law requires it. These details must be confirmed by the owner and must not be replaced with invented or temporary contact information. In-app grievance tracking does not replace any statutory consumer, privacy or other complaint channel.',
+              hi: 'सार्वजनिक मार्केटप्लेस संचालन से पहले नित्यायु को वास्तविक विधिक संचालन इकाई का नाम और लागू पंजीकरण विवरण, मुख्य व्यावसायिक पता, ग्राहक सहायता संपर्क, वेबसाइट/ऐप विवरण तथा उपभोक्ता शिकायत अधिकारी का नाम, पद और संपर्क विवरण स्पष्ट रूप से प्रकाशित करना होगा। जहाँ लागू कानून आवश्यक करे, वहाँ नोडल संपर्क भी नियुक्त करना होगा। इन विवरणों की स्वामी द्वारा पुष्टि जरूरी है; इनके स्थान पर काल्पनिक या अस्थायी संपर्क नहीं दिए जाएँगे। ऐप में शिकायत ट्रैकिंग की सुविधा वैधानिक उपभोक्ता, गोपनीयता या अन्य शिकायत माध्यमों का विकल्प नहीं है।',
             },
           },
         ],
