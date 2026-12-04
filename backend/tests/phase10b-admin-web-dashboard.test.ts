@@ -106,6 +106,7 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(htmlRes.headers['cache-control'] || '', /no-store/);
     assert.match(htmlRes.text, /NityaAyu Healthcare — Admin Operations Dashboard/);
     assert.match(htmlRes.text, /FINANCE_ADMIN/);
+    assert.match(htmlRes.text, /option value="FINANCE_ADMIN">FINANCE_ADMIN/);
 
     const cssRes = await request(app).get('/admin/styles.css');
     assert.equal(cssRes.status, 200);
