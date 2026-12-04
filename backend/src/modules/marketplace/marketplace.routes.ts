@@ -534,7 +534,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.get(
   '/bookings/:bookingId',
   authenticateToken,
-  requireRole(...OPERATIONAL_ADMIN_ROLES),
+  requireRole(...ALL_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.getMarketplaceBookingById(
