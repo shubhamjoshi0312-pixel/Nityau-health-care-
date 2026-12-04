@@ -307,7 +307,6 @@ class NityaAyuSecurityAndPersistenceTest {
   }
 
   @Test
-  @Test
   fun testBootAndRescheduleReceiver_isNotExportedToThirdPartyApps() {
     val component = ComponentName(context, BootAndRescheduleReceiver::class.java)
     @Suppress("DEPRECATION")
@@ -315,6 +314,7 @@ class NityaAyuSecurityAndPersistenceTest {
     assertFalse("Reminder rescheduling receiver must not be externally callable", receiverInfo.exported)
   }
 
+  @Test
   fun testBootAndRescheduleReceiver_executesSafelyOnRebootAndPkgReplace() = runBlocking {
     val reminderDao = db.medicineReminderDao()
     reminderDao.insert(
