@@ -2117,14 +2117,14 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(financeOverviewRes.body.data.bookings[0].patientAddress, undefined);
     assert.equal(financeOverviewRes.body.data.bookings[0].completionOtpForPatient, undefined);
 
-    // 9f. Finance-only administrators must not call operational or clinical endpoints directly.
+    // 9f. Finance Admin may call booking detail for reconciliation, but the service returns a strictly sanitized finance view.
     const financeBookingDetailRes = await sendRequest(
       baseUrl,
       'GET',
       `/api/v1/admin/marketplace/bookings/${'00000000-0000-4000-8000-000000000000'}`,
       { token: setup.financeAdmin.token }
     );
-    assert.equal(financeBookingDetailRes.status, 403);
+    assert.equal(financeBookingDetailRes.status, 404);
 
     const financePartnerVerifyRes = await sendRequest(
       baseUrl,
