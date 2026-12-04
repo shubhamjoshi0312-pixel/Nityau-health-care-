@@ -1551,14 +1551,17 @@ export class PrivacyService {
       resolutionNotes: input.resolutionNotes,
       updatedAt: new Date().toISOString(),
     };
-    await auditService.record({
-      actorId: adminActor.userId,
-      action: AuditAction.PATIENT_PROFILE_UPDATED,
-      resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
-      resourceId: referenceId,
-      ipAddress: clientContext?.ip,
-      userAgent: clientContext?.userAgent,
-      details: updated as unknown as Record<string, unknown>,
+    await prisma.auditLog.create({
+      data: {
+        id: crypto.randomUUID(),
+        actorId: adminActor.userId,
+        action: AuditAction.PATIENT_PROFILE_UPDATED,
+        resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
+        resourceId: referenceId,
+        ipAddress: clientContext?.ip ?? null,
+        userAgent: clientContext?.userAgent ?? null,
+        detailsJson: JSON.stringify(updated),
+      },
     });
     return updated;
   }
