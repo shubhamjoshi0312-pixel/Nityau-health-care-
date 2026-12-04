@@ -23,10 +23,18 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
 <body>
   <header class="topbar">
     <div class="topbar-brand">
-      <span class="brand-badge">NityaAyu</span>
+      <span class="brand-mark" role="img" aria-label="NityaAyu infinity healthcare emblem">
+        <svg viewBox="0 0 64 48" aria-hidden="true" focusable="false">
+          <path d="M32 24 C22 9 10 8 6 19 C1 32 14 42 25 31 L39 17 C50 6 63 17 58 29 C54 40 42 39 32 24Z" fill="none" stroke="#0b7650" stroke-width="5" stroke-linecap="round"/>
+          <path d="M32 24 C22 9 10 8 6 19" fill="none" stroke="#d5ad4f" stroke-width="4" stroke-linecap="round"/>
+          <path d="M17 7 L23 2 L25 11" fill="none" stroke="#0b7650" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M42 24 H53 M47.5 18.5 V29.5" stroke="#0b7650" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+      </span>
       <div>
+        <div class="brand-wordmark">NityaAyu <span>नित्यायु</span></div>
         <h1 class="topbar-title">Clinical &amp; Home-Care Operations</h1>
-        <p class="topbar-subtitle">Phase 10B Same-Origin Admin Web Foundation</p>
+        <p class="topbar-subtitle">जहाँ ज़रूरत आपकी, वहाँ स्वास्थ्य सेवा हमारी।</p>
       </div>
     </div>
     <div id="session-bar" class="session-bar hidden">
@@ -426,8 +434,9 @@ export const ADMIN_DASHBOARD_CSS = `:root {
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --border-color: #cbd5e1;
-  --brand-primary: #0f766e;
-  --brand-primary-hover: #115e59;
+  --brand-primary: #08734f;
+  --brand-primary-hover: #075c40;
+  --brand-gold: #d5ad4f;
   --danger: #b91c1c;
   --danger-bg: #fef2f2;
   --warning-bg: #fffbeb;
@@ -471,14 +480,32 @@ body {
   gap: 0.75rem;
 }
 
-.brand-badge {
-  background-color: var(--brand-primary);
-  color: #ffffff;
-  font-weight: 700;
-  padding: 0.35rem 0.65rem;
-  border-radius: 0.375rem;
-  font-size: 0.875rem;
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  flex: 0 0 3.25rem;
+  border: 1px solid color-mix(in srgb, var(--brand-gold) 75%, white);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, #f7fbf7, #ffffff);
+  box-shadow: 0 3px 10px rgba(7, 92, 64, 0.10);
 }
+.brand-mark svg { width: 2.65rem; height: 2rem; }
+.brand-wordmark {
+  color: #075c40;
+  font-family: Georgia, "Noto Serif Devanagari", serif;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.015em;
+  line-height: 1.2;
+}
+.brand-wordmark span {
+  color: #a17a25;
+  font-size: 0.88rem;
+  margin-left: 0.25rem;
+}
+
 
 .topbar-title {
   margin: 0;
