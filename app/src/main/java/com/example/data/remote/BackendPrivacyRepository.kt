@@ -245,7 +245,7 @@ class BackendPrivacyRepository(
             titleEn = "11. Children & Guardian-Managed Use",
             titleHi = "11. बच्चों और अभिभावक द्वारा संचालित खातों का उपयोग",
             bodyEn = "A parent or lawful guardian must supervise a child’s account and provide legally required verifiable consent before child personal-data or healthcare features are enabled. We will not knowingly use children’s data for targeted advertising or behavioural monitoring prohibited by law. Age, guardian authority and child-specific service restrictions must be verified before enabling relevant features. Emergency help must never be delayed because an app consent screen is incomplete."
-            ,bodyHi = "बच्चे की व्यक्तिगत डेटा या स्वास्थ्य सुविधा चालू करने से पहले माता-पिता/वैध अभिभावक को खाते की निगरानी और कानूनन आवश्यक सत्यापन योग्य सहमति देनी होगी। कानून द्वारा निषिद्ध बच्चों के लक्षित विज्ञापन या व्यवहार निगरानी के लिए हम जानबूझकर डेटा उपयोग नहीं करेंगे। सुविधा चालू करने से पहले आयु, अभिभावक का अधिकार और बच्चों से जुड़ी सेवा सीमाएँ जाँची जाएँगी। ऐप सहमति स्क्रीन अधूरी होने से आपातकालीन सहायता में देरी नहीं होनी चाहिए।"
+            bodyHi = "बच्चे की व्यक्तिगत डेटा या स्वास्थ्य सुविधा चालू करने से पहले माता-पिता/वैध अभिभावक को खाते की निगरानी और कानूनन आवश्यक सत्यापन योग्य सहमति देनी होगी। कानून द्वारा निषिद्ध बच्चों के लक्षित विज्ञापन या व्यवहार निगरानी के लिए हम जानबूझकर डेटा उपयोग नहीं करेंगे। सुविधा चालू करने से पहले आयु, अभिभावक का अधिकार और बच्चों से जुड़ी सेवा सीमाएँ जाँची जाएँगी। ऐप सहमति स्क्रीन अधूरी होने से आपातकालीन सहायता में देरी नहीं होनी चाहिए।"
           )
         ),
         termsVersion = "2026.12-TERMS-v2",
@@ -329,6 +329,13 @@ class BackendPrivacyRepository(
             titleHi = "11. जिम्मेदारी, शिकायत, विवाद और लागू कानून",
             bodyEn = "Each party remains responsible for its own acts, omissions and legal duties. NityaAyu does not guarantee uninterrupted technology or constant partner availability, but this does not remove its own responsibilities under law. No clause excludes liability for fraud, wilful misconduct, gross negligence, death or personal injury caused by negligence, or any liability that cannot legally be limited. Raise service, billing, safety or privacy complaints through the in-app grievance system. Disputes are governed by Indian law and competent courts/fora, subject to mandatory consumer and statutory jurisdiction rights.",
             bodyHi = "हर पक्ष अपने कार्य, चूक और कानूनी दायित्व के लिए स्वयं जिम्मेदार है। नित्यायु निर्बाध तकनीक या हर समय पार्टनर उपलब्धता की गारंटी नहीं देता, पर इससे कानून के तहत उसकी अपनी जिम्मेदारी समाप्त नहीं होती। कोई धारा धोखाधड़ी, जानबूझकर गलत आचरण, गंभीर लापरवाही, लापरवाही से मृत्यु/चोट या कानूनन सीमित न की जा सकने वाली जिम्मेदारी समाप्त नहीं करती। सेवा, बिलिंग, सुरक्षा या गोपनीयता शिकायत इन-ऐप दर्ज करें। विवाद भारतीय कानून और सक्षम न्यायालय/मंच के अधीन होंगे; अनिवार्य उपभोक्ता/वैधानिक क्षेत्राधिकार अधिकार बने रहेंगे।"
+          ),
+          BilingualDocumentSectionDto(
+            sectionId = "terms_12_legal_identity_and_grievance_contacts",
+            titleEn = "12. Legal Entity, Customer Care & Grievance Contacts (Owner Confirmation Required)",
+            titleHi = "12. विधिक इकाई, ग्राहक सहायता और शिकायत संपर्क (स्वामी की पुष्टि आवश्यक)",
+            bodyEn = "Before public marketplace operation, NityaAyu must publish the actual legal operating entity name and applicable registration details, principal business address, customer-care contact details, website/app details, and the name, designation and contact details of the consumer Grievance Officer. Appoint a nodal contact where law requires it. The owner must confirm these details; do not use invented or temporary contacts. In-app tracking does not replace statutory consumer, privacy or other complaint channels.",
+            bodyHi = "सार्वजनिक मार्केटप्लेस संचालन से पहले नित्यायु को वास्तविक विधिक संचालन इकाई का नाम और लागू पंजीकरण विवरण, मुख्य व्यावसायिक पता, ग्राहक सहायता संपर्क, वेबसाइट/ऐप विवरण तथा उपभोक्ता शिकायत अधिकारी का नाम, पद और संपर्क विवरण प्रकाशित करना होगा। जहाँ कानून आवश्यक करे, नोडल संपर्क भी नियुक्त करना होगा। इन विवरणों की स्वामी द्वारा पुष्टि जरूरी है; काल्पनिक/अस्थायी संपर्क न दें। ऐप शिकायत ट्रैकिंग वैधानिक उपभोक्ता, गोपनीयता या अन्य शिकायत माध्यमों का विकल्प नहीं है।"
           )
         )
       )
