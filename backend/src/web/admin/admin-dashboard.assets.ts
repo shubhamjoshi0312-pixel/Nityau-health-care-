@@ -645,6 +645,12 @@ body {
   color: #ffffff;
 }
 
+/* Keep keyboard focus clearly visible across admin navigation, forms and actions. */
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--brand-gold);
+  outline-offset: 3px;
+}
+
 .form-group {
   display: flex;
   flex-direction: column;
