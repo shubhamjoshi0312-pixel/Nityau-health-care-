@@ -398,7 +398,7 @@ fun LegalDocumentViewerDialog(
         )
         Text(
           text = "Terms v${legalDocs.termsVersion} • Privacy v${legalDocs.privacyPolicyVersion}",
-          fontSize = 11.sp,
+          fontSize = 12.sp,
           color = TextMuted
         )
       }
@@ -419,7 +419,7 @@ fun LegalDocumentViewerDialog(
             label = {
               Text(
                 if (isHindi) "नियम एवं शर्तें (Terms)" else "Terms & Conditions",
-                fontSize = 11.sp
+                fontSize = 12.sp
               )
             },
             modifier = Modifier.testTag("legal_viewer_tab_terms")
@@ -430,7 +430,7 @@ fun LegalDocumentViewerDialog(
             label = {
               Text(
                 if (isHindi) "गोपनीयता नीति (Privacy)" else "Privacy Policy",
-                fontSize = 11.sp
+                fontSize = 12.sp
               )
             },
             modifier = Modifier.testTag("legal_viewer_tab_privacy")
@@ -455,7 +455,7 @@ fun LegalDocumentViewerDialog(
               Column(modifier = Modifier.padding(10.dp)) {
                 Text(
                   text = if (isHindi) legalDocs.nonEmergencyDisclaimerHi else legalDocs.nonEmergencyDisclaimerEn,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = EmergencyRed,
                   fontWeight = FontWeight.Bold
                 )
@@ -477,7 +477,7 @@ fun LegalDocumentViewerDialog(
                   Spacer(modifier = Modifier.height(4.dp))
                   Text(
                     text = if (isHindi) sec.bodyHi else sec.bodyEn,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextDark
                   )
                 }
@@ -492,7 +492,7 @@ fun LegalDocumentViewerDialog(
               Column(modifier = Modifier.padding(10.dp)) {
                 Text(
                   text = if (isHindi) legalDocs.ownerConfirmationNoticeHi else legalDocs.ownerConfirmationNoticeEn,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = WarningAmber,
                   fontWeight = FontWeight.SemiBold
                 )
@@ -514,7 +514,7 @@ fun LegalDocumentViewerDialog(
                   Spacer(modifier = Modifier.height(4.dp))
                   Text(
                     text = if (isHindi) sec.bodyHi else sec.bodyEn,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextDark
                   )
                 }
@@ -592,7 +592,7 @@ fun FirstLaunchLegalConsentCard(
               else
                 "Terms & Privacy Accepted (${acceptedRecord?.acceptedTermsVersion ?: legalDocs.termsVersion})",
               fontWeight = FontWeight.Bold,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = SuccessGreen
             )
             Text(
@@ -600,7 +600,7 @@ fun FirstLaunchLegalConsentCard(
                 "स्वास्थ्य डेटा साझाकरण सहमति सेवा उपयोग के समय अलग से पूछी जाती है।"
               else
                 "Optional health-data sharing consent is requested separately at service use.",
-              fontSize = 10.sp,
+              fontSize = 12.sp,
               color = TextDark
             )
           }
@@ -611,7 +611,7 @@ fun FirstLaunchLegalConsentCard(
         ) {
           Text(
             text = if (isHindi) "नीति देखें" else "View Policy",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = TealPrimary
           )
@@ -654,7 +654,7 @@ fun FirstLaunchLegalConsentCard(
           )
           Text(
             text = "Terms: v${legalDocs.termsVersion} • Privacy: v${legalDocs.privacyPolicyVersion}",
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             color = TextMuted
           )
         }
@@ -665,7 +665,7 @@ fun FirstLaunchLegalConsentCard(
           "1. अनिवार्य प्लेटफ़ॉर्म नियम: नित्यायु एक स्वास्थ्य समन्वय प्लेटफ़ॉर्म है, अस्पताल या आपातकालीन सेवा नहीं (आपातकाल में 108/112 डायल करें)।\n2. अलग स्वास्थ्य डेटा सहमति: डॉक्टर, नर्स या लैब पार्टनर के साथ आपका स्वास्थ्य डेटा स्वचालित रूप से साझा नहीं किया जाता; प्रत्येक सेवा बुक करते समय अलग से वैकल्पिक सहमति मांगी जाएगी।"
         else
           "1. Platform Terms: NityaAyu is a healthcare coordination platform, not a hospital or emergency provider (dial 108/112 in emergencies).\n2. Separate Health-Data Consent: Accepting platform Terms does NOT automatically share your health records. Optional sharing consent is requested separately when booking doctors, nurses, or labs.",
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = TextDark,
         lineHeight = 15.sp
       )
@@ -680,7 +680,7 @@ fun FirstLaunchLegalConsentCard(
             .weight(1f)
             .testTag("first_launch_view_terms_btn")
         ) {
-          Text(if (isHindi) "नियम पढ़ें (Terms)" else "Read Terms", fontSize = 11.sp)
+          Text(if (isHindi) "नियम पढ़ें (Terms)" else "Read Terms", fontSize = 12.sp)
         }
         OutlinedButton(
           onClick = { onOpenLegalViewer(false) },
@@ -688,7 +688,7 @@ fun FirstLaunchLegalConsentCard(
             .weight(1f)
             .testTag("first_launch_view_privacy_btn")
         ) {
-          Text(if (isHindi) "गोपनीयता नीति" else "Read Privacy", fontSize = 11.sp)
+          Text(if (isHindi) "गोपनीयता नीति" else "Read Privacy", fontSize = 12.sp)
         }
       }
 
@@ -700,7 +700,7 @@ fun FirstLaunchLegalConsentCard(
         ) {
           Text(
             text = declineNotice,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextDark,
             modifier = Modifier.padding(8.dp)
           )
@@ -719,7 +719,7 @@ fun FirstLaunchLegalConsentCard(
             .weight(1f)
             .testTag("first_launch_decline_legal_btn")
         ) {
-          Text(if (isHindi) "अस्वीकार करें" else "Decline", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+          Text(if (isHindi) "अस्वीकार करें" else "Decline", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         Button(
           onClick = onAcceptLegal,
@@ -730,7 +730,7 @@ fun FirstLaunchLegalConsentCard(
         ) {
           Text(
             text = if (isHindi) "नियम एवं नीति स्वीकार करें" else "Accept Terms & Privacy",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold
           )
         }
@@ -777,7 +777,7 @@ fun ServicePurposeConsentDialog(
         )
         Text(
           text = "${if (isHindi) item.titleHi else item.titleEn} (${item.purpose} • v${item.consentVersion})",
-          fontSize = 11.sp,
+          fontSize = 12.sp,
           color = TealPrimary,
           fontWeight = FontWeight.SemiBold
         )
@@ -804,7 +804,7 @@ fun ServicePurposeConsentDialog(
                 "• साझा किया जाने वाला डेटा: ${dataSharedSummaryHi ?: item.dataSharedHi}"
               else
                 "• Data Shared: ${dataSharedSummaryEn ?: item.dataSharedEn}",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextDark
             )
             Text(
@@ -812,7 +812,7 @@ fun ServicePurposeConsentDialog(
                 "• कौन प्राप्त करेगा: ${item.recipientsHi}"
               else
                 "• Recipients: ${item.recipientsEn}",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextDark
             )
             Text(
@@ -820,7 +820,7 @@ fun ServicePurposeConsentDialog(
                 "• सहमति वापस लेने का अधिकार: ${item.workflowImpactHi}"
               else
                 "• Right to Withdraw: ${item.workflowImpactEn}",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = StaffNavy
             )
           }
@@ -1048,7 +1048,7 @@ fun PatientPrivacyRightsSection(
                 "द्विभाषी नीति • अलग-अलग सहमति • डेटा निर्यात • खाता निष्क्रियता/विलोपन"
               else
                 "Bilingual Policy • Granular Consent • Data Export • Account Deactivation/Deletion",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextMuted
             )
           }
@@ -1080,7 +1080,7 @@ fun PatientPrivacyRightsSection(
             label = {
               Text(
                 text = if (isHindi) "1. सहमति (Consents)" else "1. Consents",
-                fontSize = 11.sp
+                fontSize = 12.sp
               )
             },
             modifier = Modifier.testTag("privacy_subtab_consents")
@@ -1091,7 +1091,7 @@ fun PatientPrivacyRightsSection(
             label = {
               Text(
                 text = if (isHindi) "2. गोपनीयता नीति" else "2. Privacy Policy",
-                fontSize = 11.sp
+                fontSize = 12.sp
               )
             },
             modifier = Modifier.testTag("privacy_subtab_policy")
@@ -1102,7 +1102,7 @@ fun PatientPrivacyRightsSection(
             label = {
               Text(
                 text = if (isHindi) "3. नियम एवं शर्तें" else "3. Terms",
-                fontSize = 11.sp
+                fontSize = 12.sp
               )
             },
             modifier = Modifier.testTag("privacy_subtab_terms")
@@ -1118,7 +1118,7 @@ fun PatientPrivacyRightsSection(
             label = {
               Text(
                 text = if (isHindi) "4. डेटा अधिकार एवं शिकायत" else "4. Data Rights & Grievance",
-                fontSize = 11.sp
+                fontSize = 12.sp
               )
             },
             modifier = Modifier.testTag("privacy_subtab_rights")
@@ -1129,7 +1129,7 @@ fun PatientPrivacyRightsSection(
             label = {
               Text(
                 text = if (isHindi) "5. खाता निष्क्रिय/हटाएं" else "5. Deactivate / Delete",
-                fontSize = 11.sp
+                fontSize = 12.sp
               )
             },
             modifier = Modifier.testTag("privacy_subtab_account")
@@ -1193,7 +1193,7 @@ fun PatientPrivacyRightsSection(
               "प्रत्येक उद्देश्य के लिए आप देख सकते हैं कि कौन-सा डेटा साझा होता है, इसे कौन प्राप्त करता है, और आप स्वतंत्र रूप से सहमति दे या वापस ले सकते हैं।"
             else
               "Review what information is shared for each purpose, who can access it, and independently grant or withdraw consent at any time.",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextMuted
           )
 
@@ -1209,7 +1209,7 @@ fun PatientPrivacyRightsSection(
                   "लोकल/ऑफ़लाइन सत्र: यहाँ बदली गई सहमति केवल स्थानीय डिवाइस पर सहेजी जाती है। सर्वर डेटा साझाकरण के लिए सर्वर-प्रमाणित सत्र आवश्यक है।"
                 else
                   "Local/Offline Session: Consent changes here are saved locally on-device only. Server data sharing requires a server-authenticated session.",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextDark,
                 modifier = Modifier.padding(8.dp)
               )
@@ -1242,7 +1242,7 @@ fun PatientPrivacyRightsSection(
                     )
                     Text(
                       text = "${item.purpose} • v${item.consentVersion}",
-                      fontSize = 10.sp,
+                      fontSize = 12.sp,
                       color = TextMuted
                     )
                   }
@@ -1260,7 +1260,7 @@ fun PatientPrivacyRightsSection(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                   text = if (isHindi) item.descriptionHi else item.descriptionEn,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextDark
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -1269,7 +1269,7 @@ fun PatientPrivacyRightsSection(
                     "साझा डेटा: ${item.dataSharedHi}"
                   else
                     "Data Shared: ${item.dataSharedEn}",
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextMuted
                 )
                 Text(
@@ -1277,7 +1277,7 @@ fun PatientPrivacyRightsSection(
                     "प्राप्तकर्ता: ${item.recipientsHi}"
                   else
                     "Who Can Access: ${item.recipientsEn}",
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextMuted
                 )
                 Text(
@@ -1285,7 +1285,7 @@ fun PatientPrivacyRightsSection(
                     "वापस लेने का प्रभाव: ${item.workflowImpactHi}"
                   else
                     "Withdrawal Impact: ${item.workflowImpactEn}",
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = StaffNavy
                 )
 
@@ -1344,7 +1344,7 @@ fun PatientPrivacyRightsSection(
                       .weight(1f)
                       .testTag("consent_grant_${item.purpose}")
                   ) {
-                    Text(if (isHindi) "सहमति दें (Grant)" else "Grant Consent", fontSize = 11.sp)
+                    Text(if (isHindi) "सहमति दें (Grant)" else "Grant Consent", fontSize = 12.sp)
                   }
 
                   OutlinedButton(
@@ -1404,7 +1404,7 @@ fun PatientPrivacyRightsSection(
                       .weight(1f)
                       .testTag("consent_withdraw_${item.purpose}")
                   ) {
-                    Text(if (isHindi) "वापस लें (Withdraw)" else "Withdraw Consent", fontSize = 11.sp)
+                    Text(if (isHindi) "वापस लें (Withdraw)" else "Withdraw Consent", fontSize = 12.sp)
                   }
                 }
               }
@@ -1426,7 +1426,7 @@ fun PatientPrivacyRightsSection(
                 "अभी तक कोई सहमति परिवर्तन दर्ज नहीं हुआ है।"
               else
                 "No consent grant or withdrawal events recorded yet.",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextMuted,
               modifier = Modifier.testTag("consent_audit_history_empty")
             )
@@ -1435,7 +1435,7 @@ fun PatientPrivacyRightsSection(
               consentHistory.take(8).forEach { entry ->
                 Text(
                   text = "• ${entry.purpose}: ${entry.action} (v${entry.consentVersion}) @ ${entry.timestamp}",
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextMuted,
                   modifier = Modifier
                     .padding(vertical = 2.dp)
@@ -1471,7 +1471,7 @@ fun PatientPrivacyRightsSection(
             Column(modifier = Modifier.padding(10.dp)) {
               Text(
                 text = if (isHindi) legalDocs.ownerConfirmationNoticeHi else legalDocs.ownerConfirmationNoticeEn,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = WarningAmber,
                 fontWeight = FontWeight.SemiBold
               )
@@ -1479,7 +1479,7 @@ fun PatientPrivacyRightsSection(
               legalDocs.placeholdersRequiringOwnerConfirmation.forEach { ph ->
                 Text(
                   text = "• $ph",
-                  fontSize = 10.sp,
+                  fontSize = 12.sp,
                   color = TextDark,
                   fontFamily = FontFamily.Monospace
                 )
@@ -1508,14 +1508,14 @@ fun PatientPrivacyRightsSection(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                   text = sec.bodyEn,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextDark,
                   lineHeight = 16.sp
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                   text = sec.bodyHi,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextMuted,
                   lineHeight = 16.sp
                 )
@@ -1549,14 +1549,14 @@ fun PatientPrivacyRightsSection(
             Column(modifier = Modifier.padding(10.dp)) {
               Text(
                 text = legalDocs.nonEmergencyDisclaimerEn,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = EmergencyRed,
                 fontWeight = FontWeight.Bold
               )
               Spacer(modifier = Modifier.height(4.dp))
               Text(
                 text = legalDocs.nonEmergencyDisclaimerHi,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = EmergencyRed
               )
             }
@@ -1583,14 +1583,14 @@ fun PatientPrivacyRightsSection(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                   text = sec.bodyEn,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextDark,
                   lineHeight = 16.sp
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                   text = sec.bodyHi,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextMuted,
                   lineHeight = 16.sp
                 )
@@ -1636,7 +1636,7 @@ fun PatientPrivacyRightsSection(
                   "अपनी प्रोफ़ाइल, सहमति लेजर और बुकिंग सारांश की मशीन-पठनीय (JSON) प्रति प्राप्त करें।"
                 else
                   "Generate a complete portable summary of your personal profile, consent ledger, and booking records.",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextMuted
               )
               Spacer(modifier = Modifier.height(8.dp))
@@ -1683,17 +1683,17 @@ fun PatientPrivacyRightsSection(
                     Text(
                       text = "Export Ref: ${exp.exportReferenceId} • Patient ID: ${exp.patientId}",
                       fontWeight = FontWeight.Bold,
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       color = TealPrimary
                     )
                     Text(
                       text = "Name: ${exp.fullName} • Mobile: ${exp.mobile} • Blood Group: ${exp.bloodGroupDisplay}",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       color = TextDark
                     )
                     Text(
                       text = "Consents: ${exp.consentsCount} • Home-Care Bookings: ${exp.homeCareBookingsCount} • Marketplace Bookings: ${exp.marketplaceBookingsCount}",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       color = TextMuted
                     )
                   }
@@ -1725,7 +1725,7 @@ fun PatientPrivacyRightsSection(
                 FilterChip(
                   selected = selectedDataRightType == "DATA_CORRECTION",
                   onClick = { selectedDataRightType = "DATA_CORRECTION" },
-                  label = { Text(if (isHindi) "सुधार (Correction)" else "Correction", fontSize = 11.sp) },
+                  label = { Text(if (isHindi) "सुधार (Correction)" else "Correction", fontSize = 12.sp) },
                   modifier = Modifier.testTag("data_right_type_correction")
                 )
                 FilterChip(
@@ -1734,7 +1734,7 @@ fun PatientPrivacyRightsSection(
                     selectedDataRightType = "DATA_ERASURE"
                     dataRightTargetField = "allergies,importantMedicalInfo"
                   },
-                  label = { Text(if (isHindi) "विलोपन (Erasure)" else "Field Erasure", fontSize = 11.sp) },
+                  label = { Text(if (isHindi) "विलोपन (Erasure)" else "Field Erasure", fontSize = 12.sp) },
                   modifier = Modifier.testTag("data_right_type_erasure")
                 )
               }
@@ -1821,7 +1821,7 @@ fun PatientPrivacyRightsSection(
                 dataRightsRequests.take(3).forEach { dr ->
                   Text(
                     text = "• ${dr.referenceId} [${dr.requestType}] -> ${dr.status}",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextMuted
                   )
                 }
@@ -1905,7 +1905,7 @@ fun PatientPrivacyRightsSection(
                 grievances.take(3).forEach { g ->
                   Text(
                     text = "• ${g.referenceId}: ${g.subject} [${g.status}]",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextMuted
                   )
                 }
@@ -1944,7 +1944,7 @@ fun PatientPrivacyRightsSection(
                   "अतिथि पूर्वावलोकन मोड (Read-Only Guest): अतिथि सत्र में कोई पंजीकृत सर्वर खाता नहीं होता, इसलिए खाता निष्क्रियता या विलोपन लागू नहीं है।"
                 else
                   "Guest Preview Mode (Read-Only): There is no registered server account in Guest Preview, so account deactivation or deletion is disabled.",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextDark,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(10.dp)
@@ -1964,7 +1964,7 @@ fun PatientPrivacyRightsSection(
                   "ऑफ़लाइन / असत्यापित सत्र: स्थायी खाता विलोपन या निष्क्रियता अनुरोध भेजने के लिए सक्रिय सर्वर-प्रमाणित सत्र (SERVER_AUTHENTICATED) आवश्यक है। ऑफ़लाइन मोड में कोई नकली विलोपन पुष्टि नहीं दिखाई जाती।"
                 else
                   "Offline / Unverified Session: Submitting a server account deactivation or permanent deletion request requires an active server-authenticated session. No fake deletion confirmation is generated offline.",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextDark,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(10.dp)
@@ -1984,7 +1984,7 @@ fun PatientPrivacyRightsSection(
                   "• अस्थायी निष्क्रियता (Temporary Deactivation): आपके खाते में नई बुकिंग और लॉगिन को अस्थायी रूप से रोकता है, लेकिन आपके रिकॉर्ड सुरक्षित रहते हैं।\n• स्थायी विलोपन (Permanent Deletion): एडमिन समीक्षा के बाद आपके व्यक्तिगत पहचान डेटा (नाम, पता, आपातकालीन संपर्क, एलर्जी) को स्थायी रूप से अनाम (Anonymize) कर देता है और सहमतियां रद्द कर देता है। वैधानिक प्रतिधारण नियम के तहत पूर्ण क्लिनिकल विज़िट और वित्तीय भुगतान/UTR लेजर तुरंत हार्ड-डिलीट नहीं किए जाते।"
                 else
                   "• Temporary Deactivation: Pauses your account login and new bookings while preserving your profile for future reactivation.\n• Permanent Deletion: Following admin review and active-booking checks, permanently anonymizes your personal identifiers (name, address, emergency contacts, allergies) and revokes active consents. Under statutory retention rules, completed clinical visit logs and financial payment/tax ledgers are retained in anonymized form and never immediately hard-deleted.",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextDark,
                 lineHeight = 16.sp
               )
@@ -2011,14 +2011,14 @@ fun PatientPrivacyRightsSection(
                 )
                 Text(
                   text = "Active Home-Care: ${ret.activeHomeCareBookingsCount} • Active Marketplace: ${ret.activeMarketplaceBookingsCount} • Open Disputes: ${ret.openDisputesCount} • Pending Refunds: ${ret.pendingRefundsCount}",
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextDark
                 )
                 ret.activeBlockerReasons.forEach { reason ->
-                  Text(text = "! $reason", fontSize = 11.sp, color = EmergencyRed)
+                  Text(text = "! $reason", fontSize = 12.sp, color = EmergencyRed)
                 }
                 ret.legalRetentionExceptions.forEach { ex ->
-                  Text(text = "• $ex", fontSize = 10.sp, color = TextMuted)
+                  Text(text = "• $ex", fontSize = 12.sp, color = TextMuted)
                 }
               }
             }
@@ -2036,7 +2036,7 @@ fun PatientPrivacyRightsSection(
               label = {
                 Text(
                   text = if (isHindi) "अस्थायी निष्क्रियता" else "Temporary Deactivation",
-                  fontSize = 11.sp
+                  fontSize = 12.sp
                 )
               },
               modifier = Modifier.testTag("account_req_type_deactivation")
@@ -2047,7 +2047,7 @@ fun PatientPrivacyRightsSection(
               label = {
                 Text(
                   text = if (isHindi) "स्थायी खाता विलोपन" else "Permanent Deletion",
-                  fontSize = 11.sp
+                  fontSize = 12.sp
                 )
               },
               modifier = Modifier.testTag("account_req_type_deletion")
@@ -2088,7 +2088,7 @@ fun PatientPrivacyRightsSection(
                 "मैं पुष्टि करता/करती हूँ कि मैं इस खाता अनुरोध और वैधानिक डेटा प्रतिधारण नियमों के परिणामों को समझता/समझती हूँ।"
               else
                 "I confirm that I am the authenticated account owner and understand the consequences and legal retention exceptions.",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextDark
             )
           }
@@ -2175,12 +2175,12 @@ fun PatientPrivacyRightsSection(
                   Text(
                     text = "Status: ${req.status}",
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = if (req.status.contains("HOLD")) WarningAmber else TealPrimary
                   )
                   Text(
                     text = "Reason: ${req.reason}",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextMuted
                   )
                 }

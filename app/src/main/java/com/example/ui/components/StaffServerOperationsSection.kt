@@ -287,7 +287,7 @@ fun StaffServerOperationsSection(
             } else {
               if (isHindi) "ऑफ़लाइन / लोकल सैंडबॉक्स मोड (कोई लाइव सर्वर सत्र नहीं)" else "Offline / Local Sandbox Mode (No Live Server Session)"
             },
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = if (isServerSessionActive) SuccessGreen else WarningAmber,
             fontWeight = FontWeight.SemiBold
           )
@@ -370,7 +370,7 @@ fun StaffServerOperationsSection(
           FilterChip(
             selected = selectedShiftType == shift,
             onClick = { selectedShiftType = shift },
-            label = { Text(shift, fontSize = 11.sp) },
+            label = { Text(shift, fontSize = 12.sp) },
             modifier = Modifier.testTag("staff_avail_shift_$shift")
           )
         }
@@ -384,7 +384,7 @@ fun StaffServerOperationsSection(
         OutlinedTextField(
           value = serviceDateInput,
           onValueChange = { serviceDateInput = it },
-          label = { Text(if (isHindi) "सेवा तिथि (YYYY-MM-DD)" else "Service Date (YYYY-MM-DD)", fontSize = 11.sp) },
+          label = { Text(if (isHindi) "सेवा तिथि (YYYY-MM-DD)" else "Service Date (YYYY-MM-DD)", fontSize = 12.sp) },
           singleLine = true,
           modifier = Modifier.weight(1f).testTag("staff_avail_date_input")
         )
@@ -434,7 +434,7 @@ fun StaffServerOperationsSection(
               "प्रकाशित स्लॉट (${avState.data.size}): " + avState.data.joinToString { "${it.serviceDate} ${it.shiftType} [${it.status}]" }
             else
               "Published Slots (${avState.data.size}): " + avState.data.joinToString { "${it.serviceDate} ${it.shiftType} [${it.status}]" },
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextMuted
           )
         }
@@ -486,7 +486,7 @@ fun StaffServerOperationsSection(
                     )
                     Text(
                       text = "Status: ${assignment.status}",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       color = when (assignment.status) {
                         "ACCEPTED", "IN_PROGRESS", "COMPLETED" -> SuccessGreen
                         "REJECTED" -> EmergencyRed
@@ -510,7 +510,7 @@ fun StaffServerOperationsSection(
                     label = {
                       Text(
                         if (isHindi) "अस्वीकृति का कारण (यदि अस्वीकार कर रहे हैं)" else "Rejection Reason (if declining)",
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                       )
                     },
                     singleLine = true,
@@ -598,7 +598,7 @@ fun StaffServerOperationsSection(
           ) {
             Text(
               text = warning,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextDark,
               modifier = Modifier.padding(10.dp)
             )
@@ -627,7 +627,7 @@ fun StaffServerOperationsSection(
             enabled = attendanceStatus == "PENDING_START",
             modifier = Modifier.weight(1f).testTag("staff_request_start_otp_btn")
           ) {
-            Text(if (isHindi) "Start OTP माँगें" else "Request Start OTP", fontSize = 11.sp)
+            Text(if (isHindi) "Start OTP माँगें" else "Request Start OTP", fontSize = 12.sp)
           }
 
           OutlinedButton(
@@ -648,7 +648,7 @@ fun StaffServerOperationsSection(
             enabled = attendanceStatus == "IN_PROGRESS",
             modifier = Modifier.weight(1f).testTag("staff_request_end_otp_btn")
           ) {
-            Text(if (isHindi) "End OTP माँगें" else "Request End OTP", fontSize = 11.sp)
+            Text(if (isHindi) "End OTP माँगें" else "Request End OTP", fontSize = 12.sp)
           }
         }
 
@@ -660,7 +660,7 @@ fun StaffServerOperationsSection(
           OutlinedTextField(
             value = otpInput,
             onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) otpInput = it },
-            label = { Text(if (isHindi) "6-अंकीय शिफ्ट OTP" else "6-Digit Shift OTP", fontSize = 11.sp) },
+            label = { Text(if (isHindi) "6-अंकीय शिफ्ट OTP" else "6-Digit Shift OTP", fontSize = 12.sp) },
             singleLine = true,
             modifier = Modifier.weight(1f).testTag("staff_server_otp_input")
           )
@@ -705,7 +705,7 @@ fun StaffServerOperationsSection(
               } else {
                 if (isHindi) "समाप्ति सत्यापित करें" else "Verify End"
               },
-              fontSize = 11.sp
+              fontSize = 12.sp
             )
           }
         }
@@ -744,7 +744,7 @@ fun StaffServerOperationsSection(
             enabled = attendanceStatus == "IN_PROGRESS",
             modifier = Modifier.testTag("staff_init_care_tasks_btn")
           ) {
-            Text(if (isHindi) "मानक कार्य जोड़ें" else "Init Default Tasks", fontSize = 11.sp)
+            Text(if (isHindi) "मानक कार्य जोड़ें" else "Init Default Tasks", fontSize = 12.sp)
           }
         }
 
@@ -756,7 +756,7 @@ fun StaffServerOperationsSection(
           OutlinedTextField(
             value = newTaskTitle,
             onValueChange = { newTaskTitle = it },
-            label = { Text(if (isHindi) "नया केयर कार्य" else "New Care Task Title", fontSize = 11.sp) },
+            label = { Text(if (isHindi) "नया केयर कार्य" else "New Care Task Title", fontSize = 12.sp) },
             singleLine = true,
             enabled = attendanceStatus == "IN_PROGRESS",
             modifier = Modifier.weight(1f).testTag("staff_new_care_task_input")
@@ -787,7 +787,7 @@ fun StaffServerOperationsSection(
             enabled = attendanceStatus == "IN_PROGRESS" && newTaskTitle.isNotBlank(),
             modifier = Modifier.testTag("staff_add_care_task_btn")
           ) {
-            Text(if (isHindi) "जोड़ें" else "Add", fontSize = 11.sp)
+            Text(if (isHindi) "जोड़ें" else "Add", fontSize = 12.sp)
           }
         }
 
@@ -797,7 +797,7 @@ fun StaffServerOperationsSection(
           label = {
             Text(
               if (isHindi) "कार्य छोड़ने का कारण (Skip करने के लिए आवश्यक)" else "Skip Reason (Required when skipping a task)",
-              fontSize = 11.sp
+              fontSize = 12.sp
             )
           },
           singleLine = true,
@@ -828,7 +828,7 @@ fun StaffServerOperationsSection(
                     Text(task.title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = TextDark)
                     Text(
                       text = "${task.category} • Status: ${task.status}",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       color = when (task.status) {
                         "COMPLETED" -> SuccessGreen
                         "SKIPPED" -> EmergencyRed
@@ -853,7 +853,7 @@ fun StaffServerOperationsSection(
                         enabled = attendanceStatus == "IN_PROGRESS",
                         modifier = Modifier.testTag("staff_complete_task_btn_${task.id}")
                       ) {
-                        Text(if (isHindi) "पूर्ण" else "Complete", fontSize = 11.sp, color = SuccessGreen)
+                        Text(if (isHindi) "पूर्ण" else "Complete", fontSize = 12.sp, color = SuccessGreen)
                       }
                       TextButton(
                         onClick = {
@@ -871,7 +871,7 @@ fun StaffServerOperationsSection(
                         enabled = attendanceStatus == "IN_PROGRESS",
                         modifier = Modifier.testTag("staff_skip_task_btn_${task.id}")
                       ) {
-                        Text(if (isHindi) "छोड़ें" else "Skip", fontSize = 11.sp, color = EmergencyRed)
+                        Text(if (isHindi) "छोड़ें" else "Skip", fontSize = 12.sp, color = EmergencyRed)
                       }
                     }
                   }
@@ -901,14 +901,14 @@ fun StaffServerOperationsSection(
           OutlinedTextField(
             value = handoverOutgoingShift,
             onValueChange = { handoverOutgoingShift = it },
-            label = { Text(if (isHindi) "निर्गमन शिफ्ट" else "Outgoing Shift", fontSize = 11.sp) },
+            label = { Text(if (isHindi) "निर्गमन शिफ्ट" else "Outgoing Shift", fontSize = 12.sp) },
             singleLine = true,
             modifier = Modifier.weight(1f).testTag("staff_handover_outgoing_input")
           )
           OutlinedTextField(
             value = handoverIncomingShift,
             onValueChange = { handoverIncomingShift = it },
-            label = { Text(if (isHindi) "आगमन शिफ्ट" else "Incoming Shift", fontSize = 11.sp) },
+            label = { Text(if (isHindi) "आगमन शिफ्ट" else "Incoming Shift", fontSize = 12.sp) },
             singleLine = true,
             modifier = Modifier.weight(1f).testTag("staff_handover_incoming_input")
           )
@@ -920,7 +920,7 @@ fun StaffServerOperationsSection(
           label = {
             Text(
               if (isHindi) "शिफ्ट हैंडओवर क्लिनिकल सारांश" else "Shift Handover Clinical Summary",
-              fontSize = 11.sp
+              fontSize = 12.sp
             )
           },
           modifier = Modifier.fillMaxWidth().testTag("staff_server_handover_notes_input")
@@ -974,7 +974,7 @@ fun StaffServerOperationsSection(
                   Text(
                     text = "${ho.outgoingShift} → ${ho.incomingShift} (${ho.attendanceStatus})",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = SuccessGreen
                   )
                   Text(

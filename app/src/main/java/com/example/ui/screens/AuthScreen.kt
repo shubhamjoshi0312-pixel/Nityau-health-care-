@@ -394,7 +394,7 @@ fun AuthScreen(
               )
               Text(
                 text = if (isHindi) "ग्रामीण एवं डिजिटल क्लिनिकल पोर्टल" else "Rural & Digital Clinical Portal",
-                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
+                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
               )
             }
           }
@@ -448,7 +448,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.width(10.dp))
             Text(
               text = if (isHindi) signingAudit.statusBannerHi else signingAudit.statusBannerEn,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               fontWeight = FontWeight.Bold,
               color = EmergencyRed,
               lineHeight = 15.sp
@@ -523,7 +523,7 @@ fun AuthScreen(
             )
             Text(
               text = noticeText,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextDark,
               lineHeight = 15.sp
             )
@@ -620,7 +620,7 @@ fun AuthScreen(
                     )
                     Text(
                       text = if (isHindi) "शर्तें पढ़ें (Read Terms)" else "Read Terms & Conditions",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       fontWeight = FontWeight.Bold,
                       color = TealPrimary,
                       modifier = Modifier
@@ -671,7 +671,7 @@ fun AuthScreen(
                     )
                     Text(
                       text = if (isHindi) "गोपनीयता नीति पढ़ें (Read Privacy Policy)" else "Read Privacy Policy",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       fontWeight = FontWeight.Bold,
                       color = TealPrimary,
                       modifier = Modifier
@@ -691,7 +691,7 @@ fun AuthScreen(
                 Text(
                   text = gateErr,
                   color = EmergencyRed,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   fontWeight = FontWeight.SemiBold,
                   modifier = Modifier.testTag("post_login_legal_error_text")
                 )
@@ -880,7 +880,7 @@ fun AuthScreen(
                     } else {
                       if (isHindi) "मरीज का पूरा नाम (2–120 अक्षर)" else "Patient's full name (2–120 characters)"
                     },
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                   )
                 },
                 keyboardOptions = KeyboardOptions(
@@ -920,11 +920,11 @@ fun AuthScreen(
                     } else {
                       if (isHindi) "केवल 10 अंक दर्ज करें (+91 स्वतः हटेगा)" else "Enter 10 digits (+91 auto-trimmed)"
                     },
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                   )
                   Text(
                     text = "${mobileNumber.length}/10",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = if (AuthInputValidator.isValidIndianMobile(mobileNumber)) FontWeight.Bold else FontWeight.Normal,
                     color = if (AuthInputValidator.isValidIndianMobile(mobileNumber)) SuccessGreen else TextMuted
                   )
@@ -994,7 +994,7 @@ fun AuthScreen(
                         if (isHindi) "अपना नित्यायु सर्वर पासवर्ड दर्ज करें" else "Enter your NityaAyu server account password"
                       }
                     },
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                   )
                 },
                 visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -1027,7 +1027,7 @@ fun AuthScreen(
                       "बिना वास्तविक SMS गेटवे और प्रमाणीकरण सर्वर के नकली OTP सत्यापन अक्षम है। कृपया पासवर्ड मोड या अतिथि पूर्वावलोकन का उपयोग करें।"
                     else
                       "Fake OTP verification is disabled. Real server authentication and an approved SMS OTP provider are prerequisites for OTP login.",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextDark,
                     lineHeight = 15.sp
                   )
@@ -1069,14 +1069,14 @@ fun AuthScreen(
                         } else {
                           "I agree to the Terms & Conditions ($requiredTermsVersion)"
                         },
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = TextDark,
                         lineHeight = 15.sp
                       )
                       Text(
                         text = if (isHindi) "शर्तें पढ़ें" else "Read Terms",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = TealPrimary,
                         modifier = Modifier
@@ -1110,14 +1110,14 @@ fun AuthScreen(
                         } else {
                           "I acknowledge the Privacy Policy ($requiredPrivacyVersion)"
                         },
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = TextDark,
                         lineHeight = 15.sp
                       )
                       Text(
                         text = if (isHindi) "गोपनीयता नीति पढ़ें" else "Read Privacy Policy",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = TealPrimary,
                         modifier = Modifier
@@ -1341,7 +1341,7 @@ fun AuthScreen(
                     } else {
                       "This option is NOT a real server login. It opens an isolated local sample-data sandbox."
                     },
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextDark,
                     lineHeight = 15.sp
                   )
@@ -1493,11 +1493,11 @@ fun AuthScreen(
                     } else {
                       if (isHindi) "10 अंकों का स्टाफ मोबाइल दर्ज करें" else "Enter 10-digit staff mobile number"
                     },
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                   )
                   Text(
                     text = "${mobileNumber.length}/10",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = if (mobileNumber.length == 10) FontWeight.Bold else FontWeight.Normal,
                     color = if (mobileNumber.length == 10) SuccessGreen else TextMuted
                   )
@@ -1550,7 +1550,7 @@ fun AuthScreen(
                   } else {
                     if (isHindi) "सर्वर कनेक्शन आवश्यक" else "Server Connection Required"
                   },
-                  fontSize = 11.sp
+                  fontSize = 12.sp
                 )
               },
               visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -1696,14 +1696,14 @@ fun AuthScreen(
         ) {
           Text(
             text = if (isHindi) "नियम एवं शर्तें ($requiredTermsVersion)" else "Terms & Conditions ($requiredTermsVersion)",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = TealPrimary
           )
         }
         Text(
           text = "•",
-          fontSize = 11.sp,
+          fontSize = 12.sp,
           color = TextMuted,
           modifier = Modifier.padding(horizontal = 4.dp)
         )
@@ -1716,7 +1716,7 @@ fun AuthScreen(
         ) {
           Text(
             text = if (isHindi) "गोपनीयता नीति ($requiredPrivacyVersion)" else "Privacy Policy ($requiredPrivacyVersion)",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = TealPrimary
           )
@@ -1733,7 +1733,7 @@ fun AuthScreen(
           else
             "NityaAyu • Rural Healthcare Network • Safe Local Device Isolation"
         },
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = TextMuted,
         textAlign = TextAlign.Center
       )

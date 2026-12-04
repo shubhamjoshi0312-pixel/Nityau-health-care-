@@ -43,106 +43,106 @@ enum class NityaAyuVisualAsset(
     PATIENT_HERO_BANNER(
         illustrationRes = R.drawable.img_nityaayu_logo_symbol,
         photoRes = R.drawable.img_patient_hero_banner,
-        titleEn = "Trusted Indian Family & Home Healthcare",
-        titleHi = "विश्वसनीय भारतीय पारिवारिक एवं होम हेल्थकेयर",
-        subtitleEn = "Verified Doctors • NABL Labs • Staff Nurses • GDA Care • Pharmacy",
-        subtitleHi = "सत्यापित डॉक्टर • लैब जांच • स्टाफ नर्स • जीडीए केयर • फार्मेसी"
+        titleEn = "Healthcare for Your Family",
+        titleHi = "आपके परिवार के लिए स्वास्थ्य सेवाएं",
+        subtitleEn = "Doctor Advice • Lab Tests • Home Sample • Nursing • Medicines",
+        subtitleHi = "डॉक्टर की सलाह • जांच • घर से सैंपल • नर्स • दवाइयां"
     ),
     DOCTOR_SERVICES(
         illustrationRes = R.drawable.ill_service_doctor,
         photoRes = R.drawable.img_service_doctor_consult,
         titleEn = "Doctor Consultation",
         titleHi = "डॉक्टर परामर्श",
-        subtitleEn = "MBBS/MD clinic & home consultation",
-        subtitleHi = "एमबीबीएस/एमडी क्लिनिक व घर पर परामर्श"
+        subtitleEn = "Talk to a doctor at a clinic or from home",
+        subtitleHi = "क्लिनिक या घर पर डॉक्टर से सलाह"
     ),
     LAB_TESTING(
         illustrationRes = R.drawable.ill_service_lab,
         photoRes = R.drawable.img_service_lab_sample,
         titleEn = "Diagnostic Lab Testing",
         titleHi = "पैथोलॉजी लैब जांच",
-        subtitleEn = "NABL-grade blood & pathology panels",
-        subtitleHi = "प्रमाणित रक्त एवं पैथोलॉजी जांच"
+        subtitleEn = "Blood and other important lab tests",
+        subtitleHi = "खून और दूसरी जरूरी जांच"
     ),
     HOME_SAMPLE_COLLECTION(
         illustrationRes = R.drawable.ill_service_sample_collection,
         photoRes = R.drawable.img_service_lab_sample,
         titleEn = "Home Sample Collection",
         titleHi = "घर से सैंपल संग्रह",
-        subtitleEn = "Hygienic vacutainer pickup at home",
-        subtitleHi = "घर बैठे सुरक्षित रक्त व यूरिन सैंपल"
+        subtitleEn = "Give a blood or urine sample from home",
+        subtitleHi = "घर से खून या पेशाब का सैंपल दें"
     ),
     NURSING_SERVICES(
         illustrationRes = R.drawable.ill_service_nursing,
         photoRes = R.drawable.img_service_nursing_homecare,
         titleEn = "Staff Nursing Care",
         titleHi = "स्टाफ नर्सिंग सेवा",
-        subtitleEn = "GNM/BSc nurses for injections & wound care",
-        subtitleHi = "इंजेक्शन, ड्रेसिंग और ड्रिप हेतु प्रशिक्षित नर्स"
+        subtitleEn = "Nurse support for injections, dressings and care",
+        subtitleHi = "इंजेक्शन, पट्टी और देखभाल के लिए नर्स"
     ),
     GDA_HOME_CARE(
         illustrationRes = R.drawable.ill_service_gda,
         photoRes = R.drawable.img_service_nursing_homecare,
         titleEn = "GDA Home Caregiver",
-        titleHi = "जीडीए होम केयरगिवर",
-        subtitleEn = "Daily elder care, mobility & hygiene support",
-        subtitleHi = "बुजुर्गों की दैनिक देखभाल एवं सहायता"
+        titleHi = "घर पर देखभाल सहायक (GDA)",
+        subtitleEn = "Daily help for older people and patients",
+        subtitleHi = "बुजुर्गों और मरीजों की रोज़मर्रा मदद"
     ),
     CRITICAL_CARE(
         illustrationRes = R.drawable.ill_service_critical_care,
         photoRes = R.drawable.img_service_nursing_homecare,
         titleEn = "Critical Care at Home",
-        titleHi = "क्रिटिकल केयर सेवा",
-        subtitleEn = "24x7 post-surgical & high-dependency nursing",
-        subtitleHi = "ऑपरेशन के बाद गहन चिकित्सा एवं निगरानी"
+        titleHi = "गंभीर मरीज की विशेष देखभाल",
+        subtitleEn = "Special nursing support for seriously ill patients",
+        subtitleHi = "गंभीर मरीजों के लिए विशेष नर्सिंग देखभाल"
     ),
     ICU_CARE(
         illustrationRes = R.drawable.ill_service_icu,
         photoRes = R.drawable.img_service_pharmacy_hospital,
         titleEn = "Home ICU & Telemetry",
-        titleHi = "होम आईसीयू एवं मॉनिटरिंग",
-        subtitleEn = "Cardiac monitor, oxygen & ICU-trained nurse",
-        subtitleHi = "कार्डियक मॉनिटर, ऑक्सीजन व आईसीयू नर्स"
+        titleHi = "ऑक्सीजन और विशेष निगरानी",
+        subtitleEn = "Oxygen and patient monitoring, where available",
+        subtitleHi = "जहाँ सुविधा हो, ऑक्सीजन और मरीज की निगरानी"
     ),
     PHARMACY(
         illustrationRes = R.drawable.ill_service_pharmacy,
         photoRes = R.drawable.img_service_pharmacy_hospital,
         titleEn = "Verified Pharmacy",
         titleHi = "प्रमाणित फार्मेसी",
-        subtitleEn = "Genuine prescribed & wellness medicines",
-        subtitleHi = "डॉक्टर के पर्चे की प्रमाणित दवाइयां"
+        subtitleEn = "Medicines as written on the doctor's prescription",
+        subtitleHi = "डॉक्टर की पर्ची के अनुसार दवाइयां"
     ),
     HOSPITAL_SERVICES(
         illustrationRes = R.drawable.ill_service_hospital,
         photoRes = R.drawable.img_service_pharmacy_hospital,
         titleEn = "Hospital & IPD Care",
-        titleHi = "अस्पताल एवं भर्ती सेवा",
-        subtitleEn = "Partner hospital beds, OPD & emergency coordination",
-        subtitleHi = "पार्टनर अस्पताल ओपीडी, बेड व आपातकालीन समन्वय"
+        titleHi = "अस्पताल और भर्ती में मदद",
+        subtitleEn = "Hospital doctor visits and admission support",
+        subtitleHi = "अस्पताल में डॉक्टर से मिलना और भर्ती में मदद"
     ),
     MEDICINE_DELIVERY(
         illustrationRes = R.drawable.ill_service_medicine_delivery,
         photoRes = R.drawable.img_service_pharmacy_hospital,
         titleEn = "Doorstep Medicine Delivery",
         titleHi = "घर पर दवा डिलीवरी",
-        subtitleEn = "Sealed pharmacy dispatch to your home",
-        subtitleHi = "सील-पैक दवाइयों की घर तक सुरक्षित डिलीवरी"
+        subtitleEn = "Order medicines for delivery to your home",
+        subtitleHi = "दवाइयां घर मंगवाएं"
     ),
     HEALTH_RECORDS(
         illustrationRes = R.drawable.ill_health_records,
         photoRes = null,
         titleEn = "Digital Health Records",
         titleHi = "डिजिटल स्वास्थ्य रिकॉर्ड",
-        subtitleEn = "Prescriptions, vitals & lab reports in one vault",
-        subtitleHi = "पर्चे, वाइटल्स और जांच रिपोर्ट एक सुरक्षित स्थान पर"
+        subtitleEn = "Keep prescriptions and test reports together",
+        subtitleHi = "पर्चे और जांच रिपोर्ट एक जगह रखें"
     ),
     APPOINTMENT_BOOKING(
         illustrationRes = R.drawable.ill_appointment_booking,
         photoRes = R.drawable.img_service_doctor_consult,
         titleEn = "Appointment & Home Visit Booking",
-        titleHi = "अपॉइंटमेंट एवं होम विज़िट बुकिंग",
-        subtitleEn = "OTP-verified home visits & clinic slots",
-        subtitleHi = "ओटीपी-सत्यापित होम विज़िट एवं क्लिनिक स्लॉट"
+        titleHi = "डॉक्टर या घर पर सेवा बुक करें",
+        subtitleEn = "Book a doctor or a home visit",
+        subtitleHi = "डॉक्टर या घर आने वाली सेवा बुक करें"
     )
 }
 
@@ -168,8 +168,8 @@ enum class NityaAyuUiStateIllustration(
 fun NityaAyuOfficialBrandHeroCard(
     isHindi: Boolean,
     modifier: Modifier = Modifier,
-    subtitleEn: String = "Official Integrated Healthcare Platform • Patient, Doctor, Nurse, Lab & Hospital",
-    subtitleHi: String = "आधिकारिक एकीकृत स्वास्थ्य मंच • रोगी, डॉक्टर, नर्स, लैब एवं अस्पताल"
+    subtitleEn: String = "Healthcare for families • Doctors, nurses, tests and medicines",
+    subtitleHi: String = "परिवार और घर तक स्वास्थ्य सेवाएं • डॉक्टर, नर्स, जांच और दवाइयां"
 ) {
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -209,10 +209,10 @@ fun NityaAyuOfficialBrandHeroCard(
                 border = BorderStroke(1.dp, NityaGold.copy(alpha = 0.7f))
             ) {
                 Text(
-                    text = if (isHindi) "नित्यायु हेल्थकेयर • आयुष्मान एवं ग्रामीण स्वास्थ्य" else "NITYAAYU HEALTHCARE • INTEGRATED CARE",
+                    text = if (isHindi) "नित्यायु हेल्थकेयर • परिवार और गांव के लिए स्वास्थ्य सेवा" else "NITYAAYU HEALTHCARE • FAMILY CARE",
                     color = NityaDeepEmerald,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
@@ -220,9 +220,9 @@ fun NityaAyuOfficialBrandHeroCard(
             Text(
                 text = if (isHindi) subtitleHi else subtitleEn,
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 textAlign = TextAlign.Center,
-                lineHeight = 16.sp
+                lineHeight = 18.sp
             )
         }
     }
@@ -249,10 +249,10 @@ fun NityaAyuPortalLogoEmblem(
         Image(
             painter = painterResource(id = R.drawable.img_nityaayu_logo_symbol),
             contentDescription = "NityaAyu Healthcare Emblem",
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(2.dp)
+                .padding(3.dp)
                 .clip(CircleShape)
         )
     }
@@ -319,7 +319,7 @@ fun NityaAyuPatientDashboardHeroBanner(
                             text = if (isHindi) "नित्यायु हेल्थकेयर (NityaAyu)" else "NityaAyu Healthcare • नित्यायु",
                             color = NityaGold,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp
+                            fontSize = 13.sp
                         )
                         Text(
                             text = if (!patientName.isNullOrBlank()) {
@@ -338,12 +338,12 @@ fun NityaAyuPatientDashboardHeroBanner(
 
                 Text(
                     text = if (isHindi)
-                        "डॉक्टर परामर्श, पैथोलॉजी लैब सैंपल, स्टाफ नर्स, जीडीए होम केयर, आईसीयू और फार्मेसी डिलीवरी।"
+                        "डॉक्टर की सलाह, घर से जांच का सैंपल, नर्स की देखभाल और दवाइयां।"
                     else
-                        "Verified Doctors, Home Sample Collection, Staff Nurses, GDA Care, Home ICU & Pharmacy Delivery.",
+                        "Doctor advice, home test samples, nursing care and medicine delivery.",
                     color = NityaIvory,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
                 )
 
                 Row(
@@ -359,14 +359,17 @@ fun NityaAyuPatientDashboardHeroBanner(
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
+                            .weight(1f)
                             .heightIn(min = 48.dp)
                             .minimumInteractiveComponentSize()
                             .testTag("hero_explore_services_btn")
                     ) {
                         Text(
-                            text = if (isHindi) "सेवाएं बुक करें" else "Book Healthcare",
+                            text = if (isHindi) "सेवा चुनें" else "Choose a Service",
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
                         )
                     }
                     OutlinedButton(
@@ -376,14 +379,17 @@ fun NityaAyuPatientDashboardHeroBanner(
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
+                            .weight(1f)
                             .heightIn(min = 48.dp)
                             .minimumInteractiveComponentSize()
                             .testTag("hero_book_home_care_btn")
                     ) {
                         Text(
-                            text = if (isHindi) "होम केयर विज़िट" else "Home Care Visit",
+                            text = if (isHindi) "घर पर देखभाल" else "Home Care Visit",
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
                         )
                     }
                 }
@@ -429,14 +435,14 @@ fun NityaAyuServiceVisualGalleryStrip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isHindi) "नित्यायु स्वास्थ्य सेवाएं (12 श्रेणियां)" else "NityaAyu Healthcare Services (12 Specialties)",
+                text = if (isHindi) "नित्यायु की स्वास्थ्य सेवाएं" else "NityaAyu Healthcare Services",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = NityaDeepEmerald
             )
             Text(
-                text = if (isHindi) "स्वाइप करें →" else "Swipe →",
-                fontSize = 12.sp,
+                text = if (isHindi) "और सेवाएं देखने के लिए स्वाइप करें →" else "Swipe to see more →",
+                fontSize = 13.sp,
                 color = NityaEmerald,
                 fontWeight = FontWeight.SemiBold
             )
@@ -510,17 +516,13 @@ fun NityaAyuServiceVisualGalleryStrip(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = NityaDeepEmerald,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (isHindi) asset.subtitleHi else asset.subtitleEn,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 color = TextMuted,
-                                lineHeight = 16.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                lineHeight = 18.sp,
                             )
                         }
                     }
@@ -609,7 +611,7 @@ fun NityaAyuIllustratedStateCard(
             ) {
                 Text(
                     text = if (isHindi) stateType.badgeHi else stateType.badgeEn,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = NityaDeepEmerald,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
@@ -626,10 +628,10 @@ fun NityaAyuIllustratedStateCard(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = if (isHindi) messageHi else messageEn,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = TextMuted,
                 textAlign = TextAlign.Center,
-                lineHeight = 16.sp
+                lineHeight = 18.sp
             )
             if (onActionClick != null && (actionLabelEn != null || actionLabelHi != null)) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -641,7 +643,7 @@ fun NityaAyuIllustratedStateCard(
                 ) {
                     Text(
                         text = if (isHindi) (actionLabelHi ?: actionLabelEn ?: "") else (actionLabelEn ?: actionLabelHi ?: ""),
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }

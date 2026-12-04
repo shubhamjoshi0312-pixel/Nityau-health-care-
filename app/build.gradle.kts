@@ -40,20 +40,37 @@ android {
     // - R8 minification (isMinifyEnabled = false) is intentionally kept off
     //   until full hardware QA is completed against app/proguard-rules.pro.
     // =========================================================================
-   signingConfigs {
-    getByName("debug") {
-        storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
+    val releaseStoreFilePath = providers.gradleProperty("RELEASE_STORE_FILE")
+        .orElse(providers.environmentVariable("RELEASE_STORE_FILE"))
+    val releaseStorePasswordValue = providers.gradleProperty("RELEASE_STORE_PASSWORD")
+        .orElse(providers.environmentVariable("RELEASE_STORE_PASSWORD"))
+    val releaseKeyAliasValue = providers.gradleProperty("RELEASE_KEY_ALIAS")
+        .orElse(providers.environmentVariable("RELEASE_KEY_ALIAS"))
+    val releaseKeyPasswordValue = providers.gradleProperty("RELEASE_KEY_PASSWORD")
+        .orElse(providers.environmentVariable("RELEASE_KEY_PASSWORD"))
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        create("release") {
+            // Release signing is owner-controlled. Never fall back to the debug keystore.
+            val storePath = releaseStoreFilePath.orNull
+            val storePass = releaseStorePasswordValue.orNull
+            val alias = releaseKeyAliasValue.orNull
+            val keyPass = releaseKeyPasswordValue.orNull
+            if (!storePath.isNullOrBlank() && !storePass.isNullOrBlank() &&
+                !alias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+                storeFile = file(storePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
     }
-    create("release") {
-        storeFile = rootProject.file("debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
-    }
-}
 
     buildTypes {
         release {
@@ -66,6 +83,30 @@ android {
         }
         debug {
             signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+
+    // Fail closed when someone requests a release APK/AAB without a dedicated owner key.
+    tasks.configureEach {
+        if (name == "packageRelease") {
+            doFirst {
+                val storePath = releaseStoreFilePath.orNull
+                val credentials = listOf(
+                    storePath,
+                    releaseStorePasswordValue.orNull,
+                    releaseKeyAliasValue.orNull,
+                    releaseKeyPasswordValue.orNull
+                )
+                if (credentials.any { it.isNullOrBlank() } ||
+                    storePath.isNullOrBlank() || !project.file(storePath).isFile) {
+                    throw GradleException(
+                        "Release packaging blocked: configure RELEASE_STORE_FILE, " +
+                            "RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD " +
+                            "with a dedicated production keystore. Debug signing is never used for release."
+                    )
+                }
+            }
         }
     }
 

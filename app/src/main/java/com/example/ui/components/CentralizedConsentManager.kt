@@ -379,7 +379,7 @@ fun AuthoritativeLegalDocumentModal(
             "आधिकारिक संस्करण: ${activeDoc.version} • अंतिम अपडेट: ${activeDoc.lastUpdated}"
           else
             "Authoritative Version: ${activeDoc.version} • Last Updated: ${activeDoc.lastUpdated}",
-          fontSize = 11.sp,
+          fontSize = 12.sp,
           color = TextMuted
         )
       }
@@ -405,7 +405,7 @@ fun AuthoritativeLegalDocumentModal(
                 label = {
                   Text(
                     text = if (isHindi) key.titleHi else key.titleEn,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                   )
                 },
                 modifier = Modifier.testTag("authoritative_doc_tab_${key.docId}")
@@ -429,7 +429,7 @@ fun AuthoritativeLegalDocumentModal(
           ) {
             Text(
               text = if (isHindi) activeDoc.summaryBannerHi else activeDoc.summaryBannerEn,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               fontWeight = FontWeight.SemiBold,
               color = if (selectedKey == AuthoritativeDocumentKey.EMERGENCY_DISCLAIMER) EmergencyRed else NityaDeepEmerald,
               lineHeight = 16.sp,
@@ -455,7 +455,7 @@ fun AuthoritativeLegalDocumentModal(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                   text = if (isHindi) section.bodyHi else section.bodyEn,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextDark,
                   lineHeight = 16.sp
                 )
@@ -538,7 +538,7 @@ fun CentralizedFirstLaunchConsentGateCard(
               else
                 "Terms & Privacy Policy Accepted (${existingRecord.acceptedTermsVersion} / ${existingRecord.acceptedPrivacyVersion})",
               fontWeight = FontWeight.Bold,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = NityaDeepEmerald
             )
             Text(
@@ -546,7 +546,7 @@ fun CentralizedFirstLaunchConsentGateCard(
                 "स्वीकृति समय: ${existingRecord.acceptedAtIso}"
               else
                 "Accepted at: ${existingRecord.acceptedAtIso}",
-              fontSize = 10.sp,
+              fontSize = 12.sp,
               color = TextMuted
             )
           }
@@ -557,7 +557,7 @@ fun CentralizedFirstLaunchConsentGateCard(
         ) {
           Text(
             text = if (isHindi) "नीतियां पढ़ें" else "View Policies",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = NityaDeepEmerald
           )
@@ -610,7 +610,7 @@ fun CentralizedFirstLaunchConsentGateCard(
               "नियम संस्करण: $requiredTermsVersion • गोपनीयता संस्करण: $requiredPrivacyVersion"
             else
               "Terms Version: $requiredTermsVersion • Privacy Version: $requiredPrivacyVersion",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextMuted
           )
         }
@@ -639,7 +639,7 @@ fun CentralizedFirstLaunchConsentGateCard(
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
           modifier = Modifier.testTag("open_terms_doc_link_btn")
         ) {
-          Text(if (isHindi) "नियम एवं शर्तें पढ़ें" else "Read Terms & Conditions", fontSize = 11.sp)
+          Text(if (isHindi) "नियम एवं शर्तें पढ़ें" else "Read Terms & Conditions", fontSize = 12.sp)
         }
         OutlinedButton(
           onClick = { onOpenDocumentModal(AuthoritativeDocumentKey.PRIVACY_POLICY) },
@@ -647,7 +647,7 @@ fun CentralizedFirstLaunchConsentGateCard(
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
           modifier = Modifier.testTag("open_privacy_doc_link_btn")
         ) {
-          Text(if (isHindi) "गोपनीयता नीति पढ़ें" else "Read Privacy Policy", fontSize = 11.sp)
+          Text(if (isHindi) "गोपनीयता नीति पढ़ें" else "Read Privacy Policy", fontSize = 12.sp)
         }
         OutlinedButton(
           onClick = { onOpenDocumentModal(AuthoritativeDocumentKey.HEALTHCARE_DATA_POLICY) },
@@ -655,7 +655,7 @@ fun CentralizedFirstLaunchConsentGateCard(
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
           modifier = Modifier.testTag("open_healthcare_data_doc_link_btn")
         ) {
-          Text(if (isHindi) "स्वास्थ्य डेटा नीति" else "Healthcare Data Policy", fontSize = 11.sp)
+          Text(if (isHindi) "स्वास्थ्य डेटा नीति" else "Healthcare Data Policy", fontSize = 12.sp)
         }
         OutlinedButton(
           onClick = { onOpenDocumentModal(AuthoritativeDocumentKey.EMERGENCY_DISCLAIMER) },
@@ -663,7 +663,7 @@ fun CentralizedFirstLaunchConsentGateCard(
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
           modifier = Modifier.testTag("open_emergency_disclaimer_link_btn")
         ) {
-          Text(if (isHindi) "आपातकालीन अस्वीकरण" else "Emergency Disclaimer", fontSize = 11.sp)
+          Text(if (isHindi) "आपातकालीन अस्वीकरण" else "Emergency Disclaimer", fontSize = 12.sp)
         }
       }
 
@@ -692,7 +692,7 @@ fun CentralizedFirstLaunchConsentGateCard(
             "मैंने नियम एवं शर्तें ($requiredTermsVersion), गोपनीयता नीति ($requiredPrivacyVersion), स्वास्थ्य डेटा उपयोग जानकारी और सेवा सीमाएं पढ़ ली हैं और मैं इनसे सहमत हूँ। (वैकल्पिक सेवा अनुमतियां उपयोग के समय अलग से पूछी जाएंगी।)"
           else
             "I have read and agree to the Terms & Conditions ($requiredTermsVersion), Privacy Policy ($requiredPrivacyVersion), Healthcare Data Usage Information, and Service Limitations. (Optional service permissions are requested separately at the point of use.)",
-          fontSize = 11.sp,
+          fontSize = 12.sp,
           color = TextDark,
           lineHeight = 15.sp
         )
@@ -708,7 +708,7 @@ fun CentralizedFirstLaunchConsentGateCard(
         ) {
           Text(
             text = msg,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = EmergencyRed,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(10.dp)
@@ -799,7 +799,7 @@ fun ContextualConsentPromptDialog(
             "उद्देश्य-विशिष्ट सहमति • संस्करण: $consentVersion"
           else
             "Purpose-Specific Contextual Consent • Version: $consentVersion",
-          fontSize = 11.sp,
+          fontSize = 12.sp,
           color = TextMuted
         )
       }
@@ -845,7 +845,7 @@ fun ContextualConsentPromptDialog(
               "आधिकारिक गोपनीयता नीति एवं स्वास्थ्य डेटा नियम पढ़ें"
             else
               "Read Authoritative Privacy Policy & Healthcare Data Rules",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = NityaDeepEmerald
           )
@@ -868,7 +868,7 @@ fun ContextualConsentPromptDialog(
               "मैं केवल इस विशिष्ट उद्देश्य (${purpose.titleHi}) के लिए अपनी स्पष्ट सहमति देता/देती हूँ।"
             else
               "I explicitly grant permission strictly for this specific purpose (${purpose.titleEn}).",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextDark,
             lineHeight = 15.sp
           )
@@ -918,13 +918,13 @@ private fun ContextualDisclosureRow(
       Text(
         text = label,
         fontWeight = FontWeight.Bold,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = NityaDeepEmerald
       )
       Spacer(modifier = Modifier.height(2.dp))
       Text(
         text = value,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = TextDark,
         lineHeight = 15.sp
       )
