@@ -118,6 +118,10 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Verify client JS never stores tokens in localStorage or sessionStorage
     assert.equal(/localStorage\.setItem|sessionStorage\.setItem/.test(jsRes.text), false);
     assert.equal(/innerHTML\s*=/.test(jsRes.text), false);
+    // Finance-only accounts must not trigger booking, patient or user-directory API requests.
+    assert.match(jsRes.text, /if \(caps && caps\.canViewBookings\)[\s\S]*requestEntries\.push\(\['bookings'/);
+    assert.match(jsRes.text, /if \(caps && caps\.canViewUsers\)[\s\S]*requestEntries\.push\(\['users'/);
+    assert.match(jsRes.text, /Booking and patient details are restricted for this role/);
   });
 
   it('2. issues HttpOnly SameSite=Strict session cookie and CSRF cookie on login and enforces Secure flag in staging/production', async () => {
