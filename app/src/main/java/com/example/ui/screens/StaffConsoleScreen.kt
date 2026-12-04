@@ -154,7 +154,7 @@ fun StaffConsoleScreen(
                   if (isHindi) "कोई क्लिनिकल सर्वर नहीं" else "No Clinical Server"
                 }
               }",
-              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
+              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
             )
           }
         },
@@ -244,7 +244,7 @@ fun StaffConsoleScreen(
                   "अस्पताल सर्वर प्रमाणीकरण (RBAC) और मरीज की सहमति (ABDM) जुड़ी नहीं है। किसी भी वास्तविक मरीज के रिकॉर्ड को देखना या बदलना अवरुद्ध है। नीचे दिए गए कार्य केवल आपके व्यक्तिगत लोकल डेमो सैंडबॉक्स ($defaultSandboxScope) में सहेजे जाते हैं।"
                 else
                   "Hospital RBAC and patient consent verification servers are not connected. Viewing or modifying another patient's clinical records is strictly blocked. Items below are isolated to your personal local demo sandbox ($defaultSandboxScope).",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextDark,
                 lineHeight = 15.sp
               )
@@ -275,7 +275,7 @@ fun StaffConsoleScreen(
                 "सक्रिय दायरा: ${authorizedScopeId ?: "अवरुद्ध"} (बिना सर्वर अनुमति के वास्तविक मरीज आईडी अस्वीकार कर दी जाएगी)"
               else
                 "Active Scope: ${authorizedScopeId ?: "BLOCKED"} (Real patient IDs are rejected without verified server consent)",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -290,7 +290,7 @@ fun StaffConsoleScreen(
                 label = {
                   Text(
                     if (isHindi) "मरीज आईडी जांचें (उदा. patient_9876543210)" else "Verify Patient ID Access",
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                   )
                 },
                 singleLine = true,
@@ -339,7 +339,7 @@ fun StaffConsoleScreen(
                 ) {
                   Icon(Icons.Filled.Lock, contentDescription = null, tint = EmergencyRed, modifier = Modifier.size(16.dp))
                   Spacer(modifier = Modifier.width(8.dp))
-                  Text(text = msg, color = EmergencyRed, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                  Text(text = msg, color = EmergencyRed, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
               }
             }
@@ -370,7 +370,7 @@ fun StaffConsoleScreen(
                 FilterChip(
                   selected = selectedShift == shiftCode,
                   onClick = { selectedShift = shiftCode },
-                  label = { Text(label, fontSize = 11.sp) }
+                  label = { Text(label, fontSize = 12.sp) }
                 )
               }
             }
@@ -403,7 +403,7 @@ fun StaffConsoleScreen(
                     "कोई SMS/सर्वर OTP सत्यापन नहीं • केवल लोकल सैंडबॉक्स लॉग"
                   else
                     "No server/SMS OTP verification • Local demo sandbox log only",
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = Color.White.copy(alpha = 0.8f)
                 )
               }
@@ -620,7 +620,7 @@ fun StaffConsoleScreen(
               "यह कार्य केवल आपके लोकल डेमो सैंडबॉक्स ($authorizedScopeId) में सहेजा जाएगा।"
             else
               "Saved strictly to your isolated local demo sandbox ($authorizedScopeId), not a real patient record.",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextMuted
           )
           OutlinedTextField(
@@ -696,7 +696,7 @@ fun StaffConsoleScreen(
                 "नोट: वास्तविक OTP और सर्वर सत्यापन उपलब्ध नहीं है। यह प्रविष्टि केवल असत्यापित लोकल डेमो के रूप में सहेजी जाएगी।"
               else
                 "Notice: Real server authentication and SMS OTP verification are not connected. This entry is saved strictly as an unverified local demo note.",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextDark,
               modifier = Modifier.padding(10.dp)
             )
