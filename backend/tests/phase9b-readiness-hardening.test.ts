@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { getWebhookSigningSecret } from '../src/common/utils/crypto.util.js';
+import { decryptFieldAes256Gcm, getWebhookSigningSecret } from '../src/common/utils/crypto.util.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import {
   DEFAULT_TEST_JWT_SECRET,
@@ -181,6 +181,22 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
         MARKETPLACE_FIELD_ENCRYPTION_KEY: 'dedicated-field-encryption-secret-at-least-32-bytes!',
         SMS_OTP_PROVIDER: 'DISABLED',
       }));
+    }
+  });
+
+  it('rejects malformed AES-256-GCM ciphertext envelopes before decoding', () => {
+    const malformedEnvelopes = [
+      'v1:abcd:' + 'a'.repeat(32) + ':00',
+      'v1:' + 'a'.repeat(24) + ':abcd:00',
+      'v1:' + 'a'.repeat(24) + ':' + 'a'.repeat(32) + ':0g',
+      'v1:' + 'a'.repeat(24) + ':' + 'a'.repeat(32) + ':0',
+    ];
+
+    for (const envelope of malformedEnvelopes) {
+      assert.throws(
+        () => decryptFieldAes256Gcm(envelope),
+        /Invalid AES-256-GCM serialized ciphertext envelope/
+      );
     }
   });
 
