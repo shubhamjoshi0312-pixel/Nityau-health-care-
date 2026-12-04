@@ -2230,20 +2230,25 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
       const actTd = el('td');
       if (r.refundStatus === 'REFUND_REQUESTED') {
-        const procBtn = el('button', 'btn btn-primary', 'Approve & Process Refund');
+        const procBtn = el('button', 'btn btn-primary', 'Confirm Refund Disbursed');
         procBtn.type = 'button';
         procBtn.addEventListener('click', async () => {
+          const actualUtr = window.prompt('Enter the actual bank/gateway refund UTR after verifying the successful transfer:');
+          if (!actualUtr || !actualUtr.trim()) {
+            showInlineAlert('marketplace-feedback', 'Refund not confirmed. Enter the real UTR only after checking the bank/gateway record.', 'warning');
+            return;
+          }
           try {
             await apiRequest('/api/v1/admin/marketplace/refunds/' + encodeURIComponent(r.id) + '/process', {
               method: 'POST',
               body: {
-                refundStatus: 'REFUND_COMPLETED',
+                action: 'CONFIRM_DISBURSED',
                 approvedAmountPaise: r.requestedAmountPaise,
-                allocationMode: 'PROPORTIONAL_REVERSAL',
-                externalRefundUtr: 'UTRREF' + Date.now(),
+                allocationMode: 'PROPORTIONAL',
+                disbursementReferenceUtr: actualUtr.trim(),
               },
             });
-            showInlineAlert('marketplace-feedback', 'Refund processed and ledger updated.', 'success');
+            showInlineAlert('marketplace-feedback', 'Refund disbursement recorded with the supplied bank/gateway UTR.', 'success');
             await loadMarketplaceOperations();
           } catch (err) {
             showInlineAlert('marketplace-feedback', err.message, 'error');
@@ -2289,18 +2294,23 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
       const actTd = el('td');
       if (pr.payoutStatus === 'REQUESTED' || pr.payoutStatus === 'APPROVED_PROCESSING') {
-        const settleBtn = el('button', 'btn btn-primary', 'Mark Settled (UTR)');
+        const settleBtn = el('button', 'btn btn-primary', 'Confirm Bank Settlement');
         settleBtn.type = 'button';
         settleBtn.addEventListener('click', async () => {
+          const actualUtr = window.prompt('Enter the actual bank UTR after verifying the successful partner payout:');
+          if (!actualUtr || !actualUtr.trim()) {
+            showInlineAlert('marketplace-feedback', 'Payout not marked settled. Enter the real bank UTR only after verifying the transfer.', 'warning');
+            return;
+          }
           try {
             await apiRequest('/api/v1/admin/marketplace/payout-requests/' + encodeURIComponent(pr.id) + '/settle', {
               method: 'POST',
               body: {
-                payoutStatus: 'SETTLED_PAID',
-                bankUtrReference: 'UTRSET' + Date.now(),
+                decision: 'SETTLE',
+                bankReferenceUtr: actualUtr.trim(),
               },
             });
-            showInlineAlert('marketplace-feedback', 'Partner payout marked SETTLED_PAID.', 'success');
+            showInlineAlert('marketplace-feedback', 'Partner payout settlement recorded with the supplied bank UTR.', 'success');
             await loadMarketplaceOperations();
           } catch (err) {
             showInlineAlert('marketplace-feedback', err.message, 'error');
