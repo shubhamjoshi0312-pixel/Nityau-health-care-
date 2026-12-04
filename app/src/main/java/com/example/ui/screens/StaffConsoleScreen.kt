@@ -141,27 +141,20 @@ fun StaffConsoleScreen(
           ) {
             NityaAyuPortalLogoEmblem(size = 42.dp)
             Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = when {
-                isServerSessionActive ->
-                  if (isHindi) "स्टाफ कंसोल (सर्वर-सत्यापित सत्र)" else "Staff Console (Server-Authenticated)"
-                showLocalDemoSandboxSections ->
-                  if (isHindi) "स्टाफ कंसोल (लोकल डेमो सैंडबॉक्स)" else "Staff Console (Local Demo Sandbox)"
-                else ->
-                  if (isHindi) "स्टाफ कंसोल (सर्वर कनेक्शन आवश्यक)" else "Staff Console (Server Connection Required)"
-              },
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
-            Text(
-              text = "$staffRole • $staffMobile • ${
-                if (isServerSessionActive) {
-                  if (isHindi) "बैकएंड सर्वर सक्रिय" else "Backend Server Active"
-                } else {
-                  if (isHindi) "कोई क्लिनिकल सर्वर नहीं" else "No Clinical Server"
-                }
-              }",
-              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
-            )
+              Text(
+                text = if (isHindi) "स्टाफ पैनल" else "Staff Panel",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = NityaDeepEmerald
+              )
+              Text(
+                text = "$staffRole • $staffMobile • " + when {
+                  isServerSessionActive -> if (isHindi) "सर्वर से जुड़ा" else "Server connected"
+                  showLocalDemoSandboxSections -> if (isHindi) "डेमो मोड — असली मरीज डेटा नहीं" else "Demo mode — no real patient data"
+                  else -> if (isHindi) "सर्वर कनेक्शन जरूरी" else "Server connection required"
+                },
+                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp),
+                maxLines = 2
+              )
             }
           }
         },
