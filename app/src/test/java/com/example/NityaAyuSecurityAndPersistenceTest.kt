@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.room.Room
@@ -306,6 +307,14 @@ class NityaAyuSecurityAndPersistenceTest {
   }
 
   @Test
+  @Test
+  fun testBootAndRescheduleReceiver_isNotExportedToThirdPartyApps() {
+    val component = ComponentName(context, BootAndRescheduleReceiver::class.java)
+    @Suppress("DEPRECATION")
+    val receiverInfo = context.packageManager.getReceiverInfo(component, 0)
+    assertFalse("Reminder rescheduling receiver must not be externally callable", receiverInfo.exported)
+  }
+
   fun testBootAndRescheduleReceiver_executesSafelyOnRebootAndPkgReplace() = runBlocking {
     val reminderDao = db.medicineReminderDao()
     reminderDao.insert(
