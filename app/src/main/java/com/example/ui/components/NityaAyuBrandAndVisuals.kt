@@ -338,6 +338,17 @@ fun NityaAyuPatientDashboardHeroBanner(
 
                 Text(
                     text = if (isHindi)
+                        "जहाँ ज़रूरत आपकी, वहाँ स्वास्थ्य सेवा हमारी।"
+                    else
+                        "Healthcare support, where you need it.",
+                    color = NityaGold,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+
+                Text(
+                    text = if (isHindi)
                         "डॉक्टर परामर्श, घर से सैंपल संग्रह, नर्सिंग, जीडीए होम केयर, घर पर निगरानी और दवा डिलीवरी।"
                     else
                         "Doctor consultations, Home Sample Collection, Nursing, GDA Care, Home Monitoring & Pharmacy Delivery.",
