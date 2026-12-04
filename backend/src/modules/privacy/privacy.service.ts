@@ -1524,18 +1524,25 @@ export class PrivacyService {
       orderBy: { createdAt: 'desc' },
       take: 20,
     });
-    const latestLog = logs.find((log) => Boolean(log.detailsJson));
-    if (!latestLog?.detailsJson) {
-      throw AppError.notFound('Privacy grievance was not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    let current: PrivacyGrievanceRecord | undefined;
+    for (const log of logs) {
+      if (!log.detailsJson) continue;
+      try {
+        const candidate = JSON.parse(log.detailsJson) as Partial<PrivacyGrievanceRecord>;
+        if (
+          candidate.referenceId === referenceId &&
+          typeof candidate.patientUserId === 'string' &&
+          typeof candidate.grievanceId === 'string' &&
+          typeof candidate.status === 'string'
+        ) {
+          current = candidate as PrivacyGrievanceRecord;
+          break;
+        }
+      } catch {
+        // Ignore unrelated or malformed audit entries for this reference.
+      }
     }
-
-    let current: PrivacyGrievanceRecord;
-    try {
-      current = JSON.parse(latestLog.detailsJson) as PrivacyGrievanceRecord;
-    } catch {
-      throw AppError.notFound('Privacy grievance record is unavailable', ErrorCodes.RESOURCE_NOT_FOUND);
-    }
-    if (!current || current.referenceId !== referenceId || !current.patientUserId || !current.grievanceId) {
+    if (!current) {
       throw AppError.notFound('Privacy grievance was not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
     if (current.status === 'RESOLVED') {
