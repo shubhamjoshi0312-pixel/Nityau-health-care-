@@ -1,9 +1,6 @@
 name: Android UI CI
 
 on:
-  push:
-    branches:
-      - nityaayu-repair
   pull_request:
   workflow_dispatch:
 
