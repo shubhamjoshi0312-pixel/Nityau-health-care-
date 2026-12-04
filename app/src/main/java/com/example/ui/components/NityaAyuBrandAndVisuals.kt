@@ -212,7 +212,7 @@ fun NityaAyuOfficialBrandHeroCard(
                     text = if (isHindi) "नित्यायु हेल्थकेयर • परिवार और गांव के लिए स्वास्थ्य सेवा" else "NITYAAYU HEALTHCARE • FAMILY CARE",
                     color = NityaDeepEmerald,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
@@ -220,9 +220,9 @@ fun NityaAyuOfficialBrandHeroCard(
             Text(
                 text = if (isHindi) subtitleHi else subtitleEn,
                 color = TextMuted,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 textAlign = TextAlign.Center,
-                lineHeight = 16.sp
+                lineHeight = 18.sp
             )
         }
     }
@@ -319,7 +319,7 @@ fun NityaAyuPatientDashboardHeroBanner(
                             text = if (isHindi) "नित्यायु हेल्थकेयर (NityaAyu)" else "NityaAyu Healthcare • नित्यायु",
                             color = NityaGold,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp
+                            fontSize = 13.sp
                         )
                         Text(
                             text = if (!patientName.isNullOrBlank()) {
@@ -342,8 +342,8 @@ fun NityaAyuPatientDashboardHeroBanner(
                     else
                         "Doctor advice, home test samples, nursing care and medicine delivery.",
                     color = NityaIvory,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
                 )
 
                 Row(
@@ -367,7 +367,7 @@ fun NityaAyuPatientDashboardHeroBanner(
                         Text(
                             text = if (isHindi) "सेवा चुनें" else "Choose a Service",
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             textAlign = TextAlign.Center,
                             maxLines = 2
                         )
@@ -387,7 +387,7 @@ fun NityaAyuPatientDashboardHeroBanner(
                         Text(
                             text = if (isHindi) "घर पर देखभाल" else "Home Care Visit",
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             textAlign = TextAlign.Center,
                             maxLines = 2
                         )
@@ -442,7 +442,7 @@ fun NityaAyuServiceVisualGalleryStrip(
             )
             Text(
                 text = if (isHindi) "और सेवाएं देखने के लिए स्वाइप करें →" else "Swipe to see more →",
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = NityaEmerald,
                 fontWeight = FontWeight.SemiBold
             )
@@ -520,9 +520,9 @@ fun NityaAyuServiceVisualGalleryStrip(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (isHindi) asset.subtitleHi else asset.subtitleEn,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 color = TextMuted,
-                                lineHeight = 16.sp,
+                                lineHeight = 18.sp,
                             )
                         }
                     }
@@ -611,7 +611,7 @@ fun NityaAyuIllustratedStateCard(
             ) {
                 Text(
                     text = if (isHindi) stateType.badgeHi else stateType.badgeEn,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = NityaDeepEmerald,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
@@ -628,10 +628,10 @@ fun NityaAyuIllustratedStateCard(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = if (isHindi) messageHi else messageEn,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = TextMuted,
                 textAlign = TextAlign.Center,
-                lineHeight = 16.sp
+                lineHeight = 18.sp
             )
             if (onActionClick != null && (actionLabelEn != null || actionLabelHi != null)) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -643,7 +643,7 @@ fun NityaAyuIllustratedStateCard(
                 ) {
                     Text(
                         text = if (isHindi) (actionLabelHi ?: actionLabelEn ?: "") else (actionLabelEn ?: actionLabelHi ?: ""),
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
