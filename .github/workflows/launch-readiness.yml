@@ -66,7 +66,7 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
       - name: Run Android unit tests and assemble debug and unsigned release APKs
-        run: bash ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
+        run: bash ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+UseSerialGC" testDebugUnitTest assembleDebug assembleRelease
       - name: Confirm release APK is unsigned without dedicated release credentials
         run: test -f app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Upload debug APK for QA (not for public release)
