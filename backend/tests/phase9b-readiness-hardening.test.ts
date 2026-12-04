@@ -32,6 +32,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     NODE_ENV: process.env.NODE_ENV,
     DATABASE_URL: process.env.DATABASE_URL,
     JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET,
+    MARKETPLACE_FIELD_ENCRYPTION_KEY: process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY,
     SMS_OTP_PROVIDER: process.env.SMS_OTP_PROVIDER,
     TRUST_PROXY_HOPS: process.env.TRUST_PROXY_HOPS,
   };
@@ -40,6 +41,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     process.env.NODE_ENV = 'test';
     delete process.env.DATABASE_URL;
     delete process.env.JWT_ACCESS_SECRET;
+    delete process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY;
     delete process.env.SMS_OTP_PROVIDER;
     delete process.env.TRUST_PROXY_HOPS;
     injectTestDatabaseAdapter(testPrismaAdapter);
@@ -62,6 +64,11 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
       delete process.env.JWT_ACCESS_SECRET;
     } else {
       process.env.JWT_ACCESS_SECRET = originalEnv.JWT_ACCESS_SECRET;
+    }
+    if (originalEnv.MARKETPLACE_FIELD_ENCRYPTION_KEY === undefined) {
+      delete process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY;
+    } else {
+      process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY = originalEnv.MARKETPLACE_FIELD_ENCRYPTION_KEY;
     }
     if (originalEnv.SMS_OTP_PROVIDER === undefined) {
       delete process.env.SMS_OTP_PROVIDER;
@@ -136,6 +143,32 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     }
   });
 
+  it('requires a dedicated field-encryption secret in staging and production', () => {
+    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu';
+    const validJwtSecret = 'staging-and-prod-safe-jwt-secret-with-at-least-32-bytes!';
+    for (const targetEnv of ['staging', 'production']) {
+      for (const fieldKey of ['', 'too-short']) {
+        assert.throws(
+          () => validateRuntimeEnvironment({
+            NODE_ENV: targetEnv,
+            DATABASE_URL: validDbUrl,
+            JWT_ACCESS_SECRET: validJwtSecret,
+            MARKETPLACE_FIELD_ENCRYPTION_KEY: fieldKey,
+            SMS_OTP_PROVIDER: 'DISABLED',
+          }),
+          /Invalid or missing MARKETPLACE_FIELD_ENCRYPTION_KEY/
+        );
+      }
+      assert.doesNotThrow(() => validateRuntimeEnvironment({
+        NODE_ENV: targetEnv,
+        DATABASE_URL: validDbUrl,
+        JWT_ACCESS_SECRET: validJwtSecret,
+        MARKETPLACE_FIELD_ENCRYPTION_KEY: 'dedicated-field-encryption-secret-at-least-32-bytes!',
+        SMS_OTP_PROVIDER: 'DISABLED',
+      }));
+    }
+  });
+
   it('rejects TEST_HARNESS OTP delivery in both staging and production environments', async () => {
     const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu';
     const validSecret = 'staging-and-prod-safe-jwt-secret-with-at-least-32-bytes!';
@@ -147,6 +180,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
             NODE_ENV: targetEnv,
             DATABASE_URL: validDbUrl,
             JWT_ACCESS_SECRET: validSecret,
+            MARKETPLACE_FIELD_ENCRYPTION_KEY: 'dedicated-field-encryption-secret-at-least-32-bytes!',
             SMS_OTP_PROVIDER: 'TEST_HARNESS',
           }),
         /Unsafe SMS_OTP_PROVIDER configuration: TEST_HARNESS is strictly prohibited/
