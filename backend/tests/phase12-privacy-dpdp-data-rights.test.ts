@@ -557,16 +557,15 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
       }
     );
     assert.equal(financeReview.status, 403);
-    const blockedReviewAudit = await prisma.auditLog.findMany({
-      where: {
-        actorId: financeAdmin.userId,
-        resourceType: 'PrivacyGrievanceTicket',
-        resourceId: grvRes.body.data.referenceId,
-      },
-    });
+    const blockedReviewAudit = auditService.getRecordedEvents().filter(
+      (event) =>
+        event.actorId === financeAdmin.userId &&
+        event.resourceType === 'PrivacyGrievanceTicket' &&
+        event.resourceId === grvRes.body.data.referenceId
+    );
     assert.ok(blockedReviewAudit.length >= 1);
     assert.equal(
-      JSON.parse(blockedReviewAudit[0].detailsJson!).reason,
+      (blockedReviewAudit[0].details as any).reason,
       'FINANCE_ADMIN_BLOCKED_FROM_PRIVACY_GRIEVANCE_REVIEW'
     );
 
