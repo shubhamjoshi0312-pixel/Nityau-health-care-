@@ -109,7 +109,7 @@ enum class ContextualConsentPurpose(
   HOME_CARE_CLINICAL_DELIVERY(
     purposeCode = "HOME_CARE_CLINICAL_DELIVERY",
     isBackendSyncedPatientPurpose = true,
-    defaultVersion = "2026.11-DPDP-v1",
+    defaultVersion = "2026.12-DPDP-v2",
     titleEn = "Home-Care Nursing & Caregiver Visit Consent",
     titleHi = "होम-केयर नर्सिंग एवं केयरगिवर विज़िट सहमति",
     whatInformationEn = "Patient name, home visit address, 6-digit PIN code, selected shift schedule, and patient-provided care notes.",
@@ -128,7 +128,7 @@ enum class ContextualConsentPurpose(
   MARKETPLACE_SERVICE_DELIVERY(
     purposeCode = "MARKETPLACE_SERVICE_DELIVERY",
     isBackendSyncedPatientPurpose = true,
-    defaultVersion = "2026.11-DPDP-v1",
+    defaultVersion = "2026.12-DPDP-v2",
     titleEn = "Partner Marketplace Service Booking Consent",
     titleHi = "पार्टनर मार्केटप्लेस सेवा बुकिंग सहमति",
     whatInformationEn = "Patient name, selected appointment slot, home visit/delivery address, and optional symptom/clinical notes. (Your 6-digit Completion OTP is never shared automatically.)",
@@ -147,7 +147,7 @@ enum class ContextualConsentPurpose(
   CARE_RECORD_PROCESSING(
     purposeCode = "CARE_RECORD_PROCESSING",
     isBackendSyncedPatientPurpose = true,
-    defaultVersion = "2026.11-DPDP-v1",
+    defaultVersion = "2026.12-DPDP-v2",
     titleEn = "Self-Reported Health Profile & Vitals Processing Consent",
     titleHi = "स्वयं दर्ज स्वास्थ्य प्रोफ़ाइल एवं वाइटल्स सहमति",
     whatInformationEn = "Self-reported blood group, known allergies, city/PIN code, and self-reported vitals (BP, pulse, SpO2, blood glucose).",
@@ -166,7 +166,7 @@ enum class ContextualConsentPurpose(
   EMERGENCY_CONTACT_DISCLOSURE(
     purposeCode = "EMERGENCY_CONTACT_DISCLOSURE",
     isBackendSyncedPatientPurpose = true,
-    defaultVersion = "2026.11-DPDP-v1",
+    defaultVersion = "2026.12-DPDP-v2",
     titleEn = "Emergency Contact & Family Care Circle Consent",
     titleHi = "आपातकालीन संपर्क एवं परिवार देखभाल सहमति",
     whatInformationEn = "Emergency contact person's name, relationship, and phone number.",
@@ -185,7 +185,7 @@ enum class ContextualConsentPurpose(
   VOICE_ASSISTANT_DISCLOSURE(
     purposeCode = "VOICE_ASSISTANT_DISCLOSURE",
     isBackendSyncedPatientPurpose = false,
-    defaultVersion = "2026.11-DPDP-v1",
+    defaultVersion = "2026.12-DPDP-v2",
     titleEn = "NityaAyu Voice Assistant Status Access Consent",
     titleHi = "नित्यायु वाणी सहायक स्थिति उपयोग सहमति",
     whatInformationEn = "Read-only summary counts of your local medicine reminders, self-reported vitals count, and saved emergency contacts count (no audio recording is uploaded).",
@@ -204,7 +204,7 @@ enum class ContextualConsentPurpose(
   MEDICINE_NOTIFICATION_DISCLOSURE(
     purposeCode = "MEDICINE_NOTIFICATION_DISCLOSURE",
     isBackendSyncedPatientPurpose = false,
-    defaultVersion = "2026.11-DPDP-v1",
+    defaultVersion = "2026.12-DPDP-v2",
     titleEn = "Medicine Dose Reminder Notification Permission",
     titleHi = "दवा अनुस्मारक (Notification) अनुमति",
     whatInformationEn = "Medicine name, dosage label, and scheduled reminder time stored in your local Room database.",
@@ -223,7 +223,7 @@ enum class ContextualConsentPurpose(
   PARTNER_CONFIDENTIALITY_TERMS(
     purposeCode = "PARTNER_CONFIDENTIALITY_TERMS",
     isBackendSyncedPatientPurpose = false,
-    defaultVersion = "2026.11-TERMS-v1",
+    defaultVersion = "2026.12-TERMS-v2",
     titleEn = "Healthcare Partner Terms, Licensing & Patient Confidentiality Undertaking",
     titleHi = "स्वास्थ्य पार्टनर नियम, लाइसेंस सत्यता एवं मरीज गोपनीयता वचनबद्धता",
     whatInformationEn = "Partner professional registration/license details, payout bank/UPI details, service pricing in paise, and assigned booking address/care notes.",
