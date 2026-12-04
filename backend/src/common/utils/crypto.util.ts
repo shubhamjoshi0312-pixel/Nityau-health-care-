@@ -253,9 +253,29 @@ export function verifyCompletionOtpHmac(
  * Returns the configured HMAC signing secret for a payment gateway webhook provider.
  */
 export function getWebhookSigningSecret(providerCode = 'RAZORPAY'): string {
-  const envKey = `MARKETPLACE_WEBHOOK_SECRET_${providerCode.toUpperCase()}`;
+  const normalizedProvider = providerCode.trim().toUpperCase();
+  if (!/^[A-Z0-9_]+$/.test(normalizedProvider)) {
+    throw new Error('Invalid marketplace webhook provider code.');
+  }
+
+  const envKey = `MARKETPLACE_WEBHOOK_SECRET_${normalizedProvider}`;
+  const providerSecret = process.env[envKey]?.trim() || '';
+
+  if (isStagingOrProductionEnv()) {
+    if (
+      Buffer.byteLength(providerSecret, 'utf8') < MIN_JWT_SECRET_BYTES ||
+      /^(replace_with|changeme|placeholder|example)/i.test(providerSecret)
+    ) {
+      throw new Error(
+        `${envKey} must be explicitly configured with at least 32 bytes in staging and production.`
+      );
+    }
+    return providerSecret;
+  }
+
+  // Development/test only: retain compatibility for isolated local webhook tests.
   return (
-    process.env[envKey] ||
+    providerSecret ||
     process.env.MARKETPLACE_WEBHOOK_SECRET ||
     `whsec_nityaayu_${env.JWT_ACCESS_SECRET}`
   );
