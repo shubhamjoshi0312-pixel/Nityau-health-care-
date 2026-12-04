@@ -134,7 +134,10 @@ export const cryptoUtil = {
 function deriveFieldEncryptionKey(): Buffer {
   const dedicatedSecret = process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY?.trim() || '';
   if (isStagingOrProductionEnv()) {
-    if (Buffer.byteLength(dedicatedSecret, 'utf8') < MIN_JWT_SECRET_BYTES) {
+    if (
+      Buffer.byteLength(dedicatedSecret, 'utf8') < MIN_JWT_SECRET_BYTES ||
+      /^(replace_with|changeme|placeholder|example)/i.test(dedicatedSecret)
+    ) {
       throw new Error(
         'MARKETPLACE_FIELD_ENCRYPTION_KEY must be explicitly configured with at least 32 bytes in staging and production.'
       );
