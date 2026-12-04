@@ -14,6 +14,8 @@ Before starting the NityaAyu clinical backend in `staging` or `production`, veri
 | `PORT` | Yes | `1..65535` (default `4000`) | `PORT=4000` |
 | `DATABASE_URL` | Yes | Valid `postgresql://` URI with `?sslmode=require` | `postgresql://<user>:<pass>@<host>:5432/nityaayu_prod?schema=public&sslmode=require` |
 | `JWT_ACCESS_SECRET` | Yes | Minimum 32 UTF-8 bytes; rejects test/placeholder values | `openssl rand -hex 32` (64 hex chars = 64 bytes) |
+| `MARKETPLACE_FIELD_ENCRYPTION_KEY` | Yes | Dedicated secret, minimum 32 bytes; must not reuse JWT key; keep stable and backed up | Generate independently (e.g. `openssl rand -base64 48`); store only in secret manager |
+| `MARKETPLACE_WEBHOOK_SECRET_<PROVIDER>` | When that provider webhook is enabled | Independent provider-specific signing secret, minimum 32 bytes; no JWT/key reuse | Configure per enabled provider in secret manager; never place in Git or chat |
 | `JWT_ACCESS_EXPIRES_IN` | Optional | Default `15m` | `15m` |
 | `JWT_ISSUER` | Optional | Default `nityaayu-healthcare-api` | `nityaayu-healthcare-api` |
 | `JWT_AUDIENCE` | Optional | Default `nityaayu-healthcare-client` | `nityaayu-healthcare-client` |
