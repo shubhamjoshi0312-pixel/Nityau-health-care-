@@ -63,6 +63,15 @@ export function validateRuntimeEnvironment(
     );
   }
 
+  // Staging and production database traffic must use TLS. Keep this explicit
+  // so a syntactically valid but plaintext PostgreSQL URL cannot pass startup.
+  const databaseUrl = new URL(rawDbUrl.trim());
+  if ((databaseUrl.searchParams.get('sslmode') ?? '').trim().toLowerCase() !== 'require') {
+    throw new Error(
+      `Unsafe DATABASE_URL for ${currentEnv} environment: sslmode=require is required.`
+    );
+  }
+
   const rawJwtSecret = overrides?.JWT_ACCESS_SECRET ?? process.env.JWT_ACCESS_SECRET ?? '';
   const trimmedSecret = rawJwtSecret.trim();
   if (
