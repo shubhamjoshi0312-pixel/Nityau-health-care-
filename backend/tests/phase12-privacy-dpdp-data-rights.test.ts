@@ -170,7 +170,21 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     assert.ok(termsAndConditions.nonEmergencyMedicalDisclaimer.en.includes('NOT a hospital'));
     assert.ok(termsAndConditions.nonEmergencyMedicalDisclaimer.en.includes('108'));
     assert.ok(termsAndConditions.nonEmergencyMedicalDisclaimer.hi.includes('108'));
-    assert.ok(termsAndConditions.sections.length >= 6);
+    assert.ok(termsAndConditions.sections.length >= 12);
+
+    const lawfulDisclosure = privacyPolicy.sections.find((sec: any) => sec.sectionId === '8_lawful_disclosure_and_public_authorities');
+    assert.ok(lawfulDisclosure);
+    assert.ok(lawfulDisclosure.body.en.includes('court order'));
+    assert.ok(lawfulDisclosure.body.hi.includes('न्यायालय'));
+
+    const legalCooperation = termsAndConditions.sections.find((sec: any) => sec.sectionId === 'terms_7_lawful_orders_and_cooperation');
+    assert.ok(legalCooperation);
+    assert.ok(legalCooperation.body.en.includes('lawful authorities'));
+    assert.ok(legalCooperation.body.hi.includes('कानूनी'));
+
+    const legalIdentity = termsAndConditions.sections.find((sec: any) => sec.sectionId === 'terms_12_legal_identity_and_grievance_contacts');
+    assert.ok(legalIdentity);
+    assert.ok(legalIdentity.requiresOwnerConfirmation);
   });
 
   it('2. Granular Patient Consent Management: Independent Grant/Withdraw, Versioned History, and Operational Enforcement on Withdrawal', async () => {
