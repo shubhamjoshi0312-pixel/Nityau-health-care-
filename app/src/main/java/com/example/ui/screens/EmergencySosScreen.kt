@@ -123,7 +123,7 @@ fun EmergencySosScreen(
                   "अतिथि पूर्वावलोकन (केवल पढ़ने के लिए): आपातकालीन हेल्पलाइन (108/102/112/14416) सक्रिय हैं, परंतु व्यक्तिगत संपर्क जोड़ना या हटाना बंद है।"
                 else
                   "Guest Preview (Read-Only): Emergency helplines (108/102/112/14416) remain active, while adding or deleting personal contacts is disabled.",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextDark
               )
