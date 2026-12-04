@@ -109,6 +109,9 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(htmlRes.text, /option value="FINANCE_ADMIN">FINANCE_ADMIN/);
     assert.match(htmlRes.text, /change-password-toggle-btn/);
     assert.match(htmlRes.text, /change-password-form/);
+    assert.match(htmlRes.text, /screen-qa-readiness/);
+    assert.match(htmlRes.text, /Build &amp; QA Status/);
+    assert.match(htmlRes.text, /\/actions/);
 
     const cssRes = await request(app).get('/admin/styles.css');
     assert.equal(cssRes.status, 200);
@@ -118,6 +121,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.equal(jsRes.status, 200);
     assert.match(jsRes.headers['content-type'] || '', /application\/javascript/);
     assert.match(jsRes.text, /\/api\/v1\/auth\/change-password/);
+    assert.match(jsRes.text, /\/api\/v1\/health\/ready/);
+    assert.match(jsRes.text, /loadQaReadiness/);
     // Verify client JS never stores tokens in localStorage or sessionStorage
     assert.equal(/localStorage\.setItem|sessionStorage\.setItem/.test(jsRes.text), false);
     assert.equal(/innerHTML\s*=/.test(jsRes.text), false);
