@@ -1573,19 +1573,23 @@ export class PrivacyService {
       take: 50,
     });
 
-    const items: PrivacyGrievanceRecord[] = [];
+    const latestByReference = new Map<string, PrivacyGrievanceRecord>();
     for (const log of logs) {
       if (!log.detailsJson) continue;
       try {
         const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        if (parsed.patientUserId === userId) {
-          items.push(parsed);
+        if (
+          parsed.patientUserId === userId &&
+          parsed.referenceId &&
+          !latestByReference.has(parsed.referenceId)
+        ) {
+          latestByReference.set(parsed.referenceId, parsed);
         }
       } catch {
-        // Ignore
+        // Ignore malformed historical audit entries.
       }
     }
-    return items;
+    return Array.from(latestByReference.values());
   }
 
   /**
