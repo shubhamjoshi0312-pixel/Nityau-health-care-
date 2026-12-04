@@ -441,6 +441,29 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(historyRows[0].previousBasePricePaise, 100_000);
     assert.equal(historyRows[0].newBasePricePaise, 150_000);
 
+    // A second price change for the same service on the same IST calendar day is rejected.
+    const secondSameDayPriceUpdate = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/services/${setup.serviceId}`,
+      {
+        token: setup.partnerActor.token,
+        body: {
+          basePricePaise: 175_000,
+          priceChangeReason: 'Attempted second same-day price change',
+        },
+      }
+    );
+    assert.equal(secondSameDayPriceUpdate.status, 409);
+    const unchangedService = await prisma.partnerServiceCatalog.findUnique({
+      where: { id: setup.serviceId },
+    });
+    assert.equal(unchangedService?.basePricePaise, 150_000);
+    const unchangedHistory = await prisma.partnerServicePriceHistory.findMany({
+      where: { serviceCatalogId: setup.serviceId },
+    });
+    assert.equal(unchangedHistory.length, 1);
+
     // Tier 4 default (GLOBAL_DEFAULT = 500 bps = 5%)
     const booking1Res = await sendRequest(
       baseUrl,
