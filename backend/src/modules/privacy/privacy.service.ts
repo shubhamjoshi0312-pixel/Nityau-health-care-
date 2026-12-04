@@ -22,6 +22,7 @@ import {
   createAccountLifecycleRequestSchema,
   createDataRightsRequestSchema,
   createPrivacyGrievanceSchema,
+  adminReviewPrivacyGrievanceSchema,
   parseOrThrowValidation,
   updateSingleConsentSchema,
 } from './privacy.schemas.js';
@@ -1487,6 +1488,79 @@ export class PrivacyService {
     });
 
     return record;
+  }
+
+  async adminReviewPrivacyGrievance(
+    adminActor: { userId: string; role: UserRole | string },
+    referenceId: string,
+    rawInput: unknown,
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<PrivacyGrievanceRecord> {
+    if (adminActor.role === UserRole.FINANCE_ADMIN) {
+      await auditService.record({
+        actorId: adminActor.userId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
+        resourceId: referenceId,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: { reason: 'FINANCE_ADMIN_BLOCKED_FROM_PRIVACY_GRIEVANCE_REVIEW' },
+      });
+      throw AppError.forbidden(
+        'Clinical Firewall: FINANCE_ADMIN cannot review patient privacy grievances',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+    if (adminActor.role !== UserRole.OPERATIONS_ADMIN && adminActor.role !== UserRole.SUPER_ADMIN) {
+      throw AppError.forbidden(
+        'Only OPERATIONS_ADMIN or SUPER_ADMIN can review privacy grievances',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const input = parseOrThrowValidation(adminReviewPrivacyGrievanceSchema, rawInput);
+    const logs = await prisma.auditLog.findMany({
+      where: { resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET, resourceId: referenceId },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+    const latestLog = logs.find((log) => Boolean(log.detailsJson));
+    if (!latestLog?.detailsJson) {
+      throw AppError.notFound('Privacy grievance was not found', ErrorCodes.NOT_FOUND);
+    }
+
+    let current: PrivacyGrievanceRecord;
+    try {
+      current = JSON.parse(latestLog.detailsJson) as PrivacyGrievanceRecord;
+    } catch {
+      throw AppError.notFound('Privacy grievance record is unavailable', ErrorCodes.NOT_FOUND);
+    }
+    if (!current || current.referenceId !== referenceId || !current.patientUserId || !current.grievanceId) {
+      throw AppError.notFound('Privacy grievance was not found', ErrorCodes.NOT_FOUND);
+    }
+    if (current.status === 'RESOLVED') {
+      throw AppError.conflict('A resolved privacy grievance cannot be changed', ErrorCodes.CONFLICT);
+    }
+    if (input.status === 'IN_REVIEW' && current.status !== 'OPEN') {
+      throw AppError.conflict('Only an open grievance can be moved into review', ErrorCodes.CONFLICT);
+    }
+
+    const updated: PrivacyGrievanceRecord = {
+      ...current,
+      status: input.status,
+      resolutionNotes: input.resolutionNotes,
+      updatedAt: new Date().toISOString(),
+    };
+    await auditService.record({
+      actorId: adminActor.userId,
+      action: AuditAction.PATIENT_PROFILE_UPDATED,
+      resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
+      resourceId: referenceId,
+      ipAddress: clientContext?.ip,
+      userAgent: clientContext?.userAgent,
+      details: updated as unknown as Record<string, unknown>,
+    });
+    return updated;
   }
 
   async listPatientGrievances(userId: string): Promise<PrivacyGrievanceRecord[]> {
