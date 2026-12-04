@@ -45,8 +45,8 @@ enum class NityaAyuVisualAsset(
         photoRes = R.drawable.img_patient_hero_banner,
         titleEn = "Trusted Indian Family & Home Healthcare",
         titleHi = "विश्वसनीय भारतीय पारिवारिक एवं होम हेल्थकेयर",
-        subtitleEn = "Verified Doctors • NABL Labs • Staff Nurses • GDA Care • Pharmacy",
-        subtitleHi = "सत्यापित डॉक्टर • लैब जांच • स्टाफ नर्स • जीडीए केयर • फार्मेसी"
+        subtitleEn = "Doctors • Diagnostic Labs • Staff Nurses • GDA Care • Licensed Pharmacy Partners",
+        subtitleHi = "डॉक्टर • डायग्नोस्टिक लैब • स्टाफ नर्स • जीडीए केयर • लाइसेंसधारी फार्मेसी पार्टनर"
     ),
     DOCTOR_SERVICES(
         illustrationRes = R.drawable.ill_service_doctor,
@@ -61,8 +61,8 @@ enum class NityaAyuVisualAsset(
         photoRes = R.drawable.img_service_lab_sample,
         titleEn = "Diagnostic Lab Testing",
         titleHi = "पैथोलॉजी लैब जांच",
-        subtitleEn = "NABL-grade blood & pathology panels",
-        subtitleHi = "प्रमाणित रक्त एवं पैथोलॉजी जांच"
+        subtitleEn = "Diagnostic blood tests & pathology panels",
+        subtitleHi = "रक्त जांच एवं पैथोलॉजी टेस्ट"
     ),
     HOME_SAMPLE_COLLECTION(
         illustrationRes = R.drawable.ill_service_sample_collection,
@@ -77,8 +77,8 @@ enum class NityaAyuVisualAsset(
         photoRes = R.drawable.img_service_nursing_homecare,
         titleEn = "Staff Nursing Care",
         titleHi = "स्टाफ नर्सिंग सेवा",
-        subtitleEn = "GNM/BSc nurses for injections & wound care",
-        subtitleHi = "इंजेक्शन, ड्रेसिंग और ड्रिप हेतु प्रशिक्षित नर्स"
+        subtitleEn = "Qualified nurses for prescribed procedures and wound care",
+        subtitleHi = "योग्य नर्स द्वारा डॉक्टर के निर्देश पर निर्धारित प्रक्रिया व ड्रेसिंग"
     ),
     GDA_HOME_CARE(
         illustrationRes = R.drawable.ill_service_gda,
@@ -93,24 +93,24 @@ enum class NityaAyuVisualAsset(
         photoRes = R.drawable.img_service_nursing_homecare,
         titleEn = "Critical Care at Home",
         titleHi = "क्रिटिकल केयर सेवा",
-        subtitleEn = "24x7 post-surgical & high-dependency nursing",
-        subtitleHi = "ऑपरेशन के बाद गहन चिकित्सा एवं निगरानी"
+        subtitleEn = "Post-discharge and higher-dependency nursing, subject to clinical assessment and availability",
+        subtitleHi = "डिस्चार्ज के बाद नर्सिंग, चिकित्सकीय आकलन और उपलब्धता के अनुसार"
     ),
     ICU_CARE(
         illustrationRes = R.drawable.ill_service_icu,
         photoRes = R.drawable.img_service_pharmacy_hospital,
-        titleEn = "Home ICU & Telemetry",
-        titleHi = "होम आईसीयू एवं मॉनिटरिंग",
-        subtitleEn = "Cardiac monitor, oxygen & ICU-trained nurse",
-        subtitleHi = "कार्डियक मॉनिटर, ऑक्सीजन व आईसीयू नर्स"
+        titleEn = "Home Monitoring & Equipment Support",
+        titleHi = "घर पर निगरानी एवं उपकरण सहायता",
+        subtitleEn = "Monitoring equipment and appropriately qualified staff, subject to assessment and availability",
+        subtitleHi = "आकलन और उपलब्धता के अनुसार निगरानी उपकरण व योग्य स्टाफ"
     ),
     PHARMACY(
         illustrationRes = R.drawable.ill_service_pharmacy,
         photoRes = R.drawable.img_service_pharmacy_hospital,
-        titleEn = "Verified Pharmacy",
-        titleHi = "प्रमाणित फार्मेसी",
-        subtitleEn = "Genuine prescribed & wellness medicines",
-        subtitleHi = "डॉक्टर के पर्चे की प्रमाणित दवाइयां"
+        titleEn = "Licensed Pharmacy Partners",
+        titleHi = "लाइसेंसधारी फार्मेसी पार्टनर",
+        subtitleEn = "Prescription medicines supplied only against a valid prescription, where required",
+        subtitleHi = "जहाँ आवश्यक हो, वैध डॉक्टर के पर्चे पर ही दवाइयाँ"
     ),
     HOSPITAL_SERVICES(
         illustrationRes = R.drawable.ill_service_hospital,
@@ -338,9 +338,9 @@ fun NityaAyuPatientDashboardHeroBanner(
 
                 Text(
                     text = if (isHindi)
-                        "डॉक्टर परामर्श, पैथोलॉजी लैब सैंपल, स्टाफ नर्स, जीडीए होम केयर, आईसीयू और फार्मेसी डिलीवरी।"
+                        "डॉक्टर परामर्श, घर से सैंपल संग्रह, नर्सिंग, जीडीए होम केयर, घर पर निगरानी और दवा डिलीवरी।"
                     else
-                        "Verified Doctors, Home Sample Collection, Staff Nurses, GDA Care, Home ICU & Pharmacy Delivery.",
+                        "Doctor consultations, Home Sample Collection, Nursing, GDA Care, Home Monitoring & Pharmacy Delivery.",
                     color = NityaIvory,
                     fontSize = 12.sp,
                     lineHeight = 16.sp
