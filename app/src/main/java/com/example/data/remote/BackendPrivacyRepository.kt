@@ -161,7 +161,7 @@ class BackendPrivacyRepository(
         privacyPolicyVersion = "2026.12-DPDP-v2",
         privacyPolicyLastUpdated = "2026-12-04",
         ownerConfirmationNoticeEn = "Transparency Notice: Company registration numbers, registered office address, Grievance Officer contact details, and public hosting URL are marked as placeholders requiring owner confirmation before public production release.",
-        ownerConfirmationNoticeHi = "पारदर्शिता सूचना: कंपनी पंजीकरण संख्या, पंजीकृत कार्यालय का पता, शिकायत अधिकारी के संपर्क विवरण और सार्वजनिक वेब URL को सार्वजनिक प्रकाशन से पहले स्वामी की पुष्टि (Owner Confirmation) हेतु प्लेसहोल्डर के रूप में चिह्नित किया गया है।",
+        ownerConfirmationNoticeHi = "पारदर्शिता सूचना: विधिक संचालन इकाई का नाम और व्यवसाय का स्वरूप, लागू पंजीकरण विवरण, मुख्य व्यावसायिक पता, ग्राहक सहायता/शिकायत संपर्क और सार्वजनिक HTTPS नीति URL स्वामी की पुष्टि हेतु लंबित हैं; सार्वजनिक मार्केटप्लेस लॉन्च से पहले इन्हें पूरा करना आवश्यक है।",
         placeholdersRequiringOwnerConfirmation = listOf(
           "[OWNER_CONFIRMATION_REQUIRED: Legal Operating Entity Name and Applicable Registration Details]",
           "[OWNER_CONFIRMATION_REQUIRED: Registered Office / Principal Business Postal Address]",
@@ -337,7 +337,8 @@ class BackendPrivacyRepository(
             titleEn = "12. Legal Entity, Customer Care & Grievance Contacts (Owner Confirmation Required)",
             titleHi = "12. विधिक इकाई, ग्राहक सहायता और शिकायत संपर्क (स्वामी की पुष्टि आवश्यक)",
             bodyEn = "Before public marketplace operation, NityaAyu must publish the actual legal operating entity name and applicable registration details, principal business address, customer-care contact details, website/app details, and the name, designation and contact details of the consumer Grievance Officer. Appoint a nodal contact where law requires it. The owner must confirm these details; do not use invented or temporary contacts. In-app tracking does not replace statutory consumer, privacy or other complaint channels.",
-            bodyHi = "सार्वजनिक मार्केटप्लेस संचालन से पहले नित्यायु को वास्तविक विधिक संचालन इकाई का नाम और लागू पंजीकरण विवरण, मुख्य व्यावसायिक पता, ग्राहक सहायता संपर्क, वेबसाइट/ऐप विवरण तथा उपभोक्ता शिकायत अधिकारी का नाम, पद और संपर्क विवरण प्रकाशित करना होगा। जहाँ कानून आवश्यक करे, नोडल संपर्क भी नियुक्त करना होगा। इन विवरणों की स्वामी द्वारा पुष्टि जरूरी है; काल्पनिक/अस्थायी संपर्क न दें। ऐप शिकायत ट्रैकिंग वैधानिक उपभोक्ता, गोपनीयता या अन्य शिकायत माध्यमों का विकल्प नहीं है।"
+            bodyHi = "सार्वजनिक मार्केटप्लेस संचालन से पहले नित्यायु को वास्तविक विधिक संचालन इकाई का नाम और लागू पंजीकरण विवरण, मुख्य व्यावसायिक पता, ग्राहक सहायता संपर्क, वेबसाइट/ऐप विवरण तथा उपभोक्ता शिकायत अधिकारी का नाम, पद और संपर्क विवरण प्रकाशित करना होगा। जहाँ कानून आवश्यक करे, नोडल संपर्क भी नियुक्त करना होगा। इन विवरणों की स्वामी द्वारा पुष्टि जरूरी है; काल्पनिक/अस्थायी संपर्क न दें। ऐप शिकायत ट्रैकिंग वैधानिक उपभोक्ता, गोपनीयता या अन्य शिकायत माध्यमों का विकल्प नहीं है।",
+            requiresOwnerConfirmation = true
           )
         )
       )
