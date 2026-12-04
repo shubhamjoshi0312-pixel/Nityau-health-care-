@@ -69,3 +69,6 @@ jobs:
 
       - name: Run backend automated tests
         run: npm test
+
+      - name: Build backend Docker image (no push)
+        run: docker build --file Dockerfile --tag nityaayu-backend:ci .
