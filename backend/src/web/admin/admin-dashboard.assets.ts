@@ -647,7 +647,7 @@ body {
 
 /* Keep keyboard focus clearly visible across admin navigation, forms and actions. */
 :where(button, a, input, select, textarea):focus-visible {
-  outline: 3px solid var(--brand-gold);
+  outline: 3px solid var(--brand-primary);
   outline-offset: 3px;
 }
 
