@@ -246,7 +246,7 @@ class BackendPrivacyRepository(
             sectionId = "11_children_and_guardian_accounts",
             titleEn = "11. Children & Guardian-Managed Use",
             titleHi = "11. बच्चों और अभिभावक द्वारा संचालित खातों का उपयोग",
-            bodyEn = "A parent or lawful guardian must supervise a child’s account and provide legally required verifiable consent before child personal-data or healthcare features are enabled. We will not knowingly use children’s data for targeted advertising or behavioural monitoring prohibited by law. Age, guardian authority and child-specific service restrictions must be verified before enabling relevant features. Emergency help must never be delayed because an app consent screen is incomplete."
+            bodyEn = "A parent or lawful guardian must supervise a child’s account and provide legally required verifiable consent before child personal-data or healthcare features are enabled. We will not knowingly use children’s data for targeted advertising or behavioural monitoring prohibited by law. Age, guardian authority and child-specific service restrictions must be verified before enabling relevant features. Emergency help must never be delayed because an app consent screen is incomplete.",
             bodyHi = "बच्चे की व्यक्तिगत डेटा या स्वास्थ्य सुविधा चालू करने से पहले माता-पिता/वैध अभिभावक को खाते की निगरानी और कानूनन आवश्यक सत्यापन योग्य सहमति देनी होगी। कानून द्वारा निषिद्ध बच्चों के लक्षित विज्ञापन या व्यवहार निगरानी के लिए हम जानबूझकर डेटा उपयोग नहीं करेंगे। सुविधा चालू करने से पहले आयु, अभिभावक का अधिकार और बच्चों से जुड़ी सेवा सीमाएँ जाँची जाएँगी। ऐप सहमति स्क्रीन अधूरी होने से आपातकालीन सहायता में देरी नहीं होनी चाहिए।"
           )
         ),
