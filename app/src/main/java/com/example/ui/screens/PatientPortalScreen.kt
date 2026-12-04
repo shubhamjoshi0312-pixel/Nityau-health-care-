@@ -1562,7 +1562,8 @@ private fun HomeDashboardContent(
           authRepository = authRepository,
           patientRepository = patientRepository,
           homeCareRepository = homeCareRepository,
-          onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+          onSessionExpiredOrRevoked = onSessionExpiredOrRevoked,
+          isHomeCareFocused = activeHomeFocusSection == PatientHomeFocusSection.HOME_CARE_BOOKINGS
         )
       }
 
