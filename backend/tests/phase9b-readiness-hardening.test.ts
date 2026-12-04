@@ -37,6 +37,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     SMS_OTP_PROVIDER: process.env.SMS_OTP_PROVIDER,
     TRUST_PROXY_HOPS: process.env.TRUST_PROXY_HOPS,
     MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG: process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG,
+    MARKETPLACE_WEBHOOK_SECRET: process.env.MARKETPLACE_WEBHOOK_SECRET,
   };
 
   beforeEach(() => {
@@ -47,6 +48,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     delete process.env.SMS_OTP_PROVIDER;
     delete process.env.TRUST_PROXY_HOPS;
     delete process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
+    delete process.env.MARKETPLACE_WEBHOOK_SECRET;
     injectTestDatabaseAdapter(testPrismaAdapter);
     testPrismaAdapter.reset();
     authService.resetCleanupCooldownForTests();
@@ -87,6 +89,11 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
       delete process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
     } else {
       process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG = originalEnv.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
+    }
+    if (originalEnv.MARKETPLACE_WEBHOOK_SECRET === undefined) {
+      delete process.env.MARKETPLACE_WEBHOOK_SECRET;
+    } else {
+      process.env.MARKETPLACE_WEBHOOK_SECRET = originalEnv.MARKETPLACE_WEBHOOK_SECRET;
     }
     injectTestDatabaseAdapter(testPrismaAdapter);
   });
@@ -182,6 +189,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     for (const targetEnv of ['staging', 'production']) {
       process.env.NODE_ENV = targetEnv;
       delete process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
+      process.env.MARKETPLACE_WEBHOOK_SECRET = 'legacy-shared-secret-that-must-never-be-used-in-production';
       assert.throws(
         () => getWebhookSigningSecret('NITYAAYU_PG'),
         /MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG must be explicitly configured/
@@ -197,6 +205,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
 
       process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG = validSecret;
       assert.equal(getWebhookSigningSecret('NITYAAYU_PG'), validSecret);
+      assert.throws(() => getWebhookSigningSecret('../INVALID'), /Invalid marketplace webhook provider code/);
     }
   });
 
