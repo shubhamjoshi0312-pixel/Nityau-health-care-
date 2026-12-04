@@ -58,6 +58,16 @@ describe('Sensitive field encryption key isolation', () => {
     );
   });
 
+  it('rejects a long placeholder value as a production encryption key', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.JWT_ACCESS_SECRET = 'valid-production-jwt-signing-secret-at-least-32-bytes';
+    process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY = 'replace_with_a_separate_32_byte_minimum_random_secret';
+    assert.throws(
+      () => encryptFieldAes256Gcm('sensitive patient data'),
+      /MARKETPLACE_FIELD_ENCRYPTION_KEY must be explicitly configured/
+    );
+  });
+
   it('keeps field encryption independent from JWT secret rotation', () => {
     process.env.NODE_ENV = 'production';
     process.env.JWT_ACCESS_SECRET = 'production-jwt-secret-version-one-at-least-32-bytes';
