@@ -325,7 +325,7 @@ fun NityaAyuPatientDashboardHeroBanner(
                             text = if (!patientName.isNullOrBlank()) {
                                 if (isHindi) "नमस्ते, $patientName" else "Welcome, $patientName"
                             } else {
-                                if (isHindi) "विश्वसनीय भारतीय स्वास्थ्य सेवाएं" else "Trusted Indian Healthcare at Home & Clinic"
+                                if (isHindi) "नित्यायु में आपका स्वागत है" else "Welcome to NityaAyu"
                             },
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
