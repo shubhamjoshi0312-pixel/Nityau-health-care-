@@ -1526,17 +1526,17 @@ export class PrivacyService {
     });
     const latestLog = logs.find((log) => Boolean(log.detailsJson));
     if (!latestLog?.detailsJson) {
-      throw AppError.notFound('Privacy grievance was not found', ErrorCodes.NOT_FOUND);
+      throw AppError.notFound('Privacy grievance was not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
 
     let current: PrivacyGrievanceRecord;
     try {
       current = JSON.parse(latestLog.detailsJson) as PrivacyGrievanceRecord;
     } catch {
-      throw AppError.notFound('Privacy grievance record is unavailable', ErrorCodes.NOT_FOUND);
+      throw AppError.notFound('Privacy grievance record is unavailable', ErrorCodes.RESOURCE_NOT_FOUND);
     }
     if (!current || current.referenceId !== referenceId || !current.patientUserId || !current.grievanceId) {
-      throw AppError.notFound('Privacy grievance was not found', ErrorCodes.NOT_FOUND);
+      throw AppError.notFound('Privacy grievance was not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
     if (current.status === 'RESOLVED') {
       throw AppError.conflict('A resolved privacy grievance cannot be changed', ErrorCodes.CONFLICT);
