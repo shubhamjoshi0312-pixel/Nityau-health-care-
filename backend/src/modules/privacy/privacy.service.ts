@@ -180,8 +180,8 @@ export class PrivacyService {
         version: '2026.12-DPDP-v2',
         lastUpdatedDate: '2026-12-04',
         ownerConfirmationNotice: {
-          en: 'Transparency Notice: Company registration numbers, registered office physical address, Grievance Officer contact details, and public hosting URL are marked as placeholders requiring owner confirmation before public production publication.',
-          hi: 'पारदर्शिता सूचना: कंपनी पंजीकरण संख्या, पंजीकृत कार्यालय का पता, शिकायत अधिकारी के संपर्क विवरण और सार्वजनिक वेब URL को सार्वजनिक प्रकाशन से पहले स्वामी की पुष्टि (Owner Confirmation) हेतु प्लेसहोल्डर के रूप में चिह्नित किया गया है।',
+          en: 'Transparency Notice: The legal operating entity name and business form, applicable registration details, principal business address, customer-care and grievance contacts, and public HTTPS policy URL are marked as owner-confirmation items and must be completed before public marketplace launch.',
+          hi: 'पारदर्शिता सूचना: विधिक संचालन इकाई का नाम और व्यवसाय का स्वरूप, लागू पंजीकरण विवरण, मुख्य व्यावसायिक पता, ग्राहक सहायता/शिकायत संपर्क और सार्वजनिक HTTPS नीति URL स्वामी की पुष्टि हेतु लंबित हैं; सार्वजनिक मार्केटप्लेस लॉन्च से पहले इन्हें पूरा करना आवश्यक है।',
         },
         placeholdersRequiringOwnerConfirmation: [
           '[OWNER_CONFIRMATION_REQUIRED: Legal Operating Entity Name, Business Form and Applicable Registration Details (CIN/LLPIN/GSTIN only if applicable)]',
