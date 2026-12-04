@@ -86,8 +86,8 @@ class Day3PrivacyDataRightsTest {
   fun testBilingualPrivacyPolicyAndTerms_containsOwnerPlaceholdersAndNonEmergencyDisclaimer() {
     val docs = BackendPrivacyRepository.getDefaultBilingualLegalDocuments()
 
-    assertEquals(7, docs.privacyPolicySections.size)
-    assertEquals(6, docs.termsSections.size)
+    assertEquals(11, docs.privacyPolicySections.size)
+    assertEquals(11, docs.termsSections.size)
 
     // Verify bilingual Hindi + English content in every section
     docs.privacyPolicySections.forEach { sec ->
