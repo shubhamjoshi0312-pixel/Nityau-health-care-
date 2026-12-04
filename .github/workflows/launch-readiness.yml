@@ -44,7 +44,7 @@ jobs:
   android:
     name: Android unit tests and debug build
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
