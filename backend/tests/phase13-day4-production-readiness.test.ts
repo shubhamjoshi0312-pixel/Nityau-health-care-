@@ -110,12 +110,12 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       path.join(migrationsRoot, '20261119000000_cp45_partner_service_marketplace', 'migration.sql'),
       'utf8'
     );
-    const userIdColumns = marketplaceMigration.match(/"[^"]*(?:userId|UserId)"\\s+TEXT\\b/g) ?? [];
+    const userIdColumns = marketplaceMigration.match(/"[^"]*(?:userId|UserId)"\s+TEXT\b/g) ?? [];
     assert.equal(userIdColumns.length, 28, 'All 28 User identity FK columns must use TEXT');
-    assert.match(marketplaceMigration, /"patientId"\\s+TEXT\\b/);
-    assert.match(marketplaceMigration, /"consentId"\\s+TEXT\\b/);
+    assert.match(marketplaceMigration, /"patientId"\s+TEXT\b/);
+    assert.match(marketplaceMigration, /"consentId"\s+TEXT\b/);
     assert.equal(
-      /"[^"]*(?:userId|UserId)"\\s+UUID\\b/.test(marketplaceMigration),
+      /"[^"]*(?:userId|UserId)"\s+UUID\b/.test(marketplaceMigration),
       false,
       'No User identity FK may use UUID when User.id is TEXT'
     );
