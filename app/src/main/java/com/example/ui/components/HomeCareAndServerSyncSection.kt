@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -37,7 +38,7 @@ import kotlinx.coroutines.launch
  * 3. Explicitly surfaces Loading, Empty, Offline, Unauthorized (expired/revoked session),
  *    Validation Error (422), and Server/Network Error states.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeCareAndServerSyncSection(
   patientId: String,
