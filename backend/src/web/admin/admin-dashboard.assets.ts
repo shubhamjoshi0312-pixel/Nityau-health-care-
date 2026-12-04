@@ -23,10 +23,10 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
 <body>
   <header class="topbar">
     <div class="topbar-brand">
-      <span class="brand-badge">NityaAyu</span>
+      <span class="brand-badge" aria-label="NityaAyu Healthcare brand">NityaAyu</span>
       <div>
-        <h1 class="topbar-title">Clinical &amp; Home-Care Operations</h1>
-        <p class="topbar-subtitle">Phase 10B Same-Origin Admin Web Foundation</p>
+        <h1 class="topbar-title">Healthcare Service Operations | स्वास्थ्य सेवा संचालन</h1>
+        <p class="topbar-subtitle">NityaAyu Admin • केवल अधिकृत स्टाफ के लिए</p>
       </div>
     </div>
     <div id="session-bar" class="session-bar hidden">
@@ -419,13 +419,15 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
 `;
 
 export const ADMIN_DASHBOARD_CSS = `:root {
-  --bg-page: #f4f7f9;
+  --bg-page: #f7f8f3;
   --bg-surface: #ffffff;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --border-color: #cbd5e1;
-  --brand-primary: #0f766e;
-  --brand-primary-hover: #115e59;
+  --text-primary: #0f241f;
+  --text-secondary: #4b635d;
+  --border-color: #d9e3de;
+  --brand-primary: #075b49;
+  --brand-primary-hover: #06483b;
+  --brand-accent: #d7b66d;
+  --brand-soft: #e6f4f0;
   --danger: #b91c1c;
   --danger-bg: #fef2f2;
   --warning-bg: #fffbeb;
@@ -442,7 +444,7 @@ export const ADMIN_DASHBOARD_CSS = `:root {
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Noto Sans Devanagari", "Noto Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: var(--bg-page);
   color: var(--text-primary);
   line-height: 1.5;
@@ -454,7 +456,7 @@ body {
 
 .topbar {
   background-color: var(--bg-surface);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 2px solid var(--brand-accent);
   padding: 0.875rem 1.25rem;
   display: flex;
   flex-wrap: wrap;
@@ -473,14 +475,17 @@ body {
   background-color: var(--brand-primary);
   color: #ffffff;
   font-weight: 700;
-  padding: 0.35rem 0.65rem;
-  border-radius: 0.375rem;
-  font-size: 0.875rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--brand-accent);
+  border-radius: 999px;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
 }
 
 .topbar-title {
   margin: 0;
   font-size: 1.125rem;
+  color: var(--brand-primary);
 }
 
 .topbar-subtitle {
