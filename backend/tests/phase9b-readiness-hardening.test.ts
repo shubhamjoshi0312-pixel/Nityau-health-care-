@@ -99,7 +99,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
   });
 
   it('rejects missing, short, or known test JWT secrets in staging and production without leaking secret values', () => {
-    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu';
+    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu?sslmode=require';
     const shortSecret = 'too-short-secret-12345';
 
     for (const targetEnv of ['staging', 'production']) {
@@ -159,7 +159,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
   });
 
   it('requires a dedicated field-encryption secret in staging and production', () => {
-    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu';
+    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu?sslmode=require';
     const validJwtSecret = 'staging-and-prod-safe-jwt-secret-with-at-least-32-bytes!';
     for (const targetEnv of ['staging', 'production']) {
       for (const fieldKey of ['', 'too-short', 'replace_with_a_separate_32_byte_minimum_random_secret']) {
@@ -237,7 +237,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
   });
 
   it('rejects TEST_HARNESS OTP delivery in both staging and production environments', async () => {
-    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu';
+    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu?sslmode=require';
     const validSecret = 'staging-and-prod-safe-jwt-secret-with-at-least-32-bytes!';
 
     for (const targetEnv of ['staging', 'production']) {
