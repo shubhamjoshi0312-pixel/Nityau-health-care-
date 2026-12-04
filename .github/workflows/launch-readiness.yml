@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feature/launch-readiness-security-ui-dec-2026]
+    branches: [main, feature/launch-readiness-security-ui-dec-2026, feature/legal-policy-review-dec-2026]
 
 permissions:
   contents: read
