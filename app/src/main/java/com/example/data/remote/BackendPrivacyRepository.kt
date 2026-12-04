@@ -160,7 +160,7 @@ class BackendPrivacyRepository(
       return LegalDocumentsDto(
         privacyPolicyVersion = "2026.12-DPDP-v2",
         privacyPolicyLastUpdated = "2026-12-04",
-        ownerConfirmationNoticeEn = "Transparency Notice: Company registration numbers, registered office address, Grievance Officer contact details, and public hosting URL are marked as placeholders requiring owner confirmation before public production release.",
+        ownerConfirmationNoticeEn = "Transparency Notice: The legal operating entity name and business form, applicable registration details, principal business address, customer-care and grievance contacts, and public HTTPS policy URL are marked as owner-confirmation items and must be completed before public marketplace launch.",
         ownerConfirmationNoticeHi = "पारदर्शिता सूचना: विधिक संचालन इकाई का नाम और व्यवसाय का स्वरूप, लागू पंजीकरण विवरण, मुख्य व्यावसायिक पता, ग्राहक सहायता/शिकायत संपर्क और सार्वजनिक HTTPS नीति URL स्वामी की पुष्टि हेतु लंबित हैं; सार्वजनिक मार्केटप्लेस लॉन्च से पहले इन्हें पूरा करना आवश्यक है।",
         placeholdersRequiringOwnerConfirmation = listOf(
           "[OWNER_CONFIRMATION_REQUIRED: Legal Operating Entity Name and Applicable Registration Details]",
