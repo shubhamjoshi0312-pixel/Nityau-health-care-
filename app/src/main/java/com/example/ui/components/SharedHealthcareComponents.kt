@@ -43,7 +43,7 @@ fun SectionHeader(title: String, subtitle: String) {
       text = subtitle,
       style = MaterialTheme.typography.bodySmall.copy(
         color = TextMuted,
-        fontSize = 11.sp
+        fontSize = 12.sp
       )
     )
   }
@@ -64,7 +64,7 @@ fun StatusPill(text: String, bg: Color, textColor: Color) {
       style = MaterialTheme.typography.labelSmall.copy(
         fontWeight = FontWeight.Bold,
         color = textColor,
-        fontSize = 11.sp
+        fontSize = 12.sp
       )
     )
   }
@@ -123,7 +123,7 @@ fun VitalMetricCard(
           text = unit,
           style = MaterialTheme.typography.bodySmall.copy(
             color = TextMuted,
-            fontSize = 11.sp
+            fontSize = 12.sp
           ),
           modifier = Modifier.padding(bottom = 2.dp)
         )
@@ -311,7 +311,7 @@ fun VoiceAssistantDialog(
               "सत्यापित स्थानीय जानकारी • हिंदी / English"
             else
               "Truthful Local Status & Actions • Hindi / English",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextMuted
           )
         }
