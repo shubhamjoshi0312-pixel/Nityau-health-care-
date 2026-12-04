@@ -84,15 +84,15 @@ enum class NityaAyuVisualAsset(
         illustrationRes = R.drawable.ill_service_gda,
         photoRes = R.drawable.img_service_nursing_homecare,
         titleEn = "GDA Home Caregiver",
-        titleHi = "जीडीए होम केयरगिवर",
+        titleHi = "घर पर देखभाल सहायक (GDA)",
         subtitleEn = "Daily help for older people and patients",
-        subtitleHi = "बुजुर्गों और मरीजों की रोज़मर्रा देखभाल"
+        subtitleHi = "बुजुर्गों और मरीजों की रोज़मर्रा मदद"
     ),
     CRITICAL_CARE(
         illustrationRes = R.drawable.ill_service_critical_care,
         photoRes = R.drawable.img_service_nursing_homecare,
         titleEn = "Critical Care at Home",
-        titleHi = "क्रिटिकल केयर सेवा",
+        titleHi = "गंभीर मरीज की विशेष देखभाल",
         subtitleEn = "Special nursing support for seriously ill patients",
         subtitleHi = "गंभीर मरीजों के लिए विशेष नर्सिंग देखभाल"
     ),
@@ -100,7 +100,7 @@ enum class NityaAyuVisualAsset(
         illustrationRes = R.drawable.ill_service_icu,
         photoRes = R.drawable.img_service_pharmacy_hospital,
         titleEn = "Home ICU & Telemetry",
-        titleHi = "होम आईसीयू एवं मॉनिटरिंग",
+        titleHi = "ऑक्सीजन और विशेष निगरानी",
         subtitleEn = "Oxygen and patient monitoring, where available",
         subtitleHi = "जहाँ सुविधा हो, ऑक्सीजन और मरीज की निगरानी"
     ),
@@ -116,7 +116,7 @@ enum class NityaAyuVisualAsset(
         illustrationRes = R.drawable.ill_service_hospital,
         photoRes = R.drawable.img_service_pharmacy_hospital,
         titleEn = "Hospital & IPD Care",
-        titleHi = "अस्पताल एवं भर्ती सेवा",
+        titleHi = "अस्पताल और भर्ती में मदद",
         subtitleEn = "Hospital doctor visits and admission support",
         subtitleHi = "अस्पताल में डॉक्टर से मिलना और भर्ती में मदद"
     ),
@@ -140,7 +140,7 @@ enum class NityaAyuVisualAsset(
         illustrationRes = R.drawable.ill_appointment_booking,
         photoRes = R.drawable.img_service_doctor_consult,
         titleEn = "Appointment & Home Visit Booking",
-        titleHi = "अपॉइंटमेंट एवं होम विज़िट बुकिंग",
+        titleHi = "डॉक्टर या घर पर सेवा बुक करें",
         subtitleEn = "Book a doctor or a home visit",
         subtitleHi = "डॉक्टर या घर आने वाली सेवा बुक करें"
     )
@@ -435,13 +435,13 @@ fun NityaAyuServiceVisualGalleryStrip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isHindi) "नित्यायु स्वास्थ्य सेवाएं (12 श्रेणियां)" else "NityaAyu Healthcare Services (12 Specialties)",
+                text = if (isHindi) "नित्यायु की स्वास्थ्य सेवाएं" else "NityaAyu Healthcare Services",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = NityaDeepEmerald
             )
             Text(
-                text = if (isHindi) "स्वाइप करें →" else "Swipe →",
+                text = if (isHindi) "और सेवाएं देखने के लिए स्वाइप करें →" else "Swipe to see more →",
                 fontSize = 12.sp,
                 color = NityaEmerald,
                 fontWeight = FontWeight.SemiBold
