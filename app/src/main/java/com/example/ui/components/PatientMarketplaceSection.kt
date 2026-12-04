@@ -580,7 +580,7 @@ fun PatientMarketplaceSection(
                 },
                 modifier = Modifier.testTag("marketplace_reset_filter_btn")
               ) {
-                Text(if (isHindi) "फ़िल्टर रीसेट करें" else "Reset Filter", fontSize = 11.sp)
+                Text(if (isHindi) "फ़िल्टर रीसेट करें" else "Reset Filter", fontSize = 12.sp)
               }
             }
           }
@@ -602,7 +602,7 @@ fun PatientMarketplaceSection(
                 onClick = { loadCatalogAndBookings(categoryOverride = selectedCategoryCode) },
                 modifier = Modifier.testTag("marketplace_retry_btn")
               ) {
-                Text(if (isHindi) "पुनः प्रयास करें" else "Retry", fontSize = 11.sp)
+                Text(if (isHindi) "पुनः प्रयास करें" else "Retry", fontSize = 12.sp)
               }
             }
           }
@@ -656,7 +656,7 @@ fun PatientMarketplaceSection(
                       )
                       Text(
                         text = "${partner.displayName} • $catLabel • ${partner.serviceCity} (${partner.servicePincode})",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = TextMuted
                       )
                     }
@@ -682,7 +682,7 @@ fun PatientMarketplaceSection(
                         "मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)}"
                       else
                         "Base Price: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)}",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       fontWeight = FontWeight.SemiBold,
                       color = TextDark
                     )
@@ -692,7 +692,7 @@ fun PatientMarketplaceSection(
                           "होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
                         else
                           "Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}",
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = TealDark
                       )
                     }
@@ -703,7 +703,7 @@ fun PatientMarketplaceSection(
                       "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • मोड: ${svc.deliveryMode}"
                     else
                       "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: ${svc.deliveryMode}",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = TealPrimary
                   )
@@ -711,7 +711,7 @@ fun PatientMarketplaceSection(
                   if (item.availableSlots.isEmpty()) {
                     Text(
                       text = if (isHindi) "वर्तमान में कोई खुला समय स्लॉट उपलब्ध नहीं है।" else "No open availability slots currently published.",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       color = WarningAmber
                     )
                   } else {
@@ -720,7 +720,7 @@ fun PatientMarketplaceSection(
                         "उपलब्ध स्लॉट (${item.availableSlots.size}): ${item.availableSlots.first().slotStartTime.take(16)}"
                       else
                         "Available Slots (${item.availableSlots.size}): Next ${item.availableSlots.first().slotStartTime.take(16)}",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       color = SuccessGreen
                     )
                     Button(
@@ -1079,7 +1079,7 @@ fun PatientMarketplaceSection(
                       "कुल राशि: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise, true)} (मूल: ${BackendMarketplaceRepository.formatPaiseToInr(booking.quotedBasePricePaise)}, होम विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(booking.quotedHomeVisitFeePaise)}, कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(booking.platformCommissionPaise)})"
                     else
                       "Final Amount: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise, true)} (Base: ${BackendMarketplaceRepository.formatPaiseToInr(booking.quotedBasePricePaise)}, Visit: ${BackendMarketplaceRepository.formatPaiseToInr(booking.quotedHomeVisitFeePaise)}, Commission: ${BackendMarketplaceRepository.formatPaiseToInr(booking.platformCommissionPaise)})",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextDark
                   )
 
@@ -1088,7 +1088,7 @@ fun PatientMarketplaceSection(
                       "भुगतान स्थिति: ${booking.paymentStatus} • रिफंड स्थिति: ${booking.refundStatus}"
                     else
                       "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
                     modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
