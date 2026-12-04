@@ -107,6 +107,9 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(htmlRes.text, /NityaAyu Healthcare — Admin Operations Dashboard/);
     assert.match(htmlRes.text, /FINANCE_ADMIN/);
     assert.match(htmlRes.text, /option value="FINANCE_ADMIN">FINANCE_ADMIN/);
+    assert.match(htmlRes.text, /change-password-toggle-btn/);
+    assert.match(htmlRes.text, /change-password-form/);
+    assert.match(htmlRes.text, /\/api\/v1\/auth\/change-password/);
 
     const cssRes = await request(app).get('/admin/styles.css');
     assert.equal(cssRes.status, 200);
@@ -154,7 +157,36 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.equal(shouldUseSecureCookies(mockHttpReq, 'test'), false);
   });
 
-  it('3. preserves 100% backward-compatible Authorization: Bearer authentication without requiring cookies or CSRF headers', async () => {
+  it('3. allows an authenticated admin to change their own password with CSRF protection and rotated session', async () => {
+    const session = await bootstrapAndLoginSuperAdmin();
+    const changed = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Cookie', session.cookieHeader)
+      .set(CSRF_HEADER_NAME, session.csrfToken)
+      .set('Host', 'localhost:3000')
+      .set('Origin', 'http://localhost:3000')
+      .send({
+        currentPassword: 'AdminPassword123!',
+        newPassword: 'NityaAyuOwner2026!',
+      });
+    assert.equal(changed.status, 200);
+    assert.equal(changed.body.data.user.role, 'SUPER_ADMIN');
+    assert.ok(changed.headers['set-cookie'], 'Password change must rotate session cookies');
+
+    const oldLogin = await request(app).post('/api/v1/auth/login').send({
+      mobile: '9876500001',
+      password: 'AdminPassword123!',
+    });
+    assert.equal(oldLogin.status, 401);
+
+    const newLogin = await request(app).post('/api/v1/auth/login').send({
+      mobile: '9876500001',
+      password: 'NityaAyuOwner2026!',
+    });
+    assert.equal(newLogin.status, 200);
+  });
+
+  it('4. preserves 100% backward-compatible Authorization: Bearer authentication without requiring cookies or CSRF headers', async () => {
     const session = await bootstrapAndLoginSuperAdmin();
 
     // Create a user using Bearer token only (no Cookie, no X-CSRF-Token)
@@ -171,7 +203,7 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.equal(createRes.body.data.role, 'OPERATIONS_ADMIN');
   });
 
-  it('4. enforces CSRF double-submit and Origin validation on cookie-authenticated state-changing requests', async () => {
+  it('5. enforces CSRF double-submit and Origin validation on cookie-authenticated state-changing requests', async () => {
     const session = await bootstrapAndLoginSuperAdmin();
 
     // Safe GET request works with session cookie alone
@@ -238,7 +270,7 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.equal(validCsrfRes.status, 201);
   });
 
-  it('5. blocks non-admin roles (PATIENT and STAFF_NURSE) from accessing admin APIs and dashboard capabilities', async () => {
+  it('6. blocks non-admin roles (PATIENT and STAFF_NURSE) from accessing admin APIs and dashboard capabilities', async () => {
     const adminSession = await bootstrapAndLoginSuperAdmin();
 
     // Register a patient
@@ -287,7 +319,7 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.equal(nurseCaps.canViewUsers, false);
   });
 
-  it('6. enforces role-based capabilities across SUPER_ADMIN, OPERATIONS_ADMIN, CLINICAL_ADMIN, and SUPPORT_ADMIN', async () => {
+  it('7. enforces role-based capabilities across SUPER_ADMIN, OPERATIONS_ADMIN, CLINICAL_ADMIN, and SUPPORT_ADMIN', async () => {
     const superSession = await bootstrapAndLoginSuperAdmin();
 
     // Provision OPERATIONS_ADMIN, CLINICAL_ADMIN, SUPPORT_ADMIN
