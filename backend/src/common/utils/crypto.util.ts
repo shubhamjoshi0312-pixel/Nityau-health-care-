@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import jwt, { type SignOptions } from 'jsonwebtoken';
-import { env } from '../../config/env.js';
+import { env, isStagingOrProductionEnv, MIN_JWT_SECRET_BYTES } from '../../config/env.js';
 import { UserRole } from '../types/roles.enum.js';
 
 export interface AccessTokenPayload {
@@ -132,11 +132,20 @@ export const cryptoUtil = {
 };
 
 function deriveFieldEncryptionKey(): Buffer {
-  const rawSecret =
-    process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY ||
-    process.env.JWT_ACCESS_SECRET ||
-    env.JWT_ACCESS_SECRET;
-  return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v1:${rawSecret}`, 'utf8').digest();
+  const dedicatedSecret = process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY?.trim() || '';
+  if (isStagingOrProductionEnv()) {
+    if (Buffer.byteLength(dedicatedSecret, 'utf8') < MIN_JWT_SECRET_BYTES) {
+      throw new Error(
+        'MARKETPLACE_FIELD_ENCRYPTION_KEY must be explicitly configured with at least 32 bytes in staging and production.'
+      );
+    }
+    // Never reuse the JWT signing secret for patient/partner field encryption.
+    return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v1:${dedicatedSecret}`, 'utf8').digest();
+  }
+
+  // Local tests/development may use the JWT secret as a compatibility fallback only.
+  const developmentSecret = dedicatedSecret || env.JWT_ACCESS_SECRET;
+  return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v1:${developmentSecret}`, 'utf8').digest();
 }
 
 /**
