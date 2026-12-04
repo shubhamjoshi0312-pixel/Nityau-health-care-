@@ -1069,16 +1069,26 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
     try {
       const caps = getRoleCapabilities(state.currentUser.role);
-      const requests = [
-        apiRequest('/api/v1/health'),
-        apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0'),
-        apiRequest('/api/v1/admin/users?limit=5&offset=0'),
-      ];
+      // Do not request restricted patient, booking or user data for roles that cannot view it.
+      const requestEntries = [['health', apiRequest('/api/v1/health')]];
+      if (caps && caps.canViewBookings) {
+        requestEntries.push(['bookings', apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0')]);
+      }
+      if (caps && caps.canViewUsers) {
+        requestEntries.push(['users', apiRequest('/api/v1/admin/users?limit=5&offset=0')]);
+      }
       if (caps && caps.canViewAuditLogs) {
-        requests.push(apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0'));
+        requestEntries.push(['audit', apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0')]);
       }
 
-      const [health, bookingsData, usersData, auditData] = await Promise.all(requests);
+      const responseEntries = await Promise.all(
+        requestEntries.map(async ([key, request]) => [key, await request])
+      );
+      const data = Object.fromEntries(responseEntries);
+      const health = data.health;
+      const bookingsData = data.bookings;
+      const usersData = data.users;
+      const auditData = data.audit;
       clearNode(metricsNode);
 
       const cards = [
@@ -1086,22 +1096,26 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           label: 'Backend Service Health',
           value: health && health.status === 'ok' ? 'ONLINE (OK)' : 'DEGRADED',
         },
-        {
+      ];
+      if (caps && caps.canViewBookings) {
+        cards.push({
           label: 'Total Home-Care Bookings',
           value: bookingsData && bookingsData.pagination ? bookingsData.pagination.total : 0,
-        },
-        {
+        });
+      }
+      if (caps && caps.canViewUsers) {
+        cards.push({
           label: 'Registered User Accounts',
           value: usersData && usersData.pagination ? usersData.pagination.total : 0,
-        },
-        {
-          label: 'Recorded Audit Events',
-          value:
-            caps && caps.canViewAuditLogs && auditData && auditData.pagination
-              ? auditData.pagination.total
-              : 'Restricted by Role',
-        },
-      ];
+        });
+      }
+      cards.push({
+        label: 'Recorded Audit Events',
+        value:
+          caps && caps.canViewAuditLogs && auditData && auditData.pagination
+            ? auditData.pagination.total
+            : 'Restricted by Role',
+      });
 
       cards.forEach((item) => {
         const card = el('div', 'metric-card');
@@ -1110,10 +1124,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         metricsNode.appendChild(card);
       });
 
-      renderBookingsTable(
-        recentNode,
-        bookingsData && Array.isArray(bookingsData.items) ? bookingsData.items : []
-      );
+      if (caps && caps.canViewBookings) {
+        renderBookingsTable(
+          recentNode,
+          bookingsData && Array.isArray(bookingsData.items) ? bookingsData.items : []
+        );
+      } else {
+        recentNode.appendChild(el('div', 'empty-state', 'Booking and patient details are restricted for this role.'));
+      }
     } catch (err) {
       clearNode(metricsNode);
       showBanner(err.message, err.status === 0 ? 'warning' : 'error');
