@@ -41,7 +41,7 @@ enum class NityaAyuVisualAsset(
     val subtitleHi: String
 ) {
     PATIENT_HERO_BANNER(
-        illustrationRes = R.drawable.img_nityaayu_logo_symbol,
+        illustrationRes = R.drawable.ic_nityaayu_brand_mark,
         photoRes = R.drawable.img_patient_hero_banner,
         titleEn = "Trusted Indian Family & Home Healthcare",
         titleHi = "विश्वसनीय भारतीय पारिवारिक एवं होम हेल्थकेयर",
