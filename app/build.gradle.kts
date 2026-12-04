@@ -99,7 +99,7 @@ android {
                     releaseKeyPasswordValue.orNull
                 )
                 if (credentials.any { it.isNullOrBlank() } ||
-                    storePath.isNullOrBlank() || !file(storePath).isFile) {
+                    storePath.isNullOrBlank() || !project.file(storePath).isFile) {
                     throw GradleException(
                         "Release packaging blocked: configure RELEASE_STORE_FILE, " +
                             "RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD " +
