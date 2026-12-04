@@ -14,6 +14,18 @@ const ALL_ADMIN_ROLES = [
   UserRole.CLINICAL_ADMIN,
   UserRole.SUPPORT_ADMIN,
 ];
+const OPERATIONAL_ADMIN_ROLES = [
+  UserRole.SUPER_ADMIN,
+  UserRole.OPERATIONS_ADMIN,
+  UserRole.CLINICAL_ADMIN,
+  UserRole.SUPPORT_ADMIN,
+];
+const FINANCE_ADMIN_ROLES = [UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN];
+const PAYOUT_ACCOUNT_ADMIN_ROLES = [
+  UserRole.SUPER_ADMIN,
+  UserRole.OPERATIONS_ADMIN,
+  UserRole.FINANCE_ADMIN,
+];
 
 function getActor(req: AuthenticatedRequest): { userId: string; role: UserRole } {
   return {
@@ -454,7 +466,7 @@ export const adminMarketplaceRouter = Router();
 adminMarketplaceRouter.patch(
   '/partners/:partnerId/verify',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...OPERATIONAL_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminVerifyPartnerProfile(
@@ -472,7 +484,7 @@ adminMarketplaceRouter.patch(
 adminMarketplaceRouter.patch(
   '/payout-accounts/:accountId/verify',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...PAYOUT_ACCOUNT_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminVerifyPayoutAccount(
@@ -490,7 +502,7 @@ adminMarketplaceRouter.patch(
 adminMarketplaceRouter.patch(
   '/services/:serviceId/approve',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...OPERATIONAL_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminApproveServiceCatalog(
@@ -508,7 +520,7 @@ adminMarketplaceRouter.patch(
 adminMarketplaceRouter.post(
   '/commission-configs',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...FINANCE_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const config = await marketplaceService.adminUpsertCommissionConfig(getActor(req), req.body);
@@ -522,7 +534,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.get(
   '/bookings/:bookingId',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...OPERATIONAL_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.getMarketplaceBookingById(
@@ -539,7 +551,7 @@ adminMarketplaceRouter.get(
 adminMarketplaceRouter.post(
   '/bookings/:bookingId/escalate-unresponsive',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...OPERATIONAL_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.escalateUnresponsiveBooking(
@@ -556,7 +568,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.post(
   '/bookings/:bookingId/resolve-unresponsive',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...OPERATIONAL_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.adminResolveUnresponsiveEscalation(
@@ -574,7 +586,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.post(
   '/payments/:paymentId/verify',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...FINANCE_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminVerifyPayment(
@@ -592,7 +604,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.post(
   '/refund-reserve/top-up',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...FINANCE_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminTopUpRefundReserve(getActor(req), req.body);
@@ -606,7 +618,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.post(
   '/refunds/:refundId/process',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...FINANCE_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminProcessRefundRequest(
@@ -624,7 +636,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.post(
   '/settlements/release-mature',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...FINANCE_ADMIN_ROLES),
   async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.releaseMatureSettlements();
@@ -638,7 +650,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.post(
   '/payout-requests/:payoutId/settle',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...FINANCE_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminSettlePayoutRequest(
@@ -656,7 +668,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.post(
   '/recoveries/:recoveryId/resolve',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...FINANCE_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminResolveRecoveryLedger(
@@ -674,7 +686,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.post(
   '/disputes/:ticketId/resolve',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(...OPERATIONAL_ADMIN_ROLES),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminResolveDisputeTicket(
