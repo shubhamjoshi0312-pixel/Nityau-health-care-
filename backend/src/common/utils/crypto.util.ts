@@ -56,7 +56,12 @@ export const cryptoUtil = {
     storedHashHex: string,
     storedSalt: string
   ): Promise<boolean> {
-    if (!storedHashHex || !storedSalt) {
+    // Stored values are generated as a 64-byte scrypt hash and a 16-byte hex salt.
+    // Reject malformed encodings before Buffer.from(), which otherwise accepts partial hex.
+    if (
+      !/^[0-9a-f]{128}$/i.test(storedHashHex) ||
+      !/^[0-9a-f]{32}$/i.test(storedSalt)
+    ) {
       return false;
     }
     const derivedKey = await scryptAsync(password, storedSalt);
@@ -81,7 +86,7 @@ export const cryptoUtil = {
    * Verifies a candidate OTP against a stored HMAC-SHA256 hash using timing-safe comparison.
    */
   verifyOtpHash(otp: string, contextSalt: string, expectedHashHex: string | null): boolean {
-    if (!otp || !expectedHashHex) {
+    if (!otp || !expectedHashHex || !/^[0-9a-f]{64}$/i.test(expectedHashHex)) {
       return false;
     }
     const candidateHex = this.hashOtp(otp, contextSalt);
