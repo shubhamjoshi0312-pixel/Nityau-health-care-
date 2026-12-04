@@ -118,12 +118,12 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
     <!-- AUTHENTICATED APPLICATION SHELL -->
     <div id="app-shell" class="hidden">
       <nav class="nav-tabs" aria-label="Admin Operations Navigation">
-        <button type="button" class="nav-tab active" data-screen="overview">1. Overview</button>
-        <button type="button" id="nav-tab-bookings" class="nav-tab" data-screen="bookings">2. Booking Queue</button>
-        <button type="button" id="nav-tab-booking-detail" class="nav-tab" data-screen="booking-detail">3. Booking &amp; Dispatch</button>
-        <button type="button" id="nav-tab-users" class="nav-tab" data-screen="users">4. User Directory</button>
-        <button type="button" id="nav-tab-audit" class="nav-tab" data-screen="audit-logs">5. Audit Logs</button>
-        <button type="button" id="nav-tab-marketplace" class="nav-tab" data-screen="marketplace">6. Marketplace Operations</button>
+        <button type="button" class="nav-tab active" data-screen="overview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/></svg>1. Overview</button>
+        <button type="button" id="nav-tab-bookings" class="nav-tab" data-screen="bookings"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3v3m10-3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1z"/><path d="m8 14 2 2 5-5"/></svg>2. Booking Queue</button>
+        <button type="button" id="nav-tab-booking-detail" class="nav-tab" data-screen="booking-detail"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h4"/><path d="m15 16 2 2 4-4"/></svg>3. Booking &amp; Dispatch</button>
+        <button type="button" id="nav-tab-users" class="nav-tab" data-screen="users"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 8v6m3-3h-6"/></svg>4. User Directory</button>
+        <button type="button" id="nav-tab-audit" class="nav-tab" data-screen="audit-logs"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg>5. Audit Logs</button>
+        <button type="button" id="nav-tab-marketplace" class="nav-tab" data-screen="marketplace"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9 5 3h14l2 6"/><path d="M4 9v11h16V9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M9 20v-6h6v6"/></svg>6. Marketplace Operations</button>
       </nav>
 
       <!-- SCREEN 2: OVERVIEW -->
@@ -613,6 +613,10 @@ body {
 }
 
 .nav-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
@@ -622,6 +626,17 @@ body {
   font-size: 0.875rem;
   cursor: pointer;
   min-height: 44px;
+}
+
+.nav-icon {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .nav-tab.active {
