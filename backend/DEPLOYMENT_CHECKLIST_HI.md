@@ -299,7 +299,7 @@ Render के **Free Web Service** प्लान में वेब डैश
   - Production/staging में JWT secret या साझा fallback secret का उपयोग न करें।
   - Secret को केवल hosting secret manager में रखें; GitHub, .env.example, चैट या logs में वास्तविक मान न डालें।
 
-- [ ] **8. सेशन समाप्ति (Session Expiry — 15 मिनट बाद)**:
+- [ ] **9. सेशन समाप्ति (Session Expiry — 15 मिनट बाद)**:
   - `JWT_ACCESS_EXPIRES_IN` डिफ़ॉल्ट रूप से `15m` है। 15 मिनट बाद जब टोकन समाप्त हो जाए, तो रिफ्रेश करने पर ऐप को सुरक्षित रूप से `401` पकड़कर **"पुनः लॉगिन करें (Sign In Again)"** स्क्रीन दिखानी चाहिए।
 
 ---
