@@ -124,6 +124,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <button type="button" id="nav-tab-users" class="nav-tab" data-screen="users"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 8v6m3-3h-6"/></svg>4. User Directory</button>
         <button type="button" id="nav-tab-audit" class="nav-tab" data-screen="audit-logs"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg>5. Audit Logs</button>
         <button type="button" id="nav-tab-marketplace" class="nav-tab" data-screen="marketplace"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9 5 3h14l2 6"/><path d="M4 9v11h16V9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M9 20v-6h6v6"/></svg>6. Marketplace Operations</button>
+        <button type="button" id="nav-tab-qa" class="nav-tab" data-screen="qa-readiness">7. Build &amp; QA Status</button>
       </nav>
 
       <!-- SCREEN 2: OVERVIEW -->
@@ -446,6 +447,24 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           </div>
           <div id="marketplace-payouts-container" class="table-responsive"></div>
         </div>
+      </section>
+      <section id="screen-qa-readiness" class="screen-panel hidden" aria-labelledby="qa-readiness-heading">
+        <div class="section-header">
+          <div><h2 id="qa-readiness-heading" class="section-title">Build &amp; QA Readiness</h2>
+          <p class="section-note">Live backend/database checks. Android and backend CI run details open in GitHub Actions.</p></div>
+          <button type="button" id="refresh-qa-status-btn" class="btn btn-secondary">Refresh Checks</button>
+        </div>
+        <div id="qa-readiness-metrics" class="metrics-grid"><div class="empty-state">Loading readiness checks…</div></div>
+        <div class="card"><h3 class="subsection-title">Automated Build &amp; Test Runs</h3>
+          <p class="section-note">See the latest run, job results, logs and QA artifacts. Passing CI is not production launch approval.</p>
+          <p><a href="https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions" target="_blank" rel="noopener noreferrer">View NityaAyu GitHub Actions</a></p></div>
+        <div class="card"><h3 class="subsection-title">Remaining Release Gates</h3><ul>
+          <li>Production HTTPS backend, database and verified backup/restore</li>
+          <li>Dedicated production encryption and provider webhook secrets</li>
+          <li>DLT SMS OTP provider and production Android signing key</li>
+          <li>Legal entity, customer-care and grievance contact details</li>
+          <li>Verified partners, physical-device QA and security/legal review</li>
+        </ul><p class="section-note">Informational checklist; pending items are not marked complete.</p></div>
       </section>
     </div>
   </main>
@@ -1067,6 +1086,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       users: document.getElementById('screen-users'),
       'audit-logs': document.getElementById('screen-audit-logs'),
       marketplace: document.getElementById('screen-marketplace'),
+      'qa-readiness': document.getElementById('screen-qa-readiness'),
     };
     Object.keys(panels).forEach((key) => {
       if (panels[key]) {
@@ -1087,6 +1107,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (screenName === 'users') loadUsersDirectory(state.usersOffset);
     if (screenName === 'audit-logs') loadAuditLogs(state.auditOffset);
     if (screenName === 'marketplace') loadMarketplaceOperations();
+    if (screenName === 'qa-readiness') loadQaReadiness();
   }
 
   function applyRolePermissionsUI(user) {
@@ -1839,6 +1860,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     document.getElementById('refresh-current-btn').addEventListener('click', () => {
       switchScreen(state.activeScreen);
     });
+    const qaRefresh = document.getElementById('refresh-qa-status-btn');
+    if (qaRefresh) qaRefresh.addEventListener('click', loadQaReadiness);
 
     document.querySelectorAll('.nav-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2325,6 +2348,28 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     });
     table.appendChild(tbody);
     container.appendChild(table);
+  }
+
+  async function loadQaReadiness() {
+    const container = document.getElementById('qa-readiness-metrics');
+    if (!container) return;
+    clearNode(container);
+    container.appendChild(el('div', 'empty-state', 'Checking backend and database readiness…'));
+    const checks = await Promise.allSettled([apiRequest('/api/v1/health'), apiRequest('/api/v1/health/ready')]);
+    clearNode(container);
+    const addMetric = (label, value, detail) => {
+      const card = el('div', 'metric-card');
+      card.appendChild(el('p', 'metric-label', label));
+      card.appendChild(el('p', 'metric-value', value));
+      if (detail) card.appendChild(el('p', 'section-note', detail));
+      container.appendChild(card);
+    };
+    const health = checks[0];
+    addMetric('Backend Service', health.status === 'fulfilled' && health.value && health.value.status === 'ok' ? 'ONLINE' : 'UNAVAILABLE', health.status === 'rejected' ? health.reason.message : 'Health endpoint check');
+    const ready = checks[1];
+    addMetric('Database Readiness', ready.status === 'fulfilled' && ready.value && ready.value.status === 'ready' ? 'READY' : 'NOT READY', ready.status === 'rejected' ? ready.reason.message : 'Database connectivity check');
+    addMetric('Android / Backend CI', 'OPEN GITHUB ACTIONS', 'Latest automated workflow runs and QA artifacts');
+    container.appendChild(el('p', 'section-note', 'Last checked: ' + new Date().toLocaleString()));
   }
 
   async function init() {
