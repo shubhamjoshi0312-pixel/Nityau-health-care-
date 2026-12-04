@@ -18,13 +18,27 @@ jobs:
   backend:
     name: Validate, build and test backend
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: nityaayu_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_user -d nityaayu_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://ci_user:ci_password@127.0.0.1:5432/nityaayu_ci
+      DATABASE_URL: postgresql://ci_user:ci_password@127.0.0.1:5432/nityaayu_ci?schema=public
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -63,6 +77,12 @@ jobs:
 
       - name: Generate Prisma Client
         run: npm run db:generate
+
+      - name: Apply migrations to disposable CI PostgreSQL
+        run: npm run migrate:deploy
+
+      - name: Verify CI database migration status
+        run: npm run migrate:status
 
       - name: Compile backend
         run: npm run build
