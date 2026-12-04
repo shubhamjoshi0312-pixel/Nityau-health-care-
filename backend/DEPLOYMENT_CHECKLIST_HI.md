@@ -58,6 +58,7 @@
 | `PORT` | `4000` (या क्लाउड द्वारा प्रदत्त) | वैकल्पिक (डिफ़ॉल्ट `4000`; Render अपने आप `PORT` सेट करता है)। |
 | `DATABASE_URL` | `postgresql://<user>:<pass>@<host>:5432/<dbname>?sslmode=require` | **अनिवार्य**। `postgresql://` या `postgres://` से शुरू होना चाहिए और अंत में `?sslmode=require` होना चाहिए। |
 | `JWT_ACCESS_SECRET` | *(कम से कम 32 अक्षरों की रैंडम स्ट्रिंग)* | **अनिवार्य**। ध्यान दें: इसका नाम `JWT_SECRET` **नहीं** है, बल्कि **`JWT_ACCESS_SECRET`** है। यह कम से कम 32 बाइट्स (32+ अक्षर) लंबा होना चाहिए और `changeme` या `secret` जैसा प्लेसहोल्डर नहीं हो सकता। |
+| `MARKETPLACE_FIELD_ENCRYPTION_KEY` | *(JWT से अलग, कम से कम 32 बाइट्स की रैंडम सीक्रेट वैल्यू)* | **स्टेजिंग/प्रोडक्शन में अनिवार्य**। मरीज के पते, क्लिनिकल नोट्स, पार्टनर लाइसेंस और payout विवरण के AES-256-GCM एन्क्रिप्शन के लिए। इसे JWT key से अलग रखें, Secret Manager में सुरक्षित रखें और बिना re-encryption योजना के कभी न बदलें। उदाहरण जनरेट करने के लिए `openssl rand -base64 48` चलाएँ; वास्तविक सीक्रेट चैट या GitHub में न डालें। |
 | `JWT_ACCESS_EXPIRES_IN` | `15m` | वैकल्पिक (डिफ़ॉल्ट `15m` = 15 मिनट)। |
 | `JWT_ISSUER` | `nityaayu-healthcare-api` | वैकल्पिक (डिफ़ॉल्ट `nityaayu-healthcare-api`)। |
 | `JWT_AUDIENCE` | `nityaayu-healthcare-client` | वैकल्पिक (डिफ़ॉल्ट `nityaayu-healthcare-client`)। |
