@@ -212,7 +212,7 @@ fun NityaAyuOfficialBrandHeroCard(
                     text = if (isHindi) "नित्यायु हेल्थकेयर • आयुष्मान एवं ग्रामीण स्वास्थ्य" else "NITYAAYU HEALTHCARE • INTEGRATED CARE",
                     color = NityaDeepEmerald,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
@@ -249,10 +249,10 @@ fun NityaAyuPortalLogoEmblem(
         Image(
             painter = painterResource(id = R.drawable.img_nityaayu_logo_symbol),
             contentDescription = "NityaAyu Healthcare Emblem",
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(2.dp)
+                .padding(3.dp)
                 .clip(CircleShape)
         )
     }
@@ -609,7 +609,7 @@ fun NityaAyuIllustratedStateCard(
             ) {
                 Text(
                     text = if (isHindi) stateType.badgeHi else stateType.badgeEn,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = NityaDeepEmerald,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
