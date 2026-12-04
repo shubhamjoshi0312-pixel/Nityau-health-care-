@@ -184,9 +184,9 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     }
   });
 
-  it('rejects malformed stored password and OTP hash encodings before comparison', () => {
-    assert.equal(cryptoUtil.verifyPassword('Password123!', 'g'.repeat(128), 'a'.repeat(32)), false);
-    assert.equal(cryptoUtil.verifyPassword('Password123!', 'a'.repeat(128), 'g'.repeat(32)), false);
+  it('rejects malformed stored password and OTP hash encodings before comparison', async () => {
+    assert.equal(await cryptoUtil.verifyPassword('Password123!', 'g'.repeat(128), 'a'.repeat(32)), false);
+    assert.equal(await cryptoUtil.verifyPassword('Password123!', 'a'.repeat(128), 'g'.repeat(32)), false);
     assert.equal(cryptoUtil.verifyOtpHash('123456', 'test-context', 'g'.repeat(64)), false);
     assert.equal(cryptoUtil.verifyOtpHash('123456', 'test-context', 'a'.repeat(63)), false);
 
