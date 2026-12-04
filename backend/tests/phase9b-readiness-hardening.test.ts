@@ -147,7 +147,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu';
     const validJwtSecret = 'staging-and-prod-safe-jwt-secret-with-at-least-32-bytes!';
     for (const targetEnv of ['staging', 'production']) {
-      for (const fieldKey of ['', 'too-short']) {
+      for (const fieldKey of ['', 'too-short', 'replace_with_a_separate_32_byte_minimum_random_secret']) {
         assert.throws(
           () => validateRuntimeEnvironment({
             NODE_ENV: targetEnv,
