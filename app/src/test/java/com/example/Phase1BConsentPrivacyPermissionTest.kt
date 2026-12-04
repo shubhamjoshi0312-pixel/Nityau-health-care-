@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -286,13 +287,13 @@ class Phase1BConsentPrivacyPermissionTest {
     runBlocking {
       NityaAyuConsentGovernanceManager.recordFirstLaunchLegalAcceptance(
         preferencesRepo = preferencesRepo,
-        termsVersion = "2026.12-TERMS-v2",
-        privacyVersion = "2026.12-DPDP-v2"
+        termsVersion = "2026.11-TERMS-v1",
+        privacyVersion = "2026.11-DPDP-v1"
       )
     }
 
-    var activeTermsVersion by mutableStateOf("2026.12-TERMS-v2")
-    var activePrivacyVersion by mutableStateOf("2026.12-DPDP-v2")
+    var activeTermsVersion by mutableStateOf("2026.11-TERMS-v1")
+    var activePrivacyVersion by mutableStateOf("2026.11-DPDP-v1")
     val enteredSessions = CopyOnWriteArrayList<String>()
 
     composeRule.setContent {
@@ -666,6 +667,13 @@ class Phase1BConsentPrivacyPermissionTest {
       createBookingCalls.get() == 1
     }
     assertTrue(consentRequests.contains(true))
+
+    // Wait until the booking request has fully settled and the consent controls are re-enabled.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      runCatching {
+        composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").assertIsEnabled()
+      }.isSuccess
+    }
 
     // 3. Withdraw MARKETPLACE_SERVICE_DELIVERY consent via inline Withdraw button
     composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").performScrollTo().performClick()
