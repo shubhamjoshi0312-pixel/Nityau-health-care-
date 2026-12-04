@@ -4,9 +4,9 @@ import androidx.compose.ui.graphics.Color
 
 // Official NityaAyu Healthcare Brand Color System
 val NityaDeepEmerald = Color(0xFF075B49)
-val NityaEmerald = Color(0xFF0E8B70)
+val NityaEmerald = Color(0xFF08745D)
 val NityaIvory = Color(0xFFF7F8F3)
-val NityaGold = Color(0xFFD7B66D)
+val NityaGold = Color(0xFFE4C779)
 val NityaGoldLight = Color(0xFFFBF5E6)
 val NityaGoldDark = Color(0xFF8C6B23)
 
@@ -19,9 +19,9 @@ val AyushmanOrange = Color(0xFFEA580C)
 val AyushmanOrangeLight = Color(0xFFFFF7ED)
 
 val StaffNavy = Color(0xFF075B49)
-val StaffNavyLight = Color(0xFF0E8B70)
+val StaffNavyLight = Color(0xFF08745D)
 
-val SuccessGreen = Color(0xFF0E8B70)
+val SuccessGreen = Color(0xFF08745D)
 val SuccessLight = Color(0xFFDCFCE7)
 
 val EmergencyRed = Color(0xFFDC2626)
