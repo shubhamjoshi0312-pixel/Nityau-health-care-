@@ -693,7 +693,7 @@ fun PartnerMarketplaceConsoleSection(
                     value = slotStartInput,
                     onValueChange = { slotStartInput = it },
                     label = { Text(if (isHindi) "प्रारंभ समय (ISO-8601)" else "Start ISO-8601", fontSize = 12.sp) },
-                    placeholder = { Text("YYYY-MM-DDTHH:MM:00Z", fontSize = 11.sp) },
+                    placeholder = { Text("YYYY-MM-DDTHH:MM:00Z", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_slot_start_input")
                   )
@@ -701,7 +701,7 @@ fun PartnerMarketplaceConsoleSection(
                     value = slotEndInput,
                     onValueChange = { slotEndInput = it },
                     label = { Text(if (isHindi) "समाप्ति समय (ISO-8601)" else "End ISO-8601", fontSize = 12.sp) },
-                    placeholder = { Text("YYYY-MM-DDTHH:MM:00Z", fontSize = 11.sp) },
+                    placeholder = { Text("YYYY-MM-DDTHH:MM:00Z", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_slot_end_input")
                   )
