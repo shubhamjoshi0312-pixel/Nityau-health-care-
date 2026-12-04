@@ -360,7 +360,7 @@ fun HomeCareAndServerSyncSection(
           is RemoteResourceState.OfflineLocalOnly -> {
             Text(
               text = if (isHindi) state.noticeHi else state.noticeEn,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextMuted,
               lineHeight = 15.sp
             )
@@ -371,7 +371,7 @@ fun HomeCareAndServerSyncSection(
               Spacer(modifier = Modifier.width(8.dp))
               Text(
                 text = if (isHindi) "सर्वर प्रोफ़ाइल सत्यापित की जा रही है..." else "Verifying patient profile with server...",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextMuted
               )
             }
@@ -383,7 +383,7 @@ fun HomeCareAndServerSyncSection(
                 "सर्वर द्वारा पुष्ट मरीज आईडी: ${remote.patientId} • प्रोफ़ाइल पूर्णता: ${remote.profileCompletionPercentage}% • वर्गीकरण: ${remote.importantMedicalInfo.classification}"
               else
                 "Server-Confirmed ID: ${remote.patientId} • Completion: ${remote.profileCompletionPercentage}% • Classification: ${remote.importantMedicalInfo.classification}",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextDark,
               fontWeight = FontWeight.Medium
             )
@@ -391,7 +391,7 @@ fun HomeCareAndServerSyncSection(
           is RemoteResourceState.Unauthorized -> {
             Text(
               text = if (isHindi) state.messageHi else state.messageEn,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = EmergencyRed,
               fontWeight = FontWeight.Medium
             )
@@ -400,27 +400,27 @@ fun HomeCareAndServerSyncSection(
               onClick = onSessionExpiredOrRevoked,
               modifier = Modifier.testTag("reauth_session_btn")
             ) {
-              Text(if (isHindi) "पुनः लॉगिन करें" else "Sign In Again", fontSize = 11.sp)
+              Text(if (isHindi) "पुनः लॉगिन करें" else "Sign In Again", fontSize = 12.sp)
             }
           }
           is RemoteResourceState.ValidationError -> {
             Text(
               text = if (isHindi) state.messageHi else state.messageEn,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = EmergencyRed
             )
           }
           is RemoteResourceState.ServerError -> {
             Text(
               text = if (isHindi) state.messageHi else state.messageEn,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = EmergencyRed
             )
           }
           is RemoteResourceState.Empty, is RemoteResourceState.Idle -> {
             Text(
               text = if (isHindi) "सर्वर कनेक्शन तैयार है।" else "Server connection ready.",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = TextMuted
             )
           }
@@ -543,7 +543,7 @@ fun HomeCareAndServerSyncSection(
             ) {
               Text(
                 text = notice,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = EmergencyRed,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(10.dp)
@@ -697,7 +697,7 @@ fun HomeCareAndServerSyncSection(
           ) {
             Text(
               text = msg,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               color = if (bookingActionIsError) EmergencyRed else SuccessGreen,
               fontWeight = FontWeight.Medium,
               modifier = Modifier.padding(10.dp)
@@ -721,7 +721,7 @@ fun HomeCareAndServerSyncSection(
               Spacer(modifier = Modifier.height(6.dp))
               Text(
                 text = if (isHindi) state.noticeHi else state.noticeEn,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextMuted,
                 lineHeight = 16.sp
               )
@@ -805,12 +805,12 @@ fun HomeCareAndServerSyncSection(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                       text = "${booking.serviceDate} • ${booking.shiftTypeLabel} (${booking.shiftDisplay.startTime} - ${booking.shiftDisplay.endTime})",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       color = TextDark
                     )
                     Text(
                       text = "${booking.address.line}, ${booking.address.city} - ${booking.address.pincode}",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       color = TextMuted
                     )
                     if (booking.isCancellable) {
@@ -860,7 +860,7 @@ fun HomeCareAndServerSyncSection(
                         enabled = !isSubmittingBooking && isServerSessionActive,
                         modifier = Modifier.testTag("cancel_booking_btn_${booking.id}")
                       ) {
-                        Text(if (isHindi) "बुकिंग रद्द करें" else "Cancel Booking", fontSize = 11.sp, color = EmergencyRed)
+                        Text(if (isHindi) "बुकिंग रद्द करें" else "Cancel Booking", fontSize = 12.sp, color = EmergencyRed)
                       }
                     }
                   }
@@ -913,7 +913,7 @@ fun HomeCareAndServerSyncSection(
               )
               Spacer(modifier = Modifier.height(8.dp))
               OutlinedButton(onClick = { refreshServerData() }) {
-                Text(if (isHindi) "पुनः प्रयास करें" else "Retry", fontSize = 11.sp)
+                Text(if (isHindi) "पुनः प्रयास करें" else "Retry", fontSize = 12.sp)
               }
             }
           }
@@ -930,7 +930,7 @@ fun HomeCareAndServerSyncSection(
                 onClick = { refreshServerData() },
                 modifier = Modifier.testTag("retry_home_care_btn")
               ) {
-                Text(if (isHindi) "पुनः प्रयास करें" else "Retry Server Request", fontSize = 11.sp)
+                Text(if (isHindi) "पुनः प्रयास करें" else "Retry Server Request", fontSize = 12.sp)
               }
             }
           }
@@ -989,7 +989,7 @@ fun HomeCareAndServerSyncSection(
               FilterChip(
                 selected = selectedServiceType == svc,
                 onClick = { selectedServiceType = svc },
-                label = { Text(svc, fontSize = 11.sp) }
+                label = { Text(svc, fontSize = 12.sp) }
               )
             }
           }
@@ -998,7 +998,7 @@ fun HomeCareAndServerSyncSection(
               FilterChip(
                 selected = selectedShiftType == shf,
                 onClick = { selectedShiftType = shf },
-                label = { Text(shf, fontSize = 11.sp) }
+                label = { Text(shf, fontSize = 12.sp) }
               )
             }
           }
