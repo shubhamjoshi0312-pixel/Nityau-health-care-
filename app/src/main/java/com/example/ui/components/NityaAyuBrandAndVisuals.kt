@@ -209,7 +209,7 @@ fun NityaAyuOfficialBrandHeroCard(
                 border = BorderStroke(1.dp, NityaGold.copy(alpha = 0.7f))
             ) {
                 Text(
-                    text = if (isHindi) "नित्यायु हेल्थकेयर • आयुष्मान एवं ग्रामीण स्वास्थ्य" else "NITYAAYU HEALTHCARE • INTEGRATED CARE",
+                    text = if (isHindi) "नित्यायु हेल्थकेयर • परिवार एवं ग्रामीण स्वास्थ्य" else "NITYAAYU HEALTHCARE • FAMILY & COMMUNITY CARE",
                     color = NityaDeepEmerald,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
