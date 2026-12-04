@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { decryptFieldAes256Gcm, getWebhookSigningSecret } from '../src/common/utils/crypto.util.js';
+import { cryptoUtil, decryptFieldAes256Gcm, getWebhookSigningSecret } from '../src/common/utils/crypto.util.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import {
   DEFAULT_TEST_JWT_SECRET,
@@ -182,6 +182,17 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
         SMS_OTP_PROVIDER: 'DISABLED',
       }));
     }
+  });
+
+  it('rejects malformed stored password and OTP hash encodings before comparison', () => {
+    assert.equal(cryptoUtil.verifyPassword('Password123!', 'g'.repeat(128), 'a'.repeat(32)), false);
+    assert.equal(cryptoUtil.verifyPassword('Password123!', 'a'.repeat(128), 'g'.repeat(32)), false);
+    assert.equal(cryptoUtil.verifyOtpHash('123456', 'test-context', 'g'.repeat(64)), false);
+    assert.equal(cryptoUtil.verifyOtpHash('123456', 'test-context', 'a'.repeat(63)), false);
+
+    const validOtpHash = cryptoUtil.hashOtp('123456', 'test-context');
+    assert.equal(cryptoUtil.verifyOtpHash('123456', 'test-context', validOtpHash), true);
+    assert.equal(cryptoUtil.verifyOtpHash('654321', 'test-context', validOtpHash), false);
   });
 
   it('rejects malformed AES-256-GCM ciphertext envelopes before decoding', () => {
