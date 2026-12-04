@@ -491,7 +491,7 @@ body {
 
 .topbar-subtitle {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   color: var(--text-secondary);
 }
 
@@ -516,7 +516,7 @@ body {
 .role-badge {
   background-color: var(--info-bg);
   color: var(--info-text);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 700;
   padding: 0.2rem 0.5rem;
   border-radius: 999px;
@@ -590,7 +590,7 @@ body {
 }
 
 .form-group label {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -600,7 +600,7 @@ body {
   border: 1px solid var(--border-color);
   border-radius: 0.375rem;
   font-size: 0.875rem;
-  min-height: 42px;
+  min-height: 48px;
 }
 
 .filter-grid {
@@ -639,7 +639,7 @@ body {
   font-weight: 600;
   border: 1px solid transparent;
   cursor: pointer;
-  min-height: 42px;
+  min-height: 48px;
 }
 
 .btn:disabled {
@@ -723,7 +723,7 @@ body {
 }
 
 .metric-label {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: var(--text-secondary);
   margin: 0 0 0.35rem 0;
 }
@@ -742,7 +742,7 @@ body {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.84rem;
+  font-size: 0.875rem;
 }
 
 .data-table th,
@@ -785,7 +785,7 @@ body {
   display: grid;
   grid-template-columns: 140px 1fr;
   gap: 0.4rem 0.75rem;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
 }
 
 .kv-list dt {
@@ -802,7 +802,7 @@ body {
   display: inline-block;
   padding: 0.15rem 0.5rem;
   border-radius: 0.25rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 700;
   background-color: #e2e8f0;
   color: #1e293b;
