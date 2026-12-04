@@ -24,6 +24,7 @@ import com.example.data.local.entity.CareTaskEntity
 import com.example.data.local.entity.ShiftHandoverEntity
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.security.StaffAccessPolicy
+import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.components.PartnerMarketplaceConsoleSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StaffServerOperationsSection
@@ -134,7 +135,12 @@ fun StaffConsoleScreen(
     topBar = {
       TopAppBar(
         title = {
-          Column {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            NityaAyuPortalLogoEmblem(size = 42.dp)
+            Column(modifier = Modifier.weight(1f)) {
             Text(
               text = when {
                 isServerSessionActive ->
@@ -156,6 +162,7 @@ fun StaffConsoleScreen(
               }",
               style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
             )
+            }
           }
         },
         actions = {
