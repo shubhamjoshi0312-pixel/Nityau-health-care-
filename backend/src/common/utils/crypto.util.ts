@@ -174,6 +174,14 @@ export function decryptFieldAes256Gcm(serialized: string): string {
     throw new Error('Invalid AES-256-GCM serialized ciphertext envelope');
   }
   const [, ivHex, authTagHex, ciphertextHex] = parts;
+  // Buffer.from(hex) silently truncates malformed input; validate the envelope first.
+  if (
+    !/^[0-9a-f]{24}$/i.test(ivHex) ||
+    !/^[0-9a-f]{32}$/i.test(authTagHex) ||
+    !/^(?:[0-9a-f]{2})*$/i.test(ciphertextHex)
+  ) {
+    throw new Error('Invalid AES-256-GCM serialized ciphertext envelope');
+  }
   const key = deriveFieldEncryptionKey();
   const iv = Buffer.from(ivHex, 'hex');
   const authTag = Buffer.from(authTagHex, 'hex');
