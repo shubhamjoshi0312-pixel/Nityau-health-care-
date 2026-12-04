@@ -1088,7 +1088,7 @@ private fun HomeDashboardContent(
                   "अतिथि मोड में कोई भी सर्वर डेटा लोड नहीं किया जाता और स्थानीय प्रोफ़ाइल या स्वास्थ्य संकेतों में बदलाव (Write/Edit) बंद हैं।"
                 else
                   "No server data is fetched in Guest Preview, and creating or modifying profile or vitals records is disabled.",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextDark
               )
             }
@@ -1117,7 +1117,7 @@ private fun HomeDashboardContent(
                   "नेटवर्क अनुपलब्ध होने के कारण आपके सहेजे गए सत्र को सर्वर (/api/v1/auth/me) से सत्यापित नहीं किया जा सका। सत्यापन होने तक सर्वर प्रोफ़ाइल और बुकिंग कार्य रुके हुए हैं।"
                 else
                   "Your saved session could not be verified with the server (/api/v1/auth/me) because the network is unreachable. Protected server actions are blocked until verified.",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextDark
               )
               if (onRetryOfflineVerification != null) {
@@ -1128,7 +1128,7 @@ private fun HomeDashboardContent(
                 ) {
                   Text(
                     text = if (isHindi) "सर्वर सत्यापन पुनः प्रयास करें" else "Retry Server Verification",
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                   )
                 }
               }
@@ -1158,7 +1158,7 @@ private fun HomeDashboardContent(
                   "यह सत्र केवल स्थानीय परीक्षण के लिए है और नित्यायु बैकएंड सर्वर से जुड़ा नहीं है।"
                 else
                   "This session is strictly local for debug testing and is disconnected from the NityaAyu backend server.",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextDark
               )
             }
@@ -1360,7 +1360,7 @@ private fun HomeDashboardContent(
                       Column(modifier = Modifier.weight(1f)) {
                         Text(
                           text = if (isHindi) "रक्त समूह (Blood Group)" else "Blood Group",
-                          fontSize = 11.sp,
+                          fontSize = 12.sp,
                           color = TextMuted
                         )
                         Text(
@@ -1373,7 +1373,7 @@ private fun HomeDashboardContent(
                       Column(modifier = Modifier.weight(1f)) {
                         Text(
                           text = if (isHindi) "शहर / पिनकोड" else "City / Pincode",
-                          fontSize = 11.sp,
+                          fontSize = 12.sp,
                           color = TextMuted
                         )
                         val locStr = listOfNotNull(
@@ -1394,7 +1394,7 @@ private fun HomeDashboardContent(
                     }
                     Text(
                       text = if (isHindi) "एलर्जी (Allergies)" else "Known Allergies (${verifiedServerProfile.importantMedicalInfo.classification})",
-                      fontSize = 11.sp,
+                      fontSize = 12.sp,
                       color = TextMuted
                     )
                     Text(
@@ -1414,7 +1414,7 @@ private fun HomeDashboardContent(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedButton(onClick = onSessionExpiredOrRevoked) {
-                      Text(if (isHindi) "पुनः लॉगिन करें" else "Sign In Again", fontSize = 11.sp)
+                      Text(if (isHindi) "पुनः लॉगिन करें" else "Sign In Again", fontSize = 12.sp)
                     }
                   }
                 }
@@ -1427,7 +1427,7 @@ private fun HomeDashboardContent(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedButton(onClick = onRetryServerProfile) {
-                      Text(if (isHindi) "पुनः प्रयास करें" else "Retry Profile Load", fontSize = 11.sp)
+                      Text(if (isHindi) "पुनः प्रयास करें" else "Retry Profile Load", fontSize = 12.sp)
                     }
                   }
                 }
@@ -1440,7 +1440,7 @@ private fun HomeDashboardContent(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedButton(onClick = onRetryServerProfile) {
-                      Text(if (isHindi) "पुनः प्रयास करें" else "Retry Profile Load", fontSize = 11.sp)
+                      Text(if (isHindi) "पुनः प्रयास करें" else "Retry Profile Load", fontSize = 12.sp)
                     }
                   }
                 }
@@ -1475,7 +1475,7 @@ private fun HomeDashboardContent(
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
                     text = if (isHindi) "रक्त समूह (Blood Group)" else "Blood Group",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextMuted
                   )
                   Text(
@@ -1488,7 +1488,7 @@ private fun HomeDashboardContent(
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
                     text = if (isHindi) "शहर / पिनकोड" else "City / Pincode",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextMuted
                   )
                   val locStr = listOf(profile.city, profile.pincode).filter { it.isNotBlank() }.joinToString(" - ")
@@ -1503,7 +1503,7 @@ private fun HomeDashboardContent(
               Spacer(modifier = Modifier.height(8.dp))
               Text(
                 text = if (isHindi) "एलर्जी (Allergies)" else "Known Allergies (Self-Reported)",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextMuted
               )
               Text(
@@ -1523,7 +1523,7 @@ private fun HomeDashboardContent(
               ) {
                 Text(
                   text = portalCareRecordDeclinedNotice,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = EmergencyRed,
                   fontWeight = FontWeight.Medium,
                   modifier = Modifier.padding(10.dp)
@@ -1619,7 +1619,7 @@ private fun HomeDashboardContent(
                       "सेवा की शर्तें, गोपनीयता नीति, सहमति इतिहास और खाता नियंत्रण एक ही स्थान पर"
                     else
                       "Terms, Privacy Policy, Granular Consents, Audit History & Account Controls in one place",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextMuted
                   )
                 }
@@ -1769,7 +1769,7 @@ private fun HomeDashboardContent(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                   text = if (isHindi) "टिप्पणी: ${latest.notes}" else "Note: ${latest.notes}",
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextDark
                 )
               }
@@ -1884,7 +1884,7 @@ private fun HomeDashboardContent(
                   else
                     "SAMPLE / DEMO DATA — NOT REAL PATIENT VITALS",
                   fontWeight = FontWeight.Bold,
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = WarningAmber
                 )
                 Text(
@@ -1892,7 +1892,7 @@ private fun HomeDashboardContent(
                     "नीचे दिए गए मान केवल यूआई पूर्वावलोकन के लिए हैं, इनका क्लिनिकल उपयोग न करें।"
                   else
                     "Values below are static UI layout placeholders only and must never be used for clinical decisions.",
-                  fontSize = 10.sp,
+                  fontSize = 12.sp,
                   color = TextDark
                 )
               }
@@ -1900,7 +1900,7 @@ private fun HomeDashboardContent(
                 onClick = { showSampleVitalsPreview = false },
                 modifier = Modifier.testTag("hide_sample_vitals_btn")
               ) {
-                Text(if (isHindi) "छुपाएं" else "Hide Sample", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(if (isHindi) "छुपाएं" else "Hide Sample", fontSize = 12.sp, fontWeight = FontWeight.Bold)
               }
             }
           }
@@ -1988,7 +1988,7 @@ private fun HomeDashboardContent(
                     "टेली-परामर्श हेतु अस्पताल सर्वर एकीकरण आवश्यक है। स्थानीय दवा अलार्म नीचे उपलब्ध हैं।"
                   else
                     "Live doctor teleconsultation requires backend hospital integration. Manage local dose reminders below.",
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextMuted,
                   lineHeight = 15.sp
                 )
@@ -2345,7 +2345,7 @@ private fun FamilyCareCircleContent(
               "यह सहमति केवल आपातकालीन देखभाल समन्वय के दौरान आपके नामित परिजनों के साथ संपर्क साझाकरण को नियंत्रित और ऑडिट करती है। जीवन-रक्षक 108 एम्बुलेंस, 112 आपातकालीन हेल्पलाइन और प्रत्यक्ष SOS कॉलिंग कभी भी अवरुद्ध नहीं होती।"
             else
               "This consent audits and governs sharing emergency contact details during care coordination. Life-safety 108 Ambulance, 112 National Helpline, and direct emergency calling are NEVER blocked even if this consent is withdrawn.",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextMuted,
             lineHeight = 16.sp
           )
@@ -2353,7 +2353,7 @@ private fun FamilyCareCircleContent(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
               text = msg,
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               fontWeight = FontWeight.SemiBold,
               color = TealPrimary,
               modifier = Modifier.testTag("emergency_consent_audit_notice")
