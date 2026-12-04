@@ -286,13 +286,13 @@ class Phase1BConsentPrivacyPermissionTest {
     runBlocking {
       NityaAyuConsentGovernanceManager.recordFirstLaunchLegalAcceptance(
         preferencesRepo = preferencesRepo,
-        termsVersion = "2026.11-TERMS-v1",
-        privacyVersion = "2026.11-DPDP-v1"
+        termsVersion = "2026.12-TERMS-v2",
+        privacyVersion = "2026.12-DPDP-v2"
       )
     }
 
-    var activeTermsVersion by mutableStateOf("2026.11-TERMS-v1")
-    var activePrivacyVersion by mutableStateOf("2026.11-DPDP-v1")
+    var activeTermsVersion by mutableStateOf("2026.12-TERMS-v2")
+    var activePrivacyVersion by mutableStateOf("2026.12-DPDP-v2")
     val enteredSessions = CopyOnWriteArrayList<String>()
 
     composeRule.setContent {
