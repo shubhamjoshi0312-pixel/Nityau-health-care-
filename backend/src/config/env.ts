@@ -80,7 +80,10 @@ export function validateRuntimeEnvironment(
     process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY ??
     ''
   ).trim();
-  if (Buffer.byteLength(rawFieldEncryptionKey, 'utf8') < MIN_JWT_SECRET_BYTES) {
+  if (
+    Buffer.byteLength(rawFieldEncryptionKey, 'utf8') < MIN_JWT_SECRET_BYTES ||
+    /^(replace_with|changeme|placeholder|example)/i.test(rawFieldEncryptionKey)
+  ) {
     throw new Error(
       `Invalid or missing MARKETPLACE_FIELD_ENCRYPTION_KEY for ${currentEnv} environment: a dedicated secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
     );
