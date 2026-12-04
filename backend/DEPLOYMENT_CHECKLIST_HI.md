@@ -294,6 +294,11 @@ Render के **Free Web Service** प्लान में वेब डैश
   - बुकिंग कार्ड पर "Cancel Booking (बुकिंग रद्द करें)" बटन दबाएँ और पुष्टि करें कि स्थिति `CANCELLED` हो जाती है।
 - [ ] **7. लॉगआउट और पुनः लॉगिन (`POST /api/v1/auth/logout` एवं `POST /api/v1/auth/login`)**:
   - लॉगआउट बटन दबाएँ और फिर उसी मोबाइल नंबर व पासवर्ड से दोबारा लॉगिन करें। पुष्टि करें कि आपका प्रोफ़ाइल और बुकिंग डेटा सर्वर से सुरक्षित वापस लोड होता है।
+- [ ] **8. भुगतान webhook secret की जाँच**:
+  - जिस payment provider का webhook चालू हो, उसके लिए अलग MARKETPLACE_WEBHOOK_SECRET_<PROVIDER> कम-से-कम 32 random bytes का secret रखें।
+  - Production/staging में JWT secret या साझा fallback secret का उपयोग न करें।
+  - Secret को केवल hosting secret manager में रखें; GitHub, .env.example, चैट या logs में वास्तविक मान न डालें।
+
 - [ ] **8. सेशन समाप्ति (Session Expiry — 15 मिनट बाद)**:
   - `JWT_ACCESS_EXPIRES_IN` डिफ़ॉल्ट रूप से `15m` है। 15 मिनट बाद जब टोकन समाप्त हो जाए, तो रिफ्रेश करने पर ऐप को सुरक्षित रूप से `401` पकड़कर **"पुनः लॉगिन करें (Sign In Again)"** स्क्रीन दिखानी चाहिए।
 
