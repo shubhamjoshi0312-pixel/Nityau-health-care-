@@ -136,7 +136,7 @@ fun MedicineRemindersScreen(
             )
             Text(
               text = if (isHindi) "समय पर दवा सेवन ट्रैकिंग" else "Timely Prescribed Doses & Alarms",
-              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
+              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
             )
           }
         },
@@ -199,7 +199,7 @@ fun MedicineRemindersScreen(
                   "अतिथि पूर्वावलोकन (केवल पढ़ने के लिए): दवा अनुस्मारक जोड़ना, बदलना, हटाना या अलार्म शेड्यूल करना बंद है।"
                 else
                   "Guest Preview (Read-Only): Adding, editing, deleting, or scheduling medicine alarms is disabled.",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextDark
               )
@@ -232,7 +232,7 @@ fun MedicineRemindersScreen(
                       "समय पर दवा अनुस्मारक अलर्ट प्राप्त करने के लिए सूचना अनुमति दें। अनुमति न देने पर भी आपकी दवा सूची स्थानीय Room डेटाबेस में सुरक्षित रहेगी।"
                     else
                       "Allow notifications to receive dose pop-up alerts. Even without notification permission, your reminders are safely saved in local Room storage.",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextDark
                   )
                 }
@@ -248,7 +248,7 @@ fun MedicineRemindersScreen(
                 ) {
                   Text(
                     text = if (isHindi) "अनुमति दें" else "Allow Notifications",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = TealPrimary
                   )
@@ -285,7 +285,7 @@ fun MedicineRemindersScreen(
                 "सूचना अनुमति अस्वीकृत है, परंतु आपका दवा अनुस्मारक स्थानीय Room डेटाबेस में सफलतापूर्वक सहेज लिया गया है। आप इसे नीचे सूची में देख और ट्रैक कर सकते हैं।"
               else
                 "Notification permission is not granted, but your medicine reminder has been safely saved in your local Room schedule below.",
-              fontSize = 11.sp,
+              fontSize = 12.sp,
               fontWeight = FontWeight.Medium,
               color = TextDark,
               modifier = Modifier.padding(10.dp)
@@ -320,7 +320,7 @@ fun MedicineRemindersScreen(
                     "समय पर दवा सूचनाएं प्राप्त करने के लिए सिस्टम सेटिंग्स में 'Alarms & Reminders' चालू करें।"
                   else
                     "Grant 'Alarms & Reminders' access in device settings to receive strictly on-time dose alerts.",
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextDark
                 )
               }
@@ -371,7 +371,7 @@ fun MedicineRemindersScreen(
               )
               Text(
                 text = if (isHindi) "सक्रिय आईडी: $patientId" else "Active Patient ID: $patientId",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = TextMuted
               )
             }
@@ -425,7 +425,7 @@ fun MedicineRemindersScreen(
                   } else {
                     if (isHindi) "मौन मोड (Silent Notifications)" else "Silent mode active for dose notifications"
                   },
-                  fontSize = 11.sp,
+                  fontSize = 12.sp,
                   color = TextMuted
                 )
               }
@@ -690,7 +690,7 @@ fun MedicineRemindersScreen(
               FilterChip(
                 selected = timeStr == t,
                 onClick = { timeStr = t },
-                label = { Text(t, fontSize = 11.sp) }
+                label = { Text(t, fontSize = 12.sp) }
               )
             }
           }
@@ -702,7 +702,7 @@ fun MedicineRemindersScreen(
               FilterChip(
                 selected = timeStr == t,
                 onClick = { timeStr = t },
-                label = { Text(t, fontSize = 11.sp) }
+                label = { Text(t, fontSize = 12.sp) }
               )
             }
           }
