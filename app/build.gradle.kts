@@ -86,6 +86,30 @@ android {
         }
     }
 
+
+    // Fail closed when someone requests a release APK/AAB without a dedicated owner key.
+    tasks.configureEach {
+        if (name == "packageRelease") {
+            doFirst {
+                val storePath = releaseStoreFilePath.orNull
+                val credentials = listOf(
+                    storePath,
+                    releaseStorePasswordValue.orNull,
+                    releaseKeyAliasValue.orNull,
+                    releaseKeyPasswordValue.orNull
+                )
+                if (credentials.any { it.isNullOrBlank() } ||
+                    storePath.isNullOrBlank() || !file(storePath).isFile) {
+                    throw GradleException(
+                        "Release packaging blocked: configure RELEASE_STORE_FILE, " +
+                            "RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD " +
+                            "with a dedicated production keystore. Debug signing is never used for release."
+                    )
+                }
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
