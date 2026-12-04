@@ -72,6 +72,13 @@ export const createPrivacyGrievanceSchema = z
   })
   .strict();
 
+export const adminReviewPrivacyGrievanceSchema = z
+  .object({
+    status: z.enum(['IN_REVIEW', 'RESOLVED']),
+    resolutionNotes: z.string().trim().min(5).max(1000),
+  })
+  .strict();
+
 export function parseOrThrowValidation<T>(schema: z.ZodType<T>, payload: unknown): T {
   const parsed = schema.safeParse(payload);
   if (!parsed.success) {
