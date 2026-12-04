@@ -1571,13 +1571,15 @@ export class PrivacyService {
   }
 
   async listPatientGrievances(userId: string): Promise<PrivacyGrievanceRecord[]> {
+    // Admin review events are authored by admin users, so filtering by actorId
+    // would hide the latest grievance state from its patient. Filter by the
+    // embedded patientUserId below after loading grievance events.
     const logs = await prisma.auditLog.findMany({
       where: {
-        actorId: userId,
         resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
       },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: 200,
     });
 
     const latestByReference = new Map<string, PrivacyGrievanceRecord>();
