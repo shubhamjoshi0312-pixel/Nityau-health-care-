@@ -40,20 +40,37 @@ android {
     // - R8 minification (isMinifyEnabled = false) is intentionally kept off
     //   until full hardware QA is completed against app/proguard-rules.pro.
     // =========================================================================
-   signingConfigs {
-    getByName("debug") {
-        storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
+    val releaseStoreFilePath = providers.gradleProperty("RELEASE_STORE_FILE")
+        .orElse(providers.environmentVariable("RELEASE_STORE_FILE"))
+    val releaseStorePasswordValue = providers.gradleProperty("RELEASE_STORE_PASSWORD")
+        .orElse(providers.environmentVariable("RELEASE_STORE_PASSWORD"))
+    val releaseKeyAliasValue = providers.gradleProperty("RELEASE_KEY_ALIAS")
+        .orElse(providers.environmentVariable("RELEASE_KEY_ALIAS"))
+    val releaseKeyPasswordValue = providers.gradleProperty("RELEASE_KEY_PASSWORD")
+        .orElse(providers.environmentVariable("RELEASE_KEY_PASSWORD"))
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        create("release") {
+            // Release signing is owner-controlled. Never fall back to the debug keystore.
+            val storePath = releaseStoreFilePath.orNull
+            val storePass = releaseStorePasswordValue.orNull
+            val alias = releaseKeyAliasValue.orNull
+            val keyPass = releaseKeyPasswordValue.orNull
+            if (!storePath.isNullOrBlank() && !storePass.isNullOrBlank() &&
+                !alias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+                storeFile = file(storePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
     }
-    create("release") {
-        storeFile = rootProject.file("debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
-    }
-}
 
     buildTypes {
         release {
