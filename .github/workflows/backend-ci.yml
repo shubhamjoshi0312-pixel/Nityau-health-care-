@@ -39,6 +39,25 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --include=dev
 
+      - name: Review dependency security advisories
+        run: |
+          npm audit --json > /tmp/nityaayu-npm-audit.json || true
+          node --input-type=module << 'EOF'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('/tmp/nityaayu-npm-audit.json', 'utf8'));
+          const vulnerabilities = report.vulnerabilities || {};
+          for (const [name, item] of Object.entries(vulnerabilities)) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              isDirect: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable
+            }));
+          }
+          console.log('Dependency vulnerability totals:', JSON.stringify(report.metadata?.vulnerabilities || {}));
+          EOF
+
       - name: Validate Prisma schema
         run: npx --no-install prisma validate --schema ./prisma/schema.prisma
 
