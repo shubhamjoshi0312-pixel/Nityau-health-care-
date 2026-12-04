@@ -43,6 +43,7 @@ export function validateRuntimeEnvironment(
     NODE_ENV: string;
     DATABASE_URL: string;
     JWT_ACCESS_SECRET: string;
+    MARKETPLACE_FIELD_ENCRYPTION_KEY: string;
     SMS_OTP_PROVIDER: string;
     TRUST_PROXY_HOPS: string;
   }>
@@ -71,6 +72,17 @@ export function validateRuntimeEnvironment(
   ) {
     throw new Error(
       `Invalid or missing JWT_ACCESS_SECRET for ${currentEnv} environment: an explicit secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
+    );
+  }
+
+  const rawFieldEncryptionKey = (
+    overrides?.MARKETPLACE_FIELD_ENCRYPTION_KEY ??
+    process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY ??
+    ''
+  ).trim();
+  if (Buffer.byteLength(rawFieldEncryptionKey, 'utf8') < MIN_JWT_SECRET_BYTES) {
+    throw new Error(
+      `Invalid or missing MARKETPLACE_FIELD_ENCRYPTION_KEY for ${currentEnv} environment: a dedicated secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
     );
   }
 
