@@ -125,6 +125,12 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(jsRes.text, /if \(caps && caps\.canViewBookings\)[\s\S]*requestEntries\.push\(\['bookings'/);
     assert.match(jsRes.text, /if \(caps && caps\.canViewUsers\)[\s\S]*requestEntries\.push\(\['users'/);
     assert.match(jsRes.text, /Booking and patient details are restricted for this role/);
+    // Financial confirmations must use real operator-entered references and backend schema actions.
+    assert.match(jsRes.text, /action: 'CONFIRM_DISBURSED'/);
+    assert.match(jsRes.text, /disbursementReferenceUtr: actualUtr\.trim\(\)/);
+    assert.match(jsRes.text, /decision: 'SETTLE'/);
+    assert.match(jsRes.text, /bankReferenceUtr: actualUtr\.trim\(\)/);
+    assert.equal(/UTRREF['"]\s*\+\s*Date\.now\(\)|UTRSET['"]\s*\+\s*Date\.now\(\)/.test(jsRes.text), false);
   });
 
   it('2. issues HttpOnly SameSite=Strict session cookie and CSRF cookie on login and enforces Secure flag in staging/production', async () => {
