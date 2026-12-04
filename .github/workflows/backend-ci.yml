@@ -1,0 +1,52 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - nityaayu-repair
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nityaayu-backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Validate, build and test backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ci_user:ci_password@127.0.0.1:5432/nityaayu_ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.6.0'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci --include=dev
+
+      - name: Validate Prisma schema
+        run: npx --no-install prisma validate --schema ./prisma/schema.prisma
+
+      - name: Generate Prisma Client
+        run: npm run db:generate
+
+      - name: Compile backend
+        run: npm run build
+
+      - name: Run backend automated tests
+        run: npm test
