@@ -158,8 +158,8 @@ class BackendPrivacyRepository(
      */
     fun getDefaultBilingualLegalDocuments(): LegalDocumentsDto {
       return LegalDocumentsDto(
-        privacyPolicyVersion = "2026.11-DPDP-v1",
-        privacyPolicyLastUpdated = "2026-11-25",
+        privacyPolicyVersion = "2026.12-DPDP-v2",
+        privacyPolicyLastUpdated = "2026-12-04",
         ownerConfirmationNoticeEn = "Transparency Notice: Company registration numbers, registered office address, Grievance Officer contact details, and public hosting URL are marked as placeholders requiring owner confirmation before public production release.",
         ownerConfirmationNoticeHi = "पारदर्शिता सूचना: कंपनी पंजीकरण संख्या, पंजीकृत कार्यालय का पता, शिकायत अधिकारी के संपर्क विवरण और सार्वजनिक वेब URL को सार्वजनिक प्रकाशन से पहले स्वामी की पुष्टि (Owner Confirmation) हेतु प्लेसहोल्डर के रूप में चिह्नित किया गया है।",
         placeholdersRequiringOwnerConfirmation = listOf(
@@ -217,11 +217,39 @@ class BackendPrivacyRepository(
             titleHi = "7. शिकायत निवारण एवं व्यावसायिक विवरण (स्वामी की पुष्टि आवश्यक)",
             bodyEn = "You can submit a privacy grievance or data-rights request directly inside the app and receive a tracking reference ID. Before public launch, the platform owner must confirm and replace the following placeholders: Legal Entity / Registration: [OWNER_CONFIRMATION_REQUIRED: Legal Entity Name & CIN] • Registered Address: [OWNER_CONFIRMATION_REQUIRED: Registered Office Postal Address] • Grievance Officer: [OWNER_CONFIRMATION_REQUIRED: Grievance Officer Name, Email & Phone].",
             bodyHi = "आप ऐप के भीतर सीधे गोपनीयता शिकायत या डेटा-अधिकार अनुरोध दर्ज कर सकते हैं और ट्रैकिंग संदर्भ आईडी प्राप्त कर सकते हैं। सार्वजनिक लॉन्च से पहले प्लेटफ़ॉर्म स्वामी को निम्नलिखित विवरणों की पुष्टि करनी होगी: विधिक इकाई/पंजीकरण: [OWNER_CONFIRMATION_REQUIRED: Legal Entity Name & CIN] • पंजीकृत पता: [OWNER_CONFIRMATION_REQUIRED: Registered Office Postal Address] • शिकायत अधिकारी: [OWNER_CONFIRMATION_REQUIRED: Grievance Officer Name, Email & Phone]।",
-            requiresOwnerConfirmation = true
+
+          ),
+          BilingualDocumentSectionDto(
+            sectionId = "8_lawful_disclosure_and_public_authorities",
+            titleEn = "8. Disclosure Required by Law, Courts, Police or Government Authorities",
+            titleHi = "8. कानून, न्यायालय, पुलिस या सरकारी प्राधिकरण के वैध आदेश पर जानकारी साझा करना",
+            bodyEn = "NityaAyu does not provide routine or unrestricted access to patient information. We may preserve or disclose the minimum information required by a valid court order, warrant, statutory notice, lawful direction or other binding legal process from a competent authority, or where disclosure is otherwise permitted or required by Indian law to address an imminent threat to life, safety or a serious security incident. We will take reasonable steps to verify the authority, legal basis, scope and authenticity, document the request and disclosure, and notify the affected person where legally permitted and safe. Notice may be delayed or withheld if prohibited, if it could prejudice an investigation, or if urgent safety needs make notice impracticable. We do not authorise unlawful surveillance, informal fishing requests or voluntary bulk disclosure.",
+            bodyHi = "नित्यायु मरीज की जानकारी तक नियमित या असीमित पहुँच नहीं देता। सक्षम प्राधिकरण से वैध न्यायालय आदेश, वारंट, वैधानिक नोटिस, कानूनी निर्देश या अन्य बाध्यकारी प्रक्रिया मिलने पर, अथवा जीवन/सुरक्षा के आसन्न खतरे या गंभीर सुरक्षा घटना के लिए भारतीय कानून जहाँ अनुमति/बाध्यता देता है, वहाँ हम आवश्यक न्यूनतम जानकारी सुरक्षित रख या साझा कर सकते हैं। हम प्राधिकरण, कानूनी आधार, दायरे और प्रामाणिकता की उचित जाँच करेंगे, अनुरोध/खुलासे का रिकॉर्ड रखेंगे और जहाँ कानूनन अनुमति हो तथा सुरक्षित हो, प्रभावित व्यक्ति को सूचित करेंगे। कानून, जाँच या तत्काल सुरक्षा आवश्यकता के कारण सूचना रोकी या टाली जा सकती है। यह अवैध निगरानी, अनौपचारिक मनमाने अनुरोध या बड़े पैमाने पर स्वैच्छिक डेटा खुलासे की अनुमति नहीं देता।"
+          ),
+          BilingualDocumentSectionDto(
+            sectionId = "9_processors_partners_and_cross_border_processing",
+            titleEn = "9. Service Providers, Healthcare Partners & Data Transfers",
+            titleHi = "9. सेवा प्रदाता, स्वास्थ्य पार्टनर और डेटा स्थानांतरण",
+            bodyEn = "Limited information may be processed by contracted hosting, messaging, payment, security, support or technology providers and shared with the specific verified partner selected for a booking. Recipients should receive only information needed for their task and protect it under applicable law and contract. Healthcare partners remain responsible for their own professional duties. We do not sell personal or health data. Any proposed processing or storage outside India will be assessed against applicable Indian law and government restrictions before activation; this policy does not claim all data is currently stored only in India.",
+            bodyHi = "सीमित जानकारी अनुबंधित होस्टिंग, संदेश, भुगतान, सुरक्षा, सहायता या तकनीकी प्रदाताओं द्वारा संसाधित हो सकती है और बुकिंग के लिए चुने गए सत्यापित पार्टनर से साझा हो सकती है। प्राप्तकर्ताओं को केवल उनके कार्य हेतु आवश्यक जानकारी दी जानी चाहिए और वे लागू कानून/अनुबंध के अनुसार इसे सुरक्षित रखें। स्वास्थ्य पार्टनर अपने पेशेवर दायित्वों के लिए स्वयं जिम्मेदार हैं। हम व्यक्तिगत या स्वास्थ्य डेटा बेचते नहीं हैं। भारत के बाहर डेटा संसाधन/भंडारण शुरू करने से पहले लागू भारतीय कानून और सरकारी प्रतिबंध जाँचे जाएँगे; यह नीति यह दावा नहीं करती कि अभी सारा डेटा केवल भारत में रखा जाता है।"
+          ),
+          BilingualDocumentSectionDto(
+            sectionId = "10_retention_security_incidents_and_user_choices",
+            titleEn = "10. Retention, Security Incidents & Your Choices",
+            titleHi = "10. डेटा अवधि, सुरक्षा घटनाएँ और आपके विकल्प",
+            bodyEn = "We retain personal data only as needed for service delivery, account operation, safety, disputes, security and applicable legal or professional record duties. When the purpose ends, data will be erased or de-identified unless lawful retention applies; backups and security logs may expire under documented cycles. You may request access, correction, erasure, grievance review or withdrawal of optional consent through available in-app processes. Withdrawal does not undo lawful processing already completed and may prevent a service that needs the data. A personal-data breach will be assessed, contained, investigated and notified to persons/authorities within the manner and timelines required by Indian law then in force. No digital system is completely risk-free.",
+            bodyHi = "व्यक्तिगत डेटा सेवा, खाता संचालन, सुरक्षा, विवाद और लागू कानूनी/पेशेवर रिकॉर्ड दायित्वों के लिए आवश्यक अवधि तक रखा जाएगा। उद्देश्य पूरा होने पर डेटा मिटाया या पहचान-रहित किया जाएगा, जब तक वैध प्रतिधारण लागू न हो; बैकअप और सुरक्षा लॉग दस्तावेजीकृत चक्र के अनुसार समाप्त हो सकते हैं। उपलब्ध इन-ऐप प्रक्रिया से आप डेटा देखने, सुधारने, मिटाने, शिकायत की समीक्षा या वैकल्पिक सहमति वापस लेने का अनुरोध कर सकते हैं। सहमति वापस लेने से पहले वैध रूप से पूरा प्रसंस्करण पूर्वव्यापी रूप से नहीं मिटता और आवश्यक डेटा वाली सेवा रुक सकती है। डेटा उल्लंघन का आकलन, रोकथाम और जाँच की जाएगी तथा उस समय लागू भारतीय कानून के अनुसार व्यक्तियों/प्राधिकरणों को सूचना दी जाएगी। कोई डिजिटल प्रणाली पूर्णतः जोखिम-मुक्त नहीं है।"
+          ),
+          BilingualDocumentSectionDto(
+            sectionId = "11_children_and_guardian_accounts",
+            titleEn = "11. Children & Guardian-Managed Use",
+            titleHi = "11. बच्चों और अभिभावक द्वारा संचालित खातों का उपयोग",
+            bodyEn = "A parent or lawful guardian must supervise a child’s account and provide legally required verifiable consent before child personal-data or healthcare features are enabled. We will not knowingly use children’s data for targeted advertising or behavioural monitoring prohibited by law. Age, guardian authority and child-specific service restrictions must be verified before enabling relevant features. Emergency help must never be delayed because an app consent screen is incomplete."
+            ,bodyHi = "बच्चे की व्यक्तिगत डेटा या स्वास्थ्य सुविधा चालू करने से पहले माता-पिता/वैध अभिभावक को खाते की निगरानी और कानूनन आवश्यक सत्यापन योग्य सहमति देनी होगी। कानून द्वारा निषिद्ध बच्चों के लक्षित विज्ञापन या व्यवहार निगरानी के लिए हम जानबूझकर डेटा उपयोग नहीं करेंगे। सुविधा चालू करने से पहले आयु, अभिभावक का अधिकार और बच्चों से जुड़ी सेवा सीमाएँ जाँची जाएँगी। ऐप सहमति स्क्रीन अधूरी होने से आपातकालीन सहायता में देरी नहीं होनी चाहिए।"
           )
         ),
-        termsVersion = "2026.11-TERMS-v1",
-        termsLastUpdated = "2026-11-25",
+        termsVersion = "2026.12-TERMS-v2",
+        termsLastUpdated = "2026-12-04",
         nonEmergencyDisclaimerEn = "IMPORTANT MEDICAL DISCLAIMER: NityaAyu is a healthcare coordination and home-care / partner service marketplace platform. NityaAyu is NOT a hospital and does NOT provide emergency ambulance or emergency life-support services. In a medical emergency, call 108 / 112 or go to the nearest hospital emergency department immediately.",
         nonEmergencyDisclaimerHi = "महत्वपूर्ण चिकित्सा अस्वीकरण: नित्यायु एक स्वास्थ्य समन्वय और गृह-देखभाल / पार्टनर सेवा मार्केटप्लेस प्लेटफ़ॉर्म है। नित्यायु कोई अस्पताल नहीं है और आपातकालीन एम्बुलेंस या आपातकालीन जीवन-रक्षक सेवा प्रदान नहीं करता है। किसी भी चिकित्सा आपातकाल में तुरंत 108 / 112 पर कॉल करें या निकटतम अस्पताल के आपातकालीन विभाग में जाएं।",
         termsSections = listOf(
@@ -266,6 +294,41 @@ class BackendPrivacyRepository(
             titleHi = "6. सेवा उपलब्धता, आपातकालीन सीमाएं एवं विवाद समाधान",
             bodyEn = "Service availability depends on verified partner schedules in your 6-digit PIN code. NityaAyu does not guarantee immediate or emergency medical dispatch. Service quality or billing disputes can be raised within the dispute window for Operations/Finance Admin review.",
             bodyHi = "सेवा की उपलब्धता आपके 6-अंकीय पिनकोड में सत्यापित पार्टनर्स के स्लॉट पर निर्भर करती है। नित्यायु तत्काल या आपातकालीन चिकित्सा डिस्पैच की गारंटी नहीं देता है। सेवा या बिलिंग संबंधी विवादों को निर्धारित समय में एडमिन समीक्षा हेतु दर्ज किया जा सकता है।"
+          ),
+          BilingualDocumentSectionDto(
+            sectionId = "terms_7_lawful_orders_and_cooperation",
+            titleEn = "7. Legal Compliance, Lawful Government Requests & Record Preservation",
+            titleHi = "7. कानून का पालन, वैध सरकारी अनुरोध और रिकॉर्ड सुरक्षित रखना",
+            bodyEn = "NityaAyu will comply with Indian law and binding directions of competent courts and legally authorised authorities. Where required, we may preserve relevant account, booking, payment, access or security records and disclose the minimum information required by valid legal process. We will verify and document requests; informal requests do not create unrestricted access. Notice may be delayed or withheld where law, an order, investigation or urgent safety need requires. Users and partners must not destroy, alter, conceal or fabricate records, obstruct lawful investigations or use the platform to commit or facilitate an offence. These Terms do not prevent reporting suspected crime, contacting emergency services, truthful cooperation with lawful authorities or exercising legal rights.",
+            bodyHi = "नित्यायु भारतीय कानून और सक्षम न्यायालयों/कानूनी प्राधिकरणों के बाध्यकारी निर्देशों का पालन करेगा। जहाँ आवश्यक होगा, हम संबंधित खाता, बुकिंग, भुगतान, पहुँच या सुरक्षा रिकॉर्ड सुरक्षित रख सकते हैं और वैध कानूनी प्रक्रिया के तहत आवश्यक न्यूनतम जानकारी साझा कर सकते हैं। अनुरोधों की जाँच और रिकॉर्ड रखा जाएगा; अनौपचारिक अनुरोध असीमित पहुँच नहीं देते। कानून, आदेश, जाँच या तत्काल सुरक्षा कारण से सूचना रोकी/टाली जा सकती है। उपयोगकर्ता/पार्टनर रिकॉर्ड नष्ट, बदल, छिपा या गढ़ नहीं सकते, वैध जाँच में बाधा नहीं डाल सकते या अपराध के लिए प्लेटफ़ॉर्म का उपयोग नहीं कर सकते। ये शर्तें अपराध की सूचना देने, आपातकालीन सेवाओं से संपर्क, वैध प्राधिकरणों से सत्य सहयोग या कानूनी अधिकारों के उपयोग को नहीं रोकतीं।"
+          ),
+          BilingualDocumentSectionDto(
+            sectionId = "terms_8_clinical_scope_and_provider_independence",
+            titleEn = "8. Clinical Scope, Professional Responsibility & Emergency Care",
+            titleHi = "8. चिकित्सा सेवा की सीमा, पेशेवर जिम्मेदारी और आपातकालीन देखभाल",
+            bodyEn = "NityaAyu is a coordination and technology platform, not a hospital, ambulance operator or substitute for an appropriately registered medical practitioner (RMP). Diagnosis, prescription and treatment decisions remain with the qualified professional legally responsible. Nurses, ANMs, pharmacists, labs, hospitals and attendants may perform only activities permitted by their credentials, competence, law, clinical orders and protocols; a GDA/attendant must never be represented as a registered nurse. AI tools are assistive and do not independently diagnose or prescribe. For suspected emergencies, call 112/108 or go to the nearest emergency department; do not wait for an app response or home-care booking.",
+            bodyHi = "नित्यायु स्वास्थ्य समन्वय/तकनीकी प्लेटफ़ॉर्म है, अस्पताल, एम्बुलेंस संचालक या पंजीकृत चिकित्सा व्यवसायी (RMP) का विकल्प नहीं। निदान, प्रिस्क्रिप्शन और उपचार निर्णय योग्य उत्तरदायी पेशेवर के हैं। नर्स, ANM, फार्मासिस्ट, लैब, अस्पताल और अटेंडेंट केवल अपनी योग्यता, कानून, चिकित्सकीय आदेश और प्रोटोकॉल के अनुसार काम करें; GDA/अटेंडेंट को पंजीकृत नर्स न बताया जाए। AI केवल सहायक है, स्वतंत्र निदान/प्रिस्क्रिप्शन नहीं करता। आपातस्थिति में 112/108 पर कॉल करें या निकटतम आपातकालीन विभाग जाएँ; ऐप के उत्तर या बुकिंग की प्रतीक्षा न करें।"
+          ),
+          BilingualDocumentSectionDto(
+            sectionId = "terms_9_prohibited_use_and_safety",
+            titleEn = "9. Prohibited Conduct, Fraud Prevention & Account Action",
+            titleHi = "9. निषिद्ध आचरण, धोखाधड़ी से बचाव और खाता कार्रवाई",
+            bodyEn = "Do not submit false identity, credentials, prescriptions, reports, payment references or completion confirmations; access another person’s account/health records; misuse OTPs; harass or exploit patients/staff; demand unauthorised cash or off-platform charges; upload malicious code; attack or scrape the service; or use NityaAyu for unlawful activity. Report suspected fraud, unsafe care, credential misuse, privacy incidents or extra-payment demands through the grievance route. NityaAyu may restrict access to protect people, investigate credible abuse, comply with law or prevent security harm; where practicable, a reason and review route will be provided unless legally restricted or unsafe.",
+            bodyHi = "झूठी पहचान, योग्यता, प्रिस्क्रिप्शन, रिपोर्ट, भुगतान संदर्भ या सेवा पूर्णता पुष्टि न दें; दूसरों के खाते/स्वास्थ्य रिकॉर्ड में प्रवेश, OTP दुरुपयोग, मरीज/स्टाफ का उत्पीड़न या शोषण, अनधिकृत नकद/ऐप से बाहर शुल्क की माँग, हानिकारक कोड, सेवा पर हमला/scraping या गैरकानूनी उपयोग न करें। धोखाधड़ी, असुरक्षित देखभाल, प्रमाणपत्र दुरुपयोग, गोपनीयता घटना या अतिरिक्त भुगतान की माँग की शिकायत करें। लोगों की सुरक्षा, विश्वसनीय दुरुपयोग की जाँच, कानून पालन या सुरक्षा जोखिम रोकने के लिए पहुँच सीमित की जा सकती है; जहाँ संभव हो कारण और समीक्षा का रास्ता दिया जाएगा, जब तक कानून/सुरक्षा रोक न हो।"
+          ),
+          BilingualDocumentSectionDto(
+            sectionId = "terms_10_fees_no_extra_charges_and_consumer_rights",
+            titleEn = "10. Prices, No Unapproved Extra Charges & Consumer Rights",
+            titleHi = "10. शुल्क, बिना अनुमति अतिरिक्त भुगतान पर रोक और उपभोक्ता अधिकार",
+            bodyEn = "Before booking confirmation, the app must show the service price, platform/fulfilment charges, applicable taxes, travel allowance and total payable. A confirmed booking price must not be increased unilaterally. Pay only the amount/method shown in the confirmed booking; partners must not demand undisclosed cash, fuel, visit or convenience charges. Refund, cancellation, no-show and dispute outcomes follow the separately published policy and applicable consumer law. Nothing here waives statutory consumer rights or liability that cannot lawfully be excluded.",
+            bodyHi = "बुकिंग से पहले ऐप में सेवा शुल्क, प्लेटफ़ॉर्म/पूर्ति शुल्क, लागू कर, यात्रा भत्ता और कुल राशि दिखनी चाहिए। पुष्टि की गई कीमत एकतरफा नहीं बढ़ाई जा सकती। केवल बुकिंग में दिखी राशि/माध्यम से भुगतान करें; पार्टनर बिना बताए नकद, ईंधन, विज़िट या सुविधा शुल्क न माँगें। रिफंड, रद्दीकरण, अनुपस्थिति और विवाद अलग प्रकाशित नीति तथा उपभोक्ता कानून के अधीन होंगे। ये शर्तें वैधानिक उपभोक्ता अधिकार या कानूनन न हटाई जा सकने वाली जिम्मेदारी समाप्त नहीं करतीं।"
+          ),
+          BilingualDocumentSectionDto(
+            sectionId = "terms_11_liability_and_dispute_process",
+            titleEn = "11. Responsibility, Complaints, Disputes & Governing Law",
+            titleHi = "11. जिम्मेदारी, शिकायत, विवाद और लागू कानून",
+            bodyEn = "Each party remains responsible for its own acts, omissions and legal duties. NityaAyu does not guarantee uninterrupted technology or constant partner availability, but this does not remove its own responsibilities under law. No clause excludes liability for fraud, wilful misconduct, gross negligence, death or personal injury caused by negligence, or any liability that cannot legally be limited. Raise service, billing, safety or privacy complaints through the in-app grievance system. Disputes are governed by Indian law and competent courts/fora, subject to mandatory consumer and statutory jurisdiction rights.",
+            bodyHi = "हर पक्ष अपने कार्य, चूक और कानूनी दायित्व के लिए स्वयं जिम्मेदार है। नित्यायु निर्बाध तकनीक या हर समय पार्टनर उपलब्धता की गारंटी नहीं देता, पर इससे कानून के तहत उसकी अपनी जिम्मेदारी समाप्त नहीं होती। कोई धारा धोखाधड़ी, जानबूझकर गलत आचरण, गंभीर लापरवाही, लापरवाही से मृत्यु/चोट या कानूनन सीमित न की जा सकने वाली जिम्मेदारी समाप्त नहीं करती। सेवा, बिलिंग, सुरक्षा या गोपनीयता शिकायत इन-ऐप दर्ज करें। विवाद भारतीय कानून और सक्षम न्यायालय/मंच के अधीन होंगे; अनिवार्य उपभोक्ता/वैधानिक क्षेत्राधिकार अधिकार बने रहेंगे।"
           )
         )
       )
@@ -384,14 +447,14 @@ class BackendPrivacyRepository(
       }
 
       return LegalDocumentsDto(
-        privacyPolicyVersion = pp.optString("version", "2026.11-DPDP-v1"),
-        privacyPolicyLastUpdated = pp.optString("lastUpdatedDate", "2026-11-25"),
+        privacyPolicyVersion = pp.optString("version", "2026.12-DPDP-v2"),
+        privacyPolicyLastUpdated = pp.optString("lastUpdatedDate", "2026-12-04"),
         ownerConfirmationNoticeEn = notice?.optString("en", "") ?: "",
         ownerConfirmationNoticeHi = notice?.optString("hi", "") ?: "",
         placeholdersRequiringOwnerConfirmation = placeholders,
         privacyPolicySections = parseSectionsArray(pp.optJSONArray("sections")),
-        termsVersion = tc.optString("version", "2026.11-TERMS-v1"),
-        termsLastUpdated = tc.optString("lastUpdatedDate", "2026-11-25"),
+        termsVersion = tc.optString("version", "2026.12-TERMS-v2"),
+        termsLastUpdated = tc.optString("lastUpdatedDate", "2026-12-04"),
         nonEmergencyDisclaimerEn = disclaimer?.optString("en", "") ?: "",
         nonEmergencyDisclaimerHi = disclaimer?.optString("hi", "") ?: "",
         termsSections = parseSectionsArray(tc.optJSONArray("sections"))
