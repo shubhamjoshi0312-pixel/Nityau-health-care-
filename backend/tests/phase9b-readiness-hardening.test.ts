@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { getWebhookSigningSecret } from '../src/common/utils/crypto.util.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import {
   DEFAULT_TEST_JWT_SECRET,
@@ -35,6 +36,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     MARKETPLACE_FIELD_ENCRYPTION_KEY: process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY,
     SMS_OTP_PROVIDER: process.env.SMS_OTP_PROVIDER,
     TRUST_PROXY_HOPS: process.env.TRUST_PROXY_HOPS,
+    MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG: process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG,
   };
 
   beforeEach(() => {
@@ -44,6 +46,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     delete process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY;
     delete process.env.SMS_OTP_PROVIDER;
     delete process.env.TRUST_PROXY_HOPS;
+    delete process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
     injectTestDatabaseAdapter(testPrismaAdapter);
     testPrismaAdapter.reset();
     authService.resetCleanupCooldownForTests();
@@ -79,6 +82,11 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
       delete process.env.TRUST_PROXY_HOPS;
     } else {
       process.env.TRUST_PROXY_HOPS = originalEnv.TRUST_PROXY_HOPS;
+    }
+    if (originalEnv.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG === undefined) {
+      delete process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
+    } else {
+      process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG = originalEnv.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
     }
     injectTestDatabaseAdapter(testPrismaAdapter);
   });
@@ -166,6 +174,29 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
         MARKETPLACE_FIELD_ENCRYPTION_KEY: 'dedicated-field-encryption-secret-at-least-32-bytes!',
         SMS_OTP_PROVIDER: 'DISABLED',
       }));
+    }
+  });
+
+  it('requires a dedicated provider-specific webhook secret in staging and production', () => {
+    const validSecret = 'provider-specific-webhook-signing-secret-at-least-32-bytes!';
+    for (const targetEnv of ['staging', 'production']) {
+      process.env.NODE_ENV = targetEnv;
+      delete process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
+      assert.throws(
+        () => getWebhookSigningSecret('NITYAAYU_PG'),
+        /MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG must be explicitly configured/
+      );
+
+      for (const invalidSecret of ['too-short', 'replace_with_webhook_secret_at_least_32_bytes']) {
+        process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG = invalidSecret;
+        assert.throws(
+          () => getWebhookSigningSecret('NITYAAYU_PG'),
+          /MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG must be explicitly configured/
+        );
+      }
+
+      process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG = validSecret;
+      assert.equal(getWebhookSigningSecret('NITYAAYU_PG'), validSecret);
     }
   });
 
