@@ -43,12 +43,37 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <span id="session-user-role" class="role-badge"></span>
       </div>
       <button type="button" id="refresh-current-btn" class="btn btn-secondary">Refresh</button>
+      <button type="button" id="change-password-toggle-btn" class="btn btn-secondary">Change Password</button>
       <button type="button" id="logout-btn" class="btn btn-danger">Sign Out</button>
     </div>
   </header>
 
   <main class="container">
     <div id="global-status-banner" class="status-banner hidden" role="status" aria-live="polite"></div>
+    <section id="change-password-panel" class="card hidden" aria-labelledby="change-password-heading">
+      <h2 id="change-password-heading" class="section-title">Change Admin Password</h2>
+      <p class="section-note">Enter your current password and choose a new password. Your current session will be securely rotated after a successful change.</p>
+      <form id="change-password-form" novalidate>
+        <div class="form-group">
+          <label for="current-admin-password">Current Password</label>
+          <input id="current-admin-password" name="currentPassword" type="password" autocomplete="current-password" required />
+        </div>
+        <div class="form-group">
+          <label for="new-admin-password">New Password</label>
+          <input id="new-admin-password" name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+        </div>
+        <div class="form-group">
+          <label for="confirm-admin-password">Confirm New Password</label>
+          <input id="confirm-admin-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+        </div>
+        <p class="section-note">Use at least 8 characters, including letters and numbers. Do not reuse an old password.</p>
+        <div id="change-password-feedback" class="inline-alert hidden" role="status" aria-live="polite"></div>
+        <div class="lookup-bar">
+          <button type="submit" id="change-password-submit-btn" class="btn btn-primary">Update Password</button>
+          <button type="button" id="change-password-cancel-btn" class="btn btn-secondary">Cancel</button>
+        </div>
+      </form>
+    </section>
 
     <!-- SCREEN 1: ADMIN LOGIN -->
     <section id="login-view" class="card login-card" aria-labelledby="login-heading">
@@ -1732,6 +1757,54 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         }
       });
     }
+
+    const changePasswordPanel = document.getElementById('change-password-panel');
+    const changePasswordToggle = document.getElementById('change-password-toggle-btn');
+    const changePasswordCancel = document.getElementById('change-password-cancel-btn');
+    const changePasswordForm = document.getElementById('change-password-form');
+
+    changePasswordToggle.addEventListener('click', () => {
+      changePasswordPanel.classList.toggle('hidden');
+      showInlineAlert('change-password-feedback', '', 'info');
+      if (!changePasswordPanel.classList.contains('hidden')) {
+        document.getElementById('current-admin-password').focus();
+      }
+    });
+
+    changePasswordCancel.addEventListener('click', () => {
+      changePasswordForm.reset();
+      changePasswordPanel.classList.add('hidden');
+      showInlineAlert('change-password-feedback', '', 'info');
+    });
+
+    changePasswordForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const currentPassword = document.getElementById('current-admin-password').value;
+      const newPassword = document.getElementById('new-admin-password').value;
+      const confirmPassword = document.getElementById('confirm-admin-password').value;
+      if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+        showInlineAlert('change-password-feedback', 'New password must be at least 8 characters and include letters and numbers.', 'error');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        showInlineAlert('change-password-feedback', 'New password and confirmation do not match.', 'error');
+        return;
+      }
+      const submitBtn = document.getElementById('change-password-submit-btn');
+      submitBtn.disabled = true;
+      try {
+        await apiRequest('/api/v1/auth/change-password', {
+          method: 'POST',
+          body: { currentPassword, newPassword },
+        });
+        changePasswordForm.reset();
+        showInlineAlert('change-password-feedback', 'Password changed successfully. Your session has been refreshed.', 'success');
+      } catch (err) {
+        showInlineAlert('change-password-feedback', err.message, 'error');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
 
     document.getElementById('logout-btn').addEventListener('click', async () => {
       try {
