@@ -4,7 +4,7 @@
 -- Additive Only: Preserves Checkpoint 4.4 Auth, Patient Identity & Home-Care
 -- ============================================================================
 
--- Required for GiST composite UUID + TSTZRANGE exclusion constraint
+-- Required for GiST composite TEXT + TSTZRANGE exclusion constraint
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 -- 1. Extend Existing Enums (Additive Only)
@@ -223,7 +223,7 @@ CREATE TYPE "DisputeTicketStatus" AS ENUM (
 
 -- 3.1 PartnerProfile
 CREATE TABLE "PartnerProfile" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+  "id" TEXT NOT NULL,
   "userId" TEXT NOT NULL,
   "partnerCategory" "PartnerCategory" NOT NULL,
   "displayName" VARCHAR(120) NOT NULL,
@@ -269,8 +269,8 @@ CREATE INDEX "PartnerProfile_servicePincode_idx"
 
 -- 3.2 PartnerPayoutAccount
 CREATE TABLE "PartnerPayoutAccount" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "partnerProfileId" UUID NOT NULL,
+  "id" TEXT NOT NULL,
+  "partnerProfileId" TEXT NOT NULL,
   "payoutMethod" "PayoutMethodType" NOT NULL,
   "beneficiaryName" VARCHAR(120) NOT NULL,
   "accountDetailsEncrypted" TEXT NOT NULL,
@@ -294,8 +294,8 @@ CREATE INDEX "PartnerPayoutAccount_partner_status_idx"
 
 -- 3.3 PartnerServiceCatalog
 CREATE TABLE "PartnerServiceCatalog" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "partnerProfileId" UUID NOT NULL,
+  "id" TEXT NOT NULL,
+  "partnerProfileId" TEXT NOT NULL,
   "serviceCode" VARCHAR(40) NOT NULL,
   "title" VARCHAR(140) NOT NULL,
   "titleHindi" VARCHAR(140),
@@ -330,8 +330,8 @@ CREATE INDEX "PartnerServiceCatalog_delivery_status_idx"
 
 -- 3.4 PartnerServicePriceHistory
 CREATE TABLE "PartnerServicePriceHistory" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "serviceCatalogId" UUID NOT NULL,
+  "id" TEXT NOT NULL,
+  "serviceCatalogId" TEXT NOT NULL,
   "previousBasePricePaise" INTEGER NOT NULL,
   "newBasePricePaise" INTEGER NOT NULL,
   "previousHomeVisitFeePaise" INTEGER NOT NULL,
@@ -354,9 +354,9 @@ CREATE INDEX "PartnerServicePriceHistory_service_created_idx"
 
 -- 3.5 PartnerAvailabilitySlot
 CREATE TABLE "PartnerAvailabilitySlot" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "partnerProfileId" UUID NOT NULL,
-  "serviceCatalogId" UUID,
+  "id" TEXT NOT NULL,
+  "partnerProfileId" TEXT NOT NULL,
+  "serviceCatalogId" TEXT,
   "slotStartTime" TIMESTAMPTZ NOT NULL,
   "slotEndTime" TIMESTAMPTZ NOT NULL,
   "maxConcurrentCapacity" INTEGER NOT NULL DEFAULT 1,
@@ -384,11 +384,11 @@ CREATE INDEX "PartnerAvailabilitySlot_partner_start_blocked_idx"
 
 -- 3.6 PlatformCommissionConfig (Default 500 bps = 5%)
 CREATE TABLE "PlatformCommissionConfig" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+  "id" TEXT NOT NULL,
   "scopeType" "CommissionScopeType" NOT NULL DEFAULT 'GLOBAL_DEFAULT',
   "partnerCategory" "PartnerCategory",
-  "partnerProfileId" UUID,
-  "serviceCatalogId" UUID,
+  "partnerProfileId" TEXT,
+  "serviceCatalogId" TEXT,
   "commissionBasisPoints" INTEGER NOT NULL DEFAULT 500,
   "homeVisitFeeCommissionBps" INTEGER NOT NULL DEFAULT 500,
   "effectiveFrom" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -437,15 +437,15 @@ CREATE UNIQUE INDEX "PlatformCommissionConfig_one_active_service_override_key"
 
 -- 3.7 MarketplaceBooking
 CREATE TABLE "MarketplaceBooking" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+  "id" TEXT NOT NULL,
   "idempotencyKey" VARCHAR(128) NOT NULL,
-  "patientId" UUID NOT NULL,
+  "patientId" TEXT NOT NULL,
   "bookedByUserId" TEXT NOT NULL,
-  "consentId" UUID NOT NULL,
-  "partnerProfileId" UUID NOT NULL,
+  "consentId" TEXT NOT NULL,
+  "partnerProfileId" TEXT NOT NULL,
   "partnerCategorySnapshot" "PartnerCategory" NOT NULL,
-  "serviceCatalogId" UUID NOT NULL,
-  "availabilitySlotId" UUID NOT NULL,
+  "serviceCatalogId" TEXT NOT NULL,
+  "availabilitySlotId" TEXT NOT NULL,
   "deliveryMode" "ServiceDeliveryMode" NOT NULL,
   "startDateTime" TIMESTAMPTZ NOT NULL,
   "endDateTime" TIMESTAMPTZ NOT NULL,
@@ -454,7 +454,7 @@ CREATE TABLE "MarketplaceBooking" (
   "quotedBasePricePaise" INTEGER NOT NULL,
   "quotedHomeVisitFeePaise" INTEGER NOT NULL DEFAULT 0,
   "grossTotalAmountPaise" INTEGER NOT NULL,
-  "appliedCommissionConfigId" UUID NOT NULL,
+  "appliedCommissionConfigId" TEXT NOT NULL,
   "appliedCommissionBps" INTEGER NOT NULL DEFAULT 500,
   "appliedHomeVisitCommissionBps" INTEGER NOT NULL DEFAULT 500,
   "platformServiceCommissionPaise" INTEGER NOT NULL,
@@ -585,11 +585,11 @@ CREATE INDEX "MarketplaceBooking_status_expires_idx"
 
 -- 3.8 BookingRescheduleReceipt
 CREATE TABLE "BookingRescheduleReceipt" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "bookingId" UUID NOT NULL,
+  "id" TEXT NOT NULL,
+  "bookingId" TEXT NOT NULL,
   "rescheduleIdempotencyKey" VARCHAR(128) NOT NULL,
-  "oldAvailabilitySlotId" UUID NOT NULL,
-  "newAvailabilitySlotId" UUID NOT NULL,
+  "oldAvailabilitySlotId" TEXT NOT NULL,
+  "newAvailabilitySlotId" TEXT NOT NULL,
   "oldStartDateTime" TIMESTAMPTZ NOT NULL,
   "oldEndDateTime" TIMESTAMPTZ NOT NULL,
   "newStartDateTime" TIMESTAMPTZ NOT NULL,
@@ -612,8 +612,8 @@ CREATE INDEX "BookingRescheduleReceipt_booking_created_idx"
 
 -- 3.9 PaymentLedgerEntry
 CREATE TABLE "PaymentLedgerEntry" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "bookingId" UUID NOT NULL,
+  "id" TEXT NOT NULL,
+  "bookingId" TEXT NOT NULL,
   "idempotencyKey" VARCHAR(128) NOT NULL,
   "entryType" "PaymentLedgerEntryType" NOT NULL,
   "amountPaise" INTEGER NOT NULL,
@@ -648,13 +648,13 @@ CREATE UNIQUE INDEX "PaymentLedgerEntry_one_verified_collection_per_booking_key"
 
 -- 3.10 PaymentWebhookEventReceipt
 CREATE TABLE "PaymentWebhookEventReceipt" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+  "id" TEXT NOT NULL,
   "providerCode" VARCHAR(40) NOT NULL,
   "providerEventId" VARCHAR(128) NOT NULL,
   "providerMerchantId" VARCHAR(80) NOT NULL,
   "eventType" VARCHAR(60) NOT NULL,
-  "bookingId" UUID NOT NULL,
-  "paymentLedgerEntryId" UUID,
+  "bookingId" TEXT NOT NULL,
+  "paymentLedgerEntryId" TEXT,
   "payloadSha256" VARCHAR(64) NOT NULL,
   "signatureHeaderTimestamp" BIGINT NOT NULL,
   "signatureVerified" BOOLEAN NOT NULL DEFAULT true,
@@ -699,8 +699,8 @@ CREATE TABLE "PlatformRefundReserveAccount" (
 
 -- 3.12 RefundRequest
 CREATE TABLE "RefundRequest" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "bookingId" UUID NOT NULL,
+  "id" TEXT NOT NULL,
+  "bookingId" TEXT NOT NULL,
   "idempotencyKey" VARCHAR(128) NOT NULL,
   "requestedByUserId" TEXT NOT NULL,
   "approvedByAdminUserId" TEXT,
@@ -716,7 +716,7 @@ CREATE TABLE "RefundRequest" (
   "reason" VARCHAR(500) NOT NULL,
   "refundStatus" "MarketplaceRefundStatus" NOT NULL DEFAULT 'REFUND_REQUESTED',
   "disbursementReferenceUtr" VARCHAR(64),
-  "paymentLedgerEntryId" UUID,
+  "paymentLedgerEntryId" TEXT,
   "reconciledByAdminUserId" TEXT,
   "reconciledAt" TIMESTAMPTZ,
   "reconciliationReason" VARCHAR(500),
@@ -761,10 +761,10 @@ CREATE UNIQUE INDEX "RefundRequest_one_active_pending_per_booking_key"
 
 -- 3.13 PartnerPayoutRequest
 CREATE TABLE "PartnerPayoutRequest" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+  "id" TEXT NOT NULL,
   "idempotencyKey" VARCHAR(128) NOT NULL,
-  "partnerProfileId" UUID NOT NULL,
-  "payoutAccountId" UUID NOT NULL,
+  "partnerProfileId" TEXT NOT NULL,
+  "payoutAccountId" TEXT NOT NULL,
   "grossEligiblePayablePaise" INTEGER NOT NULL,
   "recoveryDeductedPaise" INTEGER NOT NULL DEFAULT 0,
   "totalNetPayablePaise" INTEGER NOT NULL,
@@ -801,9 +801,9 @@ CREATE INDEX "PartnerPayoutRequest_partner_status_created_idx"
 
 -- 3.14 PartnerSettlementLedger
 CREATE TABLE "PartnerSettlementLedger" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "bookingId" UUID NOT NULL,
-  "partnerProfileId" UUID NOT NULL,
+  "id" TEXT NOT NULL,
+  "bookingId" TEXT NOT NULL,
+  "partnerProfileId" TEXT NOT NULL,
   "grossBookingAmountPaise" INTEGER NOT NULL,
   "platformCommissionPaise" INTEGER NOT NULL,
   "initialPartnerPayablePaise" INTEGER NOT NULL,
@@ -811,7 +811,7 @@ CREATE TABLE "PartnerSettlementLedger" (
   "finalPartnerPayablePaise" INTEGER NOT NULL,
   "settlementStatus" "MarketplaceSettlementStatus" NOT NULL DEFAULT 'HELD_DISPUTE_WINDOW',
   "eligibleForPayoutAt" TIMESTAMPTZ NOT NULL,
-  "payoutRequestId" UUID,
+  "payoutRequestId" TEXT,
   "settledAt" TIMESTAMPTZ,
   "version" INTEGER NOT NULL DEFAULT 1,
   "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -845,11 +845,11 @@ CREATE INDEX "PartnerSettlementLedger_payoutRequestId_idx"
 
 -- 3.15 PartnerRecoveryLedger
 CREATE TABLE "PartnerRecoveryLedger" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "partnerProfileId" UUID NOT NULL,
-  "bookingId" UUID NOT NULL,
-  "refundRequestId" UUID NOT NULL,
-  "originalPayoutRequestId" UUID NOT NULL,
+  "id" TEXT NOT NULL,
+  "partnerProfileId" TEXT NOT NULL,
+  "bookingId" TEXT NOT NULL,
+  "refundRequestId" TEXT NOT NULL,
+  "originalPayoutRequestId" TEXT NOT NULL,
   "totalRecoveryAmountPaise" INTEGER NOT NULL,
   "recoveredAmountPaise" INTEGER NOT NULL DEFAULT 0,
   "remainingAmountPaise" INTEGER NOT NULL,
@@ -898,9 +898,9 @@ CREATE INDEX "PartnerRecoveryLedger_partner_status_created_idx"
 
 -- 3.16 PartnerRecoveryDeduction
 CREATE TABLE "PartnerRecoveryDeduction" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "recoveryLedgerId" UUID NOT NULL,
-  "payoutRequestId" UUID,
+  "id" TEXT NOT NULL,
+  "recoveryLedgerId" TEXT NOT NULL,
+  "payoutRequestId" TEXT,
   "deductionMethod" "RecoveryDeductionMethod" NOT NULL DEFAULT 'PAYOUT_OFFSET',
   "deductedAmountPaise" INTEGER NOT NULL,
   "directRepaymentUtr" VARCHAR(64),
@@ -926,14 +926,14 @@ CREATE INDEX "PartnerRecoveryDeduction_payoutRequestId_idx"
 
 -- 3.17 PlatformRefundReserveLedger
 CREATE TABLE "PlatformRefundReserveLedger" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+  "id" TEXT NOT NULL,
   "reserveAccountId" VARCHAR(40) NOT NULL DEFAULT 'DEFAULT_RESERVE',
   "entryType" "ReserveLedgerEntryType" NOT NULL,
   "amountPaise" INTEGER NOT NULL,
   "balanceAfterAvailablePaise" INTEGER NOT NULL,
   "balanceAfterLockedPaise" INTEGER NOT NULL,
-  "referenceRefundRequestId" UUID,
-  "referenceRecoveryDeductionId" UUID,
+  "referenceRefundRequestId" TEXT,
+  "referenceRecoveryDeductionId" TEXT,
   "bankTreasuryReferenceUtr" VARCHAR(64),
   "initiatedByAdminUserId" TEXT NOT NULL,
   "approvedBySecondAdminUserId" TEXT,
@@ -968,8 +968,8 @@ CREATE INDEX "PlatformRefundReserveLedger_account_type_created_idx"
 
 -- 3.18 ServiceDisputeTicket
 CREATE TABLE "ServiceDisputeTicket" (
-  "id" UUID NOT NULL DEFAULT gen_random_uuid(),
-  "bookingId" UUID NOT NULL,
+  "id" TEXT NOT NULL,
+  "bookingId" TEXT NOT NULL,
   "raisedByUserId" TEXT NOT NULL,
   "category" VARCHAR(80) NOT NULL,
   "descriptionEncrypted" TEXT NOT NULL,
