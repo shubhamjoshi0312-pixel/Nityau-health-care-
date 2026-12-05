@@ -237,6 +237,12 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     });
 
     // 1. Partner creates profile (starts PENDING_ADMIN_REVIEW)
+    // A partner with no submitted profile receives the expected 404 onboarding signal.
+    const missingProfileRes = await request(app)
+      .get('/api/v1/partner/marketplace/profile')
+      .set('Authorization', `Bearer ${tokenPartner}`);
+    assert.equal(missingProfileRes.status, 404);
+
     const createProfileRes = await request(app)
       .post('/api/v1/partner/marketplace/profile')
       .set('Authorization', `Bearer ${tokenPartner}`)
