@@ -1016,7 +1016,7 @@ fun AuthScreen(
               ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                   Text(
-                    text = if (isHindi) "SMS OTP गेटवे जुड़ा नहीं है" else "SMS OTP Provider Not Connected",
+                    text = if (isHindi) "बीटा संस्करण: SMS OTP सेवा अभी चालू नहीं है" else "Beta Version: SMS OTP Service Is Not Active Yet",
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                     color = WarningAmber
@@ -1024,9 +1024,9 @@ fun AuthScreen(
                   Spacer(modifier = Modifier.height(4.dp))
                   Text(
                     text = if (isHindi)
-                      "बिना वास्तविक SMS गेटवे और प्रमाणीकरण सर्वर के नकली OTP सत्यापन अक्षम है। कृपया पासवर्ड मोड या अतिथि पूर्वावलोकन का उपयोग करें।"
+                      "यह NityaAyu का बीटा संस्करण है। अभी SMS से OTP नहीं भेजा जा सकता। कृपया OTP के बजाय अपने मोबाइल नंबर और पासवर्ड से लॉगिन करें।"
                     else
-                      "Fake OTP verification is disabled. Real server authentication and an approved SMS OTP provider are prerequisites for OTP login.",
+                      "This is the NityaAyu beta version. SMS OTP is not available yet. Please sign in with your mobile number and password instead of requesting an OTP.",
                     fontSize = 11.sp,
                     color = TextDark,
                     lineHeight = 15.sp
