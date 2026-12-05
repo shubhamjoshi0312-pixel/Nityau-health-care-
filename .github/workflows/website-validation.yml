@@ -76,3 +76,55 @@ jobs:
           print(f"Extracted {len(scripts)} inline script block(s).")
           PY
           node --check /tmp/nityaayu-inline.js
+
+      - name: Check responsive and accessibility essentials
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class PageChecks(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+                  self.missing_href = 0
+                  self.buttons_without_type = 0
+                  self.viewport = False
+                  self.lang = False
+                  self.heading_count = 0
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if "id" in attrs:
+                      self.ids.append(attrs["id"])
+                  if tag == "a" and not attrs.get("href"):
+                      self.missing_href += 1
+                  if tag == "button" and not attrs.get("type"):
+                      self.buttons_without_type += 1
+                  if tag == "meta" and attrs.get("name", "").lower() == "viewport":
+                      self.viewport = "width=device-width" in attrs.get("content", "")
+                  if tag == "html":
+                      self.lang = bool(attrs.get("lang"))
+                  if tag in ("h1", "h2"):
+                      self.heading_count += 1
+
+          page = Path("website/index.html")
+          parser = PageChecks()
+          parser.feed(page.read_text(encoding="utf-8"))
+          duplicates = sorted({value for value in parser.ids if parser.ids.count(value) > 1})
+          problems = []
+          if not parser.viewport:
+              problems.append("responsive viewport meta tag missing")
+          if not parser.lang:
+              problems.append("document language missing")
+          if duplicates:
+              problems.append("duplicate IDs: " + ", ".join(duplicates))
+          if parser.missing_href:
+              problems.append(f"{parser.missing_href} anchor(s) missing href")
+          if parser.buttons_without_type:
+              problems.append(f"{parser.buttons_without_type} button(s) missing explicit type")
+          if parser.heading_count == 0:
+              problems.append("no structural headings found")
+          if problems:
+              raise SystemExit("; ".join(problems))
+          print("Responsive viewport, document language, unique IDs, navigable links, explicit button types and headings verified.")
+          PY
