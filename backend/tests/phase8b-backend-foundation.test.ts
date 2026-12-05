@@ -28,6 +28,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     const res = await request(app)
       .post('/api/v1/auth/register')
       .send({
+      postalCode: '321611',
         mobile: '9123456780',
         password: 'SecurePassword123',
         fullName: 'Kiran Deshmukh',
@@ -59,12 +60,14 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
 
   test('Auth 2: Duplicate mobile registration returns 409 CONFLICT and blocks self-registration of admin roles', async () => {
     await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9123456781',
       password: 'SecurePassword123',
       fullName: 'First User',
     });
 
     const dupRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9123456781',
       password: 'AnotherPassword123',
       fullName: 'Second User',
@@ -74,6 +77,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
 
     // Attempt to self-register as SUPER_ADMIN must fail with 403
     const adminAttempt = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9123456782',
       password: 'AdminPassword123',
       fullName: 'Unauthorized Admin',
@@ -85,6 +89,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
 
   test('Auth 3: Password login succeeds with correct password and rejects wrong password with 401', async () => {
     await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9123456783',
       password: 'CorrectPassword99',
       fullName: 'Meera Nair',
@@ -112,6 +117,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
 
   test('Auth 4: Session /me returns sanitized user and /logout revokes JWT jti immediately', async () => {
     const regRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9123456784',
       password: 'SessionPassword123',
       fullName: 'Vikram Singh',
@@ -168,11 +174,13 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
 
   test('Isolation & Consent: Patient B cannot read or cancel Patient A bookings, and patient consent is persisted & audited', async () => {
     const patARes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9222233331',
       password: 'PatientAPassword1',
       fullName: 'Patient Alpha',
     });
     const patBRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9222233332',
       password: 'PatientBPassword1',
       fullName: 'Patient Beta',
@@ -257,17 +265,20 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
 
   test('State Transitions & OTP Security: Full booking -> availability -> assignment -> attendance flow and unconfigured SMS provider guard', async () => {
     const patRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9333344441',
       password: 'PatientPassword1',
       fullName: 'Ramesh Iyer',
     });
     const nurseARes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9333344442',
       password: 'NurseAPassword1',
       fullName: 'NurseKavita',
       role: UserRole.STAFF_NURSE,
     });
     const nurseBRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9333344443',
       password: 'NurseBPassword1',
       fullName: 'NurseSunita',
@@ -445,6 +456,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
 
     // 3. Verify bounded pagination caps limit at 50 even when ?limit=5000 is requested
     const patRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9444455551',
       password: 'PaginatePassword1',
       fullName: 'Pagination Patient',
@@ -459,6 +471,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
 
   test('FIND-CP4-004: IST (+05:30) shift windows across HomeCareService & StaffAvailabilityService, midnight-crossing NIGHT shift (leap year/month-end/year-end), invalid/past date rejection (422), and duplicate active booking protection (409 DUPLICATE_BOOKING)', async () => {
     const patRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9888877771',
       password: 'IstBookingPassword1',
       fullName: 'IST Booking Patient A',
@@ -467,6 +480,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     const patToken = patRes.body.data.accessToken as string;
 
     const patBRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9888877772',
       password: 'IstBookingPassword2',
       fullName: 'IST Booking Patient B',
@@ -492,6 +506,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       });
 
     const nurseRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9888877773',
       password: 'IstNursePassword1',
       fullName: 'IST Staff Nurse',
