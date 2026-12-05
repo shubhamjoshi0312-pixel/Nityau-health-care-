@@ -1580,6 +1580,24 @@ export class PrivacyService {
     let cursorId: string | undefined;
     const latestByReference = new Map<string, PrivacyGrievanceRecord>();
 
+    // The in-memory audit adapter keeps admin-authored events outside Prisma.
+    // Include those events as well so tests and offline adapter mode expose the
+    // same latest grievance state as the persistent database path.
+    const memoryEvents = auditService
+      .getRecordedEvents()
+      .filter((event) => event.resourceType === RESOURCE_TYPE_GRIEVANCE_TICKET)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    for (const event of memoryEvents) {
+      const parsed = event.details as Partial<PrivacyGrievanceRecord> | undefined;
+      if (
+        parsed?.patientUserId === userId &&
+        typeof parsed.referenceId === 'string' &&
+        !latestByReference.has(parsed.referenceId)
+      ) {
+        latestByReference.set(parsed.referenceId, parsed as PrivacyGrievanceRecord);
+      }
+    }
+
     while (true) {
       const logs = await prisma.auditLog.findMany({
         where: {
