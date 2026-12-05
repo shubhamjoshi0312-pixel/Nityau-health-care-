@@ -1,5 +1,9 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import {
+  ADMIN_BOOTSTRAP_HTML,
+  ADMIN_BOOTSTRAP_CLIENT_JS,
+} from './admin-bootstrap.assets.js';
+import {
   ADMIN_DASHBOARD_CSP,
   ADMIN_DASHBOARD_HTML,
   ADMIN_DASHBOARD_CSS,
@@ -23,6 +27,14 @@ adminWebRouter.use((_req: Request, res: Response, next: NextFunction) => {
 
 adminWebRouter.get('/', (_req: Request, res: Response) => {
   res.status(200).type('html').send(ADMIN_DASHBOARD_HTML);
+});
+
+adminWebRouter.get('/setup', (_req: Request, res: Response) => {
+  res.status(200).type('html').send(ADMIN_BOOTSTRAP_HTML);
+});
+
+adminWebRouter.get('/setup.js', (_req: Request, res: Response) => {
+  res.status(200).type('application/javascript; charset=utf-8').send(ADMIN_BOOTSTRAP_CLIENT_JS);
 });
 
 adminWebRouter.get('/styles.css', (_req: Request, res: Response) => {
