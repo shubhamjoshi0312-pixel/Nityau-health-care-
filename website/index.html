@@ -111,6 +111,7 @@
       const refresh = document.getElementById("refresh");
       const error = document.getElementById("error");
       refresh.disabled = true;
+      refresh.setAttribute("aria-busy", "true");
       error.textContent = "";
       try {
         const response = await fetch(api, {headers:{"Accept":"application/vnd.github+json"}});
@@ -204,6 +205,7 @@
         setBadge(document.getElementById("overall-badge"), "Retry करें", "pending");
       } finally {
         refresh.disabled = false;
+        refresh.removeAttribute("aria-busy");
         refreshInProgress = false;
       }
     }
