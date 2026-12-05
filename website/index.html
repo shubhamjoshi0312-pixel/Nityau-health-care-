@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#075b49">
+  <meta name="description" content="NityaAyu Healthcare app and backend build status dashboard.">
+  <title>NityaAyu | Build Status</title>
+  <style>
+    :root{color-scheme:light;--green:#075b49;--green2:#0e8b70;--ink:#142b25;--muted:#61736d;--paper:#f7f8f3;--gold:#d7b66d;--line:#dce5df;--white:#fff}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+    .shell{max-width:980px;margin:auto;padding:28px 18px 56px}.top{display:flex;align-items:center;gap:14px;margin-bottom:28px}
+    .mark{width:54px;height:54px;border-radius:17px;background:var(--green);display:grid;place-items:center;color:#fff;font-size:25px;font-weight:800;box-shadow:0 7px 18px #075b4920}
+    .brand{font-weight:800;font-size:20px;letter-spacing:.2px}.brand small{display:block;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.08em}
+    h1{font-size:clamp(28px,5vw,42px);line-height:1.12;margin:0 0 10px;color:var(--green)}.lead{max-width:700px;color:var(--muted);margin:0 0 24px}
+    .panel{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:22px;margin:16px 0;box-shadow:0 8px 28px #142b2508}
+    .row{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.eyebrow{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:700}
+    .status{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:800;background:#edf2ef;color:#52645d}
+    .dot{width:9px;height:9px;border-radius:50%;background:currentColor}.success{background:#e7f5ee;color:#176b49}.failure{background:#fff0ed;color:#a83e2b}.pending{background:#fff6df;color:#8a6416}
+    .big{font-size:25px;font-weight:800;margin:10px 0 2px}.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+    .metric{border:1px solid var(--line);border-radius:14px;padding:16px;background:#fcfdfb}.metric strong{display:block;font-size:18px;margin:5px 0}
+    .actions{display:flex;gap:10px;flex-wrap:wrap}.link{display:inline-block;color:var(--green);font-weight:750;text-decoration:none;border:1px solid #b8cec4;border-radius:12px;padding:9px 13px}.link:hover{background:#eff7f2}
+    button{font:inherit;font-weight:750;color:white;background:var(--green);border:0;border-radius:12px;padding:10px 15px;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+    .run{padding:13px 0;border-top:1px solid var(--line)}.run:first-child{border-top:0}.run-title{font-weight:750}.run-meta{font-size:13px;color:var(--muted)}
+    .notice{border-left:4px solid var(--gold);padding:12px 14px;background:#fbf7eb;border-radius:8px;color:#554a2e;font-size:14px}
+    footer{margin-top:28px;color:var(--muted);font-size:13px}#error{color:#a83e2b;font-size:14px}
+    @media(max-width:520px){.shell{padding:20px 14px 40px}.panel{padding:17px}.top{margin-bottom:22px}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div class="mark" aria-hidden="true">न</div>
+      <div class="brand">NityaAyu Healthcare<small>नित्यायु • BUILD & TEST STATUS</small></div>
+    </header>
+
+    <h1>काम की स्थिति एक जगह</h1>
+    <p class="lead">यह पेज GitHub पर उपलब्ध NityaAyu के automated build और test परिणाम दिखाता है, ताकि ऐप और Backend की जाँच की प्रगति आसानी से देखी जा सके।</p>
+
+    <section class="panel" aria-labelledby="latest-heading">
+      <div class="row">
+        <div>
+          <div class="eyebrow" id="latest-heading">Latest automated check</div>
+          <div class="big" id="overall">स्थिति जाँची जा रही है…</div>
+          <div class="muted" id="updated">GitHub से नवीनतम जानकारी ली जा रही है</div>
+        </div>
+        <span class="status pending" id="overall-badge"><span class="dot"></span> Loading</span>
+      </div>
+      <div class="grid" style="margin-top:18px">
+        <div class="metric"><div class="eyebrow">Backend</div><strong id="backend-status">जाँच जारी</strong><span class="muted" id="backend-detail">Tests + TypeScript build</span></div>
+        <div class="metric"><div class="eyebrow">Android</div><strong id="android-status">जाँच जारी</strong><span class="muted" id="android-detail">Unit tests + Debug build</span></div>
+        <div class="metric"><div class="eyebrow">Release package</div><strong>QA only</strong><span class="muted">Unsigned release; Play Store के लिए तैयार नहीं</span></div>
+      </div>
+      <p id="error" role="status" aria-live="polite"></p>
+      <div class="actions" style="margin-top:16px">
+        <button id="refresh" type="button">स्थिति फिर से जाँचें</button>
+        <a class="link" href="https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/pull/3">Code review (PR #3)</a>
+        <a class="link" href="https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions">सभी टेस्ट रन</a>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="row"><h2 style="margin:0;font-size:20px">हाल के टेस्ट रन</h2><span class="eyebrow">Public GitHub checks</span></div>
+      <div id="runs" style="margin-top:12px"><p class="muted">रन लोड हो रहे हैं…</p></div>
+    </section>
+
+    <section class="panel">
+      <h2 style="margin:0 0 12px;font-size:20px">लॉन्च तैयारी</h2>
+      <div class="notice">Automated tests पास होना अच्छी प्रगति है, लेकिन इसका अर्थ यह नहीं कि ऐप सार्वजनिक लॉन्च या वास्तविक मरीजों के डेटा के लिए तैयार है।</div>
+      <ul>
+        <li>Production HTTPS Backend और Database अभी configure/verify करना बाकी है।</li>
+        <li>Production signing key और वास्तविक SMS OTP सेवा बाकी है।</li>
+        <li>कानूनी इकाई, पता और शिकायत संपर्क की पुष्टि बाकी है।</li>
+        <li>Backup/restore, असली Android फोन पर QA और security review बाकी हैं।</li>
+      </ul>
+    </section>
+
+    <footer>
+      यह read-only progress page है। इसमें मरीजों का डेटा, login या payment details नहीं दिखाए जाते। जानकारी सार्वजनिक GitHub Actions से आती है और लगभग हर 60 सेकंड में refresh होती है।
+      <div style="margin-top:8px">NityaAyu Healthcare • Todabhim pilot preparation</div>
+    </footer>
+  </main>
+
+  <script>
+    const owner = "shubhamjoshi0312-pixel";
+    const repo = "Nityau-health-care-";
+    const workflow = "launch-readiness.yml";
+    const branch = "feature/legal-policy-review-dec-2026";
+    const api = `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&per_page=6`;
+
+    function label(run) {
+      if (run.conclusion === "success") return ["सफल", "success"];
+      if (run.conclusion === "failure" || run.conclusion === "cancelled" || run.conclusion === "timed_out") return ["असफल", "failure"];
+      return ["चल रहा है", "pending"];
+    }
+    function setBadge(el, text, kind) {
+      el.className = "status " + kind;
+      el.innerHTML = '<span class="dot"></span>' + text;
+    }
+    function localDate(value) {
+      return value ? new Date(value).toLocaleString("hi-IN", {dateStyle:"medium",timeStyle:"short"}) : "समय उपलब्ध नहीं";
+    }
+    async function loadStatus() {
+      const refresh = document.getElementById("refresh");
+      const error = document.getElementById("error");
+      refresh.disabled = true;
+      error.textContent = "";
+      try {
+        const response = await fetch(api, {headers:{"Accept":"application/vnd.github+json"}});
+        if (!response.ok) throw new Error("GitHub API ने status " + response.status + " दिया");
+        const data = await response.json();
+        const runs = data.workflow_runs || [];
+        if (!runs.length) throw new Error("इस branch के लिए अभी कोई workflow run नहीं मिला");
+        const latest = runs[0];
+        const [text, kind] = label(latest);
+        document.getElementById("overall").textContent = "Run #" + latest.run_number + " — " + text;
+        document.getElementById("updated").textContent = "अंतिम अपडेट: " + localDate(latest.updated_at) + " • " + latest.head_sha.slice(0,7);
+        setBadge(document.getElementById("overall-badge"), text, kind);
+        const backend = runs.find(r => r.id === latest.id);
+        document.getElementById("backend-status").textContent = latest.status === "completed" ? (latest.conclusion === "success" ? "सफल" : "जाँचें") : "चल रहा है";
+        document.getElementById("android-status").textContent = latest.status === "completed" ? (latest.conclusion === "success" ? "सफल" : "जाँचें") : "चल रहा है";
+        document.getElementById("backend-detail").textContent = "Backend tests + TypeScript build";
+        document.getElementById("android-detail").textContent = "Android unit tests + APK assembly";
+        document.getElementById("runs").innerHTML = runs.map(run => {
+          const [status, cls] = label(run);
+          const title = "Run #" + run.run_number + " — " + status;
+          return '<div class="run"><div class="row"><div><div class="run-title">' + title + '</div><div class="run-meta">' + localDate(run.updated_at) + ' • ' + run.head_sha.slice(0,7) + '</div></div><span class="status ' + cls + '"><span class="dot"></span>' + status + '</span></div><div style="margin-top:7px"><a class="link" href="' + run.html_url + '" target="_blank" rel="noopener noreferrer">GitHub पर विवरण</a></div></div>';
+        }).join("");
+        document.getElementById("updated").textContent += " • 60 सेकंड में auto-refresh";
+      } catch (err) {
+        error.textContent = "अभी GitHub status नहीं मिल पाया: " + err.message + "। कुछ देर बाद फिर कोशिश करें।";
+        document.getElementById("overall").textContent = "स्थिति उपलब्ध नहीं";
+        setBadge(document.getElementById("overall-badge"), "Retry करें", "pending");
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+    document.getElementById("refresh").addEventListener("click", loadStatus);
+    loadStatus();
+    window.setInterval(loadStatus, 60000);
+  </script>
+</body>
+</html>
