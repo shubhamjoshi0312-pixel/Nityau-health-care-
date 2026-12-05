@@ -815,13 +815,15 @@ export class MarketplaceService {
     partnerProfileId: string,
     rawPayload: unknown
   ) {
-    const allowedRoles = new Set<UserRole>([
-      UserRole.SUPER_ADMIN,
-      UserRole.CLINICAL_ADMIN,
-      UserRole.OPERATIONS_ADMIN,
-    ]);
-    if (!allowedRoles.has(adminActor.role)) {
-      throw new AppError('Only SUPER_ADMIN, CLINICAL_ADMIN, or OPERATIONS_ADMIN can verify or suspend partner profiles', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    // Partner activation is reserved to the account Owner (SUPER_ADMIN).
+    // Operations and Clinical admins may review documents, but cannot activate,
+    // reject, or suspend a partner account.
+    if (adminActor.role !== UserRole.SUPER_ADMIN) {
+      throw new AppError(
+        'Only the NityaAyu Owner (SUPER_ADMIN) can approve, reject, or suspend partner accounts',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
     }
 
     const input = parseZodOrThrow<ReturnType<typeof adminVerifyPartnerProfileSchema.parse>>(
