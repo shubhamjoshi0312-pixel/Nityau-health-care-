@@ -170,7 +170,7 @@ else:
                      "secure HTTPS", "does not submit mobile numbers"):
         if required not in portal:
             errors.append(f"Patient portal safeguard or control missing: {required}")
-    if re.search(r"<\\s*form\\b", portal, re.I):
+    if re.search(r"<\s*form\b", portal, re.I):
         errors.append("Patient portal must not submit credentials before production API security is ready")
 
 if errors:
