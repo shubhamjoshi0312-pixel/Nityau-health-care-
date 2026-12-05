@@ -1,10 +1,10 @@
 services:
   - type: web
-    name: nityaayu-staging-api
+    name: nityaayu-backend-staging
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm ci --include=dev && npm run build
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build
     startCommand: npm start
     healthCheckPath: /api/v1/health/ready
     autoDeploy: false
