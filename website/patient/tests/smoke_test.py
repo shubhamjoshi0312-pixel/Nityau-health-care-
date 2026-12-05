@@ -37,6 +37,13 @@ audit = PageAudit()
 audit.feed(source)
 errors = []
 
+# Android app download must stay disabled until a production-signed release exists.
+for required in ('id="app-download"', 'data-i18n="appDownloadNav"',
+                 'data-i18n="appDownloadButton"', 'disabled aria-disabled="true"',
+                 "production-signed", "Debug APK"):
+    if required not in source:
+        errors.append(f"Safe Android download section missing: {required}")
+
 duplicates = sorted({item for item in audit.ids if audit.ids.count(item) > 1})
 if duplicates:
     errors.append(f"Duplicate HTML id(s): {', '.join(duplicates)}")
