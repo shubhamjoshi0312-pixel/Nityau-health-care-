@@ -1603,7 +1603,7 @@ export class PrivacyService {
         where: {
           resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
         },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: { createdAt: 'desc' },
         take: pageSize,
         ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
       });
