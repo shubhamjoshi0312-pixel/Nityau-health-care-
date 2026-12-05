@@ -25,7 +25,11 @@ export const registerZodSchema = z
       .max(120, 'fullName must not exceed 120 characters'),
     role: z.nativeEnum(UserRole).optional(),
   })
-  .strict();
+  .strict()
+  .refine((input) => input.role === undefined || input.role === UserRole.PATIENT, {
+    message: 'Public self-registration is limited to PATIENT accounts',
+    path: ['role'],
+  });
 
 export const loginZodSchema = z
   .object({
