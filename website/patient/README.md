@@ -8,6 +8,7 @@ This folder contains the first patient-facing website foundation for NityaAyu He
 - `assets/nityaayu-healthcare-mark.svg` — approved NityaAyu brand mark used in the header, hero and browser tab.
 - `API_INTEGRATION.md` — backend routes and security gates verified from source inspection.
 - `tests/smoke_test.py` — dependency-free static checks for IDs, local assets, in-page links, bilingual keys and accessibility hooks.
+- `.github/workflows/patient-website-smoke.yml` — GitHub Actions check that runs the smoke test for website changes.
 
 ## Preview locally
 
