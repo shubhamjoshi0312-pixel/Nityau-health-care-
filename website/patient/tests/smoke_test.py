@@ -158,20 +158,38 @@ else:
         errors.append("GitHub Pages deployment action is missing")
 
 
-# The portal is a non-collecting UI foundation until a production API is deployed.
+# The patient portal stays fail-closed until the exact HTTPS production API is configured.
 portal_file = ROOT / "portal.html"
 if not portal_file.is_file():
-    errors.append("Patient portal foundation page is missing")
+    errors.append("Patient portal page is missing")
 else:
     portal = portal_file.read_text(encoding="utf-8")
-    for required in ('id="loginMobile" type="tel" disabled', 'id="loginPassword" type="password" disabled',
-                     'id="fullName" type="text" disabled', 'id="signupMobile" type="tel" disabled',
-                     'id="signupPassword" type="password" disabled', 'id="language"',
-                     "secure HTTPS", "does not submit mobile numbers"):
+    for required in ('id="loginMobile"', 'id="loginPassword"', 'id="fullName"',
+                     'id="signupMobile"', 'id="signupPassword"', 'id="loginButton"',
+                     'id="signupButton"', 'id="language"', 'api-config.js', 'portal.js'):
         if required not in portal:
-            errors.append(f"Patient portal safeguard or control missing: {required}")
-    if re.search(r"<\s*form\b", portal, re.I):
-        errors.append("Patient portal must not submit credentials before production API security is ready")
+            errors.append(f"Patient portal control or script missing: {required}")
+    if not re.search(r'<input[^>]+id="loginMobile"[^>]+disabled', portal):
+        errors.append("Login mobile input must be disabled by default")
+    if not re.search(r'<input[^>]+id="signupMobile"[^>]+disabled', portal):
+        errors.append("Signup mobile input must be disabled by default")
+
+api_config_file = ROOT / "api-config.js"
+portal_script_file = ROOT / "portal.js"
+if not api_config_file.is_file() or not portal_script_file.is_file():
+    errors.append("Patient portal API configuration or script is missing")
+else:
+    api_config = api_config_file.read_text(encoding="utf-8")
+    portal_script = portal_script_file.read_text(encoding="utf-8")
+    if 'apiBaseUrl: ""' not in api_config:
+        errors.append("Patient API URL must remain empty until HTTPS backend is deployed")
+    for required in ('api.protocol === "https:"', 'api.hostname === "api.nityaayu.co.in"',
+                     'credentials: "omit"', '"/api/v1/auth/login"', '"/api/v1/auth/register"',
+                     'Authorization = "Bearer " + accessToken'):
+        if required not in portal_script:
+            errors.append(f"Patient portal security or API integration check missing: {required}")
+    if "localStorage" in portal_script or "sessionStorage" in portal_script:
+        errors.append("Patient access token must not be persisted in browser storage")
 
 if errors:
     print("NityaAyu website smoke test: FAIL")
