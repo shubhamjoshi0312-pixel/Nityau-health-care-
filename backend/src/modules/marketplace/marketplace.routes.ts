@@ -38,7 +38,6 @@ async function requireApprovedPartner(
   try {
     const profile = await prisma.partnerProfile.findUnique({
       where: { userId: req.user!.id },
-      select: { verificationStatus: true },
     });
     if (!profile || profile.verificationStatus !== 'VERIFIED_APPROVED') {
       return next(new AppError(
