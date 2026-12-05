@@ -122,18 +122,15 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     });
     const token1 = login1.body.data.accessToken as string;
 
-    // 2. Provision second SUPER_ADMIN
-    const create2 = await request(app)
-      .post('/api/v1/admin/users')
-      .set('Authorization', `Bearer ${token1}`)
-      .send({
-        fullName: 'Super Admin Two',
-        mobile: '9876500012',
-        password: 'SuperAdminPassword123!',
-        role: 'SUPER_ADMIN',
-      });
-    assert.equal(create2.status, 201);
-    const admin2Id = create2.body.data.id as string;
+    // 2. Seed the second SUPER_ADMIN directly in the isolated test adapter.
+    // Generic managed-user provisioning intentionally rejects SUPER_ADMIN.
+    const admin2 = testPrismaAdapter.seedTestUser({
+      id: 'phase10e-super-admin-two',
+      mobile: '9876500012',
+      role: UserRole.SUPER_ADMIN,
+      fullName: 'Super Admin Two',
+    });
+    const admin2Id = admin2.id;
 
     // 3. Concurrently invoke adminService.updateUserStatus (simulating two requests that both passed authMiddleware simultaneously):
     // Admin 1 attempts to deactivate Admin 2 while Admin 2 attempts to deactivate Admin 1
