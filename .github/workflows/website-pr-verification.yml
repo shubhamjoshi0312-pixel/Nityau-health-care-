@@ -8,7 +8,8 @@ on:
       - '.github/workflows/website-pr-verification.yml'
   push:
     branches:
-      - feature/partner-portal-owner-approval-gate-dec-2026
+      - main
+      - feature/partner-portal-owner-approval-gate-dec-2026'
     paths:
       - 'website/**'
       - '.github/workflows/website-pr-verification.yml'
