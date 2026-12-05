@@ -1189,6 +1189,16 @@ fun AuthScreen(
                   return@Button
                 }
 
+                // Patient registration is restricted to the Todabhim pilot PIN before consent is recorded or a request is sent.
+                if (isRegistering && postalCode != "321611") {
+                  errorMessage = if (isHindi) {
+                    "फिलहाल केवल Todabhim का पिन कोड 321611 स्वीकार है। कृपया सही 6 अंकों का पिन कोड दर्ज करें।"
+                  } else {
+                    "NityaAyu is currently available only in Todabhim. Enter the 6-digit PIN code 321611."
+                  }
+                  return@Button
+                }
+
                 // Mandatory two-checkbox legal acceptance gate before account creation
                 if (isRegistering && (!registrationTermsChecked || !registrationPrivacyChecked)) {
                   errorMessage = if (isHindi) {
