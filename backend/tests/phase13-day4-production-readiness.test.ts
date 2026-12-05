@@ -266,6 +266,22 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       });
     assert.equal(blockedServiceRes.status, 403);
 
+    const blockedWorkspaceRes = await request(app)
+      .get('/api/v1/partner/marketplace/workspace')
+      .set('Authorization', `Bearer ${tokenPartner}`);
+    assert.equal(blockedWorkspaceRes.status, 403);
+
+    const blockedPayoutRes = await request(app)
+      .post('/api/v1/partner/marketplace/payout-accounts')
+      .set('Authorization', `Bearer ${tokenPartner}`)
+      .send({
+        payoutMethod: 'BANK_IMPS_NEFT',
+        beneficiaryName: 'Pending Partner',
+        accountNumber: '123456789012',
+        ifscCode: 'HDFC0001234',
+      });
+    assert.equal(blockedPayoutRes.status, 403);
+
     // Operations Admin cannot activate a partner; only the Owner can.
     const forbiddenOpsApproval = await request(app)
       .patch(`/api/v1/admin/marketplace/partners/${partnerProfileId}/verify`)
