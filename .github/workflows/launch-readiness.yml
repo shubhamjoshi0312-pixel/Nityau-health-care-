@@ -70,7 +70,10 @@ jobs:
           set +e
           for attempt in 1 2 3; do
             log_file="$(mktemp)"
-            bash ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+UseSerialGC" testDebugUnitTest assembleDebug assembleRelease 2>&1 | tee "$log_file"
+            bash ./gradlew --no-daemon \
+              -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+UseSerialGC" \
+              -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2 \
+              testDebugUnitTest assembleDebug assembleRelease 2>&1 | tee "$log_file"
             gradle_status=${PIPESTATUS[0]}
             if [ "$gradle_status" -eq 0 ]; then
               rm -f "$log_file"
