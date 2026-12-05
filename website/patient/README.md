@@ -5,6 +5,7 @@ This folder contains the first patient-facing website foundation for NityaAyu He
 ## Current page
 
 - `index.html` — bilingual Hindi/English public information page with canonical-domain and social-sharing metadata.
+- `portal.html` — bilingual patient portal UI foundation for login, registration and service categories. Credential fields remain disabled until a secure production API is configured and verified.
 - `robots.txt` and `sitemap.xml` — basic search-engine discovery files for `https://nityaayu.co.in/`.
 - `assets/nityaayu-healthcare-mark.svg` — approved NityaAyu brand mark used in the header, hero and browser tab.
 - `API_INTEGRATION.md` — backend routes and security gates verified from source inspection.
@@ -31,7 +32,7 @@ python website/patient/tests/smoke_test.py
 
 ## Current scope and limitations
 
-This is an information-only foundation, not a production booking portal.
+This is an information-only foundation, not a production booking portal. The patient portal page is a UI preview only; its credential fields are deliberately disabled and it does not submit patient data.
 
 - It does not collect patient details, health information, passwords or payment data.
 - It does not claim that any provider, doctor, laboratory, medicine or equipment is currently available.
