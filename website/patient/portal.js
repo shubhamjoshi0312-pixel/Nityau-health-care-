@@ -33,12 +33,142 @@
     return payload.data ?? payload;
   }
 
-  function showAccount(user) {
+  async function showAccount(user) {
     $("accountPanel").classList.remove("hidden");
     $("loginForm").classList.add("hidden");
     $("signupForm").classList.add("hidden");
     setText("welcomeText", (user.fullName || "NityaAyu सदस्य") + " • " + user.mobile);
     setText("accountStatus", language === "hi" ? "आप सुरक्षित रूप से लॉगिन हैं।" : "You are securely signed in.");
+    if (user.role === "PATIENT") {
+      $("marketplacePanel").classList.remove("hidden");
+      $("marketplaceConsent").disabled = false;
+      await loadMarketplace();
+    } else {
+      $("marketplacePanel").classList.add("hidden");
+      setText("accountStatus", "यह patient portal केवल PATIENT अकाउंट के लिए है।");
+    }
+  }
+
+  function formatPrice(paise) {
+    const rupees = Number(paise || 0) / 100;
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(rupees);
+  }
+
+  function renderCatalog(items) {
+    const grid = $("catalogGrid");
+    grid.replaceChildren();
+    if (!Array.isArray(items) || items.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "अभी कोई सत्यापित पार्टनर/उपलब्ध स्लॉट सूचीबद्ध नहीं है।";
+      grid.append(empty);
+      return;
+    }
+    for (const item of items) {
+      const card = document.createElement("article");
+      card.className = "service";
+      const title = document.createElement("strong");
+      title.textContent = language === "hi"
+        ? (item.service?.titleHindi || item.service?.title || "स्वास्थ्य सेवा")
+        : (item.service?.title || "Healthcare service");
+      const provider = document.createElement("span");
+      provider.textContent = item.partner?.displayName || "NityaAyu सत्यापित पार्टनर";
+      const price = document.createElement("p");
+      price.textContent = formatPrice(item.service?.basePricePaise);
+      card.append(title, provider, price);
+      const slots = Array.isArray(item.availableSlots) ? item.availableSlots : [];
+      if (slots.length === 0) {
+        const none = document.createElement("p");
+        none.textContent = "अभी कोई उपलब्ध समय नहीं है।";
+        card.append(none);
+      } else {
+        for (const slot of slots) {
+          const button = document.createElement("button");
+          button.type = "button";
+          const start = new Date(slot.slotStartTime);
+          button.textContent = Number.isNaN(start.getTime())
+            ? "इस समय को बुक करें"
+            : "बुक करें • " + start.toLocaleString("hi-IN", { dateStyle: "medium", timeStyle: "short" });
+          button.addEventListener("click", () => createBooking(item, slot, button));
+          card.append(button);
+        }
+      }
+      grid.append(card);
+    }
+  }
+
+  async function loadMarketplace() {
+    if (!accessToken) return;
+    setText("bookingStatus", "सेवाएँ लोड हो रही हैं…");
+    try {
+      const [catalog, bookings] = await Promise.all([
+        request("/api/v1/patient/marketplace/catalog"),
+        request("/api/v1/patient/marketplace/bookings")
+      ]);
+      renderCatalog(catalog);
+      renderBookings(bookings.items || []);
+      setText("bookingStatus", "सत्यापित सेवाओं और बुकिंग की सूची अपडेट है।");
+    } catch (error) {
+      setText("bookingStatus", error.message);
+      $("catalogGrid").replaceChildren();
+    }
+  }
+
+  function renderBookings(items) {
+    const list = $("bookingsList");
+    list.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "अभी आपकी कोई बुकिंग नहीं है।";
+      list.append(empty);
+      return;
+    }
+    for (const item of items) {
+      const row = document.createElement("article");
+      row.className = "service";
+      const name = document.createElement("strong");
+      name.textContent = item.serviceSummary?.serviceNameHi || item.serviceSummary?.serviceNameEn || "NityaAyu सेवा";
+      const provider = document.createElement("p");
+      provider.textContent = item.partnerSummary?.displayName || "सेवा प्रदाता";
+      const status = document.createElement("p");
+      status.textContent = "स्थिति: " + (item.bookingStatus || "अपडेट उपलब्ध नहीं");
+      row.append(name, provider, status);
+      list.append(row);
+    }
+  }
+
+  async function createBooking(item, slot, button) {
+    if (!$("marketplaceConsent").checked) {
+      setText("bookingStatus", "बुकिंग से पहले आवश्यक सेवा-साझाकरण सहमति चुनें।");
+      $("marketplaceConsent").focus();
+      return;
+    }
+    button.disabled = true;
+    setText("bookingStatus", "बुकिंग अनुरोध भेजा जा रहा है…");
+    try {
+      await request("/api/v1/patient/marketplace/consent", {
+        method: "POST",
+        body: { isGranted: true, consentVersion: "1.0" }
+      });
+      const booking = await request("/api/v1/patient/marketplace/bookings", {
+        method: "POST",
+        body: {
+          idempotencyKey: crypto.randomUUID(),
+          partnerProfileId: item.partner.id,
+          serviceCatalogId: item.service.id,
+          availabilitySlotId: slot.id,
+          ...( $("bookingAddress").value.trim()
+            ? { patientAddress: $("bookingAddress").value.trim() }
+            : {})
+        }
+      });
+      setText("bookingStatus", "बुकिंग अनुरोध दर्ज हो गया। भुगतान अभी वेबसाइट पर सक्रिय नहीं है।");
+      await loadMarketplace();
+    } catch (error) {
+      setText("bookingStatus", error.message);
+      button.disabled = false;
+    }
   }
 
   async function authenticate(path, body, statusId) {
@@ -79,6 +209,8 @@
       password: $("signupPassword").value
     }, "signupStatus");
   });
+
+  $("refreshMarketplace").addEventListener("click", loadMarketplace);
 
   $("logoutButton").addEventListener("click", async () => {
     const token = accessToken;
