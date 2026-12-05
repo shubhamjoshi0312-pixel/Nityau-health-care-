@@ -2,7 +2,7 @@
   "use strict";
   const config = window.NITYAAU_CONFIG || {};
   const apiBaseUrl = typeof config.apiBaseUrl === "string" ? config.apiBaseUrl.trim().replace(/\/$/, "") : "";
-  const allowedSite = location.hostname === "nityaayu.co.in" || location.hostname.endsWith(".nityaayu.co.in");
+  const allowedSite = location.protocol === "https:" && location.hostname === "nityaayu.co.in";
   let accessToken = "";
   let language = "hi";
   const $ = (id) => document.getElementById(id);
