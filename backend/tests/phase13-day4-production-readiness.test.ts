@@ -197,6 +197,19 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       role: UserRole.OPERATIONS_ADMIN,
     });
 
+    const ownerId = 'owner-admin-day4-001';
+    testPrismaAdapter.seedTestUser({
+      id: ownerId,
+      mobile: '9111100006',
+      role: UserRole.SUPER_ADMIN,
+      fullName: 'NityaAyu Owner',
+    });
+    const tokenOwner = cryptoUtil.signAccessToken({
+      userId: ownerId,
+      mobile: '9111100006',
+      role: UserRole.SUPER_ADMIN,
+    });
+
     const financeAdminId = 'finance-admin-day4-001';
     testPrismaAdapter.seedTestUser({
       id: financeAdminId,
@@ -238,10 +251,34 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     assert.equal(catalogBeforeVerify.status, 200);
     assert.equal(catalogBeforeVerify.body.data.length, 0);
 
-    // 2. Operations Admin verifies partner -> Partner creates service -> Operations Admin approves service
-    const verifyPartnerRes = await request(app)
+    // Pending partner cannot create services before the Owner's approval.
+    const blockedServiceRes = await request(app)
+      .post('/api/v1/partner/marketplace/services')
+      .set('Authorization', `Bearer ${tokenPartner}`)
+      .send({
+        serviceCode: 'CBC_PANEL_BLOCKED',
+        title: 'Blocked CBC Service',
+        description: 'Must not be created before Owner approval',
+        deliveryMode: 'SAMPLE_PICKUP',
+        basePricePaise: 45000,
+        homeVisitFeePaise: 5000,
+        durationMinutes: 30,
+      });
+    assert.equal(blockedServiceRes.status, 403);
+
+    // Operations Admin cannot activate a partner; only the Owner can.
+    const forbiddenOpsApproval = await request(app)
       .patch(`/api/v1/admin/marketplace/partners/${partnerProfileId}/verify`)
       .set('Authorization', `Bearer ${tokenOpsAdmin}`)
+      .send({
+        verificationStatus: 'VERIFIED_APPROVED',
+        isPubliclyListed: true,
+      });
+    assert.equal(forbiddenOpsApproval.status, 403);
+
+    const verifyPartnerRes = await request(app)
+      .patch(`/api/v1/admin/marketplace/partners/${partnerProfileId}/verify`)
+      .set('Authorization', `Bearer ${tokenOwner}`)
       .send({
         verificationStatus: 'VERIFIED_APPROVED',
         isPubliclyListed: true,
