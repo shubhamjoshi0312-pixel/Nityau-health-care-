@@ -6,6 +6,8 @@ This folder contains the first patient-facing website foundation for NityaAyu He
 
 - `index.html` — bilingual Hindi/English public information page.
 - `assets/nityaayu-healthcare-mark.svg` — approved NityaAyu brand mark used in the header, hero and browser tab.
+- `API_INTEGRATION.md` — backend routes and security gates verified from source inspection.
+- `tests/smoke_test.py` — dependency-free static checks for IDs, local assets, in-page links, bilingual keys and accessibility hooks.
 
 ## Preview locally
 
@@ -17,6 +19,12 @@ python -m http.server 8080
 ```
 
 Then open `http://localhost:8080`.
+
+Run the static smoke checks from the repository root:
+
+```powershell
+python website/patient/tests/smoke_test.py
+```
 
 ## Current scope and limitations
 
@@ -32,7 +40,9 @@ This is an information-only foundation, not a production booking portal.
 
 - [ ] Check layout at 360px, 390px, 768px and desktop widths.
 - [ ] Check Hindi and English switching for all page text.
-- [ ] Check keyboard navigation, visible focus and mobile menu.
+- [ ] Check keyboard navigation, visible focus and mobile menu (including Escape to close).
+- [ ] Check reduced-motion behavior and language-switcher accessible labels.
+- [ ] Run `python website/patient/tests/smoke_test.py` and resolve any failures.
 - [ ] Check browser console and network requests for errors.
 - [ ] Confirm the logo and favicon load from the deployed path.
 - [ ] Confirm emergency wording and service availability statements are accurate.
