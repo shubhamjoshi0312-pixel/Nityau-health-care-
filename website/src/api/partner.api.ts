@@ -10,6 +10,12 @@ import type {
 } from './types';
 
 export const partnerApi = {
+  async getOwnProfile(): Promise<MarketplacePartnerSummary> {
+    return apiRequest<MarketplacePartnerSummary>('/partner/marketplace/profile', {
+      method: 'GET',
+    });
+  },
+
   async getWorkspace(): Promise<PartnerWorkspaceOverview> {
     return apiRequest<PartnerWorkspaceOverview>('/partner/marketplace/workspace', {
       method: 'GET',
