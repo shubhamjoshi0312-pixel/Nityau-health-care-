@@ -86,7 +86,7 @@ for match in re.finditer(r"<a\b([^>]*)>", source, re.I):
     ):
         errors.append("A new-tab link is missing rel=noopener")
 
-for required in ("prefers-reduced-motion", 'e.key==="Escape"', 'aria-expanded'):
+for required in ("prefers-reduced-motion", 'e.key==="Escape"', 'aria-expanded', 'id="backToTop"', 'window.scrollY<480', 'translations[lang].topButton'):
     if required not in source:
         errors.append(f"Expected accessibility behavior missing: {required}")
 
