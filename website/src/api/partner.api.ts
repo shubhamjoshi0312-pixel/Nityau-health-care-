@@ -1,0 +1,136 @@
+import { apiRequest } from './client';
+import type {
+  MarketplaceAvailabilitySlot,
+  MarketplaceBookingRecord,
+  MarketplacePartnerSummary,
+  MarketplaceServiceListing,
+  PartnerPayoutAccount,
+  PartnerWorkspaceOverview,
+  ServiceDeliveryMode,
+} from './types';
+
+export const partnerApi = {
+  async getWorkspace(): Promise<PartnerWorkspaceOverview> {
+    return apiRequest<PartnerWorkspaceOverview>('/partner/marketplace/workspace', {
+      method: 'GET',
+    });
+  },
+
+  async registerProfile(input: {
+    displayName: string;
+    legalBusinessName?: string;
+    registrationNumber: string;
+    licenseAuthority: string;
+    licenseExpiryDate: string;
+    qualificationSummary: string;
+    yearsOfExperience: number;
+    serviceCity: string;
+    servicePincode: string;
+    serviceRadiusKm: number;
+    clinicAddress?: string;
+    submitForVerification?: boolean;
+  }): Promise<MarketplacePartnerSummary> {
+    return apiRequest<MarketplacePartnerSummary>('/partner/marketplace/profile', {
+      method: 'POST',
+      body: {
+        ...input,
+        submitForVerification: input.submitForVerification ?? true,
+      },
+    });
+  },
+
+  async createPayoutAccount(input: {
+    payoutMethod: 'BANK_IMPS_NEFT' | 'UPI_VPA';
+    beneficiaryName: string;
+    accountNumber?: string;
+    ifscCode?: string;
+    upiId?: string;
+  }): Promise<PartnerPayoutAccount> {
+    return apiRequest<PartnerPayoutAccount>('/partner/marketplace/payout-accounts', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  async createServiceCatalogItem(input: {
+    serviceCode: string;
+    title: string;
+    titleHindi?: string;
+    description: string;
+    deliveryMode: ServiceDeliveryMode;
+    basePricePaise: number;
+    homeVisitFeePaise: number;
+    durationMinutes: number;
+    preparationInstructions?: string;
+  }): Promise<MarketplaceServiceListing> {
+    return apiRequest<MarketplaceServiceListing>('/partner/marketplace/services', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  async createAvailabilitySlot(input: {
+    serviceCatalogId?: string;
+    slotStartTime: string;
+    slotEndTime: string;
+    maxConcurrentCapacity: number;
+  }): Promise<MarketplaceAvailabilitySlot> {
+    return apiRequest<MarketplaceAvailabilitySlot>('/partner/marketplace/availability-slots', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  async respondToBooking(
+    bookingId: string,
+    input: {
+      decision: 'ACCEPT' | 'REJECT';
+      rejectionReason?: string;
+    }
+  ): Promise<MarketplaceBookingRecord> {
+    return apiRequest<MarketplaceBookingRecord>(
+      `/partner/marketplace/bookings/${bookingId}/respond`,
+      {
+        method: 'POST',
+        body: {
+          decision: input.decision,
+          ...(input.rejectionReason ? { rejectionReason: input.rejectionReason } : {}),
+        },
+      }
+    );
+  },
+
+  async startService(bookingId: string): Promise<MarketplaceBookingRecord> {
+    return apiRequest<MarketplaceBookingRecord>(
+      `/partner/marketplace/bookings/${bookingId}/start`,
+      {
+        method: 'POST',
+      }
+    );
+  },
+
+  async completeService(bookingId: string): Promise<MarketplaceBookingRecord> {
+    return apiRequest<MarketplaceBookingRecord>(
+      `/partner/marketplace/bookings/${bookingId}/complete`,
+      {
+        method: 'POST',
+      }
+    );
+  },
+
+  async confirmCompletionWithOtp(
+    bookingId: string,
+    otp: string
+  ): Promise<MarketplaceBookingRecord> {
+    return apiRequest<MarketplaceBookingRecord>(
+      `/partner/marketplace/bookings/${bookingId}/confirm-otp`,
+      {
+        method: 'POST',
+        body: {
+          otp: otp.trim(),
+          confirmationChannel: 'OTP_VERIFIED',
+        },
+      }
+    );
+  },
+};

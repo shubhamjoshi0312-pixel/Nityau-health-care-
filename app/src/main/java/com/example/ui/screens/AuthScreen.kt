@@ -259,7 +259,7 @@ class PatientAuthFlowController(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(
   isHindi: Boolean,
@@ -827,7 +827,8 @@ fun AuthScreen(
       Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = CardWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, BorderMuted),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier.fillMaxWidth()
       ) {
         Column(modifier = Modifier.padding(20.dp)) {
@@ -1255,9 +1256,10 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Mode switchers (mutually exclusive between OTP mode and Password Registration mode)
-            Row(
+            FlowRow(
               modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalArrangement = Arrangement.Center
             ) {
               TextButton(
                 onClick = {
@@ -1682,10 +1684,10 @@ fun AuthScreen(
       Spacer(modifier = Modifier.height(12.dp))
 
       // Non-blocking Legal Document Links (Terms & Conditions + DPDP Privacy Policy)
-      Row(
+      FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.Center
       ) {
         TextButton(
           onClick = {

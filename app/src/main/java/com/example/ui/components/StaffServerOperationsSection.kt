@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,7 +30,7 @@ import kotlinx.coroutines.launch
  * 6. Truthfully displaying Offline (`LOCAL_OFFLINE_DEV`), Unconfigured SMS OTP Provider (`503 SERVICE_UNAVAILABLE`),
  *    Loading, Validation (`422`), Conflict (`409`), Unauthorized (`401`/`403`), and Server Error states.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StaffServerOperationsSection(
   staffRole: String,
@@ -257,7 +258,8 @@ fun StaffServerOperationsSection(
   Card(
     shape = RoundedCornerShape(16.dp),
     colors = CardDefaults.cardColors(containerColor = CardWhite),
-    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    border = BorderStroke(1.dp, BorderMuted),
+    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     modifier = Modifier
       .fillMaxWidth()
       .testTag("staff_server_operations_card")
@@ -362,9 +364,10 @@ fun StaffServerOperationsSection(
         color = TealPrimary
       )
 
-      Row(
+      FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
       ) {
         listOf("MORNING", "AFTERNOON", "NIGHT").forEach { shift ->
           FilterChip(

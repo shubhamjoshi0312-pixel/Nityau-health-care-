@@ -2,14 +2,18 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,17 +25,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.EmergencyContactEntity
+import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EmergencySosScreen(
   patientId: String,
@@ -53,20 +59,33 @@ fun EmergencySosScreen(
     topBar = {
       TopAppBar(
         title = {
-          Column {
-            Text(
-              text = if (isHindi) "आपातकालीन सहायता (Emergency SOS)" else "Emergency SOS",
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
-            Text(
-              text = if (isHindi) "त्वरित एम्बुलेंस एवं व्यक्तिगत सहायता" else "Quick Ambulances & Care Network",
-              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
-            )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            NityaAyuPortalLogoEmblem(size = 36.dp)
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+              Text(
+                text = if (isHindi) "आपातकालीन सहायता (Emergency SOS)" else "Emergency SOS",
+                style = MaterialTheme.typography.titleMedium.copy(
+                  fontWeight = FontWeight.Bold,
+                  color = NityaDeepEmerald
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Text(
+                text = if (isHindi) "त्वरित एम्बुलेंस एवं व्यक्तिगत सहायता" else "Quick Ambulances & Care Network",
+                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
           }
         },
         navigationIcon = {
           IconButton(onClick = onBack, modifier = Modifier.testTag("sos_back_button")) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
           }
         },
         actions = {
@@ -110,6 +129,7 @@ fun EmergencySosScreen(
           Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = WarningLight),
+            border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.35f)),
             modifier = Modifier.fillMaxWidth().testTag("sos_guest_readonly_banner")
           ) {
             Row(
@@ -137,7 +157,7 @@ fun EmergencySosScreen(
         Card(
           shape = RoundedCornerShape(16.dp),
           colors = CardDefaults.cardColors(containerColor = EmergencyRed),
-          elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
           modifier = Modifier.fillMaxWidth().testTag("sos_108_card")
         ) {
           Row(
@@ -145,7 +165,7 @@ fun EmergencySosScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
           ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
               Text(
                 text = if (isHindi) "108 राष्ट्रीय एम्बुलेंस सेवा" else "108 National Ambulance",
                 fontWeight = FontWeight.Bold,
@@ -159,7 +179,7 @@ fun EmergencySosScreen(
                 else
                   "Immediate Life Support & Emergency Transport • 24x7 Toll Free",
                 fontSize = 12.sp,
-                color = Color.White.copy(alpha = 0.9f)
+                color = Color.White.copy(alpha = 0.92f)
               )
             }
             Button(
@@ -169,7 +189,7 @@ fun EmergencySosScreen(
               },
               colors = ButtonDefaults.buttonColors(containerColor = Color.White),
               shape = RoundedCornerShape(12.dp),
-              modifier = Modifier.testTag("dial_108_btn")
+              modifier = Modifier.heightIn(min = 48.dp).testTag("dial_108_btn")
             ) {
               Icon(Icons.Filled.Call, contentDescription = null, tint = EmergencyRed, modifier = Modifier.size(18.dp))
               Spacer(modifier = Modifier.width(6.dp))
@@ -183,7 +203,7 @@ fun EmergencySosScreen(
       item {
         SectionHeader(
           title = if (isHindi) "राष्ट्रीय आपातकालीन हेल्पलाइन" else "National Emergency Helplines",
-          subtitle = if (isHindi) "सरकारी सहायता (Government Support)" else "Government Support"
+          subtitle = if (isHindi) "सरकारी सहायता" else "Government Support"
         )
       }
 
@@ -199,6 +219,8 @@ fun EmergencySosScreen(
             Card(
               shape = RoundedCornerShape(12.dp),
               colors = CardDefaults.cardColors(containerColor = CardWhite),
+              border = BorderStroke(1.dp, BorderMuted),
+              elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
               modifier = Modifier.fillMaxWidth()
             ) {
               Row(
@@ -206,7 +228,7 @@ fun EmergencySosScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
               ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                   Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextDark)
                   Text(
                     text = if (isHindi) "निःशुल्क हेल्पलाइन (Toll Free): $number" else "Toll Free: $number",
@@ -219,7 +241,8 @@ fun EmergencySosScreen(
                     val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$tel"))
                     context.startActivity(intent)
                   },
-                  shape = RoundedCornerShape(8.dp)
+                  shape = RoundedCornerShape(10.dp),
+                  modifier = Modifier.heightIn(min = 44.dp)
                 ) {
                   Icon(Icons.Filled.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
                   Spacer(modifier = Modifier.width(6.dp))
@@ -235,16 +258,17 @@ fun EmergencySosScreen(
       item {
         Spacer(modifier = Modifier.height(4.dp))
         SectionHeader(
-          title = if (isHindi) "व्यक्तिगत आपातकालीन संपर्क (Room Scoped)" else "Personal Emergency Contacts",
-          subtitle = if (isHindi) "सक्रिय मरीज आईडी (Active Patient ID): $patientId" else "Active Patient ID: $patientId"
+          title = if (isHindi) "व्यक्तिगत आपातकालीन संपर्क" else "Personal Emergency Contacts",
+          subtitle = if (isHindi) "सक्रिय मरीज आईडी: $patientId" else "Active Patient ID: $patientId"
         )
       }
 
       if (contacts.isEmpty()) {
         item {
           Card(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = CardWhite),
+            border = BorderStroke(1.dp, BorderMuted),
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
           ) {
             Column(
@@ -276,7 +300,8 @@ fun EmergencySosScreen(
         Card(
           shape = RoundedCornerShape(14.dp),
           colors = CardDefaults.cardColors(containerColor = CardWhite),
-          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+          border = BorderStroke(1.dp, BorderMuted),
+          elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
           modifier = Modifier.fillMaxWidth().testTag("sos_contact_${contact.id}")
         ) {
           Row(
@@ -284,7 +309,10 @@ fun EmergencySosScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
           ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.weight(1f).padding(end = 8.dp)
+            ) {
               Box(
                 modifier = Modifier
                   .size(40.dp)
@@ -365,7 +393,13 @@ fun EmergencySosScreen(
         )
       },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
           OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -388,6 +422,19 @@ fun EmergencySosScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("add_contact_relation")
           )
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            commonRelations.forEach { preset ->
+              FilterChip(
+                selected = relation == preset,
+                onClick = { relation = preset },
+                label = { Text(preset, fontSize = 11.sp) }
+              )
+            }
+          }
         }
       },
       confirmButton = {
@@ -412,13 +459,16 @@ fun EmergencySosScreen(
             }
           },
           colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
-          modifier = Modifier.testTag("add_contact_confirm")
+          modifier = Modifier.heightIn(min = 48.dp).testTag("add_contact_confirm")
         ) {
           Text(if (isHindi) "सुरक्षित करें" else "Save Contact")
         }
       },
       dismissButton = {
-        TextButton(onClick = { showAddDialog = false }) {
+        TextButton(
+          onClick = { showAddDialog = false },
+          modifier = Modifier.heightIn(min = 48.dp)
+        ) {
           Text(if (isHindi) "रद्द करें" else "Cancel")
         }
       }

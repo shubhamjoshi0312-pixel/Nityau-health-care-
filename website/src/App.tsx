@@ -1,0 +1,87 @@
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { Footer } from './components/Footer';
+import { type AppPageRoute, Navbar } from './components/Navbar';
+import { AuthProvider } from './context/AuthContext';
+import { LanguageProvider } from './context/LanguageContext';
+import { HomePage } from './pages/HomePage';
+
+const AuthPage = lazy(() =>
+  import('./pages/AuthPage').then((m) => ({ default: m.AuthPage }))
+);
+const DedicatedBookingPage = lazy(() =>
+  import('./pages/DedicatedBookingPage').then((m) => ({ default: m.DedicatedBookingPage }))
+);
+const HomeCarePage = lazy(() =>
+  import('./pages/HomeCarePage').then((m) => ({ default: m.HomeCarePage }))
+);
+const MyBookingsPage = lazy(() =>
+  import('./pages/MyBookingsPage').then((m) => ({ default: m.MyBookingsPage }))
+);
+const PartnerOnboardingPage = lazy(() =>
+  import('./pages/PartnerOnboardingPage').then((m) => ({ default: m.PartnerOnboardingPage }))
+);
+const PrivacyPage = lazy(() =>
+  import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage }))
+);
+
+export const App: React.FC = () => {
+  const [route, setRoute] = useState<AppPageRoute>({ page: 'HOME' });
+
+  const handleNavigate = (nextRoute: AppPageRoute) => {
+    setRoute(nextRoute);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setRoute({ page: 'HOME' });
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  return (
+    <LanguageProvider>
+      <AuthProvider>
+        <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+          <Navbar currentRoute={route} onNavigate={handleNavigate} />
+
+          <main className="main-container" style={{ flex: 1, width: '100%' }}>
+            <Suspense
+              fallback={
+                <div className="card" style={{ textAlign: 'center', padding: '2.5rem' }}>
+                  <p style={{ fontWeight: 600, margin: 0 }}>
+                    पृष्ठ लोड हो रहा है... (Loading NityaAyu Healthcare portal...)
+                  </p>
+                </div>
+              }
+            >
+              {route.page === 'HOME' && <HomePage onNavigate={handleNavigate} />}
+              {route.page === 'AUTH' && (
+                <AuthPage initialMode={route.initialMode} onNavigate={handleNavigate} />
+              )}
+              {route.page === 'SERVICE_BOOKING' && (
+                <DedicatedBookingPage
+                  serviceKey={route.serviceKey}
+                  onNavigate={handleNavigate}
+                />
+              )}
+              {route.page === 'HOME_CARE' && <HomeCarePage onNavigate={handleNavigate} />}
+              {route.page === 'MY_BOOKINGS' && <MyBookingsPage onNavigate={handleNavigate} />}
+              {route.page === 'PARTNER_ONBOARDING' && (
+                <PartnerOnboardingPage onNavigate={handleNavigate} />
+              )}
+              {route.page === 'PRIVACY' && <PrivacyPage onNavigate={handleNavigate} />}
+            </Suspense>
+          </main>
+
+          <Footer onNavigate={handleNavigate} />
+        </div>
+      </AuthProvider>
+    </LanguageProvider>
+  );
+};
+
+export default App;

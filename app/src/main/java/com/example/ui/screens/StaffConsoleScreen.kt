@@ -1,10 +1,13 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
@@ -16,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.DemoCredentialsProvider
@@ -24,6 +28,7 @@ import com.example.data.local.entity.CareTaskEntity
 import com.example.data.local.entity.ShiftHandoverEntity
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.security.StaffAccessPolicy
+import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.components.PartnerMarketplaceConsoleSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StaffServerOperationsSection
@@ -48,7 +53,7 @@ private fun moveStaffActivityToBackgroundSafely(context: android.content.Context
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StaffConsoleScreen(
   staffMobile: String,
@@ -134,28 +139,41 @@ fun StaffConsoleScreen(
     topBar = {
       TopAppBar(
         title = {
-          Column {
-            Text(
-              text = when {
-                isServerSessionActive ->
-                  if (isHindi) "स्टाफ कंसोल (सर्वर-सत्यापित सत्र)" else "Staff Console (Server-Authenticated)"
-                showLocalDemoSandboxSections ->
-                  if (isHindi) "स्टाफ कंसोल (लोकल डेमो सैंडबॉक्स)" else "Staff Console (Local Demo Sandbox)"
-                else ->
-                  if (isHindi) "स्टाफ कंसोल (सर्वर कनेक्शन आवश्यक)" else "Staff Console (Server Connection Required)"
-              },
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
-            Text(
-              text = "$staffRole • $staffMobile • ${
-                if (isServerSessionActive) {
-                  if (isHindi) "बैकएंड सर्वर सक्रिय" else "Backend Server Active"
-                } else {
-                  if (isHindi) "कोई क्लिनिकल सर्वर नहीं" else "No Clinical Server"
-                }
-              }",
-              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
-            )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            NityaAyuPortalLogoEmblem(size = 38.dp)
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+              Text(
+                text = when {
+                  isServerSessionActive ->
+                    if (isHindi) "स्टाफ कंसोल (सर्वर-सत्यापित सत्र)" else "Staff Console (Server-Authenticated)"
+                  showLocalDemoSandboxSections ->
+                    if (isHindi) "स्टाफ कंसोल (लोकल डेमो सैंडबॉक्स)" else "Staff Console (Local Demo Sandbox)"
+                  else ->
+                    if (isHindi) "स्टाफ कंसोल (सर्वर कनेक्शन आवश्यक)" else "Staff Console (Server Connection Required)"
+                },
+                style = MaterialTheme.typography.titleMedium.copy(
+                  fontWeight = FontWeight.Bold,
+                  color = NityaDeepEmerald
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Text(
+                text = "$staffRole • $staffMobile • ${
+                  if (isServerSessionActive) {
+                    if (isHindi) "बैकएंड सर्वर सक्रिय" else "Backend Server Active"
+                  } else {
+                    if (isHindi) "कोई क्लिनिकल सर्वर नहीं" else "No Clinical Server"
+                  }
+                }",
+                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
           }
         },
         actions = {
@@ -258,6 +276,7 @@ fun StaffConsoleScreen(
         Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = CardWhite),
+          border = BorderStroke(1.dp, BorderMuted),
           modifier = Modifier.fillMaxWidth().testTag("staff_patient_access_gate_card")
         ) {
           Column(modifier = Modifier.padding(12.dp)) {
@@ -352,6 +371,7 @@ fun StaffConsoleScreen(
         Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = CardWhite),
+          border = BorderStroke(1.dp, BorderMuted),
           modifier = Modifier.fillMaxWidth()
         ) {
           Column(modifier = Modifier.padding(12.dp)) {
@@ -362,9 +382,10 @@ fun StaffConsoleScreen(
               color = TextDark
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            FlowRow(
               modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
               shifts.forEach { (shiftCode, label) ->
                 FilterChip(
@@ -439,6 +460,7 @@ fun StaffConsoleScreen(
           Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = CardWhite),
+            border = BorderStroke(1.dp, BorderMuted),
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
           ) {
             Column(
@@ -472,7 +494,8 @@ fun StaffConsoleScreen(
           colors = CardDefaults.cardColors(
             containerColor = if (task.isCompleted) SuccessLight.copy(alpha = 0.5f) else CardWhite
           ),
-          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+          border = BorderStroke(1.dp, if (task.isCompleted) SuccessGreen.copy(alpha = 0.35f) else BorderMuted),
+          elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
           modifier = Modifier.fillMaxWidth().testTag("task_item_${task.id}")
         ) {
           Row(
@@ -547,6 +570,7 @@ fun StaffConsoleScreen(
           Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = CardWhite),
+            border = BorderStroke(1.dp, BorderMuted),
             modifier = Modifier.fillMaxWidth()
           ) {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -559,7 +583,8 @@ fun StaffConsoleScreen(
                   text = "${handover.outgoingStaffRole} ➔ ${handover.incomingStaffRole}",
                   fontWeight = FontWeight.Bold,
                   fontSize = 13.sp,
-                  color = TextDark
+                  color = TextDark,
+                  modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
                 StatusPill(
                   text = if (handover.isServerVerified) {
@@ -614,7 +639,13 @@ fun StaffConsoleScreen(
         )
       },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
           Text(
             text = if (isHindi)
               "यह कार्य केवल आपके लोकल डेमो सैंडबॉक्स ($authorizedScopeId) में सहेजा जाएगा।"
@@ -685,7 +716,13 @@ fun StaffConsoleScreen(
         )
       },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
           Card(
             shape = RoundedCornerShape(8.dp),
             colors = CardDefaults.cardColors(containerColor = WarningLight),

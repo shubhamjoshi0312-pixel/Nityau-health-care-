@@ -4,14 +4,20 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.Manifest
@@ -39,6 +46,7 @@ import com.example.data.local.entity.MedicineReminderEntity
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.preferences.AppUserPreferences
 import com.example.notification.MedicineAlarmScheduler
+import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
@@ -55,7 +63,7 @@ fun evaluateReminderPermissions(context: Context): Pair<Boolean, Boolean> {
   return hasNotification to canExact
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MedicineRemindersScreen(
   patientId: String,
@@ -129,20 +137,33 @@ fun MedicineRemindersScreen(
     topBar = {
       TopAppBar(
         title = {
-          Column {
-            Text(
-              text = if (isHindi) "दवा अनुस्मारक (Medicine Reminders)" else "Medicine Reminders",
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
-            Text(
-              text = if (isHindi) "समय पर दवा सेवन ट्रैकिंग" else "Timely Prescribed Doses & Alarms",
-              style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp)
-            )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            NityaAyuPortalLogoEmblem(size = 36.dp)
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+              Text(
+                text = if (isHindi) "दवा अनुस्मारक (Medicine Reminders)" else "Medicine Reminders",
+                style = MaterialTheme.typography.titleMedium.copy(
+                  fontWeight = FontWeight.Bold,
+                  color = NityaDeepEmerald
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Text(
+                text = if (isHindi) "समय पर दवा सेवन ट्रैकिंग" else "Timely Prescribed Doses & Alarms",
+                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 11.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
           }
         },
         navigationIcon = {
           IconButton(onClick = onBack, modifier = Modifier.testTag("med_back_button")) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
           }
         },
         actions = {
@@ -186,6 +207,7 @@ fun MedicineRemindersScreen(
           Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = WarningLight),
+            border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.35f)),
             modifier = Modifier.fillMaxWidth().testTag("med_guest_readonly_banner")
           ) {
             Row(
@@ -214,6 +236,7 @@ fun MedicineRemindersScreen(
           Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = EmergencyBg),
+            border = BorderStroke(1.dp, EmergencyRed.copy(alpha = 0.25f)),
             modifier = Modifier.fillMaxWidth().testTag("med_notification_perm_banner")
           ) {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -244,7 +267,7 @@ fun MedicineRemindersScreen(
               ) {
                 OutlinedButton(
                   onClick = { requestNotificationPermissionContextually() },
-                  modifier = Modifier.testTag("med_request_notification_perm_btn")
+                  modifier = Modifier.heightIn(min = 40.dp).testTag("med_request_notification_perm_btn")
                 ) {
                   Text(
                     text = if (isHindi) "अनुमति दें" else "Allow Notifications",
@@ -263,7 +286,7 @@ fun MedicineRemindersScreen(
                       context.startActivity(intent)
                     } catch (_: Exception) {}
                   },
-                  modifier = Modifier.testTag("med_open_notification_settings_btn")
+                  modifier = Modifier.heightIn(min = 40.dp).testTag("med_open_notification_settings_btn")
                 ) {
                   Text(if (isHindi) "सेटिंग्स" else "Settings", color = EmergencyRed, fontWeight = FontWeight.Bold)
                 }
@@ -278,6 +301,7 @@ fun MedicineRemindersScreen(
           Card(
             shape = RoundedCornerShape(10.dp),
             colors = CardDefaults.cardColors(containerColor = WarningLight),
+            border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.35f)),
             modifier = Modifier.fillMaxWidth().testTag("med_permission_denied_graceful_notice")
           ) {
             Text(
@@ -300,6 +324,7 @@ fun MedicineRemindersScreen(
           Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = WarningLight),
+            border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.35f)),
             modifier = Modifier.fillMaxWidth()
           ) {
             Row(
@@ -346,6 +371,7 @@ fun MedicineRemindersScreen(
         Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = CardWhite),
+          border = BorderStroke(1.dp, BorderMuted),
           modifier = Modifier.fillMaxWidth()
         ) {
           Row(
@@ -384,6 +410,7 @@ fun MedicineRemindersScreen(
         Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = CardWhite),
+          border = BorderStroke(1.dp, BorderMuted),
           modifier = Modifier.fillMaxWidth().testTag("med_audio_alert_card")
         ) {
           Row(
@@ -395,7 +422,7 @@ fun MedicineRemindersScreen(
           ) {
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.weight(1f)
+              modifier = Modifier.weight(1f).padding(end = 8.dp)
             ) {
               Box(
                 modifier = Modifier
@@ -405,7 +432,7 @@ fun MedicineRemindersScreen(
                 contentAlignment = Alignment.Center
               ) {
                 Icon(
-                  imageVector = if (userPreferences.audioAlertsEnabled) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                  imageVector = if (userPreferences.audioAlertsEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                   contentDescription = if (userPreferences.audioAlertsEnabled) "Audio Alerts Enabled" else "Silent Reminders",
                   tint = if (userPreferences.audioAlertsEnabled) TealPrimary else WarningAmber,
                   modifier = Modifier.size(16.dp)
@@ -451,6 +478,7 @@ fun MedicineRemindersScreen(
           Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = CardWhite),
+            border = BorderStroke(1.dp, BorderMuted),
             modifier = Modifier.fillMaxWidth().padding(top = 24.dp)
           ) {
             Column(
@@ -487,7 +515,8 @@ fun MedicineRemindersScreen(
           colors = CardDefaults.cardColors(
             containerColor = if (reminder.isTaken) SuccessLight.copy(alpha = 0.5f) else CardWhite
           ),
-          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+          border = BorderStroke(1.dp, if (reminder.isTaken) SuccessGreen.copy(alpha = 0.35f) else BorderMuted),
+          elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
           modifier = Modifier.fillMaxWidth().testTag("med_item_${reminder.id}")
         ) {
           Column(modifier = Modifier.padding(16.dp)) {
@@ -496,7 +525,10 @@ fun MedicineRemindersScreen(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically
             ) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+              ) {
                 Box(
                   modifier = Modifier
                     .size(40.dp)
@@ -553,10 +585,10 @@ fun MedicineRemindersScreen(
               Spacer(modifier = Modifier.height(12.dp))
 
               // Action Row
-              Row(
+              FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.Center
               ) {
                 if (!reminder.isTaken) {
                   // Snooze 15m
@@ -580,8 +612,6 @@ fun MedicineRemindersScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(if (isHindi) "15 मिनट बाद" else "Snooze 15m", fontSize = 12.sp)
                   }
-
-                  Spacer(modifier = Modifier.width(8.dp))
 
                   // Mark Taken
                   Button(
@@ -617,8 +647,6 @@ fun MedicineRemindersScreen(
                     Text(if (isHindi) "पुनः सक्रिय करें" else "Reset Status", fontSize = 12.sp, color = TealPrimary)
                   }
                 }
-
-                Spacer(modifier = Modifier.width(8.dp))
 
                 // Delete button
                 IconButton(
@@ -662,7 +690,13 @@ fun MedicineRemindersScreen(
         )
       },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding(),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
           OutlinedTextField(
             value = medName,
             onValueChange = { medName = it },
@@ -682,23 +716,12 @@ fun MedicineRemindersScreen(
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
           )
-          Row(
+          FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
           ) {
-            timeOptions.take(3).forEach { t ->
-              FilterChip(
-                selected = timeStr == t,
-                onClick = { timeStr = t },
-                label = { Text(t, fontSize = 11.sp) }
-              )
-            }
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            timeOptions.drop(3).forEach { t ->
+            timeOptions.forEach { t ->
               FilterChip(
                 selected = timeStr == t,
                 onClick = { timeStr = t },
@@ -734,13 +757,16 @@ fun MedicineRemindersScreen(
             }
           },
           colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-          modifier = Modifier.testTag("add_med_confirm")
+          modifier = Modifier.heightIn(min = 48.dp).testTag("add_med_confirm")
         ) {
           Text(if (isHindi) "सुरक्षित करें" else "Save Reminder")
         }
       },
       dismissButton = {
-        TextButton(onClick = { showAddDialog = false }) {
+        TextButton(
+          onClick = { showAddDialog = false },
+          modifier = Modifier.heightIn(min = 48.dp)
+        ) {
           Text(if (isHindi) "रद्द करें" else "Cancel")
         }
       }

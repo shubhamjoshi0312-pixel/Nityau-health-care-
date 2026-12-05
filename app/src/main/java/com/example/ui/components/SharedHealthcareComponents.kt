@@ -1,12 +1,16 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
@@ -36,16 +41,22 @@ fun SectionHeader(title: String, subtitle: String) {
       text = title,
       style = MaterialTheme.typography.titleMedium.copy(
         fontWeight = FontWeight.Bold,
-        color = TextDark
-      )
+        color = NityaDeepEmerald,
+        lineHeight = 24.sp
+      ),
+      modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
     )
-    Text(
-      text = subtitle,
-      style = MaterialTheme.typography.bodySmall.copy(
-        color = TextMuted,
-        fontSize = 11.sp
+    if (subtitle.isNotBlank()) {
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.labelSmall.copy(
+          color = TextMuted,
+          fontSize = 11.sp,
+          lineHeight = 16.sp
+        ),
+        textAlign = TextAlign.End
       )
-    )
+    }
   }
 }
 
@@ -86,7 +97,8 @@ fun VitalMetricCard(
   Card(
     shape = RoundedCornerShape(16.dp),
     colors = CardDefaults.cardColors(containerColor = CardWhite),
-    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    border = BorderStroke(1.dp, BorderMuted),
+    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     modifier = modifier
   ) {
     Column(modifier = Modifier.padding(14.dp)) {
@@ -100,7 +112,10 @@ fun VitalMetricCard(
           style = MaterialTheme.typography.labelMedium.copy(
             color = TextMuted,
             fontSize = 12.sp
-          )
+          ),
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f).padding(end = 6.dp)
         )
         Icon(
           imageVector = icon,
@@ -110,13 +125,19 @@ fun VitalMetricCard(
         )
       }
       Spacer(modifier = Modifier.height(8.dp))
-      Row(verticalAlignment = Alignment.Bottom) {
+      Row(
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier.fillMaxWidth()
+      ) {
         Text(
           text = value,
           style = MaterialTheme.typography.titleLarge.copy(
             fontWeight = FontWeight.Bold,
             color = TextDark
-          )
+          ),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f, fill = false)
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
@@ -125,6 +146,8 @@ fun VitalMetricCard(
             color = TextMuted,
             fontSize = 11.sp
           ),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
           modifier = Modifier.padding(bottom = 2.dp)
         )
       }
@@ -284,8 +307,11 @@ fun VoiceAssistantDialog(
   AlertDialog(
     onDismissRequest = onDismiss,
     confirmButton = {
-      TextButton(onClick = onDismiss) {
-        Text(if (isHindi) "बंद करें" else "Close", color = TealPrimary)
+      TextButton(
+        onClick = onDismiss,
+        modifier = Modifier.heightIn(min = 48.dp)
+      ) {
+        Text(if (isHindi) "बंद करें" else "Close", color = TealPrimary, fontWeight = FontWeight.SemiBold)
       }
     },
     title = {
@@ -319,19 +345,22 @@ fun VoiceAssistantDialog(
     },
     text = {
       Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         // Assistant Status Bubble
         Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = TealLight),
+          border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
           modifier = Modifier.fillMaxWidth()
         ) {
           Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.Top) {
               Icon(
-                Icons.Filled.VolumeUp,
+                Icons.AutoMirrored.Filled.VolumeUp,
                 contentDescription = null,
                 tint = TealPrimary,
                 modifier = Modifier.size(20.dp)
@@ -341,7 +370,7 @@ fun VoiceAssistantDialog(
                 text = currentResponseText,
                 fontSize = 13.sp,
                 color = TealDark,
-                lineHeight = 18.sp
+                lineHeight = 19.sp
               )
             }
 
@@ -355,8 +384,10 @@ fun VoiceAssistantDialog(
                   onDismiss()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .heightIn(min = 48.dp)
               ) {
                 Text(text = actionLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
               }
@@ -385,16 +416,17 @@ fun VoiceAssistantDialog(
           Surface(
             shape = RoundedCornerShape(10.dp),
             color = SurfaceBackground,
-            border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted),
+            border = BorderStroke(1.dp, BorderMuted),
             modifier = Modifier
               .fillMaxWidth()
+              .heightIn(min = 48.dp)
               .clickable {
                 selectedPrompt = prompt
                 onAction(replyText)
               }
           ) {
             Row(
-              modifier = Modifier.padding(10.dp),
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
               Icon(
@@ -408,7 +440,8 @@ fun VoiceAssistantDialog(
                 text = queryLabel,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = TextDark
+                color = TextDark,
+                lineHeight = 17.sp
               )
             }
           }

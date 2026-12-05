@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
  * 3. Explicitly surfaces Loading, Empty, Offline, Unauthorized (expired/revoked session),
  *    Validation Error (422), and Server/Network Error states.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeCareAndServerSyncSection(
   patientId: String,
@@ -782,6 +783,7 @@ fun HomeCareAndServerSyncSection(
                 Card(
                   shape = RoundedCornerShape(10.dp),
                   colors = CardDefaults.cardColors(containerColor = SurfaceBackground),
+                  border = BorderStroke(1.dp, BorderMuted),
                   modifier = Modifier.fillMaxWidth().testTag("booking_item_${booking.id}")
                 ) {
                   Column(modifier = Modifier.padding(12.dp)) {
@@ -794,7 +796,8 @@ fun HomeCareAndServerSyncSection(
                         text = "${booking.bookingReference} • ${booking.serviceTypeLabel}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = TextDark
+                        color = TextDark,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                       )
                       StatusPill(
                         text = booking.statusLabel,
@@ -984,7 +987,11 @@ fun HomeCareAndServerSyncSection(
             fontSize = 12.sp,
             color = TextMuted
           )
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
             listOf("STAFF_NURSE", "GDA", "PHYSIOTHERAPY").forEach { svc ->
               FilterChip(
                 selected = selectedServiceType == svc,
@@ -993,7 +1000,11 @@ fun HomeCareAndServerSyncSection(
               )
             }
           }
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
             listOf("MORNING", "AFTERNOON", "NIGHT").forEach { shf ->
               FilterChip(
                 selected = selectedShiftType == shf,

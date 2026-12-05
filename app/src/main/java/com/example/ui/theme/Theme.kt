@@ -19,8 +19,16 @@ private val LightColorScheme = lightColorScheme(
     onTertiary = NityaDeepEmerald,
     surface = SurfaceBackground,
     onSurface = TextDark,
+    surfaceVariant = TealLight,
+    onSurfaceVariant = TextMuted,
     background = SurfaceBackground,
-    onBackground = TextDark
+    onBackground = TextDark,
+    outline = BorderMuted,
+    outlineVariant = BorderMuted.copy(alpha = 0.65f),
+    error = EmergencyRed,
+    onError = Color.White,
+    errorContainer = EmergencyBg,
+    onErrorContainer = EmergencyRed
 )
 
 @Composable

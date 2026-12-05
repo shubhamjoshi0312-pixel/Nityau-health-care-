@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -26,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -435,57 +441,65 @@ fun PatientPortalScreen(
     return
   }
 
+  val isFullScreenBookingActive =
+    activeTab == NavigationTab.HOME && activeHomeFocusSection != null
+
   Scaffold(
     topBar = {
-      TopAppBar(
-        title = {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            NityaAyuPortalLogoEmblem(size = 36.dp)
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-              Text(
-                text = if (isHindi) "नित्यायु स्वास्थ्य पोर्टल" else "NityaAyu Patient Care",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-              )
-              val subtitleText = when {
-                isReadOnlyGuest ->
-                  if (isHindi) "अतिथि पूर्वावलोकन (केवल पढ़ने के लिए • Read-Only)" else "Guest Preview (Read-Only Mode)"
-                appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED -> {
-                  val verifiedProfile = (remoteProfileState as? com.example.data.remote.RemoteResourceState.Success)?.data
-                    ?.takeIf { it.userId == authenticatedUser?.id }
-                  val label = verifiedProfile?.patientId ?: authenticatedUser?.mobile ?: effectivePatientId
-                  if (isHindi) "सर्वर प्रमाणित मरीज: $label" else "Server Verified Patient: $label"
+      if (!isFullScreenBookingActive) {
+        TopAppBar(
+          title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              NityaAyuPortalLogoEmblem(size = 36.dp)
+              Spacer(modifier = Modifier.width(10.dp))
+              Column {
+                Text(
+                  text = if (isHindi) "नित्यायु स्वास्थ्य पोर्टल" else "NityaAyu Patient Care",
+                  style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = NityaDeepEmerald
+                  )
+                )
+                val subtitleText = when {
+                  isReadOnlyGuest ->
+                    if (isHindi) "अतिथि पूर्वावलोकन (केवल पढ़ने के लिए • Read-Only)" else "Guest Preview (Read-Only Mode)"
+                  appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED -> {
+                    val verifiedProfile = (remoteProfileState as? com.example.data.remote.RemoteResourceState.Success)?.data
+                      ?.takeIf { it.userId == authenticatedUser?.id }
+                    val label = verifiedProfile?.patientId ?: authenticatedUser?.mobile ?: effectivePatientId
+                    if (isHindi) "सर्वर प्रमाणित मरीज: $label" else "Server Verified Patient: $label"
+                  }
+                  appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED ->
+                    if (isHindi) "ऑफ़लाइन असत्यापित सत्र (${authenticatedUser?.mobile ?: ""})" else "Offline Unverified Session (${authenticatedUser?.mobile ?: ""})"
+                  appSessionState == com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO ->
+                    if (isHindi) "लोकल डेमो सैंडबॉक्स (नमूना डेटा): $effectivePatientId" else "Local Demo Sandbox (Sample Data): $effectivePatientId"
+                  else ->
+                    if (isHindi) "सक्रिय मरीज: $effectivePatientId" else "Patient ID: $effectivePatientId"
                 }
-                appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED ->
-                  if (isHindi) "ऑफ़लाइन असत्यापित सत्र (${authenticatedUser?.mobile ?: ""})" else "Offline Unverified Session (${authenticatedUser?.mobile ?: ""})"
-                appSessionState == com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO ->
-                  if (isHindi) "लोकल डेमो सैंडबॉक्स (नमूना डेटा): $effectivePatientId" else "Local Demo Sandbox (Sample Data): $effectivePatientId"
-                else ->
-                  if (isHindi) "सक्रिय मरीज: $effectivePatientId" else "Patient ID: $effectivePatientId"
+                Text(
+                  text = subtitleText,
+                  style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
+                )
               }
-              Text(
-                text = subtitleText,
-                style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
-              )
             }
-          }
-        },
-        actions = {
-          IconButton(
-            onClick = { showVoiceModal = true },
-            modifier = Modifier.testTag("portal_voice_btn")
-          ) {
-            Icon(Icons.Filled.Mic, contentDescription = "Voice Assistant", tint = TealPrimary)
-          }
-          TextButton(onClick = onLanguageToggle, modifier = Modifier.testTag("portal_lang_toggle")) {
-            Text(if (isHindi) "EN" else "हिंदी", color = TealPrimary, fontWeight = FontWeight.Bold)
-          }
-          IconButton(onClick = onLogout, modifier = Modifier.testTag("portal_logout_btn")) {
-            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout", tint = EmergencyRed)
-          }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = CardWhite)
-      )
+          },
+          actions = {
+            IconButton(
+              onClick = { showVoiceModal = true },
+              modifier = Modifier.testTag("portal_voice_btn")
+            ) {
+              Icon(Icons.Filled.Mic, contentDescription = "Voice Assistant", tint = TealPrimary)
+            }
+            TextButton(onClick = onLanguageToggle, modifier = Modifier.testTag("portal_lang_toggle")) {
+              Text(if (isHindi) "EN" else "हिंदी", color = TealPrimary, fontWeight = FontWeight.Bold)
+            }
+            IconButton(onClick = onLogout, modifier = Modifier.testTag("portal_logout_btn")) {
+              Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout", tint = EmergencyRed)
+            }
+          },
+          colors = TopAppBarDefaults.topAppBarColors(containerColor = CardWhite)
+        )
+      }
     },
     bottomBar = {
       NavigationBar(containerColor = CardWhite) {
@@ -891,7 +905,7 @@ fun PatientPortalScreen(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun HomeDashboardContent(
   patientId: String,
@@ -958,115 +972,44 @@ private fun HomeDashboardContent(
       patientProfile.pincode.isNotBlank()
     )
 
+  // Hoist Home Screen LazyListState above the Home vs. Full-Screen Booking AnimatedContent
+  // so returning from any full-screen booking destination restores the exact Home scroll position.
   val lazyListState = rememberLazyListState()
-  val hasTopSessionBanner = isReadOnlyGuest ||
-    appSessionState == com.example.data.remote.AppSessionState.OFFLINE_UNVERIFIED ||
-    appSessionState == com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO
 
-  val baseItemOffset = if (hasTopSessionBanner) 1 else 0
-  val homeCareSectionIndex = baseItemOffset + 6
-  val marketplaceSectionIndex = baseItemOffset + 7
-
-  LaunchedEffect(homeScrollTrigger, activeHomeFocusSection, baseItemOffset) {
-    if (homeScrollTrigger > 0) {
-      val targetIndex = when (activeHomeFocusSection) {
-        PatientHomeFocusSection.HOME_CARE_BOOKINGS -> homeCareSectionIndex
-        PatientHomeFocusSection.PARTNER_MARKETPLACE -> marketplaceSectionIndex
-        null -> 0
-      }
-      lazyListState.scrollToItem(targetIndex)
-    }
-  }
-
-  Column(modifier = Modifier.fillMaxSize()) {
-    // Pinned Active Service Focus Indicator & "All Services" Reset Action
-    if (activeHomeFocusSection != null) {
-      val categoryObj = MarketplacePartnerCategory.fromApiCode(externalMarketplaceCategoryCode)
-      val focusTitle = when (activeHomeFocusSection) {
-        PatientHomeFocusSection.HOME_CARE_BOOKINGS ->
-          if (isHindi) "सक्रिय अनुभाग: होम-केयर नर्सिंग एवं केयरगिवर विज़िट"
-          else "Active Section: Home-Care Nursing & Caregiver Visits"
-        PatientHomeFocusSection.PARTNER_MARKETPLACE -> {
-          val assetLabel = activeFocusedAsset?.let { if (isHindi) it.titleHi else it.titleEn }
-          val categoryLabel = categoryObj?.let { if (isHindi) it.labelHi else it.labelEn }
-            ?: if (isHindi) "सभी श्रेणियां (All)" else "All Categories"
-          if (assetLabel != null) {
-            if (isHindi) "सक्रिय सेवा: $assetLabel • $categoryLabel"
-            else "Active Service: $assetLabel • $categoryLabel"
-          } else {
-            if (isHindi) "सक्रिय सेवा: सत्यापित पार्टनर मार्केटप्लेस • $categoryLabel"
-            else "Active Service: Partner Marketplace • $categoryLabel"
-          }
-        }
-      }
-      val focusTargetTag = "active_focus_target_${activeHomeFocusSection.name}_${externalMarketplaceCategoryCode ?: "ALL"}"
-
-      Card(
-        shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
-        colors = CardDefaults.cardColors(containerColor = NityaIvory),
-        border = BorderStroke(1.dp, NityaGold),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+  AnimatedContent(
+    targetState = activeHomeFocusSection,
+    transitionSpec = { fadeIn() togetherWith fadeOut() },
+    label = "patient_home_vs_booking_destination",
+    modifier = Modifier.fillMaxSize()
+  ) { focusSection ->
+    if (focusSection != null) {
+      PatientDedicatedBookingScreen(
+        focusSection = focusSection,
+        focusedAsset = activeFocusedAsset,
+        externalMarketplaceCategoryCode = externalMarketplaceCategoryCode,
+        externalMarketplaceFilterTrigger = externalMarketplaceFilterTrigger,
+        patientId = patientId,
+        isGuest = isReadOnlyGuest,
+        isHindi = isHindi,
+        localProfile = patientProfile,
+        defaultPincode = verifiedServerProfile?.address?.pincode ?: patientProfile?.pincode ?: "",
+        backendClient = backendClient,
+        appSessionState = appSessionState,
+        authRepository = authRepository,
+        patientRepository = patientRepository,
+        homeCareRepository = homeCareRepository,
+        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked,
+        onNavigateBack = onClearServiceFocus
+      )
+    } else {
+      LazyColumn(
+        state = lazyListState,
         modifier = Modifier
-          .fillMaxWidth()
-          .testTag("active_service_focus_banner")
+          .fillMaxSize()
+          .padding(horizontal = 16.dp, vertical = 12.dp)
+          .testTag("patient_home_lazy_column"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
       ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Column(
-            modifier = Modifier
-              .weight(1f)
-              .testTag(focusTargetTag)
-          ) {
-            Text(
-              text = focusTitle,
-              fontWeight = FontWeight.Bold,
-              fontSize = 12.sp,
-              color = NityaDeepEmerald
-            )
-            Text(
-              text = if (isHindi)
-                "वापस जाने के लिए 'सभी सेवाएं देखें' या Back बटन दबाएं"
-              else
-                "Tap 'All Services' or press Back to return to full dashboard",
-              fontSize = 12.sp,
-              color = TextMuted
-            )
-          }
-          Spacer(modifier = Modifier.width(8.dp))
-          OutlinedButton(
-            onClick = onClearServiceFocus,
-            border = BorderStroke(1.dp, NityaDeepEmerald),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = NityaDeepEmerald),
-            shape = RoundedCornerShape(8.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            modifier = Modifier
-              .heightIn(min = 48.dp)
-              .minimumInteractiveComponentSize()
-              .testTag("clear_service_focus_btn")
-          ) {
-            Text(
-              text = if (isHindi) "सभी सेवाएं देखें" else "All Services",
-              fontWeight = FontWeight.Bold,
-              fontSize = 12.sp
-            )
-          }
-        }
-      }
-    }
-
-    LazyColumn(
-      state = lazyListState,
-      modifier = Modifier
-        .fillMaxSize()
-        .padding(horizontal = 16.dp, vertical = 12.dp)
-        .testTag("patient_home_lazy_column"),
-      verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
       // Session Mode Banner for Guest Preview / Offline Unverified / Local Debug Demo
       if (isReadOnlyGuest) {
         item(key = "section_session_mode_banner") {
@@ -1232,6 +1175,7 @@ private fun HomeDashboardContent(
         Card(
           shape = RoundedCornerShape(14.dp),
           colors = CardDefaults.cardColors(containerColor = EmergencyBg),
+          border = BorderStroke(1.dp, EmergencyRed.copy(alpha = 0.25f)),
           modifier = Modifier.fillMaxWidth().clickable { onOpenEmergency() }.testTag("home_sos_strip")
         ) {
           Row(
@@ -1239,7 +1183,10 @@ private fun HomeDashboardContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
           ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.weight(1f).padding(end = 8.dp)
+            ) {
               Icon(Icons.Filled.Warning, contentDescription = null, tint = EmergencyRed)
               Spacer(modifier = Modifier.width(10.dp))
               Column {
@@ -1286,7 +1233,8 @@ private fun HomeDashboardContent(
         Card(
           shape = RoundedCornerShape(14.dp),
           colors = CardDefaults.cardColors(containerColor = CardWhite),
-          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+          border = BorderStroke(1.dp, BorderMuted),
+          elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
           modifier = Modifier.fillMaxWidth().testTag("patient_profile_card")
         ) {
           Column(modifier = Modifier.padding(16.dp)) {
@@ -1297,7 +1245,10 @@ private fun HomeDashboardContent(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically
             ) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+              ) {
                 Icon(Icons.Filled.Person, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 val headerId = verifiedServerProfile?.patientId ?: patientId
@@ -1550,36 +1501,168 @@ private fun HomeDashboardContent(
         }
       }
 
-      // Backend Profile Sync & Home-Care Nursing Bookings Integration (Phase 8C / Checkpoint 4)
+      // Dedicated Full-Screen Booking Launchers (Replaces nested inline booking forms on Home Screen)
       item(key = "section_home_care") {
-        HomeCareAndServerSyncSection(
-          patientId = patientId,
-          isGuest = isReadOnlyGuest,
-          isHindi = isHindi,
-          localProfile = patientProfile,
-          backendClient = backendClient,
-          appSessionState = appSessionState,
-          authRepository = authRepository,
-          patientRepository = patientRepository,
-          homeCareRepository = homeCareRepository,
-          onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
-        )
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = CardWhite),
+          border = BorderStroke(1.dp, NityaGold.copy(alpha = 0.7f)),
+          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenHomeCareBookings() }
+            .testTag("home_care_destination_launch_card")
+        ) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+              ) {
+                Surface(
+                  shape = CircleShape,
+                  color = NityaIvory,
+                  border = BorderStroke(1.dp, NityaGold),
+                  modifier = Modifier.size(44.dp)
+                ) {
+                  Image(
+                    painter = painterResource(id = R.drawable.ill_service_nursing),
+                    contentDescription = null,
+                    modifier = Modifier.padding(6.dp)
+                  )
+                }
+                Column {
+                  Text(
+                    text = if (isHindi)
+                      "होम-केयर नर्सिंग एवं केयरगिवर बुकिंग"
+                    else
+                      "Home-Care Nursing & Caregiver Bookings",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = NityaDeepEmerald
+                  )
+                  Text(
+                    text = if (isHindi)
+                      "प्रशिक्षित स्टाफ नर्स, जीडीए केयरगिवर, ओटीपी शिफ्ट और सर्वर प्रोफ़ाइल सिंक"
+                    else
+                      "Dedicated booking page for nursing visits, GDA elder care, shift OTP & server sync",
+                    fontSize = 12.sp,
+                    color = TextMuted,
+                    lineHeight = 17.sp
+                  )
+                }
+              }
+              Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = NityaDeepEmerald
+              )
+            }
+            Button(
+              onClick = onOpenHomeCareBookings,
+              colors = ButtonDefaults.buttonColors(containerColor = NityaDeepEmerald),
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("open_home_care_screen_btn")
+            ) {
+              Text(
+                text = if (isHindi) "होम-केयर बुकिंग पेज खोलें →" else "Open Home-Care Booking Screen →",
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+              )
+            }
+          }
+        }
       }
 
-      // Verified Partner Service Marketplace Integration (Day 2 / Checkpoint 4.5-B1)
       item(key = "section_marketplace") {
-        PatientMarketplaceSection(
-          patientId = patientId,
-          isGuest = isReadOnlyGuest,
-          isHindi = isHindi,
-          defaultPincode = verifiedServerProfile?.address?.pincode ?: patientProfile?.pincode ?: "",
-          externalSelectedCategoryCode = externalMarketplaceCategoryCode,
-          externalFilterTrigger = externalMarketplaceFilterTrigger,
-          backendClient = backendClient,
-          appSessionState = appSessionState,
-          authRepository = authRepository,
-          onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
-        )
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = CardWhite),
+          border = BorderStroke(1.dp, NityaEmerald.copy(alpha = 0.55f)),
+          elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onExploreMarketplaceServices() }
+            .testTag("marketplace_destination_launch_card")
+        ) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+              ) {
+                Surface(
+                  shape = CircleShape,
+                  color = NityaIvory,
+                  border = BorderStroke(1.dp, NityaGold),
+                  modifier = Modifier.size(44.dp)
+                ) {
+                  Image(
+                    painter = painterResource(id = R.drawable.ill_appointment_booking),
+                    contentDescription = null,
+                    modifier = Modifier.padding(6.dp)
+                  )
+                }
+                Column {
+                  Text(
+                    text = if (isHindi)
+                      "सत्यापित पार्टनर स्वास्थ्य मार्केटप्लेस (9 श्रेणियां)"
+                    else
+                      "Verified Partner Healthcare Marketplace (9 Categories)",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = NityaDeepEmerald
+                  )
+                  Text(
+                    text = if (isHindi)
+                      "डॉक्टर परामर्श, पैथोलॉजी लैब, घर से सैंपल, फार्मेसी और अस्पताल बुकिंग"
+                    else
+                      "Dedicated booking page for Doctors, Labs, Home Sample Pickup, Pharmacy & Hospitals",
+                    fontSize = 12.sp,
+                    color = TextMuted,
+                    lineHeight = 17.sp
+                  )
+                }
+              }
+              Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = NityaDeepEmerald
+              )
+            }
+            Button(
+              onClick = onExploreMarketplaceServices,
+              colors = ButtonDefaults.buttonColors(
+                containerColor = NityaGold,
+                contentColor = NityaDeepEmerald
+              ),
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("open_marketplace_screen_btn")
+            ) {
+              Text(
+                text = if (isHindi) "पार्टनर सेवाएं व बुकिंग पेज खोलें →" else "Open Partner Marketplace Screen →",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 13.sp
+              )
+            }
+          }
+        }
       }
 
       // Centralized Privacy, DPDP Consent Management & Data Rights Entry Card (Phase 1B — No Duplicate Full 5-Tab Rendering on Home)
@@ -2022,6 +2105,7 @@ private fun HomeDashboardContent(
       }
     }
   }
+}
 
   // Edit Local Patient Profile Dialog
   if (showEditProfileDialog) {
@@ -2073,23 +2157,12 @@ private fun HomeDashboardContent(
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
           )
-          Row(
+          FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
           ) {
-            bloodGroups.take(4).forEach { bg ->
-              FilterChip(
-                selected = bloodGroup == bg,
-                onClick = { bloodGroup = bg },
-                label = { Text(bg, fontSize = 12.sp) }
-              )
-            }
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            bloodGroups.drop(4).forEach { bg ->
+            bloodGroups.forEach { bg ->
               FilterChip(
                 selected = bloodGroup == bg,
                 onClick = { bloodGroup = bg },
@@ -2256,6 +2329,216 @@ private fun HomeDashboardContent(
         }
       }
     )
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PatientDedicatedBookingScreen(
+  focusSection: PatientHomeFocusSection,
+  focusedAsset: NityaAyuVisualAsset?,
+  externalMarketplaceCategoryCode: String?,
+  externalMarketplaceFilterTrigger: Int,
+  patientId: String,
+  isGuest: Boolean,
+  isHindi: Boolean,
+  localProfile: PatientLocalProfileEntity?,
+  defaultPincode: String,
+  backendClient: NityaAyuBackendClient,
+  appSessionState: com.example.data.remote.AppSessionState,
+  authRepository: com.example.data.remote.BackendAuthRepository?,
+  patientRepository: com.example.data.remote.BackendPatientRepository?,
+  homeCareRepository: com.example.data.remote.BackendHomeCareRepository?,
+  onSessionExpiredOrRevoked: () -> Unit,
+  onNavigateBack: () -> Unit
+) {
+  val categoryObj = MarketplacePartnerCategory.fromApiCode(externalMarketplaceCategoryCode)
+  val screenTitle = when (focusSection) {
+    PatientHomeFocusSection.HOME_CARE_BOOKINGS ->
+      if (isHindi) "होम-केयर नर्सिंग विज़िट" else "Home-Care Nursing Visits"
+    PatientHomeFocusSection.PARTNER_MARKETPLACE -> {
+      focusedAsset?.let { if (isHindi) it.titleHi else it.titleEn }
+        ?: categoryObj?.let { if (isHindi) it.labelHi else it.labelEn }
+        ?: if (isHindi) "पार्टनर स्वास्थ्य मार्केटप्लेस" else "Partner Healthcare Marketplace"
+    }
+  }
+  val screenSubtitle = when (focusSection) {
+    PatientHomeFocusSection.HOME_CARE_BOOKINGS ->
+      if (isHindi) "समर्पित बुकिंग एवं सर्वर सिंक पेज" else "Dedicated Booking & Server Sync Page"
+    PatientHomeFocusSection.PARTNER_MARKETPLACE -> {
+      val catLabel = categoryObj?.let { if (isHindi) it.labelHi else it.labelEn }
+        ?: if (isHindi) "सभी 9 श्रेणियां" else "All 9 Specialties"
+      if (isHindi) "समर्पित बुकिंग पेज • $catLabel" else "Dedicated Booking Page • $catLabel"
+    }
+  }
+  val focusBannerTitle = when (focusSection) {
+    PatientHomeFocusSection.HOME_CARE_BOOKINGS ->
+      if (isHindi) "सक्रिय अनुभाग: होम-केयर नर्सिंग एवं केयरगिवर विज़िट"
+      else "Active Section: Home-Care Nursing & Caregiver Visits"
+    PatientHomeFocusSection.PARTNER_MARKETPLACE -> {
+      val assetLabel = focusedAsset?.let { if (isHindi) it.titleHi else it.titleEn }
+      val categoryLabel = categoryObj?.let { if (isHindi) it.labelHi else it.labelEn }
+        ?: if (isHindi) "सभी श्रेणियां (All)" else "All Categories"
+      if (assetLabel != null) {
+        if (isHindi) "सक्रिय सेवा: $assetLabel • $categoryLabel"
+        else "Active Service: $assetLabel • $categoryLabel"
+      } else {
+        if (isHindi) "सक्रिय सेवा: सत्यापित पार्टनर मार्केटप्लेस • $categoryLabel"
+        else "Active Service: Partner Marketplace • $categoryLabel"
+      }
+    }
+  }
+  val focusTargetTag = "active_focus_target_${focusSection.name}_${externalMarketplaceCategoryCode ?: "ALL"}"
+  val bookingScrollState = rememberScrollState()
+
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(SurfaceBackground)
+      .testTag("patient_dedicated_booking_screen")
+  ) {
+    TopAppBar(
+      navigationIcon = {
+        IconButton(
+          onClick = onNavigateBack,
+          modifier = Modifier.testTag("booking_screen_back_btn")
+        ) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = if (isHindi) "वापस जाएं" else "Back",
+            tint = NityaDeepEmerald
+          )
+        }
+      },
+      title = {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          NityaAyuPortalLogoEmblem(size = 36.dp)
+          Column(modifier = Modifier.weight(1f, fill = false)) {
+            Text(
+              text = screenTitle,
+              style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold,
+                color = NityaDeepEmerald
+              ),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+            Text(
+              text = screenSubtitle,
+              style = MaterialTheme.typography.bodySmall.copy(
+                color = TextMuted,
+                fontSize = 11.sp
+              ),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        }
+      },
+      actions = {
+        OutlinedButton(
+          onClick = onNavigateBack,
+          border = BorderStroke(1.dp, NityaDeepEmerald),
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = NityaDeepEmerald),
+          shape = RoundedCornerShape(8.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+          modifier = Modifier
+            .padding(end = 8.dp)
+            .heightIn(min = 40.dp)
+            .testTag("clear_service_focus_btn")
+        ) {
+          Text(
+            text = if (isHindi) "सभी सेवाएं देखें" else "All Services",
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp
+          )
+        }
+      },
+      colors = TopAppBarDefaults.topAppBarColors(containerColor = CardWhite)
+    )
+
+    Card(
+      shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
+      colors = CardDefaults.cardColors(containerColor = NityaIvory),
+      border = BorderStroke(1.dp, NityaGold),
+      elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("active_service_focus_banner")
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Column(
+          modifier = Modifier
+            .weight(1f)
+            .testTag(focusTargetTag)
+        ) {
+          Text(
+            text = focusBannerTitle,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            color = NityaDeepEmerald
+          )
+          Text(
+            text = if (isHindi)
+              "स्वतंत्र बुकिंग स्क्रीन • वापस जाने पर होम स्क्रॉल स्थिति सुरक्षित रहती है"
+            else
+              "Dedicated booking screen • Back restores your exact Home scroll position",
+            fontSize = 11.sp,
+            color = TextMuted
+          )
+        }
+      }
+    }
+
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .verticalScroll(bookingScrollState)
+        .padding(horizontal = 16.dp, vertical = 12.dp)
+        .testTag("booking_destination_scroll_container"),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+      when (focusSection) {
+        PatientHomeFocusSection.HOME_CARE_BOOKINGS -> {
+          HomeCareAndServerSyncSection(
+            patientId = patientId,
+            isGuest = isGuest,
+            isHindi = isHindi,
+            localProfile = localProfile,
+            backendClient = backendClient,
+            appSessionState = appSessionState,
+            authRepository = authRepository,
+            patientRepository = patientRepository,
+            homeCareRepository = homeCareRepository,
+            onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+          )
+        }
+        PatientHomeFocusSection.PARTNER_MARKETPLACE -> {
+          PatientMarketplaceSection(
+            patientId = patientId,
+            isGuest = isGuest,
+            isHindi = isHindi,
+            defaultPincode = defaultPincode,
+            externalSelectedCategoryCode = externalMarketplaceCategoryCode,
+            externalFilterTrigger = externalMarketplaceFilterTrigger,
+            backendClient = backendClient,
+            appSessionState = appSessionState,
+            authRepository = authRepository,
+            onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+          )
+        }
+      }
+      Spacer(modifier = Modifier.height(24.dp))
+    }
   }
 }
 

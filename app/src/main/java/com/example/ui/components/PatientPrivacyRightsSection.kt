@@ -858,6 +858,7 @@ fun ServicePurposeConsentDialog(
   )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PatientPrivacyRightsSection(
   patientId: String,
@@ -1013,7 +1014,8 @@ fun PatientPrivacyRightsSection(
   Card(
     shape = RoundedCornerShape(16.dp),
     colors = CardDefaults.cardColors(containerColor = CardWhite),
-    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    border = BorderStroke(1.dp, BorderMuted),
+    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     modifier = Modifier
       .fillMaxWidth()
       .testTag("privacy_rights_section_card")
@@ -1025,7 +1027,10 @@ fun PatientPrivacyRightsSection(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.weight(1f).padding(end = 8.dp)
+        ) {
           Icon(
             Icons.Filled.VerifiedUser,
             contentDescription = "Privacy & Data Rights",
@@ -1069,72 +1074,66 @@ fun PatientPrivacyRightsSection(
       Spacer(modifier = Modifier.height(12.dp))
 
       // 5 Sub-Tab Selector Buttons
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          FilterChip(
-            selected = activeSubTab == PrivacyCenterSubTab.CONSENT_MANAGEMENT,
-            onClick = { activeSubTab = PrivacyCenterSubTab.CONSENT_MANAGEMENT },
-            label = {
-              Text(
-                text = if (isHindi) "1. सहमति (Consents)" else "1. Consents",
-                fontSize = 11.sp
-              )
-            },
-            modifier = Modifier.testTag("privacy_subtab_consents")
-          )
-          FilterChip(
-            selected = activeSubTab == PrivacyCenterSubTab.PRIVACY_POLICY,
-            onClick = { activeSubTab = PrivacyCenterSubTab.PRIVACY_POLICY },
-            label = {
-              Text(
-                text = if (isHindi) "2. गोपनीयता नीति" else "2. Privacy Policy",
-                fontSize = 11.sp
-              )
-            },
-            modifier = Modifier.testTag("privacy_subtab_policy")
-          )
-          FilterChip(
-            selected = activeSubTab == PrivacyCenterSubTab.TERMS_AND_CONDITIONS,
-            onClick = { activeSubTab = PrivacyCenterSubTab.TERMS_AND_CONDITIONS },
-            label = {
-              Text(
-                text = if (isHindi) "3. नियम एवं शर्तें" else "3. Terms",
-                fontSize = 11.sp
-              )
-            },
-            modifier = Modifier.testTag("privacy_subtab_terms")
-          )
-        }
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          FilterChip(
-            selected = activeSubTab == PrivacyCenterSubTab.DATA_RIGHTS_AND_GRIEVANCE,
-            onClick = { activeSubTab = PrivacyCenterSubTab.DATA_RIGHTS_AND_GRIEVANCE },
-            label = {
-              Text(
-                text = if (isHindi) "4. डेटा अधिकार एवं शिकायत" else "4. Data Rights & Grievance",
-                fontSize = 11.sp
-              )
-            },
-            modifier = Modifier.testTag("privacy_subtab_rights")
-          )
-          FilterChip(
-            selected = activeSubTab == PrivacyCenterSubTab.ACCOUNT_DEACTIVATION_DELETION,
-            onClick = { activeSubTab = PrivacyCenterSubTab.ACCOUNT_DEACTIVATION_DELETION },
-            label = {
-              Text(
-                text = if (isHindi) "5. खाता निष्क्रिय/हटाएं" else "5. Deactivate / Delete",
-                fontSize = 11.sp
-              )
-            },
-            modifier = Modifier.testTag("privacy_subtab_account")
-          )
-        }
+      FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+      ) {
+        FilterChip(
+          selected = activeSubTab == PrivacyCenterSubTab.CONSENT_MANAGEMENT,
+          onClick = { activeSubTab = PrivacyCenterSubTab.CONSENT_MANAGEMENT },
+          label = {
+            Text(
+              text = if (isHindi) "1. सहमति (Consents)" else "1. Consents",
+              fontSize = 11.sp
+            )
+          },
+          modifier = Modifier.testTag("privacy_subtab_consents")
+        )
+        FilterChip(
+          selected = activeSubTab == PrivacyCenterSubTab.PRIVACY_POLICY,
+          onClick = { activeSubTab = PrivacyCenterSubTab.PRIVACY_POLICY },
+          label = {
+            Text(
+              text = if (isHindi) "2. गोपनीयता नीति" else "2. Privacy Policy",
+              fontSize = 11.sp
+            )
+          },
+          modifier = Modifier.testTag("privacy_subtab_policy")
+        )
+        FilterChip(
+          selected = activeSubTab == PrivacyCenterSubTab.TERMS_AND_CONDITIONS,
+          onClick = { activeSubTab = PrivacyCenterSubTab.TERMS_AND_CONDITIONS },
+          label = {
+            Text(
+              text = if (isHindi) "3. नियम एवं शर्तें" else "3. Terms",
+              fontSize = 11.sp
+            )
+          },
+          modifier = Modifier.testTag("privacy_subtab_terms")
+        )
+        FilterChip(
+          selected = activeSubTab == PrivacyCenterSubTab.DATA_RIGHTS_AND_GRIEVANCE,
+          onClick = { activeSubTab = PrivacyCenterSubTab.DATA_RIGHTS_AND_GRIEVANCE },
+          label = {
+            Text(
+              text = if (isHindi) "4. डेटा अधिकार एवं शिकायत" else "4. Data Rights & Grievance",
+              fontSize = 11.sp
+            )
+          },
+          modifier = Modifier.testTag("privacy_subtab_rights")
+        )
+        FilterChip(
+          selected = activeSubTab == PrivacyCenterSubTab.ACCOUNT_DEACTIVATION_DELETION,
+          onClick = { activeSubTab = PrivacyCenterSubTab.ACCOUNT_DEACTIVATION_DELETION },
+          label = {
+            Text(
+              text = if (isHindi) "5. खाता निष्क्रिय/हटाएं" else "5. Deactivate / Delete",
+              fontSize = 11.sp
+            )
+          },
+          modifier = Modifier.testTag("privacy_subtab_account")
+        )
       }
 
       if (statusMessage != null) {

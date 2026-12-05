@@ -1,0 +1,54 @@
+# =============================================================================
+# NityaAyu Clinical Backend — Production Docker Ignore Rules (backend/.dockerignore)
+# Strictly prevents secrets, local environment files, test artifacts, and caches
+# from ever entering the Docker build context or container image.
+# =============================================================================
+
+# Environment & Secret Files (NEVER include in Docker context)
+.env
+.env.*
+*.env
+local.properties
+
+# Private Keys, Certificates, Keystores & Cloud Credentials
+*.jks
+*.keystore
+*.keystore.base64
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.der
+service-account*.json
+credentials*.json
+google-services.json
+
+# Dependencies & Build Outputs (Rebuilt cleanly inside container)
+node_modules
+dist
+.npm
+
+# Test Suite & Documentation (Not needed in production runtime image)
+tests
+*.md
+!README.md
+
+# Database Dumps & Local Backups
+*.dump
+*.sql.gz
+*.bak
+*.sha256
+
+# Git, IDE & OS Temporary Files
+.git
+.gitignore
+.idea
+.vscode
+*.iml
+.DS_Store
+*.log
+npm-debug.log*
+*.tmp
+*.temp
+*.swp

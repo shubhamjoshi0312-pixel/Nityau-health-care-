@@ -19,10 +19,19 @@ android {
 
         // Public API base URL configuration (empty = Local Offline Development Mode;
         // never sends patient data to any external or fake server when unconfigured).
-        val configuredApiBaseUrl = (project.findProperty("NITYAAYU_API_BASE_URL") as? String)
-            ?: System.getenv("NITYAAYU_API_BASE_URL")
-            ?: ""
-        buildConfigField("String", "NITYAAYU_API_BASE_URL", "\"${configuredApiBaseUrl.trim().replace("\"", "")}\"")
+        // Precedence:
+        // 1. NITYAAYU_API_BASE_URL Gradle property
+        // 2. NITYAAYU_API_BASE_URL environment variable
+        // 3. NITYAAYU_BACKEND_BASE_URL Gradle property
+        // 4. NITYAAYU_BACKEND_BASE_URL environment variable
+        // 5. Empty string ("") for local offline development
+        val configuredApiBaseUrl = listOfNotNull(
+            (project.findProperty("NITYAAYU_API_BASE_URL") as? String)?.trim(),
+            System.getenv("NITYAAYU_API_BASE_URL")?.trim(),
+            (project.findProperty("NITYAAYU_BACKEND_BASE_URL") as? String)?.trim(),
+            System.getenv("NITYAAYU_BACKEND_BASE_URL")?.trim()
+        ).firstOrNull { it.isNotEmpty() } ?: ""
+        buildConfigField("String", "NITYAAYU_API_BASE_URL", "\"${configuredApiBaseUrl.replace("\"", "")}\"")
     }
 
     // =========================================================================

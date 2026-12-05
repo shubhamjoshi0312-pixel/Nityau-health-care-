@@ -337,11 +337,17 @@ class Phase1ANavigationTest {
       }
       composeRule.waitForIdle()
 
-      // Select DOCTOR_SERVICES card -> must request category=DOCTOR
+      // Select DOCTOR_SERVICES card -> must open dedicated full-screen booking page and request category=DOCTOR
       composeRule.onNodeWithTag("patient_home_lazy_column").performScrollToKey("section_service_gallery")
       composeRule.waitForIdle()
       composeRule.onNodeWithTag("service_visual_card_doctor_services").performScrollTo().performClick()
       composeRule.waitForIdle()
+      composeRule.onNodeWithTag("patient_dedicated_booking_screen").assertIsDisplayed()
+      composeRule.onNodeWithTag("booking_destination_scroll_container").assertIsDisplayed()
+      assertTrue(
+        "Home LazyColumn must not be displayed while dedicated full-screen booking screen is active",
+        composeRule.onAllNodesWithTag("patient_home_lazy_column").fetchSemanticsNodes().isEmpty()
+      )
       composeRule.onNodeWithTag("marketplace_active_category_DOCTOR").assertIsDisplayed()
       composeRule.waitUntil(timeoutMillis = 5_000) {
         requestedCatalogPaths.any { it.contains("category=DOCTOR") }
@@ -351,11 +357,14 @@ class Phase1ANavigationTest {
         requestedCatalogPaths.any { it.contains("category=DOCTOR") }
       )
 
-      // Return to service gallery strip and select LAB_TESTING card -> must request category=LABORATORY
+      // Return to Home via Toolbar Back button (booking_screen_back_btn), then select LAB_TESTING card -> must request category=LABORATORY
+      composeRule.onNodeWithTag("booking_screen_back_btn").assertIsDisplayed().performClick()
+      composeRule.waitForIdle()
       composeRule.onNodeWithTag("patient_home_lazy_column").performScrollToKey("section_service_gallery")
       composeRule.waitForIdle()
       composeRule.onNodeWithTag("service_visual_card_lab_testing").performScrollTo().performClick()
       composeRule.waitForIdle()
+      composeRule.onNodeWithTag("patient_dedicated_booking_screen").assertIsDisplayed()
       composeRule.onNodeWithTag("marketplace_active_category_LABORATORY").assertIsDisplayed()
       composeRule.waitUntil(timeoutMillis = 5_000) {
         requestedCatalogPaths.any { it.contains("category=LABORATORY") }
@@ -365,12 +374,14 @@ class Phase1ANavigationTest {
         requestedCatalogPaths.any { it.contains("category=LABORATORY") }
       )
 
-      // Click "All Categories" chip inside Marketplace, then re-click LAB_TESTING card to verify repeated selection
+      // Click "All Categories" chip inside Marketplace, return to Home, then re-click LAB_TESTING card to verify repeated selection
       composeRule.onNodeWithTag("marketplace_category_chip_ALL").performScrollTo().performClick()
       composeRule.waitForIdle()
       composeRule.onNodeWithTag("marketplace_active_category_ALL").assertIsDisplayed()
 
       val labCountBeforeRepeat = requestedCatalogPaths.count { it.contains("category=LABORATORY") }
+      composeRule.onNodeWithTag("booking_screen_back_btn").assertIsDisplayed().performClick()
+      composeRule.waitForIdle()
       composeRule.onNodeWithTag("patient_home_lazy_column").performScrollToKey("section_service_gallery")
       composeRule.waitForIdle()
       composeRule.onNodeWithTag("service_visual_card_lab_testing").performScrollTo().performClick()
@@ -387,6 +398,57 @@ class Phase1ANavigationTest {
     } finally {
       server.stop(0)
     }
+  }
+
+  @Test
+  fun testSeparateFullScreenBookingNavigation_preservesHomeScrollPositionAndIndependentScrolling() {
+    composeRule.setContent {
+      PatientPortalScreen(
+        patientId = "scroll_preserve_test",
+        isGuest = true,
+        isHindi = false,
+        onLanguageToggle = {},
+        onLogout = {},
+        appSessionState = AppSessionState.GUEST_PREVIEW
+      )
+    }
+    composeRule.waitForIdle()
+
+    // Scroll down the Home screen to the dedicated Home-Care launch card
+    composeRule.onNodeWithTag("patient_home_lazy_column").performScrollToKey("section_home_care")
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("home_care_destination_launch_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("open_home_care_screen_btn").assertIsDisplayed().performClick()
+    composeRule.waitForIdle()
+
+    // Verify dedicated full-screen booking destination opened with its own toolbar and scroll container
+    composeRule.onNodeWithTag("patient_dedicated_booking_screen").assertIsDisplayed()
+    composeRule.onNodeWithTag("booking_screen_back_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("booking_destination_scroll_container").assertIsDisplayed()
+    composeRule.onNodeWithTag("home_care_bookings_card").assertIsDisplayed()
+    assertTrue(
+      "Home LazyColumn must not be nested or rendered when dedicated booking screen is open",
+      composeRule.onAllNodesWithTag("patient_home_lazy_column").fetchSemanticsNodes().isEmpty()
+    )
+
+    // Navigate back using Toolbar Back button -> Home screen must still show the scrolled section_home_care card
+    composeRule.onNodeWithTag("booking_screen_back_btn").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("patient_home_lazy_column").assertIsDisplayed()
+    composeRule.onNodeWithTag("home_care_destination_launch_card").assertIsDisplayed()
+
+    // Now open Marketplace dedicated booking screen from the scrolled Home launch card and return via Android System Back
+    composeRule.onNodeWithTag("open_marketplace_screen_btn").performScrollTo().performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("patient_dedicated_booking_screen").assertIsDisplayed()
+    composeRule.onNodeWithTag("patient_marketplace_section_card").assertIsDisplayed()
+
+    composeRule.runOnUiThread {
+      composeRule.activity.onBackPressedDispatcher.onBackPressed()
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("patient_home_lazy_column").assertIsDisplayed()
+    composeRule.onNodeWithTag("marketplace_destination_launch_card").assertIsDisplayed()
   }
 
   private fun createInMemoryTokenStore(): com.example.data.remote.SecureSessionTokenStore {

@@ -1,0 +1,129 @@
+import React from 'react';
+import { ADMIN_CONSOLE_URL } from '../api/client';
+import { useLanguage } from '../context/LanguageContext';
+import type { AppPageRoute } from './Navbar';
+import { NityaAyuCrest } from './NityaAyuCrest';
+
+interface FooterProps {
+  onNavigate: (route: AppPageRoute) => void;
+}
+
+export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
+  const { t } = useLanguage();
+
+  return (
+    <footer className="footer">
+      <div className="footer-inner">
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
+            <NityaAyuCrest size={40} />
+            <div>
+              <strong style={{ fontSize: '1.1rem', color: '#ffffff', display: 'block' }}>
+                NityaAyu Healthcare (नित्यायु)
+              </strong>
+              <span style={{ color: 'var(--nitya-gold)', fontSize: '0.85rem' }}>
+                Todabhim Pilot • PIN 321611 • Rajasthan
+              </span>
+            </div>
+          </div>
+          <p style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.85)' }}>
+            {t(
+              'टोडाभीम और करौली क्षेत्र के परिवारों के लिए सत्यापित डॉक्टर, पैथोलॉजी लैब, घर से सैंपल कलेक्शन, फार्मेसी और होम-केयर नर्सिंग सेवा।',
+              'Connecting families in Todabhim and Karauli district with verified doctors, pathology labs, home sample collection, pharmacies, and clinical home-care nursing.'
+            )}
+          </p>
+        </div>
+
+        <div>
+          <h3 style={{ color: 'var(--nitya-gold)', fontSize: '1rem', marginBottom: '0.75rem' }}>
+            {t('स्वास्थ्य सेवाएं (Healthcare Services)', 'Healthcare Services')}
+          </h3>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.45rem' }}>
+            <li>
+              <button
+                type="button"
+                className="footer-link-btn"
+                onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}
+              >
+                {t('डॉक्टर परामर्श', 'Doctor Consultation')}
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className="footer-link-btn"
+                onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' })}
+              >
+                {t('पैथोलॉजी लैब जांच', 'Diagnostic Lab Testing')}
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className="footer-link-btn"
+                onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'PHLEBOTOMIST' })}
+              >
+                {t('घर से सैंपल कलेक्शन', 'Home Sample Collection')}
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className="footer-link-btn"
+                onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'PHARMACY' })}
+              >
+                {t('दवा एवं फार्मेसी ऑर्डर', 'Pharmacy & Medicines')}
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className="footer-link-btn"
+                onClick={() => onNavigate({ page: 'HOME_CARE' })}
+              >
+                {t('होम-केयर नर्सिंग एवं GDA', 'Home-Care Nursing & GDA')}
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 style={{ color: 'var(--nitya-gold)', fontSize: '1rem', marginBottom: '0.75rem' }}>
+            {t('गोपनीयता एवं प्रशासन (Governance & Privacy)', 'Governance & Privacy')}
+          </h3>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.45rem' }}>
+            <li>
+              <button
+                type="button"
+                className="footer-link-btn"
+                onClick={() => onNavigate({ page: 'PRIVACY' })}
+              >
+                {t('DPDP 2023 गोपनीयता एवं सहमति केंद्र', 'DPDP 2023 Privacy & Consent Center')}
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className="footer-link-btn"
+                onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
+              >
+                {t('चिकित्सक / लैब पार्टनर पंजीकरण', 'Healthcare Partner Onboarding')}
+              </button>
+            </li>
+            <li>
+              <a href={ADMIN_CONSOLE_URL}>
+                {t('प्रशासनिक कंसोल (/admin)', 'Operations & Admin Console (/admin)')}
+              </a>
+            </li>
+          </ul>
+          <p style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.72)', marginTop: '0.9rem' }}>
+            {t(
+              'सुरक्षा सूचना: एक्सेस टोकन कभी भी ब्राउज़र के localStorage या sessionStorage में संग्रहीत नहीं किए जाते हैं।',
+              'Security Notice: Access tokens are held exclusively in volatile memory and never persisted in localStorage or sessionStorage.'
+            )}
+          </p>
+        </div>
+      </div>
+    </footer>
+  );
+};

@@ -504,24 +504,43 @@ fun NityaAyuServiceVisualGalleryStrip(
                             }
                         }
 
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
                                 text = if (isHindi) asset.titleHi else asset.titleEn,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
+                                lineHeight = 19.sp,
                                 color = NityaDeepEmerald,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (isHindi) asset.subtitleHi else asset.subtitleEn,
                                 fontSize = 12.sp,
                                 color = TextMuted,
-                                lineHeight = 16.sp,
+                                lineHeight = 17.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = TealLight,
+                                border = BorderStroke(0.8.dp, NityaEmerald.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    text = if (isHindi) "सेवा पेज खोलें →" else "Open Service →",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NityaDeepEmerald,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
                 }
