@@ -2,32 +2,46 @@
 
 ## Status
 
-The patient website is currently a static, information-only page in `website/patient/`.
-This guide is preparation only: it does not enable hosting, change DNS, issue certificates,
-or publish the site. The website pull request must be reviewed and merged before deployment.
+The patient website is a static, information-only page in `website/patient/`. The pull request must be reviewed and merged before any public deployment.
+Deployment is prepared but is not enabled or published by this guide. The website pull request
+must be reviewed and merged before deployment. A manual GitHub Pages workflow is available
+after the production branch contains these changes.
 
-## Before choosing a host
+## Free hosting path: GitHub Pages
 
-- Keep the first public version static and free-tier where practical.
-- Confirm the selected host supports a custom domain, HTTPS, and deployment from this repository.
-- Check the host's current free-tier limits and terms before connecting the domain.
+The repository is public, so GitHub Pages is a suitable no-cost static-hosting candidate.
+The prepared workflow publishes only the static `website/patient/` directory and has a
+manual `workflow_dispatch` trigger. It does not publish on every push or pull request.
+
+Before using it:
+
+1. Review and merge the website and Pages-preparation pull requests into the intended production branch.
+2. In GitHub repository Settings → Pages, set the build/deployment source to **GitHub Actions**.
+3. Open Actions → **Deploy NityaAyu patient website to GitHub Pages** → Run workflow.
+4. Select the production branch and run it only after approving public publication.
+5. Wait for the deployment job to finish, then verify the GitHub Pages-provided URL.
+6. Add the custom domain `nityaayu.co.in` in Pages settings only after confirming the exact DNS instructions shown by GitHub.
+7. In GoDaddy DNS, add only the records supplied by GitHub. Do not guess or reuse DNS values from tutorials; preserve unrelated mail and domain-verification records.
+8. Enable/verify HTTPS in Pages settings. Do not announce the custom domain until its certificate is active.
+
+GitHub Pages serves static files only. It does not host the NityaAyu backend, database, admin portal,
+authentication, bookings, or payment processing.
+
+## Other free-hosting options
+
+Cloudflare Pages may also be considered if its current free-tier limits and custom-domain terms
+meet the project needs. Do not connect a payment method or activate paid add-ons without approval.
+
+## Safety and cost limits
+
 - Do not buy a plan, add a payment method, or enable a paid add-on without the owner's approval.
-- Do not add patient forms, login, booking, payment, analytics trackers, API keys, or patient data as part of this static deployment.
-
-## Deployment sequence
-
-1. Review and merge the patient website pull request into the intended production branch.
-2. Choose a static hosting provider (for example, GitHub Pages or Cloudflare Pages) only after checking its current custom-domain and free-tier requirements.
-3. Configure the provider to publish the repository's `website/patient/` directory. This site has no build step or package installation.
-4. Use the host's own dashboard instructions to obtain the exact DNS records required for the custom domain. Do not guess or reuse DNS values from tutorials.
-5. In GoDaddy DNS, add only the records supplied by the selected host. Preserve unrelated mail and domain-verification records.
-6. Enable the host's HTTPS certificate and wait until the provider confirms it is active.
-7. Set the canonical domain to `https://nityaayu.co.in/` and configure the host's preferred redirect between the root domain and any `www` alias.
-8. After DNS and HTTPS are active, verify the live page and the checks below.
+- Do not change DNS before the selected host supplies exact records and the owner approves the change.
+- Do not add patient forms, login, booking, payment, analytics trackers, API keys, or patient data to this static deployment.
+- No public deployment is performed automatically by the prepared workflow.
 
 ## Post-deployment verification
 
-- [ ] `https://nityaayu.co.in/` loads without a certificate warning.
+- [ ] `https://nityaayu.co.in/` loads without a certificate warning after custom-domain setup.
 - [ ] The page works at phone and desktop widths.
 - [ ] Hindi/English switching, mobile navigation, keyboard focus, and Escape-to-close work.
 - [ ] The approved logo, favicon, and all local assets load without 404 errors.
@@ -51,7 +65,7 @@ personal payment account as the NityaAyu business payment gateway.
 
 ## Owner decisions still required
 
-- Approve the hosting provider and any spending (default: no paid activation).
+- Approve the hosting provider and public deployment (default: no paid activation).
 - Confirm the production domain variant and DNS changes before they are made.
 - Approve the final legal entity, address, grievance contact, Privacy Policy, and Terms.
 - Explicitly approve public deployment after reviewing the final preview.
