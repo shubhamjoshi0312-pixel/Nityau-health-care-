@@ -62,6 +62,9 @@ for required in ("prefers-reduced-motion", 'e.key==="Escape"', 'aria-expanded'):
         errors.append(f"Expected accessibility behavior missing: {required}")
 
 for required in (
+    'data-i18n="bookingStatus"',
+    'bookingStatus:"अभी वेबसाइट पर ऑनलाइन बुकिंग शुरू नहीं हुई है।"',
+    'bookingStatus:"Online bookings are not available on this website yet."',
     '<meta property="og:title"',
     '<meta property="og:description"',
     'role="img" aria-label="NityaAyu healthcare emblem"',
