@@ -1882,7 +1882,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       const tr = el('tr');
       tr.appendChild(el('td', '', p.displayName || '-'));
       tr.appendChild(el('td', '', p.partnerCategory || '-'));
-      tr.appendChild(el('td', '', (p.registrationNumber || '-') + ' (' + (p.licenseAuthority || '-') + ')'));
+      tr.appendChild(el('td', '', (p.licenseNumberMasked || p.registrationNumberMasked || '-') + ' (' + (p.licenseAuthority || '-') + ')'));
       tr.appendChild(el('td', '', (p.serviceCity || '-') + ' - ' + (p.servicePincode || '-')));
       const statusTd = el('td');
       statusTd.appendChild(el('span', 'status-pill', p.verificationStatus || '-'));
@@ -1913,7 +1913,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             method: 'PATCH',
             body: {
               verificationStatus: 'SUSPENDED',
-              rejectionOrSuspensionReason: 'Suspended by Admin via Marketplace Governance Console',
+              rejectionReason: 'Suspended by Owner via Marketplace Governance Console',
               isPubliclyListed: false,
             },
           });
