@@ -2,7 +2,7 @@
 
 ## Status
 
-The patient website is a static, information-only page in `website/patient/`.
+The patient website is a static, information-only page in `website/patient/`. The pull request must be reviewed and merged before any public deployment.
 Deployment is prepared but is not enabled or published by this guide. The website pull request
 must be reviewed and merged before deployment. A manual GitHub Pages workflow is available
 after the production branch contains these changes.
