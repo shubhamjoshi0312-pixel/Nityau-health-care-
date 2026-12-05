@@ -261,18 +261,14 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       password: 'PatientPassword1',
       fullName: 'Ramesh Iyer',
     });
-    const nurseARes = await request(app).post('/api/v1/auth/register').send({
-      mobile: '9333344442',
-      password: 'NurseAPassword1',
-      fullName: 'NurseKavita',
-      role: UserRole.STAFF_NURSE,
+    const nurseA = testPrismaAdapter.seedTestUser({
+      id: 'phase8b-nurse-a', mobile: '9333344442', role: UserRole.STAFF_NURSE, fullName: 'NurseKavita',
     });
-    const nurseBRes = await request(app).post('/api/v1/auth/register').send({
-      mobile: '9333344443',
-      password: 'NurseBPassword1',
-      fullName: 'NurseSunita',
-      role: UserRole.STAFF_NURSE,
+    const nurseB = testPrismaAdapter.seedTestUser({
+      id: 'phase8b-nurse-b', mobile: '9333344443', role: UserRole.STAFF_NURSE, fullName: 'NurseSunita',
     });
+    const nurseAToken = cryptoUtil.signAccessToken({ userId: nurseA.id, mobile: nurseA.mobile, role: UserRole.STAFF_NURSE });
+    const nurseBToken = cryptoUtil.signAccessToken({ userId: nurseB.id, mobile: nurseB.mobile, role: UserRole.STAFF_NURSE });
 
     const opsAdmin = testPrismaAdapter.seedTestUser({
       id: 'ops-admin-1',
@@ -491,14 +487,10 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
         consentVersion: '1.0',
       });
 
-    const nurseRes = await request(app).post('/api/v1/auth/register').send({
-      mobile: '9888877773',
-      password: 'IstNursePassword1',
-      fullName: 'IST Staff Nurse',
-      role: UserRole.STAFF_NURSE,
+    const nurse = testPrismaAdapter.seedTestUser({
+      id: 'phase8b-ist-nurse', mobile: '9888877773', role: UserRole.STAFF_NURSE, fullName: 'IST Staff Nurse',
     });
-    assert.strictEqual(nurseRes.status, 201);
-    const nurseToken = nurseRes.body.data.accessToken as string;
+    const nurseToken = cryptoUtil.signAccessToken({ userId: nurse.id, mobile: nurse.mobile, role: UserRole.STAFF_NURSE });
 
     // 5. Invalid calendar dates (2027-02-31, non-leap 2026-02-29, 2026-13-01, 2026-00-10) -> HTTP 422 VALIDATION_ERROR in both HomeCareService and StaffAvailabilityService
     for (const invalidDate of ['2027-02-31', '2026-02-29', '2026-13-01', '2026-00-10']) {
