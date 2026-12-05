@@ -173,7 +173,7 @@
           item.append(row, linkWrap);
           runsContainer.append(item);
         }
-        document.getElementById("updated").textContent += " • 60 सेकंड में auto-refresh";
+        document.getElementById("updated").textContent += " • 5 मिनट में auto-refresh";
       } catch (err) {
         error.textContent = "अभी GitHub status नहीं मिल पाया: " + err.message + "। कुछ देर बाद फिर कोशिश करें।";
         document.getElementById("overall").textContent = "स्थिति उपलब्ध नहीं";
@@ -185,7 +185,7 @@
     }
     document.getElementById("refresh").addEventListener("click", loadStatus);
     loadStatus();
-    window.setInterval(loadStatus, 60000);
+    window.setInterval(loadStatus, 300000);
   </script>
 </body>
 </html>
