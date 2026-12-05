@@ -172,6 +172,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
   }) {
     const role = options?.role ?? UserRole.DOCTOR;
     const partnerActor = seedActor(role);
+    const ownerActor = seedActor(UserRole.SUPER_ADMIN);
     const opsAdmin = seedActor(UserRole.OPERATIONS_ADMIN);
     const financeAdmin = seedActor(UserRole.FINANCE_ADMIN);
 
@@ -200,7 +201,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       'PATCH',
       `/api/v1/admin/marketplace/partners/${profileId}/verify`,
       {
-        token: opsAdmin.token,
+        token: ownerActor.token,
         body: {
           verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
           isPubliclyListed: true,
@@ -293,6 +294,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
 
     return {
       partnerActor,
+      ownerActor,
       opsAdmin,
       financeAdmin,
       profileId,
@@ -306,6 +308,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
 
   it('1. 11-Role Partner Onboarding, AES-256-GCM Encryption, License Hash Uniqueness, and Admin Approval Workflow', async () => {
     const opsAdmin = seedActor(UserRole.OPERATIONS_ADMIN);
+    const ownerActor = seedActor(UserRole.SUPER_ADMIN);
     const supportAdmin = seedActor(UserRole.SUPPORT_ADMIN);
 
     // Verify all 11 partner roles map cleanly and can onboard
@@ -368,7 +371,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       );
       assert.equal(forbiddenVerify.status, 403);
 
-      // Verify OPERATIONS_ADMIN can approve
+      // Verify OPERATIONS_ADMIN cannot approve; only the Owner can activate partners.
       const approveRes = await sendRequest(
         baseUrl,
         'PATCH',
@@ -381,13 +384,28 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           },
         }
       );
-      assert.equal(approveRes.status, 200);
+      assert.equal(approveRes.status, 403);
+
+      const ownerApproveRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/admin/marketplace/partners/${res.body.data.id}/verify`,
+        {
+          token: ownerActor.token,
+          body: {
+            verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+            isPubliclyListed: true,
+          },
+        }
+      );
+      assert.equal(ownerApproveRes.status, 200);
+      const approvedPartner = ownerApproveRes;
       assert.equal(
-        approveRes.body.data.verificationStatus,
+        approvedPartner.body.data.verificationStatus,
         PartnerVerificationStatus.VERIFIED_APPROVED
       );
-      assert.equal(approveRes.body.data.isPubliclyListed, true);
-      assert.equal(approveRes.body.data.isAcceptingBookings, true);
+      assert.equal(approvedPartner.body.data.isPubliclyListed, true);
+      assert.equal(approvedPartner.body.data.isAcceptingBookings, true);
     }
 
     // Duplicate license number across another partner account must return 409 CONFLICT
