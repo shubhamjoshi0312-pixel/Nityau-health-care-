@@ -84,7 +84,9 @@ Grant the dedicated Cloud Run runtime service account `roles/secretmanager.secre
 
 ---
 
-Before exposing the API, set `WEB_APP_ORIGIN` to the exact HTTPS patient-site origin (for example `https://nityaayu.co.in`). The API returns CORS headers only for that exact origin; wildcard origins and credentialed cookies are not enabled. The patient portal keeps access tokens in memory only and sends them as Bearer tokens.\n\n## 3. Google Cloud Run Deployment Runbook (`asia-south1` Mumbai)
+Before exposing the API, set `WEB_APP_ORIGIN` to the exact HTTPS patient-site origin (for example `https://nityaayu.co.in`). The API returns CORS headers only for that exact origin; wildcard origins and credentialed cookies are not enabled. The patient portal keeps access tokens in memory only and sends them as Bearer tokens.
+
+## 3. Google Cloud Run Deployment Runbook (`asia-south1` Mumbai)
 
 ### 3.1 Build & Push Container Image via Artifact Registry
 Using the approved `backend/Dockerfile` and `backend/.dockerignore`:
