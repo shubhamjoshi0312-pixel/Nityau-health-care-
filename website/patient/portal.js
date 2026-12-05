@@ -80,8 +80,18 @@
     }, "signupStatus");
   });
 
-  $("logoutButton").addEventListener("click", () => {
+  $("logoutButton").addEventListener("click", async () => {
+    const token = accessToken;
     accessToken = "";
+    if (token && ready) {
+      try {
+        await fetch(apiBaseUrl + "/api/v1/auth/logout", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token },
+          cache: "no-store"
+        });
+      } catch { /* Local sign-out still clears the in-memory session. */ }
+    }
     $("accountPanel").classList.add("hidden");
     $("loginForm").classList.remove("hidden");
     $("signupForm").classList.remove("hidden");
