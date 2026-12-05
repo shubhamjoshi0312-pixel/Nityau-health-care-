@@ -197,6 +197,19 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       role: UserRole.OPERATIONS_ADMIN,
     });
 
+    const clinicalAdminId = 'clinical-admin-day4-001';
+    testPrismaAdapter.seedTestUser({
+      id: clinicalAdminId,
+      mobile: '9111100007',
+      role: UserRole.CLINICAL_ADMIN,
+      fullName: 'Clinical Admin User',
+    });
+    const tokenClinicalAdmin = cryptoUtil.signAccessToken({
+      userId: clinicalAdminId,
+      mobile: '9111100007',
+      role: UserRole.CLINICAL_ADMIN,
+    });
+
     const ownerId = 'owner-admin-day4-001';
     testPrismaAdapter.seedTestUser({
       id: ownerId,
@@ -243,6 +256,16 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       });
     assert.equal(createProfileRes.status, 201);
     const partnerProfileId = createProfileRes.body.data.id as string;
+
+    // Pending partners can still view their own profile and approval status.
+    const pendingProfileRes = await request(app)
+      .get('/api/v1/partner/marketplace/profile')
+      .set('Authorization', `Bearer ${tokenPartner}`);
+    assert.equal(pendingProfileRes.status, 200);
+    assert.equal(
+      pendingProfileRes.body.data.verificationStatus,
+      'PENDING_ADMIN_REVIEW'
+    );
 
     // Unverified partner does NOT appear in patient catalog discovery
     const catalogBeforeVerify = await request(app)
@@ -291,6 +314,15 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
         isPubliclyListed: true,
       });
     assert.equal(forbiddenOpsApproval.status, 403);
+
+    const forbiddenClinicalApproval = await request(app)
+      .patch(`/api/v1/admin/marketplace/partners/${partnerProfileId}/verify`)
+      .set('Authorization', `Bearer ${tokenClinicalAdmin}`)
+      .send({
+        verificationStatus: 'VERIFIED_APPROVED',
+        isPubliclyListed: true,
+      });
+    assert.equal(forbiddenClinicalApproval.status, 403);
 
     const verifyPartnerRes = await request(app)
       .patch(`/api/v1/admin/marketplace/partners/${partnerProfileId}/verify`)
