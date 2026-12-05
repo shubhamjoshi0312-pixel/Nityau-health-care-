@@ -1,5 +1,8 @@
 import { Router, type Response, type NextFunction } from 'express';
 import { authenticateToken, requireRole } from '../../common/middleware/auth.middleware.js';
+import { AppError } from '../../common/errors/app-error.js';
+import { ErrorCodes } from '../../common/errors/error-codes.js';
+import { prisma } from '../../database/prisma.js';
 import { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
@@ -20,6 +23,33 @@ function getActor(req: AuthenticatedRequest): { userId: string; role: UserRole }
     userId: req.user!.id,
     role: req.user!.role,
   };
+}
+
+/**
+ * Owner approval is enforced at the API boundary, not only by hiding UI actions.
+ * Profile registration/read/update remain available to pending partners; every
+ * operational route (including workspace/patient-data access) requires approval.
+ */
+async function requireApprovedPartner(
+  req: AuthenticatedRequest,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const profile = await prisma.partnerProfile.findUnique({
+      where: { userId: req.user!.id },
+    });
+    if (!profile || profile.verificationStatus !== 'VERIFIED_APPROVED') {
+      return next(new AppError(
+        'Partner account is pending NityaAyu Owner approval. Marketplace actions are disabled until approval.',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      ));
+    }
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 }
 
 // ============================================================================
@@ -73,6 +103,7 @@ partnerMarketplaceRouter.post(
   '/payout-accounts',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const account = await marketplaceService.createPartnerPayoutAccount(getActor(req), req.body);
@@ -87,6 +118,7 @@ partnerMarketplaceRouter.post(
   '/services',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const service = await marketplaceService.createPartnerServiceCatalog(getActor(req), req.body);
@@ -101,6 +133,7 @@ partnerMarketplaceRouter.patch(
   '/services/:serviceId',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const service = await marketplaceService.updatePartnerServiceCatalog(
@@ -119,6 +152,7 @@ partnerMarketplaceRouter.post(
   '/availability-slots',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const slot = await marketplaceService.createPartnerAvailabilitySlot(getActor(req), req.body);
@@ -133,6 +167,7 @@ partnerMarketplaceRouter.patch(
   '/availability-slots/:slotId',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const slot = await marketplaceService.updatePartnerAvailabilitySlot(
@@ -151,6 +186,7 @@ partnerMarketplaceRouter.post(
   '/bookings/:bookingId/respond',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.partnerRespondToBooking(
@@ -169,6 +205,7 @@ partnerMarketplaceRouter.post(
   '/bookings/:bookingId/start',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.partnerStartService(
@@ -186,6 +223,7 @@ partnerMarketplaceRouter.post(
   '/bookings/:bookingId/complete',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.partnerMarkServiceCompleted(
@@ -203,6 +241,7 @@ partnerMarketplaceRouter.post(
   '/bookings/:bookingId/confirm-otp',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.confirmServiceCompletion(
@@ -221,6 +260,7 @@ partnerMarketplaceRouter.post(
   '/payout-requests',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.createPartnerPayoutRequest(getActor(req), req.body);
@@ -235,6 +275,7 @@ partnerMarketplaceRouter.post(
   '/recoveries/:recoveryId/dispute',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.partnerDisputeRecoveryLedger(
@@ -253,6 +294,7 @@ partnerMarketplaceRouter.get(
   '/workspace',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const overview = await marketplaceService.getPartnerWorkspaceOverview(getActor(req));
@@ -454,7 +496,7 @@ export const adminMarketplaceRouter = Router();
 adminMarketplaceRouter.patch(
   '/partners/:partnerId/verify',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(UserRole.SUPER_ADMIN),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminVerifyPartnerProfile(

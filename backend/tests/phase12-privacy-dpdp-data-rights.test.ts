@@ -787,6 +787,7 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     const patient = await seedActor(UserRole.PATIENT, 'Anil Kumar');
     const doctor = await seedActor(UserRole.DOCTOR, 'Dr. Verma');
     const opsAdmin = await seedActor(UserRole.OPERATIONS_ADMIN, 'Ops Admin');
+    const ownerAdmin = await seedActor(UserRole.SUPER_ADMIN, 'NityaAyu Owner');
 
     // Grant initial marketplace consent so booking creation succeeds
     await sendRequest(baseUrl, 'PUT', '/api/v1/patient/consents', {
@@ -824,7 +825,7 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
       'PATCH',
       `/api/v1/admin/marketplace/partners/${partnerProfileId}/verify`,
       {
-        token: opsAdmin.token,
+        token: ownerAdmin.token,
         body: {
           verificationStatus: 'VERIFIED_APPROVED',
           isPubliclyListed: true,
