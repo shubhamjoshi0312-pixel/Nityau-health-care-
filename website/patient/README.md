@@ -4,7 +4,8 @@ This folder contains the first patient-facing website foundation for NityaAyu He
 
 ## Current page
 
-- `index.html` — bilingual Hindi/English public information page.
+- `index.html` — bilingual Hindi/English public information page with canonical-domain and social-sharing metadata.
+- `robots.txt` and `sitemap.xml` — basic search-engine discovery files for `https://nityaayu.co.in/`.
 - `assets/nityaayu-healthcare-mark.svg` — approved NityaAyu brand mark used in the header, hero and browser tab.
 - `API_INTEGRATION.md` — backend routes and security gates verified from source inspection.
 - `tests/smoke_test.py` — dependency-free static checks for IDs, local assets, in-page links, bilingual keys and accessibility hooks.
@@ -46,6 +47,7 @@ This is an information-only foundation, not a production booking portal.
 - [ ] Run `python website/patient/tests/smoke_test.py` and resolve any failures.
 - [ ] Check browser console and network requests for errors.
 - [ ] Confirm the logo and favicon load from the deployed path.
+- [ ] Confirm the deployed canonical URL, `robots.txt` and `sitemap.xml` all resolve on `https://nityaayu.co.in/` after DNS and HTTPS are configured.
 - [ ] Confirm emergency wording and service availability statements are accurate.
 - [ ] Complete legal review and publish approved Privacy Policy, Terms, grievance contact and business details.
 - [ ] Connect only to the approved HTTPS production API after security review.
