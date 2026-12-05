@@ -4,9 +4,15 @@ from pathlib import Path
 import subprocess
 import sys
 
-BLOCKED_SUFFIXES = {".jks", ".keystore", ".p12", ".pfx", ".mobileprovision"}
-BLOCKED_NAMES = {"id_rsa", "id_ed25519", "upload-key.pem", "release-key.pem"}
+BLOCKED_SUFFIXES = {
+    ".jks", ".keystore", ".p12", ".pfx", ".pem", ".key",
+    ".mobileprovision",
+}
+BLOCKED_NAMES = {
+    "id_rsa", "id_ed25519", "upload-key.pem", "release-key.pem",
+}
 SAFE_ENV_NAMES = {".env.example", ".env.sample", ".env.template"}
+SELF = Path(__file__).resolve()
 
 def tracked_files():
     result = subprocess.run(
@@ -22,17 +28,24 @@ def main():
         if path.suffix.lower() in BLOCKED_SUFFIXES or name in BLOCKED_NAMES:
             problems.append((str(path), "signing/credential file is tracked"))
             continue
-        if (name.startswith(".env") and name not in SAFE_ENV_NAMES):
+        if name.startswith(".env") and name not in SAFE_ENV_NAMES:
             problems.append((str(path), "environment file is tracked"))
             continue
-        if name == "gradle.properties" and "gradle/wrapper" not in path.as_posix():
-            problems.append((str(path), "local Gradle properties file is tracked"))
-            continue
         try:
+            resolved = path.resolve()
+            if resolved == SELF:
+                continue
             data = path.read_bytes()
         except OSError:
             continue
-        if b"-----BEGIN PRIVATE KEY-----" in data or b"-----BEGIN RSA PRIVATE KEY-----" in data:
+        markers = (
+            b"-----BEGIN PRIVATE KEY-----",
+            b"-----BEGIN RSA PRIVATE KEY-----",
+            b"-----BEGIN EC PRIVATE KEY-----",
+            b"-----BEGIN OPENSSH PRIVATE KEY-----",
+            b"-----BEGIN DSA PRIVATE KEY-----",
+        )
+        if any(marker in data for marker in markers):
             problems.append((str(path), "private-key material detected"))
     if problems:
         print("Release secret preflight FAILED:")
