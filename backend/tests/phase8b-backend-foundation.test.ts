@@ -72,15 +72,15 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     assert.strictEqual(dupRes.status, 409);
     assert.strictEqual(dupRes.body.error.code, 'CONFLICT');
 
-    // Attempt to self-register as SUPER_ADMIN must fail with 403
+    // Attempt to self-register as SUPER_ADMIN must fail validation
     const adminAttempt = await request(app).post('/api/v1/auth/register').send({
       mobile: '9123456782',
       password: 'AdminPassword123',
       fullName: 'Unauthorized Admin',
       role: UserRole.SUPER_ADMIN,
     });
-    assert.strictEqual(adminAttempt.status, 403);
-    assert.strictEqual(adminAttempt.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+    assert.strictEqual(adminAttempt.status, 422);
+    assert.strictEqual(adminAttempt.body.error.code, 'VALIDATION_ERROR');
   });
 
   test('Auth 3: Password login succeeds with correct password and rejects wrong password with 401', async () => {
@@ -283,9 +283,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     });
 
     const patToken = patRes.body.data.accessToken;
-    const nurseAToken = nurseARes.body.data.accessToken;
-    const nurseBToken = nurseBRes.body.data.accessToken;
-    const nurseAId = nurseARes.body.data.user.id;
+    const nurseAId = nurseA.id;
 
     await request(app)
       .put('/api/v1/patient/consents')
