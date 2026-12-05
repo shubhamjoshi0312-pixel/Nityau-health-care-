@@ -1121,7 +1121,7 @@ class Phase8CBackendIntegrationTest {
     assertFalse(tokenStore.hasStoredSession())
 
     // 2. Primary Create Patient Account MUST also fail when Backend URL is empty — NEVER fall back to Demo!
-    val regOutcome = controller.submitRealPatientRegistration("Asha Devi", "9876543210", "ValidPass123")
+    val regOutcome = controller.submitRealPatientRegistration("Asha Devi", "9876543210", "ValidPass123", "321611")
     assertTrue(
       "Primary Registration must fail when Backend URL is empty and NEVER fall back to Demo",
       regOutcome is PatientAuthSubmissionOutcome.Failed
