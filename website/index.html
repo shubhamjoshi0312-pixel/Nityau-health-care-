@@ -116,11 +116,25 @@
         document.getElementById("overall").textContent = "Run #" + latest.run_number + " — " + text;
         document.getElementById("updated").textContent = "अंतिम अपडेट: " + localDate(latest.updated_at) + " • " + latest.head_sha.slice(0,7);
         setBadge(document.getElementById("overall-badge"), text, kind);
-        const backend = runs.find(r => r.id === latest.id);
-        document.getElementById("backend-status").textContent = latest.status === "completed" ? (latest.conclusion === "success" ? "सफल" : "जाँचें") : "चल रहा है";
-        document.getElementById("android-status").textContent = latest.status === "completed" ? (latest.conclusion === "success" ? "सफल" : "जाँचें") : "चल रहा है";
-        document.getElementById("backend-detail").textContent = "Backend tests + TypeScript build";
-        document.getElementById("android-detail").textContent = "Android unit tests + APK assembly";
+        const jobsResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/runs/${latest.id}/jobs?per_page=20`, {headers:{"Accept":"application/vnd.github+json"}});
+        if (!jobsResponse.ok) throw new Error("GitHub job details नहीं मिल पाए");
+        const jobsData = await jobsResponse.json();
+        const jobs = jobsData.jobs || [];
+        const backendJob = jobs.find(job => job.name.toLowerCase().includes("backend tests"));
+        const androidJob = jobs.find(job => job.name.toLowerCase().includes("android unit"));
+        function jobLabel(job) {
+          if (!job) return ["जानकारी नहीं", "pending"];
+          if (job.status !== "completed") return ["चल रहा है", "pending"];
+          return job.conclusion === "success" ? ["सफल", "success"] : ["जाँचें", "failure"];
+        }
+        const [backendText, backendKind] = jobLabel(backendJob);
+        const [androidText, androidKind] = jobLabel(androidJob);
+        document.getElementById("backend-status").textContent = backendText;
+        document.getElementById("android-status").textContent = androidText;
+        document.getElementById("backend-status").style.color = backendKind === "success" ? "#176b49" : backendKind === "failure" ? "#a83e2b" : "";
+        document.getElementById("android-status").style.color = androidKind === "success" ? "#176b49" : androidKind === "failure" ? "#a83e2b" : "";
+        document.getElementById("backend-detail").textContent = backendJob ? backendJob.name : "Tests + TypeScript build";
+        document.getElementById("android-detail").textContent = androidJob ? androidJob.name : "Unit tests + APK assembly";
         document.getElementById("runs").innerHTML = runs.map(run => {
           const [status, cls] = label(run);
           const title = "Run #" + run.run_number + " — " + status;
