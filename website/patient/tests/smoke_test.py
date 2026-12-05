@@ -62,6 +62,9 @@ for required in ("prefers-reduced-motion", 'e.key==="Escape"', 'aria-expanded'):
         errors.append(f"Expected accessibility behavior missing: {required}")
 
 for required in (
+    '<meta name="robots" content="index,follow">',
+    '<link rel="canonical" href="https://nityaayu.co.in/">',
+    '<meta property="og:url" content="https://nityaayu.co.in/">',
     'data-i18n="bookingStatus"',
     'bookingStatus:"अभी वेबसाइट पर ऑनलाइन बुकिंग शुरू नहीं हुई है।"',
     'bookingStatus:"Online bookings are not available on this website yet."',
@@ -76,6 +79,21 @@ for required in (
 ):
     if required not in source:
         errors.append(f"Expected metadata or accessible label missing: {required}")
+
+
+for required_file in ("robots.txt", "sitemap.xml"):
+    if not (ROOT / required_file).is_file():
+        errors.append(f"Missing SEO file: {required_file}")
+
+if (ROOT / "robots.txt").is_file():
+    robots = (ROOT / "robots.txt").read_text(encoding="utf-8")
+    if "Sitemap: https://nityaayu.co.in/sitemap.xml" not in robots:
+        errors.append("robots.txt does not reference the canonical sitemap")
+
+if (ROOT / "sitemap.xml").is_file():
+    sitemap = (ROOT / "sitemap.xml").read_text(encoding="utf-8")
+    if "<loc>https://nityaayu.co.in/</loc>" not in sitemap:
+        errors.append("sitemap.xml does not contain the canonical homepage URL")
 
 
 if errors:
