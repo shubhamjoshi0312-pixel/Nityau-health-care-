@@ -30,15 +30,11 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
     assert.strictEqual(patRes.status, 201);
     const patientToken = patRes.body.data.accessToken;
 
-    const nurseARes = await request(app).post('/api/v1/auth/register').send({
-      mobile: '9555522222',
-      password: 'NurseAPassword123',
-      fullName: 'Nurse Rekha Sharma',
-      role: UserRole.STAFF_NURSE,
+    const nurseA = testPrismaAdapter.seedTestUser({
+      id: 'phase8d-nurse-a', mobile: '9555522222', role: UserRole.STAFF_NURSE, fullName: 'Nurse Rekha Sharma',
     });
-    assert.strictEqual(nurseARes.status, 201);
-    const nurseAToken = nurseARes.body.data.accessToken;
-    const nurseAId = nurseARes.body.data.user.id;
+    const nurseAToken = cryptoUtil.signAccessToken({ userId: nurseA.id, mobile: nurseA.mobile, role: UserRole.STAFF_NURSE });
+    const nurseAId = nurseA.id;
 
     const opsAdmin = testPrismaAdapter.seedTestUser({
       id: 'ops-admin-phase8d',
@@ -259,22 +255,15 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
     });
     const patientToken = patRes.body.data.accessToken;
 
-    const nurseARes = await request(app).post('/api/v1/auth/register').send({
-      mobile: '9666622222',
-      password: 'NurseAPassword123',
-      fullName: 'Nurse Pooja',
-      role: UserRole.STAFF_NURSE,
+    const nurseA = testPrismaAdapter.seedTestUser({
+      id: 'phase8d-negative-nurse-a', mobile: '9666622222', role: UserRole.STAFF_NURSE, fullName: 'Nurse Pooja',
     });
-    const nurseAToken = nurseARes.body.data.accessToken;
-    const nurseAId = nurseARes.body.data.user.id;
-
-    const nurseBRes = await request(app).post('/api/v1/auth/register').send({
-      mobile: '9666633333',
-      password: 'NurseBPassword123',
-      fullName: 'Nurse Anita',
-      role: UserRole.STAFF_NURSE,
+    const nurseB = testPrismaAdapter.seedTestUser({
+      id: 'phase8d-negative-nurse-b', mobile: '9666633333', role: UserRole.STAFF_NURSE, fullName: 'Nurse Anita',
     });
-    const nurseBToken = nurseBRes.body.data.accessToken;
+    const nurseAToken = cryptoUtil.signAccessToken({ userId: nurseA.id, mobile: nurseA.mobile, role: UserRole.STAFF_NURSE });
+    const nurseAId = nurseA.id;
+    const nurseBToken = cryptoUtil.signAccessToken({ userId: nurseB.id, mobile: nurseB.mobile, role: UserRole.STAFF_NURSE });
 
     const opsAdmin = testPrismaAdapter.seedTestUser({
       id: 'ops-admin-neg-1',
