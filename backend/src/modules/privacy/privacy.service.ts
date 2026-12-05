@@ -1574,30 +1574,42 @@ export class PrivacyService {
     // Admin review events are authored by admin users, so filtering by actorId
     // would hide the latest grievance state from its patient. Filter by the
     // embedded patientUserId below after loading grievance events.
-    const logs = await prisma.auditLog.findMany({
-      where: {
-        resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-    });
-
+    // Read every page: a fixed take limit could hide older patients' grievances
+    // once the platform has more than one page of grievance audit events.
+    const pageSize = 200;
+    let cursorId: string | undefined;
     const latestByReference = new Map<string, PrivacyGrievanceRecord>();
-    for (const log of logs) {
-      if (!log.detailsJson) continue;
-      try {
-        const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        if (
-          parsed.patientUserId === userId &&
-          parsed.referenceId &&
-          !latestByReference.has(parsed.referenceId)
-        ) {
-          latestByReference.set(parsed.referenceId, parsed);
+
+    while (true) {
+      const logs = await prisma.auditLog.findMany({
+        where: {
+          resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: pageSize,
+        ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+      });
+
+      for (const log of logs) {
+        if (!log.detailsJson) continue;
+        try {
+          const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
+          if (
+            parsed.patientUserId === userId &&
+            parsed.referenceId &&
+            !latestByReference.has(parsed.referenceId)
+          ) {
+            latestByReference.set(parsed.referenceId, parsed);
+          }
+        } catch {
+          // Ignore malformed historical audit entries.
         }
-      } catch {
-        // Ignore malformed historical audit entries.
       }
+
+      if (logs.length < pageSize) break;
+      cursorId = logs[logs.length - 1].id;
     }
+
     return Array.from(latestByReference.values());
   }
 
