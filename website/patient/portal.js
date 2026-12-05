@@ -69,8 +69,8 @@
       card.className = "service";
       const title = document.createElement("strong");
       title.textContent = language === "hi"
-        ? (item.service?.titleHindi || item.service?.title || "स्वास्थ्य सेवा")
-        : (item.service?.title || "Healthcare service");
+        ? (item.service?.serviceNameHi || item.service?.serviceNameEn || "स्वास्थ्य सेवा")
+        : (item.service?.serviceNameEn || "Healthcare service");
       const provider = document.createElement("span");
       provider.textContent = item.partner?.displayName || "NityaAyu सत्यापित पार्टनर";
       const price = document.createElement("p");
