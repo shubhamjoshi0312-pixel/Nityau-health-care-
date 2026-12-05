@@ -100,3 +100,20 @@ Protected integration surfaces to review carefully before implementation:
 
 No protected file or production configuration is changed by this specification update. No GPS, dispatch, public listing, SMS OTP, payment, or production service is activated.
 
+## Authentication and provisioning security gate (2026-12-05)
+
+A further source audit found a critical integration constraint that must be resolved before adding an ambulance role:
+
+- The public `POST /api/v1/auth/register` schema currently accepts an optional `role` from the full `UserRole` enum.
+- The registration service defaults to PATIENT and blocks the restricted admin roles, but it otherwise uses the caller-supplied non-admin role when creating the account.
+- The authenticated `POST /api/v1/admin/users` provisioning route is restricted to SUPER_ADMIN and writes an audit record. This is the appropriate controlled path for privileged staff/operator account provisioning, subject to a dedicated onboarding workflow.
+- The generic admin managed-user schema accepts any `UserRole`; adding a new role without tightening provisioning policy would make that role assignable through this broad endpoint.
+
+**Required security changes before enabling ambulance accounts:**
+1. Public self-registration must create PATIENT accounts only; reject any client-supplied non-PATIENT role (or ignore it safely and always assign PATIENT). Add regression tests proving a caller cannot self-register as ambulance operator, driver, provider or admin.
+2. Define separate, explicit account lifecycle rules for ambulance owner and driver. Owner application must be reviewed and approved; driver accounts must be linked to one or more approved vehicles/operators and must not inherit owner permissions.
+3. Restrict SUPER_ADMIN managed-user provisioning to an explicit allowlist of intended staff/admin roles. Do not use this generic endpoint as the public ambulance onboarding mechanism.
+4. Add tests for unauthorized role assignment, inactive/suspended operator, unverified vehicle, driver-to-vehicle mismatch, cross-patient booking access, and GPS access after trip termination.
+5. Preserve existing session/auth protections and add migrations additively. Do not weaken token validation, account status checks, or audit logging to make onboarding easier.
+
+This is a code-audit finding, not a claim that an exploit has been exercised. No auth, role, schema, or production code was changed as part of this documentation-only review.
