@@ -1041,11 +1041,11 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     }
     const partnersCard = document.getElementById('marketplace-partners-card');
     if (partnersCard) {
-      partnersCard.classList.toggle('hidden', !caps || !caps.canVerifyMarketplacePartners);
+      partnersCard.classList.toggle('hidden', !caps || !caps.canReviewMarketplacePartners);
     }
     const servicesCard = document.getElementById('marketplace-services-card');
     if (servicesCard) {
-      servicesCard.classList.toggle('hidden', !caps || !caps.canVerifyMarketplacePartners);
+      servicesCard.classList.toggle('hidden', !caps || !caps.canVerifyMarketplaceServices);
     }
     const paymentsCard = document.getElementById('marketplace-payments-card');
     if (paymentsCard) {
