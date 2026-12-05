@@ -31,12 +31,38 @@ export const bootstrapSuperAdminSchema = z
   })
   .strict();
 
+// Explicit allowlist: SUPER_ADMIN can provision operational, clinical, provider and patient
+// accounts, but can never create another SUPER_ADMIN through the generic managed-user endpoint.
+// New enum roles remain blocked here until their onboarding and authorization flow is reviewed.
+export const MANAGED_USER_ROLES: readonly UserRole[] = [
+  UserRole.PATIENT,
+  UserRole.STAFF_NURSE,
+  UserRole.GDA,
+  UserRole.CRITICAL_CARE_NURSE,
+  UserRole.ICU_NURSE,
+  UserRole.DOCTOR,
+  UserRole.PHYSIOTHERAPIST,
+  UserRole.PHLEBOTOMIST,
+  UserRole.LAB,
+  UserRole.PHARMACY,
+  UserRole.DELIVERY,
+  UserRole.HOSPITAL,
+  UserRole.FINANCE_ADMIN,
+  UserRole.OPERATIONS_ADMIN,
+  UserRole.SUPPORT_ADMIN,
+  UserRole.CLINICAL_ADMIN,
+];
+
 export const createManagedUserSchema = z
   .object({
     mobile: indianMobileSchema,
     password: strongPasswordSchema,
     fullName: z.string().trim().min(2, 'fullName is required').max(100),
-    role: z.nativeEnum(UserRole),
+    role: z
+      .nativeEnum(UserRole)
+      .refine((role) => MANAGED_USER_ROLES.includes(role), {
+        message: 'This role cannot be provisioned through the generic managed-user endpoint',
+      }),
   })
   .strict();
 
