@@ -52,10 +52,39 @@ for asset in sorted(set(audit.local_assets)):
 if 'id="main-content"' not in source or 'class="skip-link"' not in source:
     errors.append("Skip-to-content link or main-content target is missing")
 
-for key in sorted(set(audit.i18n_keys)):
-    occurrences = len(re.findall(rf"\b{re.escape(key)}\s*:", source))
-    if occurrences < 2:
-        errors.append(f"Translation key '{key}' is not present in both language dictionaries")
+# Ensure the Hindi and English dictionaries contain exactly the same keys,
+# and every key used by the page has a translation in both languages.
+dictionary_match = re.search(r"hi:\\{(.*?)\\},\\s*en:\\{(.*?)\\}\\s*};", source, re.S)
+if not dictionary_match:
+    errors.append("Could not locate both language dictionaries")
+else:
+    hi_keys = set(re.findall(r"([A-Za-z][A-Za-z0-9_]*):\\s*\"", dictionary_match.group(1)))
+    en_keys = set(re.findall(r"([A-Za-z][A-Za-z0-9_]*):\\s*\"", dictionary_match.group(2)))
+    if hi_keys != en_keys:
+        errors.append(
+            "Hindi/English translation keys differ: "
+            f"missing English={sorted(hi_keys - en_keys)}, "
+            f"missing Hindi={sorted(en_keys - hi_keys)}"
+        )
+    missing_page_keys = sorted(set(audit.i18n_keys) - hi_keys)
+    if missing_page_keys:
+        errors.append(f"Page text is missing translations: {', '.join(missing_page_keys)}")
+
+if '<html lang="hi">' not in source or '<meta name="viewport"' not in source:
+    errors.append("Default document language or responsive viewport metadata is missing")
+
+if re.search(r"<\\s*(?:form|input|textarea|select)\\b", source, re.I):
+    errors.append("The information-only page must not collect patient data or credentials")
+
+if re.search(r"<script\\b[^>]*\\bsrc=", source, re.I):
+    errors.append("Unexpected externally loaded JavaScript found on the static information page")
+
+for match in re.finditer(r"<a\\b([^>]*)>", source, re.I):
+    attrs = match.group(1)
+    if re.search(r"\\btarget\\s*=\\s*['\"]_blank['\"]", attrs, re.I) and not re.search(
+        r"\\brel\\s*=\\s*['\"][^'\"]*noopener", attrs, re.I
+    ):
+        errors.append("A new-tab link is missing rel=noopener")
 
 for required in ("prefers-reduced-motion", 'e.key==="Escape"', 'aria-expanded'):
     if required not in source:
