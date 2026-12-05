@@ -164,6 +164,7 @@ class Phase8CBackendIntegrationTest {
       assertEquals("9876543210", body.getString("mobile"))
       assertEquals("Asha Devi", body.getString("fullName"))
       assertEquals("PATIENT", body.getString("role"))
+      assertEquals("321611", body.getString("postalCode"))
 
       val response = JSONObject()
         .put("success", true)
@@ -188,7 +189,7 @@ class Phase8CBackendIntegrationTest {
       sendJson(exchange, 201, response, "req-reg-001")
     }
 
-    val regResult = authRepo.registerPatient("Asha Devi", "9876543210", "HealthPass123")
+    val regResult = authRepo.registerPatient("Asha Devi", "9876543210", "HealthPass123", "321611")
     assertTrue(regResult is BackendApiResult.Success)
     val regSession = (regResult as BackendApiResult.Success).data
     assertEquals("usr-pat-001", regSession.user.id)
@@ -845,7 +846,7 @@ class Phase8CBackendIntegrationTest {
       sendJson(exchange, 409, errPayload, "req-409-dup")
     }
 
-    val reg409 = authRepo.registerPatientWithBackend("Asha Devi", "9876543210", "ValidPass123")
+    val reg409 = authRepo.registerPatientWithBackend("Asha Devi", "9876543210", "ValidPass123", "321611")
     assertTrue(reg409 is BackendApiResult.ApiError)
     val err409 = reg409 as BackendApiResult.ApiError
     assertEquals(409, err409.statusCode)
