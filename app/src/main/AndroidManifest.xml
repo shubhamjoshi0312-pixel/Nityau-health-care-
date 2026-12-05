@@ -42,7 +42,7 @@
         <!-- Broadcast receiver for reboot, timezone change, and app update rescheduling -->
         <receiver
             android:name=".notification.BootAndRescheduleReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.TIME_SET" />

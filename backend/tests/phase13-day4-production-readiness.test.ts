@@ -51,6 +51,31 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       );
     }
 
+    // Production and staging must reject PostgreSQL URLs that do not require TLS.
+    const validSecrets = {
+      JWT_ACCESS_SECRET: 'production-jwt-secret-with-at-least-32-bytes',
+      MARKETPLACE_FIELD_ENCRYPTION_KEY: 'separate-field-encryption-secret-32-bytes',
+      SMS_OTP_PROVIDER: 'DISABLED',
+    };
+    for (const nodeEnv of ['staging', 'production']) {
+      assert.throws(
+        () =>
+          validateRuntimeEnvironment({
+            NODE_ENV: nodeEnv,
+            DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu',
+            ...validSecrets,
+          }),
+        /sslmode=require is required/
+      );
+      assert.doesNotThrow(() =>
+        validateRuntimeEnvironment({
+          NODE_ENV: nodeEnv,
+          DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu?sslmode=require',
+          ...validSecrets,
+        })
+      );
+    }
+
     // Verify logger redaction strips PostgreSQL URIs and Bearer tokens
     const rawLeak =
       'Connection failed for postgresql://nitya_admin:SuperSecretDbPass!@pg.internal:5432/nityaayu with header Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';

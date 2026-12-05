@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { cryptoUtil, decryptFieldAes256Gcm, getWebhookSigningSecret } from '../src/common/utils/crypto.util.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import {
   DEFAULT_TEST_JWT_SECRET,
@@ -32,16 +33,22 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     NODE_ENV: process.env.NODE_ENV,
     DATABASE_URL: process.env.DATABASE_URL,
     JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET,
+    MARKETPLACE_FIELD_ENCRYPTION_KEY: process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY,
     SMS_OTP_PROVIDER: process.env.SMS_OTP_PROVIDER,
     TRUST_PROXY_HOPS: process.env.TRUST_PROXY_HOPS,
+    MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG: process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG,
+    MARKETPLACE_WEBHOOK_SECRET: process.env.MARKETPLACE_WEBHOOK_SECRET,
   };
 
   beforeEach(() => {
     process.env.NODE_ENV = 'test';
     delete process.env.DATABASE_URL;
     delete process.env.JWT_ACCESS_SECRET;
+    delete process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY;
     delete process.env.SMS_OTP_PROVIDER;
     delete process.env.TRUST_PROXY_HOPS;
+    delete process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
+    delete process.env.MARKETPLACE_WEBHOOK_SECRET;
     injectTestDatabaseAdapter(testPrismaAdapter);
     testPrismaAdapter.reset();
     authService.resetCleanupCooldownForTests();
@@ -63,6 +70,11 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     } else {
       process.env.JWT_ACCESS_SECRET = originalEnv.JWT_ACCESS_SECRET;
     }
+    if (originalEnv.MARKETPLACE_FIELD_ENCRYPTION_KEY === undefined) {
+      delete process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY;
+    } else {
+      process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY = originalEnv.MARKETPLACE_FIELD_ENCRYPTION_KEY;
+    }
     if (originalEnv.SMS_OTP_PROVIDER === undefined) {
       delete process.env.SMS_OTP_PROVIDER;
     } else {
@@ -73,11 +85,21 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     } else {
       process.env.TRUST_PROXY_HOPS = originalEnv.TRUST_PROXY_HOPS;
     }
+    if (originalEnv.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG === undefined) {
+      delete process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
+    } else {
+      process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG = originalEnv.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
+    }
+    if (originalEnv.MARKETPLACE_WEBHOOK_SECRET === undefined) {
+      delete process.env.MARKETPLACE_WEBHOOK_SECRET;
+    } else {
+      process.env.MARKETPLACE_WEBHOOK_SECRET = originalEnv.MARKETPLACE_WEBHOOK_SECRET;
+    }
     injectTestDatabaseAdapter(testPrismaAdapter);
   });
 
   it('rejects missing, short, or known test JWT secrets in staging and production without leaking secret values', () => {
-    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu';
+    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu?sslmode=require';
     const shortSecret = 'too-short-secret-12345';
 
     for (const targetEnv of ['staging', 'production']) {
@@ -136,8 +158,86 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     }
   });
 
+  it('requires a dedicated field-encryption secret in staging and production', () => {
+    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu?sslmode=require';
+    const validJwtSecret = 'staging-and-prod-safe-jwt-secret-with-at-least-32-bytes!';
+    for (const targetEnv of ['staging', 'production']) {
+      for (const fieldKey of ['', 'too-short', 'replace_with_a_separate_32_byte_minimum_random_secret']) {
+        assert.throws(
+          () => validateRuntimeEnvironment({
+            NODE_ENV: targetEnv,
+            DATABASE_URL: validDbUrl,
+            JWT_ACCESS_SECRET: validJwtSecret,
+            MARKETPLACE_FIELD_ENCRYPTION_KEY: fieldKey,
+            SMS_OTP_PROVIDER: 'DISABLED',
+          }),
+          /Invalid or missing MARKETPLACE_FIELD_ENCRYPTION_KEY/
+        );
+      }
+      assert.doesNotThrow(() => validateRuntimeEnvironment({
+        NODE_ENV: targetEnv,
+        DATABASE_URL: validDbUrl,
+        JWT_ACCESS_SECRET: validJwtSecret,
+        MARKETPLACE_FIELD_ENCRYPTION_KEY: 'dedicated-field-encryption-secret-at-least-32-bytes!',
+        SMS_OTP_PROVIDER: 'DISABLED',
+      }));
+    }
+  });
+
+  it('rejects malformed stored password and OTP hash encodings before comparison', async () => {
+    assert.equal(await cryptoUtil.verifyPassword('Password123!', 'g'.repeat(128), 'a'.repeat(32)), false);
+    assert.equal(await cryptoUtil.verifyPassword('Password123!', 'a'.repeat(128), 'g'.repeat(32)), false);
+    assert.equal(cryptoUtil.verifyOtpHash('123456', 'test-context', 'g'.repeat(64)), false);
+    assert.equal(cryptoUtil.verifyOtpHash('123456', 'test-context', 'a'.repeat(63)), false);
+
+    const validOtpHash = cryptoUtil.hashOtp('123456', 'test-context');
+    assert.equal(cryptoUtil.verifyOtpHash('123456', 'test-context', validOtpHash), true);
+    assert.equal(cryptoUtil.verifyOtpHash('654321', 'test-context', validOtpHash), false);
+  });
+
+  it('rejects malformed AES-256-GCM ciphertext envelopes before decoding', () => {
+    const malformedEnvelopes = [
+      'v1:abcd:' + 'a'.repeat(32) + ':00',
+      'v1:' + 'a'.repeat(24) + ':abcd:00',
+      'v1:' + 'a'.repeat(24) + ':' + 'a'.repeat(32) + ':0g',
+      'v1:' + 'a'.repeat(24) + ':' + 'a'.repeat(32) + ':0',
+    ];
+
+    for (const envelope of malformedEnvelopes) {
+      assert.throws(
+        () => decryptFieldAes256Gcm(envelope),
+        /Invalid AES-256-GCM serialized ciphertext envelope/
+      );
+    }
+  });
+
+  it('requires a dedicated provider-specific webhook secret in staging and production', () => {
+    const validSecret = 'provider-specific-webhook-signing-secret-at-least-32-bytes!';
+    for (const targetEnv of ['staging', 'production']) {
+      process.env.NODE_ENV = targetEnv;
+      delete process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG;
+      process.env.MARKETPLACE_WEBHOOK_SECRET = 'legacy-shared-secret-that-must-never-be-used-in-production';
+      assert.throws(
+        () => getWebhookSigningSecret('NITYAAYU_PG'),
+        /MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG must be explicitly configured/
+      );
+
+      for (const invalidSecret of ['too-short', 'replace_with_webhook_secret_at_least_32_bytes']) {
+        process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG = invalidSecret;
+        assert.throws(
+          () => getWebhookSigningSecret('NITYAAYU_PG'),
+          /MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG must be explicitly configured/
+        );
+      }
+
+      process.env.MARKETPLACE_WEBHOOK_SECRET_NITYAAYU_PG = validSecret;
+      assert.equal(getWebhookSigningSecret('NITYAAYU_PG'), validSecret);
+      assert.throws(() => getWebhookSigningSecret('../INVALID'), /Invalid marketplace webhook provider code/);
+    }
+  });
+
   it('rejects TEST_HARNESS OTP delivery in both staging and production environments', async () => {
-    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu';
+    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu?sslmode=require';
     const validSecret = 'staging-and-prod-safe-jwt-secret-with-at-least-32-bytes!';
 
     for (const targetEnv of ['staging', 'production']) {
@@ -147,6 +247,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
             NODE_ENV: targetEnv,
             DATABASE_URL: validDbUrl,
             JWT_ACCESS_SECRET: validSecret,
+            MARKETPLACE_FIELD_ENCRYPTION_KEY: 'dedicated-field-encryption-secret-at-least-32-bytes!',
             SMS_OTP_PROVIDER: 'TEST_HARNESS',
           }),
         /Unsafe SMS_OTP_PROVIDER configuration: TEST_HARNESS is strictly prohibited/

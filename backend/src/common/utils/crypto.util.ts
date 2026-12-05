@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import jwt, { type SignOptions } from 'jsonwebtoken';
-import { env } from '../../config/env.js';
+import { env, isStagingOrProductionEnv, MIN_JWT_SECRET_BYTES } from '../../config/env.js';
 import { UserRole } from '../types/roles.enum.js';
 
 export interface AccessTokenPayload {
@@ -56,7 +56,12 @@ export const cryptoUtil = {
     storedHashHex: string,
     storedSalt: string
   ): Promise<boolean> {
-    if (!storedHashHex || !storedSalt) {
+    // Stored values are generated as a 64-byte scrypt hash and a 16-byte hex salt.
+    // Reject malformed encodings before Buffer.from(), which otherwise accepts partial hex.
+    if (
+      !/^[0-9a-f]{128}$/i.test(storedHashHex) ||
+      !/^[0-9a-f]{32}$/i.test(storedSalt)
+    ) {
       return false;
     }
     const derivedKey = await scryptAsync(password, storedSalt);
@@ -81,7 +86,7 @@ export const cryptoUtil = {
    * Verifies a candidate OTP against a stored HMAC-SHA256 hash using timing-safe comparison.
    */
   verifyOtpHash(otp: string, contextSalt: string, expectedHashHex: string | null): boolean {
-    if (!otp || !expectedHashHex) {
+    if (!otp || !expectedHashHex || !/^[0-9a-f]{64}$/i.test(expectedHashHex)) {
       return false;
     }
     const candidateHex = this.hashOtp(otp, contextSalt);
@@ -132,11 +137,23 @@ export const cryptoUtil = {
 };
 
 function deriveFieldEncryptionKey(): Buffer {
-  const rawSecret =
-    process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY ||
-    process.env.JWT_ACCESS_SECRET ||
-    env.JWT_ACCESS_SECRET;
-  return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v1:${rawSecret}`, 'utf8').digest();
+  const dedicatedSecret = process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY?.trim() || '';
+  if (isStagingOrProductionEnv()) {
+    if (
+      Buffer.byteLength(dedicatedSecret, 'utf8') < MIN_JWT_SECRET_BYTES ||
+      /^(replace_with|changeme|placeholder|example)/i.test(dedicatedSecret)
+    ) {
+      throw new Error(
+        'MARKETPLACE_FIELD_ENCRYPTION_KEY must be explicitly configured with at least 32 bytes in staging and production.'
+      );
+    }
+    // Never reuse the JWT signing secret for patient/partner field encryption.
+    return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v1:${dedicatedSecret}`, 'utf8').digest();
+  }
+
+  // Local tests/development may use the JWT secret as a compatibility fallback only.
+  const developmentSecret = dedicatedSecret || env.JWT_ACCESS_SECRET;
+  return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v1:${developmentSecret}`, 'utf8').digest();
 }
 
 /**
@@ -162,6 +179,14 @@ export function decryptFieldAes256Gcm(serialized: string): string {
     throw new Error('Invalid AES-256-GCM serialized ciphertext envelope');
   }
   const [, ivHex, authTagHex, ciphertextHex] = parts;
+  // Buffer.from(hex) silently truncates malformed input; validate the envelope first.
+  if (
+    !/^[0-9a-f]{24}$/i.test(ivHex) ||
+    !/^[0-9a-f]{32}$/i.test(authTagHex) ||
+    !/^(?:[0-9a-f]{2})*$/i.test(ciphertextHex)
+  ) {
+    throw new Error('Invalid AES-256-GCM serialized ciphertext envelope');
+  }
   const key = deriveFieldEncryptionKey();
   const iv = Buffer.from(ivHex, 'hex');
   const authTag = Buffer.from(authTagHex, 'hex');
@@ -241,9 +266,29 @@ export function verifyCompletionOtpHmac(
  * Returns the configured HMAC signing secret for a payment gateway webhook provider.
  */
 export function getWebhookSigningSecret(providerCode = 'RAZORPAY'): string {
-  const envKey = `MARKETPLACE_WEBHOOK_SECRET_${providerCode.toUpperCase()}`;
+  const normalizedProvider = providerCode.trim().toUpperCase();
+  if (!/^[A-Z0-9_]+$/.test(normalizedProvider)) {
+    throw new Error('Invalid marketplace webhook provider code.');
+  }
+
+  const envKey = `MARKETPLACE_WEBHOOK_SECRET_${normalizedProvider}`;
+  const providerSecret = process.env[envKey]?.trim() || '';
+
+  if (isStagingOrProductionEnv()) {
+    if (
+      Buffer.byteLength(providerSecret, 'utf8') < MIN_JWT_SECRET_BYTES ||
+      /^(replace_with|changeme|placeholder|example)/i.test(providerSecret)
+    ) {
+      throw new Error(
+        `${envKey} must be explicitly configured with at least 32 bytes in staging and production.`
+      );
+    }
+    return providerSecret;
+  }
+
+  // Development/test only: retain compatibility for isolated local webhook tests.
   return (
-    process.env[envKey] ||
+    providerSecret ||
     process.env.MARKETPLACE_WEBHOOK_SECRET ||
     `whsec_nityaayu_${env.JWT_ACCESS_SECRET}`
   );

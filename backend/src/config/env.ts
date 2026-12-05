@@ -43,6 +43,7 @@ export function validateRuntimeEnvironment(
     NODE_ENV: string;
     DATABASE_URL: string;
     JWT_ACCESS_SECRET: string;
+    MARKETPLACE_FIELD_ENCRYPTION_KEY: string;
     SMS_OTP_PROVIDER: string;
     TRUST_PROXY_HOPS: string;
   }>
@@ -62,6 +63,15 @@ export function validateRuntimeEnvironment(
     );
   }
 
+  // Staging and production database traffic must use TLS. Keep this explicit
+  // so a syntactically valid but plaintext PostgreSQL URL cannot pass startup.
+  const databaseUrl = new URL(rawDbUrl.trim());
+  if ((databaseUrl.searchParams.get('sslmode') ?? '').trim().toLowerCase() !== 'require') {
+    throw new Error(
+      `Unsafe DATABASE_URL for ${currentEnv} environment: sslmode=require is required.`
+    );
+  }
+
   const rawJwtSecret = overrides?.JWT_ACCESS_SECRET ?? process.env.JWT_ACCESS_SECRET ?? '';
   const trimmedSecret = rawJwtSecret.trim();
   if (
@@ -71,6 +81,20 @@ export function validateRuntimeEnvironment(
   ) {
     throw new Error(
       `Invalid or missing JWT_ACCESS_SECRET for ${currentEnv} environment: an explicit secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
+    );
+  }
+
+  const rawFieldEncryptionKey = (
+    overrides?.MARKETPLACE_FIELD_ENCRYPTION_KEY ??
+    process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY ??
+    ''
+  ).trim();
+  if (
+    Buffer.byteLength(rawFieldEncryptionKey, 'utf8') < MIN_JWT_SECRET_BYTES ||
+    /^(replace_with|changeme|placeholder|example)/i.test(rawFieldEncryptionKey)
+  ) {
+    throw new Error(
+      `Invalid or missing MARKETPLACE_FIELD_ENCRYPTION_KEY for ${currentEnv} environment: a dedicated secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
     );
   }
 

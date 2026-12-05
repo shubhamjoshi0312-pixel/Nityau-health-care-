@@ -1,0 +1,110 @@
+name: NityaAyu Launch Readiness
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feature/launch-readiness-security-ui-dec-2026, feature/legal-policy-review-dec-2026]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nityaayu-launch-readiness-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests and TypeScript build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.18.0'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run backend test suite
+        run: npm test
+        env:
+          NODE_ENV: test
+      - name: Build backend and generate Prisma Client
+        run: npm run build
+        env:
+          NODE_ENV: test
+
+  android:
+    name: Android unit tests and debug build
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Create ephemeral Android debug signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+      - name: Run Android unit tests and assemble debug and unsigned release APKs
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            log_file="$(mktemp)"
+            bash ./gradlew --no-daemon \
+              -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+UseSerialGC" \
+              -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2 \
+              testDebugUnitTest assembleDebug assembleRelease 2>&1 | tee "$log_file"
+            gradle_status=${PIPESTATUS[0]}
+            if [ "$gradle_status" -eq 0 ]; then
+              rm -f "$log_file"
+              exit 0
+            fi
+            if grep -Eqi 'status code 429|Too Many Requests' "$log_file" && [ "$attempt" -lt 3 ]; then
+              echo "Maven repository rate limit detected; retrying Gradle dependency resolution (attempt $((attempt + 1))/3)."
+              rm -f "$log_file"
+              sleep $((attempt * 20))
+              continue
+            fi
+            rm -f "$log_file"
+            exit "$gradle_status"
+          done
+          exit 1
+      - name: Upload Android unit test reports for diagnosis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nityaayu-android-test-reports-${{ github.sha }}
+          path: |
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Confirm release APK is unsigned without dedicated release credentials
+        run: test -f app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Upload debug APK for QA (not for public release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nityaayu-debug-apk-${{ github.sha }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

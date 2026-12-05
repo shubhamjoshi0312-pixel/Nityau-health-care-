@@ -23,10 +23,18 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
 <body>
   <header class="topbar">
     <div class="topbar-brand">
-      <span class="brand-badge">NityaAyu</span>
+      <span class="brand-mark" role="img" aria-label="NityaAyu infinity healthcare emblem">
+        <svg viewBox="0 0 64 48" aria-hidden="true" focusable="false">
+          <path d="M32 24 C22 9 10 8 6 19 C1 32 14 42 25 31 L39 17 C50 6 63 17 58 29 C54 40 42 39 32 24Z" fill="none" stroke="#0b7650" stroke-width="5" stroke-linecap="round"/>
+          <path d="M32 24 C22 9 10 8 6 19" fill="none" stroke="#d5ad4f" stroke-width="4" stroke-linecap="round"/>
+          <path d="M17 7 L23 2 L25 11" fill="none" stroke="#0b7650" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M42 24 H53 M47.5 18.5 V29.5" stroke="#0b7650" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+      </span>
       <div>
+        <div class="brand-wordmark">NityaAyu <span>नित्यायु</span></div>
         <h1 class="topbar-title">Clinical &amp; Home-Care Operations</h1>
-        <p class="topbar-subtitle">Phase 10B Same-Origin Admin Web Foundation</p>
+        <p class="topbar-subtitle">जहाँ ज़रूरत आपकी, वहाँ स्वास्थ्य सेवा हमारी।</p>
       </div>
     </div>
     <div id="session-bar" class="session-bar hidden">
@@ -35,19 +43,44 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <span id="session-user-role" class="role-badge"></span>
       </div>
       <button type="button" id="refresh-current-btn" class="btn btn-secondary">Refresh</button>
+      <button type="button" id="change-password-toggle-btn" class="btn btn-secondary">Change Password</button>
       <button type="button" id="logout-btn" class="btn btn-danger">Sign Out</button>
     </div>
   </header>
 
   <main class="container">
     <div id="global-status-banner" class="status-banner hidden" role="status" aria-live="polite"></div>
+    <section id="change-password-panel" class="card hidden" aria-labelledby="change-password-heading">
+      <h2 id="change-password-heading" class="section-title">Change Admin Password</h2>
+      <p class="section-note">Enter your current password and choose a new password. Your current session will be securely rotated after a successful change.</p>
+      <form id="change-password-form" novalidate>
+        <div class="form-group">
+          <label for="current-admin-password">Current Password</label>
+          <input id="current-admin-password" name="currentPassword" type="password" autocomplete="current-password" required />
+        </div>
+        <div class="form-group">
+          <label for="new-admin-password">New Password</label>
+          <input id="new-admin-password" name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+        </div>
+        <div class="form-group">
+          <label for="confirm-admin-password">Confirm New Password</label>
+          <input id="confirm-admin-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+        </div>
+        <p class="section-note">Use at least 8 characters, including letters and numbers. Do not reuse an old password.</p>
+        <div id="change-password-feedback" class="inline-alert hidden" role="status" aria-live="polite"></div>
+        <div class="lookup-bar">
+          <button type="submit" id="change-password-submit-btn" class="btn btn-primary">Update Password</button>
+          <button type="button" id="change-password-cancel-btn" class="btn btn-secondary">Cancel</button>
+        </div>
+      </form>
+    </section>
 
     <!-- SCREEN 1: ADMIN LOGIN -->
     <section id="login-view" class="card login-card" aria-labelledby="login-heading">
       <h2 id="login-heading" class="section-title">Admin Operations Sign In</h2>
       <p class="section-note">
         Authorized for <strong>SUPER_ADMIN</strong>, <strong>OPERATIONS_ADMIN</strong>,
-        <strong>CLINICAL_ADMIN</strong>, and <strong>SUPPORT_ADMIN</strong> accounts only.
+        <strong>CLINICAL_ADMIN</strong>, <strong>SUPPORT_ADMIN</strong>, and <strong>FINANCE_ADMIN</strong> accounts only.
         Authentication uses HttpOnly SameSite=Strict session cookies and CSRF double-submit protection.
       </p>
       <form id="login-form" novalidate>
@@ -85,12 +118,12 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
     <!-- AUTHENTICATED APPLICATION SHELL -->
     <div id="app-shell" class="hidden">
       <nav class="nav-tabs" aria-label="Admin Operations Navigation">
-        <button type="button" class="nav-tab active" data-screen="overview">1. Overview</button>
-        <button type="button" id="nav-tab-bookings" class="nav-tab" data-screen="bookings">2. Booking Queue</button>
-        <button type="button" id="nav-tab-booking-detail" class="nav-tab" data-screen="booking-detail">3. Booking &amp; Dispatch</button>
-        <button type="button" id="nav-tab-users" class="nav-tab" data-screen="users">4. User Directory</button>
-        <button type="button" id="nav-tab-audit" class="nav-tab" data-screen="audit-logs">5. Audit Logs</button>
-        <button type="button" id="nav-tab-marketplace" class="nav-tab" data-screen="marketplace">6. Marketplace Operations</button>
+        <button type="button" class="nav-tab active" data-screen="overview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/></svg>1. Overview</button>
+        <button type="button" id="nav-tab-bookings" class="nav-tab" data-screen="bookings"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3v3m10-3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1z"/><path d="m8 14 2 2 5-5"/></svg>2. Booking Queue</button>
+        <button type="button" id="nav-tab-booking-detail" class="nav-tab" data-screen="booking-detail"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h4"/><path d="m15 16 2 2 4-4"/></svg>3. Booking &amp; Dispatch</button>
+        <button type="button" id="nav-tab-users" class="nav-tab" data-screen="users"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 8v6m3-3h-6"/></svg>4. User Directory</button>
+        <button type="button" id="nav-tab-audit" class="nav-tab" data-screen="audit-logs"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg>5. Audit Logs</button>
+        <button type="button" id="nav-tab-marketplace" class="nav-tab" data-screen="marketplace"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9 5 3h14l2 6"/><path d="M4 9v11h16V9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M9 20v-6h6v6"/></svg>6. Marketplace Operations</button>
       </nav>
 
       <!-- SCREEN 2: OVERVIEW -->
@@ -233,6 +266,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
                 <option value="OPERATIONS_ADMIN">OPERATIONS_ADMIN</option>
                 <option value="CLINICAL_ADMIN">CLINICAL_ADMIN</option>
                 <option value="SUPPORT_ADMIN">SUPPORT_ADMIN</option>
+                <option value="FINANCE_ADMIN">FINANCE_ADMIN</option>
                 <option value="SUPER_ADMIN">SUPER_ADMIN</option>
                 <option value="STAFF_NURSE">STAFF_NURSE</option>
                 <option value="GDA">GDA</option>
@@ -263,6 +297,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
               <option value="OPERATIONS_ADMIN">OPERATIONS_ADMIN</option>
               <option value="CLINICAL_ADMIN">CLINICAL_ADMIN</option>
               <option value="SUPPORT_ADMIN">SUPPORT_ADMIN</option>
+              <option value="FINANCE_ADMIN">FINANCE_ADMIN</option>
               <option value="STAFF_NURSE">STAFF_NURSE</option>
               <option value="GDA">GDA</option>
               <option value="CRITICAL_CARE_NURSE">CRITICAL_CARE_NURSE</option>
@@ -424,8 +459,9 @@ export const ADMIN_DASHBOARD_CSS = `:root {
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --border-color: #cbd5e1;
-  --brand-primary: #0f766e;
-  --brand-primary-hover: #115e59;
+  --brand-primary: #08734f;
+  --brand-primary-hover: #075c40;
+  --brand-gold: #d5ad4f;
   --danger: #b91c1c;
   --danger-bg: #fef2f2;
   --warning-bg: #fffbeb;
@@ -469,14 +505,32 @@ body {
   gap: 0.75rem;
 }
 
-.brand-badge {
-  background-color: var(--brand-primary);
-  color: #ffffff;
-  font-weight: 700;
-  padding: 0.35rem 0.65rem;
-  border-radius: 0.375rem;
-  font-size: 0.875rem;
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  flex: 0 0 3.25rem;
+  border: 1px solid color-mix(in srgb, var(--brand-gold) 75%, white);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, #f7fbf7, #ffffff);
+  box-shadow: 0 3px 10px rgba(7, 92, 64, 0.10);
 }
+.brand-mark svg { width: 2.65rem; height: 2rem; }
+.brand-wordmark {
+  color: #075c40;
+  font-family: Georgia, "Noto Serif Devanagari", serif;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.015em;
+  line-height: 1.2;
+}
+.brand-wordmark span {
+  color: #a17a25;
+  font-size: 0.88rem;
+  margin-left: 0.25rem;
+}
+
 
 .topbar-title {
   margin: 0;
@@ -559,6 +613,10 @@ body {
 }
 
 .nav-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
@@ -570,10 +628,27 @@ body {
   min-height: 44px;
 }
 
+.nav-icon {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .nav-tab.active {
   background-color: var(--brand-primary);
   border-color: var(--brand-primary);
   color: #ffffff;
+}
+
+/* Keep keyboard focus clearly visible across admin navigation, forms and actions. */
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--brand-primary);
+  outline-offset: 3px;
 }
 
 .form-group {
@@ -1067,16 +1142,26 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
     try {
       const caps = getRoleCapabilities(state.currentUser.role);
-      const requests = [
-        apiRequest('/api/v1/health'),
-        apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0'),
-        apiRequest('/api/v1/admin/users?limit=5&offset=0'),
-      ];
+      // Do not request restricted patient, booking or user data for roles that cannot view it.
+      const requestEntries = [['health', apiRequest('/api/v1/health')]];
+      if (caps && caps.canViewBookings) {
+        requestEntries.push(['bookings', apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0')]);
+      }
+      if (caps && caps.canViewUsers) {
+        requestEntries.push(['users', apiRequest('/api/v1/admin/users?limit=5&offset=0')]);
+      }
       if (caps && caps.canViewAuditLogs) {
-        requests.push(apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0'));
+        requestEntries.push(['audit', apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0')]);
       }
 
-      const [health, bookingsData, usersData, auditData] = await Promise.all(requests);
+      const responseEntries = await Promise.all(
+        requestEntries.map(async ([key, request]) => [key, await request])
+      );
+      const data = Object.fromEntries(responseEntries);
+      const health = data.health;
+      const bookingsData = data.bookings;
+      const usersData = data.users;
+      const auditData = data.audit;
       clearNode(metricsNode);
 
       const cards = [
@@ -1084,22 +1169,26 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           label: 'Backend Service Health',
           value: health && health.status === 'ok' ? 'ONLINE (OK)' : 'DEGRADED',
         },
-        {
+      ];
+      if (caps && caps.canViewBookings) {
+        cards.push({
           label: 'Total Home-Care Bookings',
           value: bookingsData && bookingsData.pagination ? bookingsData.pagination.total : 0,
-        },
-        {
+        });
+      }
+      if (caps && caps.canViewUsers) {
+        cards.push({
           label: 'Registered User Accounts',
           value: usersData && usersData.pagination ? usersData.pagination.total : 0,
-        },
-        {
-          label: 'Recorded Audit Events',
-          value:
-            caps && caps.canViewAuditLogs && auditData && auditData.pagination
-              ? auditData.pagination.total
-              : 'Restricted by Role',
-        },
-      ];
+        });
+      }
+      cards.push({
+        label: 'Recorded Audit Events',
+        value:
+          caps && caps.canViewAuditLogs && auditData && auditData.pagination
+            ? auditData.pagination.total
+            : 'Restricted by Role',
+      });
 
       cards.forEach((item) => {
         const card = el('div', 'metric-card');
@@ -1108,10 +1197,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         metricsNode.appendChild(card);
       });
 
-      renderBookingsTable(
-        recentNode,
-        bookingsData && Array.isArray(bookingsData.items) ? bookingsData.items : []
-      );
+      if (caps && caps.canViewBookings) {
+        renderBookingsTable(
+          recentNode,
+          bookingsData && Array.isArray(bookingsData.items) ? bookingsData.items : []
+        );
+      } else {
+        recentNode.appendChild(el('div', 'empty-state', 'Booking and patient details are restricted for this role.'));
+      }
     } catch (err) {
       clearNode(metricsNode);
       showBanner(err.message, err.status === 0 ? 'warning' : 'error');
@@ -1686,6 +1779,54 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       });
     }
 
+    const changePasswordPanel = document.getElementById('change-password-panel');
+    const changePasswordToggle = document.getElementById('change-password-toggle-btn');
+    const changePasswordCancel = document.getElementById('change-password-cancel-btn');
+    const changePasswordForm = document.getElementById('change-password-form');
+
+    changePasswordToggle.addEventListener('click', () => {
+      changePasswordPanel.classList.toggle('hidden');
+      showInlineAlert('change-password-feedback', '', 'info');
+      if (!changePasswordPanel.classList.contains('hidden')) {
+        document.getElementById('current-admin-password').focus();
+      }
+    });
+
+    changePasswordCancel.addEventListener('click', () => {
+      changePasswordForm.reset();
+      changePasswordPanel.classList.add('hidden');
+      showInlineAlert('change-password-feedback', '', 'info');
+    });
+
+    changePasswordForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const currentPassword = document.getElementById('current-admin-password').value;
+      const newPassword = document.getElementById('new-admin-password').value;
+      const confirmPassword = document.getElementById('confirm-admin-password').value;
+      if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+        showInlineAlert('change-password-feedback', 'New password must be at least 8 characters and include letters and numbers.', 'error');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        showInlineAlert('change-password-feedback', 'New password and confirmation do not match.', 'error');
+        return;
+      }
+      const submitBtn = document.getElementById('change-password-submit-btn');
+      submitBtn.disabled = true;
+      try {
+        await apiRequest('/api/v1/auth/change-password', {
+          method: 'POST',
+          body: { currentPassword, newPassword },
+        });
+        changePasswordForm.reset();
+        showInlineAlert('change-password-feedback', 'Password changed successfully. Your session has been refreshed.', 'success');
+      } catch (err) {
+        showInlineAlert('change-password-feedback', err.message, 'error');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
     document.getElementById('logout-btn').addEventListener('click', async () => {
       try {
         await apiRequest('/api/v1/auth/logout', { method: 'POST', skipAuthRedirect: true });
@@ -2089,20 +2230,25 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
       const actTd = el('td');
       if (r.refundStatus === 'REFUND_REQUESTED') {
-        const procBtn = el('button', 'btn btn-primary', 'Approve & Process Refund');
+        const procBtn = el('button', 'btn btn-primary', 'Confirm Refund Disbursed');
         procBtn.type = 'button';
         procBtn.addEventListener('click', async () => {
+          const actualUtr = window.prompt('Enter the actual bank/gateway refund UTR after verifying the successful transfer:');
+          if (!actualUtr || !actualUtr.trim()) {
+            showInlineAlert('marketplace-feedback', 'Refund not confirmed. Enter the real UTR only after checking the bank/gateway record.', 'warning');
+            return;
+          }
           try {
             await apiRequest('/api/v1/admin/marketplace/refunds/' + encodeURIComponent(r.id) + '/process', {
               method: 'POST',
               body: {
-                refundStatus: 'REFUND_COMPLETED',
+                action: 'CONFIRM_DISBURSED',
                 approvedAmountPaise: r.requestedAmountPaise,
-                allocationMode: 'PROPORTIONAL_REVERSAL',
-                externalRefundUtr: 'UTRREF' + Date.now(),
+                allocationMode: 'PROPORTIONAL',
+                disbursementReferenceUtr: actualUtr.trim(),
               },
             });
-            showInlineAlert('marketplace-feedback', 'Refund processed and ledger updated.', 'success');
+            showInlineAlert('marketplace-feedback', 'Refund disbursement recorded with the supplied bank/gateway UTR.', 'success');
             await loadMarketplaceOperations();
           } catch (err) {
             showInlineAlert('marketplace-feedback', err.message, 'error');
@@ -2148,18 +2294,23 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
       const actTd = el('td');
       if (pr.payoutStatus === 'REQUESTED' || pr.payoutStatus === 'APPROVED_PROCESSING') {
-        const settleBtn = el('button', 'btn btn-primary', 'Mark Settled (UTR)');
+        const settleBtn = el('button', 'btn btn-primary', 'Confirm Bank Settlement');
         settleBtn.type = 'button';
         settleBtn.addEventListener('click', async () => {
+          const actualUtr = window.prompt('Enter the actual bank UTR after verifying the successful partner payout:');
+          if (!actualUtr || !actualUtr.trim()) {
+            showInlineAlert('marketplace-feedback', 'Payout not marked settled. Enter the real bank UTR only after verifying the transfer.', 'warning');
+            return;
+          }
           try {
             await apiRequest('/api/v1/admin/marketplace/payout-requests/' + encodeURIComponent(pr.id) + '/settle', {
               method: 'POST',
               body: {
-                payoutStatus: 'SETTLED_PAID',
-                bankUtrReference: 'UTRSET' + Date.now(),
+                decision: 'SETTLE',
+                bankReferenceUtr: actualUtr.trim(),
               },
             });
-            showInlineAlert('marketplace-feedback', 'Partner payout marked SETTLED_PAID.', 'success');
+            showInlineAlert('marketplace-feedback', 'Partner payout settlement recorded with the supplied bank UTR.', 'success');
             await loadMarketplaceOperations();
           } catch (err) {
             showInlineAlert('marketplace-feedback', err.message, 'error');

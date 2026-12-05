@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -667,16 +668,34 @@ class Phase1BConsentPrivacyPermissionTest {
     }
     assertTrue(consentRequests.contains(true))
 
+    // Wait until the booking request has fully settled and the consent controls are re-enabled.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      runCatching {
+        composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").assertIsEnabled()
+      }.isSuccess
+    }
+
     // 3. Withdraw MARKETPLACE_SERVICE_DELIVERY consent via inline Withdraw button
     composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").performScrollTo().performClick()
     composeRule.waitUntil(timeoutMillis = 5_000) {
       consentRequests.contains(false)
     }
 
-    // Subsequent booking attempt must re-prompt for consent and NOT auto-create booking
-    composeRule.onNodeWithTag("marketplace_select_service_btn_svc_doc_1b").performScrollTo().performClick()
+    // Withdrawal can trigger asynchronous state/catalog refresh; wait for the service control to return.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      composeRule.onAllNodesWithTag("marketplace_select_service_btn_svc_doc_1b")
+        .fetchSemanticsNodes().isNotEmpty()
+    }
+    composeRule.onNodeWithTag("marketplace_select_service_btn_svc_doc_1b")
+      .assertIsEnabled()
+      .performScrollTo()
+      .performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("marketplace_confirm_booking_btn").performScrollTo().performClick()
+
+    // Re-attempt must prompt for consent again and must not auto-create another booking.
+    composeRule.onNodeWithTag("marketplace_confirm_booking_btn")
+      .performScrollTo()
+      .performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("contextual_consent_dialog_MARKETPLACE_SERVICE_DELIVERY").assertIsDisplayed()
     assertEquals(1, createBookingCalls.get())

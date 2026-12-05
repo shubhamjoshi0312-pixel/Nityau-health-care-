@@ -59,7 +59,7 @@ fun EmergencySosScreen(
               style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
             Text(
-              text = if (isHindi) "त्वरित एम्बुलेंस एवं व्यक्तिगत सहायता" else "Quick Ambulances & Care Network",
+              text = if (isHindi) "सरकारी आपातकालीन हेल्पलाइन एवं व्यक्तिगत संपर्क" else "Government Emergency Helplines & Personal Contacts",
               style = MaterialTheme.typography.bodySmall.copy(color = TextMuted, fontSize = 12.sp)
             )
           }
@@ -155,9 +155,9 @@ fun EmergencySosScreen(
               Spacer(modifier = Modifier.height(4.dp))
               Text(
                 text = if (isHindi)
-                  "आपातकालीन जीवन रक्षक चिकित्सा सहायता • 24x7 निःशुल्क"
+                  "राष्ट्रीय एम्बुलेंस हेल्पलाइन • 24x7 (क्षेत्रीय उपलब्धता लागू)"
                 else
-                  "Immediate Life Support & Emergency Transport • 24x7 Toll Free",
+                  "National Ambulance Helpline • 24x7 (regional availability applies)",
                 fontSize = 12.sp,
                 color = Color.White.copy(alpha = 0.9f)
               )

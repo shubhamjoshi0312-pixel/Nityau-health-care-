@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -35,7 +38,7 @@ import kotlinx.coroutines.launch
  * 3. Explicitly surfaces Loading, Empty, Offline, Unauthorized (expired/revoked session),
  *    Validation Error (422), and Server/Network Error states.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeCareAndServerSyncSection(
   patientId: String,
@@ -47,10 +50,18 @@ fun HomeCareAndServerSyncSection(
   authRepository: BackendAuthRepository? = null,
   patientRepository: BackendPatientRepository? = null,
   homeCareRepository: BackendHomeCareRepository? = null,
-  onSessionExpiredOrRevoked: () -> Unit = {}
+  onSessionExpiredOrRevoked: () -> Unit = {},
+  isHomeCareFocused: Boolean = false
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val homeCareBookingsBringIntoViewRequester = remember { BringIntoViewRequester() }
+
+  LaunchedEffect(isHomeCareFocused) {
+    if (isHomeCareFocused) {
+      homeCareBookingsBringIntoViewRequester.bringIntoView()
+    }
+  }
   val preferencesRepo = remember(context) {
     AppPreferencesRepository.getInstance(context.applicationContext)
   }
@@ -600,7 +611,10 @@ fun HomeCareAndServerSyncSection(
       shape = RoundedCornerShape(14.dp),
       colors = CardDefaults.cardColors(containerColor = CardWhite),
       elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-      modifier = Modifier.fillMaxWidth().testTag("home_care_bookings_card")
+      modifier = Modifier
+        .fillMaxWidth()
+        .bringIntoViewRequester(homeCareBookingsBringIntoViewRequester)
+        .testTag("home_care_bookings_card")
     ) {
       Column(modifier = Modifier.padding(16.dp)) {
         if (isServerSessionActive) {

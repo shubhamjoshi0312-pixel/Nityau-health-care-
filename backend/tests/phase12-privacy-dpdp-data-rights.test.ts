@@ -170,7 +170,21 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     assert.ok(termsAndConditions.nonEmergencyMedicalDisclaimer.en.includes('NOT a hospital'));
     assert.ok(termsAndConditions.nonEmergencyMedicalDisclaimer.en.includes('108'));
     assert.ok(termsAndConditions.nonEmergencyMedicalDisclaimer.hi.includes('108'));
-    assert.ok(termsAndConditions.sections.length >= 6);
+    assert.ok(termsAndConditions.sections.length >= 12);
+
+    const lawfulDisclosure = privacyPolicy.sections.find((sec: any) => sec.sectionId === '8_lawful_disclosure_and_public_authorities');
+    assert.ok(lawfulDisclosure);
+    assert.ok(lawfulDisclosure.body.en.includes('court order'));
+    assert.ok(lawfulDisclosure.body.hi.includes('न्यायालय'));
+
+    const legalCooperation = termsAndConditions.sections.find((sec: any) => sec.sectionId === 'terms_7_lawful_orders_and_cooperation');
+    assert.ok(legalCooperation);
+    assert.ok(legalCooperation.body.en.includes('lawful authorities'));
+    assert.ok(legalCooperation.body.hi.includes('कानूनी'));
+
+    const legalIdentity = termsAndConditions.sections.find((sec: any) => sec.sectionId === 'terms_12_legal_identity_and_grievance_contacts');
+    assert.ok(legalIdentity);
+    assert.ok(legalIdentity.requiresOwnerConfirmation);
   });
 
   it('2. Granular Patient Consent Management: Independent Grant/Withdraw, Versioned History, and Operational Enforcement on Withdrawal', async () => {
@@ -529,6 +543,81 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     assert.equal(grvRes.status, 201);
     assert.match(grvRes.body.data.referenceId, /^GRV-[A-Z0-9]{8}$/);
     assert.equal(grvRes.body.data.status, 'OPEN');
+
+    // 5c-1. Finance Admin is blocked from grievance review and the denial is audited.
+    const opsAdmin = await seedActor(UserRole.OPERATIONS_ADMIN, 'Privacy Ops Admin');
+    const financeAdmin = await seedActor(UserRole.FINANCE_ADMIN, 'Privacy Finance Admin');
+    const financeReview = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/privacy/grievances/${grvRes.body.data.referenceId}/review`,
+      {
+        token: financeAdmin.token,
+        body: { status: 'IN_REVIEW', resolutionNotes: 'Attempted finance review' },
+      }
+    );
+    assert.equal(financeReview.status, 403);
+    const blockedReviewAudit = auditService.getRecordedEvents().filter(
+      (event) =>
+        event.actorId === financeAdmin.userId &&
+        event.resourceType === 'PrivacyGrievanceTicket' &&
+        event.resourceId === grvRes.body.data.referenceId
+    );
+    assert.ok(blockedReviewAudit.length >= 1);
+    assert.equal(
+      (blockedReviewAudit[0].details as any).reason,
+      'FINANCE_ADMIN_BLOCKED_FROM_PRIVACY_GRIEVANCE_REVIEW'
+    );
+
+    // 5c-2. Operations Admin acknowledges, resolves, and patient sees only the latest state.
+    const reviewRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/privacy/grievances/${grvRes.body.data.referenceId}/review`,
+      {
+        token: opsAdmin.token,
+        body: { status: 'IN_REVIEW', resolutionNotes: 'We are investigating your privacy concern.' },
+      }
+    );
+    assert.equal(reviewRes.status, 200);
+    assert.equal(reviewRes.body.data.status, 'IN_REVIEW');
+
+    const resolveRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/privacy/grievances/${grvRes.body.data.referenceId}/review`,
+      {
+        token: opsAdmin.token,
+        body: { status: 'RESOLVED', resolutionNotes: 'Partner access expiry was verified and explained.' },
+      }
+    );
+    assert.equal(resolveRes.status, 200);
+    assert.equal(resolveRes.body.data.status, 'RESOLVED');
+
+    const patientGrievances = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/privacy/grievances',
+      { token: patient.token }
+    );
+    assert.equal(patientGrievances.status, 200);
+    assert.equal(patientGrievances.body.data.items.length, 1);
+    assert.equal(patientGrievances.body.data.items[0].status, 'RESOLVED');
+    assert.equal(
+      patientGrievances.body.data.items[0].resolutionNotes,
+      'Partner access expiry was verified and explained.'
+    );
+
+    const invalidReopen = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/privacy/grievances/${grvRes.body.data.referenceId}/review`,
+      {
+        token: opsAdmin.token,
+        body: { status: 'IN_REVIEW', resolutionNotes: 'Trying to reopen a resolved grievance.' },
+      }
+    );
+    assert.equal(invalidReopen.status, 409);
 
     // 5d. Audit Log Redaction: Forbidden keys must never appear in AuditLog detailsJson
     await auditService.record({
