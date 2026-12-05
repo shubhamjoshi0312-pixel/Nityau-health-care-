@@ -375,7 +375,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <!-- 7A. Partner Verification & Suspension (SUPER_ADMIN, OPERATIONS_ADMIN, CLINICAL_ADMIN) -->
         <div id="marketplace-partners-card" class="card">
           <h3 class="subsection-title">1. Partner Verification &amp; Suspension Queue</h3>
-          <p class="section-note">Authorized for SUPER_ADMIN, OPERATIONS_ADMIN, and CLINICAL_ADMIN.</p>
+          <p class="section-note">Partner records are reviewable by Operations and Clinical Admin. Only SUPER_ADMIN (NityaAyu Owner) can approve or suspend a partner.</p>
           <div id="marketplace-partners-container" class="table-responsive"></div>
         </div>
 
@@ -873,7 +873,10 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       canUpdateUserStatus: role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN',
       canViewAuditLogs:
         role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN' || role === 'CLINICAL_ADMIN',
-      canVerifyMarketplacePartners:
+      canReviewMarketplacePartners:
+        role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN' || role === 'CLINICAL_ADMIN',
+      canApproveMarketplacePartners: role === 'SUPER_ADMIN',
+      canVerifyMarketplaceServices:
         role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN' || role === 'CLINICAL_ADMIN',
       canManageMarketplaceFinance: role === 'SUPER_ADMIN' || role === 'FINANCE_ADMIN',
       canViewClinicalDetails: !isFinanceOnly,
@@ -1834,8 +1837,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     try {
       const data = await apiRequest('/api/v1/admin/marketplace/overview');
       const caps = getRoleCapabilities(state.currentUser.role);
-      if (caps && caps.canVerifyMarketplacePartners) {
-        renderMarketplacePartnersTable(partnersBox, data ? data.partners : []);
+      if (caps && caps.canReviewMarketplacePartners) {
+        renderMarketplacePartnersTable(
+          partnersBox,
+          data ? data.partners : [],
+          caps.canApproveMarketplacePartners
+        );
+      }
+      if (caps && caps.canVerifyMarketplaceServices) {
         renderMarketplaceServicesTable(servicesBox, data ? data.services : []);
       }
       if (caps && caps.canManageMarketplaceFinance) {
@@ -1853,7 +1862,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     }
   }
 
-  function renderMarketplacePartnersTable(container, partners) {
+  function renderMarketplacePartnersTable(container, partners, canApprovePartners) {
     clearNode(container);
     if (!partners || partners.length === 0) {
       container.appendChild(el('div', 'empty-state', 'No partner profiles registered yet.'));
@@ -1915,9 +1924,15 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         }
       });
 
-      bar.appendChild(approveBtn);
-      bar.appendChild(suspendBtn);
-      actionTd.appendChild(bar);
+      if (canApprovePartners) {
+        bar.appendChild(approveBtn);
+        bar.appendChild(suspendBtn);
+      } else {
+        actionTd.appendChild(
+          el('span', 'status-pill', 'Owner approval required')
+        );
+      }
+      if (canApprovePartners) actionTd.appendChild(bar);
       tr.appendChild(actionTd);
       tbody.appendChild(tr);
     });
