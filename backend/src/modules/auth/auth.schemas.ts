@@ -24,7 +24,7 @@ export const registerZodSchema = z
       .min(2, 'fullName must be at least 2 characters')
       .max(120, 'fullName must not exceed 120 characters'),
     role: z.nativeEnum(UserRole).optional(),
-    postalCode: z.string().trim().regex(/^\\d{6}$/, 'Postal code must be exactly 6 digits').optional(),
+    postalCode: z.string().trim().regex(/^\d{6}$/, 'Postal code must be exactly 6 digits').optional(),
   })
   .strict()
   .superRefine((input, ctx) => {
