@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Dependency-free smoke checks for the static NityaAyu patient website."""
+from html.parser import HTMLParser
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+HTML_FILE = ROOT / "index.html"
+source = HTML_FILE.read_text(encoding="utf-8")
+
+
+class PageAudit(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = []
+        self.fragments = []
+        self.local_assets = []
+        self.i18n_keys = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id"):
+            self.ids.append(attrs["id"])
+        if tag == "a" and attrs.get("href", "").startswith("#"):
+            self.fragments.append(attrs["href"][1:])
+        if tag in {"img", "script", "link"}:
+            key = "src" if tag in {"img", "script"} else "href"
+            value = attrs.get(key, "")
+            if value and not re.match(r"^(?:[a-z]+:|#|//)", value, re.I):
+                self.local_assets.append(value.split("?", 1)[0])
+        if attrs.get("data-i18n"):
+            self.i18n_keys.append(attrs["data-i18n"])
+
+
+audit = PageAudit()
+audit.feed(source)
+errors = []
+
+duplicates = sorted({item for item in audit.ids if audit.ids.count(item) > 1})
+if duplicates:
+    errors.append(f"Duplicate HTML id(s): {', '.join(duplicates)}")
+
+missing_targets = sorted(set(audit.fragments) - set(audit.ids))
+if missing_targets:
+    errors.append(f"Missing in-page link target(s): {', '.join(missing_targets)}")
+
+for asset in sorted(set(audit.local_assets)):
+    if not (ROOT / asset).is_file():
+        errors.append(f"Missing local asset: {asset}")
+
+if 'id="main-content"' not in source or 'class="skip-link"' not in source:
+    errors.append("Skip-to-content link or main-content target is missing")
+
+for key in sorted(set(audit.i18n_keys)):
+    occurrences = len(re.findall(rf"\\b{re.escape(key)}\\s*:", source))
+    if occurrences < 2:
+        errors.append(f"Translation key '{key}' is not present in both language dictionaries")
+
+for required in ("prefers-reduced-motion", 'e.key==="Escape"', 'aria-expanded'):
+    if required not in source:
+        errors.append(f"Expected accessibility behavior missing: {required}")
+
+if errors:
+    print("NityaAyu website smoke test: FAIL")
+    for error in errors:
+        print(f"- {error}")
+    sys.exit(1)
+
+print("NityaAyu website smoke test: PASS")
+print(f"- {len(audit.ids)} unique element IDs")
+print(f"- {len(set(audit.i18n_keys))} bilingual text keys")
+print(f"- {len(set(audit.local_assets))} local assets checked")
+print(f"- {len(set(audit.fragments))} in-page navigation targets checked")
