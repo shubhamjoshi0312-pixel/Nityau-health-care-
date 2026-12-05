@@ -77,7 +77,7 @@
     </section>
 
     <footer>
-      यह read-only progress page है। इसमें मरीजों का डेटा, login या payment details नहीं दिखाए जाते। जानकारी सार्वजनिक GitHub Actions से आती है और लगभग हर 5 मिनट में refresh होती है।
+      यह read-only progress page है। इसमें मरीजों का डेटा, login या payment details नहीं दिखाए जाते। जानकारी सार्वजनिक GitHub Actions से आती है। पेज खुला होने पर यह लगभग हर 5 मिनट में refresh होती है; background में जाने पर polling रुक जाती है और वापस आने पर status फिर जाँचा जाता है।
       <div style="margin-top:8px">NityaAyu Healthcare • Todabhim pilot preparation</div>
     </footer>
   </main>
@@ -198,7 +198,7 @@
           item.append(row, linkWrap);
           runsContainer.append(item);
         }
-        document.getElementById("updated").textContent += " • 5 मिनट में auto-refresh";
+        document.getElementById("updated").textContent += " • पेज खुला होने पर 5 मिनट में auto-refresh";
       } catch (err) {
         error.textContent = "अभी GitHub status नहीं मिल पाया: " + err.message + "। कुछ देर बाद फिर कोशिश करें।";
         document.getElementById("overall").textContent = "स्थिति उपलब्ध नहीं";
