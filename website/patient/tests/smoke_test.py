@@ -61,6 +61,17 @@ for required in ("prefers-reduced-motion", 'e.key==="Escape"', 'aria-expanded'):
     if required not in source:
         errors.append(f"Expected accessibility behavior missing: {required}")
 
+for required in (
+    '<meta property="og:title"',
+    '<meta property="og:description"',
+    'role="img" aria-label="NityaAyu healthcare emblem"',
+    'aria-label="मुख्य मेन्यू खोलें"',
+    'Open main menu',
+):
+    if required not in source:
+        errors.append(f"Expected metadata or accessible label missing: {required}")
+
+
 if errors:
     print("NityaAyu website smoke test: FAIL")
     for error in errors:
