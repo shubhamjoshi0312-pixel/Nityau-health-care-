@@ -343,6 +343,22 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       });
     assert.equal(forbiddenClinicalApproval.status, 403);
 
+    // Operations and Clinical admins cannot suspend partners either.
+    for (const [adminToken, roleName] of [
+      [tokenOpsAdmin, 'Operations'],
+      [tokenClinicalAdmin, 'Clinical'],
+    ] as const) {
+      const forbiddenSuspension = await request(app)
+        .patch(`/api/v1/admin/marketplace/partners/${partnerProfileId}/verify`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          verificationStatus: 'SUSPENDED',
+          rejectionReason: `${roleName} Admin must not suspend partners`,
+          isPubliclyListed: false,
+        });
+      assert.equal(forbiddenSuspension.status, 403);
+    }
+
     const verifyPartnerRes = await request(app)
       .patch(`/api/v1/admin/marketplace/partners/${partnerProfileId}/verify`)
       .set('Authorization', `Bearer ${tokenOwner}`)
