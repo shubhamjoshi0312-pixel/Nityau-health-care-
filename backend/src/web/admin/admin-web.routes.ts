@@ -25,7 +25,7 @@ adminWebRouter.get('/', (_req: Request, res: Response) => {
   res.status(200).type('html').send(ADMIN_DASHBOARD_HTML);
 });
 
-adminWebRouter.get('/styles.css', (_req: Request, res: Response) => {
+adminWebRouter.get('/setup', (_req: Request, res: Response) => {\n  res.status(200).type('html').send(ADMIN_BOOTSTRAP_HTML);\n});\n\nadminWebRouter.get('/setup.js', (_req: Request, res: Response) => {\n  res.status(200).type('application/javascript; charset=utf-8').send(ADMIN_BOOTSTRAP_CLIENT_JS);\n});\n\nadminWebRouter.get('/styles.css', (_req: Request, res: Response) => {
   res.status(200).type('text/css; charset=utf-8').send(ADMIN_DASHBOARD_CSS);
 });
 
