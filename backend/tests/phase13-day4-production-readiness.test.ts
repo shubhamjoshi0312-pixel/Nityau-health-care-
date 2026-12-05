@@ -51,6 +51,26 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       );
     }
 
+    // Staging/production database connections must explicitly negotiate TLS.
+    assert.throws(
+      () =>
+        validateRuntimeEnvironment({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu',
+          JWT_ACCESS_SECRET: 'a'.repeat(64),
+          SMS_OTP_PROVIDER: 'DISABLED',
+        }),
+      /PostgreSQL TLS must be explicitly enabled/
+    );
+    assert.doesNotThrow(() =>
+      validateRuntimeEnvironment({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu?sslmode=require',
+        JWT_ACCESS_SECRET: 'a'.repeat(64),
+        SMS_OTP_PROVIDER: 'DISABLED',
+      })
+    );
+
     // Verify logger redaction strips PostgreSQL URIs and Bearer tokens
     const rawLeak =
       'Connection failed for postgresql://nitya_admin:SuperSecretDbPass!@pg.internal:5432/nityaayu with header Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
