@@ -33,6 +33,31 @@ Home-care patient routes are also present:
 - `GET /api/v1/patient/home-care/bookings/:bookingId`
 - `POST /api/v1/patient/home-care/bookings/:bookingId/cancel`
 
+## Privacy, DPDP & account-rights routes
+
+These paths were verified against `backend/src/modules/privacy/privacy.routes.ts` and their mounts in `backend/src/app.ts`.
+
+| Purpose | Method | Path | Access |
+|---|---|---|---|
+| Read public legal documents | GET | `/api/v1/privacy/documents` | Public |
+| Read legal documents in patient context | GET | `/api/v1/patient/privacy/documents` | Authenticated |
+| Read consent dashboard | GET | `/api/v1/patient/privacy/consents` | Authenticated; patient self-access is the supported patient flow |
+| Update one consent | POST | `/api/v1/patient/privacy/consents` | Authenticated |
+| Read consent history | GET | `/api/v1/patient/privacy/consents/history` | PATIENT only |
+| Read account retention summary | GET | `/api/v1/patient/privacy/retention-summary` | PATIENT only |
+| Create account lifecycle request | POST | `/api/v1/patient/privacy/account-requests` | Authenticated |
+| List account lifecycle requests | GET | `/api/v1/patient/privacy/account-requests` | Authenticated; patient self-access is the supported patient flow |
+| Export patient data | GET | `/api/v1/patient/privacy/data-export` | Authenticated; service enforces ownership/authorization |
+| Create data-rights request | POST | `/api/v1/patient/privacy/data-rights-requests` | Authenticated |
+| List data-rights requests | GET | `/api/v1/patient/privacy/data-rights-requests` | PATIENT only |
+| Submit privacy grievance | POST | `/api/v1/patient/privacy/grievances` | Authenticated |
+| List patient grievances | GET | `/api/v1/patient/privacy/grievances` | PATIENT only |
+| Admin privacy overview | GET | `/api/v1/admin/privacy/overview` | Authenticated; service enforces admin authorization |
+| Review privacy grievance | POST | `/api/v1/admin/privacy/grievances/:grievanceId/review` | Authenticated; service enforces admin authorization |
+| Review account lifecycle request | POST | `/api/v1/admin/privacy/account-requests/:requestId/review` | Authenticated; service enforces admin authorization |
+
+Do not expose admin privacy routes in the patient website. Before wiring patient data-rights or consent controls, inspect the matching service schemas and test authorization, ownership, audit logging, and CSRF behavior end-to-end. This route inventory does not establish that any endpoint is deployed or production-ready.
+
 ## Verified payload constraints
 
 - Registration accepts `mobile` (10-digit Indian mobile), `password` (8–128 characters, at least one letter and one number), and `fullName` (2–120 characters). Optional role may only be `PATIENT`. The schema is strict.
@@ -67,4 +92,5 @@ Home-care patient routes are also present:
 - `backend/src/modules/patient/patient.routes.ts`
 - `backend/src/modules/marketplace/marketplace.routes.ts`
 - `backend/src/modules/marketplace/marketplace.schemas.ts`
+- `backend/src/modules/privacy/privacy.routes.ts`
 - `backend/src/common/utils/cookie-session.util.ts`
