@@ -41,7 +41,7 @@
       <div class="row">
         <div>
           <div class="eyebrow" id="latest-heading">Latest automated check</div>
-          <div class="big" id="overall">स्थिति जाँची जा रही है…</div>
+          <div class="big" id="overall" role="status" aria-live="polite" aria-atomic="true">स्थिति जाँची जा रही है…</div>
           <div class="muted" id="updated">GitHub से नवीनतम जानकारी ली जा रही है</div>
         </div>
         <span class="status pending" id="overall-badge"><span class="dot"></span> Loading</span>
@@ -54,7 +54,7 @@
       </div>
       <p id="error" role="status" aria-live="polite"></p>
       <div class="actions" style="margin-top:16px">
-        <button id="refresh" type="button">स्थिति फिर से जाँचें</button>
+        <button id="refresh" type="button" aria-controls="overall backend-status android-status website-status runs" aria-describedby="error">स्थिति फिर से जाँचें</button>
         <a class="link" href="https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/pull/3">Code review (PR #3)</a>
         <a class="link" href="https://github.com/shubhamjoshi0312-pixel/Nityau-health-care-/actions">सभी टेस्ट रन</a>
       </div>
