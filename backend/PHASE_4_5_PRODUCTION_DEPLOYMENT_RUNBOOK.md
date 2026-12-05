@@ -84,7 +84,7 @@ Grant the dedicated Cloud Run runtime service account `roles/secretmanager.secre
 
 ---
 
-## 3. Google Cloud Run Deployment Runbook (`asia-south1` Mumbai)
+Before exposing the API, set `WEB_APP_ORIGIN` to the exact HTTPS patient-site origin (for example `https://nityaayu.co.in`). The API returns CORS headers only for that exact origin; wildcard origins and credentialed cookies are not enabled. The patient portal keeps access tokens in memory only and sends them as Bearer tokens.\n\n## 3. Google Cloud Run Deployment Runbook (`asia-south1` Mumbai)
 
 ### 3.1 Build & Push Container Image via Artifact Registry
 Using the approved `backend/Dockerfile` and `backend/.dockerignore`:
@@ -116,7 +116,7 @@ gcloud run deploy nityaayu-clinical-api \
   --max-instances=3 \
   --concurrency=40 \
   --timeout=60s \
-  --set-env-vars="NODE_ENV=production,TRUST_PROXY_HOPS=1,JWT_ACCESS_EXPIRES_IN=15m,JWT_ISSUER=nityaayu-healthcare-api,JWT_AUDIENCE=nityaayu-healthcare-client,SMS_OTP_PROVIDER=DISABLED,ABDM_GATEWAY_ENV=SANDBOX_DISABLED" \
+  --set-env-vars="NODE_ENV=production,TRUST_PROXY_HOPS=1,WEB_APP_ORIGIN=https://nityaayu.co.in,JWT_ACCESS_EXPIRES_IN=15m,JWT_ISSUER=nityaayu-healthcare-api,JWT_AUDIENCE=nityaayu-healthcare-client,SMS_OTP_PROVIDER=DISABLED,ABDM_GATEWAY_ENV=SANDBOX_DISABLED" \
   --set-secrets="DATABASE_URL=nityaayu-database-url:latest,JWT_ACCESS_SECRET=nityaayu-jwt-access-secret:latest,ADMIN_BOOTSTRAP_TOKEN=nityaayu-admin-bootstrap-token:latest"
 ```
 
