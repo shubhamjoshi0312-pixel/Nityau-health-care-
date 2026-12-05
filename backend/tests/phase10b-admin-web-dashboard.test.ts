@@ -237,6 +237,7 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
 
     // Register a patient
     const regPatient = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       fullName: 'Patient User',
       mobile: '9876500010',
       password: 'PatientPassword123!',
@@ -337,6 +338,7 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
 
     // Create a patient and booking
     const regPatient = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       fullName: 'Ramesh Meena',
       mobile: '9876500031',
       password: 'PatientPassword123!',
