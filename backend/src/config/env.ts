@@ -119,6 +119,9 @@ export const env = {
   get NODE_ENV(): string {
     return process.env.NODE_ENV || 'test';
   },
+  get WEB_APP_ORIGIN(): string {
+    return process.env.WEB_APP_ORIGIN?.trim().replace(/\/$/, '') || '';
+  },
   get PORT(): number {
     const parsed = Number(process.env.PORT || 4000);
     return Number.isFinite(parsed) && parsed > 0 && parsed <= 65535 ? parsed : 4000;
