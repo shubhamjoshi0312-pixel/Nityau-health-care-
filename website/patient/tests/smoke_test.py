@@ -67,6 +67,7 @@ for required in (
     'role="img" aria-label="NityaAyu healthcare emblem"',
     'aria-label="मुख्य मेन्यू खोलें"',
     'Open main menu',
+    'aria-hidden="true"',
 ):
     if required not in source:
         errors.append(f"Expected metadata or accessible label missing: {required}")
