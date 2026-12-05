@@ -210,8 +210,13 @@
       }
     }
     document.getElementById("refresh").addEventListener("click", loadStatus);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") loadStatus();
+    });
     loadStatus();
-    window.setInterval(loadStatus, 300000);
+    window.setInterval(() => {
+      if (document.visibilityState === "visible") loadStatus();
+    }, 300000);
   </script>
 </body>
 </html>
