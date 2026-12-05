@@ -49,6 +49,7 @@
       <div class="grid" style="margin-top:18px">
         <div class="metric"><div class="eyebrow">Backend</div><strong id="backend-status">जाँच जारी</strong><span class="muted" id="backend-detail">Tests + TypeScript build</span></div>
         <div class="metric"><div class="eyebrow">Android</div><strong id="android-status">जाँच जारी</strong><span class="muted" id="android-detail">Unit tests + Debug build</span></div>
+        <div class="metric"><div class="eyebrow">Website</div><strong id="website-status">जाँच जारी</strong><span class="muted" id="website-detail">HTML + JavaScript validation</span></div>
         <div class="metric"><div class="eyebrow">Release package</div><strong>QA only</strong><span class="muted">Unsigned release; Play Store के लिए तैयार नहीं</span></div>
       </div>
       <p id="error" role="status" aria-live="polite"></p>
@@ -85,7 +86,9 @@
     const owner = "shubhamjoshi0312-pixel";
     const repo = "Nityau-health-care-";
     const branch = "feature/legal-policy-review-dec-2026";
+    const websiteBranch = "feature/nityaayu-status-website-dec-2026";
     const api = `https://api.github.com/repos/${owner}/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=6`;
+    const websiteApi = `https://api.github.com/repos/${owner}/${repo}/actions/workflows/website-validation.yml/runs?branch=${encodeURIComponent(websiteBranch)}&per_page=1`;
 
     function label(run) {
       if (run.conclusion === "success") return ["सफल", "success"];
@@ -139,6 +142,27 @@
         document.getElementById("android-status").style.color = androidKind === "success" ? "#176b49" : androidKind === "failure" ? "#a83e2b" : "";
         document.getElementById("backend-detail").textContent = backendJob ? backendJob.name : "Tests + TypeScript build";
         document.getElementById("android-detail").textContent = androidJob ? androidJob.name : "Unit tests + APK assembly";
+        try {
+          const websiteResponse = await fetch(websiteApi, {headers:{"Accept":"application/vnd.github+json"}});
+          if (!websiteResponse.ok) throw new Error("Website workflow status unavailable");
+          const websiteData = await websiteResponse.json();
+          const websiteRun = (websiteData.workflow_runs || [])[0];
+          const websiteStatus = document.getElementById("website-status");
+          const websiteDetail = document.getElementById("website-detail");
+          if (!websiteRun) {
+            websiteStatus.textContent = "रन उपलब्ध नहीं";
+            websiteDetail.textContent = "Website validation workflow";
+            websiteStatus.style.color = "";
+          } else {
+            const [websiteText, websiteKind] = label(websiteRun);
+            websiteStatus.textContent = websiteText;
+            websiteDetail.textContent = "अंतिम जाँच: " + localDate(websiteRun.updated_at);
+            websiteStatus.style.color = websiteKind === "success" ? "#176b49" : websiteKind === "failure" ? "#a83e2b" : "";
+          }
+        } catch (websiteError) {
+          document.getElementById("website-status").textContent = "जानकारी नहीं";
+          document.getElementById("website-detail").textContent = "अभी वेबसाइट जाँच नहीं मिल पाई";
+        }
         const runsContainer = document.getElementById("runs");
         runsContainer.replaceChildren();
         for (const run of runs) {
