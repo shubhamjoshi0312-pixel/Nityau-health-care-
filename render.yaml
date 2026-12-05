@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: nityaayu-backend-staging
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/v1/health/ready
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: "22.6.0"
+      - key: NODE_ENV
+        value: staging
+      - key: WEB_APP_ORIGIN
+        value: https://nityaayu.co.in
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: SMS_OTP_PROVIDER
+        value: DISABLED
+      - key: ABDM_GATEWAY_ENV
+        value: SANDBOX_DISABLED
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
