@@ -94,7 +94,9 @@
     }
     function setBadge(el, text, kind) {
       el.className = "status " + kind;
-      el.innerHTML = '<span class="dot"></span>' + text;
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      el.replaceChildren(dot, document.createTextNode(text));
     }
     function localDate(value) {
       return value ? new Date(value).toLocaleString("hi-IN", {dateStyle:"medium",timeStyle:"short"}) : "समय उपलब्ध नहीं";
@@ -137,11 +139,40 @@
         document.getElementById("android-status").style.color = androidKind === "success" ? "#176b49" : androidKind === "failure" ? "#a83e2b" : "";
         document.getElementById("backend-detail").textContent = backendJob ? backendJob.name : "Tests + TypeScript build";
         document.getElementById("android-detail").textContent = androidJob ? androidJob.name : "Unit tests + APK assembly";
-        document.getElementById("runs").innerHTML = runs.map(run => {
+        const runsContainer = document.getElementById("runs");
+        runsContainer.replaceChildren();
+        for (const run of runs) {
           const [status, cls] = label(run);
-          const title = "Run #" + run.run_number + " — " + status;
-          return '<div class="run"><div class="row"><div><div class="run-title">' + title + '</div><div class="run-meta">' + localDate(run.updated_at) + ' • ' + run.head_sha.slice(0,7) + '</div></div><span class="status ' + cls + '"><span class="dot"></span>' + status + '</span></div><div style="margin-top:7px"><a class="link" href="' + run.html_url + '" target="_blank" rel="noopener noreferrer">GitHub पर विवरण</a></div></div>';
-        }).join("");
+          const item = document.createElement("div");
+          item.className = "run";
+          const row = document.createElement("div");
+          row.className = "row";
+          const details = document.createElement("div");
+          const title = document.createElement("div");
+          title.className = "run-title";
+          title.textContent = "Run #" + run.run_number + " — " + status;
+          const meta = document.createElement("div");
+          meta.className = "run-meta";
+          meta.textContent = localDate(run.updated_at) + " • " + String(run.head_sha || "").slice(0,7);
+          details.append(title, meta);
+          const badge = document.createElement("span");
+          badge.className = "status " + cls;
+          const dot = document.createElement("span");
+          dot.className = "dot";
+          badge.append(dot, document.createTextNode(status));
+          row.append(details, badge);
+          const linkWrap = document.createElement("div");
+          linkWrap.style.marginTop = "7px";
+          const link = document.createElement("a");
+          link.className = "link";
+          link.href = run.html_url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "GitHub पर विवरण";
+          linkWrap.append(link);
+          item.append(row, linkWrap);
+          runsContainer.append(item);
+        }
         document.getElementById("updated").textContent += " • 60 सेकंड में auto-refresh";
       } catch (err) {
         error.textContent = "अभी GitHub status नहीं मिल पाया: " + err.message + "। कुछ देर बाद फिर कोशिश करें।";
