@@ -126,7 +126,7 @@ if (ROOT / "DEPLOYMENT.md").is_file():
         "HTTPS",
         "patient data",
         "without the owner's approval",
-        "pull request must be reviewed and merged",
+        "manual deployment",
     ):
         if required.lower() not in deployment.lower():
             errors.append(f"Deployment guide is missing safeguard: {required}")
