@@ -335,14 +335,18 @@ jobs:
 
           const prisma = new PrismaClient();
           try {
-            const failed = await prisma.$queryRaw`SELECT migration_name, finished_at, rolled_back_at, logs
+            const records = await prisma.$queryRaw`SELECT migration_name, finished_at, rolled_back_at, logs
               FROM "_prisma_migrations" WHERE migration_name = ${migration}`;
-            if (failed.length === 0) {
-              console.log('No failed marketplace migration record; recovery is not needed.');
+            const activeFailed = records.filter((row) => row.finished_at === null && row.rolled_back_at === null);
+            const completed = records.filter((row) => row.finished_at !== null && row.rolled_back_at === null);
+            if (completed.length > 0) {
+              console.log('Marketplace migration is already recorded as successfully applied; recovery is not needed.');
+            } else if (activeFailed.length === 0) {
+              console.log('No active failed marketplace migration record; recovery is not needed.');
             } else {
-              if (failed.length !== 1 || failed[0].finished_at !== null || failed[0].rolled_back_at !== null ||
-                  !String(failed[0].logs || '').includes('42804')) {
-                throw new Error('Blocked: marketplace migration record is not the single known UUID/TEXT failure.');
+              if (activeFailed.length !== 1 || !String(activeFailed[0].logs || '').includes('42804') ||
+                  records.some((row) => row.finished_at !== null && row.rolled_back_at === null)) {
+                throw new Error('Blocked: marketplace migration history is not the known single active UUID/TEXT failure.');
               }
 
               const userId = await prisma.$queryRaw`SELECT data_type FROM information_schema.columns
