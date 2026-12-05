@@ -15,6 +15,16 @@ export function isStagingOrProductionEnv(nodeEnv: string = env.NODE_ENV): boolea
   return normalized === 'production' || normalized === 'staging';
 }
 
+export function isSecurePostgresDatabaseUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const sslMode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
+    return ['require', 'verify-ca', 'verify-full'].includes(sslMode);
+  } catch {
+    return false;
+  }
+}
+
 export function isValidPostgresDatabaseUrl(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
@@ -59,6 +69,11 @@ export function validateRuntimeEnvironment(
   if (!isValidPostgresDatabaseUrl(rawDbUrl)) {
     throw new Error(
       `Invalid or missing DATABASE_URL for ${currentEnv} environment: a valid PostgreSQL connection URI is required.`
+    );
+  }
+  if (!isSecurePostgresDatabaseUrl(rawDbUrl)) {
+    throw new Error(
+      `Insecure DATABASE_URL for ${currentEnv} environment: PostgreSQL TLS must be explicitly enabled with sslmode=require, verify-ca, or verify-full.`
     );
   }
 
