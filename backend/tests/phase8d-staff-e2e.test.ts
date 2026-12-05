@@ -22,6 +22,7 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
   test('E2E 1: Full lifecycle — patient booking -> ops admin matching & assignment -> staff accept -> start OTP -> care task initialize/complete/skip -> shift handover -> end OTP completion', async () => {
     // 1. Register patient & two clinical staff nurses
     const patRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9555511111',
       password: 'PatientPassword123',
       fullName: 'Shanti Devi',
@@ -31,6 +32,7 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
     const patientToken = patRes.body.data.accessToken;
 
     const nurseARes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9555522222',
       password: 'NurseAPassword123',
       fullName: 'Nurse Rekha Sharma',
@@ -252,6 +254,7 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
 
   test('E2E 2: Negative & RBAC enforcement — invalid roles, cross-staff access, assignment rejection, expired token, and unavailable SMS provider', async () => {
     const patRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9666611111',
       password: 'PatientPassword123',
       fullName: 'Mohan Lal',
@@ -260,6 +263,7 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
     const patientToken = patRes.body.data.accessToken;
 
     const nurseARes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9666622222',
       password: 'NurseAPassword123',
       fullName: 'Nurse Pooja',
@@ -269,6 +273,7 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
     const nurseAId = nurseARes.body.data.user.id;
 
     const nurseBRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9666633333',
       password: 'NurseBPassword123',
       fullName: 'Nurse Anita',

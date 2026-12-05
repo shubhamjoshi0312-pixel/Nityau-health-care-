@@ -186,6 +186,7 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
 
     // Register Patient 1 & Patient 2 to create Booking 1 and Booking 2 on the same shift
     const patReg = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       fullName: 'Meera Devi',
       mobile: '9876500021',
       password: 'PatientPassword123!',
@@ -193,6 +194,7 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     const patientToken = patReg.body.data.accessToken as string;
 
     const patReg2 = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       fullName: 'Lakshmi Bai',
       mobile: '9876500029',
       password: 'PatientPassword123!',

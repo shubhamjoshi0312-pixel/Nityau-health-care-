@@ -443,6 +443,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
 
     const app = createApp();
     const conflictRes = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9876543219',
       password: 'Password123!',
       fullName: 'Concurrent User',

@@ -569,13 +569,15 @@ class BackendAuthRepository(
   suspend fun registerPatientWithBackend(
     fullName: String,
     mobile: String,
-    password: String
-  ): BackendApiResult<RemoteAuthSession> = registerPatient(fullName, mobile, password)
+    password: String,
+    postalCode: String
+  ): BackendApiResult<RemoteAuthSession> = registerPatient(fullName, mobile, password, postalCode)
 
   suspend fun registerPatient(
     fullName: String,
     mobile: String,
-    password: String
+    password: String,
+    postalCode: String
   ): BackendApiResult<RemoteAuthSession> = authMutex.withLock {
     if (!backendClient.isBackendConfigured) {
       return@withLock BackendApiResult.OfflineMode(
@@ -585,6 +587,13 @@ class BackendAuthRepository(
     }
 
     val cleanMobile = AuthInputValidator.normalizeMobileInput(mobile)
+    if (postalCode.trim() != "321611") {
+      return@withLock BackendApiResult.ValidationError(
+        messageEn = "NityaAyu is currently available only in Todabhim (PIN 321611).",
+        messageHi = "फिलहाल नित्यायु केवल Todabhim क्षेत्र में उपलब्ध है (पिन कोड 321611)।",
+        fieldIssues = listOf("postalCode")
+      )
+    }
     val validation = AuthInputValidator.validateBackendRegistrationInput(fullName, cleanMobile, password)
     if (!validation.isValid) {
       synchronized(sessionStateLock) {
@@ -614,6 +623,7 @@ class BackendAuthRepository(
       put("password", password)
       put("fullName", fullName.trim())
       put("role", "PATIENT")
+      put("postalCode", postalCode.trim())
     }
 
     val result = backendClient.executeJsonRequest(

@@ -185,6 +185,7 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
 
     // 4. Register a regular PATIENT and verify 403 on all /api/v1/admin/* endpoints
     const patReg = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9812345670',
       password: 'PatientPassword123',
       fullName: 'Ramesh Meena',
@@ -232,11 +233,13 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
 
     // Register two patients and create bookings
     const pat1 = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9822211101',
       password: 'Patient1Pass123',
       fullName: 'Sita Devi',
     });
     const pat2 = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9822211102',
       password: 'Patient2Pass123',
       fullName: 'Mohan Lal',
