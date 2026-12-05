@@ -53,7 +53,7 @@ if 'id="main-content"' not in source or 'class="skip-link"' not in source:
     errors.append("Skip-to-content link or main-content target is missing")
 
 for key in sorted(set(audit.i18n_keys)):
-    occurrences = len(re.findall(rf"\\b{re.escape(key)}\\s*:", source))
+    occurrences = len(re.findall(rf"\b{re.escape(key)}\s*:", source))
     if occurrences < 2:
         errors.append(f"Translation key '{key}' is not present in both language dictionaries")
 
