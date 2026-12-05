@@ -8,6 +8,7 @@ This folder contains the first patient-facing website foundation for NityaAyu He
 - `robots.txt` and `sitemap.xml` — basic search-engine discovery files for `https://nityaayu.co.in/`.
 - `assets/nityaayu-healthcare-mark.svg` — approved NityaAyu brand mark used in the header, hero and browser tab.
 - `API_INTEGRATION.md` — backend routes and security gates verified from source inspection.
+- `DEPLOYMENT.md` — hosting, GoDaddy DNS, HTTPS and post-deployment checklist; preparation only, no live configuration.
 - `tests/smoke_test.py` — dependency-free static checks for IDs, local assets, in-page links, bilingual keys and accessibility hooks.
 - `.github/workflows/patient-website-smoke.yml` — GitHub Actions check that runs the smoke test for website changes.
 
@@ -54,6 +55,6 @@ This is an information-only foundation, not a production booking portal.
 - [ ] Test registration and bookings end-to-end with test accounts before enabling real users.
 - [ ] Complete hosting, DNS, SSL, backup, monitoring and rollback setup before public launch.
 
-## Deployment note
+## Deployment
 
-No hosting provider, deployment target, production API URL or DNS configuration is selected by this change. Do not deploy this folder as a live healthcare booking service until the remaining release checks are complete.
+Follow [DEPLOYMENT.md](DEPLOYMENT.md) for the controlled hosting and custom-domain sequence. No provider is selected and no DNS or hosting configuration is changed by this repository work. Do not deploy the information page as a live healthcare booking service until the required release checks are complete.
