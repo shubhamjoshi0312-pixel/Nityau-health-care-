@@ -37,11 +37,11 @@ jobs:
           parser = StrictParser(convert_charrefs=True)
           parser.feed(source)
           parser.close()
-          required = ["<html", "<head>", "<body>", "</body>", "</html>", 'id="refresh"', "aria-live", 'id="backend-status"', 'id="android-status"', 'id="website-status"', 'id="website-detail"', "website-validation.yml", "feature/nityaayu-status-website-dec-2026"]
+          required = ["<html", "<head>", "<body>", "</body>", "</html>", 'id="refresh"', "aria-live", 'id="backend-status"', 'id="android-status"', 'id="website-status"', 'id="website-detail"', 'id="overall" role="status" aria-live="polite"', 'aria-controls="overall backend-status android-status website-status runs"', 'aria-describedby="error"', 'aria-busy', "website-validation.yml", "feature/nityaayu-status-website-dec-2026"]
           missing = [item for item in required if item not in source]
           if missing:
               raise SystemExit("Missing expected website elements: " + ", ".join(missing))
-          print("HTML parsed; required dashboard elements and all three status panels found.")
+          print("HTML parsed; dashboard panels, live status announcements, refresh accessibility hooks and required workflow references found.")
           PY
       - name: Validate inline JavaScript syntax
         run: |
