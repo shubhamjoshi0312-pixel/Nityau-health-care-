@@ -81,9 +81,26 @@ for required in (
         errors.append(f"Expected metadata or accessible label missing: {required}")
 
 
-for required_file in ("robots.txt", "sitemap.xml"):
+for required_file in ("robots.txt", "sitemap.xml", "DEPLOYMENT.md"):
     if not (ROOT / required_file).is_file():
-        errors.append(f"Missing SEO file: {required_file}")
+        errors.append(f"Missing website support file: {required_file}")
+
+readme = (ROOT / "README.md").read_text(encoding="utf-8") if (ROOT / "README.md").is_file() else ""
+if "DEPLOYMENT.md" not in readme:
+    errors.append("README does not link to the deployment guide")
+
+if (ROOT / "DEPLOYMENT.md").is_file():
+    deployment = (ROOT / "DEPLOYMENT.md").read_text(encoding="utf-8")
+    for required in (
+        "GoDaddy DNS",
+        "Do not guess or reuse DNS values",
+        "HTTPS",
+        "patient data",
+        "without the owner's approval",
+        "pull request must be reviewed and merged",
+    ):
+        if required.lower() not in deployment.lower():
+            errors.append(f"Deployment guide is missing safeguard: {required}")
 
 if (ROOT / "robots.txt").is_file():
     robots = (ROOT / "robots.txt").read_text(encoding="utf-8")
@@ -107,3 +124,4 @@ print(f"- {len(audit.ids)} unique element IDs")
 print(f"- {len(set(audit.i18n_keys))} bilingual text keys")
 print(f"- {len(set(audit.local_assets))} local assets checked")
 print(f"- {len(set(audit.fragments))} in-page navigation targets checked")
+print("- deployment guide and release safeguards checked")
