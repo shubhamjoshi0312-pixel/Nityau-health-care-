@@ -90,6 +90,32 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
     setIsLoading(true);
     setErrorMsg(null);
     try {
+      // Profile status is readable while pending; operational workspace is Owner-gated.
+      let profile;
+      try {
+        profile = await partnerApi.getOwnProfile();
+      } catch (profileErr) {
+        if (profileErr instanceof ApiClientError && profileErr.statusCode === 404) {
+          setWorkspace(null);
+          return;
+        }
+        throw profileErr;
+      }
+
+      if (profile.verificationStatus !== 'VERIFIED_APPROVED') {
+        setWorkspace({
+          profile,
+          payoutAccounts: [],
+          services: [],
+          availabilitySlots: [],
+          bookings: [],
+          settlements: [],
+          payoutRequests: [],
+          recoveries: [],
+        });
+        return;
+      }
+
       const data = await partnerApi.getWorkspace();
       setWorkspace(data);
     } catch (err) {
@@ -656,6 +682,42 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 </div>
               </div>
 
+              {workspace.profile.verificationStatus !== 'VERIFIED_APPROVED' ? (
+                <div className="card" role="status" aria-live="polite">
+                  <h3 style={{ fontSize: '1.12rem', marginTop: 0 }}>
+                    {workspace.profile.verificationStatus === 'PENDING_ADMIN_REVIEW'
+                      ? t('आपकी प्रोफ़ाइल Owner की जाँच में है', 'Your profile is awaiting NityaAyu Owner review')
+                      : workspace.profile.verificationStatus === 'CHANGES_REQUESTED'
+                        ? t('प्रोफ़ाइल में सुधार आवश्यक है', 'Changes are requested on your profile')
+                        : workspace.profile.verificationStatus === 'REJECTED'
+                          ? t('प्रोफ़ाइल स्वीकृत नहीं हुई', 'Your profile was not approved')
+                          : workspace.profile.verificationStatus === 'SUSPENDED'
+                            ? t('पार्टनर खाता अस्थायी रूप से निलंबित है', 'Partner account is currently suspended')
+                            : t('प्रोफ़ाइल सत्यापन लंबित है', 'Partner verification is pending')}
+                  </h3>
+                  <p style={{ color: 'var(--nitya-text-secondary)', marginBottom: '0.5rem' }}>
+                    {t(
+                      'आपकी KYC जानकारी सुरक्षित रूप से जमा है। NityaAyu Owner की मंज़ूरी मिलने तक सेवा, स्लॉट, बुकिंग और पेआउट सुविधाएँ बंद रहेंगी।',
+                      'Your KYC profile has been received. Service listings, availability, bookings, and payout actions remain disabled until the NityaAyu Owner approves your profile.'
+                    )}
+                  </p>
+                  {workspace.profile.rejectionReason && (
+                    <p style={{ marginBottom: 0 }}>
+                      <strong>{t('Owner की टिप्पणी:', 'Owner note:')}</strong> {workspace.profile.rejectionReason}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ marginTop: '1rem' }}
+                    onClick={() => void loadWorkspace()}
+                    disabled={isLoading}
+                  >
+                    {t('स्थिति फिर से जाँचें', 'Refresh approval status')}
+                  </button>
+                </div>
+              ) : (
+                <>
               <div className="grid-3">
                 {/* 1. Create Service Catalog Item */}
                 <div className="card">
@@ -1146,6 +1208,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   </div>
                 )}
               </section>
+                </>
+              )}
             </div>
           )}
         </>

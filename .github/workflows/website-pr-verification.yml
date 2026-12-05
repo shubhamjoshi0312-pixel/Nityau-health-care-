@@ -1,0 +1,40 @@
+name: Website Pull Request Verification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - '.github/workflows/website-pr-verification.yml'
+  push:
+    branches:
+      - feature/partner-portal-owner-approval-gate-dec-2026
+    paths:
+      - 'website/**'
+      - '.github/workflows/website-pr-verification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  website-build:
+    name: Website typecheck and production build (Node 22)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build production website
+        run: npm run build
