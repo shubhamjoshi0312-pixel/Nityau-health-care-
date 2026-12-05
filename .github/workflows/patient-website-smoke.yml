@@ -1,0 +1,30 @@
+name: Patient website smoke checks
+
+on:
+  push:
+    branches:
+      - feature/nityaayu-patient-website-mvp
+    paths:
+      - "website/patient/**"
+      - ".github/workflows/patient-website-smoke.yml"
+  pull_request:
+    paths:
+      - "website/patient/**"
+      - ".github/workflows/patient-website-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  static-smoke-test:
+    name: Validate patient website
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Run dependency-free website checks
+        run: python website/patient/tests/smoke_test.py
