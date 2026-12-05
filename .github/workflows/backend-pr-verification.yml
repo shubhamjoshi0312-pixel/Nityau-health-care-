@@ -9,6 +9,7 @@ on:
       - '.github/workflows/backend-pr-verification.yml'
   push:
     branches:
+      - main
       - 'feature/owner-gated-partner-activation-dec-2026'
     paths:
       - 'backend/**'
