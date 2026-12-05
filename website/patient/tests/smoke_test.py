@@ -68,6 +68,8 @@ for required in (
     'aria-label="मुख्य मेन्यू खोलें"',
     'Open main menu',
     'aria-hidden="true"',
+    '<a class="brand" href="#home" aria-label="नित्यायु होम पेज">',
+    '<img class="symbol" src="assets/nityaayu-healthcare-mark.svg" alt="">',
 ):
     if required not in source:
         errors.append(f"Expected metadata or accessible label missing: {required}")
