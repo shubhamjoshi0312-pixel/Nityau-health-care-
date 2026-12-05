@@ -15,6 +15,7 @@ export const authApi = {
     mobile: string;
     password: string;
     role?: UserRole;
+    postalCode?: string;
   }): Promise<AuthSessionResponse> {
     const session = await apiRequest<AuthSessionResponse>('/auth/register', {
       method: 'POST',
