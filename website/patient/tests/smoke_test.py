@@ -142,6 +142,22 @@ if (ROOT / "sitemap.xml").is_file():
         errors.append("sitemap.xml does not contain the canonical homepage URL")
 
 
+# Keep public publishing manual-only and scoped to the static patient site.
+pages_workflow = ROOT.parents[1] / ".github" / "workflows" / "patient-website-pages.yml"
+if not pages_workflow.is_file():
+    errors.append("Manual GitHub Pages deployment workflow is missing")
+else:
+    workflow = pages_workflow.read_text(encoding="utf-8")
+    if "workflow_dispatch:" not in workflow:
+        errors.append("GitHub Pages workflow must require a manual trigger")
+    if re.search(r"(?m)^\s*(?:push|pull_request):", workflow):
+        errors.append("GitHub Pages workflow must not deploy automatically on push or pull request")
+    if "path: website/patient" not in workflow:
+        errors.append("GitHub Pages workflow must publish only website/patient")
+    if "actions/deploy-pages@" not in workflow:
+        errors.append("GitHub Pages deployment action is missing")
+
+
 if errors:
     print("NityaAyu website smoke test: FAIL")
     for error in errors:
