@@ -1,0 +1,130 @@
+name: NityaAyu website validation
+
+on:
+  push:
+    branches:
+      - feature/nityaayu-status-website-dec-2026
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "website/**"
+      - ".github/workflows/website-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-website:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate HTML structure
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class StrictParser(HTMLParser):
+              def error(self, message):
+                  raise RuntimeError(message)
+
+          page = Path("website/index.html")
+          if not page.is_file():
+              raise SystemExit("website/index.html is missing")
+          source = page.read_text(encoding="utf-8")
+          parser = StrictParser(convert_charrefs=True)
+          parser.feed(source)
+          parser.close()
+          required = ["<html", "<head>", "<body>", "</body>", "</html>", 'id="refresh"', "aria-live", 'id="backend-status"', 'id="android-status"', 'id="website-status"', 'id="website-detail"', 'id="overall" role="status" aria-live="polite"', 'aria-controls="overall backend-status android-status website-status runs"', 'aria-describedby="error"', 'aria-busy', 'visibilitychange', 'document.visibilityState === "visible"', "website-validation.yml", "feature/nityaayu-status-website-dec-2026"]
+          missing = [item for item in required if item not in source]
+          if missing:
+              raise SystemExit("Missing expected website elements: " + ", ".join(missing))
+          print("HTML parsed; dashboard panels, live status announcements, refresh accessibility hooks, background-tab polling guard and required workflow references found.")
+          PY
+      - name: Validate inline JavaScript syntax
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class ScriptExtractor(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.in_script = False
+                  self.parts = []
+                  self.current = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == "script":
+                      self.in_script = True
+                      self.current = []
+              def handle_data(self, data):
+                  if self.in_script:
+                      self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.in_script:
+                      self.parts.append("".join(self.current))
+                      self.in_script = False
+
+          parser = ScriptExtractor()
+          parser.feed(Path("website/index.html").read_text(encoding="utf-8"))
+          scripts = [part for part in parser.parts if part.strip()]
+          if not scripts:
+              raise SystemExit("No inline JavaScript found to validate")
+          Path("/tmp/nityaayu-inline.js").write_text("\n".join(scripts), encoding="utf-8")
+          print(f"Extracted {len(scripts)} inline script block(s).")
+          PY
+          node --check /tmp/nityaayu-inline.js
+
+      - name: Check responsive and accessibility essentials
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class PageChecks(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+                  self.missing_href = 0
+                  self.buttons_without_type = 0
+                  self.viewport = False
+                  self.lang = False
+                  self.heading_count = 0
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if "id" in attrs:
+                      self.ids.append(attrs["id"])
+                  if tag == "a" and not attrs.get("href"):
+                      self.missing_href += 1
+                  if tag == "button" and not attrs.get("type"):
+                      self.buttons_without_type += 1
+                  if tag == "meta" and attrs.get("name", "").lower() == "viewport":
+                      self.viewport = "width=device-width" in attrs.get("content", "")
+                  if tag == "html":
+                      self.lang = bool(attrs.get("lang"))
+                  if tag in ("h1", "h2"):
+                      self.heading_count += 1
+
+          page = Path("website/index.html")
+          parser = PageChecks()
+          parser.feed(page.read_text(encoding="utf-8"))
+          duplicates = sorted({value for value in parser.ids if parser.ids.count(value) > 1})
+          problems = []
+          if not parser.viewport:
+              problems.append("responsive viewport meta tag missing")
+          if not parser.lang:
+              problems.append("document language missing")
+          if duplicates:
+              problems.append("duplicate IDs: " + ", ".join(duplicates))
+          if parser.missing_href:
+              problems.append(f"{parser.missing_href} anchor(s) missing href")
+          if parser.buttons_without_type:
+              problems.append(f"{parser.buttons_without_type} button(s) missing explicit type")
+          if parser.heading_count == 0:
+              problems.append("no structural headings found")
+          if problems:
+              raise SystemExit("; ".join(problems))
+          print("Responsive viewport, document language, unique IDs, navigable links, explicit button types and headings verified.")
+          PY
