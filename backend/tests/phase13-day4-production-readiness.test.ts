@@ -267,6 +267,19 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       'PENDING_ADMIN_REVIEW'
     );
 
+    // Operations and Clinical admins can review partner records without approval rights.
+    for (const reviewToken of [tokenOpsAdmin, tokenClinicalAdmin]) {
+      const reviewOverview = await request(app)
+        .get('/api/v1/admin/marketplace/overview')
+        .set('Authorization', `Bearer ${reviewToken}`);
+      assert.equal(reviewOverview.status, 200);
+      assert.ok(
+        reviewOverview.body.data.partners.some(
+          (partner: { id: string }) => partner.id === partnerProfileId
+        )
+      );
+    }
+
     // Unverified partner does NOT appear in patient catalog discovery
     const catalogBeforeVerify = await request(app)
       .get('/api/v1/patient/marketplace/catalog')
