@@ -158,6 +158,21 @@ else:
         errors.append("GitHub Pages deployment action is missing")
 
 
+# The portal is a non-collecting UI foundation until a production API is deployed.
+portal_file = ROOT / "portal.html"
+if not portal_file.is_file():
+    errors.append("Patient portal foundation page is missing")
+else:
+    portal = portal_file.read_text(encoding="utf-8")
+    for required in ('id="loginMobile" type="tel" disabled', 'id="loginPassword" type="password" disabled',
+                     'id="fullName" type="text" disabled', 'id="signupMobile" type="tel" disabled',
+                     'id="signupPassword" type="password" disabled', 'id="language"',
+                     "secure HTTPS", "does not submit mobile numbers"):
+        if required not in portal:
+            errors.append(f"Patient portal safeguard or control missing: {required}")
+    if re.search(r"<\s*form\b", portal, re.I):
+        errors.append("Patient portal must not submit credentials before production API security is ready")
+
 if errors:
     print("NityaAyu website smoke test: FAIL")
     for error in errors:
