@@ -319,6 +319,59 @@ jobs:
           }
           EOF
 
+      - name: Safely recover the known failed marketplace migration (staging only)
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          node --input-type=module << 'EOF'
+          import { PrismaClient } from '@prisma/client';
+          import { spawnSync } from 'node:child_process';
+
+          const migration = '20261119000000_cp45_partner_service_marketplace';
+          const expectedTables = ["PartnerProfile","PartnerPayoutAccount","PartnerServiceCatalog","PartnerServicePriceHistory","PartnerAvailabilitySlot","PlatformCommissionConfig","MarketplaceBooking","BookingRescheduleReceipt","PaymentLedgerEntry","PaymentWebhookEventReceipt","PlatformRefundReserveAccount","RefundRequest","PartnerPayoutRequest","PartnerSettlementLedger","PartnerRecoveryLedger","PartnerRecoveryDeduction","PlatformRefundReserveLedger","ServiceDisputeTicket"];
+          const expectedTypes = ["PartnerCategory","PartnerVerificationStatus","ServiceDeliveryMode","ServiceApprovalStatus","CommissionScopeType","MarketplaceBookingStatus","MarketplacePaymentStatus","PaymentChannelType","PaymentLedgerEntryType","PaymentVerificationStatus","MarketplaceRefundStatus","RefundAllocationMode","MarketplaceSettlementStatus","PayoutMethodType","PayoutAccountVerificationStatus","PayoutRequestStatus","PartnerRecoveryStatus","RecoveryDeductionMethod","ReserveLedgerEntryType","DisputeTicketStatus"];
+
+          const prisma = new PrismaClient();
+          try {
+            const failed = await prisma.$queryRaw`SELECT migration_name, finished_at, rolled_back_at, logs
+              FROM "_prisma_migrations" WHERE migration_name = ${migration}`;
+            if (failed.length === 0) {
+              console.log('No failed marketplace migration record; recovery is not needed.');
+            } else {
+              if (failed.length !== 1 || failed[0].finished_at !== null || failed[0].rolled_back_at !== null ||
+                  !String(failed[0].logs || '').includes('42804')) {
+                throw new Error('Blocked: marketplace migration record is not the single known UUID/TEXT failure.');
+              }
+
+              const userId = await prisma.$queryRaw`SELECT data_type FROM information_schema.columns
+                WHERE table_schema = current_schema() AND table_name = 'User' AND column_name = 'id'`;
+              if (userId.length !== 1 || userId[0].data_type !== 'text') {
+                throw new Error('Blocked: User.id is not TEXT; refusing recovery.');
+              }
+
+              const objects = await prisma.$queryRaw`SELECT
+                (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                 WHERE n.nspname=current_schema() AND c.relname = ANY(${expectedTables}) AND c.relkind IN ('r','p')) AS table_count,
+                (SELECT count(*)::int FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace
+                 WHERE n.nspname=current_schema() AND t.typname = ANY(${expectedTypes})) AS type_count`;
+              if (objects[0].table_count !== 0 || objects[0].type_count !== 0) {
+                throw new Error('Blocked: partial marketplace tables or enum types exist; manual inspection is required.');
+              }
+
+              console.log('Preflight passed: only the known 42804 failed record exists; no marketplace tables/types remain.');
+              const result = spawnSync('npx', ['--no-install', 'prisma', 'migrate', 'resolve', '--rolled-back', migration], {
+                stdio: 'inherit', shell: process.platform === 'win32'
+              });
+              if (result.status !== 0) throw new Error('Prisma migrate resolve failed; stopping before deploy.');
+              console.log('Known failed migration marked rolled back. The next workflow step will apply the corrected migration.');
+            }
+          } finally {
+            await prisma.$disconnect();
+          }
+          EOF
+
       - name: Apply pending Prisma migrations to staging
         working-directory: backend
         env:
