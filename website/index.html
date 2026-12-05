@@ -84,9 +84,8 @@
   <script>
     const owner = "shubhamjoshi0312-pixel";
     const repo = "Nityau-health-care-";
-    const workflow = "launch-readiness.yml";
     const branch = "feature/legal-policy-review-dec-2026";
-    const api = `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&per_page=6`;
+    const api = `https://api.github.com/repos/${owner}/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=6`;
 
     function label(run) {
       if (run.conclusion === "success") return ["सफल", "success"];
