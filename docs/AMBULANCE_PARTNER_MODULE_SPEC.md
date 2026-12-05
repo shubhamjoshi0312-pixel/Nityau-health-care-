@@ -67,3 +67,36 @@ Begin with Todabhim and nearby service areas using a small set of manually verif
 
 ## Release gates
 This specification alone does not implement the feature. It is not live. Do not enable dispatch, GPS tracking, public listings, paid bookings or payments until implementation, tests, partner verification, local legal review and explicit launch approval are complete.
+
+## Repository integration findings (2026-12-05)
+
+The existing backend already has a partner marketplace foundation:
+- PartnerProfile onboarding and admin verification.
+- PartnerServiceCatalog, availability slots, patient booking, and marketplace audit flows.
+- Partner roles are mapped to PartnerCategory through a fixed role-to-category map.
+
+Important implementation gap:
+- The current Prisma PartnerCategory enum does not include AMBULANCE.
+- Existing marketplace partner-role/category mapping does not establish a dedicated ambulance operator or driver role.
+- Existing generic service booking is not sufficient for emergency dispatch, vehicle assignment, trip state transitions, or scoped live GPS.
+
+Therefore, do NOT register ambulance operators under an unrelated category (for example HOSPITAL_PARTNER or DELIVERY_PARTNER), and do NOT expose generic service catalog entries as live ambulances.
+
+Required next engineering change:
+1. Add a dedicated AMBULANCE_OPERATOR partner category and explicit role mapping only after reviewing the role enum, auth registration rules, admin invitation flow, and role tests.
+2. Add additive Prisma models/migration for AmbulanceVehicle, AmbulanceDriverAssignment, AmbulanceDocument, AmbulanceTrip, and AmbulanceLocationUpdate. Preserve existing User.id database type (TEXT) for every User foreign key.
+3. Keep vehicle/driver/document approval separate from general partner profile approval; a verified operator must not automatically make every vehicle dispatchable.
+4. Add dedicated API schemas, services, routes and authorization tests. Do not reuse generic booking status transitions for dispatch.
+5. Keep GPS endpoints restricted to the assigned driver and the patient who owns the active booking. Reject stale coordinates and stop sharing on terminal trip states.
+6. Add admin verification, expiry and suspension controls before patient discovery is enabled.
+
+Protected integration surfaces to review carefully before implementation:
+- backend/prisma/schema.prisma
+- backend/src/common/types/roles.enum.ts
+- backend/src/modules/marketplace/marketplace.types.ts
+- backend/src/modules/auth/*
+- backend/src/modules/marketplace/marketplace.routes.ts
+- backend/src/app.ts
+
+No protected file or production configuration is changed by this specification update. No GPS, dispatch, public listing, SMS OTP, payment, or production service is activated.
+
