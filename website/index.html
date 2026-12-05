@@ -99,7 +99,10 @@
     function localDate(value) {
       return value ? new Date(value).toLocaleString("hi-IN", {dateStyle:"medium",timeStyle:"short"}) : "समय उपलब्ध नहीं";
     }
+    let refreshInProgress = false;
     async function loadStatus() {
+      if (refreshInProgress) return;
+      refreshInProgress = true;
       const refresh = document.getElementById("refresh");
       const error = document.getElementById("error");
       refresh.disabled = true;
@@ -146,6 +149,7 @@
         setBadge(document.getElementById("overall-badge"), "Retry करें", "pending");
       } finally {
         refresh.disabled = false;
+        refreshInProgress = false;
       }
     }
     document.getElementById("refresh").addEventListener("click", loadStatus);
