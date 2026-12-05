@@ -2,10 +2,9 @@
 
 ## Status
 
-The patient website is a static, information-only page in `website/patient/`. The pull request must be reviewed and merged before any public deployment.
-Deployment is prepared but is not enabled or published by this guide. The website pull request
-must be reviewed and merged before deployment. A manual GitHub Pages workflow is available
-after the production branch contains these changes.
+The patient website is a static, information-only page in `website/patient/`. The website source and manual GitHub Pages workflow are now present on `main`.
+The site is not considered live until the repository's Pages settings are configured and a
+manual deployment completes successfully.
 
 ## Free hosting path: GitHub Pages
 
@@ -15,14 +14,13 @@ manual `workflow_dispatch` trigger. It does not publish on every push or pull re
 
 Before using it:
 
-1. Review and merge the website and Pages-preparation pull requests into the intended production branch.
-2. In GitHub repository Settings → Pages, set the build/deployment source to **GitHub Actions**.
-3. Open Actions → **Deploy NityaAyu patient website to GitHub Pages** → Run workflow.
-4. Select the production branch and run it only after approving public publication.
-5. Wait for the deployment job to finish, then verify the GitHub Pages-provided URL.
-6. Add the custom domain `nityaayu.co.in` in Pages settings only after confirming the exact DNS instructions shown by GitHub.
-7. In GoDaddy DNS, add only the records supplied by GitHub. Do not guess or reuse DNS values from tutorials; preserve unrelated mail and domain-verification records.
-8. Enable/verify HTTPS in Pages settings. Do not announce the custom domain until its certificate is active.
+1. In GitHub repository Settings → Pages, set the build/deployment source to **GitHub Actions**. This setting may require repository administrator access.
+2. Open Actions → **Deploy NityaAyu patient website to GitHub Pages** → Run workflow.
+3. Select `main` and run the workflow to publish the static information website.
+4. Wait for both build and deploy jobs to finish, then open the GitHub Pages-provided URL and test it on a phone and computer.
+5. Add the custom domain `nityaayu.co.in` in Pages settings only after confirming the exact DNS instructions shown by GitHub.
+6. In GoDaddy DNS, add only the records supplied by GitHub. Do not guess or reuse DNS values from tutorials; preserve unrelated mail and domain-verification records.
+7. Enable/verify HTTPS in Pages settings. Do not announce the custom domain until its certificate is active.
 
 GitHub Pages serves static files only. It does not host the NityaAyu backend, database, admin portal,
 authentication, bookings, or payment processing.
@@ -65,7 +63,7 @@ personal payment account as the NityaAyu business payment gateway.
 
 ## Owner decisions still required
 
-- Approve the hosting provider and public deployment (default: no paid activation).
+- GitHub Pages is the selected free static-hosting path; public publication is still a separate deployment action.
 - Confirm the production domain variant and DNS changes before they are made.
 - Approve the final legal entity, address, grievance contact, Privacy Policy, and Terms.
 - Explicitly approve public deployment after reviewing the final preview.
