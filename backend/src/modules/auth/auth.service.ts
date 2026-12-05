@@ -65,6 +65,14 @@ export class AuthService {
     const input = validateRegisterInput(rawInput);
     const requestedRole = input.role ?? UserRole.PATIENT;
 
+    // Enforce the pilot service area on the server; client-side checks are not trusted.
+    if (requestedRole === UserRole.PATIENT && input.postalCode !== '321611') {
+      throw AppError.forbidden(
+        'NityaAyu is currently available only in Todabhim (PIN 321611).',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
     if (RESTRICTED_ADMIN_ROLES.has(requestedRole)) {
       throw AppError.forbidden(
         `Self-registration for administrative role '${requestedRole}' is not permitted`,
