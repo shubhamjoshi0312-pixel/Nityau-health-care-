@@ -1951,7 +1951,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       'PATCH',
       `/api/v1/admin/marketplace/partners/${setup.profileId}/verify`,
       {
-        token: setup.opsAdmin.token,
+        token: setup.ownerActor.token,
         body: {
           verificationStatus: PartnerVerificationStatus.SUSPENDED,
           rejectionReason: 'Compliance audit suspension',
