@@ -104,3 +104,12 @@ These items appear in service cards, partner categories or booking-mode enums, b
 - Added explicit safe handling for `entity.too.large` / HTTP 413 in `backend/src/common/middleware/error-handler.middleware.ts` (commit 9c47816b5d7ee936e215640d9d9d6cacd98377c5), returning HTTP 413 and a generic message without parser internals.
 - The regression test expects HTTP 413 for a 110 KB JSON request.
 - CI run lookup still returns no run for the mitigation commits. The current branch code changes and new tests are committed but awaiting automated execution. Do not deploy pending CI.
+
+
+## CI verification correction — 2026-12-06 (latest staging branch)
+- Backend CI run #90 for branch head `a348bfc1f5d3987fee2fe41e9de1ca7d4312df6b` completed successfully (run ID `47651576249`).
+- The run executed dependency installation, npm audit reporting, disposable PostgreSQL migrations, backend tests, Prisma Client generation and TypeScript build; every workflow step completed successfully.
+- Test summary: 102 tests, 102 passed, 0 failed. The new oversized-request 413 regression test passed.
+- npm audit still reports exactly one HIGH direct dependency advisory: `zod@3.25.76`, affected range `<4.6.6`; npm reports the suggested patched version as `4.6.7` and marks it as a SemVer-major update. The audit step is report-only, so a green CI run does not mean the advisory is fixed.
+- Zod migration is still pending. Do not run `npm audit fix --force`; first complete a deliberate Zod 4 compatibility migration, update package.json and package-lock.json together, then rerun tests/build/audit.
+- This CI run verifies the staging branch source only. It does not mean the latest commits have been deployed to Render; Render deployment remains unchanged and production was not touched.
