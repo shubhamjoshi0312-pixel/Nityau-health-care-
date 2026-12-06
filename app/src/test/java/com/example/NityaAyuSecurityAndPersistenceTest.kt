@@ -261,7 +261,7 @@ class NityaAyuSecurityAndPersistenceTest {
     db.medicineReminderDao().updateSnooze("p_epoch", reminder.id, "12:10 AM", snoozeAt)
 
     val saved = db.medicineReminderDao().getReminderById("p_epoch", reminder.id)
-    assertEquals(snoozeAt, saved?.snoozedUntilEpochMillis)
+    assertEquals(snoozeAt, saved?.snoozedUntilEpochMillis ?: -1L)
   }
 
   @Test
