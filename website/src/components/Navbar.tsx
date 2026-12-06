@@ -39,10 +39,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
           </span>
           <div style={{ display: 'flex', gap: '1rem' }}>
             <a href="tel:108" aria-label="Call 108 Ambulance">
-              108 एम्बुलेंस (Ambulance)
+              {t('108 एम्बुलेंस', '108 Ambulance')}
             </a>
             <a href="tel:112" aria-label="Call 112 Emergency">
-              112 आपातकाल (Emergency)
+              {t('112 आपातकाल', '112 Emergency')}
             </a>
           </div>
         </div>
@@ -150,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
               type="button"
               className="lang-toggle-btn"
               onClick={cycleLanguage}
-              title="Switch Language Mode (Bilingual / Hindi / English)"
+              title={t("भाषा बदलें", "Change language")}
             >
               {languageLabel}
             </button>
@@ -161,7 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
                   className="badge badge-gold"
                   style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}
                 >
-                  {user.fullName} ({user.role})
+                  {user.fullName} ({user.role === 'PATIENT' ? t('मरीज', 'Patient') : user.role})
                 </span>
                 <button
                   type="button"

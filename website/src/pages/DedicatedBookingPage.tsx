@@ -207,31 +207,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         <span className="badge badge-verified">✓ {tb(meta.badge)}</span>
       </div>
 
-      {/* Category Switcher Tabs for quick dedicated full-page navigation */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.5rem' }}>
-        {(['DOCTOR', 'LABORATORY', 'PHLEBOTOMIST', 'PHARMACY'] as ServiceRouteKey[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={`btn ${serviceKey === key ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: key })}
-          >
-            {tb(DEDICATED_SERVICES[key].title)}
-          </button>
-        ))}
-        <button
-          type="button"
-          className="btn btn-outline"
-          onClick={() => onNavigate({ page: 'HOME_CARE' })}
-        >
-          {tb(DEDICATED_SERVICES.HOME_CARE.title)}
-        </button>
-      </div>
-
       {!user ? (
         <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
           <span className="badge badge-gold" style={{ alignSelf: 'center', marginBottom: '0.75rem' }}>
-            {t('प्रमाणीकरण आवश्यक (Authentication Required)', 'Authentication Required')}
+            {t('लॉगिन आवश्यक है', 'Authentication Required')}
           </span>
           <h2 style={{ fontSize: '1.35rem' }}>
             {t(
@@ -251,14 +230,14 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               className="btn btn-primary"
               onClick={() => onNavigate({ page: 'AUTH', initialMode: 'LOGIN' })}
             >
-              {t('लॉगिन करें (Sign In)', 'Sign In')}
+              {t('लॉगिन करें', 'Sign In')}
             </button>
             <button
               type="button"
               className="btn btn-gold"
               onClick={() => onNavigate({ page: 'AUTH', initialMode: 'REGISTER' })}
             >
-              {t('नया रोगी खाता बनाएं (Register)', 'Create Patient Account')}
+              {t('नया मरीज खाता बनाएँ', 'Create Patient Account')}
             </button>
           </div>
         </div>
@@ -269,7 +248,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
             <div className="grid-3" style={{ alignItems: 'end' }}>
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label htmlFor="filter-pincode" className="form-label">
-                  {t('पिनकोड (Pincode — उदा. 321611 टोडाभीम)', 'Service Pincode (e.g. 321611)')}
+                  {t('पिनकोड (उदाहरण: 321611)', 'Service Pincode (e.g. 321611)')}
                 </label>
                 <input
                   id="filter-pincode"
@@ -284,7 +263,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label htmlFor="filter-delivery" className="form-label">
-                  {t('सेवा माध्यम (Delivery Mode)', 'Service Delivery Mode')}
+                  {t('सेवा का माध्यम', 'Service Delivery Mode')}
                 </label>
                 <select
                   id="filter-delivery"
@@ -292,18 +271,18 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   value={deliveryModeFilter}
                   onChange={(e) => setDeliveryModeFilter(e.target.value as ServiceDeliveryMode | '')}
                 >
-                  <option value="">{t('सभी माध्यम (All Modes)', 'All Delivery Modes')}</option>
-                  <option value="CLINIC_VISIT">{t('क्लिनिक विज़िट (CLINIC_VISIT)', 'Clinic Visit')}</option>
-                  <option value="HOME_VISIT">{t('गृह विज़िट (HOME_VISIT)', 'Home Visit')}</option>
-                  <option value="TELECONSULTATION">{t('टेली-परामर्श (TELECONSULTATION)', 'Teleconsultation')}</option>
-                  <option value="SAMPLE_COLLECTION">{t('घर से सैंपल (SAMPLE_COLLECTION)', 'Home Sample Collection')}</option>
-                  <option value="MEDICINE_DELIVERY">{t('दवा डिलीवरी (MEDICINE_DELIVERY)', 'Medicine Delivery')}</option>
+                  <option value="">{t('सभी माध्यम', 'All Delivery Modes')}</option>
+                  <option value="CLINIC_VISIT">{t('क्लिनिक में परामर्श', 'Clinic Visit')}</option>
+                  <option value="HOME_VISIT">{t('घर पर परामर्श', 'Home Visit')}</option>
+                  <option value="TELECONSULTATION">{t('वीडियो या फोन पर परामर्श', 'Teleconsultation')}</option>
+                  <option value="SAMPLE_COLLECTION">{t('घर से नमूना संग्रह', 'Home Sample Collection')}</option>
+                  <option value="MEDICINE_DELIVERY">{t('दवा की घर पर डिलीवरी', 'Medicine Delivery')}</option>
                 </select>
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label htmlFor="filter-keyword" className="form-label">
-                  {t('खोजें (नाम या सेवा)', 'Filter by Name or Service')}
+                  {t('नाम या सेवा खोजें', 'Filter by Name or Service')}
                 </label>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <input
@@ -312,7 +291,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     className="form-input"
                     value={keywordFilter}
                     onChange={(e) => setKeywordFilter(e.target.value)}
-                    placeholder={t('डॉक्टर, जांच या दवा खोजें...', 'Search provider or test...')}
+                    placeholder={t('डॉक्टर या सेवा का नाम लिखें...', 'Search provider or test...')}
                   />
                   <button
                     type="button"
@@ -341,12 +320,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               <p style={{ margin: '0 0 0.5rem' }}>
                 <strong>{t('बुकिंग आईडी:', 'Booking ID:')}</strong> {createdBooking.id}
                 <br />
-                <strong>{t('स्थिति (Status):', 'Booking Status:')}</strong> {createdBooking.bookingStatus}
+                <strong>{t('स्थिति:', 'Booking Status:')}</strong> {createdBooking.bookingStatus}
                 <br />
-                <strong>{t('भुगतान स्थिति (Payment Status):', 'Payment Status:')}</strong>{' '}
+                <strong>{t('भुगतान की स्थिति:', 'Payment Status:')}</strong>{' '}
                 {createdBooking.paymentStatus}
                 <br />
-                <strong>{t('कुल शुल्क (Total Amount):', 'Gross Total:')}</strong>{' '}
+                <strong>{t('कुल शुल्क:', 'Gross Total:')}</strong>{' '}
                 {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
               </p>
               <button
@@ -371,7 +350,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
           ) : filteredItems.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
               <span className="badge badge-warning" style={{ alignSelf: 'center', marginBottom: '0.75rem' }}>
-                {t('कोई सत्यापित सूची उपलब्ध नहीं (Zero Verified Listings Found)', 'No Verified Listings Found')}
+                {t('अभी कोई सत्यापित प्रदाता उपलब्ध नहीं है', 'No Verified Listings Found')}
               </span>
               <h2 style={{ fontSize: '1.25rem' }}>
                 {t(
@@ -392,7 +371,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     className="btn btn-outline"
                     onClick={() => setPincodeFilter('')}
                   >
-                    {t('पिनकोड फ़िल्टर हटाएं (Show All Pincodes)', 'Clear Pincode Filter')}
+                    {t('सभी पिनकोड की सूची देखें', 'Clear Pincode Filter')}
                   </button>
                 )}
                 <button
@@ -417,7 +396,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
                         <span className="badge badge-verified">
-                          ✓ {t('सत्यापित प्रदाता (VERIFIED_APPROVED)', 'VERIFIED_APPROVED')}
+                          ✓ {t('सत्यापित प्रदाता', 'VERIFIED_APPROVED')}
                         </span>
                         <span className="badge badge-gold">{item.service.deliveryMode}</span>
                       </div>
@@ -452,12 +431,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
-                          <span>{t('मूल सेवा शुल्क (Base Fee):', 'Base Service Fee:')}</span>
+                          <span>{t('सेवा शुल्क:', 'Base Service Fee:')}</span>
                           <strong>{formatPaiseToInr(item.service.basePricePaise)}</strong>
                         </div>
                         {item.service.homeVisitFeePaise > 0 && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
-                            <span>{t('गृह विज़िट शुल्क (Home Visit Fee):', 'Home Visit Fee:')}</span>
+                            <span>{t('घर आने का शुल्क:', 'Home Visit Fee:')}</span>
                             <strong>{formatPaiseToInr(item.service.homeVisitFeePaise)}</strong>
                           </div>
                         )}
@@ -472,7 +451,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                             color: 'var(--nitya-deep-emerald)',
                           }}
                         >
-                          <strong>{t('कुल देय राशि (Total INR):', 'Total Payable:')}</strong>
+                          <strong>{t('कुल देय राशि:', 'Total Payable:')}</strong>
                           <strong>{formatPaiseToInr(totalPaise)}</strong>
                         </div>
                       </div>
@@ -546,7 +525,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               <form onSubmit={handleConfirmBooking}>
                 <div className="form-group">
                   <label htmlFor="booking-slot" className="form-label">
-                    {t('उपलब्ध समय स्लॉट चुनें (Select Available Time Slot) *', 'Select Available Time Slot *')}
+                    {t('उपलब्ध समय चुनें *', 'Select Available Time Slot *')}
                   </label>
                   <select
                     id="booking-slot"
@@ -575,7 +554,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
                 <div className="form-group">
                   <label htmlFor="booking-address" className="form-label">
-                    {t('रोगी का पता (Patient Address — टोडाभीम / ग्राम / वार्ड) *', 'Patient Service Address *')}
+                    {t('मरीज का पूरा पता *', 'Patient Service Address *')}
                   </label>
                   <input
                     id="booking-address"
@@ -624,7 +603,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 >
                   {isBookingSubmitting
                     ? t('बुकिंग सुरक्षित की जा रही है...', 'Confirming Booking...')
-                    : t('बुकिंग की पुष्टि करें (Confirm Booking)', 'Confirm Booking')}
+                    : t('बुकिंग की पुष्टि करें', 'Confirm Booking')}
                 </button>
               </form>
             </section>
