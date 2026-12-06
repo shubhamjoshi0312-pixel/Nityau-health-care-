@@ -308,6 +308,26 @@ describe('Step 3.1: Patient Identity & Profile Foundation (Test Adapter)', () =>
     assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
   });
 
+  test('PATCH /api/v1/patient/profile rejects oversized patient-supplied collections', async () => {
+    const cases = [
+      { emergencyContacts: Array.from({ length: 6 }, () => ({})) },
+      { allergies: Array.from({ length: 51 }, () => ({})) },
+      { importantMedicalInfo: { conditions: Array.from({ length: 51 }, (_, i) => `condition-${i}`) } },
+    ];
+
+    for (const payload of cases) {
+      const res = await request(app)
+        .patch('/api/v1/patient/profile')
+        .set('Authorization', `Bearer ${patientAToken}`)
+        .send(payload);
+
+      assert.strictEqual(res.status, 422);
+      assert.strictEqual(res.body.success, false);
+      assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
+      assert.match(res.body.error.message, /cannot contain more than/);
+    }
+  });
+
   test('Patient ID Generator conforms strictly to NA-P-XXXXXXXX without timestamps or PII', () => {
     const samples = Array.from({ length: 25 }, () => generatePatientId());
     const idSet = new Set(samples);
