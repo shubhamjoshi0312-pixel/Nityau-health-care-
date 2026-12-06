@@ -1,5 +1,4 @@
 import React from 'react';
-import { ADMIN_CONSOLE_URL } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 import type { AppPageRoute } from './Navbar';
 import { NityaAyuCrest } from './NityaAyuCrest';
@@ -109,11 +108,6 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               >
                 {t('चिकित्सक / लैब पार्टनर पंजीकरण', 'Healthcare Partner Onboarding')}
               </button>
-            </li>
-            <li>
-              <a href={ADMIN_CONSOLE_URL}>
-                {t('प्रशासनिक कंसोल (/admin)', 'Operations & Admin Console (/admin)')}
-              </a>
             </li>
           </ul>
           <p style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.72)', marginTop: '0.9rem' }}>
