@@ -418,7 +418,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <div id="marketplace-payments-card" class="card">
           <h3 class="subsection-title">3. Manual UTR Payment Verification Queue</h3>
           <p class="section-note">
-            Authorized for SUPER_ADMIN and FINANCE_ADMIN. Bookings remain PAYMENT_PENDING_VERIFICATION until verified here.
+            Authorized for SUPER_ADMIN and FINANCE_ADMIN. Only mark a payment verified after independently matching its UTR/reference against the bank or provider record.
           </p>
           <div id="marketplace-payments-container" class="table-responsive"></div>
         </div>
@@ -603,6 +603,19 @@ body {
   background-color: var(--brand-primary);
   border-color: var(--brand-primary);
   color: #ffffff;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid #14b8a6;
+  outline-offset: 2px;
+}
+
+.data-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 .form-group {
@@ -1902,6 +1915,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const releaseMatureBtn = document.getElementById('release-mature-settlements-btn');
     if (releaseMatureBtn) {
       releaseMatureBtn.addEventListener('click', async () => {
+        if (!window.confirm('Release only settlements that have completed the configured 24-hour maturity window? This changes payout eligibility; it does not transfer money.')) return;
         try {
           const res = await apiRequest('/api/v1/admin/marketplace/settlements/release-mature', {
             method: 'POST',
