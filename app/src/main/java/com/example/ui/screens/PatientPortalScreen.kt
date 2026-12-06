@@ -617,8 +617,8 @@ fun PatientPortalScreen(
                 profileDao.upsert(
                   PatientLocalProfileEntity(
                     patientId = effectivePatientId,
-                    bloodGroup = minimizedBloodGroup,
-                    allergies = minimizedAllergies,
+                    bloodGroup = if (!isServerSession || serverSaveSucceeded) minimizedBloodGroup else "",
+                    allergies = if (!isServerSession || serverSaveSucceeded) minimizedAllergies else "",
                     city = city.trim(),
                     pincode = pincode.trim(),
                     isClinicianVerified = false,
@@ -628,7 +628,11 @@ fun PatientPortalScreen(
                 )
                 if (serverSaveSucceeded) {
                   profileSaveSnackbarHostState.showSnackbar(
-                    if (isHindi) "प्रोफ़ाइल सफलतापूर्वक सेव हुई।" else "Profile saved successfully."
+                    if (isServerSession) {
+                      if (isHindi) "प्रोफ़ाइल सर्वर पर सफलतापूर्वक सेव हुई।" else "Profile saved successfully to your account."
+                    } else {
+                      if (isHindi) "प्रोफ़ाइल इस डिवाइस पर सेव हुई।" else "Profile saved on this device."
+                    }
                   )
                 } else if (serverSaveMessage != null) {
                   profileSaveSnackbarHostState.showSnackbar(serverSaveMessage!!)
