@@ -32,14 +32,6 @@ export interface AuthSessionResponse {
 }
 export const AuthSessionResponse = {};
 
-const RESTRICTED_ADMIN_ROLES = new Set<UserRole>([
-  UserRole.SUPER_ADMIN,
-  UserRole.OPERATIONS_ADMIN,
-  UserRole.FINANCE_ADMIN,
-  UserRole.CLINICAL_ADMIN,
-  UserRole.SUPPORT_ADMIN,
-]);
-
 function sanitizeUser(user: UserEntity): SanitizedUserResponse {
   return {
     id: user.id,
