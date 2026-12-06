@@ -248,10 +248,16 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
                 <option value="ICU_NURSE">ICU_NURSE</option>
                 <option value="DOCTOR">DOCTOR</option>
                 <option value="PHYSIOTHERAPIST">PHYSIOTHERAPIST</option>
+                <option value="PHLEBOTOMIST">PHLEBOTOMIST</option>
+                <option value="LAB">LAB</option>
+                <option value="PHARMACY">PHARMACY</option>
+                <option value="DELIVERY">DELIVERY</option>
+                <option value="HOSPITAL">HOSPITAL</option>
                 <option value="PATIENT">PATIENT</option>
               </select>
             </div>
-            <div class="form-group">
+            <p class="section-note">Provider roles create a login account only. The provider must complete their profile and pass Owner KYC approval before marketplace services can go live.</p>
+          <div class="form-group">
               <label for="new-user-password">Initial Password</label>
               <input id="new-user-password" type="password" placeholder="Min 8 characters" required />
             </div>
@@ -277,6 +283,11 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
               <option value="ICU_NURSE">ICU_NURSE</option>
               <option value="DOCTOR">DOCTOR</option>
               <option value="PHYSIOTHERAPIST">PHYSIOTHERAPIST</option>
+              <option value="PHLEBOTOMIST">PHLEBOTOMIST</option>
+              <option value="LAB">LAB</option>
+              <option value="PHARMACY">PHARMACY</option>
+              <option value="DELIVERY">DELIVERY</option>
+              <option value="HOSPITAL">HOSPITAL</option>
               <option value="PATIENT">PATIENT</option>
             </select>
           </div>
