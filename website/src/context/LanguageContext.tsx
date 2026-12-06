@@ -11,7 +11,7 @@ interface LanguageContextValue {
 const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguage] = useState<LanguageMode>('BILINGUAL');
+  const [language, setLanguage] = useState<LanguageMode>('HI');
 
   const t = (hi: string, en: string): string => {
     if (language === 'HI') return hi;

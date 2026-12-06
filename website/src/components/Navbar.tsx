@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import type { LanguageMode, ServiceRouteKey } from '../i18n/translations';
+import type { ServiceRouteKey } from '../i18n/translations';
 import { NityaAyuCrest } from './NityaAyuCrest';
 
 export type AppPageRoute =
@@ -23,18 +23,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
   const { user, logout } = useAuth();
   const { language, setLanguage, t } = useLanguage();
 
-  const cycleLanguage = () => {
-    const order: LanguageMode[] = ['BILINGUAL', 'HI', 'EN'];
-    const next = order[(order.indexOf(language) + 1) % order.length];
-    setLanguage(next);
-  };
+  const cycleLanguage = () => setLanguage(language === 'HI' ? 'EN' : 'HI');
 
-  const languageLabel =
-    language === 'BILINGUAL'
-      ? 'द्विभाषी (हिन्दी + EN)'
-      : language === 'HI'
-        ? 'हिन्दी (Hindi)'
-        : 'English (EN)';
+  const languageLabel = language === 'HI' ? 'English' : 'हिन्दी';
 
   return (
     <>
