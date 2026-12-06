@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ApiClientError } from '../api/client';
-import type { UserRole } from '../api/types';
 import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -23,7 +22,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<UserRole>('PATIENT');
   const [acceptedPrivacyNotice, setAcceptedPrivacyNotice] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -93,7 +91,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           fullName: fullName.trim(),
           mobile: mobile.trim(),
           password,
-          role,
         });
         setSuccessMsg(
           t(
@@ -247,38 +244,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 />
               </div>
 
-              <div className="form-group">
-                <label htmlFor="auth-role" className="form-label">
-                  {t('खाता प्रकार (Account Type) *', 'Account Role *')}
-                </label>
-                <select
-                  id="auth-role"
-                  className="form-select"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as UserRole)}
-                >
-                  <option value="PATIENT">
-                    {t('रोगी / परिवार सदस्य (PATIENT)', 'Patient / Family Member (PATIENT)')}
-                  </option>
-                  <option value="DOCTOR">
-                    {t('पंजीकृत चिकित्सक (DOCTOR Partner)', 'Registered Doctor (DOCTOR Partner)')}
-                  </option>
-                  <option value="LAB">
-                    {t('पैथोलॉजी लैब (LAB Partner)', 'Diagnostic Laboratory (LAB Partner)')}
-                  </option>
-                  <option value="PHLEBOTOMIST">
-                    {t('सैंपल कलेक्शन फ्लेबोटोमिस्ट (PHLEBOTOMIST)', 'Phlebotomist (Sample Collection)')}
-                  </option>
-                  <option value="PHARMACY">
-                    {t('लाइसेंस प्राप्त फार्मेसी (PHARMACY)', 'Licensed Pharmacy (PHARMACY)')}
-                  </option>
-                  <option value="STAFF_NURSE">
-                    {t('स्टाफ नर्स (STAFF_NURSE)', 'Registered Staff Nurse (STAFF_NURSE)')}
-                  </option>
-                  <option value="GDA">
-                    {t('GDA केयरगिवर (GDA)', 'General Duty Assistant (GDA)')}
-                  </option>
-                </select>
+              <div className="alert alert-info" role="note">
+                {t(
+                  'पार्टनर और स्टाफ खाते केवल नित्यायु प्रशासन द्वारा दस्तावेज़ सत्यापन के बाद बनाए जाते हैं। पार्टनर बनने के लिए नित्यायु टीम से संपर्क करें।',
+                  'Partner and staff accounts are created only by NityaAyu administration after document verification. Contact the NityaAyu team to enquire about partnering.'
+                )}
               </div>
             </>
           )}
