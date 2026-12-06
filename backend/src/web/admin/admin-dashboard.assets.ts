@@ -26,7 +26,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
       <span class="brand-badge">NityaAyu</span>
       <div>
         <h1 class="topbar-title">Clinical &amp; Home-Care Operations</h1>
-        <p class="topbar-subtitle">Phase 10B Same-Origin Admin Web Foundation</p>
+        <p class="topbar-subtitle">Secure Operations Console · Role-based access · Audited actions</p>
       </div>
     </div>
     <div id="session-bar" class="session-bar hidden">
@@ -1165,7 +1165,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           value: pendingPartnerCount,
         });
         const pendingServices = marketplaceData && Array.isArray(marketplaceData.services)
-          ? marketplaceData.services.filter((item) => item.approvalStatus === 'PENDING').length
+          ? marketplaceData.services.filter((item) => item.approvalStatus === 'PENDING_APPROVAL').length
           : 0;
         cards.push({ label: 'Service Catalogs Awaiting Review', value: pendingServices });
         const kycCard = document.getElementById('overview-partner-kyc-card');
@@ -2101,12 +2101,15 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       const suspendBtn = el('button', 'btn btn-danger', 'Suspend Partner');
       suspendBtn.type = 'button';
       suspendBtn.addEventListener('click', async () => {
+        const reason = window.prompt('Enter the reason for suspending this partner (minimum 3 characters).');
+        if (!reason || reason.trim().length < 3) return;
+        if (!window.confirm('Suspend this partner and remove public listing?')) return;
         try {
           await apiRequest('/api/v1/admin/marketplace/partners/' + encodeURIComponent(p.id) + '/verify', {
             method: 'PATCH',
             body: {
               verificationStatus: 'SUSPENDED',
-              rejectionReason: 'Suspended by Owner via Marketplace Governance Console',
+              rejectionReason: reason.trim(),
               isPubliclyListed: false,
             },
           });
@@ -2164,6 +2167,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       const appBtn = el('button', 'btn btn-primary', 'Approve Service');
       appBtn.type = 'button';
       appBtn.addEventListener('click', async () => {
+        if (!window.confirm('Approve this partner service catalog item?')) return;
         try {
           await apiRequest('/api/v1/admin/marketplace/services/' + encodeURIComponent(s.id) + '/approve', {
             method: 'PATCH',
@@ -2175,7 +2179,29 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           showInlineAlert('marketplace-feedback', err.message, 'error');
         }
       });
-      actTd.appendChild(appBtn);
+      if (s.approvalStatus === 'PENDING_APPROVAL') {
+        actTd.appendChild(appBtn);
+        const rejectServiceBtn = el('button', 'btn btn-danger', 'Reject Service');
+        rejectServiceBtn.type = 'button';
+        rejectServiceBtn.addEventListener('click', async () => {
+          const reason = window.prompt('Enter the reason for rejecting this service (minimum 3 characters).');
+          if (!reason || reason.trim().length < 3) return;
+          if (!window.confirm('Reject this service catalog item?')) return;
+          try {
+            await apiRequest('/api/v1/admin/marketplace/services/' + encodeURIComponent(s.id) + '/approve', {
+              method: 'PATCH',
+              body: { approvalStatus: 'REJECTED', rejectionReason: reason.trim() },
+            });
+            showInlineAlert('marketplace-feedback', 'Service catalog item rejected.', 'warning');
+            await loadMarketplaceOperations();
+          } catch (err) {
+            showInlineAlert('marketplace-feedback', err.message, 'error');
+          }
+        });
+        actTd.appendChild(rejectServiceBtn);
+      } else {
+        actTd.appendChild(el('span', 'section-note', 'No action required'));
+      }
       tr.appendChild(actTd);
       tbody.appendChild(tr);
     });
@@ -2326,6 +2352,24 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           }
         });
         actTd.appendChild(procBtn);
+        const rejectBtn = el('button', 'btn btn-danger', 'Reject Request');
+        rejectBtn.type = 'button';
+        rejectBtn.addEventListener('click', async () => {
+          const reason = window.prompt('Enter the refund rejection reason (minimum 3 characters).');
+          if (!reason || reason.trim().length < 3) return;
+          if (!window.confirm('Reject this refund request?')) return;
+          try {
+            await apiRequest('/api/v1/admin/marketplace/refunds/' + encodeURIComponent(r.id) + '/process', {
+              method: 'POST',
+              body: { action: 'REJECT_REFUND', reason: reason.trim() },
+            });
+            showInlineAlert('marketplace-feedback', 'Refund request rejected with reason recorded.', 'warning');
+            await loadMarketplaceOperations();
+          } catch (err) {
+            showInlineAlert('marketplace-feedback', err.message, 'error');
+          }
+        });
+        actTd.appendChild(rejectBtn);
       } else if (r.refundStatus === 'REFUND_PROCESSING') {
         const confirmBtn = el('button', 'btn btn-primary', 'Confirm Bank Transfer');
         confirmBtn.type = 'button';
