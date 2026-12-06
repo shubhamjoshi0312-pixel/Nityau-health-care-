@@ -71,6 +71,18 @@ const ALLOWED_TOP_LEVEL_KEYS = new Set([
 
 const ALLOWED_MEDICAL_INFO_KEYS = new Set(['conditions', 'surgeries', 'implants', 'alerts']);
 
+// Bound patient-supplied collections before mapping or persisting them.
+const MAX_EMERGENCY_CONTACTS = 5;
+const MAX_ALLERGY_RECORDS = 50;
+const MAX_MEDICAL_INFO_ITEMS_PER_CATEGORY = 50;
+
+function assertCollectionLimit(value: unknown, field: string, maximum: number): void {
+  if (Array.isArray(value) && value.length > maximum) {
+    throw AppError.validation(`${field} cannot contain more than ${maximum} items`);
+  }
+}
+
+
 const BLOOD_GROUP_MAP: Record<string, BloodGroup> = {
   'A+': BloodGroup.A_POSITIVE,
   'A-': BloodGroup.A_NEGATIVE,
@@ -181,6 +193,7 @@ export function validateUpdatePatientProfileInput(raw: unknown): UpdatePatientPr
     if (!Array.isArray(body.emergencyContacts)) {
       throw AppError.validation('emergencyContacts must be an array');
     }
+    assertCollectionLimit(body.emergencyContacts, 'emergencyContacts', MAX_EMERGENCY_CONTACTS);
     validated.emergencyContacts = body.emergencyContacts.map((contact: any, idx: number) => {
       if (!contact || typeof contact !== 'object') {
         throw AppError.validation(`Invalid emergency contact at index ${idx}`);
@@ -206,6 +219,7 @@ export function validateUpdatePatientProfileInput(raw: unknown): UpdatePatientPr
     if (!Array.isArray(body.allergies)) {
       throw AppError.validation('allergies must be an array');
     }
+    assertCollectionLimit(body.allergies, 'allergies', MAX_ALLERGY_RECORDS);
     validated.allergies = body.allergies.map((allergy: any) => ({
       allergen: String(allergy.allergen || '').trim(),
       severity: allergy.severity || 'MILD',
@@ -228,6 +242,13 @@ export function validateUpdatePatientProfileInput(raw: unknown): UpdatePatientPr
           `Field 'importantMedicalInfo.${k}' cannot be supplied by patient (classification is server-enforced)`
         );
       }
+    }
+    for (const category of ['conditions', 'surgeries', 'implants', 'alerts'] as const) {
+      assertCollectionLimit(
+        body.importantMedicalInfo[category],
+        `importantMedicalInfo.${category}`,
+        MAX_MEDICAL_INFO_ITEMS_PER_CATEGORY
+      );
     }
     validated.importantMedicalInfo = {
       conditions: Array.isArray(body.importantMedicalInfo.conditions)
