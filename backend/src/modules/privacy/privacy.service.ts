@@ -19,6 +19,7 @@ import {
 import { patientService } from '../patient/patient.service.js';
 import {
   adminReviewAccountLifecycleRequestSchema,
+  adminReviewPrivacyGrievanceSchema,
   createAccountLifecycleRequestSchema,
   createDataRightsRequestSchema,
   createPrivacyGrievanceSchema,
@@ -1402,6 +1403,87 @@ export class PrivacyService {
    * Lists all patient account lifecycle requests and privacy grievances for Operations/Super Admin.
    * Strictly enforces FINANCE_ADMIN Clinical Firewall (403 FORBIDDEN).
    */
+  async adminReviewPrivacyGrievance(
+    adminActor: { userId: string; role: UserRole | string },
+    referenceOrGrievanceId: string,
+    rawInput: unknown,
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<PrivacyGrievanceRecord> {
+    if (adminActor.role === UserRole.FINANCE_ADMIN) {
+      await auditService.record({
+        actorId: adminActor.userId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
+        resourceId: referenceOrGrievanceId,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: { reason: 'FINANCE_ADMIN_CLINICAL_FIREWALL_BLOCKED_PRIVACY_GRIEVANCE_REVIEW' },
+      });
+      throw AppError.forbidden(
+        'Clinical Firewall: FINANCE_ADMIN cannot review patient privacy grievances',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+    if (
+      adminActor.role !== UserRole.OPERATIONS_ADMIN &&
+      adminActor.role !== UserRole.SUPER_ADMIN
+    ) {
+      throw AppError.forbidden(
+        'Only OPERATIONS_ADMIN or SUPER_ADMIN can review patient privacy grievances',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+    const input = parseOrThrowValidation(adminReviewPrivacyGrievanceSchema, rawInput);
+    const logs = await prisma.auditLog.findMany({
+      where: { resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    let target: PrivacyGrievanceRecord | null = null;
+    for (const log of logs) {
+      if (!log.detailsJson) continue;
+      try {
+        const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
+        if (parsed.referenceId === referenceOrGrievanceId || parsed.grievanceId === referenceOrGrievanceId) {
+          target = parsed;
+          break;
+        }
+      } catch {
+        // Ignore malformed historical audit entries.
+      }
+    }
+    if (!target) {
+      throw AppError.notFound(
+        `Privacy grievance ${referenceOrGrievanceId} not found`,
+        ErrorCodes.RESOURCE_NOT_FOUND
+      );
+    }
+    if (target.status === 'RESOLVED' && input.status !== 'RESOLVED') {
+      throw AppError.conflict(
+        'A resolved privacy grievance cannot be reopened through this action',
+        ErrorCodes.CONFLICT
+      );
+    }
+    const updatedRecord: PrivacyGrievanceRecord = {
+      ...target,
+      status: input.status,
+      resolutionNotes: input.resolutionNotes,
+      updatedAt: new Date().toISOString(),
+    };
+    await prisma.auditLog.create({
+      data: {
+        actorId: adminActor.userId,
+        action: AuditAction.PATIENT_PROFILE_UPDATED,
+        resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET,
+        resourceId: updatedRecord.referenceId,
+        ipAddress: clientContext?.ip ?? null,
+        userAgent: clientContext?.userAgent ?? null,
+        detailsJson: JSON.stringify(updatedRecord),
+      },
+    });
+    return updatedRecord;
+  }
+
   async listAdminPrivacyOverview(
     adminActor: { userId: string; role: UserRole | string },
     clientContext?: { ip?: string; userAgent?: string }
@@ -1434,7 +1516,7 @@ export class PrivacyService {
       );
     }
 
-    const [accountLogs, grievanceLogs] = await Promise.all([
+    const [accountLogs, grievanceLogs, dataRightsLogs] = await Promise.all([
       prisma.auditLog.findMany({
         where: { resourceType: RESOURCE_TYPE_ACCOUNT_REQUEST },
         orderBy: { createdAt: 'desc' },
@@ -1442,6 +1524,11 @@ export class PrivacyService {
       }),
       prisma.auditLog.findMany({
         where: { resourceType: RESOURCE_TYPE_GRIEVANCE_TICKET },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      prisma.auditLog.findMany({
+        where: { resourceType: RESOURCE_TYPE_DATA_RIGHTS_REQUEST },
         orderBy: { createdAt: 'desc' },
         take: 100,
       }),
@@ -1473,9 +1560,22 @@ export class PrivacyService {
       }
     }
 
+    const latestDataRightsRequests = new Map<string, DataRightsRequestRecord>();
+    for (const log of dataRightsLogs) {
+      if (!log.detailsJson) continue;
+      try {
+        const parsed = JSON.parse(log.detailsJson) as DataRightsRequestRecord;
+        if (!latestDataRightsRequests.has(parsed.referenceId)) {
+          latestDataRightsRequests.set(parsed.referenceId, parsed);
+        }
+      } catch {
+        // Ignore malformed historical audit entries.
+      }
+    }
     return {
       accountLifecycleRequests: Array.from(latestAccountRequests.values()),
       grievances: Array.from(latestGrievances.values()),
+      dataRightsRequests: Array.from(latestDataRightsRequests.values()),
     };
   }
 }
