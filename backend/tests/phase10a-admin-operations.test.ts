@@ -1,3 +1,27 @@
+describe('Admin Web Dashboard Asset Delivery', () => {
+  const app = createApp();
+
+  test('serves the authenticated admin shell, privacy navigation, client script, and styles with no-store security headers', async () => {
+    const page = await request(app).get('/admin');
+    assert.strictEqual(page.status, 200);
+    assert.match(page.headers['content-type'], /text\/html/);
+    assert.match(page.headers['cache-control'], /no-store/);
+    assert.match(page.text, /data-screen="privacy"/);
+    assert.match(page.text, /screen-privacy/);
+
+    const script = await request(app).get('/admin/app.js');
+    assert.strictEqual(script.status, 200);
+    assert.match(script.headers['content-type'], /javascript/);
+    assert.match(script.text, /loadPrivacyOperations/);
+    assert.match(script.text, /\/api\/v1\/admin\/privacy\/overview/);
+    assert.match(script.text, /\/api\/v1\/admin\/privacy\/grievances/);
+
+    const styles = await request(app).get('/admin/styles.css');
+    assert.strictEqual(styles.status, 200);
+    assert.match(styles.headers['content-type'], /text\/css/);
+  });
+});
+
 import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert';
 import request from 'supertest';
