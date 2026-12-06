@@ -1173,5 +1173,58 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     );
     assert.equal(postDeletionProfileRes.status, 401);
   });
+  it('5e. Admin privacy dashboard lists data-rights requests and supports audited grievance review with finance firewall', async () => {
+    const patient = await seedActor(UserRole.PATIENT, 'Meena Devi');
+    const opsAdmin = await seedActor(UserRole.OPERATIONS_ADMIN, 'Privacy Operations');
+    const financeAdmin = await seedActor(UserRole.FINANCE_ADMIN, 'Finance Only');
+    const grievance = await sendRequest(baseUrl, 'POST', '/api/v1/patient/privacy/grievances', {
+      token: patient.token,
+      body: {
+        category: 'CONSENT_AND_DATA_SHARING',
+        subject: 'Please review data access',
+        description: 'I need confirmation about access to my personal health information.',
+      },
+    });
+    assert.equal(grievance.status, 201);
+    const referenceId = grievance.body.data.referenceId as string;
+    const dataRights = await sendRequest(baseUrl, 'POST', '/api/v1/patient/privacy/data-rights-requests', {
+      token: patient.token,
+      body: {
+        requestType: 'DATA_PORTABILITY_COPY',
+        targetFields: ['profile', 'consents'],
+        details: 'Please provide a copy of my personal data.',
+      },
+    });
+    assert.equal(dataRights.status, 201);
+    const overview = await sendRequest(baseUrl, 'GET', '/api/v1/admin/privacy/overview', { token: opsAdmin.token });
+    assert.equal(overview.status, 200);
+    assert.ok(overview.body.data.grievances.some((item: any) => item.referenceId === referenceId));
+    assert.ok(overview.body.data.dataRightsRequests.some((item: any) => item.referenceId === dataRights.body.data.referenceId));
+    const financeOverview = await sendRequest(baseUrl, 'GET', '/api/v1/admin/privacy/overview', { token: financeAdmin.token });
+    assert.equal(financeOverview.status, 403);
+    const financeReview = await sendRequest(baseUrl, 'POST', `/api/v1/admin/privacy/grievances/${referenceId}/review`, {
+      token: financeAdmin.token,
+      body: { status: 'RESOLVED', resolutionNotes: 'Finance role must not access patient privacy records' },
+    });
+    assert.equal(financeReview.status, 403);
+    const markInReview = await sendRequest(baseUrl, 'POST', `/api/v1/admin/privacy/grievances/${referenceId}/review`, {
+      token: opsAdmin.token,
+      body: { status: 'IN_REVIEW', resolutionNotes: 'Assigned to privacy operations for review' },
+    });
+    assert.equal(markInReview.status, 200);
+    assert.equal(markInReview.body.data.status, 'IN_REVIEW');
+    const resolve = await sendRequest(baseUrl, 'POST', `/api/v1/admin/privacy/grievances/${referenceId}/review`, {
+      token: opsAdmin.token,
+      body: { status: 'RESOLVED', resolutionNotes: 'Reviewed and responded to the patient request' },
+    });
+    assert.equal(resolve.status, 200);
+    assert.equal(resolve.body.data.status, 'RESOLVED');
+    const reopened = await sendRequest(baseUrl, 'POST', `/api/v1/admin/privacy/grievances/${referenceId}/review`, {
+      token: opsAdmin.token,
+      body: { status: 'IN_REVIEW', resolutionNotes: 'Attempt to reopen a resolved grievance' },
+    });
+    assert.equal(reopened.status, 409);
+  });
+
 });
 
