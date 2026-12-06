@@ -786,11 +786,19 @@ fun PatientPortalScreen(
         pendingProfileSaveData = null
         portalCareRecordDeclinedNotice = null
         coroutineScope.launch {
-          resolvedPrivacyRepository.updateSingleConsent(
+          val consentResult = resolvedPrivacyRepository.updateSingleConsent(
             purpose = "CARE_RECORD_PROCESSING",
             isGranted = true,
             consentVersion = "1.0"
           )
+          if (consentResult !is com.example.data.remote.BackendApiResult.Success) {
+            profileSaveSnackbarHostState.showSnackbar(
+              if (isHindi) "सहमति सर्वर पर दर्ज नहीं हुई। मेडिकल जानकारी सेव नहीं की गई। दोबारा प्रयास करें।"
+              else "Consent was not recorded on the server. Medical information was not saved. Please retry."
+            )
+            if (consentResult is com.example.data.remote.BackendApiResult.Unauthorized) onLogout()
+            return@launch
+          }
           NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
             preferencesRepo = preferencesRepo,
             patientId = effectivePatientId,
