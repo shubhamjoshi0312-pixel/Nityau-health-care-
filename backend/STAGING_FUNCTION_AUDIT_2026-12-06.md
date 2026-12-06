@@ -87,3 +87,13 @@ These items appear in service cards, partner categories or booking-mode enums, b
 2. Run synthetic-data end-to-end tests against the staging API for patient registration/login, consent persistence, booking, cancellation and role separation. Existing CI unit/integration tests are not deployed-API E2E evidence.
 3. Verify live staging health/readiness from an external client and validate OTP delivery in provider test mode.
 4. Keep real patient data, live bookings and live payments disabled until the patient-safety release gate above is satisfied.
+
+
+## Additional request/resource-limit mitigation — 2026-12-06
+- Added explicit Express JSON request-body limit of 100 KB in `backend/src/app.ts` (commit 5b05900a183375b1d12daf81c8f351106f4c11d1). This is a ceiling applied before route-level validation.
+- Added patient profile collection limits before mapping/persistence in `backend/src/modules/patient/patient.schemas.ts` (commit 587e167ff2ad83194e465b8bef0905138327f56e): emergency contacts max 5; allergy records max 50; each important-medical-info category max 50.
+- Added regression tests for over-limit profile collections and >100 KB JSON bodies in `backend/tests/patient-profile.test.ts` (latest test commit bf5d1de8cb271919fd79b4dbf4c4dd07eafd83c7).
+- Source inspection found the two existing explicit Zod array schemas already have `.max(20)` and `.max(200)`; no unbounded `z.array(...)` schema was found in the inspected backend source. Patient profile collections previously used manual array mapping, so explicit caps were added there.
+- These are defense-in-depth mitigations for resource consumption; they do NOT remove the dependency advisory from npm audit. The advisory is fixed only in Zod 4.6.6+; no patched Zod 3 release is listed. Current app uses Zod 3 and has at least one Zod 3-specific `z.boolean({ required_error, invalid_type_error })` call, so a Zod 4.6.7 migration must include API compatibility edits and regression testing.
+- GitHub Actions run lookup did not yet return a CI run for the latest mitigation/test commit. Therefore these new tests and changes are committed but NOT YET CI-verified. Do not deploy them to Render staging until CI passes.
+- Latest code commit: `bf5d1de8cb271919fd79b4dbf4c4dd07eafd83c7`. Render staging was not deployed; production was not touched.
