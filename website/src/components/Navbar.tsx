@@ -1,5 +1,4 @@
 import React from 'react';
-import { ADMIN_CONSOLE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { LanguageMode, ServiceRouteKey } from '../i18n/translations';
@@ -198,14 +197,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
               </button>
             )}
 
-            <a
-              href={ADMIN_CONSOLE_URL}
-              className="nav-link-btn"
-              style={{ textDecoration: 'none', fontSize: '0.82rem' }}
-              title="Existing Express Admin Console (/admin)"
-            >
-              Admin
-            </a>
           </nav>
         </div>
       </header>
