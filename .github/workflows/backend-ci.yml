@@ -20,10 +20,30 @@ jobs:
   backend-test-and-build:
     name: Backend tests and TypeScript build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nityaayu_ephemeral_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nityaayu_ephemeral_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
+    env:
+      NODE_ENV: test
+      RUN_LIVE_POSTGRES_TESTS: 'true'
+      CONFIRM_DISPOSABLE_TEST_DATABASE: I_CONFIRM_DISPOSABLE_DATABASE
+      DISPOSABLE_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nityaayu_ephemeral_ci?schema=public
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -38,7 +58,12 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --include=dev
 
-      - name: Run backend automated tests
+      - name: Apply Prisma migrations to disposable CI database only
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nityaayu_ephemeral_ci?schema=public
+        run: npm run migrate:deploy
+
+      - name: Run backend automated tests including disposable PostgreSQL integration
         run: npm test
 
       - name: Build backend and generate Prisma Client
