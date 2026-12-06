@@ -328,6 +328,15 @@ describe('Step 3.1: Patient Identity & Profile Foundation (Test Adapter)', () =>
     }
   });
 
+  test('API rejects JSON request bodies larger than the configured 100 KB limit', async () => {
+    const res = await request(app)
+      .patch('/api/v1/patient/profile')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({ oversizedField: 'x'.repeat(110 * 1024) });
+
+    assert.strictEqual(res.status, 413);
+  });
+
   test('Patient ID Generator conforms strictly to NA-P-XXXXXXXX without timestamps or PII', () => {
     const samples = Array.from({ length: 25 }, () => generatePatientId());
     const idSet = new Set(samples);
