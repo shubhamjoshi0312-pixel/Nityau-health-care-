@@ -2,11 +2,37 @@ import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { updateUserStatusSchema } from '../src/modules/admin/admin.schemas.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { authRateLimiter } from '../src/common/middleware/rate-limit.middleware.js';
 import { auditService } from '../src/common/services/audit.service.js';
 import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
+
+describe('Zod 4 admin status validation compatibility', () => {
+  test('requires a boolean and preserves explicit field-specific messages', () => {
+    const missing = updateUserStatusSchema.safeParse({ reason: 'Reviewed by admin' });
+    assert.strictEqual(missing.success, false);
+    if (!missing.success) {
+      assert.strictEqual(missing.error.issues[0]?.message, 'isActive boolean is required');
+    }
+
+    const wrongType = updateUserStatusSchema.safeParse({
+      isActive: 'true',
+      reason: 'Reviewed by admin',
+    });
+    assert.strictEqual(wrongType.success, false);
+    if (!wrongType.success) {
+      assert.strictEqual(wrongType.error.issues[0]?.message, 'isActive must be a boolean');
+    }
+
+    const valid = updateUserStatusSchema.safeParse({
+      isActive: true,
+      reason: 'Reviewed by admin',
+    });
+    assert.strictEqual(valid.success, true);
+  });
+});
 
 describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status & Audit Logs [IN_MEMORY_ADAPTER]', () => {
   const app = createApp();
