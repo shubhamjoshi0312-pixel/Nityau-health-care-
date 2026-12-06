@@ -596,12 +596,16 @@ fun MedicineRemindersScreen(
                     onClick = {
                       if (isReadOnlyGuest) return@OutlinedButton
                       coroutineScope.launch {
-                        val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, 15) }
-                        val snoozeTime = SimpleDateFormat("hh:mm a", Locale.US).format(cal.time)
-                        reminderDao.updateSnooze(patientId, reminder.id, snoozeTime)
+                        val snoozeAtEpochMillis = System.currentTimeMillis() + 15L * 60L * 1000L
+                        val snoozeTime = SimpleDateFormat("hh:mm a", Locale.US).format(Date(snoozeAtEpochMillis))
+                        reminderDao.updateSnooze(patientId, reminder.id, snoozeTime, snoozeAtEpochMillis)
                         MedicineAlarmScheduler.scheduleReminder(
                           context,
-                          reminder.copy(snoozedUntil = snoozeTime, isTaken = false)
+                          reminder.copy(
+                            snoozedUntil = snoozeTime,
+                            snoozedUntilEpochMillis = snoozeAtEpochMillis,
+                            isTaken = false
+                          )
                         )
                       }
                     },
@@ -639,7 +643,7 @@ fun MedicineRemindersScreen(
                         reminderDao.updateTakenStatus(patientId, reminder.id, false, null)
                         MedicineAlarmScheduler.scheduleReminder(
                           context,
-                          reminder.copy(isTaken = false, lastTakenTime = null, snoozedUntil = null)
+                          reminder.copy(isTaken = false, lastTakenTime = null, snoozedUntil = null, snoozedUntilEpochMillis = null)
                         )
                       }
                     }
