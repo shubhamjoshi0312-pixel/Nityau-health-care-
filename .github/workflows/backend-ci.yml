@@ -67,4 +67,6 @@ jobs:
         run: npm test
 
       - name: Build backend and generate Prisma Client
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nityaayu_ephemeral_ci?schema=public
         run: npm run build
