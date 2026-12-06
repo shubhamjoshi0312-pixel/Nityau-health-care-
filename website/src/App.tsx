@@ -4,6 +4,8 @@ import { type AppPageRoute, Navbar } from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { HomePage } from './pages/HomePage';
+import { NityaAyuCrest } from './components/NityaAyuCrest';
+import { useLanguage } from './context/LanguageContext';
 
 const AuthPage = lazy(() =>
   import('./pages/AuthPage').then((m) => ({ default: m.AuthPage }))
@@ -29,6 +31,7 @@ const PatientProfilePage = lazy(() =>
 
 const AppContent: React.FC = () => {
   const { user, isInitializing } = useAuth();
+  const { t } = useLanguage();
   const [route, setRoute] = useState<AppPageRoute>({ page: 'AUTH', initialMode: 'LOGIN' });
 
   const handleNavigate = (nextRoute: AppPageRoute) => {
@@ -66,12 +69,41 @@ const AppContent: React.FC = () => {
   // Public visitors see only Login / Sign Up. All portal routes remain behind authentication.
   if (!user) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-        <main className="main-container" style={{ flex: 1, width: '100%', display: 'grid', alignItems: 'center' }}>
-          <Suspense fallback={<div className="card">NityaAyu सुरक्षित लॉगिन लोड हो रहा है…</div>}>
-            <AuthPage initialMode="LOGIN" onNavigate={handleNavigate} />
-          </Suspense>
+      <div className="public-site">
+        <header className="public-header">
+          <div className="public-header-inner">
+            <div className="public-brand"><NityaAyuCrest size={52} /><span><strong>NityaAyu Healthcare</strong><small>नित्यायु • CARE WITH TRUST</small></span></div>
+            <span className="public-location">{t('टोडाभीम, राजस्थान','Todabhim, Rajasthan')}</span>
+          </div>
+        </header>
+        <main className="public-main">
+          <section className="public-hero">
+            <div className="public-intro">
+              <span className="public-eyebrow">{t('आपके परिवार की सेहत के लिए','FOR YOUR FAMILY’S HEALTH')}</span>
+              <h1>{t('स्वास्थ्य सेवाएँ, अब और आसान।','Healthcare, made simpler.')}</h1>
+              <p>{t('डॉक्टर परामर्श, लैब टेस्ट और घर पर देखभाल से जुड़ी सेवाओं तक पहुँच को सरल और भरोसेमंद बनाना हमारा उद्देश्य है।','Our aim is to make access to doctor consultations, lab tests and home-care services simpler and more reliable.')}</p>
+              <div className="public-trust"><span>{t('मरीज-केंद्रित सोच','Patient-centred care')}</span><span>{t('सरल और सुरक्षित पहुँच','Simple, secure access')}</span></div>
+            </div>
+            <div className="public-auth-card">
+              <Suspense fallback={<div className="card">{t('सुरक्षित लॉगिन लोड हो रहा है…','Loading secure sign-in…')}</div>}>
+                <AuthPage initialMode="LOGIN" onNavigate={handleNavigate} />
+              </Suspense>
+            </div>
+          </section>
+          <section className="public-services">
+            <div className="public-section-heading"><span>{t('हमारी सेवाएँ','OUR SERVICES')}</span><h2>{t('देखभाल की ज़रूरतों के लिए एक जगह','One place for your care needs')}</h2></div>
+            <div className="public-service-grid">
+              <article><b>🩺</b><h3>{t('डॉक्टर परामर्श','Doctor consultation')}</h3><p>{t('डॉक्टर से सलाह और उपलब्ध होने पर वीडियो परामर्श।','Doctor advice and video consultation where available.')}</p></article>
+              <article><b>🧪</b><h3>{t('लैब टेस्ट','Lab tests')}</h3><p>{t('जाँच की जानकारी और उपलब्धता के अनुसार सैंपल कलेक्शन।','Test information and sample collection subject to availability.')}</p></article>
+              <article><b>💊</b><h3>{t('दवाइयाँ','Medicines')}</h3><p>{t('लाइसेंस प्राप्त फार्मेसी पार्टनर के माध्यम से।','Through licensed pharmacy partners.')}</p></article>
+              <article><b>🧑‍⚕️</b><h3>{t('होम नर्सिंग','Home nursing')}</h3><p>{t('उपलब्धता के अनुसार घर पर नर्सिंग सहायता।','Home nursing support subject to availability.')}</p></article>
+              <article><b>🏥</b><h3>{t('अस्पताल सहायता','Hospital support')}</h3><p>{t('अस्पताल और नर्सिंग होम समन्वय।','Hospital and nursing-home coordination.')}</p></article>
+              <article><b>🫁</b><h3>{t('मेडिकल उपकरण','Medical equipment')}</h3><p>{t('ऑक्सीजन और अन्य उपकरणों की उपलब्धता की जानकारी।','Availability information for oxygen and other equipment.')}</p></article>
+            </div>
+          </section>
+          <div className="public-emergency">{t('आपातकाल में बुकिंग का इंतज़ार न करें। भारत में 112 या उपलब्ध एम्बुलेंस सहायता 108 पर कॉल करें।','In an emergency, do not wait for a booking. Call 112 or ambulance assistance 108 where available in India.')}</div>
         </main>
+        <footer className="public-footer">NityaAyu Healthcare <span>नित्यायु • CARE WITH TRUST</span></footer>
       </div>
     );
   }
