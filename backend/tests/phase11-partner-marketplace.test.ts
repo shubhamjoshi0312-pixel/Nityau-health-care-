@@ -169,6 +169,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     maxConcurrentCapacity?: number;
     slotStartOffsetMinutes?: number;
     slotDurationMinutes?: number;
+    deliveryMode?: ServiceDeliveryMode;
   }) {
     const role = options?.role ?? UserRole.DOCTOR;
     const partnerActor = seedActor(role);
@@ -247,7 +248,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         title: 'Specialist Home Consultation',
         titleHindi: 'विशेषज्ञ गृह परामर्श',
         description: 'Comprehensive specialist physician home visit & clinical assessment',
-        deliveryMode: ServiceDeliveryMode.HOME_VISIT,
+        deliveryMode: options?.deliveryMode ?? ServiceDeliveryMode.HOME_VISIT,
         basePricePaise: options?.basePricePaise ?? 100_000,
         homeVisitFeePaise: options?.homeVisitFeePaise ?? 20_000,
         durationMinutes: options?.durationMinutes ?? 60,
@@ -305,6 +306,47 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       slotEnd,
     };
   }
+
+  it('0. Teleconsultation cannot be advertised or booked before secure video-call integration', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      deliveryMode: ServiceDeliveryMode.TELECONSULTATION,
+    });
+    const patient = await seedPatientWithConsent('TeleconsultationBlocked');
+
+    const catalogRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog',
+      { token: patient.token }
+    );
+    assert.equal(catalogRes.status, 200);
+    const catalogItems = catalogRes.body.data.items ?? catalogRes.body.data;
+    assert.ok(
+      !catalogItems.some((item: any) => item.service?.deliveryMode === ServiceDeliveryMode.TELECONSULTATION),
+      'Teleconsultation must not appear as a bookable service before video calling is integrated'
+    );
+
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-video-call-not-integrated',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 409);
+    assert.match(
+      String(bookingRes.body.message ?? bookingRes.body.error?.message ?? ''),
+      /video consultation booking is unavailable/i
+    );
+  });
 
   it('1. 11-Role Partner Onboarding, AES-256-GCM Encryption, License Hash Uniqueness, and Admin Approval Workflow', async () => {
     const opsAdmin = seedActor(UserRole.OPERATIONS_ADMIN);
