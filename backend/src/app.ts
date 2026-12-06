@@ -74,6 +74,8 @@ export function createApp(): Express {
 
   app.use(
     express.json({
+      // Keep an explicit request-size ceiling before any route/schema validation runs.
+      limit: '100kb',
       verify: (req: any, _res, buf) => {
         req.rawBodyBuffer = Buffer.from(buf);
       },
