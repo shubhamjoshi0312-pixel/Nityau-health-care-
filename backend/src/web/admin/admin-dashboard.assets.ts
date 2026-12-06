@@ -405,7 +405,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         </div>
         <div id="marketplace-disputes-card" class="card hidden">
           <h3 class="subsection-title">3. Service Disputes &amp; Support Resolution</h3>
-          <p class="section-note">Review service disputes and record a reasoned outcome. Patient clinical notes are not displayed in this queue.</p>
+          <p class="section-note">Queue overview only. Case descriptions are encrypted at rest and are not exposed in this list; resolution controls remain unavailable until a dedicated, audited case-detail view is implemented.</p>
           <div id="marketplace-disputes-container" class="table-responsive"></div>
         </div>
         <div id="marketplace-recoveries-card" class="card hidden">
@@ -2013,7 +2013,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const table = el('table', 'data-table');
     const head = el('thead');
     const row = el('tr');
-    ['Ticket ID', 'Booking ID', 'Category', 'Status', 'Raised', 'Resolution'].forEach((label) => row.appendChild(el('th', '', label)));
+    ['Ticket ID', 'Booking ID', 'Category', 'Status', 'Raised', 'Next Step'].forEach((label) => row.appendChild(el('th', '', label)));
     head.appendChild(row);
     table.appendChild(head);
     const body = el('tbody');
@@ -2024,32 +2024,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       tr.appendChild(el('td', '', ticket.category || '-'));
       tr.appendChild(el('td', '', ticket.status || '-'));
       tr.appendChild(el('td', '', ticket.createdAt ? new Date(ticket.createdAt).toLocaleString() : '-'));
-      const actions = el('td');
-      [
-        { label: 'Patient Favour', status: 'RESOLVED_PATIENT_FAVOR', style: 'btn btn-primary' },
-        { label: 'Partner Favour', status: 'RESOLVED_PARTNER_FAVOR', style: 'btn btn-secondary' },
-        { label: 'Close', status: 'CLOSED', style: 'btn btn-danger' },
-      ].forEach((choice) => {
-        const btn = el('button', choice.style, choice.label);
-        btn.type = 'button';
-        btn.addEventListener('click', async () => {
-          const resolutionNotes = window.prompt('Enter the resolution reason (at least 5 characters).');
-          if (!resolutionNotes || resolutionNotes.trim().length < 5) return;
-          if (!window.confirm('Confirm this dispute outcome? This action will be recorded in the audit trail.')) return;
-          try {
-            await apiRequest('/api/v1/admin/marketplace/disputes/' + encodeURIComponent(ticket.id) + '/resolve', {
-              method: 'POST',
-              body: { status: choice.status, resolutionNotes: resolutionNotes.trim() },
-            });
-            showInlineAlert('marketplace-feedback', 'Dispute outcome saved.', 'success');
-            await loadMarketplaceOperations();
-          } catch (err) {
-            showInlineAlert('marketplace-feedback', err.message, 'error');
-          }
-        });
-        actions.appendChild(btn);
-      });
-      tr.appendChild(actions);
+      tr.appendChild(el('td', '', 'Case detail view required before resolution'));
       body.appendChild(tr);
     });
     table.appendChild(body);
