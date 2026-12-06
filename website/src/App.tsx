@@ -76,7 +76,7 @@ const AppContent: React.FC = () => {
     );
   }
 
-  const activeRoute: AppPageRoute = route.page === 'AUTH' ? { page: 'HOME' } : route;
+  const activeRoute = (route.page === 'AUTH' ? { page: 'HOME' } : route) as Exclude<AppPageRoute, { page: 'AUTH' }>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
@@ -92,7 +92,6 @@ const AppContent: React.FC = () => {
           }
         >
           {activeRoute.page === 'HOME' && <HomePage onNavigate={handleNavigate} />}
-          {activeRoute.page === 'AUTH' && <AuthPage initialMode={activeRoute.initialMode} onNavigate={handleNavigate} />}
           {activeRoute.page === 'SERVICE_BOOKING' && (
             <DedicatedBookingPage serviceKey={activeRoute.serviceKey} onNavigate={handleNavigate} />
           )}
