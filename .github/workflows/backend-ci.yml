@@ -58,6 +58,11 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --include=dev
 
+      - name: Report dependency vulnerabilities without exposing credentials
+        run: |
+          npm audit --json > /tmp/nityaayu-npm-audit.json || true
+          node -e "const r=require('/tmp/nityaayu-npm-audit.json'); for (const [name,v] of Object.entries(r.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable})); console.log('Totals:', JSON.stringify(r.metadata?.vulnerabilities||{}));"
+
       - name: Apply Prisma migrations to disposable CI database only
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nityaayu_ephemeral_ci?schema=public
