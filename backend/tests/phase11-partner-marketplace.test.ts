@@ -485,6 +485,29 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(booking1Res.body.data.platformCommissionPaise, 9_000);
     assert.equal(booking1Res.body.data.partnerNetPayablePaise, 171_000);
 
+    // Home visit bookings must not be accepted without a usable service address.
+    // This check runs before slot-capacity validation, so reusing the selected slot
+    // still exercises the address requirement itself.
+    const missingAddressRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-home-visit-missing-address',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+        },
+      }
+    );
+    assert.equal(missingAddressRes.status, 400);
+    assert.match(
+      String(missingAddressRes.body.message ?? missingAddressRes.body.error?.message ?? ''),
+      /service address is required/i
+    );
+
     // Add Tier 3 CATEGORY_OVERRIDE (700 bps), Tier 2 PARTNER_OVERRIDE (600 bps), Tier 1 SERVICE_OVERRIDE (400 bps)
     const catConfigRes = await sendRequest(
       baseUrl,
