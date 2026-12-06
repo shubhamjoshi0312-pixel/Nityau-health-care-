@@ -47,7 +47,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
       <h2 id="login-heading" class="section-title">Admin Operations Sign In</h2>
       <p class="section-note">
         Authorized for <strong>SUPER_ADMIN</strong>, <strong>OPERATIONS_ADMIN</strong>,
-        <strong>CLINICAL_ADMIN</strong>, and <strong>SUPPORT_ADMIN</strong> accounts only.
+        <strong>FINANCE_ADMIN</strong>, <strong>CLINICAL_ADMIN</strong>, and <strong>SUPPORT_ADMIN</strong> accounts only.
         Authentication uses HttpOnly SameSite=Strict session cookies and CSRF double-submit protection.
       </p>
       <form id="login-form" novalidate>
@@ -104,7 +104,14 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           </div>
         </div>
         <div id="overview-metrics" class="metrics-grid"></div>
-        <div class="card">
+        <div id="overview-partner-kyc-card" class="card hidden">
+          <h3 class="subsection-title">Pending Partner KYC Verification</h3>
+          <p id="overview-partner-kyc-summary" class="section-note">Loading partner verification requests…</p>
+          <button type="button" id="overview-open-partner-kyc" class="btn btn-primary">
+            Open Partner Verification Queue
+          </button>
+        </div>
+        <div id="overview-recent-card" class="card">
           <h3 class="subsection-title">Recent Home-Care Bookings (Latest 5)</h3>
           <div id="overview-recent-bookings" class="table-responsive"></div>
         </div>
@@ -231,6 +238,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
               <label for="new-user-role">Role</label>
               <select id="new-user-role" required>
                 <option value="OPERATIONS_ADMIN">OPERATIONS_ADMIN</option>
+                <option value="FINANCE_ADMIN">FINANCE_ADMIN</option>
                 <option value="CLINICAL_ADMIN">CLINICAL_ADMIN</option>
                 <option value="SUPPORT_ADMIN">SUPPORT_ADMIN</option>
                 <option value="SUPER_ADMIN">SUPER_ADMIN</option>
@@ -1027,6 +1035,17 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (auditTab) {
       auditTab.classList.toggle('hidden', !caps || !caps.canViewAuditLogs);
     }
+    const marketplaceTab = document.getElementById('nav-tab-marketplace');
+    if (marketplaceTab) {
+      marketplaceTab.classList.toggle(
+        'hidden',
+        !caps || (!caps.canReviewMarketplacePartners && !caps.canManageMarketplaceFinance)
+      );
+    }
+    const recentBookingsCard = document.getElementById('overview-recent-card');
+    if (recentBookingsCard) {
+      recentBookingsCard.classList.toggle('hidden', !caps || !caps.canViewBookings);
+    }
     const bookingsTab = document.getElementById('nav-tab-bookings');
     if (bookingsTab) {
       bookingsTab.classList.toggle('hidden', !caps || !caps.canViewBookings);
@@ -1070,16 +1089,27 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
     try {
       const caps = getRoleCapabilities(state.currentUser.role);
-      const requests = [
-        apiRequest('/api/v1/health'),
-        apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0'),
-        apiRequest('/api/v1/admin/users?limit=5&offset=0'),
-      ];
-      if (caps && caps.canViewAuditLogs) {
-        requests.push(apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0'));
+      if (!caps || !caps.canAccessDashboard) {
+        throw new Error('Your account is not authorized for the Admin Dashboard.');
       }
 
-      const [health, bookingsData, usersData, auditData] = await Promise.all(requests);
+      // Request only datasets explicitly allowed for this role. Hiding a tab is not
+      // an authorization boundary, and forbidden API calls must not be made at all.
+      const [health, bookingsData, usersData, auditData, marketplaceData] = await Promise.all([
+        apiRequest('/api/v1/health'),
+        caps.canViewBookings
+          ? apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0')
+          : Promise.resolve(null),
+        caps.canViewUsers
+          ? apiRequest('/api/v1/admin/users?limit=5&offset=0')
+          : Promise.resolve(null),
+        caps.canViewAuditLogs
+          ? apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0')
+          : Promise.resolve(null),
+        caps.canReviewMarketplacePartners
+          ? apiRequest('/api/v1/admin/marketplace/overview')
+          : Promise.resolve(null),
+      ]);
       clearNode(metricsNode);
 
       const cards = [
@@ -1087,22 +1117,42 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           label: 'Backend Service Health',
           value: health && health.status === 'ok' ? 'ONLINE (OK)' : 'DEGRADED',
         },
-        {
+      ];
+      if (caps.canViewBookings) {
+        cards.push({
           label: 'Total Home-Care Bookings',
           value: bookingsData && bookingsData.pagination ? bookingsData.pagination.total : 0,
-        },
-        {
+        });
+      }
+      if (caps.canViewUsers) {
+        cards.push({
           label: 'Registered User Accounts',
           value: usersData && usersData.pagination ? usersData.pagination.total : 0,
-        },
-        {
+        });
+      }
+      if (caps.canViewAuditLogs) {
+        cards.push({
           label: 'Recorded Audit Events',
-          value:
-            caps && caps.canViewAuditLogs && auditData && auditData.pagination
-              ? auditData.pagination.total
-              : 'Restricted by Role',
-        },
-      ];
+          value: auditData && auditData.pagination ? auditData.pagination.total : 0,
+        });
+      }
+      const pendingPartnerCount = marketplaceData && Array.isArray(marketplaceData.partners)
+        ? marketplaceData.partners.filter((partner) => partner.verificationStatus === 'PENDING_ADMIN_REVIEW').length
+        : 0;
+      if (caps.canReviewMarketplacePartners) {
+        cards.push({
+          label: 'Pending Partner KYC Requests',
+          value: pendingPartnerCount,
+        });
+        const kycCard = document.getElementById('overview-partner-kyc-card');
+        const kycSummary = document.getElementById('overview-partner-kyc-summary');
+        if (kycCard) kycCard.classList.remove('hidden');
+        if (kycSummary) {
+          kycSummary.textContent = pendingPartnerCount > 0
+            ? pendingPartnerCount + ' partner KYC request(s) are waiting for review. Open the queue to inspect each application.'
+            : 'No partner KYC requests are currently waiting for review.';
+        }
+      }
 
       cards.forEach((item) => {
         const card = el('div', 'metric-card');
@@ -1111,14 +1161,24 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         metricsNode.appendChild(card);
       });
 
-      renderBookingsTable(
-        recentNode,
-        bookingsData && Array.isArray(bookingsData.items) ? bookingsData.items : []
-      );
+      if (caps.canViewBookings) {
+        renderBookingsTable(
+          recentNode,
+          bookingsData && Array.isArray(bookingsData.items) ? bookingsData.items : []
+        );
+      } else {
+        clearNode(recentNode);
+      }
     } catch (err) {
       clearNode(metricsNode);
+      clearNode(recentNode);
       showBanner(err.message, err.status === 0 ? 'warning' : 'error');
     }
+  }
+
+  const openPartnerKycButton = document.getElementById('overview-open-partner-kyc');
+  if (openPartnerKycButton) {
+    openPartnerKycButton.addEventListener('click', () => switchScreen('marketplace'));
   }
 
   function renderBookingsTable(container, items) {
@@ -1878,7 +1938,12 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     table.appendChild(thead);
 
     const tbody = el('tbody');
-    partners.forEach((p) => {
+    const orderedPartners = partners.slice().sort((a, b) => {
+      const aPending = a.verificationStatus === 'PENDING_ADMIN_REVIEW' ? 1 : 0;
+      const bPending = b.verificationStatus === 'PENDING_ADMIN_REVIEW' ? 1 : 0;
+      return bPending - aPending;
+    });
+    orderedPartners.forEach((p) => {
       const tr = el('tr');
       tr.appendChild(el('td', '', p.displayName || '-'));
       tr.appendChild(el('td', '', p.partnerCategory || '-'));

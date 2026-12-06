@@ -90,6 +90,7 @@ fun PartnerMarketplaceConsoleSection(
   var otpInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var feedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmitting by remember { mutableStateOf(false) }
+  var isUpdatingDoctorAvailability by remember { mutableStateOf(false) }
 
   fun refreshPartnerWorkspace() {
     if (!backendClient.isBackendConfigured || !backendClient.hasActiveSessionToken()) {
@@ -128,6 +129,42 @@ fun PartnerMarketplaceConsoleSection(
           )
         }
       }
+    }
+  }
+
+  fun updateDoctorAvailability(nextAcceptingBookings: Boolean) {
+    if (isUpdatingDoctorAvailability) return
+    isUpdatingDoctorAvailability = true
+    coroutineScope.launch {
+      when (val result = marketplaceRepository.updatePartnerAvailability(nextAcceptingBookings)) {
+        is BackendApiResult.Success -> {
+          feedbackBanner = true to if (isHindi) {
+            if (nextAcceptingBookings) "आप अब नई कंसल्टेशन बुकिंग स्वीकार कर रहे हैं।"
+            else "नई बुकिंग रोक दी गई हैं; पहले से तय अपॉइंटमेंट बनी रहेंगी।"
+          } else {
+            if (nextAcceptingBookings) "You are now accepting new consultation bookings."
+            else "New bookings are paused; existing confirmed appointments remain unchanged."
+          }
+          refreshPartnerWorkspace()
+        }
+        is BackendApiResult.Unauthorized -> {
+          feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+          onSessionExpired()
+        }
+        is BackendApiResult.ValidationError -> {
+          feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+        }
+        is BackendApiResult.ApiError -> {
+          feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+        }
+        is BackendApiResult.NetworkError -> {
+          feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+        }
+        is BackendApiResult.OfflineMode -> {
+          feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+        }
+      }
+      isUpdatingDoctorAvailability = false
     }
   }
 
@@ -454,6 +491,49 @@ fun PartnerMarketplaceConsoleSection(
                     bg = if (profile.verificationStatus == "VERIFIED_APPROVED") SuccessLight else WarningLight,
                     textColor = if (profile.verificationStatus == "VERIFIED_APPROVED") SuccessGreen else WarningAmber
                   )
+                }
+
+                if (profile.partnerCategory == "DOCTOR" && profile.verificationStatus == "VERIFIED_APPROVED") {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = if (profile.isAcceptingBookings)
+                          (if (isHindi) "ऑनलाइन • नई बुकिंग चालू" else "ONLINE • Accepting bookings")
+                        else
+                          (if (isHindi) "ऑफलाइन • नई बुकिंग बंद" else "OFFLINE • Bookings paused"),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = if (profile.isAcceptingBookings) SuccessGreen else WarningAmber
+                      )
+                      Text(
+                        text = if (isHindi)
+                          "ऑनलाइन रहने पर नई कंसल्टेशन बुकिंग आ सकती हैं। पहले से तय अपॉइंटमेंट प्रभावित नहीं होंगी।"
+                        else
+                          "Online accepts new consultation bookings. Existing confirmed appointments are not cancelled.",
+                        fontSize = 11.sp,
+                        color = TextMuted
+                      )
+                    }
+                    Button(
+                      onClick = { updateDoctorAvailability(!profile.isAcceptingBookings) },
+                      enabled = !isUpdatingDoctorAvailability,
+                      modifier = Modifier.testTag("doctor_availability_toggle")
+                    ) {
+                      Text(
+                        text = if (isUpdatingDoctorAvailability)
+                          (if (isHindi) "बदल रहा है…" else "Updating…")
+                        else if (profile.isAcceptingBookings)
+                          (if (isHindi) "ऑफलाइन जाएँ" else "Go Offline")
+                        else
+                          (if (isHindi) "ऑनलाइन जाएँ" else "Go Online"),
+                        fontSize = 12.sp
+                      )
+                    }
+                  }
                 }
 
                 // 2. Payout Account Registration

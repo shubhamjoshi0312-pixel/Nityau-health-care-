@@ -82,6 +82,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   // Partner Booking Action State (F-07)
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
   const [partnerOtpInputs, setPartnerOtpInputs] = useState<Record<string, string>>({});
+  const [isSavingAvailability, setIsSavingAvailability] = useState(false);
 
   const isEligiblePartner = Boolean(user && PARTNER_ROLES.has(user.role));
 
@@ -270,6 +271,41 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
       }
+    }
+  };
+
+  const handleToggleDoctorAvailability = async () => {
+    const profile = workspace?.profile;
+    if (
+      !profile ||
+      profile.partnerCategory !== 'DOCTOR' ||
+      profile.verificationStatus !== 'VERIFIED_APPROVED' ||
+      isSavingAvailability
+    ) {
+      return;
+    }
+
+    setIsSavingAvailability(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const updated = await partnerApi.updateOwnProfile({
+        isAcceptingBookings: !profile.isAcceptingBookings,
+      });
+      setWorkspace((current) => current ? { ...current, profile: updated } : current);
+      setSuccessMsg(
+        updated.isAcceptingBookings
+          ? t('आप अब नई ऑनलाइन कंसल्टेशन बुकिंग स्वीकार कर रहे हैं।', 'You are now accepting new consultation bookings.')
+          : t('आपने नई बुकिंग रोक दी हैं। पहले से पुष्टि की गई अपॉइंटमेंट बनी रहेंगी।', 'New bookings are paused. Already confirmed appointments remain unchanged.')
+      );
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMsg(err.message);
+      } else {
+        setErrorMsg(t('उपलब्धता बदलना संभव नहीं हुआ। कृपया फिर कोशिश करें।', 'Could not update availability. Please try again.'));
+      }
+    } finally {
+      setIsSavingAvailability(false);
     }
   };
 
@@ -679,6 +715,32 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   >
                     KYC Status: {workspace.profile.verificationStatus}
                   </span>
+                  {workspace.profile.partnerCategory === 'DOCTOR' &&
+                    workspace.profile.verificationStatus === 'VERIFIED_APPROVED' && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                        <span className={`badge ${workspace.profile.isAcceptingBookings ? 'badge-verified' : 'badge-warning'}`}>
+                          {workspace.profile.isAcceptingBookings
+                            ? t('ऑनलाइन • नई बुकिंग चालू', 'ONLINE • Accepting bookings')
+                            : t('ऑफलाइन • नई बुकिंग बंद', 'OFFLINE • Bookings paused')}
+                        </span>
+                        <button
+                          type="button"
+                          className={`btn ${workspace.profile.isAcceptingBookings ? 'btn-outline' : 'btn-primary'}`}
+                          onClick={() => void handleToggleDoctorAvailability()}
+                          disabled={isSavingAvailability}
+                          aria-pressed={workspace.profile.isAcceptingBookings}
+                        >
+                          {isSavingAvailability
+                            ? t('बदल रहा है…', 'Updating…')
+                            : workspace.profile.isAcceptingBookings
+                              ? t('ऑफलाइन जाएँ', 'Go Offline')
+                              : t('ऑनलाइन जाएँ', 'Go Online')}
+                        </button>
+                        <span style={{ width: '100%', fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
+                          {t('ऑनलाइन का अर्थ है नई कंसल्टेशन बुकिंग स्वीकार करना; पहले से तय अपॉइंटमेंट रद्द नहीं होंगी।', 'Online means accepting new consultation bookings; existing confirmed appointments are not cancelled.')}
+                        </span>
+                      </div>
+                    )}
                 </div>
               </div>
 

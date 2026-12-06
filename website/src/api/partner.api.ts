@@ -16,6 +16,13 @@ export const partnerApi = {
     });
   },
 
+  async updateOwnProfile(input: { isAcceptingBookings?: boolean }): Promise<MarketplacePartnerSummary> {
+    return apiRequest<MarketplacePartnerSummary>('/partner/marketplace/profile', {
+      method: 'PATCH',
+      body: input,
+    });
+  },
+
   async getWorkspace(): Promise<PartnerWorkspaceOverview> {
     return apiRequest<PartnerWorkspaceOverview>('/partner/marketplace/workspace', {
       method: 'GET',

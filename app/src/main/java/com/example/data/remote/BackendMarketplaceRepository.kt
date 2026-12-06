@@ -955,6 +955,20 @@ class BackendMarketplaceRepository(
     )
   }
 
+  suspend fun updatePartnerAvailability(
+    isAcceptingBookings: Boolean
+  ): BackendApiResult<RemotePartnerProfileDto> {
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().put("isAcceptingBookings", isAcceptingBookings)
+    return backendClient.executeJsonRequest(
+      method = "PATCH",
+      path = "/api/v1/partner/marketplace/profile",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = ::parsePartnerProfileJson
+    )
+  }
+
   suspend fun registerPartnerProfile(
     input: RegisterPartnerProfileInput
   ): BackendApiResult<RemotePartnerProfileDto> {
