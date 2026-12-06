@@ -26,15 +26,15 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
     key: 'DOCTOR',
     partnerCategory: 'DOCTOR',
     title: {
-      hi: 'डॉक्टर परामर्श (Doctor Consultation)',
+      hi: 'डॉक्टर परामर्श',
       en: 'Doctor Consultation',
     },
     subtitle: {
-      hi: 'टोडाभीम एवं आसपास के पंजीकृत चिकित्सकों से क्लिनिक, टेली-परामर्श या गृह विज़िट बुकिंग',
+      hi: 'टोडाभीम और आसपास के पंजीकृत चिकित्सकों से क्लिनिक, वीडियो या घर पर परामर्श बुक करें',
       en: 'Book verified registered medical practitioners for clinic visits, teleconsultation, or home visits in Todabhim',
     },
     badge: {
-      hi: 'पंजीकृत चिकित्सक (NMC / RMC Verified)',
+      hi: 'लाइसेंस सत्यापन के बाद ही डॉक्टर सूची में दिखेंगे',
       en: 'Registered Medical Practitioners',
     },
     clinicalNotePrompt: {
@@ -46,7 +46,7 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
     key: 'LABORATORY',
     partnerCategory: 'LABORATORY',
     title: {
-      hi: 'पैथोलॉजी एवं लैब जांच (Lab Tests)',
+      hi: 'पैथोलॉजी एवं लैब जाँच',
       en: 'Diagnostic Lab Testing',
     },
     subtitle: {
@@ -66,7 +66,7 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
     key: 'PHLEBOTOMIST',
     partnerCategory: 'PHLEBOTOMIST',
     title: {
-      hi: 'घर से सैंपल कलेक्शन (Home Sample Collection)',
+      hi: 'घर से नमूना संग्रह',
       en: 'Home Sample Collection',
     },
     subtitle: {
@@ -86,7 +86,7 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
     key: 'PHARMACY',
     partnerCategory: 'PHARMACY',
     title: {
-      hi: 'दवा एवं फार्मेसी ऑर्डर (Pharmacy & Medicines)',
+      hi: 'दवा एवं फार्मेसी ऑर्डर',
       en: 'Pharmacy & Medicine Ordering',
     },
     subtitle: {
@@ -106,7 +106,7 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
     key: 'HOME_CARE',
     partnerCategory: 'STAFF_NURSE',
     title: {
-      hi: 'होम-केयर नर्सिंग एवं GDA सेवा (Home Care)',
+      hi: 'होम-केयर नर्सिंग एवं GDA सेवा',
       en: 'Home-Care Nursing, ICU & GDA Care',
     },
     subtitle: {
