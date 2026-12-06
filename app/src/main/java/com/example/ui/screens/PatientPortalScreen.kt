@@ -2704,32 +2704,69 @@ private fun FamilyCareCircleContent(
                 val targetState = !isEmergencyDisclosureGranted
                 coroutineScope.launch {
                   if (isServerSession) {
-                    privacyRepository.updateSingleConsent(
+                    when (val result = privacyRepository.updateSingleConsent(
                       purpose = "EMERGENCY_CONTACT_DISCLOSURE",
                       isGranted = targetState,
                       consentVersion = "1.0"
-                    )
-                  }
-                  NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
-                    preferencesRepo = preferencesRepo,
-                    patientId = patientId,
-                    isGuest = isGuest,
-                    purpose = "EMERGENCY_CONTACT_DISCLOSURE",
-                    isGranted = targetState,
-                    consentVersion = "1.0",
-                    isServerVerified = isServerSession
-                  )
-                  isEmergencyDisclosureGranted = targetState
-                  emergencyConsentAuditBanner = if (targetState) {
-                    if (isHindi)
-                      "EMERGENCY_CONTACT_DISCLOSURE सहमति प्रदान की गई और ऑडिट इतिहास में दर्ज की गई।"
-                    else
-                      "EMERGENCY_CONTACT_DISCLOSURE consent GRANTED and recorded in audit history."
+                    )) {
+                      is com.example.data.remote.BackendApiResult.Success -> {
+                        NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+                          preferencesRepo = preferencesRepo,
+                          patientId = patientId,
+                          isGuest = isGuest,
+                          purpose = "EMERGENCY_CONTACT_DISCLOSURE",
+                          isGranted = targetState,
+                          consentVersion = "1.0",
+                          isServerVerified = true
+                        )
+                        isEmergencyDisclosureGranted = targetState
+                        emergencyConsentAuditBanner = if (targetState) {
+                          if (isHindi)
+                            "सहमति सर्वर पर दर्ज हुई।"
+                          else
+                            "Consent successfully recorded on the server."
+                        } else {
+                          if (isHindi)
+                            "सहमति सर्वर पर वापस ली गई। 108/112 कॉलिंग चालू है।"
+                          else
+                            "Consent withdrawn on the server. 108/112 calling remains available."
+                        }
+                      }
+                      is com.example.data.remote.BackendApiResult.Unauthorized -> {
+                        emergencyConsentAuditBanner = if (isHindi)
+                          "सत्र समाप्त हो गया है। दोबारा लॉगिन करें।"
+                        else
+                          "Your session expired. Please sign in again."
+                      }
+                      else -> {
+                        emergencyConsentAuditBanner = if (isHindi)
+                          "सहमति सर्वर पर सेव नहीं हुई। स्थिति नहीं बदली। पुनः प्रयास करें।"
+                        else
+                          "Consent was not saved on the server. No change was made. Please retry."
+                      }
+                    }
                   } else {
-                    if (isHindi)
-                      "EMERGENCY_CONTACT_DISCLOSURE सहमति वापस ले ली गई। 108/112 आपातकालीन कॉलिंग पूर्णतः चालू है।"
-                    else
-                      "EMERGENCY_CONTACT_DISCLOSURE consent WITHDRAWN. 108/112 life-safety emergency calling remains 100% unrestricted."
+                    NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+                      preferencesRepo = preferencesRepo,
+                      patientId = patientId,
+                      isGuest = isGuest,
+                      purpose = "EMERGENCY_CONTACT_DISCLOSURE",
+                      isGranted = targetState,
+                      consentVersion = "1.0",
+                      isServerVerified = false
+                    )
+                    isEmergencyDisclosureGranted = targetState
+                    emergencyConsentAuditBanner = if (targetState) {
+                      if (isHindi)
+                        "सहमति इस डिवाइस पर स्थानीय रूप से दर्ज हुई।"
+                      else
+                        "Consent recorded locally on this device."
+                    } else {
+                      if (isHindi)
+                        "सहमति स्थानीय रूप से वापस ली गई। 108/112 कॉलिंग चालू है।"
+                      else
+                        "Consent withdrawn locally. 108/112 calling remains available."
+                    }
                   }
                 }
               },
