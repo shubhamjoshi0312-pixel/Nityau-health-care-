@@ -113,3 +113,24 @@ These items appear in service cards, partner categories or booking-mode enums, b
 - npm audit still reports exactly one HIGH direct dependency advisory: `zod@3.25.76`, affected range `<4.6.6`; npm reports the suggested patched version as `4.6.7` and marks it as a SemVer-major update. The audit step is report-only, so a green CI run does not mean the advisory is fixed.
 - Zod migration is still pending. Do not run `npm audit fix --force`; first complete a deliberate Zod 4 compatibility migration, update package.json and package-lock.json together, then rerun tests/build/audit.
 - This CI run verifies the staging branch source only. It does not mean the latest commits have been deployed to Render; Render deployment remains unchanged and production was not touched.
+
+
+## Admin Dashboard expansion — 2026-12-06
+- Added an authenticated Admin Dashboard tab for Privacy, DPDP and Data Rights in `backend/src/web/admin/admin-dashboard.assets.ts`.
+- The new workspace displays patient account lifecycle requests, privacy grievances, and data-rights request history. SUPER_ADMIN and OPERATIONS_ADMIN are the only roles allowed by the UI and backend privacy overview service; FINANCE_ADMIN remains blocked by the clinical/privacy firewall.
+- Added schema validation and `POST /api/v1/admin/privacy/grievances/:grievanceId/review` for audited grievance transitions to `IN_REVIEW` or `RESOLVED`. A resolved grievance cannot be reopened through this endpoint.
+- Extended `GET /api/v1/admin/privacy/overview` to include data-rights request history.
+- Account deactivation/deletion decisions require review notes; the UI adds an explicit confirmation before approval because permanent deletion can irreversibly anonymize identifiers.
+- Added automated tests for data-rights visibility, grievance review, Finance Admin denial, resolved-grievance transition guard, and Admin Dashboard asset delivery/security headers.
+- Backend CI run #97 (commit `6db5742581b731a5b9af8e5b2364260992dc1295`) passed: dependency installation, disposable PostgreSQL migrations, full backend tests, and TypeScript/Prisma build all succeeded. npm audit reported 0 vulnerabilities.
+- Backend CI run #98 (commit `674cb20d156eef71dcc5c74c152e8eaabe2d455f`) also passed. The new Admin Web Dashboard asset smoke test passed; all CI steps including migrations, tests and build completed successfully; npm audit reported 0 vulnerabilities.
+- Render backend staging and website staging were NOT deployed by this work. Production was not modified.
+
+## Website-to-Admin routing status — verification still required
+- The backend Admin Console is served by the Express backend at same-origin `/admin` and uses HttpOnly session cookies plus CSRF protection.
+- The website's Navbar currently links to `ADMIN_CONSOLE_URL`, whose default is the relative path `/admin`. The Vite development server proxies `/admin` to the backend locally; that development proxy is not automatically present on a deployed Render Static Site.
+- Current Render website service observed: `nityaayu-website-staging` (`srv-dca81s2vcj2c73dofh30`), static site, branch `main`, auto-deploy disabled, URL `https://nityaayu-website-staging.onrender.com`. Latest observed live deploy is commit `4e80af2f123747f4609233d355246acdfbce4e6c`.
+- Current Render backend staging service is a separate web service at `https://nityaayu-backend-staging.onrender.com`; auto-deploy is disabled. No custom-domain or rewrite configuration was confirmed from the service details available to this audit.
+- For the website Admin link to work while preserving same-origin cookie security, the deployed website needs a verified same-origin proxy/rewrite for `/admin/*` and `/api/v1/*` to the intended backend origin, or an explicitly configured Admin Console URL pointing at a backend custom domain. The API custom domain and DNS must be verified before using it.
+- Direct external access to `https://nityaayu.co.in` could not be verified in this audit. Do not claim that the new Admin Dashboard is live at that domain yet.
+- Next: verify the intended website/backend custom-domain routing and test the Admin login, navigation, every action and refresh flow through the actual website origin. Obtain explicit approval before changing Render routing, custom domains, service branches, or deploying.
