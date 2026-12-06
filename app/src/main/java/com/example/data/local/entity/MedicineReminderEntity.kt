@@ -44,6 +44,9 @@ data class MedicineReminderEntity(
   @ColumnInfo(name = "snoozed_until")
   val snoozedUntil: String? = null,
 
+  @ColumnInfo(name = "snoozed_until_epoch_millis")
+  val snoozedUntilEpochMillis: Long? = null,
+
   @ColumnInfo(name = "is_sample_data")
   val isSampleData: Boolean = false,
 
