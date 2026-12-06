@@ -392,6 +392,16 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <h3 class="subsection-title">2. Partner Service Catalog Approval Queue</h3>
           <div id="marketplace-services-container" class="table-responsive"></div>
         </div>
+        <div id="marketplace-disputes-card" class="card hidden">
+          <h3 class="subsection-title">3. Service Disputes &amp; Support Resolution</h3>
+          <p class="section-note">Review service disputes and record a reasoned outcome. Patient clinical notes are not displayed in this queue.</p>
+          <div id="marketplace-disputes-container" class="table-responsive"></div>
+        </div>
+        <div id="marketplace-recoveries-card" class="card hidden">
+          <h3 class="subsection-title">4. Partner Recovery Ledger (Read-only)</h3>
+          <p class="section-note">Outstanding recovery balances for Finance and Owner review. Repayment, waiver and deductions require separate controlled workflows.</p>
+          <div id="marketplace-recoveries-container" class="table-responsive"></div>
+        </div>
 
         <!-- 7C. Manual UTR Payment Verification (SUPER_ADMIN, FINANCE_ADMIN) -->
         <div id="marketplace-payments-card" class="card">
@@ -886,6 +896,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       canApproveMarketplacePartners: role === 'SUPER_ADMIN',
       canVerifyMarketplaceServices:
         role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN' || role === 'CLINICAL_ADMIN',
+      canResolveDisputes:
+        role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN' || role === 'CLINICAL_ADMIN' || role === 'SUPPORT_ADMIN',
       canManageMarketplaceFinance: role === 'SUPER_ADMIN' || role === 'FINANCE_ADMIN',
       canViewClinicalDetails: !isFinanceOnly,
     };
@@ -1039,7 +1051,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (marketplaceTab) {
       marketplaceTab.classList.toggle(
         'hidden',
-        !caps || (!caps.canReviewMarketplacePartners && !caps.canManageMarketplaceFinance)
+        !caps || (!caps.canReviewMarketplacePartners && !caps.canManageMarketplaceFinance && !caps.canResolveDisputes)
       );
     }
     const recentBookingsCard = document.getElementById('overview-recent-card');
@@ -1078,6 +1090,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (payoutsCard) {
       payoutsCard.classList.toggle('hidden', !caps || !caps.canManageMarketplaceFinance);
     }
+    const disputesCard = document.getElementById('marketplace-disputes-card');
+    if (disputesCard) {
+      disputesCard.classList.toggle('hidden', !caps || !caps.canResolveDisputes);
+    }
+    const recoveriesCard = document.getElementById('marketplace-recoveries-card');
+    if (recoveriesCard) {
+      recoveriesCard.classList.toggle('hidden', !caps || !caps.canManageMarketplaceFinance);
+    }
   }
 
   async function loadOverview() {
@@ -1106,7 +1126,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         caps.canViewAuditLogs
           ? apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0')
           : Promise.resolve(null),
-        caps.canReviewMarketplacePartners
+        (caps.canReviewMarketplacePartners || caps.canManageMarketplaceFinance || caps.canResolveDisputes)
           ? apiRequest('/api/v1/admin/marketplace/overview')
           : Promise.resolve(null),
       ]);
@@ -1144,6 +1164,10 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           label: 'Pending Partner KYC Requests',
           value: pendingPartnerCount,
         });
+        const pendingServices = marketplaceData && Array.isArray(marketplaceData.services)
+          ? marketplaceData.services.filter((item) => item.approvalStatus === 'PENDING_REVIEW' || item.approvalStatus === 'PENDING').length
+          : 0;
+        cards.push({ label: 'Service Catalogs Awaiting Review', value: pendingServices });
         const kycCard = document.getElementById('overview-partner-kyc-card');
         const kycSummary = document.getElementById('overview-partner-kyc-summary');
         if (kycCard) kycCard.classList.remove('hidden');
@@ -1154,6 +1178,17 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         }
       }
 
+      if (caps.canResolveDisputes) {
+        const openDisputes = marketplaceData && Array.isArray(marketplaceData.disputes)
+          ? marketplaceData.disputes.filter((item) => item.status === 'OPEN' || item.status === 'UNDER_ADMIN_REVIEW').length
+          : 0;
+        cards.push({ label: 'Open Service Disputes', value: openDisputes });
+      }
+      if (caps.canManageMarketplaceFinance && marketplaceData) {
+        cards.push({ label: 'Payments Awaiting Verification', value: (marketplaceData.payments || []).filter((item) => item.verificationStatus === 'PENDING').length });
+        cards.push({ label: 'Refund Requests', value: (marketplaceData.refunds || []).filter((item) => item.refundStatus === 'REFUND_REQUESTED').length });
+        cards.push({ label: 'Partner Payout Requests', value: (marketplaceData.payoutRequests || []).filter((item) => item.payoutStatus === 'REQUESTED' || item.payoutStatus === 'APPROVED_PROCESSING').length });
+      }
       cards.forEach((item) => {
         const card = el('div', 'metric-card');
         card.appendChild(el('p', 'metric-label', item.label));
@@ -1886,6 +1921,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const refundsBox = document.getElementById('marketplace-refunds-container');
     const reserveBox = document.getElementById('marketplace-reserve-summary');
     const payoutsBox = document.getElementById('marketplace-payouts-container');
+    const disputesBox = document.getElementById('marketplace-disputes-container');
+    const recoveriesBox = document.getElementById('marketplace-recoveries-container');
 
     clearNode(partnersBox);
     clearNode(servicesBox);
@@ -1893,8 +1930,11 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     clearNode(refundsBox);
     clearNode(reserveBox);
     clearNode(payoutsBox);
+    clearNode(disputesBox);
+    clearNode(recoveriesBox);
 
     try {
+      const caps = getRoleCapabilities(state.currentUser.role);
       const data = await apiRequest('/api/v1/admin/marketplace/overview');
       const caps = getRoleCapabilities(state.currentUser.role);
       if (caps && caps.canReviewMarketplacePartners) {
@@ -1907,7 +1947,11 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       if (caps && caps.canVerifyMarketplaceServices) {
         renderMarketplaceServicesTable(servicesBox, data ? data.services : []);
       }
+      if (caps && caps.canResolveDisputes) {
+        renderMarketplaceDisputesTable(disputesBox, data ? data.disputes : []);
+      }
       if (caps && caps.canManageMarketplaceFinance) {
+        renderMarketplaceRecoveriesTable(recoveriesBox, data ? data.recoveries : []);
         renderMarketplacePaymentsTable(paymentsBox, data ? data.payments : []);
         renderMarketplaceReserveAndRefunds(
           reserveBox,
@@ -1920,6 +1964,91 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     } catch (err) {
       showInlineAlert('marketplace-feedback', err.message, 'error');
     }
+  }
+
+  function renderMarketplaceDisputesTable(container, disputes) {
+    clearNode(container);
+    const pending = (disputes || []).filter((item) => item.status === 'OPEN' || item.status === 'UNDER_ADMIN_REVIEW');
+    if (!pending.length) {
+      container.appendChild(el('div', 'empty-state', 'No open service disputes require attention.'));
+      return;
+    }
+    const table = el('table', 'data-table');
+    const head = el('thead');
+    const row = el('tr');
+    ['Ticket ID', 'Booking ID', 'Category', 'Status', 'Raised', 'Resolution'].forEach((label) => row.appendChild(el('th', '', label)));
+    head.appendChild(row);
+    table.appendChild(head);
+    const body = el('tbody');
+    pending.forEach((ticket) => {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', ticket.id));
+      tr.appendChild(el('td', '', ticket.bookingId));
+      tr.appendChild(el('td', '', ticket.category || '-'));
+      tr.appendChild(el('td', '', ticket.status || '-'));
+      tr.appendChild(el('td', '', ticket.createdAt ? new Date(ticket.createdAt).toLocaleString() : '-'));
+      const actions = el('td');
+      [
+        { label: 'Patient Favour', status: 'RESOLVED_PATIENT_FAVOR', style: 'btn btn-primary' },
+        { label: 'Partner Favour', status: 'RESOLVED_PARTNER_FAVOR', style: 'btn btn-secondary' },
+        { label: 'Close', status: 'CLOSED', style: 'btn btn-danger' },
+      ].forEach((choice) => {
+        const btn = el('button', choice.style, choice.label);
+        btn.type = 'button';
+        btn.addEventListener('click', async () => {
+          const resolutionNotes = window.prompt('Enter the resolution reason (at least 5 characters).');
+          if (!resolutionNotes || resolutionNotes.trim().length < 5) return;
+          if (!window.confirm('Confirm this dispute outcome? This action will be recorded in the audit trail.')) return;
+          try {
+            await apiRequest('/api/v1/admin/marketplace/disputes/' + encodeURIComponent(ticket.id) + '/resolve', {
+              method: 'POST',
+              body: { status: choice.status, resolutionNotes: resolutionNotes.trim() },
+            });
+            showInlineAlert('marketplace-feedback', 'Dispute outcome saved.', 'success');
+            await loadMarketplaceOperations();
+          } catch (err) {
+            showInlineAlert('marketplace-feedback', err.message, 'error');
+          }
+        });
+        actions.appendChild(btn);
+      });
+      tr.appendChild(actions);
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    container.appendChild(table);
+  }
+
+  function renderMarketplaceRecoveriesTable(container, recoveries) {
+    clearNode(container);
+    const pending = (recoveries || []).filter((item) =>
+      item.recoveryStatus === 'PENDING_DEDUCTION' ||
+      item.recoveryStatus === 'PARTIALLY_RECOVERED' ||
+      item.recoveryStatus === 'DISPUTED_BY_PARTNER'
+    );
+    if (!pending.length) {
+      container.appendChild(el('div', 'empty-state', 'No outstanding partner recovery entries.'));
+      return;
+    }
+    const table = el('table', 'data-table');
+    const head = el('thead');
+    const row = el('tr');
+    ['Recovery ID', 'Partner Profile', 'Total', 'Recovered', 'Remaining', 'Status'].forEach((label) => row.appendChild(el('th', '', label)));
+    head.appendChild(row);
+    table.appendChild(head);
+    const body = el('tbody');
+    pending.forEach((item) => {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', item.id));
+      tr.appendChild(el('td', '', item.partnerProfileId || '-'));
+      tr.appendChild(el('td', '', formatPaiseAsInr(item.totalRecoveryAmountPaise)));
+      tr.appendChild(el('td', '', formatPaiseAsInr(item.recoveredAmountPaise)));
+      tr.appendChild(el('td', '', formatPaiseAsInr(item.remainingAmountPaise)));
+      tr.appendChild(el('td', '', item.recoveryStatus || '-'));
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    container.appendChild(table);
   }
 
   function renderMarketplacePartnersTable(container, partners, canApprovePartners) {
@@ -2088,12 +2217,12 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         const verifyBtn = el('button', 'btn btn-primary', 'Verify UTR (PAID)');
         verifyBtn.type = 'button';
         verifyBtn.addEventListener('click', async () => {
+          if (!window.confirm('Confirm that this UTR has been independently matched against the bank statement/provider record?')) return;
           try {
             await apiRequest('/api/v1/admin/marketplace/payments/' + encodeURIComponent(pay.id) + '/verify', {
               method: 'POST',
               body: {
-                verificationStatus: 'VERIFIED_SUCCESS',
-                verificationNotes: 'Manual UTR verified against bank statement by Finance Admin',
+                decision: 'VERIFY',
               },
             });
             showInlineAlert('marketplace-feedback', 'Manual UTR payment verified as PAID.', 'success');
@@ -2106,12 +2235,15 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         const rejectBtn = el('button', 'btn btn-danger', 'Reject UTR');
         rejectBtn.type = 'button';
         rejectBtn.addEventListener('click', async () => {
+          const rejectionReason = (window.prompt('Enter the reason for rejecting this payment (minimum 3 characters).') || '').trim();
+          if (rejectionReason.length < 3) return;
+          if (!window.confirm('Reject this payment and cancel its booking?')) return;
           try {
             await apiRequest('/api/v1/admin/marketplace/payments/' + encodeURIComponent(pay.id) + '/verify', {
               method: 'POST',
               body: {
-                verificationStatus: 'VERIFICATION_REJECTED',
-                verificationNotes: 'UTR reference mismatch or not received in bank statement',
+                decision: 'REJECT',
+                rejectionReason,
               },
             });
             showInlineAlert('marketplace-feedback', 'Manual UTR payment rejected.', 'warning');
@@ -2173,22 +2305,49 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         procBtn.type = 'button';
         procBtn.addEventListener('click', async () => {
           try {
+            const reason = window.prompt('Enter the refund approval reason (minimum 5 characters).');
+            if (!reason || reason.trim().length < 5) return;
+            if (!window.confirm('Start refund processing for ' + formatPaiseAsInr(r.requestedAmountPaise) + '? This does not confirm that money has been transferred.')) return;
             await apiRequest('/api/v1/admin/marketplace/refunds/' + encodeURIComponent(r.id) + '/process', {
               method: 'POST',
               body: {
-                refundStatus: 'REFUND_COMPLETED',
+                action: 'INITIATE_PROCESSING',
                 approvedAmountPaise: r.requestedAmountPaise,
-                allocationMode: 'PROPORTIONAL_REVERSAL',
-                externalRefundUtr: 'UTRREF' + Date.now(),
+                allocationMode: 'PROPORTIONAL',
+                reason: reason.trim(),
               },
             });
-            showInlineAlert('marketplace-feedback', 'Refund processed and ledger updated.', 'success');
+            showInlineAlert('marketplace-feedback', 'Refund moved to processing. After the bank/provider transfer, record its real UTR to confirm disbursement.', 'success');
             await loadMarketplaceOperations();
           } catch (err) {
             showInlineAlert('marketplace-feedback', err.message, 'error');
           }
         });
         actTd.appendChild(procBtn);
+      } else if (r.refundStatus === 'REFUND_PROCESSING') {
+        const confirmBtn = el('button', 'btn btn-primary', 'Confirm Bank Transfer');
+        confirmBtn.type = 'button';
+        confirmBtn.addEventListener('click', async () => {
+          const utr = (window.prompt('Enter the actual bank/provider refund UTR. Do not enter a placeholder.') || '').trim().toUpperCase();
+          if (!/^[A-Z0-9]{6,64}$/.test(utr)) {
+            showInlineAlert('marketplace-feedback', 'A valid actual refund UTR is required.', 'error');
+            return;
+          }
+          const reason = window.prompt('Enter reconciliation note (minimum 3 characters).');
+          if (!reason || reason.trim().length < 3) return;
+          if (!window.confirm('Confirm that the refund transfer has actually completed and the UTR matches the bank/provider record?')) return;
+          try {
+            await apiRequest('/api/v1/admin/marketplace/refunds/' + encodeURIComponent(r.id) + '/process', {
+              method: 'POST',
+              body: { action: 'CONFIRM_DISBURSED', disbursementReferenceUtr: utr, reason: reason.trim() },
+            });
+            showInlineAlert('marketplace-feedback', 'Refund disbursement reconciled.', 'success');
+            await loadMarketplaceOperations();
+          } catch (err) {
+            showInlineAlert('marketplace-feedback', err.message, 'error');
+          }
+        });
+        actTd.appendChild(confirmBtn);
       } else {
         actTd.appendChild(el('span', 'section-note', r.refundStatus || '-'));
       }
@@ -2231,12 +2390,18 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         const settleBtn = el('button', 'btn btn-primary', 'Mark Settled (UTR)');
         settleBtn.type = 'button';
         settleBtn.addEventListener('click', async () => {
+          const bankReferenceUtr = (window.prompt('Enter the actual bank UTR for this payout. Do not enter a placeholder.') || '').trim().toUpperCase();
+          if (!/^[A-Z0-9]{6,64}$/.test(bankReferenceUtr)) {
+            showInlineAlert('marketplace-feedback', 'A valid actual bank UTR is required.', 'error');
+            return;
+          }
+          if (!window.confirm('Confirm the payout has actually been transferred to the partner bank account?')) return;
           try {
             await apiRequest('/api/v1/admin/marketplace/payout-requests/' + encodeURIComponent(pr.id) + '/settle', {
               method: 'POST',
               body: {
-                payoutStatus: 'SETTLED_PAID',
-                bankUtrReference: 'UTRSET' + Date.now(),
+                decision: 'SETTLE',
+                bankReferenceUtr,
               },
             });
             showInlineAlert('marketplace-feedback', 'Partner payout marked SETTLED_PAID.', 'success');
