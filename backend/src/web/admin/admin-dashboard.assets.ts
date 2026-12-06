@@ -2040,10 +2040,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           try {
             await apiRequest('/api/v1/admin/marketplace/payments/' + encodeURIComponent(pay.id) + '/verify', {
               method: 'POST',
-              body: {
-                verificationStatus: 'VERIFIED_SUCCESS',
-                verificationNotes: 'Manual UTR verified against bank statement by Finance Admin',
-              },
+              body: { decision: 'VERIFY' },
             });
             showInlineAlert('marketplace-feedback', 'Manual UTR payment verified as PAID.', 'success');
             await loadMarketplaceOperations();
@@ -2059,8 +2056,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             await apiRequest('/api/v1/admin/marketplace/payments/' + encodeURIComponent(pay.id) + '/verify', {
               method: 'POST',
               body: {
-                verificationStatus: 'VERIFICATION_REJECTED',
-                verificationNotes: 'UTR reference mismatch or not received in bank statement',
+                decision: 'REJECT',
+                rejectionReason: 'UTR reference mismatch or not received in bank statement',
               },
             });
             showInlineAlert('marketplace-feedback', 'Manual UTR payment rejected.', 'warning');
@@ -2118,20 +2115,31 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
       const actTd = el('td');
       if (r.refundStatus === 'REFUND_REQUESTED') {
-        const procBtn = el('button', 'btn btn-primary', 'Approve & Process Refund');
+        const procBtn = el('button', 'btn btn-primary', 'Confirm Refund Disbursed (Bank UTR)');
         procBtn.type = 'button';
         procBtn.addEventListener('click', async () => {
+          const enteredUtr = window.prompt(
+            'Refund bank transfer pehle complete karne ke baad actual bank UTR enter karein. Koi demo/fake reference na daalein.'
+          );
+          if (!enteredUtr) return;
+          const disbursementReferenceUtr = enteredUtr.trim().toUpperCase();
+          if (!/^[A-Z0-9_-]{6,64}$/.test(disbursementReferenceUtr)) {
+            window.alert('Invalid UTR. Actual bank reference must be 6-64 letters, numbers, hyphens, or underscores.');
+            return;
+          }
+          if (!window.confirm('Confirm karein ki refund sach mein bank se disburse ho chuka hai aur UTR sahi hai?')) {
+            return;
+          }
           try {
             await apiRequest('/api/v1/admin/marketplace/refunds/' + encodeURIComponent(r.id) + '/process', {
               method: 'POST',
               body: {
-                refundStatus: 'REFUND_COMPLETED',
+                action: 'CONFIRM_DISBURSED',
                 approvedAmountPaise: r.requestedAmountPaise,
-                allocationMode: 'PROPORTIONAL_REVERSAL',
-                externalRefundUtr: 'UTRREF' + Date.now(),
+                disbursementReferenceUtr,
               },
             });
-            showInlineAlert('marketplace-feedback', 'Refund processed and ledger updated.', 'success');
+            showInlineAlert('marketplace-feedback', 'Refund disbursement recorded with the supplied bank UTR.', 'success');
             await loadMarketplaceOperations();
           } catch (err) {
             showInlineAlert('marketplace-feedback', err.message, 'error');
@@ -2177,18 +2185,34 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
       const actTd = el('td');
       if (pr.payoutStatus === 'REQUESTED' || pr.payoutStatus === 'APPROVED_PROCESSING') {
-        const settleBtn = el('button', 'btn btn-primary', 'Mark Settled (UTR)');
+        const settleBtn = el('button', 'btn btn-primary', 'Record Bank Settlement (UTR)');
         settleBtn.type = 'button';
         settleBtn.addEventListener('click', async () => {
+          const netAmountPaise = Number(pr.netDisbursedPaise || 0);
+          let bankReferenceUtr = '';
+          if (netAmountPaise > 0) {
+            const enteredUtr = window.prompt(
+              'Partner ko bank transfer pehle complete karne ke baad actual bank UTR enter karein. Koi demo/fake reference na daalein.'
+            );
+            if (!enteredUtr) return;
+            bankReferenceUtr = enteredUtr.trim().toUpperCase();
+            if (!/^[A-Z0-9_-]{6,64}$/.test(bankReferenceUtr)) {
+              window.alert('Invalid UTR. Actual bank reference must be 6-64 letters, numbers, hyphens, or underscores.');
+              return;
+            }
+          }
+          if (!window.confirm('Confirm karein ki partner payout sach mein bank se transfer ho chuka hai?')) {
+            return;
+          }
           try {
             await apiRequest('/api/v1/admin/marketplace/payout-requests/' + encodeURIComponent(pr.id) + '/settle', {
               method: 'POST',
               body: {
-                payoutStatus: 'SETTLED_PAID',
-                bankUtrReference: 'UTRSET' + Date.now(),
+                decision: 'SETTLE',
+                ...(bankReferenceUtr ? { bankReferenceUtr } : {}),
               },
             });
-            showInlineAlert('marketplace-feedback', 'Partner payout marked SETTLED_PAID.', 'success');
+            showInlineAlert('marketplace-feedback', 'Partner bank settlement recorded with the supplied reference.', 'success');
             await loadMarketplaceOperations();
           } catch (err) {
             showInlineAlert('marketplace-feedback', err.message, 'error');
