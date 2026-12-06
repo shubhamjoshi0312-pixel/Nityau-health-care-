@@ -755,6 +755,7 @@ fun PatientPortalScreen(
             appSessionState = appSessionState,
             preferencesRepo = preferencesRepo,
             privacyRepository = resolvedPrivacyRepository,
+            onSessionExpiredOrRevoked = onLogout,
             onOpenEmergency = { activeTab = NavigationTab.EMERGENCY }
           )
         }
@@ -2612,6 +2613,7 @@ private fun FamilyCareCircleContent(
   appSessionState: com.example.data.remote.AppSessionState = com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO,
   preferencesRepo: AppPreferencesRepository,
   privacyRepository: BackendPrivacyRepository,
+  onSessionExpiredOrRevoked: () -> Unit = {},
   onOpenEmergency: () -> Unit
 ) {
   val coroutineScope = rememberCoroutineScope()
@@ -2737,6 +2739,7 @@ private fun FamilyCareCircleContent(
                           "सत्र समाप्त हो गया है। दोबारा लॉगिन करें।"
                         else
                           "Your session expired. Please sign in again."
+                        onSessionExpiredOrRevoked()
                       }
                       else -> {
                         emergencyConsentAuditBanner = if (isHindi)
