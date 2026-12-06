@@ -29,6 +29,13 @@ export const adminReviewAccountLifecycleRequestSchema = z
   })
   .strict();
 
+export const adminReviewPrivacyGrievanceSchema = z
+  .object({
+    status: z.enum(['IN_REVIEW', 'RESOLVED']),
+    resolutionNotes: z.string().trim().min(5).max(500),
+  })
+  .strict();
+
 export const createDataRightsRequestSchema = z
   .object({
     requestType: z.enum(['DATA_PORTABILITY_COPY', 'DATA_CORRECTION', 'DATA_ERASURE']),
