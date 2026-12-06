@@ -3,7 +3,7 @@ import { AppError } from '../errors/app-error.js';
 import { ErrorCodes } from '../errors/error-codes.js';
 import { AuthenticatedRequest } from '../types/common.types.js';
 import { env, isStagingOrProductionEnv } from '../../config/env.js';
-import { redactSensitiveText } from '../utils/logger.util.js';
+import { logger, redactSensitiveText } from '../utils/logger.util.js';
 
 const SENSITIVE_INTERNAL_ERROR_PATTERNS =
   /(?:postgres(?:ql)?|prisma|sql|select\s+|insert\s+|update\s+|delete\s+|password authentication|econnrefused|enotfound|etimedout|host\s+")/i;
@@ -65,6 +65,22 @@ export const errorHandler = (
   }
 
   const rawMessage = err instanceof Error ? err.message : 'Unexpected server error';
+
+  // Keep the client response generic in staging/production, but emit enough
+  // non-sensitive diagnostics to identify the failing subsystem in Render.
+  const errorName = err instanceof Error ? err.name : 'UnknownError';
+  const errorCode =
+    err && typeof err === 'object' && 'code' in err &&
+    typeof (err as { code?: unknown }).code === 'string'
+      ? (err as { code: string }).code
+      : undefined;
+  logger.error('Unhandled API request error', {
+    requestId: authReq.id,
+    method: req.method,
+    path: req.path,
+    errorName,
+    ...(errorCode ? { errorCode } : {}),
+  });
   const isSensitiveOrProd =
     isStagingOrProductionEnv(env.NODE_ENV) || SENSITIVE_INTERNAL_ERROR_PATTERNS.test(rawMessage);
   const safeMessage = isSensitiveOrProd
