@@ -342,9 +342,9 @@ fun MedicineRemindersScreen(
                 )
                 Text(
                   text = if (isHindi)
-                    "समय पर दवा सूचनाएं प्राप्त करने के लिए सिस्टम सेटिंग्स में 'Alarms & Reminders' चालू करें।"
+                    "अधिक सटीक समय पर दवा अलर्ट पाने के लिए सिस्टम सेटिंग्स में 'Alarms & Reminders' चालू करें। अनुमति न होने पर अलर्ट देर से आ सकता है।"
                   else
-                    "Grant 'Alarms & Reminders' access in device settings to receive strictly on-time dose alerts.",
+                    "Grant 'Alarms & Reminders' access in device settings for more precise dose alerts. Without it, Android may delay notifications.",
                   fontSize = 11.sp,
                   color = TextDark
                 )
