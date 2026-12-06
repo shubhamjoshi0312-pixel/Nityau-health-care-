@@ -247,6 +247,38 @@ class NityaAyuSecurityAndPersistenceTest {
   }
 
   @Test
+  fun testMedicineAlarmScheduler_expiredAbsoluteSnoozeFallsBackToRegularDoseTime() {
+    val now = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.DECEMBER, 7, 7, 0, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val expiredSnooze = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.DECEMBER, 7, 0, 10, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val expectedRegularDose = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.DECEMBER, 7, 8, 0, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val reminder = MedicineReminderEntity(
+      id = "med_expired_snooze",
+      patientId = "p1",
+      medicineName = "Test medicine",
+      dosageInstructionEn = "1 dose",
+      dosageInstructionHi = "1 खुराक",
+      scheduledTime = "08:00 AM",
+      snoozedUntil = "12:10 AM",
+      snoozedUntilEpochMillis = expiredSnooze
+    )
+
+    assertEquals(
+      "An expired absolute snooze must return to the regular scheduled dose, not tomorrow's legacy snooze time",
+      expectedRegularDose,
+      MedicineAlarmScheduler.calculateTriggerTime(reminder, now)
+    )
+  }
+
+  @Test
   fun testMedicineReminderDao_persistsAbsoluteSnoozeTimestamp() = runBlocking {
     val reminder = MedicineReminderEntity(
       id = "med_epoch_persist",
