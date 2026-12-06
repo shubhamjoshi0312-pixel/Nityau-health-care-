@@ -1070,16 +1070,20 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
     try {
       const caps = getRoleCapabilities(state.currentUser.role);
-      const requests = [
+      // Request only the datasets this role is authorized to read. A single
+      // forbidden endpoint must not blank the entire dashboard for other roles.
+      const [health, bookingsData, usersData, auditData] = await Promise.all([
         apiRequest('/api/v1/health'),
-        apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0'),
-        apiRequest('/api/v1/admin/users?limit=5&offset=0'),
-      ];
-      if (caps && caps.canViewAuditLogs) {
-        requests.push(apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0'));
-      }
-
-      const [health, bookingsData, usersData, auditData] = await Promise.all(requests);
+        caps && caps.canViewBookings
+          ? apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0')
+          : Promise.resolve(null),
+        caps && caps.canViewUsers
+          ? apiRequest('/api/v1/admin/users?limit=5&offset=0')
+          : Promise.resolve(null),
+        caps && caps.canViewAuditLogs
+          ? apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0')
+          : Promise.resolve(null),
+      ]);
       clearNode(metricsNode);
 
       const cards = [
@@ -1089,11 +1093,21 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         },
         {
           label: 'Total Home-Care Bookings',
-          value: bookingsData && bookingsData.pagination ? bookingsData.pagination.total : 0,
+          value:
+            caps && caps.canViewBookings
+              ? bookingsData && bookingsData.pagination
+                ? bookingsData.pagination.total
+                : 0
+              : 'Restricted by Role',
         },
         {
           label: 'Registered User Accounts',
-          value: usersData && usersData.pagination ? usersData.pagination.total : 0,
+          value:
+            caps && caps.canViewUsers
+              ? usersData && usersData.pagination
+                ? usersData.pagination.total
+                : 0
+              : 'Restricted by Role',
         },
         {
           label: 'Recorded Audit Events',
