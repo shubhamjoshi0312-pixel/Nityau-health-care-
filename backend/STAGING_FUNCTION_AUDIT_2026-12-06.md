@@ -97,3 +97,10 @@ These items appear in service cards, partner categories or booking-mode enums, b
 - These are defense-in-depth mitigations for resource consumption; they do NOT remove the dependency advisory from npm audit. The advisory is fixed only in Zod 4.6.6+; no patched Zod 3 release is listed. Current app uses Zod 3 and has at least one Zod 3-specific `z.boolean({ required_error, invalid_type_error })` call, so a Zod 4.6.7 migration must include API compatibility edits and regression testing.
 - GitHub Actions run lookup did not yet return a CI run for the latest mitigation/test commit. Therefore these new tests and changes are committed but NOT YET CI-verified. Do not deploy them to Render staging until CI passes.
 - Latest code commit: `bf5d1de8cb271919fd79b4dbf4c4dd07eafd83c7`. Render staging was not deployed; production was not touched.
+
+
+## Follow-up correction — oversized body response
+- The first oversized-body regression test exposed that the generic error handler would otherwise turn Express body-parser's 413 error into a generic 500.
+- Added explicit safe handling for `entity.too.large` / HTTP 413 in `backend/src/common/middleware/error-handler.middleware.ts` (commit 9c47816b5d7ee936e215640d9d9d6cacd98377c5), returning HTTP 413 and a generic message without parser internals.
+- The regression test expects HTTP 413 for a 110 KB JSON request.
+- CI run lookup still returns no run for the mitigation commits. The current branch code changes and new tests are committed but awaiting automated execution. Do not deploy pending CI.
