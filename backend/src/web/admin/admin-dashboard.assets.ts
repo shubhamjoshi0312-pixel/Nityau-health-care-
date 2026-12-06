@@ -104,7 +104,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           </div>
         </div>
         <div id="overview-metrics" class="metrics-grid"></div>
-        <div class="card">
+        <div id="overview-recent-card" class="card">
           <h3 class="subsection-title">Recent Home-Care Bookings (Latest 5)</h3>
           <div id="overview-recent-bookings" class="table-responsive"></div>
         </div>
@@ -1027,6 +1027,17 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (auditTab) {
       auditTab.classList.toggle('hidden', !caps || !caps.canViewAuditLogs);
     }
+    const marketplaceTab = document.getElementById('nav-tab-marketplace');
+    if (marketplaceTab) {
+      marketplaceTab.classList.toggle(
+        'hidden',
+        !caps || (!caps.canReviewMarketplacePartners && !caps.canManageMarketplaceFinance)
+      );
+    }
+    const recentBookingsCard = document.getElementById('overview-recent-card');
+    if (recentBookingsCard) {
+      recentBookingsCard.classList.toggle('hidden', !caps || !caps.canViewBookings);
+    }
     const bookingsTab = document.getElementById('nav-tab-bookings');
     if (bookingsTab) {
       bookingsTab.classList.toggle('hidden', !caps || !caps.canViewBookings);
@@ -1070,16 +1081,24 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
     try {
       const caps = getRoleCapabilities(state.currentUser.role);
-      const requests = [
-        apiRequest('/api/v1/health'),
-        apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0'),
-        apiRequest('/api/v1/admin/users?limit=5&offset=0'),
-      ];
-      if (caps && caps.canViewAuditLogs) {
-        requests.push(apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0'));
+      if (!caps || !caps.canAccessDashboard) {
+        throw new Error('Your account is not authorized for the Admin Dashboard.');
       }
 
-      const [health, bookingsData, usersData, auditData] = await Promise.all(requests);
+      // Request only datasets explicitly allowed for this role. Hiding a tab is not
+      // an authorization boundary, and forbidden API calls must not be made at all.
+      const [health, bookingsData, usersData, auditData] = await Promise.all([
+        apiRequest('/api/v1/health'),
+        caps.canViewBookings
+          ? apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0')
+          : Promise.resolve(null),
+        caps.canViewUsers
+          ? apiRequest('/api/v1/admin/users?limit=5&offset=0')
+          : Promise.resolve(null),
+        caps.canViewAuditLogs
+          ? apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0')
+          : Promise.resolve(null),
+      ]);
       clearNode(metricsNode);
 
       const cards = [
@@ -1087,22 +1106,25 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           label: 'Backend Service Health',
           value: health && health.status === 'ok' ? 'ONLINE (OK)' : 'DEGRADED',
         },
-        {
+      ];
+      if (caps.canViewBookings) {
+        cards.push({
           label: 'Total Home-Care Bookings',
           value: bookingsData && bookingsData.pagination ? bookingsData.pagination.total : 0,
-        },
-        {
+        });
+      }
+      if (caps.canViewUsers) {
+        cards.push({
           label: 'Registered User Accounts',
           value: usersData && usersData.pagination ? usersData.pagination.total : 0,
-        },
-        {
+        });
+      }
+      if (caps.canViewAuditLogs) {
+        cards.push({
           label: 'Recorded Audit Events',
-          value:
-            caps && caps.canViewAuditLogs && auditData && auditData.pagination
-              ? auditData.pagination.total
-              : 'Restricted by Role',
-        },
-      ];
+          value: auditData && auditData.pagination ? auditData.pagination.total : 0,
+        });
+      }
 
       cards.forEach((item) => {
         const card = el('div', 'metric-card');
@@ -1111,12 +1133,17 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         metricsNode.appendChild(card);
       });
 
-      renderBookingsTable(
-        recentNode,
-        bookingsData && Array.isArray(bookingsData.items) ? bookingsData.items : []
-      );
+      if (caps.canViewBookings) {
+        renderBookingsTable(
+          recentNode,
+          bookingsData && Array.isArray(bookingsData.items) ? bookingsData.items : []
+        );
+      } else {
+        clearNode(recentNode);
+      }
     } catch (err) {
       clearNode(metricsNode);
+      clearNode(recentNode);
       showBanner(err.message, err.status === 0 ? 'warning' : 'error');
     }
   }
