@@ -31,7 +31,7 @@ const PatientProfilePage = lazy(() =>
 
 const AppContent: React.FC = () => {
   const { user, isInitializing } = useAuth();
-  const { t } = useLanguage();
+  const { t, language, setLanguage } = useLanguage();
   const [route, setRoute] = useState<AppPageRoute>({ page: 'AUTH', initialMode: 'LOGIN' });
 
   const handleNavigate = (nextRoute: AppPageRoute) => {
@@ -73,7 +73,12 @@ const AppContent: React.FC = () => {
         <header className="public-header">
           <div className="public-header-inner">
             <div className="public-brand"><NityaAyuCrest size={52} /><span><strong>NityaAyu Healthcare</strong><small>नित्यायु • CARE WITH TRUST</small></span></div>
-            <span className="public-location">{t('टोडाभीम, राजस्थान','Todabhim, Rajasthan')}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <span className="public-location">{t('टोडाभीम, राजस्थान','Todabhim, Rajasthan')}</span>
+              <button type="button" className="lang-toggle-btn" onClick={() => setLanguage(language === 'HI' ? 'EN' : 'HI')} aria-label={t('भाषा बदलें','Change language')}>
+                {language === 'HI' ? 'English' : 'हिन्दी'}
+              </button>
+            </div>
           </div>
         </header>
         <main className="public-main">
