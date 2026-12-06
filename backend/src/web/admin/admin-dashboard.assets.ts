@@ -104,6 +104,13 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           </div>
         </div>
         <div id="overview-metrics" class="metrics-grid"></div>
+        <div id="overview-partner-kyc-card" class="card hidden">
+          <h3 class="subsection-title">Pending Partner KYC Verification</h3>
+          <p id="overview-partner-kyc-summary" class="section-note">Loading partner verification requests…</p>
+          <button type="button" id="overview-open-partner-kyc" class="btn btn-primary">
+            Open Partner Verification Queue
+          </button>
+        </div>
         <div id="overview-recent-card" class="card">
           <h3 class="subsection-title">Recent Home-Care Bookings (Latest 5)</h3>
           <div id="overview-recent-bookings" class="table-responsive"></div>
@@ -1088,7 +1095,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
       // Request only datasets explicitly allowed for this role. Hiding a tab is not
       // an authorization boundary, and forbidden API calls must not be made at all.
-      const [health, bookingsData, usersData, auditData] = await Promise.all([
+      const [health, bookingsData, usersData, auditData, marketplaceData] = await Promise.all([
         apiRequest('/api/v1/health'),
         caps.canViewBookings
           ? apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0')
@@ -1098,6 +1105,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           : Promise.resolve(null),
         caps.canViewAuditLogs
           ? apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0')
+          : Promise.resolve(null),
+        caps.canReviewMarketplacePartners
+          ? apiRequest('/api/v1/admin/marketplace/overview')
           : Promise.resolve(null),
       ]);
       clearNode(metricsNode);
@@ -1126,6 +1136,23 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           value: auditData && auditData.pagination ? auditData.pagination.total : 0,
         });
       }
+      const pendingPartnerCount = marketplaceData && Array.isArray(marketplaceData.partners)
+        ? marketplaceData.partners.filter((partner) => partner.verificationStatus === 'PENDING_ADMIN_REVIEW').length
+        : 0;
+      if (caps.canReviewMarketplacePartners) {
+        cards.push({
+          label: 'Pending Partner KYC Requests',
+          value: pendingPartnerCount,
+        });
+        const kycCard = document.getElementById('overview-partner-kyc-card');
+        const kycSummary = document.getElementById('overview-partner-kyc-summary');
+        if (kycCard) kycCard.classList.remove('hidden');
+        if (kycSummary) {
+          kycSummary.textContent = pendingPartnerCount > 0
+            ? pendingPartnerCount + ' partner KYC request(s) are waiting for review. Open the queue to inspect each application.'
+            : 'No partner KYC requests are currently waiting for review.';
+        }
+      }
 
       cards.forEach((item) => {
         const card = el('div', 'metric-card');
@@ -1147,6 +1174,11 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       clearNode(recentNode);
       showBanner(err.message, err.status === 0 ? 'warning' : 'error');
     }
+  }
+
+  const openPartnerKycButton = document.getElementById('overview-open-partner-kyc');
+  if (openPartnerKycButton) {
+    openPartnerKycButton.addEventListener('click', () => switchScreen('marketplace'));
   }
 
   function renderBookingsTable(container, items) {
@@ -1906,7 +1938,12 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     table.appendChild(thead);
 
     const tbody = el('tbody');
-    partners.forEach((p) => {
+    const orderedPartners = partners.slice().sort((a, b) => {
+      const aPending = a.verificationStatus === 'PENDING_ADMIN_REVIEW' ? 1 : 0;
+      const bPending = b.verificationStatus === 'PENDING_ADMIN_REVIEW' ? 1 : 0;
+      return bPending - aPending;
+    });
+    orderedPartners.forEach((p) => {
       const tr = el('tr');
       tr.appendChild(el('td', '', p.displayName || '-'));
       tr.appendChild(el('td', '', p.partnerCategory || '-'));
