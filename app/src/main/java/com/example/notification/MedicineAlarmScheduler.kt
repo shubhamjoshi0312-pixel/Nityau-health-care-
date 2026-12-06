@@ -96,9 +96,18 @@ object MedicineAlarmScheduler {
     reminder: MedicineReminderEntity,
     nowMillis: Long = System.currentTimeMillis()
   ): Long {
-    return reminder.snoozedUntilEpochMillis
-      ?.takeIf { it > nowMillis }
-      ?: calculateNextTriggerTime(reminder.snoozedUntil ?: reminder.scheduledTime, nowMillis)
+    val absoluteSnooze = reminder.snoozedUntilEpochMillis
+    if (absoluteSnooze != null) {
+      // An expired absolute snooze must not fall back to its legacy clock string:
+      // doing so can incorrectly schedule it again tomorrow after reboot.
+      return if (absoluteSnooze > nowMillis) {
+        absoluteSnooze
+      } else {
+        calculateNextTriggerTime(reminder.scheduledTime, nowMillis)
+      }
+    }
+    // Legacy reminders created before schema v4 have no absolute timestamp.
+    return calculateNextTriggerTime(reminder.snoozedUntil ?: reminder.scheduledTime, nowMillis)
   }
 
   /**
