@@ -291,6 +291,24 @@ adminPrivacyRouter.get(
 );
 
 adminPrivacyRouter.post(
+  '/grievances/:grievanceId/review',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const actor = extractActor(req);
+      const updated = await privacyService.adminReviewPrivacyGrievance(
+        actor,
+        req.params.grievanceId as string,
+        req.body,
+        extractClientContext(req)
+      );
+      sendSuccess(res, updated, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminPrivacyRouter.post(
   '/account-requests/:requestId/review',
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
