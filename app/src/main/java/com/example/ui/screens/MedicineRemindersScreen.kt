@@ -390,7 +390,7 @@ fun MedicineRemindersScreen(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
               Text(
-                text = if (isHindi) "स्थानीय सुरक्षित भंडारण • मरीज दायरा" else "Encrypted Local Storage • Patient Scope",
+                text = if (isHindi) "स्थानीय भंडारण • मरीज दायरा" else "Local Storage • Patient Scope",
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 color = TextDark
