@@ -211,6 +211,7 @@ fun PatientPortalScreen(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val profileSaveSnackbarHostState = remember { SnackbarHostState() }
   val preferencesRepo = remember(context) {
     AppPreferencesRepository.getInstance(context.applicationContext)
   }
@@ -445,6 +446,7 @@ fun PatientPortalScreen(
     activeTab == NavigationTab.HOME && activeHomeFocusSection != null
 
   Scaffold(
+    snackbarHost = { SnackbarHost(hostState = profileSaveSnackbarHostState) },
     topBar = {
       if (!isFullScreenBookingActive) {
         TopAppBar(
@@ -580,6 +582,38 @@ fun PatientPortalScreen(
                 // In SERVER_AUTHENTICATED mode, keep Room cache strictly data-minimized (bloodGroup = "", allergies = "")
                 val minimizedBloodGroup = if (isServerSession) "" else bloodGroup.trim()
                 val minimizedAllergies = if (isServerSession) "" else allergies.trim()
+                var serverSaveSucceeded = !isServerSession
+                var serverSaveMessage: String? = null
+                if (isServerSession) {
+                  val allergyList = allergies
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .map { com.example.data.remote.RemoteAllergyDto(allergen = it, severity = "MILD") }
+                  when (val result = resolvedPatientRepository.updateProfile(
+                    com.example.data.remote.UpdatePatientProfileRequest(
+                      bloodGroup = bloodGroup.trim().takeIf { it.isNotBlank() },
+                      city = city.trim().takeIf { it.isNotBlank() },
+                      pincode = pincode.trim().takeIf { it.isNotBlank() },
+                      allergies = if (allergyList.isNotEmpty()) allergyList else null,
+                      preferredLanguage = if (isHindi) "hi" else "en"
+                    ),
+                    expectedUser = authenticatedUser
+                  )) {
+                    is com.example.data.remote.BackendApiResult.Success -> {
+                      serverSaveSucceeded = true
+                    }
+                    is com.example.data.remote.BackendApiResult.Unauthorized -> {
+                      serverSaveMessage = if (isHindi) "सत्र समाप्त हो गया है। कृपया दोबारा लॉगिन करें।" else "Your session expired. Please sign in again."
+                      onLogout()
+                    }
+                    else -> {
+                      serverSaveMessage = if (isHindi) "सर्वर पर सेव नहीं हुआ। इंटरनेट जाँचें और दोबारा प्रयास करें।" else "Could not save to the server. Check your connection and try again."
+                    }
+                  }
+                }
+                // Keep only minimized, non-clinical fields in Room for authenticated sessions.
+                // Clinical fields are persisted remotely only after a successful server response.
                 profileDao.upsert(
                   PatientLocalProfileEntity(
                     patientId = effectivePatientId,
@@ -592,21 +626,12 @@ fun PatientPortalScreen(
                     createdAt = patientProfile?.createdAt ?: now
                   )
                 )
-                if (isServerSession) {
-                  val allergyList = allergies
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                    .map { com.example.data.remote.RemoteAllergyDto(allergen = it, severity = "MILD") }
-                  resolvedPatientRepository.updateProfile(
-                    com.example.data.remote.UpdatePatientProfileRequest(
-                      bloodGroup = bloodGroup.trim().takeIf { it.isNotBlank() },
-                      city = city.trim().takeIf { it.isNotBlank() },
-                      pincode = pincode.trim().takeIf { it.isNotBlank() },
-                      allergies = if (allergyList.isNotEmpty()) allergyList else null,
-                      preferredLanguage = if (isHindi) "hi" else "en"
-                    )
+                if (serverSaveSucceeded) {
+                  profileSaveSnackbarHostState.showSnackbar(
+                    if (isHindi) "प्रोफ़ाइल सफलतापूर्वक सेव हुई।" else "Profile saved successfully."
                   )
+                } else if (serverSaveMessage != null) {
+                  profileSaveSnackbarHostState.showSnackbar(serverSaveMessage!!)
                 }
               }
             },
@@ -793,15 +818,33 @@ fun PatientPortalScreen(
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .map { com.example.data.remote.RemoteAllergyDto(allergen = it, severity = "MILD") }
-          resolvedPatientRepository.updateProfile(
+          when (val result = resolvedPatientRepository.updateProfile(
             com.example.data.remote.UpdatePatientProfileRequest(
               bloodGroup = data.bloodGroup.trim().takeIf { it.isNotBlank() },
               city = data.city.trim().takeIf { it.isNotBlank() },
               pincode = data.pincode.trim().takeIf { it.isNotBlank() },
               allergies = if (allergyList.isNotEmpty()) allergyList else null,
               preferredLanguage = if (isHindi) "hi" else "en"
-            )
-          )
+            ),
+            expectedUser = authenticatedUser
+          )) {
+            is com.example.data.remote.BackendApiResult.Success -> {
+              profileSaveSnackbarHostState.showSnackbar(
+                if (isHindi) "सहमति दर्ज हुई और मेडिकल प्रोफ़ाइल सेव हुई।" else "Consent recorded and medical profile saved."
+              )
+            }
+            is com.example.data.remote.BackendApiResult.Unauthorized -> {
+              profileSaveSnackbarHostState.showSnackbar(
+                if (isHindi) "सत्र समाप्त हो गया है। कृपया दोबारा लॉगिन करें।" else "Your session expired. Please sign in again."
+              )
+              onLogout()
+            }
+            else -> {
+              profileSaveSnackbarHostState.showSnackbar(
+                if (isHindi) "सहमति दर्ज हुई, लेकिन मेडिकल प्रोफ़ाइल सर्वर पर सेव नहीं हुई। दोबारा प्रयास करें।" else "Consent was recorded, but the medical profile was not saved to the server. Please retry."
+              )
+            }
+          }
         }
       },
       onDeclineConsent = {
