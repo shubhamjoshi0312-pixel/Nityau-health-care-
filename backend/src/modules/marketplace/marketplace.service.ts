@@ -1809,6 +1809,22 @@ export class MarketplaceService {
           throw new AppError('Service catalog item is not approved or is inactive', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
         }
 
+        // A real destination is mandatory for every service that sends a provider
+        // to the patient's home. Never create an apparently valid pickup/delivery
+        // booking with no address for the partner to act on.
+        const requiresServiceAddress = [
+          ServiceDeliveryMode.HOME_VISIT,
+          ServiceDeliveryMode.SAMPLE_PICKUP,
+          ServiceDeliveryMode.MEDICINE_DELIVERY,
+        ].includes(service.deliveryMode);
+        if (requiresServiceAddress && !input.patientAddress?.trim()) {
+          throw new AppError(
+            'A complete patient service address is required for home visit, sample pickup, and medicine delivery bookings',
+            400,
+            ErrorCodes.VALIDATION_ERROR
+          );
+        }
+
         const commissionConfig = await this.resolveEffectiveCommissionConfig(tx, {
           serviceCatalogId: service.id,
           partnerProfileId: partner.id,
