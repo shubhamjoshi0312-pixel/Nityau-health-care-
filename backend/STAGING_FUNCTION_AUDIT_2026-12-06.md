@@ -1,0 +1,53 @@
+# NityaAyu Staging Function Audit — 2026-12-06
+
+## Scope and safety
+- Repository: shubhamjoshi0312-pixel/Nityau-health-care-
+- Branch: staging/render-free-backend
+- Environment checked: Render staging backend + Neon branch nityaayu-staging-active
+- Production branch was not modified.
+- No real patient records or patient transactions were created during this audit.
+
+## Verified from live infrastructure
+- Render service nityaayu-backend-staging is configured for staging/render-free-backend.
+- Latest observed backend deploy: 067024cbb82e875fffe0dd7342355eee2e1245e6 — "Add safe API error diagnostics to staging backend" — status LIVE.
+- Runtime logs show the Node backend process started on 0.0.0.0:10000 with NODE_ENV=staging.
+- Render environment contains the expected key names DATABASE_URL, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, OTP_HMAC_SECRET, SMS_OTP_PROVIDER, SMS_PROVIDER_MODE, WEB_APP_ORIGIN, CORS_ORIGINS, TRUST_PROXY_HOPS and ABDM_GATEWAY_ENV. Secret values were not read.
+- Neon project nityaayu-staging (project id ancient-glitter-70866283), branch nityaayu-staging-active (br-weathered-smoke-azh1oh6h) is READY.
+- Staging public schema has 29 tables, including User, Patient, PatientConsent, HomeCareBooking, StaffAvailability, HomeCareAssignment, MarketplaceBooking, PartnerProfile, PaymentLedgerEntry, RefundRequest and ServiceDisputeTicket.
+- Prisma migration history shows four unique migrations applied: phase8b backend foundation, phase10e concurrency indexes, cp4 home-care unique index, and cp45 marketplace. The two failed cp45 attempts are recorded as rolled back; the final cp45 attempt is applied.
+- The latest Render deploy is LIVE and runtime startup logs are present.
+
+## Code paths present (not equivalent to production acceptance)
+- Authentication: register, login, current-session, logout and password-change routes exist with rate limiting and token authentication.
+- Patient: patient-scoped profile, profile completion and consent routes exist; patient router applies authentication and PATIENT role checks.
+- Home care: patient booking, booking listing/cancellation, staff availability and related assignment/attendance/care-task services are present.
+- Marketplace: partner profile, service catalog, availability, booking, admin and webhook routers/services are present. Operational partner routes enforce owner approval.
+- Privacy: public, patient and admin privacy/DPDP routes are mounted.
+- Admin: protected admin API and same-origin admin web dashboard are mounted.
+- Automated test files exist for auth middleware, patient profile, home care, staff, privacy/DPDP, admin operations/dashboard, marketplace and PostgreSQL concurrency.
+
+## Not yet verified end-to-end
+- Public HTTP GET /api/v1/health and /api/v1/health/ready from an external client. The Render service is live, but request-log/metrics evidence for these checks was not available in this audit.
+- Real OTP delivery/verification through the configured SMS provider.
+- Patient registration/login/session lifecycle against staging database.
+- Patient profile and consent persistence through the deployed API.
+- End-to-end home-care request → staff assignment → attendance OTP → care-task completion.
+- End-to-end partner KYC approval → service approval → availability → patient booking → partner response.
+- Payment gateway webhook signature, idempotency, refunds, settlement and payout with provider sandbox credentials.
+- Actual email/SMS notifications, file/report upload and download, and Android app against the deployed staging API.
+- Current complete backend test-suite result for this exact deployed commit. Existing test files and a live deployment do not prove every test passed.
+
+## Patient-safety release gate
+Do not enable real patient booking, real clinical care, live payments or real patient-data collection until:
+1. External liveness and database-readiness checks return expected success.
+2. The complete backend test suite passes on the exact release commit.
+3. Synthetic-data end-to-end tests pass for auth, consent, booking, assignment, cancellation, privacy rights and admin role separation.
+4. OTP, payment, webhook and notification providers are verified in sandbox/test mode.
+5. Backup/restore, access control, audit logs, incident contact and patient-facing support/escalation paths are verified.
+6. Android/web clients are tested against staging without bypassing authentication, consent or session protections.
+
+## Next work
+1. Verify the two health endpoints and review fresh runtime/request logs.
+2. Run the complete backend test suite against an isolated staging/test database.
+3. Execute synthetic-data end-to-end tests by patient, partner and admin role.
+4. Fix and re-test any failing path before enabling real users.
