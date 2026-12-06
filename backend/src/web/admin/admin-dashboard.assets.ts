@@ -1165,7 +1165,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           value: pendingPartnerCount,
         });
         const pendingServices = marketplaceData && Array.isArray(marketplaceData.services)
-          ? marketplaceData.services.filter((item) => item.approvalStatus === 'PENDING_REVIEW' || item.approvalStatus === 'PENDING').length
+          ? marketplaceData.services.filter((item) => item.approvalStatus === 'PENDING').length
           : 0;
         cards.push({ label: 'Service Catalogs Awaiting Review', value: pendingServices });
         const kycCard = document.getElementById('overview-partner-kyc-card');
@@ -1936,7 +1936,6 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     try {
       const caps = getRoleCapabilities(state.currentUser.role);
       const data = await apiRequest('/api/v1/admin/marketplace/overview');
-      const caps = getRoleCapabilities(state.currentUser.role);
       if (caps && caps.canReviewMarketplacePartners) {
         renderMarketplacePartnersTable(
           partnersBox,
@@ -2212,7 +2211,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       tr.appendChild(stTd);
 
       const actTd = el('td');
-      if (pay.verificationStatus === 'PAYMENT_PENDING_VERIFICATION') {
+      if (pay.verificationStatus === 'PENDING') {
         const bar = el('div', 'lookup-bar');
         const verifyBtn = el('button', 'btn btn-primary', 'Verify UTR (PAID)');
         verifyBtn.type = 'button';
@@ -2236,7 +2235,10 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         rejectBtn.type = 'button';
         rejectBtn.addEventListener('click', async () => {
           const rejectionReason = (window.prompt('Enter the reason for rejecting this payment (minimum 3 characters).') || '').trim();
-          if (rejectionReason.length < 3) return;
+          if (rejectionReason.length < 3) {
+            showInlineAlert('marketplace-feedback', 'A rejection reason of at least 3 characters is required.', 'error');
+            return;
+          }
           if (!window.confirm('Reject this payment and cancel its booking?')) return;
           try {
             await apiRequest('/api/v1/admin/marketplace/payments/' + encodeURIComponent(pay.id) + '/verify', {
@@ -2301,7 +2303,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
       const actTd = el('td');
       if (r.refundStatus === 'REFUND_REQUESTED') {
-        const procBtn = el('button', 'btn btn-primary', 'Approve & Process Refund');
+        const procBtn = el('button', 'btn btn-primary', 'Start Refund Processing');
         procBtn.type = 'button';
         procBtn.addEventListener('click', async () => {
           try {
