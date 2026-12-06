@@ -205,7 +205,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <h1 style={{ fontSize: '1.45rem', marginBottom: '0.35rem' }}>
           {mode === 'LOGIN'
             ? t('अपने नित्यायु खाते में लॉगिन करें', 'Sign In to Your NityaAyu Account')
-            : t('नया रोगी या पार्टनर खाता बनाएं', 'Create a Patient or Partner Account')}
+            : t('नया मरीज खाता बनाएं', 'Create a Patient Account')}
         </h1>
         <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.92rem', marginBottom: '1.25rem' }}>
           {t(
@@ -239,7 +239,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   className="form-input"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder={t('उदा. रामेश्वर मीणा / डॉ. कविता शर्मा', 'e.g. Rameshwar Meena / Dr. Kavita Sharma')}
+                  placeholder={t('उदा. रामेश्वर मीणा', 'e.g. Rameshwar Meena')}
                   required
                 />
               </div>
