@@ -65,9 +65,9 @@ export class AuthService {
     const input = validateRegisterInput(rawInput);
     const requestedRole = input.role ?? UserRole.PATIENT;
 
-    if (RESTRICTED_ADMIN_ROLES.has(requestedRole)) {
+    if (requestedRole !== UserRole.PATIENT) {
       throw AppError.forbidden(
-        `Self-registration for administrative role '${requestedRole}' is not permitted`,
+        'Self-registration is limited to patient accounts. Partner and staff accounts must be created by NityaAyu administration after verification.',
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       );
     }
