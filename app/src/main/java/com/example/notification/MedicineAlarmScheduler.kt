@@ -38,10 +38,7 @@ object MedicineAlarmScheduler {
     }
 
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-    val nowMillis = System.currentTimeMillis()
-    val triggerTime = reminder.snoozedUntilEpochMillis
-      ?.takeIf { it > nowMillis }
-      ?: calculateNextTriggerTime(reminder.snoozedUntil ?: reminder.scheduledTime, nowMillis)
+    val triggerTime = calculateTriggerTime(reminder)
 
     val intent = Intent(context, MedicineAlarmReceiver::class.java).apply {
       action = ACTION_MEDICINE_REMINDER
@@ -89,6 +86,19 @@ object MedicineAlarmScheduler {
       alarmManager.cancel(pendingIntent)
       pendingIntent.cancel()
     }
+  }
+
+  /**
+   * Resolves a reminder's next alarm time. A valid absolute snooze timestamp takes precedence;
+   * otherwise the regular or legacy string-based schedule is used.
+   */
+  fun calculateTriggerTime(
+    reminder: MedicineReminderEntity,
+    nowMillis: Long = System.currentTimeMillis()
+  ): Long {
+    return reminder.snoozedUntilEpochMillis
+      ?.takeIf { it > nowMillis }
+      ?: calculateNextTriggerTime(reminder.snoozedUntil ?: reminder.scheduledTime, nowMillis)
   }
 
   /**
