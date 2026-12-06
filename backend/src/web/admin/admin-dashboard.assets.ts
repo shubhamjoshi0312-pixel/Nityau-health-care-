@@ -415,8 +415,13 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         </div>
 
         <!-- 7C. Manual UTR Payment Verification (SUPER_ADMIN, FINANCE_ADMIN) -->
+        <div id="marketplace-payout-accounts-card" class="card hidden">
+          <h3 class="subsection-title">5. Partner Bank Account Verification</h3>
+          <p class="section-note">Verify beneficiary details before partner payouts. Only masked destination details are displayed.</p>
+          <div id="marketplace-payout-accounts-container" class="table-responsive"></div>
+        </div>
         <div id="marketplace-payments-card" class="card">
-          <h3 class="subsection-title">3. Manual UTR Payment Verification Queue</h3>
+          <h3 class="subsection-title">6. Manual UTR Payment Verification Queue</h3>
           <p class="section-note">
             Authorized for SUPER_ADMIN and FINANCE_ADMIN. Only mark a payment verified after independently matching its UTR/reference against the bank or provider record.
           </p>
@@ -1110,6 +1115,10 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (refundsCard) {
       refundsCard.classList.toggle('hidden', !caps || !caps.canManageMarketplaceFinance);
     }
+    const payoutAccountsCard = document.getElementById('marketplace-payout-accounts-card');
+    if (payoutAccountsCard) {
+      payoutAccountsCard.classList.toggle('hidden', !caps || !caps.canManageMarketplaceFinance);
+    }
     const payoutsCard = document.getElementById('marketplace-payouts-card');
     if (payoutsCard) {
       payoutsCard.classList.toggle('hidden', !caps || !caps.canManageMarketplaceFinance);
@@ -1209,6 +1218,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         cards.push({ label: 'Open Service Disputes', value: openDisputes });
       }
       if (caps.canManageMarketplaceFinance && marketplaceData) {
+        cards.push({ label: 'Payout Accounts Awaiting Verification', value: (marketplaceData.payoutAccounts || []).filter((item) => item.verificationStatus === 'PENDING_VERIFICATION').length });
         cards.push({ label: 'Payments Awaiting Verification', value: (marketplaceData.payments || []).filter((item) => item.verificationStatus === 'PENDING').length });
         cards.push({ label: 'Refund Requests', value: (marketplaceData.refunds || []).filter((item) => item.refundStatus === 'REFUND_REQUESTED').length });
         cards.push({ label: 'Partner Payout Requests', value: (marketplaceData.payoutRequests || []).filter((item) => item.payoutStatus === 'REQUESTED' || item.payoutStatus === 'APPROVED_PROCESSING').length });
@@ -1948,6 +1958,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const payoutsBox = document.getElementById('marketplace-payouts-container');
     const disputesBox = document.getElementById('marketplace-disputes-container');
     const recoveriesBox = document.getElementById('marketplace-recoveries-container');
+    const payoutAccountsBox = document.getElementById('marketplace-payout-accounts-container');
 
     clearNode(partnersBox);
     clearNode(servicesBox);
@@ -1957,6 +1968,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     clearNode(payoutsBox);
     clearNode(disputesBox);
     clearNode(recoveriesBox);
+    clearNode(payoutAccountsBox);
 
     try {
       const caps = getRoleCapabilities(state.currentUser.role);
@@ -1975,6 +1987,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         renderMarketplaceDisputesTable(disputesBox, data ? data.disputes : []);
       }
       if (caps && caps.canManageMarketplaceFinance) {
+        renderMarketplacePayoutAccountsTable(payoutAccountsBox, data ? data.payoutAccounts : []);
         renderMarketplaceRecoveriesTable(recoveriesBox, data ? data.recoveries : []);
         renderMarketplacePaymentsTable(paymentsBox, data ? data.payments : []);
         renderMarketplaceReserveAndRefunds(
@@ -2037,6 +2050,68 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         actions.appendChild(btn);
       });
       tr.appendChild(actions);
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    container.appendChild(table);
+  }
+
+  function renderMarketplacePayoutAccountsTable(container, accounts) {
+    clearNode(container);
+    const pending = (accounts || []).filter((account) => account.verificationStatus === 'PENDING_VERIFICATION');
+    if (!pending.length) {
+      container.appendChild(el('div', 'empty-state', 'No partner bank accounts are awaiting verification.'));
+      return;
+    }
+    const table = el('table', 'data-table');
+    const head = el('thead');
+    const row = el('tr');
+    ['Payout Account ID', 'Partner Profile', 'Beneficiary', 'Masked Destination', 'Method', 'Status', 'Action'].forEach((label) => row.appendChild(el('th', '', label)));
+    head.appendChild(row);
+    table.appendChild(head);
+    const body = el('tbody');
+    pending.forEach((account) => {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', account.id));
+      tr.appendChild(el('td', '', account.partnerProfileId || '-'));
+      tr.appendChild(el('td', '', account.beneficiaryName || '-'));
+      tr.appendChild(el('td', '', account.maskedDestination || '-'));
+      tr.appendChild(el('td', '', account.payoutMethod || '-'));
+      tr.appendChild(el('td', '', account.verificationStatus || '-'));
+      const action = el('td');
+      const verify = el('button', 'btn btn-primary', 'Verify Account');
+      verify.type = 'button';
+      verify.addEventListener('click', async () => {
+        if (!window.confirm('Confirm that the beneficiary name and masked bank destination have been independently checked against the partner documents/bank proof?')) return;
+        try {
+          await apiRequest('/api/v1/admin/marketplace/payout-accounts/' + encodeURIComponent(account.id) + '/verify', {
+            method: 'PATCH',
+            body: { verificationStatus: 'VERIFIED' },
+          });
+          showInlineAlert('marketplace-feedback', 'Partner payout account verified.', 'success');
+          await loadMarketplaceOperations();
+        } catch (err) {
+          showInlineAlert('marketplace-feedback', err.message, 'error');
+        }
+      });
+      const reject = el('button', 'btn btn-danger', 'Reject Account');
+      reject.type = 'button';
+      reject.addEventListener('click', async () => {
+        if (!window.confirm('Reject this partner payout account? The partner will need to submit corrected details.')) return;
+        try {
+          await apiRequest('/api/v1/admin/marketplace/payout-accounts/' + encodeURIComponent(account.id) + '/verify', {
+            method: 'PATCH',
+            body: { verificationStatus: 'REJECTED' },
+          });
+          showInlineAlert('marketplace-feedback', 'Partner payout account rejected.', 'warning');
+          await loadMarketplaceOperations();
+        } catch (err) {
+          showInlineAlert('marketplace-feedback', err.message, 'error');
+        }
+      });
+      action.appendChild(verify);
+      action.appendChild(reject);
+      tr.appendChild(action);
       body.appendChild(tr);
     });
     table.appendChild(body);
