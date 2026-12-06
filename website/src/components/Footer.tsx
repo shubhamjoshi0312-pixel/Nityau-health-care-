@@ -27,7 +27,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
           </div>
           <p style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.85)' }}>
             {t(
-              'टोडाभीम और करौली क्षेत्र के परिवारों के लिए सत्यापित डॉक्टर, पैथोलॉजी लैब, घर से सैंपल कलेक्शन, फार्मेसी और होम-केयर नर्सिंग सेवा।',
+              'टोडाभीम और करौली क्षेत्र के परिवारों के लिए डॉक्टर परामर्श, लैब जाँच, दवाइयों और होम-केयर सेवाओं की जानकारी व उपलब्धता से जुड़ने का एक आसान माध्यम।',
               'Connecting families in Todabhim and Karauli district with verified doctors, pathology labs, home sample collection, pharmacies, and clinical home-care nursing.'
             )}
           </p>

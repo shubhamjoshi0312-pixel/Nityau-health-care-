@@ -107,6 +107,12 @@ const AppContent: React.FC = () => {
             </div>
           </section>
           <div className="public-emergency">{t('आपातकाल में बुकिंग का इंतज़ार न करें। भारत में 112 या उपलब्ध एम्बुलेंस सहायता 108 पर कॉल करें।','In an emergency, do not wait for a booking. Call 112 or ambulance assistance 108 where available in India.')}</div>
+          <section className="card" aria-labelledby="public-legal-heading" style={{ marginTop: '1.5rem' }}>
+            <h2 id="public-legal-heading">{t('वेबसाइट और संचालक की जानकारी','Website and operator information')}</h2>
+            <p><strong>NityaAyu Healthcare</strong> • {t('टोडाभीम, राजस्थान, भारत','Todabhim, Rajasthan, India')}</p>
+            <p>{t('कानूनी इकाई/फर्म का पंजीकृत नाम, CIN, पंजीकृत कार्यालय का पता और शिकायत अधिकारी का आधिकारिक संपर्क अभी पुष्टि और प्रकाशन के लिए लंबित है।','The registered legal entity/firm name, CIN, registered office address and official grievance contact are pending confirmation and publication.')}</p>
+            <p>{t('यह प्रारंभिक सेवा परिचय है। कृपया फिलहाल वेबसाइट पर संवेदनशील स्वास्थ्य जानकारी या भुगतान साझा न करें। सेवाएँ स्थानीय पार्टनर की वास्तविक उपलब्धता और सत्यापन पर निर्भर हैं।','This is an introductory service listing. Please do not submit sensitive health information or payments through this website at this stage. Services depend on actual local partner availability and verification.')}</p>
+          </section>
         </main>
         <footer className="public-footer">NityaAyu Healthcare <span>नित्यायु • CARE WITH TRUST</span></footer>
       </div>

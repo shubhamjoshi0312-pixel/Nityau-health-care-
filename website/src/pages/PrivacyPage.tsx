@@ -215,6 +215,20 @@ export const PrivacyPage: React.FC<PrivacyPageProps> = ({ onNavigate }) => {
         </div>
       )}
 
+      <section className="card" style={{ marginBottom: '1.5rem' }} aria-labelledby="operator-details-heading">
+        <h2 id="operator-details-heading" style={{ fontSize: '1.2rem', marginTop: 0 }}>
+          {t('वेबसाइट संचालक की जानकारी', 'Website operator information')}
+        </h2>
+        <p><strong>{t('संचालक / सेवा नाम:', 'Operator / service name:')}</strong> NityaAyu Healthcare</p>
+        <p><strong>{t('सेवा क्षेत्र:', 'Service area:')}</strong> {t('टोडाभीम, राजस्थान, भारत', 'Todabhim, Rajasthan, India')}</p>
+        <p><strong>{t('कानूनी इकाई और पंजीकरण:', 'Legal entity and registration:')}</strong> {t('कंपनी/फर्म का कानूनी नाम, CIN या अन्य पंजीकरण संख्या अभी प्रकाशित नहीं की गई है। पंजीकरण की स्थिति और लागू विवरण की पुष्टि लंबित है।', 'The legal company/firm name, CIN or other registration number has not yet been published. Registration status and applicable details are pending confirmation.')}</p>
+        <p><strong>{t('पंजीकृत कार्यालय का पता:', 'Registered office address:')}</strong> {t('आधिकारिक पंजीकृत कार्यालय का पता अभी पुष्टि नहीं हुआ है।', 'The official registered office address has not yet been confirmed.')}</p>
+        <p><strong>{t('गोपनीयता/शिकायत संपर्क:', 'Privacy / grievance contact:')}</strong> {t('आधिकारिक संपर्क ईमेल, फोन और शिकायत अधिकारी का विवरण पुष्टि होने पर यहाँ प्रकाशित किया जाएगा।', 'The official contact email, phone number and grievance officer details will be published here once confirmed.')}</p>
+        <div className="alert alert-info" role="note">
+          {t('यह प्रारंभिक वेबसाइट पहचान सूचना है, पूर्ण कानूनी नोटिस या पंजीकरण प्रमाण नहीं। कृपया इस समय वेबसाइट पर संवेदनशील स्वास्थ्य जानकारी या भुगतान साझा न करें।', 'This is preliminary website identification information, not a complete legal notice or proof of registration. Please do not submit sensitive health information or payments through the website at this stage.')}
+        </div>
+      </section>
+
       {/* Patient Granular Consent Toggles */}
       <section style={{ marginBottom: '2rem' }}>
         <h2 style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>

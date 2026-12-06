@@ -32,14 +32,6 @@ export interface AuthSessionResponse {
 }
 export const AuthSessionResponse = {};
 
-const RESTRICTED_ADMIN_ROLES = new Set<UserRole>([
-  UserRole.SUPER_ADMIN,
-  UserRole.OPERATIONS_ADMIN,
-  UserRole.FINANCE_ADMIN,
-  UserRole.CLINICAL_ADMIN,
-  UserRole.SUPPORT_ADMIN,
-]);
-
 function sanitizeUser(user: UserEntity): SanitizedUserResponse {
   return {
     id: user.id,
@@ -65,9 +57,9 @@ export class AuthService {
     const input = validateRegisterInput(rawInput);
     const requestedRole = input.role ?? UserRole.PATIENT;
 
-    if (RESTRICTED_ADMIN_ROLES.has(requestedRole)) {
+    if (requestedRole !== UserRole.PATIENT) {
       throw AppError.forbidden(
-        `Self-registration for administrative role '${requestedRole}' is not permitted`,
+        'Self-registration is limited to patient accounts. Partner and staff accounts must be created by NityaAyu administration after verification.',
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       );
     }

@@ -64,8 +64,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
               </div>
               <div className="brand-subtitle">
                 {t(
-                  'टोडाभीम, राजस्थान (321611) • सत्यापित ग्रामीण स्वास्थ्य नेटवर्क',
-                  'Todabhim, Rajasthan (321611) • Verified Healthcare Network'
+                  'टोडाभीम, राजस्थान (321611) • ग्रामीण स्वास्थ्य सेवा पोर्टल',
+                  'Todabhim, Rajasthan (321611) • Healthcare Services Portal'
                 )}
               </div>
             </div>
