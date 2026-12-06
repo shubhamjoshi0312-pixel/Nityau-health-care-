@@ -67,3 +67,23 @@ These items appear in service cards, partner categories or booking-mode enums, b
 - The GitHub connector did not return a workflow run for the workflow commit at the time of this check. Therefore CI has been configured but its first execution/result is still pending; no test-pass claim is made.
 - Render staging service configuration uses `/api/v1/health/ready` as its deployment health-check path. The latest deployment is LIVE, which is evidence Render accepted the readiness health check at deployment time. This is not a substitute for a fresh external request or a full patient workflow test.
 - Render app logs show successful process starts. No request-log entries were available in the queried period, so real patient/API traffic has not been verified.
+
+
+## CI verification update — 2026-12-06
+- Backend CI run #81 (commit fd79259462d0c2cbebcfe0f8f855a06b4e4b9290) completed successfully: 100 tests passed, 0 failed; disposable PostgreSQL migrations applied; Prisma Client generation and TypeScript build succeeded.
+- Backend CI run #82 (commit a020271e8619093026b991b1ee4835c3c7a3b62f) also completed successfully with the same test, migration and build stages.
+- CI uses an ephemeral PostgreSQL service/database only. No staging or production patient records were used.
+- This supersedes the earlier note that the first CI execution was pending.
+
+## Dependency security finding
+- CI npm audit identified one HIGH-severity direct dependency advisory for `zod`.
+- Locked version: `zod@3.25.76`; package.json currently allows only the Zod 3 line (`^3.23.8`).
+- GitHub Advisory Database entry GHSA-mrhx-c7xc-m3w5 / CVE-2023-54404 describes memory-exhaustion denial of service when validating oversized arrays without a length constraint; affected range is versions below 4.6.6 and patched versions start at 4.6.6. See https://github.com/advisories/GHSA-mrhx-c7xc-m3w5.
+- Source search found the backend's explicit Zod array schemas in privacy and marketplace inputs bounded with maximum lengths (20 and 200 respectively). This reduces exposure in those inspected paths, but does not make the vulnerable dependency version patched or prove all paths safe.
+- No automatic `npm audit fix --force` was run. The suggested fix is a major upgrade to Zod 4.6.7; backend schemas currently use Zod 3-era APIs (including legacy validation option signatures). A compatibility migration and full regression test are required before changing the lockfile. Treat this HIGH finding as OPEN; do not represent the dependency as fixed.
+
+## Immediate remaining validation
+1. Migrate Zod safely to a patched release (or document a reviewed temporary mitigation), then rerun CI and audit.
+2. Run synthetic-data end-to-end tests against the staging API for patient registration/login, consent persistence, booking, cancellation and role separation. Existing CI unit/integration tests are not deployed-API E2E evidence.
+3. Verify live staging health/readiness from an external client and validate OTP delivery in provider test mode.
+4. Keep real patient data, live bookings and live payments disabled until the patient-safety release gate above is satisfied.
