@@ -271,12 +271,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   value={deliveryModeFilter}
                   onChange={(e) => setDeliveryModeFilter(e.target.value as ServiceDeliveryMode | '')}
                 >
-                  <option value="">{t('सभी माध्यम', 'All Delivery Modes')}</option>
-                  <option value="CLINIC_VISIT">{t('क्लिनिक में परामर्श', 'Clinic Visit')}</option>
-                  <option value="HOME_VISIT">{t('घर पर परामर्श', 'Home Visit')}</option>
-                  <option value="TELECONSULTATION">{t('वीडियो या फोन पर परामर्श', 'Teleconsultation')}</option>
-                  <option value="SAMPLE_COLLECTION">{t('घर से नमूना संग्रह', 'Home Sample Collection')}</option>
-                  <option value="MEDICINE_DELIVERY">{t('दवा की घर पर डिलीवरी', 'Medicine Delivery')}</option>
+                  <option value="">{t('सभी माध्यम (सभी तरह की सेवाएँ देखें)', 'All modes (show every service)')}</option>
+                  <option value="CLINIC_VISIT">{t('क्लिनिक में परामर्श (आपको डॉक्टर के क्लिनिक जाना होगा)', 'Clinic visit (you go to the doctor’s clinic)')}</option>
+                  <option value="HOME_VISIT">{t('घर पर परामर्श (डॉक्टर आपके घर आएँगे)', 'Home visit (the doctor comes to your home)')}</option>
+                  <option value="TELECONSULTATION">{t('वीडियो या फोन पर परामर्श (घर बैठे बात करें)', 'Video or phone consultation (talk from home)')}</option>
+                  <option value="SAMPLE_COLLECTION">{t('घर से नमूना संग्रह (लैब कर्मचारी घर से सैंपल लेगा)', 'Home sample collection (a lab worker collects the sample at home)')}</option>
+                  <option value="MEDICINE_DELIVERY">{t('दवा की घर पर डिलीवरी (दवा आपके पते पर पहुँचेगी)', 'Medicine delivery (medicines arrive at your address)')}</option>
                 </select>
               </div>
 
@@ -398,11 +398,17 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         <span className="badge badge-verified">
                           ✓ {t('सत्यापित प्रदाता', 'VERIFIED_APPROVED')}
                         </span>
-                        <span className="badge badge-gold">{item.service.deliveryMode}</span>
+                        <span className="badge badge-gold">{({
+                          CLINIC_VISIT: t('क्लिनिक में परामर्श', 'Clinic visit'),
+                          HOME_VISIT: t('घर पर परामर्श', 'Home visit'),
+                          TELECONSULTATION: t('वीडियो या फोन पर परामर्श', 'Video or phone consultation'),
+                          SAMPLE_COLLECTION: t('घर से नमूना संग्रह', 'Home sample collection'),
+                          MEDICINE_DELIVERY: t('दवा की घर पर डिलीवरी', 'Medicine delivery'),
+                        } as Record<string, string>)[item.service.deliveryMode] || t('सेवा उपलब्धता पूछें', 'Ask about service mode')}</span>
                       </div>
 
                       <h2 style={{ fontSize: '1.25rem', marginBottom: '0.25rem' }}>
-                        {serviceTitleHi ? `${serviceTitleHi} (${serviceTitleEn})` : serviceTitleEn}
+                        {t(serviceTitleHi || serviceTitleEn, serviceTitleEn)}
                       </h2>
 
                       <p style={{ fontWeight: 700, color: 'var(--nitya-deep-emerald)', marginBottom: '0.4rem' }}>
