@@ -60,3 +60,10 @@ These items appear in service cards, partner categories or booking-mode enums, b
 - Pharmacy and medicine delivery: PHARMACY role and MEDICINE_DELIVERY mode exist; prescription validation, medicine catalogue, dispensing and delivery proof were not verified.
 - Medical equipment and hospital support: informational service cards are present; dedicated inventory, availability, equipment booking and hospital admission workflows were not verified.
 - The legacy static patient portal contains copy stating that booking and service availability will be connected later. Do not assume that this older portal is equivalent to the newer React marketplace pages.
+
+
+## Follow-up work performed
+- Added `.github/workflows/backend-ci.yml` on the staging branch. It installs the locked backend dependencies, runs `npm test`, then runs `npm run build` on pushes and pull requests targeting this staging branch.
+- The GitHub connector did not return a workflow run for the workflow commit at the time of this check. Therefore CI has been configured but its first execution/result is still pending; no test-pass claim is made.
+- Render staging service configuration uses `/api/v1/health/ready` as its deployment health-check path. The latest deployment is LIVE, which is evidence Render accepted the readiness health check at deployment time. This is not a substitute for a fresh external request or a full patient workflow test.
+- Render app logs show successful process starts. No request-log entries were available in the queried period, so real patient/API traffic has not been verified.
