@@ -47,7 +47,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
       <h2 id="login-heading" class="section-title">Admin Operations Sign In</h2>
       <p class="section-note">
         Authorized for <strong>SUPER_ADMIN</strong>, <strong>OPERATIONS_ADMIN</strong>,
-        <strong>CLINICAL_ADMIN</strong>, and <strong>SUPPORT_ADMIN</strong> accounts only.
+        <strong>FINANCE_ADMIN</strong>, <strong>CLINICAL_ADMIN</strong>, and <strong>SUPPORT_ADMIN</strong> accounts only.
         Authentication uses HttpOnly SameSite=Strict session cookies and CSRF double-submit protection.
       </p>
       <form id="login-form" novalidate>
@@ -231,6 +231,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
               <label for="new-user-role">Role</label>
               <select id="new-user-role" required>
                 <option value="OPERATIONS_ADMIN">OPERATIONS_ADMIN</option>
+                <option value="FINANCE_ADMIN">FINANCE_ADMIN</option>
                 <option value="CLINICAL_ADMIN">CLINICAL_ADMIN</option>
                 <option value="SUPPORT_ADMIN">SUPPORT_ADMIN</option>
                 <option value="SUPER_ADMIN">SUPER_ADMIN</option>
