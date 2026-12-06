@@ -222,6 +222,49 @@ class NityaAyuSecurityAndPersistenceTest {
   }
 
   @Test
+  fun testMedicineAlarmScheduler_absoluteSnoozeRemainsFifteenMinutesAcrossMidnight() {
+    val now = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.DECEMBER, 6, 23, 55, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val snoozeAt = now + 15L * 60L * 1000L
+    val reminder = MedicineReminderEntity(
+      id = "med_midnight_snooze",
+      patientId = "p1",
+      medicineName = "Test medicine",
+      dosageInstructionEn = "1 dose",
+      dosageInstructionHi = "1 खुराक",
+      scheduledTime = "08:00 AM",
+      snoozedUntil = "12:10 AM",
+      snoozedUntilEpochMillis = snoozeAt
+    )
+
+    assertEquals(
+      "An overnight snooze must remain exactly 15 minutes after the current time",
+      snoozeAt,
+      MedicineAlarmScheduler.calculateTriggerTime(reminder, now)
+    )
+  }
+
+  @Test
+  fun testMedicineReminderDao_persistsAbsoluteSnoozeTimestamp() = runBlocking {
+    val reminder = MedicineReminderEntity(
+      id = "med_epoch_persist",
+      patientId = "p_epoch",
+      medicineName = "Test medicine",
+      dosageInstructionEn = "1 dose",
+      dosageInstructionHi = "1 खुराक",
+      scheduledTime = "09:00 AM"
+    )
+    val snoozeAt = 1796600000000L
+    db.medicineReminderDao().insert(reminder)
+    db.medicineReminderDao().updateSnooze("p_epoch", reminder.id, "12:10 AM", snoozeAt)
+
+    val saved = db.medicineReminderDao().getReminderById("p_epoch", reminder.id)
+    assertEquals(snoozeAt, saved?.snoozedUntilEpochMillis)
+  }
+
+  @Test
   fun testMedicineAlarmScheduler_uniquePendingIntentRequestCodePerReminder() {
     val reminder1 = MedicineReminderEntity(
       id = "med_001_morning",
