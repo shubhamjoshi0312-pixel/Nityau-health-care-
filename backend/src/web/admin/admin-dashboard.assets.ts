@@ -91,6 +91,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <button type="button" id="nav-tab-users" class="nav-tab" data-screen="users">4. User Directory</button>
         <button type="button" id="nav-tab-audit" class="nav-tab" data-screen="audit-logs">5. Audit Logs</button>
         <button type="button" id="nav-tab-marketplace" class="nav-tab" data-screen="marketplace">6. Marketplace Operations</button>
+        <button type="button" id="nav-tab-privacy" class="nav-tab" data-screen="privacy">7. Privacy &amp; Data Rights</button>
       </nav>
 
       <!-- SCREEN 2: OVERVIEW -->
@@ -374,6 +375,33 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
             <span id="audit-page-info" class="pagination-info">Page 1</span>
             <button type="button" id="audit-next-btn" class="btn btn-secondary">Next</button>
           </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 8: PRIVACY, DPDP & DATA RIGHTS OPERATIONS -->
+      <section id="screen-privacy" class="screen-panel hidden" aria-labelledby="privacy-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="privacy-heading" class="section-title">Privacy, DPDP &amp; Data Rights / गोपनीयता प्रबंधन</h2>
+            <p class="section-note">Restricted to SUPER_ADMIN and OPERATIONS_ADMIN. Finance roles cannot view patient privacy or clinical records.</p>
+          </div>
+          <button type="button" id="privacy-refresh-btn" class="btn btn-secondary">Refresh Queue</button>
+        </div>
+        <div id="privacy-feedback" class="inline-alert hidden" role="status"></div>
+        <div class="card">
+          <h3 class="subsection-title">Patient Account Requests / खाता निष्क्रिय या हटाने के अनुरोध</h3>
+          <p class="section-note">Approval can deactivate an account or irreversibly anonymize personal identifiers. Review retention blockers before deciding.</p>
+          <div id="privacy-account-requests-container" class="table-responsive"></div>
+        </div>
+        <div class="card">
+          <h3 class="subsection-title">Privacy Grievances / गोपनीयता शिकायतें</h3>
+          <p class="section-note">Record review progress and resolution notes. Every decision is appended to the audit trail.</p>
+          <div id="privacy-grievances-container" class="table-responsive"></div>
+        </div>
+        <div class="card">
+          <h3 class="subsection-title">Data Rights Requests / डेटा अधिकार अनुरोध</h3>
+          <p class="section-note">Read-only history of portability, correction and erasure requests. Completed requests are shown with their recorded outcome.</p>
+          <div id="privacy-data-rights-container" class="table-responsive"></div>
         </div>
       </section>
 
@@ -928,6 +956,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       canResolveDisputes:
         role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN' || role === 'CLINICAL_ADMIN' || role === 'SUPPORT_ADMIN',
       canManageMarketplaceFinance: role === 'SUPER_ADMIN' || role === 'FINANCE_ADMIN',
+      canViewPrivacyRequests: role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN',
       canViewClinicalDetails: !isFinanceOnly,
     };
   }
@@ -1044,6 +1073,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       users: document.getElementById('screen-users'),
       'audit-logs': document.getElementById('screen-audit-logs'),
       marketplace: document.getElementById('screen-marketplace'),
+      privacy: document.getElementById('screen-privacy'),
     };
     Object.keys(panels).forEach((key) => {
       if (panels[key]) {
@@ -1064,6 +1094,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (screenName === 'users') loadUsersDirectory(state.usersOffset);
     if (screenName === 'audit-logs') loadAuditLogs(state.auditOffset);
     if (screenName === 'marketplace') loadMarketplaceOperations();
+    if (screenName === 'privacy') loadPrivacyOperations();
   }
 
   function applyRolePermissionsUI(user) {
@@ -1082,6 +1113,10 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         'hidden',
         !caps || (!caps.canReviewMarketplacePartners && !caps.canManageMarketplaceFinance && !caps.canResolveDisputes)
       );
+    }
+    const privacyTab = document.getElementById('nav-tab-privacy');
+    if (privacyTab) {
+      privacyTab.classList.toggle('hidden', !caps || !caps.canViewPrivacyRequests);
     }
     const recentBookingsCard = document.getElementById('overview-recent-card');
     if (recentBookingsCard) {
@@ -1827,6 +1862,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       handleUnauthorizedSession('You have been signed out and your session token has been revoked.');
     });
 
+    const privacyRefresh = document.getElementById('privacy-refresh-btn');
+    if (privacyRefresh) privacyRefresh.addEventListener('click', () => loadPrivacyOperations());
+
     document.getElementById('refresh-current-btn').addEventListener('click', () => {
       switchScreen(state.activeScreen);
     });
@@ -1940,6 +1978,137 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           showInlineAlert('marketplace-feedback', err.message, 'error');
         }
       });
+    }
+  }
+
+  async function loadPrivacyOperations() {
+    const caps = getRoleCapabilities(state.currentUser && state.currentUser.role);
+    const accountBox = document.getElementById('privacy-account-requests-container');
+    const grievanceBox = document.getElementById('privacy-grievances-container');
+    const dataRightsBox = document.getElementById('privacy-data-rights-container');
+    [accountBox, grievanceBox, dataRightsBox].forEach(clearNode);
+    if (!caps || !caps.canViewPrivacyRequests) {
+      showInlineAlert('privacy-feedback', 'Access denied: privacy queues are restricted to SUPER_ADMIN and OPERATIONS_ADMIN.', 'error');
+      return;
+    }
+    showInlineAlert('privacy-feedback', 'Loading privacy and data-rights queues…', 'info');
+    try {
+      const data = await apiRequest('/api/v1/admin/privacy/overview');
+      const accounts = Array.isArray(data && data.accountLifecycleRequests) ? data.accountLifecycleRequests : [];
+      const grievances = Array.isArray(data && data.grievances) ? data.grievances : [];
+      const rights = Array.isArray(data && data.dataRightsRequests) ? data.dataRightsRequests : [];
+
+      if (!accounts.length) {
+        accountBox.appendChild(el('div', 'empty-state', 'No patient account requests found.'));
+      } else {
+        const table = el('table', 'data-table');
+        const head = el('thead');
+        const hr = el('tr');
+        ['Reference', 'Patient', 'Request', 'Status', 'Reason / Retention', 'Decision', 'Review Notes', 'Action'].forEach(x => hr.appendChild(el('th', '', x)));
+        head.appendChild(hr); table.appendChild(head);
+        const body = el('tbody');
+        accounts.forEach(item => {
+          const tr = el('tr');
+          tr.appendChild(el('td', '', item.referenceId || '-'));
+          tr.appendChild(el('td', '', item.patientId || item.patientUserId || '-'));
+          tr.appendChild(el('td', '', item.requestType || '-'));
+          tr.appendChild(el('td', '', item.status || '-'));
+          const blockers = item.retentionSummary && Array.isArray(item.retentionSummary.activeBlockerReasons)
+            ? item.retentionSummary.activeBlockerReasons.join('; ')
+            : '';
+          tr.appendChild(el('td', '', [item.reason || '', blockers].filter(Boolean).join(' | ') || '-'));
+          const decisionCell = el('td');
+          const decision = el('select');
+          [['PLACE_ON_HOLD','Place on hold'],['REJECT','Reject'],['APPROVE','Approve']].forEach(([v,l]) => {
+            const option = el('option'); option.value = v; option.textContent = l; decision.appendChild(option);
+          });
+          decisionCell.appendChild(decision); tr.appendChild(decisionCell);
+          const notesCell = el('td');
+          const notes = el('input'); notes.type = 'text'; notes.maxLength = 500; notes.placeholder = 'Required review reason (min 5 chars)'; notesCell.appendChild(notes); tr.appendChild(notesCell);
+          const actionCell = el('td');
+          const action = el('button', 'btn btn-primary', 'Submit review'); action.type = 'button';
+          action.addEventListener('click', async () => {
+            const reviewNotes = notes.value.trim();
+            if (reviewNotes.length < 5) { showInlineAlert('privacy-feedback', 'Please enter at least 5 characters of review notes.', 'error'); notes.focus(); return; }
+            if (decision.value === 'APPROVE' && !window.confirm('Warning: approval may deactivate this account or permanently anonymize personal identifiers. Confirm only after checking retention blockers. Continue?')) return;
+            action.disabled = true;
+            try {
+              await apiRequest('/api/v1/admin/privacy/account-requests/' + encodeURIComponent(item.referenceId || item.requestId) + '/review', {
+                method: 'POST', body: { decision: decision.value, reviewNotes }
+              });
+              showInlineAlert('privacy-feedback', 'Account request review saved successfully.', 'success');
+              await loadPrivacyOperations();
+            } catch (err) {
+              showInlineAlert('privacy-feedback', err.message, 'error');
+              action.disabled = false;
+            }
+          });
+          actionCell.appendChild(action); tr.appendChild(actionCell); body.appendChild(tr);
+        });
+        table.appendChild(body); accountBox.appendChild(table);
+      }
+
+      if (!grievances.length) {
+        grievanceBox.appendChild(el('div', 'empty-state', 'No privacy grievances found.'));
+      } else {
+        const table = el('table', 'data-table');
+        const head = el('thead'); const hr = el('tr');
+        ['Reference', 'Category', 'Subject / Description', 'Status', 'Resolution Notes', 'Action'].forEach(x => hr.appendChild(el('th', '', x)));
+        head.appendChild(hr); table.appendChild(head);
+        const body = el('tbody');
+        grievances.forEach(item => {
+          const tr = el('tr');
+          tr.appendChild(el('td', '', item.referenceId || '-'));
+          tr.appendChild(el('td', '', item.category || '-'));
+          tr.appendChild(el('td', '', (item.subject || '-') + ' — ' + (item.description || '')));
+          tr.appendChild(el('td', '', item.status || '-'));
+          const notesCell = el('td');
+          const notes = el('input'); notes.type = 'text'; notes.maxLength = 500; notes.placeholder = 'Required notes (min 5 chars)'; notes.value = item.resolutionNotes || ''; notesCell.appendChild(notes); tr.appendChild(notesCell);
+          const actionCell = el('td');
+          const status = el('select');
+          [['IN_REVIEW','Mark in review'],['RESOLVED','Resolve']].forEach(([v,l]) => { const option = el('option'); option.value = v; option.textContent = l; status.appendChild(option); });
+          status.value = item.status === 'RESOLVED' ? 'RESOLVED' : 'IN_REVIEW';
+          actionCell.appendChild(status);
+          const action = el('button', 'btn btn-primary', 'Save'); action.type = 'button';
+          action.disabled = item.status === 'RESOLVED';
+          action.addEventListener('click', async () => {
+            const resolutionNotes = notes.value.trim();
+            if (resolutionNotes.length < 5) { showInlineAlert('privacy-feedback', 'Please enter at least 5 characters of resolution notes.', 'error'); notes.focus(); return; }
+            action.disabled = true;
+            try {
+              await apiRequest('/api/v1/admin/privacy/grievances/' + encodeURIComponent(item.referenceId || item.grievanceId) + '/review', {
+                method: 'POST', body: { status: status.value, resolutionNotes }
+              });
+              showInlineAlert('privacy-feedback', 'Privacy grievance updated successfully.', 'success');
+              await loadPrivacyOperations();
+            } catch (err) {
+              showInlineAlert('privacy-feedback', err.message, 'error');
+              action.disabled = false;
+            }
+          });
+          actionCell.appendChild(action); tr.appendChild(actionCell); body.appendChild(tr);
+        });
+        table.appendChild(body); grievanceBox.appendChild(table);
+      }
+
+      if (!rights.length) {
+        dataRightsBox.appendChild(el('div', 'empty-state', 'No data-rights requests found.'));
+      } else {
+        const table = el('table', 'data-table');
+        const head = el('thead'); const hr = el('tr');
+        ['Reference', 'Patient', 'Request Type', 'Status', 'Requested Fields', 'Outcome', 'Updated'].forEach(x => hr.appendChild(el('th', '', x)));
+        head.appendChild(hr); table.appendChild(head);
+        const body = el('tbody');
+        rights.forEach(item => {
+          const tr = el('tr');
+          [item.referenceId || '-', item.patientUserId || '-', item.requestType || '-', item.status || '-', Array.isArray(item.targetFields) ? item.targetFields.join(', ') : '-', item.resolutionNotes || '-', item.updatedAt || item.createdAt || '-'].forEach(value => tr.appendChild(el('td', '', value)));
+          body.appendChild(tr);
+        });
+        table.appendChild(body); dataRightsBox.appendChild(table);
+      }
+      showInlineAlert('privacy-feedback', 'Privacy queues loaded. Changes are recorded in the audit log.', 'success');
+    } catch (err) {
+      showInlineAlert('privacy-feedback', err.message, 'error');
     }
   }
 
