@@ -278,6 +278,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <option value="GDA">
                     {t('GDA केयरगिवर (GDA)', 'General Duty Assistant (GDA)')}
                   </option>
+                  <option value="CRITICAL_CARE_NURSE">
+                    {t('क्रिटिकल केयर नर्स (CRITICAL_CARE_NURSE)', 'Critical Care Nurse')}
+                  </option>
+                  <option value="ICU_NURSE">
+                    {t('आईसीयू नर्स (ICU_NURSE)', 'ICU Nurse')}
+                  </option>
+                  <option value="PHYSIOTHERAPIST">
+                    {t('फिजियोथेरेपिस्ट (PHYSIOTHERAPIST)', 'Physiotherapist')}
+                  </option>
+                  <option value="DELIVERY">
+                    {t('डिलीवरी पार्टनर (DELIVERY)', 'Delivery Partner')}
+                  </option>
+                  <option value="HOSPITAL">
+                    {t('अस्पताल / नर्सिंग होम (HOSPITAL)', 'Hospital / Nursing Home')}
+                  </option>
                 </select>
               </div>
             </>
