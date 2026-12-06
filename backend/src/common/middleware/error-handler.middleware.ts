@@ -29,6 +29,25 @@ export const errorHandler = (
     return;
   }
 
+  // body-parser reports oversized JSON payloads as entity.too.large (HTTP 413).
+  // Return a safe client error instead of leaking it into the generic 500 handler.
+  if (
+    err &&
+    typeof err === 'object' &&
+    ('type' in err && (err as { type?: unknown }).type === 'entity.too.large' ||
+      'status' in err && (err as { status?: unknown }).status === 413)
+  ) {
+    res.status(413).json({
+      success: false,
+      error: {
+        code: ErrorCodes.BAD_REQUEST,
+        message: 'Request body exceeds the 100 KB limit',
+      },
+      requestId: authReq.id,
+    });
+    return;
+  }
+
   if (
     err &&
     typeof err === 'object' &&
