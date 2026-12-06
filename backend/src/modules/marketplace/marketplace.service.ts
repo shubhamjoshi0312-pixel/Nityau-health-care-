@@ -1677,11 +1677,20 @@ export class MarketplaceService {
       return [];
     }
 
+    // TELECONSULTATION is not bookable until a secure call-room lifecycle is
+    // integrated. Keep it out of patient discovery rather than advertising a
+    // service that cannot actually connect the patient and clinician.
+    if (query.deliveryMode === ServiceDeliveryMode.TELECONSULTATION) {
+      return [];
+    }
+
     const approvedServices = await prisma.partnerServiceCatalog.findMany({
       where: {
         approvalStatus: ServiceApprovalStatus.APPROVED,
         isActive: true,
-        ...(query.deliveryMode ? { deliveryMode: query.deliveryMode } : {}),
+        ...(query.deliveryMode
+          ? { deliveryMode: query.deliveryMode }
+          : { deliveryMode: { not: ServiceDeliveryMode.TELECONSULTATION } }),
       },
     });
 
@@ -1807,6 +1816,13 @@ export class MarketplaceService {
           !service.isActive
         ) {
           throw new AppError('Service catalog item is not approved or is inactive', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        }
+        if (service.deliveryMode === ServiceDeliveryMode.TELECONSULTATION) {
+          throw new AppError(
+            'Video consultation booking is unavailable until secure video-call integration is enabled',
+            409,
+            ErrorCodes.CONFLICT
+          );
         }
 
         // A real destination is mandatory for every service that sends a provider
