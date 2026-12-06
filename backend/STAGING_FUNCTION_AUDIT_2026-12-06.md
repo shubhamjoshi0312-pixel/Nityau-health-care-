@@ -51,3 +51,12 @@ Do not enable real patient booking, real clinical care, live payments or real pa
 2. Run the complete backend test suite against an isolated staging/test database.
 3. Execute synthetic-data end-to-end tests by patient, partner and admin role.
 4. Fix and re-test any failing path before enabling real users.
+
+
+## Patient-facing service gaps found during source search
+These items appear in service cards, partner categories or booking-mode enums, but a complete operational workflow was not established by the source inspection:
+- Doctor video/teleconsultation: TELECONSULTATION is a supported service mode; no video-call/session provider integration was verified.
+- Lab and home sample collection: LAB/PHLEBOTOMIST partner roles and SAMPLE_COLLECTION mode exist; test catalogue, sample barcode/chain-of-custody, lab processing and report delivery were not verified.
+- Pharmacy and medicine delivery: PHARMACY role and MEDICINE_DELIVERY mode exist; prescription validation, medicine catalogue, dispensing and delivery proof were not verified.
+- Medical equipment and hospital support: informational service cards are present; dedicated inventory, availability, equipment booking and hospital admission workflows were not verified.
+- The legacy static patient portal contains copy stating that booking and service availability will be connected later. Do not assume that this older portal is equivalent to the newer React marketplace pages.
