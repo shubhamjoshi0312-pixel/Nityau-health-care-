@@ -38,8 +38,10 @@ object MedicineAlarmScheduler {
     }
 
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-    val effectiveTime = reminder.snoozedUntil ?: reminder.scheduledTime
-    val triggerTime = calculateNextTriggerTime(effectiveTime)
+    val nowMillis = System.currentTimeMillis()
+    val triggerTime = reminder.snoozedUntilEpochMillis
+      ?.takeIf { it > nowMillis }
+      ?: calculateNextTriggerTime(reminder.snoozedUntil ?: reminder.scheduledTime, nowMillis)
 
     val intent = Intent(context, MedicineAlarmReceiver::class.java).apply {
       action = ACTION_MEDICINE_REMINDER
