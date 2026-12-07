@@ -1170,7 +1170,7 @@ fun PatientMarketplaceSection(
                       text = if (isHindi)
                         "रिफंड अनुरोध: अधिकतम उपलब्ध राशि ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)}। अनुरोध एडमिन द्वारा जाँचा जाएगा; इससे तुरंत पैसा वापस नहीं आएगा।"
                       else
-                        "Refund request: up to ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)}. Admin review is required; this does not issue an instant refund.",
+                        "Refund request amount: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)}. Admin review is required; this does not issue an instant refund.",
                       fontSize = 11.sp,
                       color = TextMuted
                     )
