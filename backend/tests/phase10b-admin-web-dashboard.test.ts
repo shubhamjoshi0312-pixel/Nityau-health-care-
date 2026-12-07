@@ -136,6 +136,14 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(jsRes.text, /Only payout accounts awaiting verification can be rejected/);
     assert.match(jsRes.text, /rejectionReason: reason/);
     assert.match(jsRes.text, /verify.disabled = true/);
+    // Finance UI distinguishes recording a verified bank transfer from initiating one.
+    assert.match(jsRes.text, /Start Refund Processing/);
+    assert.match(jsRes.text, /This does not confirm that money has been transferred/);
+    assert.match(jsRes.text, /Record Verified Refund Transfer/);
+    assert.match(jsRes.text, /disbursementReferenceUtr/);
+    assert.match(jsRes.text, /Record Verified Bank Transfer/);
+    assert.match(jsRes.text, /This action only records the verified transfer; it does not send money/);
+    assert.match(jsRes.text, /No transfer was initiated by NityaAyu/);
 
     assert.doesNotMatch(jsRes.text, /resolution controls remain unavailable until a dedicated/);
 
