@@ -769,7 +769,7 @@ class Phase1BConsentPrivacyPermissionTest {
     }
     server.createContext("/api/v1/patient/privacy/consents") { exchange ->
       val body = exchange.requestBody.bufferedReader().readText()
-      val granted = body.contains("\\"isGranted\\":true")
+      val granted = body.contains("\"isGranted\":true")
       respondJson(
         exchange,
         200,
