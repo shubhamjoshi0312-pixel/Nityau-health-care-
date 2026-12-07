@@ -134,3 +134,11 @@ Do not use real patient data, live payments, or real partner bookings for testin
 ### Admin user status action duplicate-submit guard (2026-12-07)
 - Admin user activation/deactivation now requires a known boolean status and disables the action while the status API request is pending; it re-enables on failure.
 - Server-side authorization remains authoritative. Added static source assertions; not executed in this environment.
+
+
+### Patient medical-record storage/API capability check (2026-12-07)
+- Re-inspected the Records tab implementation in `app/src/main/java/com/example/ui/screens/PatientPortalScreen.kt`. It currently renders an honest ABHA/ABDM-not-connected state, an empty clinical-records state, and the patient privacy-rights section. It does not expose a patient upload, edit, delete, download, or verified-report viewing workflow.
+- Inspected `backend/src/modules/patient/patient.routes.ts`, `backend/src/modules/patient/patient.service.ts`, `backend/src/app.ts`, and `backend/prisma/schema.prisma` on the feature branch. The patient module exposes profile and consent operations; no medical-document upload/download route or dedicated clinical-document model was found in the inspected source. Schema keyword review found no document, clinical-record, prescription, lab-report, attachment, or file model.
+- Searched the repository's indexed source for common object-storage/upload integration markers (S3 client, presigned URL, Multer upload handlers, document URL, and medical-record terms); no implemented storage/upload integration was located. This is a source inspection, not proof that no external/manual process exists.
+- Conclusion: do not add a mobile-only file picker or claim that records are backed up. A real records workflow remains blocked on a designed authenticated backend and private storage integration, including patient ownership checks, active purpose-specific consent, file signature/type/size validation, malware scanning where available, encryption, audit logging, and short-lived authorized downloads. ABHA/ABDM linkage is a separate integration and must not be implied by local uploads.
+- No patient files were uploaded, no real patient data was accessed, and no build/test/runtime verification was performed.
