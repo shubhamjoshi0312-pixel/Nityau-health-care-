@@ -86,3 +86,9 @@ Do not use real patient data, live payments, or real partner bookings for testin
 - Admin dispute queue audit found the UI listed open disputes but rendered a read-only “Case detail view required” placeholder even though a protected backend resolution endpoint and strict resolution schema already existed.
 - Added an explicit Admin “Resolve Dispute” action on the feature branch. It requires one of the server-supported outcomes, 5–800 characters of resolution notes, and a final confirmation before POSTing to the existing endpoint. On success it reloads the queue; on failure it leaves the row available for retry. Backend role enforcement and audit behavior remain authoritative.
 - Added static dashboard-response assertions for the new dispute action and payload. These assertions have not been executed; do not treat the UI as runtime-verified until the backend test suite and browser workflow pass.
+
+
+- Admin marketplace role/API cross-check: partner verification endpoint is SUPER_ADMIN-only; service approval, finance endpoints and dispute resolution use backend admin guards, with the UI separately hiding finance controls from non-finance roles and partner approval from non-owner roles.
+- Added a client-side guard so the partner approval button only proceeds for profiles in PENDING_ADMIN_REVIEW, requires explicit confirmation that identity/licence/authority/location documents were reviewed, and disables during submission. The backend remains the authoritative permission and state-transition check.
+- Corrected the Admin dispute section help text, which still claimed resolution controls were unavailable after the new audited resolution action had been added.
+- Added static response assertions for partner approval safeguards and removal of the obsolete dispute warning. Tests have not been run.
