@@ -527,6 +527,45 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(booking1Res.body.data.platformCommissionPaise, 9_000);
     assert.equal(booking1Res.body.data.partnerNetPayablePaise, 171_000);
 
+    // Replaying the exact booking intent returns the original booking, while
+    // reusing its key with a changed address must be rejected as a conflict.
+    const exactBookingReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-tier4-global',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+          clinicalNotes: 'BP monitoring required',
+        },
+      }
+    );
+    assert.equal(exactBookingReplay.status, 201);
+    assert.equal(exactBookingReplay.body.data.id, booking1Res.body.data.id);
+
+    const changedBookingReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-tier4-global',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: 'Different address, Jaipur 302001',
+          clinicalNotes: 'BP monitoring required',
+        },
+      }
+    );
+    assert.equal(changedBookingReplay.status, 409);
+
     // Home visit bookings must not be accepted without a usable service address.
     // This check runs before slot-capacity validation, so reusing the selected slot
     // still exercises the address requirement itself.
