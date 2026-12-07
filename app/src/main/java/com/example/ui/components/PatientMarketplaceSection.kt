@@ -35,6 +35,7 @@ import java.util.UUID
  * 5. Create bookings with server-verified `MARKETPLACE_SERVICE_DELIVERY` consent and commission breakdown.
  * 6. View booking status & history, submit Manual UTR payments (`PAYMENT_PENDING_VERIFICATION` until
  *    Finance Admin verification), and view patient-only 6-digit Completion OTP or confirm completion.
+ * 7. Cancel eligible pre-service bookings with a required reason; refunds remain a separate workflow.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
