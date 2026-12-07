@@ -3942,6 +3942,20 @@ export class MarketplaceService {
             processedAt: new Date(),
           },
         });
+        await auditService.record(
+          {
+            actorId: adminActor.userId,
+            action: AuditAction.MARKETPLACE_REFUND_PROCESSED,
+            resourceType: 'RefundRequest',
+            resourceId: rejected.id,
+            details: {
+              bookingId: booking.id,
+              action: 'REJECT_REFUND',
+              rejectionReason: input.reason,
+            },
+          },
+          tx
+        );
         await tx.marketplaceBooking.update({
           where: { id: booking.id },
           data: {
