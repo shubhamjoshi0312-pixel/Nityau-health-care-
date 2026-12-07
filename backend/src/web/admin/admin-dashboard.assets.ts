@@ -1013,17 +1013,27 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     }
 
     let response;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 75000);
     try {
       response = await fetch(path, {
         method,
         headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         credentials: 'same-origin',
+        signal: controller.signal,
       });
-    } catch {
-      const offlineError = new Error('Network error: Unable to reach NityaAyu backend server.');
+    } catch (fetchError) {
+      const timedOut = fetchError && fetchError.name === 'AbortError';
+      const offlineError = new Error(
+        timedOut
+          ? 'The backend is taking too long to wake up. Please retry in a minute.'
+          : 'Network error: Unable to reach NityaAyu backend server.'
+      );
       offlineError.status = 0;
       throw offlineError;
+    } finally {
+      window.clearTimeout(timeoutId);
     }
 
     let payload = null;
@@ -2718,8 +2728,12 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       if (me && me.id) {
         await establishSession(me);
       }
-    } catch {
-      // Not currently signed in; stay on login screen
+    } catch (err) {
+      // A 401 simply means there is no active admin session. Network failures,
+      // including a sleeping free-tier backend, should be visible and retryable.
+      if (err && err.status === 0) {
+        showInlineAlert('login-error', err.message, 'error');
+      }
     }
   }
 
