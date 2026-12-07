@@ -92,3 +92,8 @@ Do not use real patient data, live payments, or real partner bookings for testin
 - Added a client-side guard so the partner approval button only proceeds for profiles in PENDING_ADMIN_REVIEW, requires explicit confirmation that identity/licence/authority/location documents were reviewed, and disables during submission. The backend remains the authoritative permission and state-transition check.
 - Corrected the Admin dispute section help text, which still claimed resolution controls were unavailable after the new audited resolution action had been added.
 - Added static response assertions for partner approval safeguards and removal of the obsolete dispute warning. Tests have not been run.
+
+
+- Finance payout-account review audit found approval had a confirmation but rejection did not capture a reason, and neither action guarded the pending state or disabled both actions during submission.
+- Added a pending-state check for both verify/reject, mandatory 5+ character rejection reason, mutual button disabling during request, and restoration on API failure. The rejection reason is sent to the existing backend verification endpoint; the service schema and runtime behavior still need tests to confirm this field is accepted.
+- Added static assertions for these safeguards. No finance transaction or live payout was initiated.
