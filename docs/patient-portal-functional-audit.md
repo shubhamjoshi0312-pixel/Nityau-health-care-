@@ -81,3 +81,8 @@ Do not use real patient data, live payments, or real partner bookings for testin
 - Render request logs and metrics returned no usable request/latency samples for the inspected 24-hour window, so no exact page response time or failing endpoint could be confirmed.
 - No Render plan upgrade, service setting change, environment variable change, DNS change, deployment, or live data operation was performed.
 - Validation status: the overview change is committed to the feature branch, but GitHub Actions returned no workflow run for that commit. No backend test suite, TypeScript build, browser test, or live Admin login test has yet been run.
+
+
+- Admin dispute queue audit found the UI listed open disputes but rendered a read-only “Case detail view required” placeholder even though a protected backend resolution endpoint and strict resolution schema already existed.
+- Added an explicit Admin “Resolve Dispute” action on the feature branch. It requires one of the server-supported outcomes, 5–800 characters of resolution notes, and a final confirmation before POSTing to the existing endpoint. On success it reloads the queue; on failure it leaves the row available for retry. Backend role enforcement and audit behavior remain authoritative.
+- Added static dashboard-response assertions for the new dispute action and payload. These assertions have not been executed; do not treat the UI as runtime-verified until the backend test suite and browser workflow pass.
