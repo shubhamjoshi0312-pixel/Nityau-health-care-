@@ -1746,6 +1746,34 @@ export class MarketplaceService {
       if (existingByIdempotency.bookedByUserId !== patientActor.userId) {
         throw new AppError('Idempotency key already used by another actor', 409, ErrorCodes.CONFLICT);
       }
+
+      // An idempotency key may only replay the exact same patient booking intent.
+      // Compare encrypted private fields after decryption; never return an old
+      // booking when the caller reuses its key for a different address or service.
+      let existingPatientAddress: string | undefined;
+      let existingClinicalNotes: string | undefined;
+      try {
+        existingPatientAddress = existingByIdempotency.patientAddressEncrypted
+          ? decryptFieldAes256Gcm(existingByIdempotency.patientAddressEncrypted)
+          : undefined;
+        existingClinicalNotes = existingByIdempotency.clinicalNotesEncrypted
+          ? decryptFieldAes256Gcm(existingByIdempotency.clinicalNotesEncrypted)
+          : undefined;
+      } catch {
+        throw new AppError('Existing booking could not be safely matched to this idempotency request', 409, ErrorCodes.CONFLICT);
+      }
+
+      const sameBookingIntent =
+        existingByIdempotency.partnerProfileId === input.partnerProfileId &&
+        existingByIdempotency.serviceCatalogId === input.serviceCatalogId &&
+        existingByIdempotency.availabilitySlotId === input.availabilitySlotId &&
+        (existingPatientAddress ?? undefined) === (input.patientAddress ?? undefined) &&
+        (existingClinicalNotes ?? undefined) === (input.clinicalNotes ?? undefined);
+
+      if (!sameBookingIntent) {
+        throw new AppError('Idempotency key was already used with a different booking payload', 409, ErrorCodes.CONFLICT);
+      }
+
       return this.sanitizeBooking(existingByIdempotency, {
         viewerRole: patientActor.role,
         isPatientOwner: true,
