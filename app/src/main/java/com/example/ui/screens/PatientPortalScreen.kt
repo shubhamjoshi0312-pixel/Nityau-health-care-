@@ -761,11 +761,35 @@ fun PatientPortalScreen(
         pendingProfileSaveData = null
         portalCareRecordDeclinedNotice = null
         coroutineScope.launch {
-          resolvedPrivacyRepository.updateSingleConsent(
+          val consentResult = resolvedPrivacyRepository.updateSingleConsent(
             purpose = "CARE_RECORD_PROCESSING",
             isGranted = true,
             consentVersion = "1.0"
           )
+          if (consentResult !is com.example.data.remote.BackendApiResult.Success ||
+            !consentResult.data.isGranted
+          ) {
+            if (consentResult is com.example.data.remote.BackendApiResult.Unauthorized) {
+              onLogout()
+            } else {
+              portalCareRecordDeclinedNotice = when (consentResult) {
+                is com.example.data.remote.BackendApiResult.ValidationError ->
+                  if (isHindi) consentResult.messageHi else consentResult.messageEn
+                is com.example.data.remote.BackendApiResult.ApiError ->
+                  if (isHindi) consentResult.messageHi else consentResult.messageEn
+                is com.example.data.remote.BackendApiResult.NetworkError ->
+                  if (isHindi) consentResult.messageHi else consentResult.messageEn
+                is com.example.data.remote.BackendApiResult.OfflineMode ->
+                  if (isHindi) consentResult.messageHi else consentResult.messageEn
+                else -> if (isHindi)
+                  "सर्वर सहमति सत्यापित नहीं हुई। चिकित्सा जानकारी सिंक नहीं की गई।"
+                else
+                  "Server consent was not confirmed. Medical information was not synchronized."
+              }
+              return@launch
+            }
+          }
+
           NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
             preferencesRepo = preferencesRepo,
             patientId = effectivePatientId,
@@ -793,7 +817,7 @@ fun PatientPortalScreen(
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .map { com.example.data.remote.RemoteAllergyDto(allergen = it, severity = "MILD") }
-          resolvedPatientRepository.updateProfile(
+          val profileResult = resolvedPatientRepository.updateProfile(
             com.example.data.remote.UpdatePatientProfileRequest(
               bloodGroup = data.bloodGroup.trim().takeIf { it.isNotBlank() },
               city = data.city.trim().takeIf { it.isNotBlank() },
@@ -802,6 +826,24 @@ fun PatientPortalScreen(
               preferredLanguage = if (isHindi) "hi" else "en"
             )
           )
+          if (profileResult is com.example.data.remote.BackendApiResult.Unauthorized) {
+            onLogout()
+          } else if (profileResult !is com.example.data.remote.BackendApiResult.Success) {
+            portalCareRecordDeclinedNotice = when (profileResult) {
+              is com.example.data.remote.BackendApiResult.ValidationError ->
+                if (isHindi) profileResult.messageHi else profileResult.messageEn
+              is com.example.data.remote.BackendApiResult.ApiError ->
+                if (isHindi) profileResult.messageHi else profileResult.messageEn
+              is com.example.data.remote.BackendApiResult.NetworkError ->
+                if (isHindi) profileResult.messageHi else profileResult.messageEn
+              is com.example.data.remote.BackendApiResult.OfflineMode ->
+                if (isHindi) profileResult.messageHi else profileResult.messageEn
+              else -> if (isHindi)
+                "सहमति सेव हुई, लेकिन प्रोफ़ाइल सर्वर पर सिंक नहीं हुई। दोबारा प्रयास करें।"
+              else
+                "Consent was saved, but the profile was not synchronized. Please retry."
+            }
+          }
         }
       },
       onDeclineConsent = {
