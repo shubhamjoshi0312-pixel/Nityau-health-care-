@@ -2112,7 +2112,13 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       const verify = el('button', 'btn btn-primary', 'Verify Account');
       verify.type = 'button';
       verify.addEventListener('click', async () => {
+        if (account.verificationStatus !== 'PENDING_VERIFICATION') {
+          showInlineAlert('marketplace-feedback', 'Only payout accounts awaiting verification can be approved.', 'warning');
+          return;
+        }
         if (!window.confirm('Confirm that the beneficiary name and masked bank destination have been independently checked against the partner documents/bank proof?')) return;
+        verify.disabled = true;
+        reject.disabled = true;
         try {
           await apiRequest('/api/v1/admin/marketplace/payout-accounts/' + encodeURIComponent(account.id) + '/verify', {
             method: 'PATCH',
@@ -2121,21 +2127,36 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           showInlineAlert('marketplace-feedback', 'Partner payout account verified.', 'success');
           await loadMarketplaceOperations();
         } catch (err) {
+          verify.disabled = false;
+          reject.disabled = false;
           showInlineAlert('marketplace-feedback', err.message, 'error');
         }
       });
       const reject = el('button', 'btn btn-danger', 'Reject Account');
       reject.type = 'button';
       reject.addEventListener('click', async () => {
+        if (account.verificationStatus !== 'PENDING_VERIFICATION') {
+          showInlineAlert('marketplace-feedback', 'Only payout accounts awaiting verification can be rejected.', 'warning');
+          return;
+        }
+        const reason = (window.prompt('Enter the reason for rejecting this payout account (minimum 5 characters).') || '').trim();
+        if (reason.length < 5) {
+          showInlineAlert('marketplace-feedback', 'A rejection reason of at least 5 characters is required.', 'error');
+          return;
+        }
         if (!window.confirm('Reject this partner payout account? The partner will need to submit corrected details.')) return;
+        verify.disabled = true;
+        reject.disabled = true;
         try {
           await apiRequest('/api/v1/admin/marketplace/payout-accounts/' + encodeURIComponent(account.id) + '/verify', {
             method: 'PATCH',
-            body: { verificationStatus: 'REJECTED' },
+            body: { verificationStatus: 'REJECTED', rejectionReason: reason },
           });
-          showInlineAlert('marketplace-feedback', 'Partner payout account rejected.', 'warning');
+          showInlineAlert('marketplace-feedback', 'Partner payout account rejected with reason recorded.', 'warning');
           await loadMarketplaceOperations();
         } catch (err) {
+          verify.disabled = false;
+          reject.disabled = false;
           showInlineAlert('marketplace-feedback', err.message, 'error');
         }
       });
