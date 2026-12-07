@@ -2038,7 +2038,48 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       tr.appendChild(el('td', '', ticket.category || '-'));
       tr.appendChild(el('td', '', ticket.status || '-'));
       tr.appendChild(el('td', '', ticket.createdAt ? new Date(ticket.createdAt).toLocaleString() : '-'));
-      tr.appendChild(el('td', '', 'Case detail view required before resolution'));
+      const actionCell = el('td');
+      const resolveButton = el('button', 'btn btn-primary', 'Resolve Dispute');
+      resolveButton.type = 'button';
+      resolveButton.addEventListener('click', async () => {
+        const allowedStatuses = [
+          'RESOLVED_PATIENT_FAVOR',
+          'RESOLVED_PARTNER_FAVOR',
+          'CLOSED',
+        ];
+        const status = window.prompt(
+          'Enter resolution status exactly as one of:\\n' + allowedStatuses.join('\\n'),
+          'RESOLVED_PATIENT_FAVOR'
+        );
+        if (status === null) return;
+        if (!allowedStatuses.includes(status.trim())) {
+          showInlineAlert('marketplace-feedback', 'Invalid dispute resolution status. No change was made.', 'error');
+          return;
+        }
+        const resolutionNotes = window.prompt(
+          'Enter the resolution reason (minimum 5 characters, maximum 800).'
+        );
+        if (resolutionNotes === null) return;
+        if (resolutionNotes.trim().length < 5 || resolutionNotes.trim().length > 800) {
+          showInlineAlert('marketplace-feedback', 'Resolution notes must be between 5 and 800 characters. No change was made.', 'error');
+          return;
+        }
+        if (!window.confirm('Submit this dispute resolution? This action will be recorded against your admin account.')) return;
+        resolveButton.disabled = true;
+        try {
+          await apiRequest('/api/v1/admin/marketplace/disputes/' + encodeURIComponent(ticket.id) + '/resolve', {
+            method: 'POST',
+            body: { status: status.trim(), resolutionNotes: resolutionNotes.trim() },
+          });
+          showInlineAlert('marketplace-feedback', 'Dispute resolution saved.', 'success');
+          await loadMarketplaceOperations();
+        } catch (err) {
+          resolveButton.disabled = false;
+          showInlineAlert('marketplace-feedback', err.message, 'error');
+        }
+      });
+      actionCell.appendChild(resolveButton);
+      tr.appendChild(actionCell);
       body.appendChild(tr);
     });
     table.appendChild(body);
