@@ -984,17 +984,29 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     }
 
     let response;
+    const controller = new AbortController();
+    const timeoutMs = Number.isFinite(options.timeoutMs) ? Math.max(1000, options.timeoutMs) : 45000;
+    const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
     try {
       response = await fetch(path, {
         method,
         headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         credentials: 'same-origin',
+        signal: controller.signal,
       });
-    } catch {
+    } catch (fetchError) {
+      if (controller.signal.aborted) {
+        const timeoutError = new Error('The backend did not respond within 45 seconds. Please retry; the service may be waking up or temporarily unavailable.');
+        timeoutError.status = 0;
+        timeoutError.code = 'REQUEST_TIMEOUT';
+        throw timeoutError;
+      }
       const offlineError = new Error('Network error: Unable to reach NityaAyu backend server.');
       offlineError.status = 0;
       throw offlineError;
+    } finally {
+      window.clearTimeout(timeoutId);
     }
 
     let payload = null;
