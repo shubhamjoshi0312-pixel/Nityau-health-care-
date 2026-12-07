@@ -5481,6 +5481,10 @@ export class MarketplaceService {
         throw new AppError('Dispute ticket not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
+      if (ticket.status !== DisputeTicketStatus.OPEN && ticket.status !== DisputeTicketStatus.UNDER_ADMIN_REVIEW) {
+        throw new AppError('Dispute ticket is already in a terminal status', 409, ErrorCodes.CONFLICT);
+      }
+
       const resolvedTicket = await tx.serviceDisputeTicket.update({
         where: { id: ticketId },
         data: {
@@ -5490,6 +5494,22 @@ export class MarketplaceService {
           resolvedAt: new Date(),
         },
       });
+
+      await auditService.record(
+        {
+          actorId: adminActor.userId,
+          action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+          resourceType: 'ServiceDisputeTicket',
+          resourceId: ticketId,
+          details: {
+            event: 'DISPUTE_TICKET_RESOLVED',
+            bookingId: ticket.bookingId,
+            previousStatus: ticket.status,
+            resolutionStatus: input.status,
+          },
+        },
+        tx
+      );
 
       if (input.status === DisputeTicketStatus.RESOLVED_PARTNER_FAVOR) {
         const settlement = await tx.partnerSettlementLedger.findUnique({
