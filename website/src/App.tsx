@@ -30,7 +30,7 @@ const PatientProfilePage = lazy(() =>
 );
 
 const AppContent: React.FC = () => {
-  const { user, isInitializing } = useAuth();
+  const { user, isInitializing, initializationError, retryInitialization } = useAuth();
   const { t, language, setLanguage } = useLanguage();
   const [route, setRoute] = useState<AppPageRoute>({ page: 'AUTH', initialMode: 'LOGIN' });
 
@@ -81,6 +81,15 @@ const AppContent: React.FC = () => {
             </div>
           </div>
         </header>
+        {initializationError && (
+          <div className="card" role="alert" style={{ maxWidth: 960, margin: '1rem auto', borderColor: 'var(--nitya-gold)' }}>
+            <p style={{ marginTop: 0 }}>{t('सर्वर शुरू होने में समय लग रहा है या कनेक्शन उपलब्ध नहीं है।', 'The server is taking time to wake up or is temporarily unavailable.')}</p>
+            <p>{initializationError}</p>
+            <button type="button" className="btn btn-primary" onClick={() => void retryInitialization()}>
+              {t('दोबारा जाँचें', 'Retry connection')}
+            </button>
+          </div>
+        )}
         <main className="public-main">
           <section className="public-hero">
             <div className="public-intro">
