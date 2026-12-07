@@ -1677,11 +1677,20 @@ export class MarketplaceService {
       return [];
     }
 
+    // TELECONSULTATION is not bookable until a secure call-room lifecycle is
+    // integrated. Keep it out of patient discovery rather than advertising a
+    // service that cannot actually connect the patient and clinician.
+    if (query.deliveryMode === ServiceDeliveryMode.TELECONSULTATION) {
+      return [];
+    }
+
     const approvedServices = await prisma.partnerServiceCatalog.findMany({
       where: {
         approvalStatus: ServiceApprovalStatus.APPROVED,
         isActive: true,
-        ...(query.deliveryMode ? { deliveryMode: query.deliveryMode } : {}),
+        ...(query.deliveryMode
+          ? { deliveryMode: query.deliveryMode }
+          : { deliveryMode: { not: ServiceDeliveryMode.TELECONSULTATION } }),
       },
     });
 
@@ -1737,6 +1746,34 @@ export class MarketplaceService {
       if (existingByIdempotency.bookedByUserId !== patientActor.userId) {
         throw new AppError('Idempotency key already used by another actor', 409, ErrorCodes.CONFLICT);
       }
+
+      // An idempotency key may only replay the exact same patient booking intent.
+      // Compare encrypted private fields after decryption; never return an old
+      // booking when the caller reuses its key for a different address or service.
+      let existingPatientAddress: string | undefined;
+      let existingClinicalNotes: string | undefined;
+      try {
+        existingPatientAddress = existingByIdempotency.patientAddressEncrypted
+          ? decryptFieldAes256Gcm(existingByIdempotency.patientAddressEncrypted)
+          : undefined;
+        existingClinicalNotes = existingByIdempotency.clinicalNotesEncrypted
+          ? decryptFieldAes256Gcm(existingByIdempotency.clinicalNotesEncrypted)
+          : undefined;
+      } catch {
+        throw new AppError('Existing booking could not be safely matched to this idempotency request', 409, ErrorCodes.CONFLICT);
+      }
+
+      const sameBookingIntent =
+        existingByIdempotency.partnerProfileId === input.partnerProfileId &&
+        existingByIdempotency.serviceCatalogId === input.serviceCatalogId &&
+        existingByIdempotency.availabilitySlotId === input.availabilitySlotId &&
+        (existingPatientAddress ?? undefined) === (input.patientAddress ?? undefined) &&
+        (existingClinicalNotes ?? undefined) === (input.clinicalNotes ?? undefined);
+
+      if (!sameBookingIntent) {
+        throw new AppError('Idempotency key was already used with a different booking payload', 409, ErrorCodes.CONFLICT);
+      }
+
       return this.sanitizeBooking(existingByIdempotency, {
         viewerRole: patientActor.role,
         isPatientOwner: true,
@@ -1807,6 +1844,29 @@ export class MarketplaceService {
           !service.isActive
         ) {
           throw new AppError('Service catalog item is not approved or is inactive', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        }
+        if (service.deliveryMode === ServiceDeliveryMode.TELECONSULTATION) {
+          throw new AppError(
+            'Video consultation booking is unavailable until secure video-call integration is enabled',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
+
+        // A real destination is mandatory for every service that sends a provider
+        // to the patient's home. Never create an apparently valid pickup/delivery
+        // booking with no address for the partner to act on.
+        const requiresServiceAddress = [
+          ServiceDeliveryMode.HOME_VISIT,
+          ServiceDeliveryMode.SAMPLE_PICKUP,
+          ServiceDeliveryMode.MEDICINE_DELIVERY,
+        ].includes(service.deliveryMode);
+        if (requiresServiceAddress && !input.patientAddress?.trim()) {
+          throw new AppError(
+            'A complete patient service address is required for home visit, sample pickup, and medicine delivery bookings',
+            400,
+            ErrorCodes.VALIDATION_ERROR
+          );
         }
 
         const commissionConfig = await this.resolveEffectiveCommissionConfig(tx, {
@@ -2261,21 +2321,6 @@ export class MarketplaceService {
         throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
-      if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
-        return booking;
-      }
-
-      const nonCancellableStatuses = new Set<MarketplaceBookingStatus>([
-        MarketplaceBookingStatus.IN_PROGRESS,
-        MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
-        MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW,
-        MarketplaceBookingStatus.COMPLETED,
-        MarketplaceBookingStatus.DISPUTED,
-      ]);
-      if (nonCancellableStatuses.has(booking.bookingStatus)) {
-        throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
-      }
-
       const partner = await tx.partnerProfile.findUnique({
         where: { id: booking.partnerProfileId },
       });
@@ -2292,6 +2337,23 @@ export class MarketplaceService {
         targetStatus = MarketplaceBookingStatus.CANCELLED_BY_ADMIN;
       } else {
         throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+
+      // Authenticate ownership before the idempotent terminal-state return.
+      // Otherwise any logged-in user who guesses a booking ID could probe its terminal state.
+      if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
+        return booking;
+      }
+
+      const nonCancellableStatuses = new Set<MarketplaceBookingStatus>([
+        MarketplaceBookingStatus.IN_PROGRESS,
+        MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
+        MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW,
+        MarketplaceBookingStatus.COMPLETED,
+        MarketplaceBookingStatus.DISPUTED,
+      ]);
+      if (nonCancellableStatuses.has(booking.bookingStatus)) {
+        throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
       }
 
       const slot = await tx.partnerAvailabilitySlot.findUnique({
@@ -2417,6 +2479,21 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      // An idempotency key is not an authorization token. Never disclose another
+      // patient's payment entry, and never treat a changed payload as a replay.
+      const isExactReplay =
+        existingByIdempotency.submittedByUserId === actor.userId &&
+        existingByIdempotency.bookingId === bookingId &&
+        existingByIdempotency.amountPaise === input.amountPaise &&
+        existingByIdempotency.channelType === input.channelType &&
+        existingByIdempotency.externalReferenceUtr === input.externalReferenceUtr;
+      if (!isExactReplay) {
+        throw new AppError(
+          'Payment idempotency key has already been used for a different actor, booking, or payment payload',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       return existingByIdempotency;
     }
 
@@ -5330,6 +5407,56 @@ export class MarketplaceService {
     };
   }
 
+  async getAdminDisputeTicketDetail(
+    adminActor: { userId: string; role: UserRole },
+    ticketId: string
+  ) {
+    const allowedRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.SUPPORT_ADMIN,
+    ]);
+    if (!allowedRoles.has(adminActor.role)) {
+      throw new AppError('Not authorized to view service dispute details', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+
+    const ticket = await prisma.serviceDisputeTicket.findUnique({ where: { id: ticketId } });
+    if (!ticket) {
+      throw new AppError('Dispute ticket not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: ticket.bookingId } });
+    if (!booking) {
+      throw new AppError('Dispute booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    let description: string | null = null;
+    try {
+      description = ticket.descriptionEncrypted
+        ? decryptFieldAes256Gcm(ticket.descriptionEncrypted)
+        : null;
+    } catch {
+      throw new AppError('Dispute description could not be safely decrypted', 409, ErrorCodes.CONFLICT);
+    }
+
+    return {
+      id: ticket.id,
+      bookingId: ticket.bookingId,
+      category: ticket.category,
+      status: ticket.status,
+      description,
+      createdAt: ticket.createdAt,
+      booking: {
+        id: booking.id,
+        bookingStatus: booking.bookingStatus,
+        paymentStatus: booking.paymentStatus,
+        settlementStatus: booking.settlementStatus,
+        serviceCatalogId: booking.serviceCatalogId,
+        createdAt: booking.createdAt,
+      },
+    };
+  }
+
   async adminResolveDisputeTicket(
     adminActor: { userId: string; role: UserRole },
     ticketId: string,
@@ -5356,6 +5483,10 @@ export class MarketplaceService {
         throw new AppError('Dispute ticket not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
+      if (ticket.status !== DisputeTicketStatus.OPEN && ticket.status !== DisputeTicketStatus.UNDER_ADMIN_REVIEW) {
+        throw new AppError('Dispute ticket is already in a terminal status', 409, ErrorCodes.CONFLICT);
+      }
+
       const resolvedTicket = await tx.serviceDisputeTicket.update({
         where: { id: ticketId },
         data: {
@@ -5365,6 +5496,22 @@ export class MarketplaceService {
           resolvedAt: new Date(),
         },
       });
+
+      await auditService.record(
+        {
+          actorId: adminActor.userId,
+          action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+          resourceType: 'ServiceDisputeTicket',
+          resourceId: ticketId,
+          details: {
+            event: 'DISPUTE_TICKET_RESOLVED',
+            bookingId: ticket.bookingId,
+            previousStatus: ticket.status,
+            resolutionStatus: input.status,
+          },
+        },
+        tx
+      );
 
       if (input.status === DisputeTicketStatus.RESOLVED_PARTNER_FAVOR) {
         const settlement = await tx.partnerSettlementLedger.findUnique({

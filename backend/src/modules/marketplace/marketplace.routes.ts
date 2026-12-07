@@ -713,6 +713,28 @@ adminMarketplaceRouter.post(
   }
 );
 
+adminMarketplaceRouter.get(
+  '/disputes/:ticketId',
+  authenticateToken,
+  requireRole(
+    UserRole.SUPER_ADMIN,
+    UserRole.OPERATIONS_ADMIN,
+    UserRole.CLINICAL_ADMIN,
+    UserRole.SUPPORT_ADMIN
+  ),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.getAdminDisputeTicketDetail(
+        getActor(req),
+        req.params.ticketId as string
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 adminMarketplaceRouter.post(
   '/disputes/:ticketId/resolve',
   authenticateToken,

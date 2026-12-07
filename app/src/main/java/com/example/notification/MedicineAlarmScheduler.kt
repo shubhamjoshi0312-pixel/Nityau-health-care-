@@ -38,8 +38,7 @@ object MedicineAlarmScheduler {
     }
 
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-    val effectiveTime = reminder.snoozedUntil ?: reminder.scheduledTime
-    val triggerTime = calculateNextTriggerTime(effectiveTime)
+    val triggerTime = calculateTriggerTime(reminder)
 
     val intent = Intent(context, MedicineAlarmReceiver::class.java).apply {
       action = ACTION_MEDICINE_REMINDER
@@ -87,6 +86,28 @@ object MedicineAlarmScheduler {
       alarmManager.cancel(pendingIntent)
       pendingIntent.cancel()
     }
+  }
+
+  /**
+   * Resolves a reminder's next alarm time. A valid absolute snooze timestamp takes precedence;
+   * otherwise the regular or legacy string-based schedule is used.
+   */
+  fun calculateTriggerTime(
+    reminder: MedicineReminderEntity,
+    nowMillis: Long = System.currentTimeMillis()
+  ): Long {
+    val absoluteSnooze = reminder.snoozedUntilEpochMillis
+    if (absoluteSnooze != null) {
+      // An expired absolute snooze must not fall back to its legacy clock string:
+      // doing so can incorrectly schedule it again tomorrow after reboot.
+      return if (absoluteSnooze > nowMillis) {
+        absoluteSnooze
+      } else {
+        calculateNextTriggerTime(reminder.scheduledTime, nowMillis)
+      }
+    }
+    // Legacy reminders created before schema v4 have no absolute timestamp.
+    return calculateNextTriggerTime(reminder.snoozedUntil ?: reminder.scheduledTime, nowMillis)
   }
 
   /**

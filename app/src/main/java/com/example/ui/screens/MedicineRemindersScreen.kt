@@ -342,9 +342,9 @@ fun MedicineRemindersScreen(
                 )
                 Text(
                   text = if (isHindi)
-                    "समय पर दवा सूचनाएं प्राप्त करने के लिए सिस्टम सेटिंग्स में 'Alarms & Reminders' चालू करें।"
+                    "अधिक सटीक समय पर दवा अलर्ट पाने के लिए सिस्टम सेटिंग्स में 'Alarms & Reminders' चालू करें। अनुमति न होने पर अलर्ट देर से आ सकता है।"
                   else
-                    "Grant 'Alarms & Reminders' access in device settings to receive strictly on-time dose alerts.",
+                    "Grant 'Alarms & Reminders' access in device settings for more precise dose alerts. Without it, Android may delay notifications.",
                   fontSize = 11.sp,
                   color = TextDark
                 )
@@ -390,7 +390,7 @@ fun MedicineRemindersScreen(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
               Text(
-                text = if (isHindi) "स्थानीय सुरक्षित भंडारण • मरीज दायरा" else "Encrypted Local Storage • Patient Scope",
+                text = if (isHindi) "स्थानीय भंडारण • मरीज दायरा" else "Local Storage • Patient Scope",
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 color = TextDark
@@ -596,12 +596,16 @@ fun MedicineRemindersScreen(
                     onClick = {
                       if (isReadOnlyGuest) return@OutlinedButton
                       coroutineScope.launch {
-                        val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, 15) }
-                        val snoozeTime = SimpleDateFormat("hh:mm a", Locale.US).format(cal.time)
-                        reminderDao.updateSnooze(patientId, reminder.id, snoozeTime)
+                        val snoozeAtEpochMillis = System.currentTimeMillis() + 15L * 60L * 1000L
+                        val snoozeTime = SimpleDateFormat("hh:mm a", Locale.US).format(Date(snoozeAtEpochMillis))
+                        reminderDao.updateSnooze(patientId, reminder.id, snoozeTime, snoozeAtEpochMillis)
                         MedicineAlarmScheduler.scheduleReminder(
                           context,
-                          reminder.copy(snoozedUntil = snoozeTime, isTaken = false)
+                          reminder.copy(
+                            snoozedUntil = snoozeTime,
+                            snoozedUntilEpochMillis = snoozeAtEpochMillis,
+                            isTaken = false
+                          )
                         )
                       }
                     },
@@ -639,7 +643,7 @@ fun MedicineRemindersScreen(
                         reminderDao.updateTakenStatus(patientId, reminder.id, false, null)
                         MedicineAlarmScheduler.scheduleReminder(
                           context,
-                          reminder.copy(isTaken = false, lastTakenTime = null, snoozedUntil = null)
+                          reminder.copy(isTaken = false, lastTakenTime = null, snoozedUntil = null, snoozedUntilEpochMillis = null)
                         )
                       }
                     }

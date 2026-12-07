@@ -222,6 +222,81 @@ class NityaAyuSecurityAndPersistenceTest {
   }
 
   @Test
+  fun testMedicineAlarmScheduler_absoluteSnoozeRemainsFifteenMinutesAcrossMidnight() {
+    val now = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.DECEMBER, 6, 23, 55, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val snoozeAt = now + 15L * 60L * 1000L
+    val reminder = MedicineReminderEntity(
+      id = "med_midnight_snooze",
+      patientId = "p1",
+      medicineName = "Test medicine",
+      dosageInstructionEn = "1 dose",
+      dosageInstructionHi = "1 खुराक",
+      scheduledTime = "08:00 AM",
+      snoozedUntil = "12:10 AM",
+      snoozedUntilEpochMillis = snoozeAt
+    )
+
+    assertEquals(
+      "An overnight snooze must remain exactly 15 minutes after the current time",
+      snoozeAt,
+      MedicineAlarmScheduler.calculateTriggerTime(reminder, now)
+    )
+  }
+
+  @Test
+  fun testMedicineAlarmScheduler_expiredAbsoluteSnoozeFallsBackToRegularDoseTime() {
+    val now = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.DECEMBER, 7, 7, 0, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val expiredSnooze = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.DECEMBER, 7, 0, 10, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val expectedRegularDose = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.DECEMBER, 7, 8, 0, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val reminder = MedicineReminderEntity(
+      id = "med_expired_snooze",
+      patientId = "p1",
+      medicineName = "Test medicine",
+      dosageInstructionEn = "1 dose",
+      dosageInstructionHi = "1 खुराक",
+      scheduledTime = "08:00 AM",
+      snoozedUntil = "12:10 AM",
+      snoozedUntilEpochMillis = expiredSnooze
+    )
+
+    assertEquals(
+      "An expired absolute snooze must return to the regular scheduled dose, not tomorrow's legacy snooze time",
+      expectedRegularDose,
+      MedicineAlarmScheduler.calculateTriggerTime(reminder, now)
+    )
+  }
+
+  @Test
+  fun testMedicineReminderDao_persistsAbsoluteSnoozeTimestamp() = runBlocking {
+    val reminder = MedicineReminderEntity(
+      id = "med_epoch_persist",
+      patientId = "p_epoch",
+      medicineName = "Test medicine",
+      dosageInstructionEn = "1 dose",
+      dosageInstructionHi = "1 खुराक",
+      scheduledTime = "09:00 AM"
+    )
+    val snoozeAt = 1796600000000L
+    db.medicineReminderDao().insert(reminder)
+    db.medicineReminderDao().updateSnooze("p_epoch", reminder.id, "12:10 AM", snoozeAt)
+
+    val saved = db.medicineReminderDao().getReminderById("p_epoch", reminder.id)
+    assertEquals(snoozeAt, saved?.snoozedUntilEpochMillis ?: -1L)
+  }
+
+  @Test
   fun testMedicineAlarmScheduler_uniquePendingIntentRequestCodePerReminder() {
     val reminder1 = MedicineReminderEntity(
       id = "med_001_morning",
@@ -969,14 +1044,20 @@ class NityaAyuSecurityAndPersistenceTest {
       """.trimIndent()
     )
 
-    // Execute Migration 2 -> 3 and bump SQLite version to 3 so Room validates schema on open
+    // Execute migrations through the current schema (v4) before Room validates the database.
     NityaAyuDatabase.MIGRATION_2_3.migrate(sqliteDb)
     sqliteDb.version = 3
+    NityaAyuDatabase.MIGRATION_3_4.migrate(sqliteDb)
+    sqliteDb.version = 4
     helper.close()
 
-    // Open migrated DB via Room to trigger RoomOpenHelper's strict schema validation
+    // Open migrated DB via Room to trigger RoomOpenHelper's strict schema validation.
     val migratedRoomDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3)
+      .addMigrations(
+        NityaAyuDatabase.MIGRATION_1_2,
+        NityaAyuDatabase.MIGRATION_2_3,
+        NityaAyuDatabase.MIGRATION_3_4
+      )
       .allowMainThreadQueries()
       .build()
 

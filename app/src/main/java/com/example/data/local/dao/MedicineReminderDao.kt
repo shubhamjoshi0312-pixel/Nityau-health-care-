@@ -28,11 +28,11 @@ interface MedicineReminderDao {
   @Update
   suspend fun update(reminder: MedicineReminderEntity)
 
-  @Query("UPDATE medicine_reminders SET is_taken = :isTaken, last_taken_time = :lastTakenTime, snoozed_until = NULL WHERE patient_id = :patientId AND id = :id")
+  @Query("UPDATE medicine_reminders SET is_taken = :isTaken, last_taken_time = :lastTakenTime, snoozed_until = NULL, snoozed_until_epoch_millis = NULL WHERE patient_id = :patientId AND id = :id")
   suspend fun updateTakenStatus(patientId: String, id: String, isTaken: Boolean, lastTakenTime: String?)
 
-  @Query("UPDATE medicine_reminders SET snoozed_until = :snoozedUntil, is_taken = 0 WHERE patient_id = :patientId AND id = :id")
-  suspend fun updateSnooze(patientId: String, id: String, snoozedUntil: String)
+  @Query("UPDATE medicine_reminders SET snoozed_until = :snoozedUntil, snoozed_until_epoch_millis = :snoozedUntilEpochMillis, is_taken = 0 WHERE patient_id = :patientId AND id = :id")
+  suspend fun updateSnooze(patientId: String, id: String, snoozedUntil: String, snoozedUntilEpochMillis: Long)
 
   @Query("UPDATE medicine_reminders SET is_enabled = :isEnabled WHERE patient_id = :patientId AND id = :id")
   suspend fun updateEnabled(patientId: String, id: String, isEnabled: Boolean)

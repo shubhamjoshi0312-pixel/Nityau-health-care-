@@ -493,23 +493,37 @@ fun HomeCareAndServerSyncSection(
               onGrantConsent = {
                 showCareRecordConsentDialog = false
                 coroutineScope.launch {
-                  resolvedPrivacyRepository.updateSingleConsent(
+                  when (val consentResult = resolvedPrivacyRepository.updateSingleConsent(
                     purpose = "CARE_RECORD_PROCESSING",
                     isGranted = true,
                     consentVersion = "1.0"
-                  )
-                  NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
-                    preferencesRepo = preferencesRepo,
-                    patientId = patientId,
-                    isGuest = isGuest,
-                    purpose = "CARE_RECORD_PROCESSING",
-                    isGranted = true,
-                    consentVersion = "1.0",
-                    isServerVerified = true
-                  )
-                  hasCareRecordConsent = true
-                  profileSyncConsentNotice = null
-                  performProfileSyncToServer()
+                  )) {
+                    is BackendApiResult.Success -> {
+                      NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+                        preferencesRepo = preferencesRepo,
+                        patientId = patientId,
+                        isGuest = isGuest,
+                        purpose = "CARE_RECORD_PROCESSING",
+                        isGranted = true,
+                        consentVersion = "1.0",
+                        isServerVerified = true
+                      )
+                      hasCareRecordConsent = true
+                      profileSyncConsentNotice = null
+                      performProfileSyncToServer()
+                    }
+                    is BackendApiResult.Unauthorized -> {
+                      profileSyncConsentNotice = if (isHindi)
+                        "सत्र समाप्त हो गया है। कृपया दोबारा लॉगिन करें।"
+                      else "Your session expired. Please sign in again."
+                      onSessionExpiredOrRevoked()
+                    }
+                    else -> {
+                      profileSyncConsentNotice = if (isHindi)
+                        "सहमति सर्वर पर दर्ज नहीं हुई। प्रोफ़ाइल सिंक नहीं किया गया। पुनः प्रयास करें।"
+                      else "Consent was not recorded on the server. Profile sync was not started. Please retry."
+                    }
+                  }
                 }
               },
               onDeclineConsent = {
@@ -644,28 +658,43 @@ fun HomeCareAndServerSyncSection(
                 Spacer(modifier = Modifier.width(8.dp))
                 OutlinedButton(
                   onClick = {
-                    hasHomeCareConsent = false
-                    bookingActionIsError = true
-                    bookingActionBanner = if (isHindi) {
-                      "होम-केयर क्लिनिकल सहमति (HOME_CARE_CLINICAL_DELIVERY) वापस ले ली गई है। नई बुकिंग के लिए पुनः अनुमति आवश्यक होगी।"
-                    } else {
-                      "Home-Care clinical delivery consent (HOME_CARE_CLINICAL_DELIVERY) withdrawn. New bookings are blocked until re-granted."
-                    }
                     coroutineScope.launch {
-                      NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
-                        preferencesRepo = preferencesRepo,
-                        patientId = patientId,
-                        isGuest = isGuest,
+                      when (val consentResult = resolvedPrivacyRepository.updateSingleConsent(
                         purpose = "HOME_CARE_CLINICAL_DELIVERY",
                         isGranted = false,
                         consentVersion = "1.0",
-                        isServerVerified = false
-                      )
-                      resolvedPrivacyRepository.updateSingleConsent(
-                        purpose = "HOME_CARE_CLINICAL_DELIVERY",
-                        isGranted = false,
-                        consentVersion = "1.0"
-                      )
+                        withdrawalReason = "Withdrawn by patient from Home Care booking section"
+                      )) {
+                        is BackendApiResult.Success -> {
+                          NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+                            preferencesRepo = preferencesRepo,
+                            patientId = patientId,
+                            isGuest = isGuest,
+                            purpose = "HOME_CARE_CLINICAL_DELIVERY",
+                            isGranted = false,
+                            consentVersion = "1.0",
+                            isServerVerified = true
+                          )
+                          hasHomeCareConsent = false
+                          bookingActionIsError = false
+                          bookingActionBanner = if (isHindi)
+                            "सहमति वापस ले ली गई। नई बुकिंग के लिए दोबारा अनुमति आवश्यक होगी।"
+                          else
+                            "Consent withdrawn. New bookings require fresh consent."
+                        }
+                        is BackendApiResult.Unauthorized -> {
+                          bookingActionIsError = true
+                          bookingActionBanner = if (isHindi) "सत्र समाप्त हो गया है। दोबारा लॉगिन करें।" else "Your session expired. Please sign in again."
+                          onSessionExpiredOrRevoked()
+                        }
+                        else -> {
+                          bookingActionIsError = true
+                          bookingActionBanner = if (isHindi)
+                            "सहमति वापस नहीं ली गई। सर्वर से पुष्टि नहीं मिली।"
+                          else
+                            "Consent was not withdrawn because the server did not confirm the change."
+                        }
+                      }
                     }
                   },
                   modifier = Modifier
@@ -1158,11 +1187,26 @@ fun HomeCareAndServerSyncSection(
         coroutineScope.launch {
           isSubmittingBooking = true
           bookingActionBanner = null
-          resolvedPrivacyRepository.updateSingleConsent(
+          val consentResult = resolvedPrivacyRepository.updateSingleConsent(
             purpose = "HOME_CARE_CLINICAL_DELIVERY",
             isGranted = true,
             consentVersion = "1.0"
           )
+          if (consentResult !is BackendApiResult.Success) {
+            isSubmittingBooking = false
+            bookingActionIsError = true
+            bookingActionBanner = when (consentResult) {
+              is BackendApiResult.Unauthorized -> {
+                onSessionExpiredOrRevoked()
+                if (isHindi) "सत्र समाप्त हो गया है। दोबारा लॉगिन करें।" else "Your session expired. Please sign in again."
+              }
+              else -> if (isHindi)
+                "सहमति सर्वर पर दर्ज नहीं हुई। बुकिंग नहीं बनाई गई। दोबारा प्रयास करें।"
+              else
+                "Consent was not recorded on the server. No booking was created. Please retry."
+            }
+            return@launch
+          }
           NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
             preferencesRepo = preferencesRepo,
             patientId = patientId,

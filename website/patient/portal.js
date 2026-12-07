@@ -5,6 +5,7 @@
   const allowedSite = location.protocol === "https:" && location.hostname === "nityaayu.co.in";
   let accessToken = "";
   let language = "hi";
+  const bookingIdempotencyKeys = new Map();
   const $ = (id) => document.getElementById(id);
   const setText = (id, message) => { const el = $(id); if (el) el.textContent = message; };
   const ready = (() => {
@@ -144,6 +145,20 @@
       $("marketplaceConsent").focus();
       return;
     }
+    const deliveryMode = item.service?.deliveryMode;
+    const requiresServiceAddress = ["HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY"].includes(deliveryMode);
+    const patientAddress = $("bookingAddress").value.trim();
+    if (requiresServiceAddress && patientAddress.length < 8) {
+      setText("bookingStatus", "इस सेवा के लिए कम-से-कम 8 अक्षरों का पूरा पता आवश्यक है।");
+      $("bookingAddress").focus();
+      return;
+    }
+    const idempotencyScope = item.partner.id + "|" + item.service.id + "|" + slot.id + "|" + patientAddress;
+    let idempotencyKey = bookingIdempotencyKeys.get(idempotencyScope);
+    if (!idempotencyKey) {
+      idempotencyKey = crypto.randomUUID();
+      bookingIdempotencyKeys.set(idempotencyScope, idempotencyKey);
+    }
     button.disabled = true;
     setText("bookingStatus", "बुकिंग अनुरोध भेजा जा रहा है…");
     try {
@@ -154,13 +169,11 @@
       const booking = await request("/api/v1/patient/marketplace/bookings", {
         method: "POST",
         body: {
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey,
           partnerProfileId: item.partner.id,
           serviceCatalogId: item.service.id,
           availabilitySlotId: slot.id,
-          ...( $("bookingAddress").value.trim()
-            ? { patientAddress: $("bookingAddress").value.trim() }
-            : {})
+          ...(patientAddress ? { patientAddress } : {})
         }
       });
       setText("bookingStatus", "बुकिंग अनुरोध दर्ज हो गया। भुगतान अभी वेबसाइट पर सक्रिय नहीं है।");

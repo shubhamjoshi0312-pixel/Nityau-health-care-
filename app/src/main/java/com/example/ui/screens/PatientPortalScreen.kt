@@ -211,6 +211,7 @@ fun PatientPortalScreen(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  val profileSaveSnackbarHostState = remember { SnackbarHostState() }
   val preferencesRepo = remember(context) {
     AppPreferencesRepository.getInstance(context.applicationContext)
   }
@@ -445,6 +446,7 @@ fun PatientPortalScreen(
     activeTab == NavigationTab.HOME && activeHomeFocusSection != null
 
   Scaffold(
+    snackbarHost = { SnackbarHost(hostState = profileSaveSnackbarHostState) },
     topBar = {
       if (!isFullScreenBookingActive) {
         TopAppBar(
@@ -580,11 +582,43 @@ fun PatientPortalScreen(
                 // In SERVER_AUTHENTICATED mode, keep Room cache strictly data-minimized (bloodGroup = "", allergies = "")
                 val minimizedBloodGroup = if (isServerSession) "" else bloodGroup.trim()
                 val minimizedAllergies = if (isServerSession) "" else allergies.trim()
+                var serverSaveSucceeded = !isServerSession
+                var serverSaveMessage: String? = null
+                if (isServerSession) {
+                  val allergyList = allergies
+                    .split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .map { com.example.data.remote.RemoteAllergyDto(allergen = it, severity = "MILD") }
+                  when (val result = resolvedPatientRepository.updateProfile(
+                    com.example.data.remote.UpdatePatientProfileRequest(
+                      bloodGroup = bloodGroup.trim().takeIf { it.isNotBlank() },
+                      city = city.trim().takeIf { it.isNotBlank() },
+                      pincode = pincode.trim().takeIf { it.isNotBlank() },
+                      allergies = if (allergyList.isNotEmpty()) allergyList else null,
+                      preferredLanguage = if (isHindi) "hi" else "en"
+                    ),
+                    expectedUser = authenticatedUser
+                  )) {
+                    is com.example.data.remote.BackendApiResult.Success -> {
+                      serverSaveSucceeded = true
+                    }
+                    is com.example.data.remote.BackendApiResult.Unauthorized -> {
+                      serverSaveMessage = if (isHindi) "सत्र समाप्त हो गया है। कृपया दोबारा लॉगिन करें।" else "Your session expired. Please sign in again."
+                      onLogout()
+                    }
+                    else -> {
+                      serverSaveMessage = if (isHindi) "सर्वर पर सेव नहीं हुआ। इंटरनेट जाँचें और दोबारा प्रयास करें।" else "Could not save to the server. Check your connection and try again."
+                    }
+                  }
+                }
+                // Keep only minimized, non-clinical fields in Room for authenticated sessions.
+                // Clinical fields are persisted remotely only after a successful server response.
                 profileDao.upsert(
                   PatientLocalProfileEntity(
                     patientId = effectivePatientId,
-                    bloodGroup = minimizedBloodGroup,
-                    allergies = minimizedAllergies,
+                    bloodGroup = if (!isServerSession || serverSaveSucceeded) minimizedBloodGroup else "",
+                    allergies = if (!isServerSession || serverSaveSucceeded) minimizedAllergies else "",
                     city = city.trim(),
                     pincode = pincode.trim(),
                     isClinicianVerified = false,
@@ -592,21 +626,16 @@ fun PatientPortalScreen(
                     createdAt = patientProfile?.createdAt ?: now
                   )
                 )
-                if (isServerSession) {
-                  val allergyList = allergies
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                    .map { com.example.data.remote.RemoteAllergyDto(allergen = it, severity = "MILD") }
-                  resolvedPatientRepository.updateProfile(
-                    com.example.data.remote.UpdatePatientProfileRequest(
-                      bloodGroup = bloodGroup.trim().takeIf { it.isNotBlank() },
-                      city = city.trim().takeIf { it.isNotBlank() },
-                      pincode = pincode.trim().takeIf { it.isNotBlank() },
-                      allergies = if (allergyList.isNotEmpty()) allergyList else null,
-                      preferredLanguage = if (isHindi) "hi" else "en"
-                    )
+                if (serverSaveSucceeded) {
+                  profileSaveSnackbarHostState.showSnackbar(
+                    if (isServerSession) {
+                      if (isHindi) "प्रोफ़ाइल सर्वर पर सफलतापूर्वक सेव हुई।" else "Profile saved successfully to your account."
+                    } else {
+                      if (isHindi) "प्रोफ़ाइल इस डिवाइस पर सेव हुई।" else "Profile saved on this device."
+                    }
                   )
+                } else if (serverSaveMessage != null) {
+                  profileSaveSnackbarHostState.showSnackbar(serverSaveMessage!!)
                 }
               }
             },
@@ -726,6 +755,7 @@ fun PatientPortalScreen(
             appSessionState = appSessionState,
             preferencesRepo = preferencesRepo,
             privacyRepository = resolvedPrivacyRepository,
+            onSessionExpiredOrRevoked = onLogout,
             onOpenEmergency = { activeTab = NavigationTab.EMERGENCY }
           )
         }
@@ -761,11 +791,19 @@ fun PatientPortalScreen(
         pendingProfileSaveData = null
         portalCareRecordDeclinedNotice = null
         coroutineScope.launch {
-          resolvedPrivacyRepository.updateSingleConsent(
+          val consentResult = resolvedPrivacyRepository.updateSingleConsent(
             purpose = "CARE_RECORD_PROCESSING",
             isGranted = true,
             consentVersion = "1.0"
           )
+          if (consentResult !is com.example.data.remote.BackendApiResult.Success) {
+            profileSaveSnackbarHostState.showSnackbar(
+              if (isHindi) "सहमति सर्वर पर दर्ज नहीं हुई। मेडिकल जानकारी सेव नहीं की गई। दोबारा प्रयास करें।"
+              else "Consent was not recorded on the server. Medical information was not saved. Please retry."
+            )
+            if (consentResult is com.example.data.remote.BackendApiResult.Unauthorized) onLogout()
+            return@launch
+          }
           NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
             preferencesRepo = preferencesRepo,
             patientId = effectivePatientId,
@@ -793,15 +831,33 @@ fun PatientPortalScreen(
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .map { com.example.data.remote.RemoteAllergyDto(allergen = it, severity = "MILD") }
-          resolvedPatientRepository.updateProfile(
+          when (val result = resolvedPatientRepository.updateProfile(
             com.example.data.remote.UpdatePatientProfileRequest(
               bloodGroup = data.bloodGroup.trim().takeIf { it.isNotBlank() },
               city = data.city.trim().takeIf { it.isNotBlank() },
               pincode = data.pincode.trim().takeIf { it.isNotBlank() },
               allergies = if (allergyList.isNotEmpty()) allergyList else null,
               preferredLanguage = if (isHindi) "hi" else "en"
-            )
-          )
+            ),
+            expectedUser = authenticatedUser
+          )) {
+            is com.example.data.remote.BackendApiResult.Success -> {
+              profileSaveSnackbarHostState.showSnackbar(
+                if (isHindi) "सहमति दर्ज हुई और मेडिकल प्रोफ़ाइल सेव हुई।" else "Consent recorded and medical profile saved."
+              )
+            }
+            is com.example.data.remote.BackendApiResult.Unauthorized -> {
+              profileSaveSnackbarHostState.showSnackbar(
+                if (isHindi) "सत्र समाप्त हो गया है। कृपया दोबारा लॉगिन करें।" else "Your session expired. Please sign in again."
+              )
+              onLogout()
+            }
+            else -> {
+              profileSaveSnackbarHostState.showSnackbar(
+                if (isHindi) "सहमति दर्ज हुई, लेकिन मेडिकल प्रोफ़ाइल सर्वर पर सेव नहीं हुई। दोबारा प्रयास करें।" else "Consent was recorded, but the medical profile was not saved to the server. Please retry."
+              )
+            }
+          }
         }
       },
       onDeclineConsent = {
@@ -2557,6 +2613,7 @@ private fun FamilyCareCircleContent(
   appSessionState: com.example.data.remote.AppSessionState = com.example.data.remote.AppSessionState.LOCAL_DEBUG_DEMO,
   preferencesRepo: AppPreferencesRepository,
   privacyRepository: BackendPrivacyRepository,
+  onSessionExpiredOrRevoked: () -> Unit = {},
   onOpenEmergency: () -> Unit
 ) {
   val coroutineScope = rememberCoroutineScope()
@@ -2649,32 +2706,70 @@ private fun FamilyCareCircleContent(
                 val targetState = !isEmergencyDisclosureGranted
                 coroutineScope.launch {
                   if (isServerSession) {
-                    privacyRepository.updateSingleConsent(
+                    when (val result = privacyRepository.updateSingleConsent(
                       purpose = "EMERGENCY_CONTACT_DISCLOSURE",
                       isGranted = targetState,
                       consentVersion = "1.0"
-                    )
-                  }
-                  NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
-                    preferencesRepo = preferencesRepo,
-                    patientId = patientId,
-                    isGuest = isGuest,
-                    purpose = "EMERGENCY_CONTACT_DISCLOSURE",
-                    isGranted = targetState,
-                    consentVersion = "1.0",
-                    isServerVerified = isServerSession
-                  )
-                  isEmergencyDisclosureGranted = targetState
-                  emergencyConsentAuditBanner = if (targetState) {
-                    if (isHindi)
-                      "EMERGENCY_CONTACT_DISCLOSURE सहमति प्रदान की गई और ऑडिट इतिहास में दर्ज की गई।"
-                    else
-                      "EMERGENCY_CONTACT_DISCLOSURE consent GRANTED and recorded in audit history."
+                    )) {
+                      is com.example.data.remote.BackendApiResult.Success -> {
+                        NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+                          preferencesRepo = preferencesRepo,
+                          patientId = patientId,
+                          isGuest = isGuest,
+                          purpose = "EMERGENCY_CONTACT_DISCLOSURE",
+                          isGranted = targetState,
+                          consentVersion = "1.0",
+                          isServerVerified = true
+                        )
+                        isEmergencyDisclosureGranted = targetState
+                        emergencyConsentAuditBanner = if (targetState) {
+                          if (isHindi)
+                            "सहमति सर्वर पर दर्ज हुई।"
+                          else
+                            "Consent successfully recorded on the server."
+                        } else {
+                          if (isHindi)
+                            "सहमति सर्वर पर वापस ली गई। 108/112 कॉलिंग चालू है।"
+                          else
+                            "Consent withdrawn on the server. 108/112 calling remains available."
+                        }
+                      }
+                      is com.example.data.remote.BackendApiResult.Unauthorized -> {
+                        emergencyConsentAuditBanner = if (isHindi)
+                          "सत्र समाप्त हो गया है। दोबारा लॉगिन करें।"
+                        else
+                          "Your session expired. Please sign in again."
+                        onSessionExpiredOrRevoked()
+                      }
+                      else -> {
+                        emergencyConsentAuditBanner = if (isHindi)
+                          "सहमति सर्वर पर सेव नहीं हुई। स्थिति नहीं बदली। पुनः प्रयास करें।"
+                        else
+                          "Consent was not saved on the server. No change was made. Please retry."
+                      }
+                    }
                   } else {
-                    if (isHindi)
-                      "EMERGENCY_CONTACT_DISCLOSURE सहमति वापस ले ली गई। 108/112 आपातकालीन कॉलिंग पूर्णतः चालू है।"
-                    else
-                      "EMERGENCY_CONTACT_DISCLOSURE consent WITHDRAWN. 108/112 life-safety emergency calling remains 100% unrestricted."
+                    NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
+                      preferencesRepo = preferencesRepo,
+                      patientId = patientId,
+                      isGuest = isGuest,
+                      purpose = "EMERGENCY_CONTACT_DISCLOSURE",
+                      isGranted = targetState,
+                      consentVersion = "1.0",
+                      isServerVerified = false
+                    )
+                    isEmergencyDisclosureGranted = targetState
+                    emergencyConsentAuditBanner = if (targetState) {
+                      if (isHindi)
+                        "सहमति इस डिवाइस पर स्थानीय रूप से दर्ज हुई।"
+                      else
+                        "Consent recorded locally on this device."
+                    } else {
+                      if (isHindi)
+                        "सहमति स्थानीय रूप से वापस ली गई। 108/112 कॉलिंग चालू है।"
+                      else
+                        "Consent withdrawn locally. 108/112 calling remains available."
+                    }
                   }
                 }
               },

@@ -169,6 +169,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     maxConcurrentCapacity?: number;
     slotStartOffsetMinutes?: number;
     slotDurationMinutes?: number;
+    deliveryMode?: ServiceDeliveryMode;
   }) {
     const role = options?.role ?? UserRole.DOCTOR;
     const partnerActor = seedActor(role);
@@ -247,7 +248,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         title: 'Specialist Home Consultation',
         titleHindi: 'विशेषज्ञ गृह परामर्श',
         description: 'Comprehensive specialist physician home visit & clinical assessment',
-        deliveryMode: ServiceDeliveryMode.HOME_VISIT,
+        deliveryMode: options?.deliveryMode ?? ServiceDeliveryMode.HOME_VISIT,
         basePricePaise: options?.basePricePaise ?? 100_000,
         homeVisitFeePaise: options?.homeVisitFeePaise ?? 20_000,
         durationMinutes: options?.durationMinutes ?? 60,
@@ -305,6 +306,47 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       slotEnd,
     };
   }
+
+  it('0. Teleconsultation cannot be advertised or booked before secure video-call integration', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      deliveryMode: ServiceDeliveryMode.TELECONSULTATION,
+    });
+    const patient = await seedPatientWithConsent('TeleconsultationBlocked');
+
+    const catalogRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog',
+      { token: patient.token }
+    );
+    assert.equal(catalogRes.status, 200);
+    const catalogItems = catalogRes.body.data.items ?? catalogRes.body.data;
+    assert.ok(
+      !catalogItems.some((item: any) => item.service?.deliveryMode === ServiceDeliveryMode.TELECONSULTATION),
+      'Teleconsultation must not appear as a bookable service before video calling is integrated'
+    );
+
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-video-call-not-integrated',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 409);
+    assert.match(
+      String(bookingRes.body.message ?? bookingRes.body.error?.message ?? ''),
+      /video consultation booking is unavailable/i
+    );
+  });
 
   it('1. 11-Role Partner Onboarding, AES-256-GCM Encryption, License Hash Uniqueness, and Admin Approval Workflow', async () => {
     const opsAdmin = seedActor(UserRole.OPERATIONS_ADMIN);
@@ -484,6 +526,68 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(booking1Res.body.data.platformHomeVisitCommissionPaise, 1_500); // 5% of 30,000
     assert.equal(booking1Res.body.data.platformCommissionPaise, 9_000);
     assert.equal(booking1Res.body.data.partnerNetPayablePaise, 171_000);
+
+    // Replaying the exact booking intent returns the original booking, while
+    // reusing its key with a changed address must be rejected as a conflict.
+    const exactBookingReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-tier4-global',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+          clinicalNotes: 'BP monitoring required',
+        },
+      }
+    );
+    assert.equal(exactBookingReplay.status, 201);
+    assert.equal(exactBookingReplay.body.data.id, booking1Res.body.data.id);
+
+    const changedBookingReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-tier4-global',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: 'Different address, Jaipur 302001',
+          clinicalNotes: 'BP monitoring required',
+        },
+      }
+    );
+    assert.equal(changedBookingReplay.status, 409);
+
+    // Home visit bookings must not be accepted without a usable service address.
+    // This check runs before slot-capacity validation, so reusing the selected slot
+    // still exercises the address requirement itself.
+    const missingAddressRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-home-visit-missing-address',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+        },
+      }
+    );
+    assert.equal(missingAddressRes.status, 400);
+    assert.match(
+      String(missingAddressRes.body.message ?? missingAddressRes.body.error?.message ?? ''),
+      /service address is required/i
+    );
 
     // Add Tier 3 CATEGORY_OVERRIDE (700 bps), Tier 2 PARTNER_OVERRIDE (600 bps), Tier 1 SERVICE_OVERRIDE (400 bps)
     const catConfigRes = await sendRequest(
@@ -678,6 +782,48 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     });
     assert.equal(oldSlotAfter?.bookedCount, 0);
     assert.equal(newSlotAfter?.bookedCount, 1);
+
+    // A cancelled booking must not become a booking-ID state probe for another patient.
+    const cancellationBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient1.token,
+        body: {
+          idempotencyKey: 'idem-cancel-authz-booking',
+          partnerProfileId: docSetup.profileId,
+          serviceCatalogId: docSetup.serviceId,
+          availabilitySlotId: docSetup.slotId,
+          patientAddress: '45 Vaishali Nagar, Jaipur',
+        },
+      }
+    );
+    assert.equal(cancellationBookingRes.status, 201);
+    const cancellationBookingId = cancellationBookingRes.body.data.id as string;
+    const cancellationPatient = await seedPatientWithConsent('P2CancelAuthz');
+    const ownerCancelRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${cancellationBookingId}/cancel`,
+      {
+        token: patient1.token,
+        body: { cancellationReason: 'Patient no longer needs this service' },
+      }
+    );
+    assert.equal(ownerCancelRes.status, 200);
+    assert.equal(ownerCancelRes.body.data.bookingStatus, 'CANCELLED_BY_PATIENT');
+
+    const unauthorizedTerminalCancelRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${cancellationBookingId}/cancel`,
+      {
+        token: cancellationPatient.token,
+        body: { cancellationReason: 'Attempt to probe another booking' },
+      }
+    );
+    assert.equal(unauthorizedTerminalCancelRes.status, 403);
 
     // Part B: Facility Partner (LAB) with maxConcurrentCapacity = 2 allows 2 overlapping bookings and blocks the 3rd via Sweep-Line peak concurrency check
     const labSetup = await seedVerifiedPartnerWithServiceAndSlot({
@@ -1886,6 +2032,54 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(dispRes.status, 201);
     assert.deepEqual(dispRes.body.data.supersededPayoutIds, [unpaidPayoutId]);
 
+    // Admin dispute detail is restricted to case-handling roles; Finance cannot
+    // read the encrypted patient-submitted description.
+    const disputeDetail = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}`,
+      { token: setup.ownerActor.token }
+    );
+    assert.equal(disputeDetail.status, 200);
+    assert.equal(disputeDetail.body.data.description, 'Follow-up prescription was not uploaded');
+
+    const financeDisputeDetail = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}`,
+      { token: setup.financeAdmin.token }
+    );
+    assert.equal(financeDisputeDetail.status, 403);
+
+    const resolveDispute = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}/resolve`,
+      {
+        token: setup.opsAdmin.token,
+        body: {
+          status: 'RESOLVED_PATIENT_FAVOR',
+          resolutionNotes: 'Evidence reviewed; patient claim upheld.',
+        },
+      }
+    );
+    assert.equal(resolveDispute.status, 200);
+    assert.equal(resolveDispute.body.data.status, 'RESOLVED_PATIENT_FAVOR');
+
+    const duplicateDisputeResolution = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}/resolve`,
+      {
+        token: setup.opsAdmin.token,
+        body: {
+          status: 'CLOSED',
+          resolutionNotes: 'Attempted second resolution.',
+        },
+      }
+    );
+    assert.equal(duplicateDisputeResolution.status, 409);
+
     const supersededPayout = await prisma.partnerPayoutRequest.findUnique({
       where: { id: unpaidPayoutId },
     });
@@ -2135,5 +2329,91 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(financeOverviewRes.body.data.bookings[0].patientAddress, undefined);
     assert.equal(financeOverviewRes.body.data.bookings[0].completionOtpForPatient, undefined);
   });
+  it('10. Payment idempotency replay is actor-bound and payload-bound; gateway channel is webhook-only', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      deliveryMode: ServiceDeliveryMode.HOME_VISIT,
+    });
+    const patientA = await seedPatientWithConsent('PaymentIdemOwner');
+    const patientB = await seedPatientWithConsent('PaymentIdemOther');
+
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patientA.token,
+        body: {
+          idempotencyKey: 'idem-payment-owner-booking',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: 'House 12, Jaipur Rajasthan',
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+    const amountPaise = bookingRes.body.data.grossTotalAmountPaise as number;
+    const paymentPayload = {
+      idempotencyKey: 'idem-payment-owner-entry',
+      amountPaise,
+      channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+      externalReferenceUtr: 'UTRPAYMENTIDEM123',
+    };
+
+    const firstPayment = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      { token: patientA.token, body: paymentPayload }
+    );
+    assert.equal(firstPayment.status, 201);
+
+    const exactReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      { token: patientA.token, body: paymentPayload }
+    );
+    assert.equal(exactReplay.status, 201);
+    assert.equal(exactReplay.body.data.id, firstPayment.body.data.id);
+
+    const otherPatientReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      { token: patientB.token, body: paymentPayload }
+    );
+    assert.equal(otherPatientReplay.status, 409);
+
+    const changedPayloadReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      {
+        token: patientA.token,
+        body: { ...paymentPayload, externalReferenceUtr: 'UTRDIFFERENTPAY123' },
+      }
+    );
+    assert.equal(changedPayloadReplay.status, 409);
+
+    const spoofedGatewayChannel = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      {
+        token: patientA.token,
+        body: {
+          ...paymentPayload,
+          idempotencyKey: 'idem-payment-spoof-gateway',
+          externalReferenceUtr: 'UTRGATEWAYFAKE123',
+          channelType: PaymentChannelType.GATEWAY_WEBHOOK,
+        },
+      }
+    );
+    assert.equal(spoofedGatewayChannel.status, 400);
+  });
+
 });
 

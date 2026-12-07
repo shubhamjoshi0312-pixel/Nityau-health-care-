@@ -658,7 +658,10 @@ class Phase1BConsentPrivacyPermissionTest {
 
     // 2. Click Review Consent & Book again and GRANT consent -> creates booking
     composeRule.onNodeWithTag("marketplace_confirm_booking_btn").performScrollTo().performClick()
-    composeRule.waitForIdle()
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      composeRule.onAllNodesWithTag("contextual_consent_dialog_MARKETPLACE_SERVICE_DELIVERY")
+        .fetchSemanticsNodes().isNotEmpty()
+    }
     composeRule.onNodeWithTag("contextual_consent_dialog_MARKETPLACE_SERVICE_DELIVERY").assertIsDisplayed()
     composeRule.onNodeWithTag("contextual_consent_grant_btn").performClick()
 
@@ -764,7 +767,9 @@ class Phase1BConsentPrivacyPermissionTest {
         )
       }
     }
-    server.createContext("/api/v1/patient/privacy/consents/single") { exchange ->
+    server.createContext("/api/v1/patient/privacy/consents") { exchange ->
+      val body = exchange.requestBody.bufferedReader().readText()
+      val granted = body.contains("\\"isGranted\\":true")
       respondJson(
         exchange,
         200,
@@ -778,7 +783,7 @@ class Phase1BConsentPrivacyPermissionTest {
             "descriptionEn": "Home care",
             "descriptionHi": "होम केयर",
             "isMandatoryForBaseAccount": false,
-            "isGranted": true,
+            "isGranted": $granted,
             "consentVersion": "1.0"
           }
         }
@@ -902,7 +907,7 @@ class Phase1BConsentPrivacyPermissionTest {
         """{"success":true,"data":{"items":[],"pagination":{"page":1,"limit":20,"total":0,"totalPages":1}}}"""
       )
     }
-    server.createContext("/api/v1/patient/privacy/consents/single") { exchange ->
+    server.createContext("/api/v1/patient/privacy/consents") { exchange ->
       respondJson(
         exchange,
         200,
