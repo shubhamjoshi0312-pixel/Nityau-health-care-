@@ -2513,8 +2513,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         const rejectBtn = el('button', 'btn btn-danger', 'Reject Request');
         rejectBtn.type = 'button';
         rejectBtn.addEventListener('click', async () => {
-          const reason = window.prompt('Enter the refund rejection reason (minimum 3 characters).');
-          if (!reason || reason.trim().length < 3) return;
+          const reason = window.prompt('Enter the refund rejection reason (minimum 5 characters).');
+          if (!reason || reason.trim().length < 5) return;
           if (!window.confirm('Reject this refund request?')) return;
           try {
             await apiRequest('/api/v1/admin/marketplace/refunds/' + encodeURIComponent(r.id) + '/process', {
