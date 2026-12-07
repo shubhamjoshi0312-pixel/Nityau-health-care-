@@ -453,8 +453,7 @@ fun HomeCareAndServerSyncSection(
             )
             when (val res = resolvedPatientRepository.updateProfile(updateReq)) {
               is BackendApiResult.Success -> {
-                profileSyncConsentNotice = null
-                profileSyncState = RemoteResourceState.Success(res.data, res.requestId)
+                    profileSyncState = RemoteResourceState.Success(res.data, res.requestId)
               }
               is BackendApiResult.Unauthorized -> {
                 profileSyncState = RemoteResourceState.Unauthorized(res.messageEn, res.messageHi)
