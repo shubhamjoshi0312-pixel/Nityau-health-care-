@@ -759,15 +759,15 @@ model MarketplaceBooking {
   settlementStatus                    MarketplaceSettlementStatus  @default(NOT_ELIGIBLE)
   continuityHandoverRequired          Boolean                      @default(false)
   paymentExpiresAt                    DateTime                     @db.Timestamptz(3)
-  partnerAcceptedAt                   DateTime?                    @db.Timestamptz(3)
+  partnerAcceptedAt                   DateTime?                    @map("providerAcceptedAt") @db.Timestamptz(3)
   serviceStartedAt                    DateTime?                    @db.Timestamptz(3)
   providerCompletedAt                 DateTime?                    @db.Timestamptz(3)
   completionOtpHmac                   String?
   completionOtpCiphertext             String?
   completionOtpExpiresAt              DateTime?                    @db.Timestamptz(3)
-  completionOtpFailedAttempts         Int                          @default(0)
-  completionOtpLockedUntil            DateTime?                    @db.Timestamptz(3)
-  patientConfirmedCompletedAt         DateTime?                    @db.Timestamptz(3)
+  completionOtpFailedAttempts         Int                          @default(0) @map("otpFailedAttempts")
+  completionOtpLockedUntil            DateTime?                    @map("otpLockedUntil") @db.Timestamptz(3)
+  patientConfirmedCompletedAt         DateTime?                    @map("patientConfirmedCompletionAt") @db.Timestamptz(3)
   completionConfirmationChannel       String?
   unresponsiveEscalatedAt             DateTime?                    @db.Timestamptz(3)
   adminCompletionReviewedByUserId     String?
