@@ -29,6 +29,12 @@ Scope: source-code inspection only. No Android/backend tests were executed in th
 - Emergency SOS screen uses Android's safe dial intent for 108, 102, 112, 14416, and saved personal contacts; it does not place calls automatically. Personal contacts are stored locally in the patient-scoped Room DAO. Contact creation now requires a nonblank name and a 10-digit Indian mobile number beginning 6–9; the save action stays disabled until valid. This is source-inspected, not device-tested.
 - Medicine reminders are stored locally in Room and scheduled through Android AlarmManager. Exact-alarm access and notification permission are checked with graceful fallback messaging; snooze, mark-taken, reset, delete, and daily re-arming paths are present. Delivery timing still depends on Android permissions/OEM behavior and has not been device-tested.
 
+## Medical records and documents (source inspection, 2026-12-07)
+
+- The Records tab currently shows an honest ABHA/ABDM “Not Connected” status and a clinical-records empty state. It does not currently provide patient document upload, edit, delete, download, or verified report viewing controls.
+- No patient medical-document Room entity/DAO or a patient-facing upload/storage workflow was located in the inspected Android source search. Do not tell patients they can save or retrieve prescriptions, lab PDFs, or scans in this tab yet.
+- Safe implementation needs an authenticated server API, patient ownership checks, consent/purpose enforcement, file type/size validation, malware scanning, private object storage, encryption, audit trail, and controlled download authorization. Until these exist, do not add an unprotected local file picker or imply that records are backed up.
+
 ## Gaps / not verified
 
 1. **Doctor video consultation:** a repository-wide path scan did not find a dedicated video/RTC/call implementation. A real video consultation cannot be marked implemented based on the inspected source.
