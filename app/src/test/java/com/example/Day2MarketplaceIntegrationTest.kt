@@ -416,4 +416,49 @@ class Day2MarketplaceIntegrationTest {
     assertTrue(repo.patientBookingsState.value is RemoteResourceState.Idle)
     assertTrue(repo.partnerWorkspaceState.value is RemoteResourceState.Idle)
   }
+
+  @Test
+  fun testPatientCanCancelBookingThroughAuthenticatedMarketplaceEndpoint() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    client.setSessionAccessToken("jwt-patient-cancel-token")
+    val repo = BackendMarketplaceRepository(client)
+
+    customHandler = { exchange ->
+      sendJson(
+        exchange,
+        200,
+        JSONObject().put(
+          "success",
+          true
+        ).put(
+          "data",
+          JSONObject()
+            .put("id", "bk-cancel-1001")
+            .put("bookingStatus", "CANCELLED")
+            .put("paymentStatus", "UNPAID")
+        )
+      )
+    }
+
+    val result = repo.cancelBooking(
+      bookingId = "bk-cancel-1001",
+      cancellationReason = "Patient requested cancellation"
+    )
+
+    assertTrue(result is BackendApiResult.Success)
+    val cancelled = (result as BackendApiResult.Success).data
+    assertEquals("bk-cancel-1001", cancelled.id)
+    assertEquals("CANCELLED", cancelled.bookingStatus)
+    assertEquals("POST", lastReceivedMethod)
+    assertEquals(
+      "/api/v1/patient/marketplace/bookings/bk-cancel-1001/cancel",
+      lastReceivedPath
+    )
+    assertEquals("Bearer jwt-patient-cancel-token", lastReceivedAuthHeader)
+    assertEquals(
+      "Patient requested cancellation",
+      JSONObject(lastReceivedBody ?: "{}").optString("cancellationReason")
+    )
+  }
+
 }
