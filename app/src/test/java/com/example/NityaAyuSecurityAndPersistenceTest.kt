@@ -1044,14 +1044,20 @@ class NityaAyuSecurityAndPersistenceTest {
       """.trimIndent()
     )
 
-    // Execute Migration 2 -> 3 and bump SQLite version to 3 so Room validates schema on open
+    // Execute migrations through the current schema (v4) before Room validates the database.
     NityaAyuDatabase.MIGRATION_2_3.migrate(sqliteDb)
     sqliteDb.version = 3
+    NityaAyuDatabase.MIGRATION_3_4.migrate(sqliteDb)
+    sqliteDb.version = 4
     helper.close()
 
-    // Open migrated DB via Room to trigger RoomOpenHelper's strict schema validation
+    // Open migrated DB via Room to trigger RoomOpenHelper's strict schema validation.
     val migratedRoomDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3)
+      .addMigrations(
+        NityaAyuDatabase.MIGRATION_1_2,
+        NityaAyuDatabase.MIGRATION_2_3,
+        NityaAyuDatabase.MIGRATION_3_4
+      )
       .allowMainThreadQueries()
       .build()
 
