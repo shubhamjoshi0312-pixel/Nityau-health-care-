@@ -142,6 +142,9 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(jsRes.text, /Record Verified Refund Transfer/);
     assert.match(jsRes.text, /disbursementReferenceUtr/);
     assert.match(jsRes.text, /Record Verified Bank Transfer/);
+    assert.match(jsRes.text, /Current account status is unavailable/);
+    assert.match(jsRes.text, /toggleBtn.disabled = true/);
+    assert.match(jsRes.text, /toggleBtn.disabled = false/);
     assert.match(jsRes.text, /This payout is no longer awaiting settlement/);
     assert.match(jsRes.text, /settleBtn.disabled = true/);
     assert.match(jsRes.text, /settleBtn.disabled = false/);
