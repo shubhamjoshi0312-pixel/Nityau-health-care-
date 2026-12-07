@@ -133,6 +133,11 @@ enum AuditAction {
   MARKETPLACE_PAYOUT_SETTLED
   MARKETPLACE_RECOVERY_RECORDED
   MARKETPLACE_DISPUTE_OPENED
+  LAB_SAMPLE_CREATED
+  LAB_SAMPLE_STATUS_UPDATED
+  LAB_REPORT_UPLOADED
+  LAB_REPORT_PUBLISHED
+  LAB_REPORT_ACCESSED
 }
 
 enum PartnerCategory {
@@ -281,6 +286,23 @@ enum DisputeTicketStatus {
   CLOSED
 }
 
+enum LabSampleStatus {
+  REGISTERED
+  PICKUP_ASSIGNED
+  COLLECTED
+  IN_TRANSIT
+  RECEIVED_AT_LAB
+  REJECTED
+  PROCESSING
+  COMPLETED
+}
+
+enum LabReportStatus {
+  DRAFT
+  PUBLISHED
+  REVOKED
+}
+
 enum PartnerRecoveryStatus {
   PENDING_DEDUCTION
   PARTIALLY_RECOVERED
@@ -350,6 +372,12 @@ model User {
   recordedRecoveryDeductions            PartnerRecoveryDeduction[]    @relation("RecoveryDeductionRecordedByAdmin")
   createdAt                             DateTime                      @default(now())
   updatedAt                             DateTime                      @updatedAt
+  createdLabSamples                     LabSample[]                   @relation("LabSampleCreatedBy")
+  collectedLabSamples                   LabSample[]                   @relation("LabSampleCollectedBy")
+  receivedLabSamples                    LabSample[]                   @relation("LabSampleReceivedBy")
+  labSampleEvents                       LabSampleEvent[]
+  uploadedLabReports                    LabReport[]                   @relation("LabReportUploadedBy")
+  publishedLabReports                   LabReport[]                   @relation("LabReportPublishedBy")
 
   @@index([role, isActive])
 }
@@ -393,6 +421,8 @@ model Patient {
   abhaLinked                  Boolean              @default(false)
   consents                    PatientConsent[]
   marketplaceBookings         MarketplaceBooking[]
+  labSamples                  LabSample[]
+  labReports                  LabReport[]
   createdAt                   DateTime             @default(now())
   updatedAt                   DateTime             @updatedAt
 
@@ -788,6 +818,8 @@ model MarketplaceBooking {
   settlement                          PartnerSettlementLedger?
   disputeTickets                      ServiceDisputeTicket[]
   recoveryLedgers                     PartnerRecoveryLedger[]
+  labSamples                          LabSample[]
+  labReports                          LabReport[]
   createdAt                           DateTime                     @default(now()) @db.Timestamptz(3)
   updatedAt                           DateTime                     @updatedAt @db.Timestamptz(3)
 
@@ -1053,3 +1085,81 @@ model PartnerRecoveryDeduction {
   @@index([payoutRequestId])
 }
 
+
+
+/// Lab specimen lifecycle. A booking may contain multiple specimen records.
+model LabSample {
+  id                    String             @id @default(uuid())
+  sampleCode            String             @unique
+  barcodeValue          String             @unique
+  bookingId             String
+  booking               MarketplaceBooking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  patientId             String
+  patient               Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  partnerProfileId      String
+  partnerProfile        PartnerProfile     @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
+  specimenType          String
+  status                LabSampleStatus    @default(REGISTERED)
+  createdByUserId       String
+  createdByUser         User               @relation("LabSampleCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  collectedByUserId     String?
+  collectedByUser       User?              @relation("LabSampleCollectedBy", fields: [collectedByUserId], references: [id], onDelete: Restrict)
+  collectedAt           DateTime?          @db.Timestamptz(3)
+  receivedByUserId      String?
+  receivedByUser        User?              @relation("LabSampleReceivedBy", fields: [receivedByUserId], references: [id], onDelete: Restrict)
+  receivedAtLabAt       DateTime?          @db.Timestamptz(3)
+  rejectionReason       String?
+  events                LabSampleEvent[]
+  reports               LabReport[]
+  createdAt             DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime           @updatedAt @db.Timestamptz(3)
+
+  @@index([bookingId, status])
+  @@index([patientId, createdAt])
+  @@index([partnerProfileId, status, createdAt])
+}
+
+/// Append-only status history for specimen custody and operational traceability.
+model LabSampleEvent {
+  id             String          @id @default(uuid())
+  sampleId       String
+  sample         LabSample       @relation(fields: [sampleId], references: [id], onDelete: Restrict)
+  fromStatus     LabSampleStatus?
+  toStatus       LabSampleStatus
+  note           String?
+  actorUserId    String
+  actorUser      User            @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@index([sampleId, createdAt])
+  @@index([actorUserId, createdAt])
+}
+
+/// Private object storage metadata only. Never persist public report URLs.
+model LabReport {
+  id                 String          @id @default(uuid())
+  reportReference    String          @unique
+  sampleId           String
+  sample             LabSample       @relation(fields: [sampleId], references: [id], onDelete: Restrict)
+  bookingId          String
+  booking            MarketplaceBooking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  patientId          String
+  patient            Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  objectKey          String          @unique
+  originalFileName   String
+  mimeType           String
+  sizeBytes          Int
+  sha256             String
+  status             LabReportStatus @default(DRAFT)
+  uploadedByUserId   String
+  uploadedByUser     User            @relation("LabReportUploadedBy", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  publishedByUserId  String?
+  publishedByUser    User?           @relation("LabReportPublishedBy", fields: [publishedByUserId], references: [id], onDelete: Restrict)
+  publishedAt        DateTime?       @db.Timestamptz(3)
+  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@index([patientId, status, publishedAt])
+  @@index([bookingId, status])
+  @@index([sampleId, status])
+}
