@@ -5798,7 +5798,7 @@ export class MarketplaceService {
         : Promise.resolve([]),
       canManageFinance
         ? prisma.platformRefundReserveAccount.findUnique({
-            where: { reserveAccountCode: 'PRIMARY_RESERVE' },
+            where: { id: 'DEFAULT_RESERVE' },
           })
         : Promise.resolve(null),
     ]);
@@ -5841,10 +5841,11 @@ export class MarketplaceService {
         resolvedAt: d.resolvedAt,
       })),
       reserveAccount: reserveAccount ?? {
-        reserveAccountCode: 'PRIMARY_RESERVE',
-        availableBalancePaise: 0,
-        totalFundedPaise: 0,
-        totalUtilizedPaise: 0,
+        id: 'DEFAULT_RESERVE',
+        availableReservePaise: 0,
+        lockedPendingRefundPaise: 0,
+        totalDisbursedRefundPaise: 0,
+        totalRecoveredFromPartnersPaise: 0,
       },
     };
   }
