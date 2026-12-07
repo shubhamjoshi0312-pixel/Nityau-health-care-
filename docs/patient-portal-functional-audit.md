@@ -19,6 +19,12 @@ Scope: source-code inspection only. No Android/backend tests were executed in th
 - Backend routes include patient booking list/create/detail, reschedule, cancel, payment submission, completion confirmation, refund requests, disputes, and payment webhook handling.
 - Existing test files include Android marketplace integration tests and backend marketplace workflow tests, including partner approval, booking/commission calculations, slot concurrency, webhook signature/replay/deduplication, and late-payment handling.
 
+## Additional patient utility findings (2026-12-07)
+
+- Medicine reminders and personal emergency contacts are persisted in the on-device Room database; this source review did not find server synchronization for these records. Do not describe them as available across devices or centrally backed up.
+- Medicine reminders schedule Android alarms and expose snooze/taken/delete actions. The current alarm scheduler computes a single next trigger; a complete recurring daily-dose lifecycle (including next-day schedule after a dose is marked taken, reboot recovery, and server backup/sync) is not verified. Do not claim reliable recurring medication adherence until this is designed and tested.
+- SOS uses Android ACTION_DIAL for 108, 102, 112, 14416, and saved contacts, so the user confirms the call in the dialer. It is not an automatic emergency call, dispatch service, or GPS/live-location share.
+
 ## Gaps / not verified
 
 1. **Doctor video consultation:** a repository-wide path scan did not find a dedicated video/RTC/call implementation. A real video consultation cannot be marked implemented based on the inspected source.
