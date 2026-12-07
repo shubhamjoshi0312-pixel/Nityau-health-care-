@@ -2321,21 +2321,6 @@ export class MarketplaceService {
         throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
-      if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
-        return booking;
-      }
-
-      const nonCancellableStatuses = new Set<MarketplaceBookingStatus>([
-        MarketplaceBookingStatus.IN_PROGRESS,
-        MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
-        MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW,
-        MarketplaceBookingStatus.COMPLETED,
-        MarketplaceBookingStatus.DISPUTED,
-      ]);
-      if (nonCancellableStatuses.has(booking.bookingStatus)) {
-        throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
-      }
-
       const partner = await tx.partnerProfile.findUnique({
         where: { id: booking.partnerProfileId },
       });
@@ -2352,6 +2337,23 @@ export class MarketplaceService {
         targetStatus = MarketplaceBookingStatus.CANCELLED_BY_ADMIN;
       } else {
         throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+
+      // Authenticate ownership before the idempotent terminal-state return.
+      // Otherwise any logged-in user who guesses a booking ID could probe its terminal state.
+      if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
+        return booking;
+      }
+
+      const nonCancellableStatuses = new Set<MarketplaceBookingStatus>([
+        MarketplaceBookingStatus.IN_PROGRESS,
+        MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
+        MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW,
+        MarketplaceBookingStatus.COMPLETED,
+        MarketplaceBookingStatus.DISPUTED,
+      ]);
+      if (nonCancellableStatuses.has(booking.bookingStatus)) {
+        throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
       }
 
       const slot = await tx.partnerAvailabilitySlot.findUnique({
