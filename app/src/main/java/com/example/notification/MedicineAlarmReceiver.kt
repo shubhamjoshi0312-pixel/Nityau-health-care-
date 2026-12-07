@@ -41,7 +41,11 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
         context,
         Manifest.permission.POST_NOTIFICATIONS
       ) == PackageManager.PERMISSION_GRANTED
-      if (!hasPermission) return
+      if (!hasPermission) {
+        // Keep the daily schedule alive even when the user has denied notifications.
+        scheduleNextDailyOccurrence(context, patientId, reminderId)
+        return
+      }
     }
 
     // Ensure Notification Channel is created
@@ -113,9 +117,12 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
 
     notificationManager.notify(reminderId, reminderId.hashCode(), notification)
 
+    scheduleNextDailyOccurrence(context, patientId, reminderId)
+  }
+
+  private fun scheduleNextDailyOccurrence(context: Context, patientId: String, reminderId: String) {
     // AlarmManager alarms are one-shot. Re-arm the next daily occurrence from the
-    // latest persisted reminder, even if notifications are disabled or this alert
-    // was only delivered silently. A taken/disabled/deleted reminder is not re-armed.
+    // latest persisted reminder. A taken/disabled/deleted reminder is not re-armed.
     val pendingResult = goAsync()
     kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
       try {
