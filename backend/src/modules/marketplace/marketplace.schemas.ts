@@ -127,8 +127,25 @@ export const adminVerifyPayoutAccountSchema = z
       PayoutAccountVerificationStatus.VERIFIED,
       PayoutAccountVerificationStatus.REJECTED,
     ]),
+    rejectionReason: z.string().trim().min(5).max(500).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.verificationStatus === PayoutAccountVerificationStatus.REJECTED && !value.rejectionReason) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['rejectionReason'],
+        message: 'A rejection reason of at least 5 characters is required',
+      });
+    }
+    if (value.verificationStatus === PayoutAccountVerificationStatus.VERIFIED && value.rejectionReason) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['rejectionReason'],
+        message: 'A rejection reason is not allowed when verifying an account',
+      });
+    }
+  });
 
 export const createPartnerServiceCatalogSchema = z
   .object({
