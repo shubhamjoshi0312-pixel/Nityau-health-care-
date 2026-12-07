@@ -22,7 +22,7 @@ Scope: source-code inspection only. No Android/backend tests were executed in th
 ## Additional patient utility findings (2026-12-07)
 
 - Medicine reminders and personal emergency contacts are persisted in the on-device Room database; this source review did not find server synchronization for these records. Do not describe them as available across devices or centrally backed up.
-- Medicine reminders schedule Android alarms and expose snooze/taken/delete actions. The current alarm scheduler computes a single next trigger; a complete recurring daily-dose lifecycle (including next-day schedule after a dose is marked taken, reboot recovery, and server backup/sync) is not verified. Do not claim reliable recurring medication adherence until this is designed and tested.
+- Medicine reminders schedule Android alarms and expose snooze/taken/delete actions. The alarm receiver now re-arms the next daily occurrence from the latest Room record after an alert, clears a one-time snooze before returning to the regular daily time, and does not re-arm a reminder marked taken, disabled, or deleted. This code change has not yet been build- or runtime-tested. The current alarm scheduler computes a single next trigger; a complete recurring daily-dose lifecycle (including next-day schedule after a dose is marked taken, reboot recovery, and server backup/sync) is not verified. Do not claim reliable recurring medication adherence until this is designed and tested.
 - SOS uses Android ACTION_DIAL for 108, 102, 112, 14416, and saved contacts, so the user confirms the call in the dialer. It is not an automatic emergency call, dispatch service, or GPS/live-location share.
 
 ## Gaps / not verified
