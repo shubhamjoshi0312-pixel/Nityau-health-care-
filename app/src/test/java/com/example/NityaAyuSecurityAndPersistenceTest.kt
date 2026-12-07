@@ -245,6 +245,33 @@ class NityaAyuSecurityAndPersistenceTest {
   }
 
   @Test
+  fun testMedicineReminderDao_clearsSnoozeOnlyForActiveUntakenReminder() = runBlocking {
+    val dao = db.medicineReminderDao()
+    val active = MedicineReminderEntity(
+      id = "med_daily_active",
+      patientId = "p_daily",
+      medicineName = "Example medicine",
+      dosageInstructionEn = "As prescribed",
+      dosageInstructionHi = "डॉक्टर के निर्देशानुसार",
+      scheduledTime = "09:00 AM",
+      snoozedUntil = "09:15 AM"
+    )
+    val taken = active.copy(id = "med_daily_taken", isTaken = true)
+    val disabled = active.copy(id = "med_daily_disabled", isEnabled = false)
+    dao.insert(active)
+    dao.insert(taken)
+    dao.insert(disabled)
+
+    dao.clearSnoozeForNextOccurrence("p_daily", "med_daily_active")
+    dao.clearSnoozeForNextOccurrence("p_daily", "med_daily_taken")
+    dao.clearSnoozeForNextOccurrence("p_daily", "med_daily_disabled")
+
+    assertNull(dao.getReminderById("p_daily", "med_daily_active")?.snoozedUntil)
+    assertEquals("09:15 AM", dao.getReminderById("p_daily", "med_daily_taken")?.snoozedUntil)
+    assertEquals("09:15 AM", dao.getReminderById("p_daily", "med_daily_disabled")?.snoozedUntil)
+  }
+
+  @Test
   fun testMedicineAlarmScheduler_scheduleAndCancelReminderDoesNotThrow() {
     val reminder = MedicineReminderEntity(
       id = "med_test_schedule",
