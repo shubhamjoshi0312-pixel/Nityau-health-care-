@@ -2594,12 +2594,17 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         const settleBtn = el('button', 'btn btn-primary', 'Record Verified Bank Transfer');
         settleBtn.type = 'button';
         settleBtn.addEventListener('click', async () => {
+          if (pr.payoutStatus !== 'REQUESTED' && pr.payoutStatus !== 'APPROVED_PROCESSING') {
+            showInlineAlert('marketplace-feedback', 'This payout is no longer awaiting settlement.', 'warning');
+            return;
+          }
           const bankReferenceUtr = (window.prompt('Enter the actual bank UTR for this payout. Do not enter a placeholder.') || '').trim().toUpperCase();
           if (!/^[A-Z0-9]{6,64}$/.test(bankReferenceUtr)) {
             showInlineAlert('marketplace-feedback', 'A valid actual bank UTR is required.', 'error');
             return;
           }
           if (!window.confirm('Have you independently checked the bank/provider statement and confirmed this exact UTR is a successful transfer to this partner? This action only records the verified transfer; it does not send money.')) return;
+          settleBtn.disabled = true;
           try {
             await apiRequest('/api/v1/admin/marketplace/payout-requests/' + encodeURIComponent(pr.id) + '/settle', {
               method: 'POST',
@@ -2611,6 +2616,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             showInlineAlert('marketplace-feedback', 'Verified partner bank transfer recorded and payout marked settled. No transfer was initiated by NityaAyu.', 'success');
             await loadMarketplaceOperations();
           } catch (err) {
+            settleBtn.disabled = false;
             showInlineAlert('marketplace-feedback', err.message, 'error');
           }
         });
