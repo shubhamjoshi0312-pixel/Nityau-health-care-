@@ -2136,7 +2136,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(financeOverviewRes.body.data.bookings[0].patientAddress, undefined);
     assert.equal(financeOverviewRes.body.data.bookings[0].completionOtpForPatient, undefined);
   });
-  it('10. requires a meaningful admin rejection reason without replacing the patient refund reason', () => {
+  it('10. requires a meaningful admin rejection reason', () => {
     const missingReason = adminProcessRefundSchema.safeParse({ action: 'REJECT_REFUND' });
     assert.equal(missingReason.success, false);
     if (!missingReason.success) {
