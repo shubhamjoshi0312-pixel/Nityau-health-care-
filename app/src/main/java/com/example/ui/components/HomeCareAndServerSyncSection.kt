@@ -661,12 +661,13 @@ fun HomeCareAndServerSyncSection(
                 Spacer(modifier = Modifier.width(8.dp))
                 OutlinedButton(
                   onClick = {
+                    // Fail closed locally immediately; confirm the server-side withdrawal separately.
                     hasHomeCareConsent = false
                     bookingActionIsError = true
                     bookingActionBanner = if (isHindi) {
-                      "होम-केयर क्लिनिकल सहमति (HOME_CARE_CLINICAL_DELIVERY) वापस ले ली गई है। नई बुकिंग के लिए पुनः अनुमति आवश्यक होगी।"
+                      "सहमति स्थानीय रूप से बंद कर दी गई है। सर्वर पर वापसी की पुष्टि हो रही है..."
                     } else {
-                      "Home-Care clinical delivery consent (HOME_CARE_CLINICAL_DELIVERY) withdrawn. New bookings are blocked until re-granted."
+                      "Consent is blocked locally. Confirming withdrawal with the server..."
                     }
                     coroutineScope.launch {
                       NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
@@ -678,11 +679,35 @@ fun HomeCareAndServerSyncSection(
                         consentVersion = "1.0",
                         isServerVerified = false
                       )
-                      resolvedPrivacyRepository.updateSingleConsent(
+                      val withdrawalResult = resolvedPrivacyRepository.updateSingleConsent(
                         purpose = "HOME_CARE_CLINICAL_DELIVERY",
                         isGranted = false,
                         consentVersion = "1.0"
                       )
+                      if (withdrawalResult is BackendApiResult.Success && !withdrawalResult.data.isGranted) {
+                        bookingActionIsError = false
+                        bookingActionBanner = if (isHindi) {
+                          "होम-केयर सहमति सर्वर पर वापस ले ली गई है। नई बुकिंग के लिए दोबारा अनुमति आवश्यक होगी।"
+                        } else {
+                          "Home-Care consent withdrawal is confirmed by the server. Re-grant consent before new bookings."
+                        }
+                      } else {
+                        if (withdrawalResult is BackendApiResult.Unauthorized) {
+                          onSessionExpiredOrRevoked()
+                        }
+                        bookingActionIsError = true
+                        bookingActionBanner = when (withdrawalResult) {
+                          is BackendApiResult.ValidationError -> if (isHindi) withdrawalResult.messageHi else withdrawalResult.messageEn
+                          is BackendApiResult.ApiError -> if (isHindi) withdrawalResult.messageHi else withdrawalResult.messageEn
+                          is BackendApiResult.NetworkError -> if (isHindi) withdrawalResult.messageHi else withdrawalResult.messageEn
+                          is BackendApiResult.OfflineMode -> if (isHindi) withdrawalResult.messageHi else withdrawalResult.messageEn
+                          is BackendApiResult.Unauthorized -> if (isHindi) withdrawalResult.messageHi else withdrawalResult.messageEn
+                          is BackendApiResult.Success -> if (isHindi)
+                            "सर्वर ने सहमति वापसी की पुष्टि नहीं की। नई बुकिंग सुरक्षा के लिए बंद रहेगी।"
+                          else
+                            "The server did not confirm withdrawal. New bookings remain blocked for safety."
+                        }
+                      }
                     }
                   },
                   modifier = Modifier
