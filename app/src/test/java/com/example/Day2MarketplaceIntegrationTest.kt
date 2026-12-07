@@ -511,4 +511,51 @@ class Day2MarketplaceIntegrationTest {
     assertFalse(requestBody.has("refundIdempotencyKey"))
   }
 
+
+  @Test
+  fun testPatientRescheduleUsesAuthenticatedMarketplaceEndpointAndExactSchema() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    client.setSessionAccessToken("jwt-patient-reschedule-token")
+    val repo = BackendMarketplaceRepository(client)
+
+    customHandler = { exchange ->
+      sendJson(
+        exchange,
+        200,
+        JSONObject().put(
+          "success",
+          true
+        ).put(
+          "data",
+          JSONObject()
+            .put("id", "bk-reschedule-3001")
+            .put("bookingStatus", "CONFIRMED")
+            .put("availabilitySlotId", "slot-new-3001")
+        )
+      )
+    }
+
+    val result = repo.rescheduleBooking(
+      bookingId = "bk-reschedule-3001",
+      newAvailabilitySlotId = "slot-new-3001",
+      reason = "Patient requested another time",
+      rescheduleIdempotencyKey = "mp_res_test_3001"
+    )
+
+    assertTrue(result is BackendApiResult.Success)
+    val booking = (result as BackendApiResult.Success).data
+    assertEquals("bk-reschedule-3001", booking.id)
+    assertEquals("slot-new-3001", booking.availabilitySlotId)
+    assertEquals("POST", lastReceivedMethod)
+    assertEquals(
+      "/api/v1/patient/marketplace/bookings/bk-reschedule-3001/reschedule",
+      lastReceivedPath
+    )
+    assertEquals("Bearer jwt-patient-reschedule-token", lastReceivedAuthHeader)
+    val requestBody = JSONObject(lastReceivedBody ?: "{}")
+    assertEquals("mp_res_test_3001", requestBody.optString("rescheduleIdempotencyKey"))
+    assertEquals("slot-new-3001", requestBody.optString("newAvailabilitySlotId"))
+    assertEquals("Patient requested another time", requestBody.optString("reason"))
+  }
+
 }
