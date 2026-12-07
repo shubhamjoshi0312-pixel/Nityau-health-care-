@@ -595,7 +595,7 @@ class Phase1BConsentPrivacyPermissionTest {
         respondJson(exchange, 200, """{"success":true,"data":{"total":0,"items":[]}}""")
       }
     }
-    server.createContext("/api/v1/patient/privacy/consents") { exchange ->
+    server.createContext("/api/v1/patient/marketplace/consent") { exchange ->
       val body = exchange.requestBody.bufferedReader().readText()
       val granted = body.contains("\"isGranted\":true")
       consentRequests.add(granted)
