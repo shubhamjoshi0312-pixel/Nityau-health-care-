@@ -125,23 +125,31 @@ export async function apiRequest<T>(
   }
 
   let response: Response;
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 75000);
   try {
     response = await fetch(url, {
       method,
       headers,
       credentials: 'same-origin',
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
     });
-  } catch {
+  } catch (error) {
     const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const timedOut = error instanceof Error && error.name === 'AbortError';
     throw new ApiClientError({
-      message: isOffline
-        ? 'इंटरनेट कनेक्शन उपलब्ध नहीं है (You appear to be offline. Please check your internet connection).'
-        : 'बैकएंड सर्वर से संपर्क नहीं हो सका। कृपया सुनिश्चित करें कि NityaAyu API सर्वर चालू है (Unable to reach the NityaAyu API server).',
+      message: timedOut
+        ? 'बैकएंड सर्वर शुरू होने में अधिक समय ले रहा है। कृपया 1 मिनट बाद पुनः प्रयास करें (The backend is taking too long to wake up. Please retry in a minute).'
+        : isOffline
+          ? 'इंटरनेट कनेक्शन उपलब्ध नहीं है (You appear to be offline. Please check your internet connection).'
+          : 'बैकएंड सर्वर से संपर्क नहीं हो सका। कृपया सुनिश्चित करें कि NityaAyu API सर्वर चालू है (Unable to reach the NityaAyu API server).',
       statusCode: 0,
-      errorCode: isOffline ? 'OFFLINE' : 'BACKEND_UNREACHABLE',
+      errorCode: timedOut ? 'API_TIMEOUT' : isOffline ? 'OFFLINE' : 'BACKEND_UNREACHABLE',
       isNetworkError: true,
     });
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 
   let payload: ApiEnvelope<T> | null = null;
