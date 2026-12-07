@@ -1990,6 +1990,54 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(dispRes.status, 201);
     assert.deepEqual(dispRes.body.data.supersededPayoutIds, [unpaidPayoutId]);
 
+    // Admin dispute detail is restricted to case-handling roles; Finance cannot
+    // read the encrypted patient-submitted description.
+    const disputeDetail = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.id}`,
+      { token: setup.ownerActor.token }
+    );
+    assert.equal(disputeDetail.status, 200);
+    assert.equal(disputeDetail.body.data.description, 'Follow-up prescription was not uploaded');
+
+    const financeDisputeDetail = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.id}`,
+      { token: setup.financeAdmin.token }
+    );
+    assert.equal(financeDisputeDetail.status, 403);
+
+    const resolveDispute = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.id}/resolve`,
+      {
+        token: setup.opsAdmin.token,
+        body: {
+          status: 'RESOLVED_PATIENT_FAVOR',
+          resolutionNotes: 'Evidence reviewed; patient claim upheld.',
+        },
+      }
+    );
+    assert.equal(resolveDispute.status, 200);
+    assert.equal(resolveDispute.body.data.status, 'RESOLVED_PATIENT_FAVOR');
+
+    const duplicateDisputeResolution = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.id}/resolve`,
+      {
+        token: setup.opsAdmin.token,
+        body: {
+          status: 'CLOSED',
+          resolutionNotes: 'Attempted second resolution.',
+        },
+      }
+    );
+    assert.equal(duplicateDisputeResolution.status, 409);
+
     const supersededPayout = await prisma.partnerPayoutRequest.findUnique({
       where: { id: unpaidPayoutId },
     });
