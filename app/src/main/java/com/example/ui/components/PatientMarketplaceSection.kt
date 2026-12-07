@@ -1094,7 +1094,7 @@ fun PatientMarketplaceSection(
                       "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
+                    color = if (booking.paymentStatus in setOf("PAID_VERIFIED", "PARTIALLY_REFUNDED", "FULLY_REFUNDED")) SuccessGreen else WarningAmber,
                     modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
                   )
 
@@ -1241,7 +1241,7 @@ fun PatientMarketplaceSection(
                   // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
                   if (
                     booking.paymentStatus == "UNPAID" ||
-                    booking.paymentStatus == "PAYMENT_REJECTED"
+                    booking.paymentStatus == "PAYMENT_FAILED"
                   ) {
                     Card(
                       shape = RoundedCornerShape(8.dp),
