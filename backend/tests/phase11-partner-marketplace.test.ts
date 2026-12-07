@@ -1995,7 +1995,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const disputeDetail = await sendRequest(
       baseUrl,
       'GET',
-      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.id}`,
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}`,
       { token: setup.ownerActor.token }
     );
     assert.equal(disputeDetail.status, 200);
@@ -2004,7 +2004,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const financeDisputeDetail = await sendRequest(
       baseUrl,
       'GET',
-      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.id}`,
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}`,
       { token: setup.financeAdmin.token }
     );
     assert.equal(financeDisputeDetail.status, 403);
@@ -2012,7 +2012,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const resolveDispute = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.id}/resolve`,
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}/resolve`,
       {
         token: setup.opsAdmin.token,
         body: {
@@ -2027,7 +2027,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const duplicateDisputeResolution = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.id}/resolve`,
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}/resolve`,
       {
         token: setup.opsAdmin.token,
         body: {
