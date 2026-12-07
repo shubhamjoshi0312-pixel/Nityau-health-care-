@@ -144,6 +144,14 @@
       $("marketplaceConsent").focus();
       return;
     }
+    const deliveryMode = item.service?.deliveryMode;
+    const requiresServiceAddress = ["HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY"].includes(deliveryMode);
+    const patientAddress = $("bookingAddress").value.trim();
+    if (requiresServiceAddress && patientAddress.length < 8) {
+      setText("bookingStatus", "इस सेवा के लिए कम-से-कम 8 अक्षरों का पूरा पता आवश्यक है।");
+      $("bookingAddress").focus();
+      return;
+    }
     button.disabled = true;
     setText("bookingStatus", "बुकिंग अनुरोध भेजा जा रहा है…");
     try {
@@ -158,9 +166,7 @@
           partnerProfileId: item.partner.id,
           serviceCatalogId: item.service.id,
           availabilitySlotId: slot.id,
-          ...( $("bookingAddress").value.trim()
-            ? { patientAddress: $("bookingAddress").value.trim() }
-            : {})
+          ...(patientAddress ? { patientAddress } : {})
         }
       });
       setText("bookingStatus", "बुकिंग अनुरोध दर्ज हो गया। भुगतान अभी वेबसाइट पर सक्रिय नहीं है।");
