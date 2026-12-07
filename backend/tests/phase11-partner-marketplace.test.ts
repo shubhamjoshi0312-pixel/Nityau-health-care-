@@ -2200,5 +2200,91 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(financeOverviewRes.body.data.bookings[0].patientAddress, undefined);
     assert.equal(financeOverviewRes.body.data.bookings[0].completionOtpForPatient, undefined);
   });
+  it('10. Payment idempotency replay is actor-bound and payload-bound; gateway channel is webhook-only', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      deliveryMode: ServiceDeliveryMode.HOME_VISIT,
+    });
+    const patientA = await seedPatientWithConsent('PaymentIdemOwner');
+    const patientB = await seedPatientWithConsent('PaymentIdemOther');
+
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patientA.token,
+        body: {
+          idempotencyKey: 'idem-payment-owner-booking',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: 'House 12, Jaipur Rajasthan',
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+    const amountPaise = bookingRes.body.data.grossTotalAmountPaise as number;
+    const paymentPayload = {
+      idempotencyKey: 'idem-payment-owner-entry',
+      amountPaise,
+      channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+      externalReferenceUtr: 'UTRPAYMENTIDEM123',
+    };
+
+    const firstPayment = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      { token: patientA.token, body: paymentPayload }
+    );
+    assert.equal(firstPayment.status, 201);
+
+    const exactReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      { token: patientA.token, body: paymentPayload }
+    );
+    assert.equal(exactReplay.status, 201);
+    assert.equal(exactReplay.body.data.id, firstPayment.body.data.id);
+
+    const otherPatientReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      { token: patientB.token, body: paymentPayload }
+    );
+    assert.equal(otherPatientReplay.status, 409);
+
+    const changedPayloadReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      {
+        token: patientA.token,
+        body: { ...paymentPayload, externalReferenceUtr: 'UTRDIFFERENTPAY123' },
+      }
+    );
+    assert.equal(changedPayloadReplay.status, 409);
+
+    const spoofedGatewayChannel = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      {
+        token: patientA.token,
+        body: {
+          ...paymentPayload,
+          idempotencyKey: 'idem-payment-spoof-gateway',
+          externalReferenceUtr: 'UTRGATEWAYFAKE123',
+          channelType: PaymentChannelType.GATEWAY_WEBHOOK,
+        },
+      }
+    );
+    assert.equal(spoofedGatewayChannel.status, 400);
+  });
+
 });
 
