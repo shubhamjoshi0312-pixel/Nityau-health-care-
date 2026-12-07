@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { authApi } from '../api/auth.api';
 import {
   clearInMemorySession,
+  getInMemoryAccessToken,
   setOnUnauthorizedListener,
 } from '../api/client';
 import type { AuthenticatedUser, UserRole } from '../api/types';
@@ -53,6 +54,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsInitializing(true);
     setInitializationError(null);
     try {
+      // Access tokens are intentionally memory-only. After a fresh page load there
+      // is no token to validate, so treat the visitor as signed out without making
+      // an unauthenticated /auth/me request that produces a misleading server error.
+      if (!getInMemoryAccessToken()) {
+        setUser(null);
+        return;
+      }
       const current = await authApi.getCurrentUser();
       setUser(current);
     } catch (error) {
