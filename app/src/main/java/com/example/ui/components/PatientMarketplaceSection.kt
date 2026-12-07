@@ -123,6 +123,7 @@ fun PatientMarketplaceSection(
   var bookingClinicalNotesInput by remember { mutableStateOf("") }
 
   var utrInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var cancellationReasonByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmittingAction by remember { mutableStateOf(false) }
 
@@ -1095,6 +1096,68 @@ fun PatientMarketplaceSection(
                     color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
                     modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
                   )
+
+                  // Patient cancellation is offered only for statuses the backend permits before service starts.
+                  if (booking.bookingStatus in setOf(
+                      "PENDING_PAYMENT",
+                      "PAYMENT_SUBMITTED_AWAITING_VERIFICATION",
+                      "CONFIRMED",
+                      "PARTNER_ACCEPTED"
+                    )
+                  ) {
+                    val cancellationReason = cancellationReasonByBookingId[booking.id] ?: ""
+                    OutlinedTextField(
+                      value = cancellationReason,
+                      onValueChange = { value ->
+                        cancellationReasonByBookingId = cancellationReasonByBookingId + (booking.id to value.take(400))
+                      },
+                      label = { Text(if (isHindi) "रद्द करने का कारण" else "Reason for cancellation", fontSize = 12.sp) },
+                      supportingText = { Text(if (isHindi) "कम से कम 3 अक्षर लिखें।" else "Enter at least 3 characters.", fontSize = 11.sp) },
+                      singleLine = false,
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_cancel_reason_${booking.id}")
+                    )
+                    OutlinedButton(
+                      onClick = {
+                        isSubmittingAction = true
+                        coroutineScope.launch {
+                          val cancelRes = resolvedRepository.cancelBooking(
+                            bookingId = booking.id,
+                            cancellationReason = cancellationReason
+                          )
+                          isSubmittingAction = false
+                          when (cancelRes) {
+                            is BackendApiResult.Success -> {
+                              actionFeedbackBanner = true to (
+                                if (isHindi) "बुकिंग रद्द हो गई है: ${cancelRes.data.bookingStatus}"
+                                else "Booking cancelled: ${cancelRes.data.bookingStatus}"
+                              )
+                              loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                            }
+                            is BackendApiResult.ValidationError -> {
+                              actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                            }
+                            is BackendApiResult.ApiError -> {
+                              actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                            }
+                            is BackendApiResult.Unauthorized -> {
+                              resolvedRepository.clearMarketplaceState()
+                              onSessionExpiredOrRevoked()
+                            }
+                            is BackendApiResult.NetworkError -> {
+                              actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                            }
+                            is BackendApiResult.OfflineMode -> {
+                              actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                            }
+                          }
+                        }
+                      },
+                      enabled = !isSubmittingAction && cancellationReason.trim().length >= 3,
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_cancel_booking_btn_${booking.id}")
+                    ) {
+                      Text(if (isHindi) "बुकिंग रद्द करें" else "Cancel Booking", fontSize = 12.sp)
+                    }
+                  }
 
                   // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
                   if (
