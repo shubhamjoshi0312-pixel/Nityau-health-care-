@@ -595,7 +595,7 @@ class Phase1BConsentPrivacyPermissionTest {
         respondJson(exchange, 200, """{"success":true,"data":{"total":0,"items":[]}}""")
       }
     }
-    server.createContext("/api/v1/patient/marketplace/consent") { exchange ->
+    server.createContext("/api/v1/patient/privacy/consents") { exchange ->
       val body = exchange.requestBody.bufferedReader().readText()
       val granted = body.contains("\"isGranted\":true")
       consentRequests.add(granted)
@@ -764,7 +764,7 @@ class Phase1BConsentPrivacyPermissionTest {
         )
       }
     }
-    server.createContext("/api/v1/patient/privacy/consents/single") { exchange ->
+    server.createContext("/api/v1/patient/privacy/consents") { exchange ->
       respondJson(
         exchange,
         200,
@@ -902,7 +902,7 @@ class Phase1BConsentPrivacyPermissionTest {
         """{"success":true,"data":{"items":[],"pagination":{"page":1,"limit":20,"total":0,"totalPages":1}}}"""
       )
     }
-    server.createContext("/api/v1/patient/privacy/consents/single") { exchange ->
+    server.createContext("/api/v1/patient/privacy/consents") { exchange ->
       respondJson(
         exchange,
         200,
