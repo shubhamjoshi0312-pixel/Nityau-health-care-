@@ -1196,7 +1196,12 @@ fun PatientMarketplaceSection(
                                      resolvedRepository.clearMarketplaceState()
                                      onSessionExpiredOrRevoked()
                                    }
-                                   else -> Unit
+                                   is BackendApiResult.NetworkError -> {
+                                     actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
+                                   }
+                                   is BackendApiResult.OfflineMode -> {
+                                     actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
+                                   }
                                  }
                                }
                              },
@@ -1263,14 +1268,30 @@ fun PatientMarketplaceSection(
                             confirmationNotes = "Confirmed directly by patient in NityaAyu Android app"
                           )
                           isSubmittingAction = false
-                          if (confRes is BackendApiResult.Success) {
-                            actionFeedbackBanner = true to (
-                              if (isHindi) "सेवा पूर्णता की पुष्टि हो गई है (COMPLETED)।"
-                              else "Service completion confirmed (COMPLETED)."
-                              )
-                            loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
-                          } else if (confRes is BackendApiResult.ApiError) {
-                            actionFeedbackBanner = false to (if (isHindi) confRes.messageHi else confRes.messageEn)
+                          when (confRes) {
+                            is BackendApiResult.Success -> {
+                              actionFeedbackBanner = true to (
+                                if (isHindi) "सेवा पूर्णता की पुष्टि हो गई है (COMPLETED)।"
+                                else "Service completion confirmed (COMPLETED)."
+                                )
+                              loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                            }
+                            is BackendApiResult.Unauthorized -> {
+                              resolvedRepository.clearMarketplaceState()
+                              onSessionExpiredOrRevoked()
+                            }
+                            is BackendApiResult.ValidationError -> {
+                              actionFeedbackBanner = false to (if (isHindi) confRes.messageHi else confRes.messageEn)
+                            }
+                            is BackendApiResult.ApiError -> {
+                              actionFeedbackBanner = false to (if (isHindi) confRes.messageHi else confRes.messageEn)
+                            }
+                            is BackendApiResult.NetworkError -> {
+                              actionFeedbackBanner = false to (if (isHindi) confRes.messageHi else confRes.messageEn)
+                            }
+                            is BackendApiResult.OfflineMode -> {
+                              actionFeedbackBanner = false to (if (isHindi) confRes.messageHi else confRes.messageEn)
+                            }
                           }
                         }
                       },
