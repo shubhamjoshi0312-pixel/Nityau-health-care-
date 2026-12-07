@@ -25,6 +25,10 @@ Scope: source-code inspection only. No Android/backend tests were executed in th
 - Medicine reminders schedule Android alarms and expose snooze/taken/delete actions. The alarm receiver now re-arms the next daily occurrence from the latest Room record after an alert, clears a one-time snooze before returning to the regular daily time, and does not re-arm a reminder marked taken, disabled, or deleted. This code change has not yet been build- or runtime-tested. The current alarm scheduler computes a single next trigger; a complete recurring daily-dose lifecycle (including next-day schedule after a dose is marked taken, reboot recovery, and server backup/sync) is not verified. Do not claim reliable recurring medication adherence until this is designed and tested.
 - SOS uses Android ACTION_DIAL for 108, 102, 112, 14416, and saved contacts, so the user confirms the call in the dialer. It is not an automatic emergency call, dispatch service, or GPS/live-location share.
 
+
+- Emergency SOS screen uses Android's safe dial intent for 108, 102, 112, 14416, and saved personal contacts; it does not place calls automatically. Personal contacts are stored locally in the patient-scoped Room DAO. Contact creation now requires a nonblank name and a 10-digit Indian mobile number beginning 6–9; the save action stays disabled until valid. This is source-inspected, not device-tested.
+- Medicine reminders are stored locally in Room and scheduled through Android AlarmManager. Exact-alarm access and notification permission are checked with graceful fallback messaging; snooze, mark-taken, reset, delete, and daily re-arming paths are present. Delivery timing still depends on Android permissions/OEM behavior and has not been device-tested.
+
 ## Gaps / not verified
 
 1. **Doctor video consultation:** a repository-wide path scan did not find a dedicated video/RTC/call implementation. A real video consultation cannot be marked implemented based on the inspected source.
