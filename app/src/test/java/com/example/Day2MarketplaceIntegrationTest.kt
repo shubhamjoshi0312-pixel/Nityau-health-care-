@@ -461,4 +461,54 @@ class Day2MarketplaceIntegrationTest {
     )
   }
 
+
+  @Test
+  fun testPatientRefundRequestUsesBackendSchemaAndAuthenticatedEndpoint() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    client.setSessionAccessToken("jwt-patient-refund-token")
+    val repo = BackendMarketplaceRepository(client)
+
+    customHandler = { exchange ->
+      sendJson(
+        exchange,
+        201,
+        JSONObject().put(
+          "success",
+          true
+        ).put(
+          "data",
+          JSONObject()
+            .put("id", "refund-2001")
+            .put("bookingId", "bk-refund-2001")
+            .put("requestedAmountPaise", 125000L)
+            .put("refundStatus", "REFUND_REQUESTED")
+            .put("reason", "Service was not provided")
+        )
+      )
+    }
+
+    val result = repo.requestRefund(
+      bookingId = "bk-refund-2001",
+      requestedAmountPaise = 125000L,
+      reason = "Service was not provided",
+      refundIdempotencyKey = "mp_ref_test_2001"
+    )
+
+    assertTrue(result is BackendApiResult.Success)
+    val refund = (result as BackendApiResult.Success).data
+    assertEquals("refund-2001", refund.id)
+    assertEquals("REFUND_REQUESTED", refund.refundStatus)
+    assertEquals("POST", lastReceivedMethod)
+    assertEquals(
+      "/api/v1/patient/marketplace/bookings/bk-refund-2001/refunds",
+      lastReceivedPath
+    )
+    assertEquals("Bearer jwt-patient-refund-token", lastReceivedAuthHeader)
+    val requestBody = JSONObject(lastReceivedBody ?: "{}")
+    assertEquals("mp_ref_test_2001", requestBody.optString("idempotencyKey"))
+    assertEquals(125000L, requestBody.optLong("requestedAmountPaise"))
+    assertEquals("Service was not provided", requestBody.optString("reason"))
+    assertFalse(requestBody.has("refundIdempotencyKey"))
+  }
+
 }
