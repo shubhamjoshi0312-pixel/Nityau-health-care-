@@ -405,7 +405,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         </div>
         <div id="marketplace-disputes-card" class="card hidden">
           <h3 class="subsection-title">3. Service Disputes &amp; Support Resolution</h3>
-          <p class="section-note">Queue overview only. Case descriptions are encrypted at rest and are not exposed in this list; resolution controls remain unavailable until a dedicated, audited case-detail view is implemented.</p>
+          <p class="section-note">Open dispute summaries are shown here. Resolve only after reviewing the case through the authorized support process; resolution requires a documented outcome and reason and is recorded against the acting admin.</p>
           <div id="marketplace-disputes-container" class="table-responsive"></div>
         </div>
         <div id="marketplace-recoveries-card" class="card hidden">
@@ -2216,6 +2216,12 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       const approveBtn = el('button', 'btn btn-primary', 'Verify & Approve');
       approveBtn.type = 'button';
       approveBtn.addEventListener('click', async () => {
+        if (p.verificationStatus !== 'PENDING_ADMIN_REVIEW') {
+          showInlineAlert('marketplace-feedback', 'Only partner profiles awaiting Owner review can be approved.', 'warning');
+          return;
+        }
+        if (!window.confirm('Confirm that partner identity, registration/licence, authority and service location documents have been reviewed before public approval?')) return;
+        approveBtn.disabled = true;
         try {
           await apiRequest('/api/v1/admin/marketplace/partners/' + encodeURIComponent(p.id) + '/verify', {
             method: 'PATCH',
@@ -2224,6 +2230,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           showInlineAlert('marketplace-feedback', 'Partner verified and approved: ' + p.displayName, 'success');
           await loadMarketplaceOperations();
         } catch (err) {
+          approveBtn.disabled = false;
           showInlineAlert('marketplace-feedback', err.message, 'error');
         }
       });
