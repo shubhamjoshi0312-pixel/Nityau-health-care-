@@ -200,7 +200,8 @@ else:
     for required in ('"/api/v1/patient/marketplace/catalog"',
                      '"/api/v1/patient/marketplace/consent"',
                      '"/api/v1/patient/marketplace/bookings"',
-                     'idempotencyKey: crypto.randomUUID()',
+                     'const bookingIdempotencyKeys = new Map()',
+                     'idempotencyKey = crypto.randomUUID()', 'idempotencyKey,',
                      'marketplaceConsent', 'availableSlots', 'renderBookings'):
         if required not in portal_script and required not in portal:
             errors.append(f"Patient marketplace integration check missing: {required}")
