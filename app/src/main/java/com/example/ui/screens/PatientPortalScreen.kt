@@ -771,6 +771,7 @@ fun PatientPortalScreen(
           ) {
             if (consentResult is com.example.data.remote.BackendApiResult.Unauthorized) {
               onLogout()
+              return@launch
             } else {
               portalCareRecordDeclinedNotice = when (consentResult) {
                 is com.example.data.remote.BackendApiResult.ValidationError ->
