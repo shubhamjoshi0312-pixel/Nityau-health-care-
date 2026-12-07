@@ -120,6 +120,10 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(jsRes.text, /Promise\.allSettled/);
     assert.match(jsRes.text, /Partial dashboard:/);
     assert.match(jsRes.text, /Unavailable/);
+    // Admin API calls must fail visibly instead of leaving an endless loading state.
+    assert.match(jsRes.text, /new AbortController\(\)/);
+    assert.match(jsRes.text, /REQUEST_TIMEOUT/);
+    assert.match(jsRes.text, /clearTimeout\(timeoutId\)/);
   });
 
   it('2. issues HttpOnly SameSite=Strict session cookie and CSRF cookie on login and enforces Secure flag in staging/production', async () => {
