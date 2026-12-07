@@ -124,6 +124,7 @@ fun PatientMarketplaceSection(
 
   var utrInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var cancellationReasonByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var refundReasonByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmittingAction by remember { mutableStateOf(false) }
 
@@ -1157,6 +1158,84 @@ fun PatientMarketplaceSection(
                     ) {
                       Text(if (isHindi) "बुकिंग रद्द करें" else "Cancel Booking", fontSize = 12.sp)
                     }
+                  }
+
+                  // Refund request is available only for a verified payment with no prior refund request.
+                  if (
+                    booking.paymentStatus == "PAID_VERIFIED" &&
+                    booking.refundStatus == "NONE"
+                  ) {
+                    val refundReason = refundReasonByBookingId[booking.id] ?: ""
+                    Text(
+                      text = if (isHindi)
+                        "रिफंड अनुरोध: अधिकतम उपलब्ध राशि ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)}। अनुरोध एडमिन द्वारा जाँचा जाएगा; इससे तुरंत पैसा वापस नहीं आएगा।"
+                      else
+                        "Refund request: up to ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)}. Admin review is required; this does not issue an instant refund.",
+                      fontSize = 11.sp,
+                      color = TextMuted
+                    )
+                    OutlinedTextField(
+                      value = refundReason,
+                      onValueChange = { value ->
+                        refundReasonByBookingId = refundReasonByBookingId + (booking.id to value.take(500))
+                      },
+                      label = { Text(if (isHindi) "रिफंड का कारण" else "Reason for refund", fontSize = 12.sp) },
+                      supportingText = { Text(if (isHindi) "कम से कम 5 अक्षर लिखें।" else "Enter at least 5 characters.", fontSize = 11.sp) },
+                      singleLine = false,
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_refund_reason_${booking.id}")
+                    )
+                    OutlinedButton(
+                      onClick = {
+                        isSubmittingAction = true
+                        coroutineScope.launch {
+                          val refundRes = resolvedRepository.requestRefund(
+                            bookingId = booking.id,
+                            requestedAmountPaise = booking.grossTotalAmountPaise,
+                            reason = refundReason
+                          )
+                          isSubmittingAction = false
+                          when (refundRes) {
+                            is BackendApiResult.Success -> {
+                              actionFeedbackBanner = true to (
+                                if (isHindi) "रिफंड अनुरोध जमा हुआ: ${refundRes.data.refundStatus}। एडमिन की समीक्षा प्रतीक्षित है।"
+                                else "Refund request submitted: ${refundRes.data.refundStatus}. Awaiting admin review."
+                              )
+                              loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                            }
+                            is BackendApiResult.ValidationError -> {
+                              actionFeedbackBanner = false to (if (isHindi) refundRes.messageHi else refundRes.messageEn)
+                            }
+                            is BackendApiResult.ApiError -> {
+                              actionFeedbackBanner = false to (if (isHindi) refundRes.messageHi else refundRes.messageEn)
+                            }
+                            is BackendApiResult.Unauthorized -> {
+                              resolvedRepository.clearMarketplaceState()
+                              onSessionExpiredOrRevoked()
+                            }
+                            is BackendApiResult.NetworkError -> {
+                              actionFeedbackBanner = false to (if (isHindi) refundRes.messageHi else refundRes.messageEn)
+                            }
+                            is BackendApiResult.OfflineMode -> {
+                              actionFeedbackBanner = false to (if (isHindi) refundRes.messageHi else refundRes.messageEn)
+                            }
+                          }
+                        }
+                      },
+                      enabled = !isSubmittingAction && refundReason.trim().length >= 5,
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_request_refund_btn_${booking.id}")
+                    ) {
+                      Text(if (isHindi) "रिफंड अनुरोध भेजें" else "Request Refund", fontSize = 12.sp)
+                    }
+                  } else if (booking.refundStatus != "NONE") {
+                    Text(
+                      text = if (isHindi)
+                        "रिफंड स्थिति: ${booking.refundStatus}। आगे की प्रक्रिया एडमिन द्वारा होगी।"
+                      else
+                        "Refund status: ${booking.refundStatus}. Further processing is handled by an admin.",
+                      fontSize = 11.sp,
+                      color = TextMuted,
+                      modifier = Modifier.testTag("marketplace_refund_status_notice_${booking.id}")
+                    )
                   }
 
                   // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
