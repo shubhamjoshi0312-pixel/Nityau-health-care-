@@ -2529,7 +2529,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         });
         actTd.appendChild(rejectBtn);
       } else if (r.refundStatus === 'REFUND_PROCESSING') {
-        const confirmBtn = el('button', 'btn btn-primary', 'Confirm Bank Transfer');
+        const confirmBtn = el('button', 'btn btn-primary', 'Record Verified Refund Transfer');
         confirmBtn.type = 'button';
         confirmBtn.addEventListener('click', async () => {
           const utr = (window.prompt('Enter the actual bank/provider refund UTR. Do not enter a placeholder.') || '').trim().toUpperCase();
@@ -2591,7 +2591,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
       const actTd = el('td');
       if (pr.payoutStatus === 'REQUESTED' || pr.payoutStatus === 'APPROVED_PROCESSING') {
-        const settleBtn = el('button', 'btn btn-primary', 'Mark Settled (UTR)');
+        const settleBtn = el('button', 'btn btn-primary', 'Record Verified Bank Transfer');
         settleBtn.type = 'button';
         settleBtn.addEventListener('click', async () => {
           const bankReferenceUtr = (window.prompt('Enter the actual bank UTR for this payout. Do not enter a placeholder.') || '').trim().toUpperCase();
@@ -2599,7 +2599,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             showInlineAlert('marketplace-feedback', 'A valid actual bank UTR is required.', 'error');
             return;
           }
-          if (!window.confirm('Confirm the payout has actually been transferred to the partner bank account?')) return;
+          if (!window.confirm('Have you independently checked the bank/provider statement and confirmed this exact UTR is a successful transfer to this partner? This action only records the verified transfer; it does not send money.')) return;
           try {
             await apiRequest('/api/v1/admin/marketplace/payout-requests/' + encodeURIComponent(pr.id) + '/settle', {
               method: 'POST',
@@ -2608,7 +2608,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
                 bankReferenceUtr,
               },
             });
-            showInlineAlert('marketplace-feedback', 'Partner payout marked SETTLED_PAID.', 'success');
+            showInlineAlert('marketplace-feedback', 'Verified partner bank transfer recorded and payout marked settled. No transfer was initiated by NityaAyu.', 'success');
             await loadMarketplaceOperations();
           } catch (err) {
             showInlineAlert('marketplace-feedback', err.message, 'error');
