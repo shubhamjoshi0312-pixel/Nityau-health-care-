@@ -1100,6 +1100,7 @@ export class MarketplaceService {
           details: {
             partnerProfileId: record.partnerProfileId,
             verificationStatus: record.verificationStatus,
+            rejectionReason: input.rejectionReason ?? null,
             maskedDestination: record.maskedDestination,
           },
         },
