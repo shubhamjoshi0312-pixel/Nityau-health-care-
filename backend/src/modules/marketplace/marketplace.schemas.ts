@@ -396,7 +396,16 @@ export const adminProcessRefundSchema = z
     disbursementReferenceUtr: z.string().trim().toUpperCase().regex(UTR_REGEX).optional(),
     reason: z.string().trim().min(3).max(500).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.action === 'REJECT_REFUND' && (!data.reason || data.reason.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reason'],
+        message: 'A rejection reason of at least 5 characters is required',
+      });
+    }
+  });
 
 export const topUpRefundReserveSchema = z
   .object({
