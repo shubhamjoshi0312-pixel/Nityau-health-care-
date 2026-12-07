@@ -34,6 +34,11 @@ interface MedicineReminderDao {
   @Query("UPDATE medicine_reminders SET snoozed_until = :snoozedUntil, is_taken = 0 WHERE patient_id = :patientId AND id = :id")
   suspend fun updateSnooze(patientId: String, id: String, snoozedUntil: String)
 
+  // Clear a one-time snooze after its alarm fires so the next occurrence uses the
+  // patient's regular daily scheduled time rather than repeating the snooze time.
+  @Query("UPDATE medicine_reminders SET snoozed_until = NULL WHERE patient_id = :patientId AND id = :id AND is_enabled = 1 AND is_taken = 0")
+  suspend fun clearSnoozeForNextOccurrence(patientId: String, id: String)
+
   @Query("UPDATE medicine_reminders SET is_enabled = :isEnabled WHERE patient_id = :patientId AND id = :id")
   suspend fun updateEnabled(patientId: String, id: String, isEnabled: Boolean)
 
