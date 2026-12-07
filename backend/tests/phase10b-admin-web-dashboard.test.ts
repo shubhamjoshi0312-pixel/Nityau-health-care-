@@ -142,6 +142,9 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(jsRes.text, /Record Verified Refund Transfer/);
     assert.match(jsRes.text, /disbursementReferenceUtr/);
     assert.match(jsRes.text, /Record Verified Bank Transfer/);
+    assert.match(jsRes.text, /This payout is no longer awaiting settlement/);
+    assert.match(jsRes.text, /settleBtn.disabled = true/);
+    assert.match(jsRes.text, /settleBtn.disabled = false/);
     assert.match(jsRes.text, /This action only records the verified transfer; it does not send money/);
     assert.match(jsRes.text, /No transfer was initiated by NityaAyu/);
     assert.match(jsRes.text, /refund rejection reason \(minimum 5 characters\)/);
