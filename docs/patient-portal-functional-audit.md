@@ -51,3 +51,4 @@ Do not use real patient data, live payments, or real partner bookings for testin
 - Tightened backend reschedule slot validation so a target slot must belong to the same partner and either the same service or be partner-wide (null service catalog association).
 - Corrected CARE_RECORD_PROCESSING consent grant handling in both patient profile sync entry points: local server-verified consent is recorded only after the backend confirms the grant; failed/unauthorized consent requests stop profile synchronization.
 - No test run, Android build, or live backend verification was available after these edits.
+- Tightened HOME_CARE_CLINICAL_DELIVERY consent handling: the patient UI blocks new bookings locally immediately on withdrawal, reports server confirmation separately, and keeps bookings blocked if the server withdrawal fails; unauthorized responses trigger session-expiry handling.
