@@ -100,3 +100,13 @@ Do not use real patient data, live payments, or real partner bookings for testin
 
 
 - Follow-up schema compatibility check caught that the payout-account rejection reason added in the Admin UI was not yet accepted by the strict backend Zod schema. Extended the schema to require a 5–500 character reason for REJECTED, forbid a reason for VERIFIED, and included the reason in the existing audit event details. This aligns the UI payload with backend validation and audit trail; test execution is still pending.
+
+
+## Finance API authorization and settlement semantics (2026-12-07)
+
+- Inspected the service-layer methods, not only route middleware. Payment UTR verification, refund processing, payout settlement, and payout-account verification explicitly allow only SUPER_ADMIN or FINANCE_ADMIN. Dispute resolution explicitly excludes FINANCE_ADMIN and allows SUPER_ADMIN, OPERATIONS_ADMIN, CLINICAL_ADMIN, and SUPPORT_ADMIN. Partner activation is SUPER_ADMIN-only; service catalog approval is limited to SUPER_ADMIN, CLINICAL_ADMIN, and OPERATIONS_ADMIN.
+- This confirms the finance/clinical separation for these inspected mutation methods at the service layer; UI hiding is not the only control. This is a source review, not an executed authorization test.
+- Important operational limitation: refund processing updates refund, booking, settlement/reserve/recovery ledgers and audit records. The inspected method does not itself call a bank/payment provider to transfer money. “Refund completed” in this workflow must not be represented to a patient as proof that money reached their bank without a separate verified transfer/reconciliation step.
+- Important operational limitation: payout settlement marks the payout and its settlement ledgers as SETTLED after requiring a bank reference UTR for non-zero payouts. The inspected method records the reference and state; it does not itself initiate or verify a bank transfer. An authorized Finance Admin must verify the actual bank transfer before recording settlement.
+- Payout-account verification is an administrative verification status and masked account record; it is not a penny-test or bank-account ownership verification integration.
+- No live bank transfer, refund, gateway call, or patient transaction was performed. Backend tests/build and browser workflow remain unrun.
