@@ -2449,6 +2449,21 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      // An idempotency key is not an authorization token. Never disclose another
+      // patient's payment entry, and never treat a changed payload as a replay.
+      const isExactReplay =
+        existingByIdempotency.submittedByUserId === actor.userId &&
+        existingByIdempotency.bookingId === bookingId &&
+        existingByIdempotency.amountPaise === input.amountPaise &&
+        existingByIdempotency.channelType === input.channelType &&
+        existingByIdempotency.externalReferenceUtr === input.externalReferenceUtr;
+      if (!isExactReplay) {
+        throw new AppError(
+          'Payment idempotency key has already been used for a different actor, booking, or payment payload',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       return existingByIdempotency;
     }
 
