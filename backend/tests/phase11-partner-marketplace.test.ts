@@ -934,6 +934,56 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(paySub.status, 201);
 
+    // Exact retry is idempotent; changed payload cannot reuse the same key.
+    const payRetry = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'pay-otp-high-val',
+          amountPaise: 600_000,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: 'UTROTP600000',
+        },
+      }
+    );
+    assert.equal(payRetry.status, 201);
+    assert.equal(payRetry.body.data.id, paySub.body.data.id);
+
+    const mismatchedRetry = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'pay-otp-high-val',
+          amountPaise: 600_000,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: 'UTRDIFFERENT600000',
+        },
+      }
+    );
+    assert.equal(mismatchedRetry.status, 409);
+
+    const forgedGatewaySubmission = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'pay-forged-gateway-channel',
+          amountPaise: 600_000,
+          channelType: PaymentChannelType.GATEWAY_WEBHOOK,
+          externalReferenceUtr: 'UTRFORGED600000',
+        },
+      }
+    );
+    assert.equal(forgedGatewaySubmission.status, 400);
+
     const payVer = await sendRequest(
       baseUrl,
       'POST',
