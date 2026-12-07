@@ -21,6 +21,7 @@ import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * Patient Marketplace UI Section (Day 2 / Checkpoint 4.5-B1).
@@ -121,6 +122,7 @@ fun PatientMarketplaceSection(
   var selectedSlotIdForBooking by remember { mutableStateOf<String?>(null) }
   var bookingAddressInput by remember { mutableStateOf("") }
   var bookingClinicalNotesInput by remember { mutableStateOf("") }
+  var bookingIdempotencyKey by remember { mutableStateOf("mp_bk_${UUID.randomUUID()}") }
 
   var utrInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
@@ -729,6 +731,7 @@ fun PatientMarketplaceSection(
                       onClick = {
                         selectedCatalogItemForBooking = item
                         selectedSlotIdForBooking = item.availableSlots.first().id
+                        bookingIdempotencyKey = "mp_bk_${UUID.randomUUID()}"
                       },
                       colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                       shape = RoundedCornerShape(8.dp),
@@ -802,7 +805,10 @@ fun PatientMarketplaceSection(
               selectedItem.availableSlots.forEach { slot ->
                 FilterChip(
                   selected = selectedSlotIdForBooking == slot.id,
-                  onClick = { selectedSlotIdForBooking = slot.id },
+                  onClick = {
+                    selectedSlotIdForBooking = slot.id
+                    bookingIdempotencyKey = "mp_bk_${UUID.randomUUID()}"
+                  },
                   label = {
                     Text(
                       "${slot.slotStartTime.take(16)} (${slot.remainingCapacity} left)",
@@ -816,7 +822,10 @@ fun PatientMarketplaceSection(
 
             OutlinedTextField(
               value = bookingAddressInput,
-              onValueChange = { bookingAddressInput = it },
+              onValueChange = {
+                bookingAddressInput = it
+                bookingIdempotencyKey = "mp_bk_${UUID.randomUUID()}"
+              },
               label = {
                 Text(
                   if (isHindi) "सेवा का पता (Address for Home Visit / Delivery)" else "Service / Home Visit Address",
@@ -829,7 +838,10 @@ fun PatientMarketplaceSection(
 
             OutlinedTextField(
               value = bookingClinicalNotesInput,
-              onValueChange = { bookingClinicalNotesInput = it },
+              onValueChange = {
+                bookingClinicalNotesInput = it
+                bookingIdempotencyKey = "mp_bk_${UUID.randomUUID()}"
+              },
               label = {
                 Text(
                   if (isHindi) "लक्षण / क्लिनिकल नोट्स (ऐच्छिक)" else "Symptoms / Clinical Notes (Optional)",
@@ -862,7 +874,8 @@ fun PatientMarketplaceSection(
                   serviceCatalogId = svc.id,
                   availabilitySlotId = slotId,
                   patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() },
-                  clinicalNotes = bookingClinicalNotesInput.trim().takeIf { it.isNotEmpty() }
+                  clinicalNotes = bookingClinicalNotesInput.trim().takeIf { it.isNotEmpty() },
+                  idempotencyKey = bookingIdempotencyKey
                 )
               )
               isSubmittingAction = false
@@ -871,6 +884,7 @@ fun PatientMarketplaceSection(
                   selectedCatalogItemForBooking = null
                   bookingAddressInput = ""
                   bookingClinicalNotesInput = ""
+                  bookingIdempotencyKey = "mp_bk_${UUID.randomUUID()}"
                   actionFeedbackBanner = true to (
                     if (isHindi)
                       "बुकिंग निर्मित (#${res.data.id.take(8)}): कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (प्लेटफ़ॉर्म कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). कृपया नीचे UTR भुगतान संदर्भ जमा करें।"
