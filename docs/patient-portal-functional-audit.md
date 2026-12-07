@@ -123,3 +123,9 @@ Do not use real patient data, live payments, or real partner bookings for testin
 - Added a marketplace schema regression test covering missing, too-short, and valid Admin rejection reasons (minimum 5 characters).
 - The service rejection branch records the Admin-entered reason in the audit event and does not overwrite the patient's original `RefundRequest.reason`.
 - This is a source-level test addition only; the backend test suite has not been executed in this environment.
+
+
+### Payout settlement UI duplicate-submit guard (2026-12-07)
+- The Admin payout settlement action now rechecks that the payout is still `REQUESTED` or `APPROVED_PROCESSING` before proceeding.
+- The action disables itself while the settlement request is in flight and re-enables on API failure, reducing accidental duplicate submissions. Backend status/transaction guards remain authoritative.
+- Added static source assertions; not executed in this environment.
