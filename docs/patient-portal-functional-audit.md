@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-07
 Target branch: patient-portal-functional-repair
-Scope: source-code inspection only. No Android/backend tests were executed in this environment and no live services were exercised.
+Scope: source-code inspection plus read-only Render configuration/event/log inspection. No Android/backend tests were executed in this environment and no live patient workflow was exercised.
 
 ## Confirmed from inspected source
 
@@ -68,3 +68,15 @@ Do not use real patient data, live payments, or real partner bookings for testin
 - Corrected CARE_RECORD_PROCESSING consent grant handling in both patient profile sync entry points: local server-verified consent is recorded only after the backend confirms the grant; failed/unauthorized consent requests stop profile synchronization.
 - No test run, Android build, or live backend verification was available after these edits.
 - Tightened HOME_CARE_CLINICAL_DELIVERY consent handling: the patient UI blocks new bookings locally immediately on withdrawal, reports server confirmation separately, and keeps bookings blocked if the server withdrawal fails; unauthorized responses trigger session-expiry handling.
+
+
+## Super Admin website and hosting audit (2026-12-07)
+
+- The Super Admin console is served by the Express backend at `/admin`; its HTML, CSS, and client JavaScript are bundled in `backend/src/web/admin/`. It is not the React patient website.
+- The Admin overview previously used one `Promise.all` for health, bookings, users, audit logs, and marketplace overview. A single failing module rejected the entire group, cleared the overview cards, and left the dashboard looking empty even when other modules were healthy.
+- Updated `admin-dashboard.assets.ts` so each role-authorized dashboard module loads independently with `Promise.allSettled`. Working modules can now render if another module fails; unavailable metrics are labelled “Unavailable”, booking failures get a local message, and a warning identifies failed sections. This preserves the existing role capability checks and same-origin cookie/CSRF API client.
+- Render read-only inspection found the backend service is on the Free plan, deployed from branch `staging/render-free-backend`, with automatic deploy disabled. Render event logs show repeated backend process starts during the last 24 hours. Free-plan idle suspension/wake-up is a plausible cause of the first-request delay; the logs do not prove the precise delay seen by the user.
+- Render read-only inspection found the static website service is deployed from `main`, while the backend service is deployed from `staging/render-free-backend`. The working feature branch `patient-portal-functional-repair` is therefore not what either live service is currently configured to deploy. Do not change service branches or deploy the feature branch until the pending code changes have been tested and the release contents reviewed.
+- Render request logs and metrics returned no usable request/latency samples for the inspected 24-hour window, so no exact page response time or failing endpoint could be confirmed.
+- No Render plan upgrade, service setting change, environment variable change, DNS change, deployment, or live data operation was performed.
+- Validation status: the overview change is committed to the feature branch, but GitHub Actions returned no workflow run for that commit. No backend test suite, TypeScript build, browser test, or live Admin login test has yet been run.
