@@ -1668,6 +1668,11 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             );
             return;
           }
+          if (u.isActive !== true && u.isActive !== false) {
+            showInlineAlert('users-status-feedback', 'Current account status is unavailable; refresh the directory before changing it.', 'error');
+            return;
+          }
+          toggleBtn.disabled = true;
           try {
             await apiRequest('/api/v1/admin/users/' + encodeURIComponent(u.id) + '/status', {
               method: 'PATCH',
@@ -1680,6 +1685,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             );
             await loadUsersDirectory(state.usersOffset);
           } catch (err) {
+            toggleBtn.disabled = false;
             showInlineAlert('users-status-feedback', err.message, 'error');
           }
         });
