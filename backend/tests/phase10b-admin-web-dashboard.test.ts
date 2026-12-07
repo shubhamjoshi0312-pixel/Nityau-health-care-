@@ -124,6 +124,13 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(jsRes.text, /new AbortController\(\)/);
     assert.match(jsRes.text, /REQUEST_TIMEOUT/);
     assert.match(jsRes.text, /clearTimeout\(timeoutId\)/);
+    // Dispute queue exposes a reasoned, role-guarded resolution action instead of a read-only placeholder.
+    assert.match(jsRes.text, /Resolve Dispute/);
+    assert.match(jsRes.text, /RESOLVED_PATIENT_FAVOR/);
+    assert.match(jsRes.text, /RESOLVED_PARTNER_FAVOR/);
+    assert.match(jsRes.text, /resolutionNotes/);
+    assert.match(jsRes.text, /marketplace\\/disputes\\//);
+
   });
 
   it('2. issues HttpOnly SameSite=Strict session cookie and CSRF cookie on login and enforces Secure flag in staging/production', async () => {
