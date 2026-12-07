@@ -130,6 +130,10 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(jsRes.text, /RESOLVED_PARTNER_FAVOR/);
     assert.match(jsRes.text, /resolutionNotes/);
     assert.match(jsRes.text, /marketplace\\/disputes\\//);
+    assert.match(jsRes.text, /Only partner profiles awaiting Owner review can be approved/);
+    assert.match(jsRes.text, /Confirm that partner identity, registration\/licence/);
+    assert.doesNotMatch(jsRes.text, /resolution controls remain unavailable until a dedicated/);
+
 
   });
 
