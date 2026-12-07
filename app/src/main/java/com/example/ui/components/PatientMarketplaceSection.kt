@@ -1335,6 +1335,7 @@ fun PatientMarketplaceSection(
           }
         }
         else -> Unit
+      }
       cancellationTargetBooking?.let { target ->
         AlertDialog(
           onDismissRequest = {
@@ -1411,7 +1412,6 @@ fun PatientMarketplaceSection(
             }
           }
         )
-      }
       }
     }
   }
