@@ -441,7 +441,7 @@ fun EmergencySosScreen(
         Button(
           onClick = {
             if (isReadOnlyGuest) return@Button
-            if (name.isNotBlank() && phone.length >= 10) {
+            if (name.isNotBlank() && phone.length == 10 && phone.firstOrNull()?.let { it in '6'..'9' } == true) {
               val newContact = EmergencyContactEntity(
                 id = "contact_${UUID.randomUUID().toString().substring(0, 8)}",
                 patientId = patientId,
