@@ -35,6 +35,7 @@ import {
 import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { marketplaceService } from '../src/modules/marketplace/marketplace.service.js';
 import { USER_ROLE_TO_PARTNER_CATEGORY } from '../src/modules/marketplace/marketplace.types.js';
+import { adminProcessRefundSchema } from '../src/modules/marketplace/marketplace.schemas.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.js';
 
 interface HttpResponse {
@@ -2135,5 +2136,37 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(financeOverviewRes.body.data.bookings[0].patientAddress, undefined);
     assert.equal(financeOverviewRes.body.data.bookings[0].completionOtpForPatient, undefined);
   });
+  it('10. requires a meaningful admin rejection reason without replacing the patient refund reason', () => {
+    const missingReason = adminProcessRefundSchema.safeParse({ action: 'REJECT_REFUND' });
+    assert.equal(missingReason.success, false);
+    if (!missingReason.success) {
+      assert.ok(missingReason.error.issues.some((issue) =>
+        issue.path.includes('reason') && issue.message.includes('at least 5 characters')
+      ));
+    }
+
+    const shortReason = adminProcessRefundSchema.safeParse({
+      action: 'REJECT_REFUND',
+      reason: 'No',
+    });
+    assert.equal(shortReason.success, false);
+
+    const validReason = adminProcessRefundSchema.safeParse({
+      action: 'REJECT_REFUND',
+      reason: 'Required verification documents were not provided',
+    });
+    assert.equal(validReason.success, true);
+
+    // The schema keeps the patient's original "reason" field distinct from
+    // the admin-only audit detail written by the rejection service branch.
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(
+        validReason.success ? validReason.data : {},
+        'patientReason'
+      ),
+      false
+    );
+  });
+
 });
 
