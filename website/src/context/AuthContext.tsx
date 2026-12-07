@@ -9,6 +9,8 @@ import type { AuthenticatedUser, UserRole } from '../api/types';
 interface AuthContextValue {
   user: AuthenticatedUser | null;
   isInitializing: boolean;
+  initializationError: string | null;
+  retryInitialization: () => Promise<void>;
   login: (mobile: string, password: string) => Promise<AuthenticatedUser>;
   register: (input: {
     fullName: string;
@@ -25,6 +27,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
+  const [initializationError, setInitializationError] = useState<string | null>(null);
 
   useEffect(() => {
     setOnUnauthorizedListener(() => {
@@ -46,29 +49,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const current = await authApi.getCurrentUser();
-        if (active) {
-          setUser(current);
-        }
-      } catch {
-        if (active) {
-          clearInMemorySession();
-          setUser(null);
-        }
-      } finally {
-        if (active) {
-          setIsInitializing(false);
-        }
-      }
-    })();
-    return () => {
-      active = false;
-    };
+  const retryInitialization = useCallback(async (): Promise<void> => {
+    setIsInitializing(true);
+    setInitializationError(null);
+    try {
+      const current = await authApi.getCurrentUser();
+      setUser(current);
+    } catch (error) {
+      clearInMemorySession();
+      setUser(null);
+      setInitializationError(
+        error instanceof Error
+          ? error.message
+          : 'सुरक्षित सत्र की जाँच नहीं हो सकी। कृपया पुनः प्रयास करें।'
+      );
+    } finally {
+      setIsInitializing(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void retryInitialization();
+  }, [retryInitialization]);
 
   const login = async (mobile: string, password: string): Promise<AuthenticatedUser> => {
     const res = await authApi.login({ mobile, password });
@@ -97,6 +99,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         isInitializing,
+        initializationError,
+        retryInitialization,
         login,
         register,
         logout,
