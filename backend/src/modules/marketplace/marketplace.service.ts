@@ -2413,10 +2413,34 @@ export class MarketplaceService {
       rawPayload
     );
 
+    // Patient-facing submissions are manual UTR references only. Gateway events
+    // must enter through the signed raw-byte webhook endpoint, never this route.
+    if (input.channelType !== PaymentChannelType.MANUAL_UTR_VERIFIED) {
+      throw new AppError(
+        'Patient payment submission only accepts manual UPI / bank UTR references',
+        400,
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
+
     const existingByIdempotency = await prisma.paymentLedgerEntry.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      const sameSubmission =
+        existingByIdempotency.bookingId === bookingId &&
+        existingByIdempotency.submittedByUserId === actor.userId &&
+        existingByIdempotency.amountPaise === input.amountPaise &&
+        existingByIdempotency.channelType === PaymentChannelType.MANUAL_UTR_VERIFIED &&
+        existingByIdempotency.externalReferenceUtr === input.externalReferenceUtr;
+
+      if (!sameSubmission) {
+        throw new AppError(
+          'Idempotency key is already associated with a different payment submission',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       return existingByIdempotency;
     }
 
