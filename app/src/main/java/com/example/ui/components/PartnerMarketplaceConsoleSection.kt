@@ -85,6 +85,8 @@ fun PartnerMarketplaceConsoleSection(
   var slotStartInput by remember { mutableStateOf("") }
   var slotEndInput by remember { mutableStateOf("") }
   var slotCapacityInput by remember { mutableStateOf("") }
+  var selectedSlotServiceId by remember { mutableStateOf("") }
+  var showSlotServiceMenu by remember { mutableStateOf(false) }
 
   // Booking OTP Input Map
   var otpInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -128,6 +130,29 @@ fun PartnerMarketplaceConsoleSection(
             messageHi = res.messageHi
           )
         }
+      }
+    }
+  }
+
+  fun handleMarketplaceFailure(result: BackendApiResult<*>) {
+    when (result) {
+      is BackendApiResult.Success -> Unit
+      is BackendApiResult.OfflineMode -> {
+        feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+      }
+      is BackendApiResult.Unauthorized -> {
+        feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+        backendClient.lastSessionInvalidation?.let(onSessionExpired)
+      }
+      is BackendApiResult.ValidationError -> {
+        val detail = if (result.fieldIssues.isNotEmpty()) " (${result.fieldIssues.joinToString("; ")})" else ""
+        feedbackBanner = false to "${if (isHindi) result.messageHi else result.messageEn}$detail"
+      }
+      is BackendApiResult.ApiError -> {
+        feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+      }
+      is BackendApiResult.NetworkError -> {
+        feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
       }
     }
   }
@@ -451,7 +476,7 @@ fun PartnerMarketplaceConsoleSection(
                         is BackendApiResult.ApiError -> {
                           feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                         }
-                        else -> Unit
+                        else -> handleMarketplaceFailure(res)
                       }
                     }
                   },
@@ -620,7 +645,7 @@ fun PartnerMarketplaceConsoleSection(
                           is BackendApiResult.ApiError -> {
                             feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                           }
-                          else -> Unit
+                          else -> handleMarketplaceFailure(res)
                         }
                       }
                     },
@@ -739,7 +764,7 @@ fun PartnerMarketplaceConsoleSection(
                         is BackendApiResult.ApiError -> {
                           feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                         }
-                        else -> Unit
+                        else -> handleMarketplaceFailure(res)
                       }
                     }
                   },
@@ -769,6 +794,40 @@ fun PartnerMarketplaceConsoleSection(
                     fontSize = 12.sp,
                     color = TextDark
                   )
+                }
+                val slotEligibleServices = overview.services.filter {
+                  it.isActive && it.approvalStatus == "APPROVED"
+                }
+                val selectedSlotService = slotEligibleServices.firstOrNull { it.id == selectedSlotServiceId }
+                  ?: slotEligibleServices.firstOrNull()
+                OutlinedButton(
+                  onClick = { showSlotServiceMenu = true },
+                  enabled = slotEligibleServices.isNotEmpty(),
+                  modifier = Modifier.fillMaxWidth().testTag("partner_slot_service_selector")
+                ) {
+                  Text(
+                    selectedSlotService?.let {
+                      if (isHindi) "स्लॉट के लिए टेस्ट/सेवा: ${it.serviceNameHi.ifBlank { it.serviceNameEn }}"
+                      else "Service for this slot: ${it.serviceNameEn}"
+                    } ?: if (isHindi) "पहले Admin-अनुमोदित सेवा जोड़ें" else "Add an admin-approved service first",
+                    fontSize = 12.sp
+                  )
+                }
+                DropdownMenu(
+                  expanded = showSlotServiceMenu,
+                  onDismissRequest = { showSlotServiceMenu = false }
+                ) {
+                  slotEligibleServices.forEach { service ->
+                    DropdownMenuItem(
+                      text = {
+                        Text(if (isHindi) service.serviceNameHi.ifBlank { service.serviceNameEn } else service.serviceNameEn)
+                      },
+                      onClick = {
+                        selectedSlotServiceId = service.id
+                        showSlotServiceMenu = false
+                      }
+                    )
+                  }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   OutlinedTextField(
@@ -805,7 +864,7 @@ fun PartnerMarketplaceConsoleSection(
                     coroutineScope.launch {
                       val res = marketplaceRepository.createAvailabilitySlot(
                         CreatePartnerAvailabilitySlotInput(
-                          serviceCatalogId = overview.services.firstOrNull()?.id,
+                          serviceCatalogId = selectedSlotService?.id,
                           slotStartTime = cleanStart,
                           slotEndTime = cleanEnd,
                           maxConcurrentCapacity = slotCapacityInput.trim().toIntOrNull() ?: 1
@@ -826,11 +885,11 @@ fun PartnerMarketplaceConsoleSection(
                         is BackendApiResult.ApiError -> {
                           feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                         }
-                        else -> Unit
+                        else -> handleMarketplaceFailure(res)
                       }
                     }
                   },
-                  enabled = !isSubmitting,
+                  enabled = !isSubmitting && selectedSlotService != null,
                   modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -1040,7 +1099,7 @@ fun PartnerMarketplaceConsoleSection(
                                     is BackendApiResult.ApiError -> {
                                       feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                                     }
-                                    else -> Unit
+                                    else -> handleMarketplaceFailure(res)
                                   }
                                 }
                               },
