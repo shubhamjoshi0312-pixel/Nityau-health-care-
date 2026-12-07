@@ -1183,7 +1183,6 @@ fun HomeCareAndServerSyncSection(
           if (consentResult !is BackendApiResult.Success || !consentResult.data.isGranted) {
             isSubmittingBooking = false
             hasHomeCareConsent = false
-            profileSyncConsentNotice = null
             bookingActionIsError = true
             bookingActionBanner = when (consentResult) {
               is BackendApiResult.ValidationError -> if (isHindi) consentResult.messageHi else consentResult.messageEn
