@@ -783,6 +783,48 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(oldSlotAfter?.bookedCount, 0);
     assert.equal(newSlotAfter?.bookedCount, 1);
 
+    // A cancelled booking must not become a booking-ID state probe for another patient.
+    const cancellationBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient1.token,
+        body: {
+          idempotencyKey: 'idem-cancel-authz-booking',
+          partnerProfileId: docSetup.profileId,
+          serviceCatalogId: docSetup.serviceId,
+          availabilitySlotId: docSetup.slotId,
+          patientAddress: '45 Vaishali Nagar, Jaipur',
+        },
+      }
+    );
+    assert.equal(cancellationBookingRes.status, 201);
+    const cancellationBookingId = cancellationBookingRes.body.data.id as string;
+    const patient2 = await seedPatientWithConsent('P2CancelAuthz');
+    const ownerCancelRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${cancellationBookingId}/cancel`,
+      {
+        token: patient1.token,
+        body: { cancellationReason: 'Patient no longer needs this service' },
+      }
+    );
+    assert.equal(ownerCancelRes.status, 200);
+    assert.equal(ownerCancelRes.body.data.bookingStatus, 'CANCELLED_BY_PATIENT');
+
+    const unauthorizedTerminalCancelRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${cancellationBookingId}/cancel`,
+      {
+        token: patient2.token,
+        body: { cancellationReason: 'Attempt to probe another booking' },
+      }
+    );
+    assert.equal(unauthorizedTerminalCancelRes.status, 403);
+
     // Part B: Facility Partner (LAB) with maxConcurrentCapacity = 2 allows 2 overlapping bookings and blocks the 3rd via Sweep-Line peak concurrency check
     const labSetup = await seedVerifiedPartnerWithServiceAndSlot({
       role: UserRole.LAB,
