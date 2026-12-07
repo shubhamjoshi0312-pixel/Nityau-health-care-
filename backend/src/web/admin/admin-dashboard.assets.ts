@@ -2013,7 +2013,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const table = el('table', 'data-table');
     const head = el('thead');
     const row = el('tr');
-    ['Ticket ID', 'Booking ID', 'Category', 'Status', 'Raised', 'Next Step'].forEach((label) => row.appendChild(el('th', '', label)));
+    ['Ticket ID', 'Booking ID', 'Category', 'Status', 'Raised', 'Action'].forEach((label) => row.appendChild(el('th', '', label)));
     head.appendChild(row);
     table.appendChild(head);
     const body = el('tbody');
@@ -2024,7 +2024,80 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       tr.appendChild(el('td', '', ticket.category || '-'));
       tr.appendChild(el('td', '', ticket.status || '-'));
       tr.appendChild(el('td', '', ticket.createdAt ? new Date(ticket.createdAt).toLocaleString() : '-'));
-      tr.appendChild(el('td', '', 'Case detail view required before resolution'));
+      const action = el('td');
+      const openBtn = el('button', 'btn btn-secondary', 'Open case');
+      openBtn.type = 'button';
+      openBtn.addEventListener('click', async () => {
+        const detailBox = el('div', 'card');
+        detailBox.appendChild(el('div', 'empty-state', 'Loading encrypted dispute details securely...'));
+        container.appendChild(detailBox);
+        try {
+          const detail = await apiRequest('/api/v1/admin/marketplace/disputes/' + encodeURIComponent(ticket.id));
+          clearNode(detailBox);
+          detailBox.appendChild(el('h4', 'subsection-title', 'Dispute case ' + detail.id));
+          detailBox.appendChild(el('p', 'section-note', 'Booking: ' + detail.bookingId + ' | Status: ' + detail.status));
+          detailBox.appendChild(el('p', 'section-note', 'Category: ' + (detail.category || '-')));
+          detailBox.appendChild(el('p', 'section-note', 'Booking status: ' + (detail.booking?.bookingStatus || '-')));
+          const description = el('p', 'section-note', detail.description || 'No readable description is available.');
+          description.style.whiteSpace = 'pre-wrap';
+          detailBox.appendChild(description);
+
+          const resolutionLabel = el('label', 'form-label', 'Resolution decision');
+          const decision = document.createElement('select');
+          decision.className = 'form-control';
+          [
+            ['RESOLVED_PATIENT_FAVOR', 'Resolve in patient favour'],
+            ['RESOLVED_PARTNER_FAVOR', 'Resolve in partner favour'],
+            ['CLOSED', 'Close without favour decision'],
+          ].forEach(([value, label]) => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            decision.appendChild(option);
+          });
+          resolutionLabel.appendChild(decision);
+          detailBox.appendChild(resolutionLabel);
+
+          const notesLabel = el('label', 'form-label', 'Resolution notes (minimum 5 characters)');
+          const notes = document.createElement('textarea');
+          notes.className = 'form-control';
+          notes.rows = 3;
+          notes.maxLength = 800;
+          notes.placeholder = 'Record the evidence reviewed and reason for this decision';
+          notesLabel.appendChild(notes);
+          detailBox.appendChild(notesLabel);
+
+          const resolveBtn = el('button', 'btn btn-primary', 'Save resolution');
+          resolveBtn.type = 'button';
+          resolveBtn.addEventListener('click', async () => {
+            const resolutionNotes = notes.value.trim();
+            if (resolutionNotes.length < 5) {
+              showInlineAlert('marketplace-feedback', 'Resolution notes must contain at least 5 characters.', 'error');
+              notes.focus();
+              return;
+            }
+            if (!window.confirm('Save this dispute resolution? This may release or continue holding partner settlement funds.')) return;
+            resolveBtn.disabled = true;
+            try {
+              await apiRequest('/api/v1/admin/marketplace/disputes/' + encodeURIComponent(ticket.id) + '/resolve', {
+                method: 'POST',
+                body: { status: decision.value, resolutionNotes },
+              });
+              showInlineAlert('marketplace-feedback', 'Dispute resolution saved and recorded.', 'success');
+              await loadMarketplaceOperations();
+            } catch (err) {
+              resolveBtn.disabled = false;
+              showInlineAlert('marketplace-feedback', err.message, 'error');
+            }
+          });
+          detailBox.appendChild(resolveBtn);
+        } catch (err) {
+          clearNode(detailBox);
+          detailBox.appendChild(el('div', 'alert alert-error', err.message));
+        }
+      });
+      action.appendChild(openBtn);
+      tr.appendChild(action);
       body.appendChild(tr);
     });
     table.appendChild(body);
