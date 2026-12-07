@@ -144,6 +144,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.match(jsRes.text, /Record Verified Bank Transfer/);
     assert.match(jsRes.text, /This action only records the verified transfer; it does not send money/);
     assert.match(jsRes.text, /No transfer was initiated by NityaAyu/);
+    assert.match(jsRes.text, /refund rejection reason \(minimum 5 characters\)/);
+    assert.match(jsRes.text, /reason.trim\(\).length < 5/);
 
     assert.doesNotMatch(jsRes.text, /resolution controls remain unavailable until a dedicated/);
 
