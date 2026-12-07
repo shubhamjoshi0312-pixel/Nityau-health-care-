@@ -493,11 +493,29 @@ fun HomeCareAndServerSyncSection(
               onGrantConsent = {
                 showCareRecordConsentDialog = false
                 coroutineScope.launch {
-                  resolvedPrivacyRepository.updateSingleConsent(
+                  val consentResult = resolvedPrivacyRepository.updateSingleConsent(
                     purpose = "CARE_RECORD_PROCESSING",
                     isGranted = true,
                     consentVersion = "1.0"
                   )
+                  if (consentResult !is BackendApiResult.Success || !consentResult.data.isGranted) {
+                    if (consentResult is BackendApiResult.Unauthorized) {
+                      onSessionExpiredOrRevoked()
+                      return@launch
+                    }
+                    hasCareRecordConsent = false
+                    profileSyncConsentNotice = when (consentResult) {
+                      is BackendApiResult.ValidationError -> if (isHindi) consentResult.messageHi else consentResult.messageEn
+                      is BackendApiResult.ApiError -> if (isHindi) consentResult.messageHi else consentResult.messageEn
+                      is BackendApiResult.NetworkError -> if (isHindi) consentResult.messageHi else consentResult.messageEn
+                      is BackendApiResult.OfflineMode -> if (isHindi) consentResult.messageHi else consentResult.messageEn
+                      else -> if (isHindi)
+                        "सर्वर सहमति सत्यापित नहीं हुई। प्रोफ़ाइल सिंक नहीं की गई।"
+                      else
+                        "Server consent was not confirmed. The profile was not synchronized."
+                    }
+                    return@launch
+                  }
                   NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
                     preferencesRepo = preferencesRepo,
                     patientId = patientId,
