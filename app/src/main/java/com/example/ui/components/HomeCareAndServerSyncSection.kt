@@ -1176,11 +1176,34 @@ fun HomeCareAndServerSyncSection(
         coroutineScope.launch {
           isSubmittingBooking = true
           bookingActionBanner = null
-          resolvedPrivacyRepository.updateSingleConsent(
+          val consentResult = resolvedPrivacyRepository.updateSingleConsent(
             purpose = "HOME_CARE_CLINICAL_DELIVERY",
             isGranted = true,
             consentVersion = "1.0"
           )
+          if (consentResult !is BackendApiResult.Success || !consentResult.data.isGranted) {
+            isSubmittingBooking = false
+            hasHomeCareConsent = false
+            profileSyncConsentNotice = null
+            bookingActionIsError = true
+            bookingActionBanner = when (consentResult) {
+              is BackendApiResult.ValidationError -> if (isHindi) consentResult.messageHi else consentResult.messageEn
+              is BackendApiResult.ApiError -> if (isHindi) consentResult.messageHi else consentResult.messageEn
+              is BackendApiResult.NetworkError -> if (isHindi) consentResult.messageHi else consentResult.messageEn
+              is BackendApiResult.OfflineMode -> if (isHindi) consentResult.messageHi else consentResult.messageEn
+              is BackendApiResult.Unauthorized -> if (isHindi) consentResult.messageHi else consentResult.messageEn
+              is BackendApiResult.Success -> if (isHindi) {
+                "सर्वर ने होम-केयर सहमति की पुष्टि नहीं की। बुकिंग नहीं भेजी गई।"
+              } else {
+                "The server did not confirm home-care consent. The booking was not submitted."
+              }
+            }
+            if (consentResult is BackendApiResult.Unauthorized) {
+              bookingsState = RemoteResourceState.Unauthorized(consentResult.messageEn, consentResult.messageHi)
+              onSessionExpiredOrRevoked()
+            }
+            return@launch
+          }
           NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
             preferencesRepo = preferencesRepo,
             patientId = patientId,
