@@ -117,3 +117,9 @@ Do not use real patient data, live payments, or real partner bookings for testin
 
 
 - Refund rejection reason gap fixed: REJECT_REFUND now requires a reason of at least 5 characters at schema validation, the service stores it in the audit event (MARKETPLACE_REFUND_PROCESSED, action REJECT_REFUND) without overwriting the patient's original refund reason, and the Admin prompt enforces the same minimum. Static dashboard assertions added. Tests/build/runtime remain unexecuted.
+
+
+### Refund rejection reason validation (2026-12-07)
+- Added a marketplace schema regression test covering missing, too-short, and valid Admin rejection reasons (minimum 5 characters).
+- The service rejection branch records the Admin-entered reason in the audit event and does not overwrite the patient's original `RefundRequest.reason`.
+- This is a source-level test addition only; the backend test suite has not been executed in this environment.
