@@ -928,7 +928,8 @@ class BackendMarketplaceRepository(
     require(bookingId.isNotBlank()) { "bookingId must not be blank" }
     checkProtectedSessionGuard()?.let { return it }
     val body = JSONObject().apply {
-      put("refundIdempotencyKey", refundIdempotencyKey)
+      // Backend createRefundRequestSchema expects the exact key "idempotencyKey".
+      put("idempotencyKey", refundIdempotencyKey)
       put("requestedAmountPaise", requestedAmountPaise)
       put("reason", reason.trim())
     }
