@@ -127,6 +127,8 @@ fun PatientMarketplaceSection(
   var utrInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmittingAction by remember { mutableStateOf(false) }
+  var cancellationTargetBooking by remember { mutableStateOf<RemoteMarketplaceBookingDto?>(null) }
+  var cancellationReasonInput by remember { mutableStateOf("") }
 
   fun loadCatalogAndBookings(categoryOverride: String? = selectedCategoryCode) {
     if (!isServerSessionActive) {
@@ -1228,7 +1230,27 @@ fun PatientMarketplaceSection(
                      )
                    }
 
-                   // Patient-only Completion OTP Display & Direct Completion Confirmation
+                   // Patient cancellation is offered only before service starts; refund is a separate request.
+                  if (booking.bookingStatus in setOf(
+                      "PENDING_PAYMENT",
+                      "PAYMENT_SUBMITTED_AWAITING_VERIFICATION",
+                      "CONFIRMED",
+                      "PARTNER_ACCEPTED"
+                    )
+                  ) {
+                    OutlinedButton(
+                      onClick = {
+                        cancellationTargetBooking = booking
+                        cancellationReasonInput = ""
+                      },
+                      enabled = !isSubmittingAction,
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_cancel_booking_btn_${booking.id}")
+                    ) {
+                      Text(if (isHindi) "बुकिंग रद्द करें" else "Cancel Booking", fontSize = 12.sp)
+                    }
+                  }
+
+                  // Patient-only Completion OTP Display & Direct Completion Confirmation
                    if (booking.completionOtpForPatient != null) {
                      Card(
                        shape = RoundedCornerShape(8.dp),
@@ -1312,6 +1334,83 @@ fun PatientMarketplaceSection(
           }
         }
         else -> Unit
+      cancellationTargetBooking?.let { target ->
+        AlertDialog(
+          onDismissRequest = {
+            if (!isSubmittingAction) cancellationTargetBooking = null
+          },
+          title = {
+            Text(if (isHindi) "बुकिंग रद्द करने की पुष्टि" else "Confirm Booking Cancellation")
+          },
+          text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Text(
+                if (isHindi)
+                  "रद्द करने का कारण लिखें (कम से कम 3 अक्षर)। रद्दीकरण के बाद रिफंड अपने-आप नहीं माना जाएगा; भुगतान हुआ है तो अलग रिफंड अनुरोध/सत्यापन लागू होगा।"
+                else
+                  "Enter a cancellation reason (at least 3 characters). Cancellation does not automatically mean a refund; if paid, a separate refund request and review may be required.",
+                fontSize = 12.sp
+              )
+              OutlinedTextField(
+                value = cancellationReasonInput,
+                onValueChange = { cancellationReasonInput = it.take(400) },
+                enabled = !isSubmittingAction,
+                label = { Text(if (isHindi) "रद्द करने का कारण" else "Cancellation reason") },
+                modifier = Modifier.fillMaxWidth().testTag("marketplace_cancel_reason_${target.id}")
+              )
+            }
+          },
+          confirmButton = {
+            Button(
+              onClick = {
+                val reason = cancellationReasonInput.trim()
+                if (reason.length < 3) {
+                  actionFeedbackBanner = false to (
+                    if (isHindi) "कृपया कम से कम 3 अक्षरों का कारण लिखें।"
+                    else "Please enter a reason of at least 3 characters."
+                  )
+                } else {
+                  isSubmittingAction = true
+                  coroutineScope.launch {
+                    when (val cancelRes = resolvedRepository.cancelBooking(target.id, reason)) {
+                      is BackendApiResult.Success -> {
+                        actionFeedbackBanner = true to (
+                          if (isHindi) "बुकिंग रद्द कर दी गई। भुगतान हुआ हो तो रिफंड अलग से अनुरोध करें।"
+                          else "Booking cancelled. If payment was made, request a refund separately."
+                        )
+                        cancellationTargetBooking = null
+                        cancellationReasonInput = ""
+                        loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                      }
+                      is BackendApiResult.Unauthorized -> {
+                        resolvedRepository.clearMarketplaceState()
+                        cancellationTargetBooking = null
+                        onSessionExpiredOrRevoked()
+                      }
+                      is BackendApiResult.ValidationError -> actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                      is BackendApiResult.ApiError -> actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                      is BackendApiResult.NetworkError -> actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                      is BackendApiResult.OfflineMode -> actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                    }
+                    isSubmittingAction = false
+                  }
+                }
+              },
+              enabled = !isSubmittingAction && cancellationReasonInput.trim().length >= 3
+            ) {
+              Text(if (isHindi) "रद्द करें" else "Confirm Cancel")
+            }
+          },
+          dismissButton = {
+            TextButton(
+              onClick = { cancellationTargetBooking = null },
+              enabled = !isSubmittingAction
+            ) {
+              Text(if (isHindi) "वापस" else "Keep Booking")
+            }
+          }
+        )
+      }
       }
     }
   }
