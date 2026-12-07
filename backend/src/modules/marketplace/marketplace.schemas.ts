@@ -255,7 +255,7 @@ export const createMarketplaceBookingSchema = z
     partnerProfileId: z.string().uuid(),
     serviceCatalogId: z.string().uuid(),
     availabilitySlotId: z.string().uuid(),
-    patientAddress: z.string().trim().min(5).max(500).optional(),
+    patientAddress: z.string().trim().min(8, 'A complete service address must contain at least 8 characters').max(500).optional(),
     clinicalNotes: z.string().trim().max(1000).optional(),
   })
   .strict();
