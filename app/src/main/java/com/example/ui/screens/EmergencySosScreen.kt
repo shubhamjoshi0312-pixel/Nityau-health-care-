@@ -415,6 +415,12 @@ fun EmergencySosScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("add_contact_phone")
           )
+          Text(
+            text = if (isHindi) "10 अंक का भारतीय मोबाइल नंबर दर्ज करें, जो 6 से 9 से शुरू हो।"
+              else "Enter a 10-digit Indian mobile number starting with 6–9.",
+            color = TextMuted,
+            fontSize = 11.sp
+          )
           OutlinedTextField(
             value = relation,
             onValueChange = { relation = it },
@@ -439,6 +445,7 @@ fun EmergencySosScreen(
       },
       confirmButton = {
         Button(
+          enabled = name.isNotBlank() && phone.length == 10 && phone.firstOrNull()?.let { it in '6'..'9' } == true,
           onClick = {
             if (isReadOnlyGuest) return@Button
             if (name.isNotBlank() && phone.length == 10 && phone.firstOrNull()?.let { it in '6'..'9' } == true) {
