@@ -10,15 +10,19 @@ Scope: source-code inspection only. No Android/backend tests were executed in th
 - Patient service cards route doctor, laboratory, home sample collection, nursing, GDA, critical care, ICU, pharmacy, hospital, and delivery categories into the partner marketplace.
 - Marketplace booking creation requires an active server-authenticated patient session and partner marketplace consent.
 - Marketplace catalog filtering excludes partners that are not approved/verified or are not accepting bookings.
-- Booking history, UTR submission, payment-pending-verification messaging, and patient completion confirmation are implemented in the Android marketplace UI.
+- Booking history, UTR submission, payment-pending-verification messaging, patient completion confirmation, patient cancellation, refund request submission, and rescheduling controls are present in the Android marketplace UI. These changes are source-inspected only and are not runtime-verified.
 - Android repository sends UTR records to the backend and explicitly does not mark them paid on submission.
+- Android marketplace repository now calls the authenticated reschedule endpoint with the backend's idempotency key, target slot, and reason fields; an integration test was added.
+- Patient rescheduling UI only offers returned, unblocked, available slots for the same partner and service. Backend reschedule validation also rejects a slot belonging to a different service.
+- Patient refund requests are limited in the UI to verified payments with no prior refund; the request is submitted for admin review and does not claim an instant refund.
+- CARE_RECORD_PROCESSING consent grant flows in PatientPortalScreen and HomeCareAndServerSyncSection now require a successful server consent response before marking consent server-verified or starting profile synchronization.
 - Backend routes include patient booking list/create/detail, reschedule, cancel, payment submission, completion confirmation, refund requests, disputes, and payment webhook handling.
 - Existing test files include Android marketplace integration tests and backend marketplace workflow tests, including partner approval, booking/commission calculations, slot concurrency, webhook signature/replay/deduplication, and late-payment handling.
 
 ## Gaps / not verified
 
 1. **Doctor video consultation:** a repository-wide path scan did not find a dedicated video/RTC/call implementation. A real video consultation cannot be marked implemented based on the inspected source.
-2. **Patient booking controls:** inspected PatientMarketplaceSection booking cards show payment status/UTR and completion confirmation, but do not expose patient-facing cancel, reschedule, refund, or dispute controls, even though backend/repository methods exist.
+2. **Patient booking controls:** cancel, reschedule, and refund-request controls are now present for eligible booking/payment states. Patient-facing dispute submission and a complete dispute-status workflow are still not verified. Cancellation/rescheduling/refund actions have not been run against a test backend.
 3. **Sample collection to lab report:** category routing and generic marketplace booking exist; an end-to-end sample collection workflow (collector assignment, pickup OTP/barcode, lab processing, verified report upload, patient report access) has not been established by this audit.
 4. **Medicine stock and delivery:** pharmacy/delivery categories exist; inventory reservation, prescription validation, stock decrement, delivery assignment, and proof-of-delivery were not verified.
 5. **GPS/location tracking:** no live GPS tracking workflow was verified. A typed service address is not equivalent to live location tracking.
@@ -28,7 +32,7 @@ Scope: source-code inspection only. No Android/backend tests were executed in th
 
 ## Required next implementation and test sequence
 
-- Add patient-facing booking detail actions (cancel/reschedule/refund/dispute) with server-side eligibility, confirmation dialogs, loading/error states, idempotency, and tests.
+- Add patient-facing dispute submission/status controls and continue testing cancel/reschedule/refund eligibility, idempotency, loading/error states, and server responses.
 - Define a safe, supportable doctor video provider and implement authenticated, consent-aware session creation/join/expiry; do not fake a call with a static link.
 - Specify and implement sample pickup → lab accession/barcode → processing → clinician-verified report → patient access, with role checks and audit events.
 - Implement prescription review and pharmacy stock/order/delivery state transitions with concurrency-safe inventory and delivery proof.
@@ -40,3 +44,10 @@ Scope: source-code inspection only. No Android/backend tests were executed in th
 ## Safety boundary
 
 Do not use real patient data, live payments, or real partner bookings for testing. Use synthetic test accounts and isolated test infrastructure. Do not weaken authentication, session ownership, consent, or role checks to make a workflow appear functional.
+
+## Follow-up source changes (2026-12-07)
+
+- Added patient reschedule UI and an authenticated repository integration test.
+- Tightened backend reschedule slot validation so a target slot must belong to the same partner and either the same service or be partner-wide (null service catalog association).
+- Corrected CARE_RECORD_PROCESSING consent grant handling in both patient profile sync entry points: local server-verified consent is recorded only after the backend confirms the grant; failed/unauthorized consent requests stop profile synchronization.
+- No test run, Android build, or live backend verification was available after these edits.
