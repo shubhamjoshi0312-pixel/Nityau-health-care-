@@ -2086,8 +2086,18 @@ export class MarketplaceService {
       const newSlot = await tx.partnerAvailabilitySlot.findUnique({
         where: { id: newSlotId },
       });
-      if (!oldSlot || !newSlot || newSlot.partnerProfileId !== preReadBooking.partnerProfileId) {
-        throw new AppError('Target availability slot not found for this partner', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      if (
+        !oldSlot ||
+        !newSlot ||
+        newSlot.partnerProfileId !== preReadBooking.partnerProfileId ||
+        (newSlot.serviceCatalogId !== null &&
+          newSlot.serviceCatalogId !== preReadBooking.serviceCatalogId)
+      ) {
+        throw new AppError(
+          'Target availability slot not found for this partner and service',
+          404,
+          ErrorCodes.RESOURCE_NOT_FOUND
+        );
       }
       if (newSlot.isBlocked || newSlot.bookedCount >= newSlot.maxConcurrentCapacity) {
         throw new AppError('Target availability slot is blocked or at full capacity', 409, ErrorCodes.CONFLICT);
