@@ -97,3 +97,6 @@ Do not use real patient data, live payments, or real partner bookings for testin
 - Finance payout-account review audit found approval had a confirmation but rejection did not capture a reason, and neither action guarded the pending state or disabled both actions during submission.
 - Added a pending-state check for both verify/reject, mandatory 5+ character rejection reason, mutual button disabling during request, and restoration on API failure. The rejection reason is sent to the existing backend verification endpoint; the service schema and runtime behavior still need tests to confirm this field is accepted.
 - Added static assertions for these safeguards. No finance transaction or live payout was initiated.
+
+
+- Follow-up schema compatibility check caught that the payout-account rejection reason added in the Admin UI was not yet accepted by the strict backend Zod schema. Extended the schema to require a 5–500 character reason for REJECTED, forbid a reason for VERIFIED, and included the reason in the existing audit event details. This aligns the UI payload with backend validation and audit trail; test execution is still pending.
