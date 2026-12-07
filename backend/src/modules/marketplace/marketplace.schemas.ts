@@ -278,8 +278,10 @@ export const submitBookingPaymentSchema = z
   .object({
     idempotencyKey: z.string().trim().min(6).max(128),
     amountPaise: z.number().int().min(100),
+    // Patient-submitted payment references are manual UTRs only. Gateway
+    // payments must enter through the signed webhook route.
     channelType: z
-      .nativeEnum(PaymentChannelType)
+      .literal(PaymentChannelType.MANUAL_UTR_VERIFIED)
       .default(PaymentChannelType.MANUAL_UTR_VERIFIED),
     externalReferenceUtr: z
       .string()
