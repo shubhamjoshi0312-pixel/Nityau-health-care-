@@ -841,6 +841,20 @@ fun PatientMarketplaceSection(
             )
 
             suspend fun executeConfirmedMarketplaceBooking(slotId: String) {
+              val needsDestinationAddress = svc.deliveryMode in setOf(
+                "HOME_VISIT",
+                "SAMPLE_PICKUP",
+                "MEDICINE_DELIVERY"
+              )
+              if (needsDestinationAddress && bookingAddressInput.trim().length < 8) {
+                actionFeedbackBanner = false to (
+                  if (isHindi)
+                    "घर पर सैंपल कलेक्शन/दवा डिलीवरी के लिए पूरा पता (कम से कम 8 अक्षर) दर्ज करें।"
+                  else
+                    "Enter a complete service address (at least 8 characters) for home sample collection or medicine delivery."
+                )
+                return
+              }
               isSubmittingAction = true
               val res = resolvedRepository.createBooking(
                 CreateMarketplaceBookingInput(
