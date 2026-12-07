@@ -112,5 +112,26 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       .build()
 
     notificationManager.notify(reminderId, reminderId.hashCode(), notification)
+
+    // AlarmManager alarms are one-shot. Re-arm the next daily occurrence from the
+    // latest persisted reminder, even if notifications are disabled or this alert
+    // was only delivered silently. A taken/disabled/deleted reminder is not re-armed.
+    val pendingResult = goAsync()
+    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+      try {
+        val dao = com.example.data.local.NityaAyuDatabase.getInstance(context).medicineReminderDao()
+        dao.clearSnoozeForNextOccurrence(patientId, reminderId)
+        val latestReminder = dao.getReminderById(patientId, reminderId)
+        if (latestReminder != null && latestReminder.isEnabled && !latestReminder.isTaken) {
+          MedicineAlarmScheduler.scheduleReminder(context, latestReminder)
+        } else {
+          MedicineAlarmScheduler.cancelReminder(context, reminderId)
+        }
+      } catch (_: Exception) {
+        // Do not crash the receiver; the next app launch/boot reconciliation can recover.
+      } finally {
+        pendingResult.finish()
+      }
+    }
   }
 }
