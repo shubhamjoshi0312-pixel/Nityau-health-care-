@@ -153,7 +153,7 @@
       $("bookingAddress").focus();
       return;
     }
-    const idempotencyScope = slot.id + "|" + patientAddress;
+    const idempotencyScope = item.partner.id + "|" + item.service.id + "|" + slot.id + "|" + patientAddress;
     let idempotencyKey = bookingIdempotencyKeys.get(idempotencyScope);
     if (!idempotencyKey) {
       idempotencyKey = crypto.randomUUID();
