@@ -5405,6 +5405,56 @@ export class MarketplaceService {
     };
   }
 
+  async getAdminDisputeTicketDetail(
+    adminActor: { userId: string; role: UserRole },
+    ticketId: string
+  ) {
+    const allowedRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.SUPPORT_ADMIN,
+    ]);
+    if (!allowedRoles.has(adminActor.role)) {
+      throw new AppError('Not authorized to view service dispute details', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+
+    const ticket = await prisma.serviceDisputeTicket.findUnique({ where: { id: ticketId } });
+    if (!ticket) {
+      throw new AppError('Dispute ticket not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: ticket.bookingId } });
+    if (!booking) {
+      throw new AppError('Dispute booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    let description: string | null = null;
+    try {
+      description = ticket.descriptionEncrypted
+        ? decryptFieldAes256Gcm(ticket.descriptionEncrypted)
+        : null;
+    } catch {
+      throw new AppError('Dispute description could not be safely decrypted', 409, ErrorCodes.CONFLICT);
+    }
+
+    return {
+      id: ticket.id,
+      bookingId: ticket.bookingId,
+      category: ticket.category,
+      status: ticket.status,
+      description,
+      createdAt: ticket.createdAt,
+      booking: {
+        id: booking.id,
+        bookingStatus: booking.bookingStatus,
+        paymentStatus: booking.paymentStatus,
+        settlementStatus: booking.settlementStatus,
+        serviceCatalogId: booking.serviceCatalogId,
+        createdAt: booking.createdAt,
+      },
+    };
+  }
+
   async adminResolveDisputeTicket(
     adminActor: { userId: string; role: UserRole },
     ticketId: string,
