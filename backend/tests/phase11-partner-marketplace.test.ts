@@ -801,7 +801,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(cancellationBookingRes.status, 201);
     const cancellationBookingId = cancellationBookingRes.body.data.id as string;
-    const patient2 = await seedPatientWithConsent('P2CancelAuthz');
+    const cancellationPatient = await seedPatientWithConsent('P2CancelAuthz');
     const ownerCancelRes = await sendRequest(
       baseUrl,
       'POST',
@@ -819,7 +819,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       'POST',
       `/api/v1/patient/marketplace/bookings/${cancellationBookingId}/cancel`,
       {
-        token: patient2.token,
+        token: cancellationPatient.token,
         body: { cancellationReason: 'Attempt to probe another booking' },
       }
     );
