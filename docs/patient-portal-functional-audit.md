@@ -129,3 +129,8 @@ Do not use real patient data, live payments, or real partner bookings for testin
 - The Admin payout settlement action now rechecks that the payout is still `REQUESTED` or `APPROVED_PROCESSING` before proceeding.
 - The action disables itself while the settlement request is in flight and re-enables on API failure, reducing accidental duplicate submissions. Backend status/transaction guards remain authoritative.
 - Added static source assertions; not executed in this environment.
+
+
+### Admin user status action duplicate-submit guard (2026-12-07)
+- Admin user activation/deactivation now requires a known boolean status and disables the action while the status API request is pending; it re-enables on failure.
+- Server-side authorization remains authoritative. Added static source assertions; not executed in this environment.
