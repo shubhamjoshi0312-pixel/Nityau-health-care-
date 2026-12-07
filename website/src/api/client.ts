@@ -129,7 +129,7 @@ export async function apiRequest<T>(
     response = await fetch(url, {
       method,
       headers,
-      credentials: 'same-origin',
+      credentials: 'include',
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch {
