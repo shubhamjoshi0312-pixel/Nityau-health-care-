@@ -116,6 +116,10 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Verify client JS never stores tokens in localStorage or sessionStorage
     assert.equal(/localStorage\.setItem|sessionStorage\.setItem/.test(jsRes.text), false);
     assert.equal(/innerHTML\s*=/.test(jsRes.text), false);
+    // A failed dashboard module must not blank all other working overview sections.
+    assert.match(jsRes.text, /Promise\.allSettled/);
+    assert.match(jsRes.text, /Partial dashboard:/);
+    assert.match(jsRes.text, /Unavailable/);
   });
 
   it('2. issues HttpOnly SameSite=Strict session cookie and CSRF cookie on login and enforces Secure flag in staging/production', async () => {
