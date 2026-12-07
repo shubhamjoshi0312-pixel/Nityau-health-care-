@@ -110,3 +110,7 @@ Do not use real patient data, live payments, or real partner bookings for testin
 - Important operational limitation: payout settlement marks the payout and its settlement ledgers as SETTLED after requiring a bank reference UTR for non-zero payouts. The inspected method records the reference and state; it does not itself initiate or verify a bank transfer. An authorized Finance Admin must verify the actual bank transfer before recording settlement.
 - Payout-account verification is an administrative verification status and masked account record; it is not a penny-test or bank-account ownership verification integration.
 - No live bank transfer, refund, gateway call, or patient transaction was performed. Backend tests/build and browser workflow remain unrun.
+
+
+- Updated the Admin Finance UI wording so the refund action is labelled as recording a verified refund transfer, and the payout action explicitly states it records a transfer only (it does not send money). Payout confirmation now asks the operator to independently match the exact UTR against the bank/provider statement; success text does not imply NityaAyu initiated a transfer.
+- Added static dashboard assertions for these labels and safeguards. These assertions are committed but have not been executed; no browser, backend, or bank integration test has run.
