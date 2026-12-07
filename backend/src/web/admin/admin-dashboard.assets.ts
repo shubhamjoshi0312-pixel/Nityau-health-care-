@@ -1136,93 +1136,90 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
   async function loadOverview() {
     const metricsNode = document.getElementById('overview-metrics');
     const recentNode = document.getElementById('overview-recent-bookings');
+    const kycCard = document.getElementById('overview-partner-kyc-card');
+    const kycSummary = document.getElementById('overview-partner-kyc-summary');
+    if (!metricsNode || !recentNode) {
+      showBanner('Dashboard page could not initialize its overview containers. Refresh the page and try again.', 'error');
+      return;
+    }
     clearNode(metricsNode);
     clearNode(recentNode);
+    if (kycCard) kycCard.classList.add('hidden');
     metricsNode.appendChild(el('div', 'empty-state', 'Loading live operational summary...'));
 
     try {
-      const caps = getRoleCapabilities(state.currentUser.role);
+      const caps = getRoleCapabilities(state.currentUser && state.currentUser.role);
       if (!caps || !caps.canAccessDashboard) {
         throw new Error('Your account is not authorized for the Admin Dashboard.');
       }
 
-      // Request only datasets explicitly allowed for this role. Hiding a tab is not
-      // an authorization boundary, and forbidden API calls must not be made at all.
-      const [health, bookingsData, usersData, auditData, marketplaceData] = await Promise.all([
-        apiRequest('/api/v1/health'),
-        caps.canViewBookings
-          ? apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0')
-          : Promise.resolve(null),
-        caps.canViewUsers
-          ? apiRequest('/api/v1/admin/users?limit=5&offset=0')
-          : Promise.resolve(null),
-        caps.canViewAuditLogs
-          ? apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0')
-          : Promise.resolve(null),
-        (caps.canReviewMarketplacePartners || caps.canManageMarketplaceFinance || caps.canResolveDisputes)
-          ? apiRequest('/api/v1/admin/marketplace/overview')
-          : Promise.resolve(null),
-      ]);
+      // Load each permitted section independently. One unavailable module must not
+      // blank the entire Super Admin dashboard or hide data from other working modules.
+      const jobs = [{ key: 'health', label: 'Backend health', path: '/api/v1/health' }];
+      if (caps.canViewBookings) jobs.push({ key: 'bookings', label: 'Home-care bookings', path: '/api/v1/admin/home-care/bookings?limit=5&offset=0' });
+      if (caps.canViewUsers) jobs.push({ key: 'users', label: 'User directory', path: '/api/v1/admin/users?limit=5&offset=0' });
+      if (caps.canViewAuditLogs) jobs.push({ key: 'audit', label: 'Audit logs', path: '/api/v1/admin/audit-logs?limit=5&offset=0' });
+      if (caps.canReviewMarketplacePartners || caps.canManageMarketplaceFinance || caps.canResolveDisputes) {
+        jobs.push({ key: 'marketplace', label: 'Marketplace operations', path: '/api/v1/admin/marketplace/overview' });
+      }
+
+      const settled = await Promise.allSettled(jobs.map((job) => apiRequest(job.path)));
+      const results = {};
+      const failed = [];
+      settled.forEach((result, index) => {
+        results[jobs[index].key] = result;
+        if (result.status === 'rejected') failed.push({ label: jobs[index].label, error: result.reason });
+      });
+      const dataOf = (key) => results[key] && results[key].status === 'fulfilled' ? results[key].value : null;
+      const succeeded = (key) => Boolean(results[key] && results[key].status === 'fulfilled');
       clearNode(metricsNode);
 
-      const cards = [
-        {
-          label: 'Backend Service Health',
-          value: health && health.status === 'ok' ? 'ONLINE (OK)' : 'DEGRADED',
-        },
-      ];
-      if (caps.canViewBookings) {
-        cards.push({
-          label: 'Total Home-Care Bookings',
-          value: bookingsData && bookingsData.pagination ? bookingsData.pagination.total : 0,
-        });
-      }
-      if (caps.canViewUsers) {
-        cards.push({
-          label: 'Registered User Accounts',
-          value: usersData && usersData.pagination ? usersData.pagination.total : 0,
-        });
-      }
-      if (caps.canViewAuditLogs) {
-        cards.push({
-          label: 'Recorded Audit Events',
-          value: auditData && auditData.pagination ? auditData.pagination.total : 0,
-        });
-      }
-      const pendingPartnerCount = marketplaceData && Array.isArray(marketplaceData.partners)
-        ? marketplaceData.partners.filter((partner) => partner.verificationStatus === 'PENDING_ADMIN_REVIEW').length
-        : 0;
+      const health = dataOf('health');
+      const bookingsData = dataOf('bookings');
+      const usersData = dataOf('users');
+      const auditData = dataOf('audit');
+      const marketplaceData = dataOf('marketplace');
+      const cards = [{
+        label: 'Backend Service Health',
+        value: succeeded('health') ? (health && health.status === 'ok' ? 'ONLINE (OK)' : 'DEGRADED') : 'Unavailable',
+      }];
+      if (caps.canViewBookings) cards.push({ label: 'Total Home-Care Bookings', value: succeeded('bookings') && bookingsData && bookingsData.pagination ? bookingsData.pagination.total : 'Unavailable' });
+      if (caps.canViewUsers) cards.push({ label: 'Registered User Accounts', value: succeeded('users') && usersData && usersData.pagination ? usersData.pagination.total : 'Unavailable' });
+      if (caps.canViewAuditLogs) cards.push({ label: 'Recorded Audit Events', value: succeeded('audit') && auditData && auditData.pagination ? auditData.pagination.total : 'Unavailable' });
+
       if (caps.canReviewMarketplacePartners) {
-        cards.push({
-          label: 'Pending Partner KYC Requests',
-          value: pendingPartnerCount,
-        });
-        const pendingServices = marketplaceData && Array.isArray(marketplaceData.services)
-          ? marketplaceData.services.filter((item) => item.approvalStatus === 'PENDING_APPROVAL').length
-          : 0;
-        cards.push({ label: 'Service Catalogs Awaiting Review', value: pendingServices });
-        const kycCard = document.getElementById('overview-partner-kyc-card');
-        const kycSummary = document.getElementById('overview-partner-kyc-summary');
+        const partners = marketplaceData && Array.isArray(marketplaceData.partners) ? marketplaceData.partners : null;
+        const pendingPartnerCount = partners ? partners.filter((partner) => partner.verificationStatus === 'PENDING_ADMIN_REVIEW').length : null;
+        cards.push({ label: 'Pending Partner KYC Requests', value: pendingPartnerCount === null ? 'Unavailable' : pendingPartnerCount });
+        const services = marketplaceData && Array.isArray(marketplaceData.services) ? marketplaceData.services : null;
+        const pendingServices = services ? services.filter((item) => item.approvalStatus === 'PENDING_APPROVAL').length : null;
+        cards.push({ label: 'Service Catalogs Awaiting Review', value: pendingServices === null ? 'Unavailable' : pendingServices });
         if (kycCard) kycCard.classList.remove('hidden');
-        if (kycSummary) {
-          kycSummary.textContent = pendingPartnerCount > 0
+        if (kycSummary) kycSummary.textContent = pendingPartnerCount === null
+          ? 'Partner KYC data could not be loaded. Use Refresh to retry; other dashboard sections remain available.'
+          : (pendingPartnerCount > 0
             ? pendingPartnerCount + ' partner KYC request(s) are waiting for review. Open the queue to inspect each application.'
-            : 'No partner KYC requests are currently waiting for review.';
-        }
+            : 'No partner KYC requests are currently waiting for review.');
       }
 
       if (caps.canResolveDisputes) {
-        const openDisputes = marketplaceData && Array.isArray(marketplaceData.disputes)
-          ? marketplaceData.disputes.filter((item) => item.status === 'OPEN' || item.status === 'UNDER_ADMIN_REVIEW').length
-          : 0;
-        cards.push({ label: 'Open Service Disputes', value: openDisputes });
+        const disputes = marketplaceData && Array.isArray(marketplaceData.disputes) ? marketplaceData.disputes : null;
+        const openDisputes = disputes ? disputes.filter((item) => item.status === 'OPEN' || item.status === 'UNDER_ADMIN_REVIEW').length : null;
+        cards.push({ label: 'Open Service Disputes', value: openDisputes === null ? 'Unavailable' : openDisputes });
       }
-      if (caps.canManageMarketplaceFinance && marketplaceData) {
-        cards.push({ label: 'Payout Accounts Awaiting Verification', value: (marketplaceData.payoutAccounts || []).filter((item) => item.verificationStatus === 'PENDING_VERIFICATION').length });
-        cards.push({ label: 'Payments Awaiting Verification', value: (marketplaceData.payments || []).filter((item) => item.verificationStatus === 'PENDING').length });
-        cards.push({ label: 'Refund Requests', value: (marketplaceData.refunds || []).filter((item) => item.refundStatus === 'REFUND_REQUESTED').length });
-        cards.push({ label: 'Partner Payout Requests', value: (marketplaceData.payoutRequests || []).filter((item) => item.payoutStatus === 'REQUESTED' || item.payoutStatus === 'APPROVED_PROCESSING').length });
+      if (caps.canManageMarketplaceFinance) {
+        const financeRows = [
+          ['Payout Accounts Awaiting Verification', 'payoutAccounts', (item) => item.verificationStatus === 'PENDING_VERIFICATION'],
+          ['Payments Awaiting Verification', 'payments', (item) => item.verificationStatus === 'PENDING'],
+          ['Refund Requests', 'refunds', (item) => item.refundStatus === 'REFUND_REQUESTED'],
+          ['Partner Payout Requests', 'payoutRequests', (item) => item.payoutStatus === 'REQUESTED' || item.payoutStatus === 'APPROVED_PROCESSING'],
+        ];
+        financeRows.forEach(([label, key, predicate]) => {
+          const rows = marketplaceData && Array.isArray(marketplaceData[key]) ? marketplaceData[key] : null;
+          cards.push({ label, value: rows ? rows.filter(predicate).length : 'Unavailable' });
+        });
       }
+
       cards.forEach((item) => {
         const card = el('div', 'metric-card');
         card.appendChild(el('p', 'metric-label', item.label));
@@ -1231,20 +1228,25 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       });
 
       if (caps.canViewBookings) {
-        renderBookingsTable(
-          recentNode,
-          bookingsData && Array.isArray(bookingsData.items) ? bookingsData.items : []
-        );
+        if (succeeded('bookings')) {
+          renderBookingsTable(recentNode, bookingsData && Array.isArray(bookingsData.items) ? bookingsData.items : []);
+        } else {
+          recentNode.appendChild(el('div', 'empty-state', 'Home-care booking data is temporarily unavailable. Other dashboard sections are still shown above.'));
+        }
+      }
+      if (failed.length > 0) {
+        const firstError = failed[0].error;
+        const detail = firstError && firstError.message ? ' (' + firstError.message + ')' : '';
+        showBanner('Partial dashboard: ' + failed.map((item) => item.label).join(', ') + ' could not load' + detail + '. Select Refresh to retry.', 'warning');
       } else {
-        clearNode(recentNode);
+        showBanner('', 'info');
       }
     } catch (err) {
       clearNode(metricsNode);
       clearNode(recentNode);
-      showBanner(err.message, err.status === 0 ? 'warning' : 'error');
+      showBanner(err && err.message ? err.message : 'Unable to load the Admin Dashboard. Please refresh and try again.', 'error');
     }
   }
-
   const openPartnerKycButton = document.getElementById('overview-open-partner-kyc');
   if (openPartnerKycButton) {
     openPartnerKycButton.addEventListener('click', () => switchScreen('marketplace'));
