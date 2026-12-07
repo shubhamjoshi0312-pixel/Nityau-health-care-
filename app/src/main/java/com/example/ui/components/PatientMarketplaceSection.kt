@@ -125,6 +125,9 @@ fun PatientMarketplaceSection(
   var utrInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var cancellationReasonByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var refundReasonByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var rescheduleReasonByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var rescheduleSlotIdByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var expandedRescheduleMenuByBookingId by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
   var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmittingAction by remember { mutableStateOf(false) }
 
@@ -1157,6 +1160,143 @@ fun PatientMarketplaceSection(
                       modifier = Modifier.fillMaxWidth().testTag("marketplace_cancel_booking_btn_${booking.id}")
                     ) {
                       Text(if (isHindi) "बुकिंग रद्द करें" else "Cancel Booking", fontSize = 12.sp)
+                    }
+                  }
+
+                  // Rescheduling is limited to pre-service statuses and slots for the same partner/service.
+                  if (booking.bookingStatus in setOf(
+                      "PENDING_PAYMENT",
+                      "PAYMENT_SUBMITTED_AWAITING_VERIFICATION",
+                      "CONFIRMED",
+                      "PARTNER_ACCEPTED"
+                    )
+                  ) {
+                    val rescheduleCandidates = (catalogState as? RemoteResourceState.Success)?.data
+                      .orEmpty()
+                      .filter { item ->
+                        item.partner.id == booking.partnerProfileId &&
+                          item.service.id == booking.serviceCatalogId
+                      }
+                      .flatMap { it.availableSlots }
+                      .filter { slot ->
+                        slot.id != booking.availabilitySlotId &&
+                          slot.partnerProfileId == booking.partnerProfileId &&
+                          (slot.serviceCatalogId == null || slot.serviceCatalogId == booking.serviceCatalogId) &&
+                          !slot.isBlocked &&
+                          slot.remainingCapacity > 0
+                      }
+                    if (rescheduleCandidates.isNotEmpty()) {
+                      val selectedRescheduleSlotId = rescheduleSlotIdByBookingId[booking.id]
+                      val selectedRescheduleSlot = rescheduleCandidates.firstOrNull { it.id == selectedRescheduleSlotId }
+                      val rescheduleReason = rescheduleReasonByBookingId[booking.id] ?: ""
+                      Text(
+                        text = if (isHindi) "बुकिंग का समय/तारीख बदलें" else "Reschedule booking",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        color = TextDark
+                      )
+                      Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                          onClick = {
+                            expandedRescheduleMenuByBookingId =
+                              expandedRescheduleMenuByBookingId + (booking.id to true)
+                          },
+                          modifier = Modifier.fillMaxWidth().testTag("marketplace_reschedule_slot_picker_${booking.id}")
+                        ) {
+                          Text(
+                            text = selectedRescheduleSlot?.let { "${it.slotStartTime} – ${it.slotEndTime}" }
+                              ?: if (isHindi) "नया उपलब्ध समय चुनें" else "Choose a new available slot",
+                            fontSize = 11.sp
+                          )
+                        }
+                        DropdownMenu(
+                          expanded = expandedRescheduleMenuByBookingId[booking.id] == true,
+                          onDismissRequest = {
+                            expandedRescheduleMenuByBookingId =
+                              expandedRescheduleMenuByBookingId + (booking.id to false)
+                          }
+                        ) {
+                          rescheduleCandidates.forEach { slot ->
+                            DropdownMenuItem(
+                              text = { Text("${slot.slotStartTime} – ${slot.slotEndTime}", fontSize = 11.sp) },
+                              onClick = {
+                                rescheduleSlotIdByBookingId =
+                                  rescheduleSlotIdByBookingId + (booking.id to slot.id)
+                                expandedRescheduleMenuByBookingId =
+                                  expandedRescheduleMenuByBookingId + (booking.id to false)
+                              }
+                            )
+                          }
+                        }
+                      }
+                      OutlinedTextField(
+                        value = rescheduleReason,
+                        onValueChange = { value ->
+                          rescheduleReasonByBookingId =
+                            rescheduleReasonByBookingId + (booking.id to value.take(400))
+                        },
+                        label = { Text(if (isHindi) "समय बदलने का कारण" else "Reason for rescheduling", fontSize = 12.sp) },
+                        supportingText = { Text(if (isHindi) "कम से कम 3 अक्षर लिखें।" else "Enter at least 3 characters.", fontSize = 11.sp) },
+                        singleLine = false,
+                        modifier = Modifier.fillMaxWidth().testTag("marketplace_reschedule_reason_${booking.id}")
+                      )
+                      OutlinedButton(
+                        onClick = {
+                          isSubmittingAction = true
+                          coroutineScope.launch {
+                            val rescheduleRes = resolvedRepository.rescheduleBooking(
+                              bookingId = booking.id,
+                              newAvailabilitySlotId = selectedRescheduleSlot?.id.orEmpty(),
+                              reason = rescheduleReason
+                            )
+                            isSubmittingAction = false
+                            when (rescheduleRes) {
+                              is BackendApiResult.Success -> {
+                                actionFeedbackBanner = true to (
+                                  if (isHindi) "बुकिंग का नया समय सेव हो गया है।" else "Booking rescheduled successfully."
+                                )
+                                rescheduleSlotIdByBookingId =
+                                  rescheduleSlotIdByBookingId - booking.id
+                                rescheduleReasonByBookingId =
+                                  rescheduleReasonByBookingId - booking.id
+                                loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                              }
+                              is BackendApiResult.ValidationError -> {
+                                actionFeedbackBanner = false to (if (isHindi) rescheduleRes.messageHi else rescheduleRes.messageEn)
+                              }
+                              is BackendApiResult.ApiError -> {
+                                actionFeedbackBanner = false to (if (isHindi) rescheduleRes.messageHi else rescheduleRes.messageEn)
+                              }
+                              is BackendApiResult.Unauthorized -> {
+                                resolvedRepository.clearMarketplaceState()
+                                onSessionExpiredOrRevoked()
+                              }
+                              is BackendApiResult.NetworkError -> {
+                                actionFeedbackBanner = false to (if (isHindi) rescheduleRes.messageHi else rescheduleRes.messageEn)
+                              }
+                              is BackendApiResult.OfflineMode -> {
+                                actionFeedbackBanner = false to (if (isHindi) rescheduleRes.messageHi else rescheduleRes.messageEn)
+                              }
+                            }
+                          }
+                        },
+                        enabled = !isSubmittingAction &&
+                          selectedRescheduleSlot != null &&
+                          rescheduleReason.trim().length >= 3,
+                        modifier = Modifier.fillMaxWidth().testTag("marketplace_reschedule_booking_btn_${booking.id}")
+                      ) {
+                        Text(if (isHindi) "समय बदलने की पुष्टि करें" else "Confirm new time", fontSize = 12.sp)
+                      }
+                    } else {
+                      Text(
+                        text = if (isHindi)
+                          "इस पार्टनर/सेवा के लिए अभी कोई दूसरा उपलब्ध स्लॉट नहीं मिला।"
+                        else
+                          "No alternative available slots were returned for this partner/service.",
+                        fontSize = 11.sp,
+                        color = TextMuted,
+                        modifier = Modifier.testTag("marketplace_reschedule_no_slots_${booking.id}")
+                      )
                     }
                   }
 
