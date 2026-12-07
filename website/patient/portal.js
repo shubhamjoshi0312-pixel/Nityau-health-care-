@@ -5,6 +5,7 @@
   const allowedSite = location.protocol === "https:" && location.hostname === "nityaayu.co.in";
   let accessToken = "";
   let language = "hi";
+  const bookingIdempotencyKeys = new Map();
   const $ = (id) => document.getElementById(id);
   const setText = (id, message) => { const el = $(id); if (el) el.textContent = message; };
   const ready = (() => {
@@ -152,6 +153,12 @@
       $("bookingAddress").focus();
       return;
     }
+    const idempotencyScope = slot.id + "|" + patientAddress;
+    let idempotencyKey = bookingIdempotencyKeys.get(idempotencyScope);
+    if (!idempotencyKey) {
+      idempotencyKey = crypto.randomUUID();
+      bookingIdempotencyKeys.set(idempotencyScope, idempotencyKey);
+    }
     button.disabled = true;
     setText("bookingStatus", "बुकिंग अनुरोध भेजा जा रहा है…");
     try {
@@ -162,7 +169,7 @@
       const booking = await request("/api/v1/patient/marketplace/bookings", {
         method: "POST",
         body: {
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey,
           partnerProfileId: item.partner.id,
           serviceCatalogId: item.service.id,
           availabilitySlotId: slot.id,
