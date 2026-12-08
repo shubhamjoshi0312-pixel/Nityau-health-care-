@@ -68,6 +68,7 @@ function writeHistoryRoute(route: AppPageRoute, replace = false): void {
 const AppContent: React.FC = () => {
   const { user, isInitializing, initializationError, retryInitialization } = useAuth();
   const { t, language, setLanguage } = useLanguage();
+  const medicalRecordsEnabled = import.meta.env.VITE_ENABLE_MEDICAL_RECORDS === 'true';
   const [route, setRoute] = useState<AppPageRoute>({ page: 'AUTH', initialMode: 'LOGIN' });
 
   const handleNavigate = (nextRoute: AppPageRoute) => {
@@ -212,7 +213,24 @@ const AppContent: React.FC = () => {
           {activeRoute.page === 'PARTNER_ONBOARDING' && <PartnerOnboardingPage onNavigate={handleNavigate} />}
           {activeRoute.page === 'PRIVACY' && <PrivacyPage onNavigate={handleNavigate} />}
           {activeRoute.page === 'PATIENT_PROFILE' && <PatientProfilePage onNavigate={handleNavigate} />}
-          {activeRoute.page === 'MEDICAL_RECORDS' && <MedicalRecordsPage onNavigate={handleNavigate} />}
+          {activeRoute.page === 'MEDICAL_RECORDS' && (medicalRecordsEnabled ? (
+            <MedicalRecordsPage onNavigate={handleNavigate} />
+          ) : (
+            <section className="card" role="status" style={{ maxWidth: 760, margin: '2rem auto' }}>
+              <h2 style={{ marginTop: 0, color: 'var(--nitya-deep-emerald)' }}>
+                {t('मेडिकल रिकॉर्ड सुविधा अभी इस वातावरण में उपलब्ध नहीं है', 'Medical records are not enabled in this environment yet')}
+              </h2>
+              <p>
+                {t(
+                  'मरीजों की रिपोर्ट और निजी स्वास्थ्य दस्तावेज़ सुरक्षित रखने वाला बैकएंड स्टोरेज अभी इस वेबसाइट के Staging सर्वर से जुड़ा नहीं है। कृपया अभी यहाँ कोई मेडिकल रिपोर्ट अपलोड न करें। सुविधा की सुरक्षा जाँच पूरी होने पर इसे सक्रिय किया जाएगा।',
+                  'The private medical-document storage backend is not connected to this staging website yet. Please do not upload medical reports here. This feature will be enabled after its storage and access-control checks are complete.'
+                )}
+              </p>
+              <button type="button" className="btn btn-primary" onClick={() => handleNavigate({ page: 'HOME' })}>
+                {t('मुखपृष्ठ पर जाएँ', 'Return to Home')}
+              </button>
+            </section>
+          ))}
         </Suspense>
       </main>
       <Footer onNavigate={handleNavigate} />

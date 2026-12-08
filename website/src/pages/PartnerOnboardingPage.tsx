@@ -1310,12 +1310,26 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 )}
               </section>
 
-              <PartnerMedicalRecordsSection
-                partnerCategory={workspace.profile.partnerCategory}
-                isVerifiedApproved={
-                  workspace.profile.verificationStatus === 'VERIFIED_APPROVED'
-                }
-              />
+              {import.meta.env.VITE_ENABLE_MEDICAL_RECORDS === 'true' ? (
+                <PartnerMedicalRecordsSection
+                  partnerCategory={workspace.profile.partnerCategory}
+                  isVerifiedApproved={
+                    workspace.profile.verificationStatus === 'VERIFIED_APPROVED'
+                  }
+                />
+              ) : (
+                <section className="card" role="status">
+                  <h3 style={{ marginTop: 0 }}>
+                    {t('मेडिकल रिपोर्ट अपलोड अभी सक्रिय नहीं है', 'Medical report upload is not enabled yet')}
+                  </h3>
+                  <p style={{ marginBottom: 0 }}>
+                    {t(
+                      'इस Staging वातावरण में निजी मेडिकल स्टोरेज और मरीज-प्रदाता शेयरिंग बैकएंड अभी जुड़ा नहीं है। कृपया मरीज की रिपोर्ट यहाँ अपलोड न करें।',
+                      'Private medical storage and patient-provider sharing are not connected in this staging environment yet. Please do not upload patient reports here.'
+                    )}
+                  </p>
+                </section>
+              )}
                 </>
               )}
             </div>
