@@ -21,7 +21,7 @@ import type {
 
 export const GOOGLE_DRIVE_LEAST_PRIVILEGE_SCOPE =
   'https://www.googleapis.com/auth/drive.file';
-export const GOOGLE_DRIVE_ROOT_FOLDER_NAME = 'NityaAyu Medical Reports';
+export const GOOGLE_DRIVE_ROOT_FOLDER_NAME = 'AYUVDWAR Medical Reports';
 const PRIMARY_CONFIG_KEY = 'PRIMARY_GOOGLE_DRIVE';
 const GOOGLE_OAUTH_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_OAUTH_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
