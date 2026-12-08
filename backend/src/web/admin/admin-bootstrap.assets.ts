@@ -4,14 +4,14 @@ export const ADMIN_BOOTSTRAP_HTML = `<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex,nofollow" />
-  <title>NityaAyu — Secure Super Admin Setup</title>
+  <title>AYUVDWAR — Secure Super Admin Setup</title>
   <link rel="stylesheet" href="/admin/styles.css" />
   <script src="/admin/setup.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-brand">
-      <span class="brand-badge">NityaAyu</span>
+      <span class="brand-badge">AYUVDWAR</span>
       <div>
         <h1 class="topbar-title">Super Admin Setup</h1>
         <p class="topbar-subtitle">सुरक्षित शुरुआती Admin अकाउंट सेटअप</p>

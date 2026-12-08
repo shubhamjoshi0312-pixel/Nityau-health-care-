@@ -417,7 +417,7 @@ medicalRecordsRouter.get(
           .status(200)
           .setHeader('Content-Type', 'text/html; charset=utf-8')
           .send(
-            `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>NityaAyu Storage Connected</title></head><body style="font-family:sans-serif;padding:32px;background:#f4fbf7;color:#075b49;"><h2>Google Drive Private Storage Connected</h2><p>Root Folder: <strong>${status.rootFolderName}</strong></p><p><a href="/admin" style="color:#0e8b70;font-weight:bold;">Return to NityaAyu Admin Console</a></p></body></html>`
+            `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AYUVDWAR Storage Connected</title></head><body style="font-family:sans-serif;padding:32px;background:#f4fbf7;color:#075b49;"><h2>Google Drive Private Storage Connected</h2><p>Root Folder: <strong>${status.rootFolderName}</strong></p><p><a href="/admin" style="color:#0e8b70;font-weight:bold;">Return to AYUVDWAR Admin Console</a></p></body></html>`
           );
         return;
       }

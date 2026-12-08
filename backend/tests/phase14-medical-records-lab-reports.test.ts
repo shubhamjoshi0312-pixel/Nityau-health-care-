@@ -183,7 +183,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
             json: async () => ({
               user: {
                 emailAddress: 'vault-storage@nityaayu.co.in',
-                displayName: 'NityaAyu Clinical Vault',
+                displayName: 'AYUVDWAR Clinical Vault',
               },
             }),
           };
@@ -283,7 +283,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
             status: 200,
             json: async () => ({
               id: 'gdrive_root_folder_id',
-              name: 'NityaAyu Medical Reports',
+              name: 'AYUVDWAR Medical Reports',
               trashed: false,
             }),
           };
@@ -454,7 +454,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     });
     assert.ok(configRow);
     assert.equal(configRow.status, 'CONNECTED');
-    assert.equal(configRow.rootFolderName, 'NityaAyu Medical Reports');
+    assert.equal(configRow.rootFolderName, 'AYUVDWAR Medical Reports');
     assert.ok(configRow.encryptedRefreshToken.startsWith('v1:'));
     assert.ok(
       !configRow.encryptedRefreshToken.includes(
@@ -526,7 +526,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
 
     // Verify per-patient folder name uses opaque patient UUID, NEVER patient name or mobile number
     const folderNames = Array.from(driveFoldersByName.keys());
-    assert.ok(folderNames.includes('NityaAyu Medical Reports'));
+    assert.ok(folderNames.includes('AYUVDWAR Medical Reports'));
     assert.ok(folderNames.includes(`patient_${patientA.patient.id}`));
     for (const name of folderNames) {
       assert.ok(!name.includes('Ramesh'));

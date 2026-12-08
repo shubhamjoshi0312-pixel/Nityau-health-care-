@@ -820,7 +820,7 @@ export class MarketplaceService {
     // reject, or suspend a partner account.
     if (adminActor.role !== UserRole.SUPER_ADMIN) {
       throw new AppError(
-        'Only the NityaAyu Owner (SUPER_ADMIN) can approve, reject, or suspend partner accounts',
+        'Only the AYUVDWAR Owner (SUPER_ADMIN) can approve, reject, or suspend partner accounts',
         403,
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       );
@@ -5464,7 +5464,7 @@ export class MarketplaceService {
           data: {
             patientId: `NTA-2026-${Math.floor(100000 + Math.random() * 899999)}`,
             userId: patientActor.userId,
-            fullName: userRecord?.fullName || 'NityaAyu Patient',
+            fullName: userRecord?.fullName || 'AYUVDWAR Patient',
             city: 'Todabhim',
             state: 'Rajasthan',
             pincode: '321611',
