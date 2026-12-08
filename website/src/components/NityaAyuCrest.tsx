@@ -9,7 +9,7 @@ export const NityaAyuCrest: React.FC<{ size?: number }> = ({ size = 44 }) => {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label="NityaAyu Healthcare Official Emblem"
+      aria-label="AYUVDWAR Healthcare Emblem"
     >
       <circle cx="32" cy="32" r="30" fill="#075B49" stroke="#D7B66D" strokeWidth="2.5" />
       <path
