@@ -775,7 +775,7 @@ export class MedicalRecordsService {
     ) {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
-        'Selected recipient must be an active VERIFIED_APPROVED NityaAyu healthcare provider.',
+        'Selected recipient must be an active VERIFIED_APPROVED AYUVDWAR healthcare provider.',
         422
       );
     }
@@ -1252,7 +1252,7 @@ export class MedicalRecordsService {
 
     const documentId = crypto.randomUUID();
 
-    // Store in the patient's private opaque folder inside "NityaAyu Medical Reports"
+    // Store in the patient's private opaque folder inside "AYUVDWAR Medical Reports"
     const uploadResult = await this.storageProvider.uploadPatientDocument({
       opaquePatientUuid: patient.id,
       documentId,
