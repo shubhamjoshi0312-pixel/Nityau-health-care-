@@ -477,7 +477,7 @@ export class GoogleDrivePrivateStorageProvider
       // Do not fail OAuth handshake if about lookup is skipped
     }
 
-    // Ensure private root folder "NityaAyu Medical Reports" exists
+    // Ensure private root folder "AYUVDWAR Medical Reports" exists
     const rootFolderId = await this.ensureRootFolderWithToken(accessToken, row.rootFolderId);
 
     const updated = await prisma.googleDriveStorageConfig.update({
@@ -830,7 +830,7 @@ export class GoogleDrivePrivateStorageProvider
           name: GOOGLE_DRIVE_ROOT_FOLDER_NAME,
           mimeType: 'application/vnd.google-apps.folder',
           description:
-            'NityaAyu Private Clinical Medical Records Root Vault (Strictly Private - No Public Links)',
+            'AYUVDWAR Private Clinical Medical Records Root Vault (Strictly Private - No Public Links)',
         }),
       }
     );
@@ -839,7 +839,7 @@ export class GoogleDrivePrivateStorageProvider
     if (createRes.status < 200 || createRes.status >= 300 || !createJson?.id) {
       throw new AppError(
         ErrorCodes.SERVICE_UNAVAILABLE,
-        'Failed to initialize private NityaAyu Medical Reports folder in Google Drive.',
+        'Failed to initialize private AYUVDWAR Medical Reports folder in Google Drive.',
         503
       );
     }
@@ -848,7 +848,7 @@ export class GoogleDrivePrivateStorageProvider
   }
 
   /**
-   * Resolves or creates a private per-patient folder inside "NityaAyu Medical Reports"
+   * Resolves or creates a private per-patient folder inside "AYUVDWAR Medical Reports"
    * using strictly an opaque patient identifier (`patient_<uuid>`), never patient name or mobile.
    */
   private async ensureOpaquePatientFolder(
