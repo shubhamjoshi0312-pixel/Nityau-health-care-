@@ -66,4 +66,16 @@ if (blockedOrigin.status !== 403 || blockedOrigin.headers.has('access-control-al
   throw new Error('Staging API did not reject an untrusted browser origin.');
 }
 
-process.stdout.write('PASS: staging API database readiness, website CORS, browser preflight, and untrusted-origin rejection.\\n');
+const adminPage = await fetch('https://nityaayu-backend-staging.onrender.com/admin', {
+  headers: { Accept: 'text/html' },
+  signal: AbortSignal.timeout(30_000),
+});
+if (!adminPage.ok || !(adminPage.headers.get('content-type') || '').includes('text/html')) {
+  throw new Error(`Staging Admin login page did not load as HTML (HTTP ${adminPage.status}).`);
+}
+const adminHtml = await adminPage.text();
+if (!adminHtml.toLowerCase().includes('admin') || !adminHtml.toLowerCase().includes('login')) {
+  throw new Error('Staging Admin login page did not contain the expected login interface.');
+}
+
+process.stdout.write('PASS: staging API/database readiness, exact website CORS, untrusted-origin rejection, and Admin login page.\\n');
