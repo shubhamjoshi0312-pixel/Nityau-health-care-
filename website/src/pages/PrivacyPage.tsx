@@ -300,8 +300,8 @@ export const PrivacyPage: React.FC<PrivacyPageProps> = ({ onNavigate }) => {
           </p>
           <p style={{ margin: 0, color: 'var(--nitya-text-secondary)' }}>
             {t(
-              'लोकेशन चुनने पर निर्देशांक OpenStreetMap Nominatim को पता पहचानने के लिए और Google Maps को मैप खोज / दिशा दिखाने के लिए भेजे जा सकते हैं। ये बाहरी सेवाएं AYUVDWAR द्वारा संचालित नहीं हैं; उनके मैप परिणाम सत्यापित डॉक्टरों या स्वास्थ्य प्रदाताओं की सूची नहीं हैं।',
-              'When you choose a location, coordinates may be sent to OpenStreetMap Nominatim for address lookup and to Google Maps to display map searches or directions. These external services are not operated by AYUVDWAR, and their map results are not a directory of healthcare providers verified by AYUVDWAR.'
+              'GPS चुनने पर निर्देशांक OpenStreetMap Nominatim को पता पहचानने के लिए भेजे जा सकते हैं। आपके द्वारा दर्ज पता या चुने गए निर्देशांक Google Maps को मैप खोज / दिशा दिखाने के लिए भेजे जा सकते हैं। ये बाहरी सेवाएं AYUVDWAR द्वारा संचालित नहीं हैं; उनके मैप परिणाम सत्यापित डॉक्टरों या स्वास्थ्य प्रदाताओं की सूची नहीं हैं।',
+              'When you use GPS, coordinates may be sent to OpenStreetMap Nominatim for address lookup. An address you enter or coordinates you select may be sent to Google Maps to display map searches or directions. These external services are not operated by AYUVDWAR, and their map results are not a directory of healthcare providers verified by AYUVDWAR.'
             )}
           </p>
           <p style={{ margin: '0.55rem 0 0', fontSize: '0.82rem' }}>
