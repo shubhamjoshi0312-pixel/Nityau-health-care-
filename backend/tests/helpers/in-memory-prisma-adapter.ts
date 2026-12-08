@@ -75,7 +75,8 @@ type MarketplaceTableKey =
   | 'medicalDocument'
   | 'medicalDocumentShare'
   | 'medicalDocumentAccessLog'
-  | 'googleDriveStorageConfig';
+  | 'googleDriveStorageConfig'
+  | 'googleDriveOAuthStateNonce';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
@@ -100,6 +101,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'medicalDocumentShare',
   'medicalDocumentAccessLog',
   'googleDriveStorageConfig',
+  'googleDriveOAuthStateNonce',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -216,6 +218,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     medicalDocumentShare: new Map(),
     medicalDocumentAccessLog: new Map(),
     googleDriveStorageConfig: new Map(),
+    googleDriveOAuthStateNonce: new Map(),
   };
 
   /**
@@ -1736,6 +1739,17 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
           matchesWhereClause(item, args?.where)
         ).length;
       },
+      deleteMany: async (args?: { where?: Record<string, unknown> }) => {
+        const store = this.marketplaceStores[table];
+        let count = 0;
+        for (const [id, item] of store.entries()) {
+          if (matchesWhereClause(item, args?.where)) {
+            store.delete(id);
+            count++;
+          }
+        }
+        return { count };
+      },
     };
   }
 
@@ -1761,6 +1775,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   medicalDocumentShare = this.createMarketplaceDelegate('medicalDocumentShare');
   medicalDocumentAccessLog = this.createMarketplaceDelegate('medicalDocumentAccessLog');
   googleDriveStorageConfig = this.createMarketplaceDelegate('googleDriveStorageConfig');
+  googleDriveOAuthStateNonce = this.createMarketplaceDelegate('googleDriveOAuthStateNonce');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 

@@ -493,6 +493,7 @@ export interface DatabaseClient {
   medicalDocumentShare: MarketplaceModelDelegate;
   medicalDocumentAccessLog: MarketplaceModelDelegate;
   googleDriveStorageConfig: MarketplaceModelDelegate;
+  googleDriveOAuthStateNonce: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
@@ -521,6 +522,7 @@ export interface MarketplaceModelDelegate<T = any> {
   }): Promise<{ count: number }>;
   delete(args: { where: Record<string, unknown> }): Promise<T>;
   count(args?: { where?: Record<string, unknown> }): Promise<number>;
+  deleteMany(args?: { where?: Record<string, unknown> }): Promise<{ count: number }>;
 }
 export const MarketplaceModelDelegate = {};
 
@@ -741,6 +743,9 @@ export const prisma: DatabaseClient = {
   },
   get googleDriveStorageConfig() {
     return getActiveClient().googleDriveStorageConfig;
+  },
+  get googleDriveOAuthStateNonce() {
+    return getActiveClient().googleDriveOAuthStateNonce;
   },
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
