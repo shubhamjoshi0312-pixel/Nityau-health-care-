@@ -991,6 +991,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                     </form>
                   </div>
 
+                  {workspace.payoutAccounts.some((acc) => acc.payoutMethod !== 'UPI_VPA') && (
+                    <div className="alert alert-warning" role="status" style={{ marginTop: '0.8rem' }}>
+                      {t(
+                        'पुराने बैंक खाते से नया पेआउट अनुरोध समर्थित नहीं है। ऊपर UPI ID जोड़ें। सत्यापन के बाद मालिक उससे जुड़े बैंक खाते में मैन्युअल भुगतान करेंगे। UPI PIN या OTP कभी न दें।',
+                        'New payout requests cannot use legacy bank-account details. Add a UPI ID above. After verification, the owner will manually transfer earnings to the linked bank account. Never share a UPI PIN or OTP.'
+                      )}
+                    </div>
+                  )}
                   <div style={{ marginTop: '1.5rem' }}>
                     <h4 style={{ fontSize: '0.98rem', marginBottom: '0.5rem' }}>
                       {t(
