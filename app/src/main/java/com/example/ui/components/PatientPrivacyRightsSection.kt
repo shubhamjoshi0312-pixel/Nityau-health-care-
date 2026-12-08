@@ -662,7 +662,7 @@ fun FirstLaunchLegalConsentCard(
 
       Text(
         text = if (isHindi)
-          "1. अनिवार्य प्लेटफ़ॉर्म नियम: नित्यायु एक स्वास्थ्य समन्वय प्लेटफ़ॉर्म है, अस्पताल या आपातकालीन सेवा नहीं (आपातकाल में 108/112 डायल करें)।\n2. अलग स्वास्थ्य डेटा सहमति: डॉक्टर, नर्स या लैब पार्टनर के साथ आपका स्वास्थ्य डेटा स्वचालित रूप से साझा नहीं किया जाता; प्रत्येक सेवा बुक करते समय अलग से वैकल्पिक सहमति मांगी जाएगी।"
+          "1. अनिवार्य प्लेटफ़ॉर्म नियम: आयुव्द्वार एक स्वास्थ्य समन्वय प्लेटफ़ॉर्म है, अस्पताल या आपातकालीन सेवा नहीं (आपातकाल में 108/112 डायल करें)।\n2. अलग स्वास्थ्य डेटा सहमति: डॉक्टर, नर्स या लैब पार्टनर के साथ आपका स्वास्थ्य डेटा स्वचालित रूप से साझा नहीं किया जाता; प्रत्येक सेवा बुक करते समय अलग से वैकल्पिक सहमति मांगी जाएगी।"
         else
           "1. Platform Terms: AYUVDWAR is a healthcare coordination platform, not a hospital or emergency provider (dial 108/112 in emergencies).\n2. Separate Health-Data Consent: Accepting platform Terms does NOT automatically share your health records. Optional sharing consent is requested separately when booking doctors, nurses, or labs.",
         fontSize = 11.sp,
