@@ -587,7 +587,7 @@ class BackendMarketplaceRepository(
         partnerProfileId = json.optString("partnerProfileId", ""),
         payoutMethod = json.optString("payoutMethod", "UPI_VPA"),
         beneficiaryName = json.optString("beneficiaryName", ""),
-        maskedAccountDisplay = json.optString("maskedAccountDisplay", "****"),
+        maskedAccountDisplay = json.optString("maskedDestination", json.optString("maskedAccountDisplay", "****")),
         verificationStatus = json.optString("verificationStatus", "PENDING_VERIFICATION"),
         verificationNotes = json.optString("verificationNotes").takeIf { it.isNotBlank() && it != "null" },
         isPrimary = json.optBoolean("isPrimary", true)
