@@ -14,7 +14,9 @@ services:
       - key: NODE_ENV
         value: staging
       - key: WEB_APP_ORIGIN
-        value: https://nityaayu.co.in
+        value: https://nityaayu-website-staging.onrender.com
+      - key: MARKETPLACE_FIELD_ENCRYPTION_KEY
+        sync: false
       - key: TRUST_PROXY_HOPS
         value: "1"
       - key: SMS_OTP_PROVIDER
