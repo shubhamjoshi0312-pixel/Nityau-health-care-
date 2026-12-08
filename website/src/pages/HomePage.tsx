@@ -42,8 +42,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <span>★</span>
           <span>
             {t(
-              'टोडाभीम पायलट (PIN 321611) • 100% सत्यापित स्वास्थ्य प्रदाता',
-              'Todabhim Pilot (PIN 321611) • 100% Admin-Verified Healthcare Providers'
+              'टोडाभीम सेवा क्षेत्र • पार्टनर सत्यापन एवं उपलब्धता के अधीन',
+              'Todabhim Service Area • Subject to Partner Verification & Availability'
             )}
           </span>
         </div>
@@ -57,8 +57,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <p className="hero-subtitle">
           {t(
-            'पंजीकृत डॉक्टर परामर्श, पैथोलॉजी लैब जांच, घर से ब्लड सैंपल कलेक्शन, लाइसेंस प्राप्त फार्मेसी और प्रशिक्षित होम-केयर नर्सिंग व GDA सेवाएं — अब टोडाभीम (राजस्थान) में सीधे ऑनलाइन बुक करें।',
-            'Book registered doctor consultations, diagnostic lab tests, doorstep sample collection, licensed pharmacy orders, and shift-based clinical home-care nursing in Todabhim, Rajasthan.'
+            'डॉक्टर परामर्श, लैब जांच, घर से सैंपल संग्रह, फार्मेसी और होम-केयर सेवाओं के विकल्प देखें। वास्तविक बुकिंग संबंधित सत्यापित पार्टनर की उपलब्धता और पुष्टि के बाद ही सुनिश्चित होगी।',
+            'Explore doctor consultations, lab tests, home sample collection, pharmacy, and home-care options. A booking is confirmed only after an approved partner accepts it and availability is verified.'
           )}
         </p>
 
@@ -68,7 +68,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             className="btn btn-gold"
             onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}
           >
-            {t('डॉक्टर परामर्श बुक करें', 'Book Doctor Consultation')}
+            {t('डॉक्टर सेवा विकल्प देखें', 'View Doctor Service Options')}
           </button>
 
           <button
@@ -77,7 +77,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: '#ffffff', borderColor: '#ffffff' }}
             onClick={() => onNavigate({ page: 'HOME_CARE' })}
           >
-            {t('होम-केयर नर्सिंग / GDA बुक करें', 'Book Home-Care Nursing / GDA')}
+            {t('होम-केयर सेवा विकल्प देखें', 'View Home-Care Service Options')}
           </button>
 
           {!user && (
@@ -102,8 +102,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           </h2>
           <p style={{ color: 'var(--nitya-text-secondary)', margin: 0 }}>
             {t(
-              'प्रत्येक सेवा का अपना अलग पूर्ण-स्क्रीन बुकिंग पृष्ठ है जिसमें केवल प्रशासन द्वारा सत्यापित (VERIFIED_APPROVED) प्रदाता और वास्तविक समय स्लॉट दिखते हैं।',
-              'Each service opens a dedicated full-screen booking page connected directly to verified providers and live PostgreSQL availability slots.'
+              'हर सेवा का अलग पृष्ठ उपलब्ध है। पार्टनर की सूची और स्लॉट तभी दिखेंगे जब प्रशासनिक सत्यापन पूरा हो और वास्तविक उपलब्धता दर्ज हो; अनुरोध की पुष्टि पार्टनर की स्वीकृति के बाद होगी।',
+              'Each service has a dedicated page. Providers and slots appear only after administrative verification and real availability is recorded; requests are confirmed only after partner acceptance.'
             )}
           </p>
         </div>
@@ -115,7 +115,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               <article key={key} className="card card-interactive">
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                    <span className="badge badge-verified">✓ {tb(meta.badge)}</span>
+                    <span className="badge badge-gold">{t('पार्टनर सत्यापन आवश्यक', 'Partner verification required')}</span>
                   </div>
                   <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>
                     {tb(meta.title)}
@@ -132,7 +132,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     style={{ width: '100%' }}
                     onClick={() => handleOpenService(key)}
                   >
-                    {t('समर्पित बुकिंग पृष्ठ खोलें →', 'Open Dedicated Booking Page →')}
+                    {t('सेवा विकल्प खोलें →', 'View Service Options →')}
                   </button>
                 </div>
               </article>
@@ -185,8 +185,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </h3>
             <p style={{ fontSize: '0.9rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'कोई भी नकली या अपंजीकृत प्रदाता सूचीबद्ध नहीं किया जाता। केवल प्रशासन द्वारा लाइसेंस जांच (VERIFIED_APPROVED) के बाद ही बुकिंग खुलती है।',
-                'Zero unverified listings. Providers appear in the patient catalog only after administrative license verification (VERIFIED_APPROVED).'
+                'पार्टनर की पहचान और लागू लाइसेंस / पंजीकरण की जाँच पूरी होने के बाद ही उसे मरीजों की सूची में शामिल करने का नियम है।',
+                'A partner is eligible for patient listings only after identity and applicable license or registration checks are completed.'
               )}
             </p>
           </div>
@@ -239,8 +239,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </h2>
             <p style={{ fontSize: '0.92rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'आपका एक ही 10-अंकीय मोबाइल नंबर और पासवर्ड इस वेबसाइट (AYUVDWAR.co.in) और आधिकारिक आयुव्द्वार एंड्रॉइड ऐप दोनों पर काम करता है। सभी बुकिंग, UTR भुगतान और DPDP सहमतियां केंद्रीय PostgreSQL डेटाबेस में तुरंत सिंक होती हैं।',
-                'Your single 10-digit mobile number and password work across both this website (AYUVDWAR.co.in) and the official AYUVDWAR Android app. All bookings, UTR payments, and DPDP consents sync centrally through PostgreSQL.'
+                'वेबसाइट और Android ऐप के साझा लॉगिन तथा डेटा सिंक को सक्रिय करने से पहले सर्वर कनेक्शन और सुरक्षा परीक्षण पूरे किए जा रहे हैं। अभी दोनों पर एक ही खाते से लॉगिन या सभी डेटा के तुरंत सिंक होने का दावा नहीं किया जा रहा है।',
+                'Shared website and Android app sign-in and data sync are still being validated. A single account across both platforms and immediate syncing will be announced only after end-to-end server and security testing is complete.'
               )}
             </p>
             {import.meta.env.VITE_ANDROID_APK_SHA256 && (
@@ -296,18 +296,18 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         >
           <div>
             <span className="badge badge-verified" style={{ marginBottom: '0.45rem' }}>
-              📍 {t('Google Maps सेवा क्षेत्र एवं नेविगेशन', 'Google Maps Service Coverage & Navigation')}
+              📍 {t('Google Maps क्षेत्रीय लोकेशन खोज', 'Google Maps Regional Location Search')}
             </span>
             <h2 id="google-maps-hub-heading" style={{ fontSize: '1.25rem', marginBottom: '0.3rem' }}>
               {t(
-                'आयुव्द्वार सेवा केंद्र, नजदीकी अस्पताल एवं क्लिनिक मैप (टोडाभीम • करौली)',
-                'AYUVDWAR Service Hubs, Verified Clinics & Hospital Navigation Map'
+                'आयुव्द्वार क्षेत्रीय लोकेशन खोज (Google Maps)',
+                'AYUVDWAR Regional Location Search (Google Maps)'
               )}
             </h2>
             <p style={{ fontSize: '0.9rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'नीचे दिए गए क्षेत्रीय केंद्रों पर क्लिक करें या अपनी वर्तमान GPS लोकेशन चुनकर नजदीकी स्वास्थ्य केंद्र और रास्ता (Directions) देखें।',
-                'Select a regional service hub below or detect your live GPS location to view nearby clinics and turn-by-turn Google Maps directions.'
+                'किसी क्षेत्र को चुनें या अपनी GPS लोकेशन से Google Maps में स्थान खोजें और उपलब्ध दिशा-निर्देश खोलें। Maps के परिणाम AYUVDWAR द्वारा सत्यापित स्वास्थ्य प्रदाताओं की सूची नहीं हैं।',
+                'Choose an area or use your GPS location to search Google Maps and open directions. Map results are not a directory of healthcare providers verified by AYUVDWAR.'
               )}
             </p>
           </div>
@@ -356,8 +356,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <GoogleMapEmbedCard
           query={hubMapQuery}
-          titleHi="आयुव्द्वार क्षेत्रीय स्वास्थ्य सेवा मानचित्र (Google Maps)"
-          titleEn="AYUVDWAR Regional Healthcare Map (Google Maps)"
+          titleHi="आयुव्द्वार क्षेत्रीय लोकेशन खोज (Google Maps)"
+          titleEn="AYUVDWAR Regional Location Search (Google Maps)"
           height={290}
           zoom={14}
         />
