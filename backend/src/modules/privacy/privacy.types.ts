@@ -140,4 +140,6 @@ export interface PrivacyGrievanceRecord {
   resolutionNotes: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Monotonic audit-history revision; optional for backwards-compatible parsing of older records. */
+  revision?: number;
 }

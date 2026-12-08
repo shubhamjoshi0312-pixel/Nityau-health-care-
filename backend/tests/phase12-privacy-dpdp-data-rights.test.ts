@@ -1213,12 +1213,23 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
     });
     assert.equal(markInReview.status, 200);
     assert.equal(markInReview.body.data.status, 'IN_REVIEW');
+    assert.equal(markInReview.body.data.revision, 2);
     const resolve = await sendRequest(baseUrl, 'POST', `/api/v1/admin/privacy/grievances/${referenceId}/review`, {
       token: opsAdmin.token,
       body: { status: 'RESOLVED', resolutionNotes: 'Reviewed and responded to the patient request' },
     });
     assert.equal(resolve.status, 200);
     assert.equal(resolve.body.data.status, 'RESOLVED');
+    assert.equal(resolve.body.data.revision, 3);
+
+    const resolvedOverview = await sendRequest(baseUrl, 'GET', '/api/v1/admin/privacy/overview', {
+      token: opsAdmin.token,
+    });
+    const latestGrievance = resolvedOverview.body.data.grievances.find(
+      (item: any) => item.referenceId === referenceId
+    );
+    assert.equal(latestGrievance.status, 'RESOLVED');
+    assert.equal(latestGrievance.revision, 3);
     const reopened = await sendRequest(baseUrl, 'POST', `/api/v1/admin/privacy/grievances/${referenceId}/review`, {
       token: opsAdmin.token,
       body: { status: 'IN_REVIEW', resolutionNotes: 'Attempt to reopen a resolved grievance' },

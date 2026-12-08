@@ -70,6 +70,42 @@ const RESOURCE_TYPE_ACCOUNT_REQUEST = 'PrivacyAccountRequest';
 const RESOURCE_TYPE_DATA_RIGHTS_REQUEST = 'PrivacyDataRightsRequest';
 const RESOURCE_TYPE_GRIEVANCE_TICKET = 'PrivacyGrievanceTicket';
 
+function isNewerPrivacyGrievanceRecord(
+  candidate: PrivacyGrievanceRecord,
+  current: PrivacyGrievanceRecord
+): boolean {
+  const candidateRevision = candidate.revision ?? 0;
+  const currentRevision = current.revision ?? 0;
+  if (candidateRevision !== currentRevision) {
+    return candidateRevision > currentRevision;
+  }
+
+  const candidateUpdatedAt = Date.parse(candidate.updatedAt || candidate.createdAt);
+  const currentUpdatedAt = Date.parse(current.updatedAt || current.createdAt);
+  if (Number.isFinite(candidateUpdatedAt) && Number.isFinite(currentUpdatedAt) &&
+      candidateUpdatedAt !== currentUpdatedAt) {
+    return candidateUpdatedAt > currentUpdatedAt;
+  }
+
+  // Legacy audit rows may share the same millisecond and have no revision field.
+  // RESOLVED is terminal, so prefer the later workflow state when timestamps tie.
+  const statusRank: Record<string, number> = {
+    SUBMITTED: 1,
+    IN_REVIEW: 2,
+    RESOLVED: 3,
+  };
+  const candidateStatusRank = statusRank[candidate.status] ?? 0;
+  const currentStatusRank = statusRank[current.status] ?? 0;
+  if (candidateStatusRank !== currentStatusRank) {
+    return candidateStatusRank > currentStatusRank;
+  }
+
+  const candidateCreatedAt = Date.parse(candidate.createdAt);
+  const currentCreatedAt = Date.parse(current.createdAt);
+  return Number.isFinite(candidateCreatedAt) && Number.isFinite(currentCreatedAt) &&
+    candidateCreatedAt > currentCreatedAt;
+};
+
 const CONSENT_CATALOG: Omit<ConsentPurposeDefinition, 'currentStatus'>[] = [
   {
     purpose: ConsentPurpose.HOME_CARE_CLINICAL_DELIVERY,
@@ -126,8 +162,8 @@ const CONSENT_CATALOG: Omit<ConsentPurposeDefinition, 'currentStatus'>[] = [
       hi: 'स्वयं दर्ज स्वास्थ्य प्रोफ़ाइल एवं देखभाल रिकॉर्ड प्रसंस्करण',
     },
     description: {
-      en: 'Allows NityaAyu to store and display your self-reported blood group, known allergies, and medical conditions across your authenticated devices.',
-      hi: 'नित्यायु को आपके प्रमाणित उपकरणों पर आपका स्वयं दर्ज रक्त समूह, ज्ञात एलर्जी और स्वास्थ्य विवरण सुरक्षित रखने और दिखाने की अनुमति देता है।',
+      en: 'Allows AYUVDWAR to store and display your self-reported blood group, known allergies, and medical conditions across your authenticated devices.',
+      hi: 'आयुव्द्वार को आपके प्रमाणित उपकरणों पर आपका स्वयं दर्ज रक्त समूह, ज्ञात एलर्जी और स्वास्थ्य विवरण सुरक्षित रखने और दिखाने की अनुमति देता है।',
     },
     dataShared: {
       en: 'Self-reported blood group, allergies, and patient-reported medical alerts (always labeled PATIENT_REPORTED).',
@@ -163,8 +199,8 @@ const CONSENT_CATALOG: Omit<ConsentPurposeDefinition, 'currentStatus'>[] = [
     },
     isOptional: true,
     workflowImpactOnWithdrawal: {
-      en: 'Optional consent. You can use NityaAyu without granting this consent, or withdraw it anytime.',
-      hi: 'वैकल्पिक सहमति। आप इस सहमति के बिना भी नित्यायु का उपयोग कर सकते हैं या इसे कभी भी वापस ले सकते हैं।',
+      en: 'Optional consent. You can use AYUVDWAR without granting this consent, or withdraw it anytime.',
+      hi: 'वैकल्पिक सहमति। आप इस सहमति के बिना भी आयुव्द्वार का उपयोग कर सकते हैं या इसे कभी भी वापस ले सकते हैं।',
     },
   },
 ];
@@ -275,8 +311,8 @@ export class PrivacyService {
         version: '2026.11-TERMS-v1',
         lastUpdatedDate: '2026-11-25',
         nonEmergencyMedicalDisclaimer: {
-          en: 'IMPORTANT MEDICAL DISCLAIMER: NityaAyu is a healthcare coordination and home-care / partner service marketplace platform. NityaAyu is NOT a hospital and does NOT provide emergency ambulance or emergency life-support services. In a medical emergency, call 108 / 112 or go to the nearest hospital emergency department immediately.',
-          hi: 'महत्वपूर्ण चिकित्सा अस्वीकरण: नित्यायु एक स्वास्थ्य समन्वय और गृह-देखभाल / पार्टनर सेवा मार्केटप्लेस प्लेटफ़ॉर्म है। नित्यायु कोई अस्पताल नहीं है और आपातकालीन एम्बुलेंस या आपातकालीन जीवन-रक्षक सेवा प्रदान नहीं करता है। किसी भी चिकित्सा आपातकाल में तुरंत 108 / 112 पर कॉल करें या निकटतम अस्पताल के आपातकालीन विभाग में जाएं।',
+          en: 'IMPORTANT MEDICAL DISCLAIMER: AYUVDWAR is a healthcare coordination and home-care / partner service marketplace platform. AYUVDWAR is NOT a hospital and does NOT provide emergency ambulance or emergency life-support services. In a medical emergency, call 108 / 112 or go to the nearest hospital emergency department immediately.',
+          hi: 'महत्वपूर्ण चिकित्सा अस्वीकरण: आयुव्द्वार एक स्वास्थ्य समन्वय और गृह-देखभाल / पार्टनर सेवा मार्केटप्लेस प्लेटफ़ॉर्म है। आयुव्द्वार कोई अस्पताल नहीं है और आपातकालीन एम्बुलेंस या आपातकालीन जीवन-रक्षक सेवा प्रदान नहीं करता है। किसी भी चिकित्सा आपातकाल में तुरंत 108 / 112 पर कॉल करें या निकटतम अस्पताल के आपातकालीन विभाग में जाएं।',
         },
         sections: [
           {
@@ -341,8 +377,8 @@ export class PrivacyService {
               hi: '6. सेवा उपलब्धता, आपातकालीन सीमाएं एवं विवाद समाधान',
             },
             body: {
-              en: 'Service availability depends on verified partner schedules in your 6-digit PIN code. NityaAyu does not guarantee immediate or emergency medical dispatch. Service quality or billing disputes can be raised within the dispute window for Operations/Finance Admin review.',
-              hi: 'सेवा की उपलब्धता आपके 6-अंकीय पिनकोड में सत्यापित पार्टनर्स के स्लॉट पर निर्भर करती है। नित्यायु तत्काल या आपातकालीन चिकित्सा डिस्पैच की गारंटी नहीं देता है। सेवा या बिलिंग संबंधी विवादों को निर्धारित समय में एडमिन समीक्षा हेतु दर्ज किया जा सकता है।',
+              en: 'Service availability depends on verified partner schedules in your 6-digit PIN code. AYUVDWAR does not guarantee immediate or emergency medical dispatch. Service quality or billing disputes can be raised within the dispute window for Operations/Finance Admin review.',
+              hi: 'सेवा की उपलब्धता आपके 6-अंकीय पिनकोड में सत्यापित पार्टनर्स के स्लॉट पर निर्भर करती है। आयुव्द्वार तत्काल या आपातकालीन चिकित्सा डिस्पैच की गारंटी नहीं देता है। सेवा या बिलिंग संबंधी विवादों को निर्धारित समय में एडमिन समीक्षा हेतु दर्ज किया जा सकता है।',
             },
           },
         ],
@@ -1356,6 +1392,7 @@ export class PrivacyService {
       resolutionNotes: null,
       createdAt: nowIso,
       updatedAt: nowIso,
+      revision: 1,
     };
 
     await prisma.auditLog.create({
@@ -1384,19 +1421,23 @@ export class PrivacyService {
       take: 50,
     });
 
-    const items: PrivacyGrievanceRecord[] = [];
+    const latestByReference = new Map<string, PrivacyGrievanceRecord>();
     for (const log of logs) {
       if (!log.detailsJson) continue;
       try {
         const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        if (parsed.patientUserId === userId) {
-          items.push(parsed);
+        if (parsed.patientUserId !== userId) continue;
+        const current = latestByReference.get(parsed.referenceId);
+        if (!current || isNewerPrivacyGrievanceRecord(parsed, current)) {
+          latestByReference.set(parsed.referenceId, parsed);
         }
       } catch {
-        // Ignore
+        // Ignore malformed historical audit entries.
       }
     }
-    return items;
+    return Array.from(latestByReference.values()).sort(
+      (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+    );
   }
 
   /**
@@ -1444,9 +1485,11 @@ export class PrivacyService {
       if (!log.detailsJson) continue;
       try {
         const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        if (parsed.referenceId === referenceOrGrievanceId || parsed.grievanceId === referenceOrGrievanceId) {
+        if (parsed.referenceId !== referenceOrGrievanceId && parsed.grievanceId !== referenceOrGrievanceId) {
+          continue;
+        }
+        if (!target || isNewerPrivacyGrievanceRecord(parsed, target)) {
           target = parsed;
-          break;
         }
       } catch {
         // Ignore malformed historical audit entries.
@@ -1464,11 +1507,16 @@ export class PrivacyService {
         ErrorCodes.CONFLICT
       );
     }
+    const previousUpdatedAt = Date.parse(target.updatedAt || target.createdAt);
+    const nextUpdatedAt = new Date(
+      Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : Date.now())
+    ).toISOString();
     const updatedRecord: PrivacyGrievanceRecord = {
       ...target,
       status: input.status,
       resolutionNotes: input.resolutionNotes,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nextUpdatedAt,
+      revision: (target.revision ?? 0) + 1,
     };
     await prisma.auditLog.create({
       data: {
@@ -1552,7 +1600,8 @@ export class PrivacyService {
       if (!log.detailsJson) continue;
       try {
         const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        if (!latestGrievances.has(parsed.referenceId)) {
+        const current = latestGrievances.get(parsed.referenceId);
+        if (!current || isNewerPrivacyGrievanceRecord(parsed, current)) {
           latestGrievances.set(parsed.referenceId, parsed);
         }
       } catch {
