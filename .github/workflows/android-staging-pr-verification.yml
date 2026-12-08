@@ -13,18 +13,6 @@ on:
       - 'settings.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/android-staging-pr-verification.yml'
-  push:
-    branches:
-      - 'fix/**'
-    paths:
-      - 'app/**'
-      - 'gradle/**'
-      - 'gradlew'
-      - 'gradlew.bat'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android-staging-pr-verification.yml'
 
 permissions:
   contents: read
