@@ -395,7 +395,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   className="btn btn-gold"
                   onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
                 >
-                  {t('पार्टनर के रूप में पंजीकरण करें', 'Register as a Healthcare Partner')}
+                  {t('पार्टनर पोर्टल (मालिक द्वारा बनाए गए खाते)', 'Partner Portal (owner-created accounts)')}
                 </button>
               </div>
             </div>

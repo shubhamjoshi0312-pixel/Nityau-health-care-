@@ -457,24 +457,17 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
         <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
           <h2 style={{ fontSize: '1.3rem' }}>
             {t(
-              'पार्टनर ऑनबोर्डिंग के लिए पार्टनर खाते से पंजीकरण या लॉगिन करें',
-              'Register or Sign In with a Healthcare Partner Account'
+              'पार्टनर खाते केवल AYUVDWAR Super Admin द्वारा बनाए जाते हैं',
+              'Partner accounts are created only by the AYUVDWAR Super Admin'
             )}
           </h2>
           <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 620, margin: '0 auto 1.25rem' }}>
             {t(
-              'पंजीकरण पृष्ठ पर अपनी भूमिका (DOCTOR, LAB, PHLEBOTOMIST, PHARMACY, STAFF_NURSE, या GDA) चुनें और अपना लाइसेंस विवरण जमा करें।',
-              'Choose your partner role (DOCTOR, LAB, PHLEBOTOMIST, PHARMACY, STAFF_NURSE, or GDA) on the Registration page to submit your professional credentials.'
+              'यदि आप पहले से अधिकृत पार्टनर हैं, तो AYUVDWAR टीम द्वारा दिए गए लॉगिन विवरण से प्रवेश करें। नए पार्टनर खाते मालिक द्वारा पहचान और योग्यता सत्यापन के बाद ही बनाए जाते हैं।',
+              'If you are already an authorized partner, sign in with the credentials provided by the AYUVDWAR team. New provider accounts are created by the owner only after identity and credential verification.'
             )}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => onNavigate({ page: 'AUTH', initialMode: 'REGISTER' })}
-            >
-              {t('नया पार्टनर खाता पंजीकृत करें', 'Register Partner Account')}
-            </button>
             <button
               type="button"
               className="btn btn-outline"

@@ -106,7 +106,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 className="footer-link-btn"
                 onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
               >
-                {t('चिकित्सक / लैब पार्टनर पंजीकरण', 'Healthcare Partner Onboarding')}
+                {t('पार्टनर पोर्टल (केवल अधिकृत खाते)', 'Partner Portal (authorized accounts only)')}
               </button>
             </li>
           </ul>
