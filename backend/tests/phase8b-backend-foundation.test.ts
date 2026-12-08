@@ -57,7 +57,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     assert.match(dbPatient.patientId, /^NA-P-[2-9A-HJ-NP-Z]{8}$/);
   });
 
-  test('Auth 2: Duplicate mobile registration returns 409 CONFLICT and blocks self-registration of admin roles', async () => {
+  test('Auth 2: Duplicate mobile registration returns 409 and blocks self-registration of admin and provider roles', async () => {
     await request(app).post('/api/v1/auth/register').send({
       mobile: '9123456781',
       password: 'SecurePassword123',
@@ -81,6 +81,31 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     });
     assert.strictEqual(adminAttempt.status, 403);
     assert.strictEqual(adminAttempt.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+
+    // Provider and staff accounts must be provisioned by the AYUVDWAR SUPER_ADMIN.
+    const providerRoles = [
+      UserRole.DOCTOR,
+      UserRole.LAB,
+      UserRole.STAFF_NURSE,
+      UserRole.CRITICAL_CARE_NURSE,
+      UserRole.ICU_NURSE,
+      UserRole.GDA,
+      UserRole.PHYSIOTHERAPIST,
+      UserRole.PHLEBOTOMIST,
+      UserRole.PHARMACY,
+      UserRole.DELIVERY,
+      UserRole.HOSPITAL,
+    ];
+    for (const [index, providerRole] of providerRoles.entries()) {
+      const providerAttempt = await request(app).post('/api/v1/auth/register').send({
+        mobile: String(9123456790 + index),
+        password: 'ProviderPassword123',
+        fullName: `Unprovisioned ${providerRole}`,
+        role: providerRole,
+      });
+      assert.strictEqual(providerAttempt.status, 403, `Expected ${providerRole} self-registration to be blocked`);
+      assert.strictEqual(providerAttempt.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+    }
   });
 
   test('Auth 3: Password login succeeds with correct password and rejects wrong password with 401', async () => {
