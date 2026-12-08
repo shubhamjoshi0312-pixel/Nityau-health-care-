@@ -103,7 +103,7 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     assert.equal(superAdminCount, 1);
   });
 
-  it('2. prevents concurrent mutual deactivation of the last two active SUPER_ADMIN accounts', async () => {
+  it('2. prevents deactivation of the sole active SUPER_ADMIN account', async () => {
     // 1. Bootstrap first SUPER_ADMIN
     const bootRes = await request(app)
       .post('/api/v1/admin/bootstrap')
@@ -122,49 +122,23 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     });
     const token1 = login1.body.data.accessToken as string;
 
-    // 2. Provision second SUPER_ADMIN
-    const create2 = await request(app)
-      .post('/api/v1/admin/users')
-      .set('Authorization', `Bearer ${token1}`)
-      .send({
-        fullName: 'Super Admin Two',
-        mobile: '9876500012',
-        password: 'SuperAdminPassword123!',
-        role: 'SUPER_ADMIN',
-      });
-    assert.equal(create2.status, 201);
-    const admin2Id = create2.body.data.id as string;
-
-    // 3. Concurrently invoke adminService.updateUserStatus (simulating two requests that both passed authMiddleware simultaneously):
-    // Admin 1 attempts to deactivate Admin 2 while Admin 2 attempts to deactivate Admin 1
-    const results = await Promise.allSettled([
-      adminService.updateUserStatus(
+    // The sole owner account cannot deactivate itself and lock the system.
+    const selfDeactivation = await adminService
+      .updateUserStatus(
         { id: admin1Id, role: UserRole.SUPER_ADMIN },
-        admin2Id,
-        { isActive: false, reason: 'Concurrent rotation test A->B' }
-      ),
-      adminService.updateUserStatus(
-        { id: admin2Id, role: UserRole.SUPER_ADMIN },
         admin1Id,
-        { isActive: false, reason: 'Concurrent rotation test B->A' }
-      ),
-    ]);
-
-    const fulfilled = results.filter((r) => r.status === 'fulfilled');
-    const rejected = results.filter(
-      (r): r is PromiseRejectedResult => r.status === 'rejected'
-    );
-    assert.equal(fulfilled.length, 1, 'Exactly one deactivation must succeed');
-    assert.equal(rejected.length, 1, 'The conflicting deactivation must be rejected');
-    assert.equal((rejected[0].reason as any)?.statusCode, 409);
-    assert.equal((rejected[0].reason as any)?.code, 'CONFLICT');
+        { isActive: false, reason: 'Sole owner lockout prevention test' }
+      )
+      .then(() => null, (error) => error);
+    assert.ok(selfDeactivation, 'Sole SUPER_ADMIN deactivation must be rejected');
+    assert.equal(selfDeactivation.statusCode, 409);
+    assert.equal(selfDeactivation.code, 'CONFLICT');
 
     const activeSuperAdmins = await testPrismaAdapter.user.count({
       where: { role: 'SUPER_ADMIN', isActive: true },
     });
-    assert.equal(activeSuperAdmins, 1, 'At least one SUPER_ADMIN must remain active');
+    assert.equal(activeSuperAdmins, 1, 'The single owner SUPER_ADMIN must remain active');
   });
-
   it('3. prevents concurrent active assignments for the same booking and verifies lifecycle constraint release across OFFERED, REJECTED, ACCEPTED, IN_PROGRESS, CANCELLED, and COMPLETED', async () => {
     // Bootstrap SUPER_ADMIN & sign in with web cookies
     await request(app)

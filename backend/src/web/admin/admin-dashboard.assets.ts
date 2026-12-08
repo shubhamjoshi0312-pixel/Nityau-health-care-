@@ -237,7 +237,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
 
         <!-- SUPER_ADMIN ONLY: Create User Form -->
         <div id="create-user-card" class="card hidden">
-          <h3 class="subsection-title">Provision Staff / Admin Account (SUPER_ADMIN Only)</h3>
+          <h3 class="subsection-title">Provision Staff / Admin Account (SUPER_ADMIN Only; no additional SUPER_ADMIN accounts)</h3>
           <form id="create-user-form" class="filter-grid" novalidate>
             <div class="form-group">
               <label for="new-user-name">Full Name</label>
@@ -254,7 +254,6 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
                 <option value="FINANCE_ADMIN">FINANCE_ADMIN</option>
                 <option value="CLINICAL_ADMIN">CLINICAL_ADMIN</option>
                 <option value="SUPPORT_ADMIN">SUPPORT_ADMIN</option>
-                <option value="SUPER_ADMIN">SUPER_ADMIN</option>
                 <option value="STAFF_NURSE">STAFF_NURSE</option>
                 <option value="GDA">GDA</option>
                 <option value="CRITICAL_CARE_NURSE">CRITICAL_CARE_NURSE</option>
