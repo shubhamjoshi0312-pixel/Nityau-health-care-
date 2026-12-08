@@ -435,14 +435,12 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       data: { isActive: false },
     });
 
+    // The browser GET callback has no bearer token; it must independently revalidate
+    // the initiating administrator before exchanging the authorization code.
     const callback = await sendRequest(
       baseUrl,
-      'POST',
-      '/api/v1/admin/storage/google-drive/callback',
-      {
-        token: admin.token,
-        body: { code: 'valid_google_auth_code_123', state: authUrlRes.body.data.state },
-      }
+      'GET',
+      `/api/v1/admin/storage/google-drive/callback?code=valid_google_auth_code_123&state=${encodeURIComponent(authUrlRes.body.data.state)}`
     );
     assert.equal(callback.status, 403);
   });
