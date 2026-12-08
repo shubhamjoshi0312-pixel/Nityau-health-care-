@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -666,6 +667,16 @@ class Phase1BConsentPrivacyPermissionTest {
       createBookingCalls.get() == 1
     }
     assertTrue(consentRequests.contains(true))
+
+    // Wait for the booking request to finish and re-enable actions before withdrawal.
+    // The mock server increments createBookingCalls before the HTTP response is parsed.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      runCatching {
+        composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").assertIsEnabled()
+        true
+      }.getOrDefault(false)
+    }
+    composeRule.waitForIdle()
 
     // 3. Withdraw MARKETPLACE_SERVICE_DELIVERY consent via inline Withdraw button
     composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").performScrollTo().performClick()
