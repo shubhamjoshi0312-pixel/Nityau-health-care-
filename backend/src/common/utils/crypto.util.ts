@@ -131,12 +131,37 @@ export const cryptoUtil = {
   },
 };
 
-function deriveFieldEncryptionKey(): Buffer {
-  const rawSecret =
-    process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY ||
-    process.env.JWT_ACCESS_SECRET ||
-    env.JWT_ACCESS_SECRET;
-  return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v1:${rawSecret}`, 'utf8').digest();
+function isStagingOrProduction(): boolean {
+  const currentEnv = (process.env.NODE_ENV || '').trim().toLowerCase();
+  return currentEnv === 'staging' || currentEnv === 'production';
+}
+
+/**
+ * v1 ciphertext was created with the legacy JWT-derived key. Keep that key
+ * available for decryption only so existing partner records remain readable.
+ * All new sensitive fields use a separate v2 key.
+ */
+function deriveFieldEncryptionKey(version: 'v1' | 'v2'): Buffer {
+  if (version === 'v1') {
+    const legacySecret = process.env.JWT_ACCESS_SECRET || env.JWT_ACCESS_SECRET;
+    return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v1:${legacySecret}`, 'utf8').digest();
+  }
+
+  const dedicatedSecret = process.env.MARKETPLACE_FIELD_ENCRYPTION_KEY?.trim() || '';
+  if (isStagingOrProduction()) {
+    if (
+      Buffer.byteLength(dedicatedSecret, 'utf8') < 32 ||
+      /^(replace_with|changeme|placeholder|example)/i.test(dedicatedSecret)
+    ) {
+      throw new Error(
+        'MARKETPLACE_FIELD_ENCRYPTION_KEY must be explicitly configured with at least 32 bytes in staging and production.'
+      );
+    }
+    return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v2:${dedicatedSecret}`, 'utf8').digest();
+  }
+
+  const developmentSecret = dedicatedSecret || process.env.JWT_ACCESS_SECRET || env.JWT_ACCESS_SECRET;
+  return crypto.createHash('sha256').update(`nityaayu-aes256gcm-v2:${developmentSecret}`, 'utf8').digest();
 }
 
 /**
@@ -145,12 +170,12 @@ function deriveFieldEncryptionKey(): Buffer {
  * a random 12-byte IV and 16-byte authentication tag.
  */
 export function encryptFieldAes256Gcm(plaintext: string): string {
-  const key = deriveFieldEncryptionKey();
+  const key = deriveFieldEncryptionKey('v2');
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
   const authTag = cipher.getAuthTag();
-  return `v1:${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+  return `v2:${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
 }
 
 /**
@@ -158,11 +183,11 @@ export function encryptFieldAes256Gcm(plaintext: string): string {
  */
 export function decryptFieldAes256Gcm(serialized: string): string {
   const parts = serialized.split(':');
-  if (parts.length !== 4 || parts[0] !== 'v1') {
+  if (parts.length !== 4 || (parts[0] !== 'v1' && parts[0] !== 'v2')) {
     throw new Error('Invalid AES-256-GCM serialized ciphertext envelope');
   }
-  const [, ivHex, authTagHex, ciphertextHex] = parts;
-  const key = deriveFieldEncryptionKey();
+  const [version, ivHex, authTagHex, ciphertextHex] = parts;
+  const key = deriveFieldEncryptionKey(version as 'v1' | 'v2');
   const iv = Buffer.from(ivHex, 'hex');
   const authTag = Buffer.from(authTagHex, 'hex');
   const ciphertext = Buffer.from(ciphertextHex, 'hex');
@@ -241,9 +266,28 @@ export function verifyCompletionOtpHmac(
  * Returns the configured HMAC signing secret for a payment gateway webhook provider.
  */
 export function getWebhookSigningSecret(providerCode = 'RAZORPAY'): string {
-  const envKey = `MARKETPLACE_WEBHOOK_SECRET_${providerCode.toUpperCase()}`;
+  const normalizedProvider = providerCode.trim().toUpperCase();
+  if (!/^[A-Z0-9_]+$/.test(normalizedProvider)) {
+    throw new Error('Invalid marketplace webhook provider code.');
+  }
+
+  const envKey = `MARKETPLACE_WEBHOOK_SECRET_${normalizedProvider}`;
+  const providerSecret = process.env[envKey]?.trim() || '';
+
+  if (isStagingOrProduction()) {
+    if (
+      Buffer.byteLength(providerSecret, 'utf8') < 32 ||
+      /^(replace_with|changeme|placeholder|example)/i.test(providerSecret)
+    ) {
+      throw new Error(
+        `${envKey} must be explicitly configured with at least 32 bytes in staging and production.`
+      );
+    }
+    return providerSecret;
+  }
+
   return (
-    process.env[envKey] ||
+    providerSecret ||
     process.env.MARKETPLACE_WEBHOOK_SECRET ||
     `whsec_nityaayu_${env.JWT_ACCESS_SECRET}`
   );
