@@ -129,7 +129,7 @@ class Phase1ANavigationTest {
       composeRule.onAllNodesWithTag("active_service_focus_banner").fetchSemanticsNodes().isEmpty()
     )
 
-    // 4. Verify all 11 Marketplace-bound service cards in the 12-card horizontal strip
+    // 4. Verify all 10 active Marketplace-bound service cards in the 11-card horizontal strip
     val marketplaceServiceCards = listOf(
       "service_visual_card_doctor_services" to "DOCTOR",
       "service_visual_card_lab_testing" to "LABORATORY",
@@ -140,8 +140,12 @@ class Phase1ANavigationTest {
       "service_visual_card_icu_care" to "ICU_NURSE",
       "service_visual_card_pharmacy" to "PHARMACY",
       "service_visual_card_hospital_services" to "HOSPITAL_PARTNER",
-      "service_visual_card_medicine_delivery" to "DELIVERY_PARTNER",
       "service_visual_card_appointment_booking" to "ALL"
+    )
+
+    assertTrue(
+      "Inactive online medicine delivery must not appear as a bookable service card",
+      composeRule.onAllNodesWithTag("service_visual_card_medicine_delivery").fetchSemanticsNodes().isEmpty()
     )
 
     for ((cardTag, expectedCategoryCode) in marketplaceServiceCards) {
