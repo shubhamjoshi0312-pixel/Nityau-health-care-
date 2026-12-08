@@ -990,7 +990,7 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
                   onChange={(e) => setUploadHospitalOrLab(e.target.value)}
                   placeholder={t(
                     'उदा. सामुदायिक स्वास्थ्य केंद्र, टोडाभीम',
-                    'e.g. CHC Todabhim / NityaAyu Diagnostic Lab'
+                    'e.g. CHC Todabhim / AYUVDWAR Diagnostic Lab'
                   )}
                 />
               </div>
@@ -1086,8 +1086,8 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
                 />
                 <span style={{ fontSize: '0.9rem' }}>
                   {t(
-                    'मैं नित्यायु को अपने स्वास्थ्य रिकॉर्ड को निजी, एन्क्रिप्टेड स्टोरेज में सुरक्षित रखने की DPDP सहमति (CARE_RECORD_PROCESSING) प्रदान करता/करती हूँ।',
-                    'I grant DPDP Care Record Processing consent (CARE_RECORD_PROCESSING) for NityaAyu to store this medical document in my private encrypted vault.'
+                    'मैं आयुव्द्वार को अपने स्वास्थ्य रिकॉर्ड को निजी, एन्क्रिप्टेड स्टोरेज में सुरक्षित रखने की DPDP सहमति (CARE_RECORD_PROCESSING) प्रदान करता/करती हूँ।',
+                    'I grant DPDP Care Record Processing consent (CARE_RECORD_PROCESSING) for AYUVDWAR to store this medical document in my private encrypted vault.'
                   )}
                 </span>
               </label>
@@ -1126,8 +1126,8 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
           </h2>
           <p style={{ color: 'var(--nitya-text-secondary)' }}>
             {t(
-              'ये रिपोर्ट सीधे आपकी बुकिंग से जुड़ी सत्यापित नित्यायु लैब द्वारा अपलोड की गई हैं।',
-              'These diagnostic reports were uploaded directly by verified NityaAyu laboratory partners linked to your bookings.'
+              'ये रिपोर्ट सीधे आपकी बुकिंग से जुड़ी सत्यापित आयुव्द्वार लैब द्वारा अपलोड की गई हैं।',
+              'These diagnostic reports were uploaded directly by verified AYUVDWAR laboratory partners linked to your bookings.'
             )}
           </p>
 
