@@ -389,9 +389,9 @@ fun LegalDocumentViewerDialog(
       Column {
         Text(
           text = if (isHindi)
-            "नित्यायु नियम एवं गोपनीयता नीति"
+            "आयुव्द्वार नियम एवं गोपनीयता नीति"
           else
-            "NityaAyu Terms & Privacy Policy",
+            "AYUVDWAR Terms & Privacy Policy",
           fontWeight = FontWeight.Bold,
           fontSize = 16.sp,
           color = TextDark
@@ -664,7 +664,7 @@ fun FirstLaunchLegalConsentCard(
         text = if (isHindi)
           "1. अनिवार्य प्लेटफ़ॉर्म नियम: नित्यायु एक स्वास्थ्य समन्वय प्लेटफ़ॉर्म है, अस्पताल या आपातकालीन सेवा नहीं (आपातकाल में 108/112 डायल करें)।\n2. अलग स्वास्थ्य डेटा सहमति: डॉक्टर, नर्स या लैब पार्टनर के साथ आपका स्वास्थ्य डेटा स्वचालित रूप से साझा नहीं किया जाता; प्रत्येक सेवा बुक करते समय अलग से वैकल्पिक सहमति मांगी जाएगी।"
         else
-          "1. Platform Terms: NityaAyu is a healthcare coordination platform, not a hospital or emergency provider (dial 108/112 in emergencies).\n2. Separate Health-Data Consent: Accepting platform Terms does NOT automatically share your health records. Optional sharing consent is requested separately when booking doctors, nurses, or labs.",
+          "1. Platform Terms: AYUVDWAR is a healthcare coordination platform, not a hospital or emergency provider (dial 108/112 in emergencies).\n2. Separate Health-Data Consent: Accepting platform Terms does NOT automatically share your health records. Optional sharing consent is requested separately when booking doctors, nurses, or labs.",
         fontSize = 11.sp,
         color = TextDark,
         lineHeight = 15.sp
@@ -1451,9 +1451,9 @@ fun PatientPrivacyRightsSection(
         PrivacyCenterSubTab.PRIVACY_POLICY -> {
           Text(
             text = if (isHindi)
-              "नित्यायु द्विभाषी गोपनीयता नीति (संस्करण ${legalDocs.privacyPolicyVersion})"
+              "आयुव्द्वार द्विभाषी गोपनीयता नीति (संस्करण ${legalDocs.privacyPolicyVersion})"
             else
-              "NityaAyu Bilingual Privacy Policy (Version ${legalDocs.privacyPolicyVersion})",
+              "AYUVDWAR Bilingual Privacy Policy (Version ${legalDocs.privacyPolicyVersion})",
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
             color = TextDark,
@@ -1529,9 +1529,9 @@ fun PatientPrivacyRightsSection(
         PrivacyCenterSubTab.TERMS_AND_CONDITIONS -> {
           Text(
             text = if (isHindi)
-              "नित्यायु सेवा नियम एवं शर्तें (संस्करण ${legalDocs.termsVersion})"
+              "आयुव्द्वार सेवा नियम एवं शर्तें (संस्करण ${legalDocs.termsVersion})"
             else
-              "NityaAyu Terms & Conditions (Version ${legalDocs.termsVersion})",
+              "AYUVDWAR Terms & Conditions (Version ${legalDocs.termsVersion})",
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
             color = TextDark,
