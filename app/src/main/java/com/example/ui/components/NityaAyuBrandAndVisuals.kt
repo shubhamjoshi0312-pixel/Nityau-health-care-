@@ -107,10 +107,10 @@ enum class NityaAyuVisualAsset(
     PHARMACY(
         illustrationRes = R.drawable.ill_service_pharmacy,
         photoRes = R.drawable.img_service_pharmacy_hospital,
-        titleEn = "Verified Pharmacy",
-        titleHi = "प्रमाणित फार्मेसी",
-        subtitleEn = "Genuine prescribed & wellness medicines",
-        subtitleHi = "डॉक्टर के पर्चे की प्रमाणित दवाइयां"
+        titleEn = "Verified Pharmacy Information",
+        titleHi = "प्रमाणित फार्मेसी की जानकारी",
+        subtitleEn = "Licensed pharmacy information; online ordering and delivery are not enabled yet",
+        subtitleHi = "लाइसेंस प्राप्त फार्मेसी की जानकारी; ऑनलाइन दवा ऑर्डर और डिलीवरी अभी सक्रिय नहीं है"
     ),
     HOSPITAL_SERVICES(
         illustrationRes = R.drawable.ill_service_hospital,
@@ -123,10 +123,10 @@ enum class NityaAyuVisualAsset(
     MEDICINE_DELIVERY(
         illustrationRes = R.drawable.ill_service_medicine_delivery,
         photoRes = R.drawable.img_service_pharmacy_hospital,
-        titleEn = "Doorstep Medicine Delivery",
-        titleHi = "घर पर दवा डिलीवरी",
-        subtitleEn = "Sealed pharmacy dispatch to your home",
-        subtitleHi = "सील-पैक दवाइयों की घर तक सुरक्षित डिलीवरी"
+        titleEn = "Pharmacy Information (Ordering Not Active)",
+        titleHi = "फार्मेसी जानकारी (ऑर्डर सक्रिय नहीं)",
+        subtitleEn = "Online medicine ordering and delivery are not enabled yet",
+        subtitleHi = "ऑनलाइन दवा ऑर्डर और डिलीवरी अभी सक्रिय नहीं है"
     ),
     HEALTH_RECORDS(
         illustrationRes = R.drawable.ill_health_records,
@@ -392,8 +392,8 @@ fun NityaAyuPatientDashboardHeroBanner(
 }
 
 /**
- * Horizontal visual strip showcasing the 12 NityaAyu Healthcare service domains
- * (Assets #2 through #13) with both clinical photography and custom vector badges.
+ * Horizontal visual strip showcasing 11 currently advertised healthcare service domains
+ * with both clinical photography and custom vector badges.
  */
 @Composable
 fun NityaAyuServiceVisualGalleryStrip(
@@ -411,7 +411,6 @@ fun NityaAyuServiceVisualGalleryStrip(
         NityaAyuVisualAsset.ICU_CARE,
         NityaAyuVisualAsset.PHARMACY,
         NityaAyuVisualAsset.HOSPITAL_SERVICES,
-        NityaAyuVisualAsset.MEDICINE_DELIVERY,
         NityaAyuVisualAsset.HEALTH_RECORDS,
         NityaAyuVisualAsset.APPOINTMENT_BOOKING
     )
@@ -428,7 +427,7 @@ fun NityaAyuServiceVisualGalleryStrip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isHindi) "आयुव्द्वार स्वास्थ्य सेवाएं (12 श्रेणियां)" else "AYUVDWAR Healthcare Services (12 Specialties)",
+                text = if (isHindi) "आयुव्द्वार स्वास्थ्य सेवाएं (11 श्रेणियां)" else "AYUVDWAR Healthcare Services (11 Specialties)",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = NityaDeepEmerald
