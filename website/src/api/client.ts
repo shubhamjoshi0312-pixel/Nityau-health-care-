@@ -143,7 +143,7 @@ export async function apiRequest<T>(
         ? 'बैकएंड सर्वर शुरू होने में अधिक समय ले रहा है। कृपया 1 मिनट बाद पुनः प्रयास करें (The backend is taking too long to wake up. Please retry in a minute).'
         : isOffline
           ? 'इंटरनेट कनेक्शन उपलब्ध नहीं है (You appear to be offline. Please check your internet connection).'
-          : 'बैकएंड सर्वर से संपर्क नहीं हो सका। कृपया सुनिश्चित करें कि NityaAyu API सर्वर चालू है (Unable to reach the NityaAyu API server).',
+          : 'AYUVDWAR सर्वर से सुरक्षित कनेक्शन नहीं हो सका। कृपया इंटरनेट कनेक्शन जाँचें और थोड़ी देर बाद पुनः प्रयास करें (Unable to connect to the AYUVDWAR server. Check your connection and try again).',
       statusCode: 0,
       errorCode: timedOut ? 'API_TIMEOUT' : isOffline ? 'OFFLINE' : 'BACKEND_UNREACHABLE',
       isNetworkError: true,
