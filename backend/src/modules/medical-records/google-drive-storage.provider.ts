@@ -389,7 +389,6 @@ export class GoogleDrivePrivateStorageProvider
     const actingAdminId = input.adminUserId || verifiedState.adminUserId;
     const activeAdmin = await prisma.user.findUnique({
       where: { id: actingAdminId },
-      select: { id: true, role: true, isActive: true },
     });
     if (!activeAdmin || !activeAdmin.isActive || activeAdmin.role !== 'SUPER_ADMIN') {
       throw new AppError(
