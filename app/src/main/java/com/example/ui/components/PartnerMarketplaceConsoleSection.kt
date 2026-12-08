@@ -67,7 +67,7 @@ fun PartnerMarketplaceConsoleSection(
   var cityInput by remember { mutableStateOf("") }
   var pincodeInput by remember { mutableStateOf("") }
 
-  // Payout Account Form State (strictly empty initial values — never pre-filled with sample bank/IFSC details)
+  // UPI VPA payout form state (strictly empty; never pre-filled with sample payout details)
   var beneficiaryNameInput by remember { mutableStateOf("") }
   var upiVpaInput by remember { mutableStateOf("") }
 
