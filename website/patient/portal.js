@@ -128,7 +128,7 @@
       const row = document.createElement("article");
       row.className = "service";
       const name = document.createElement("strong");
-      name.textContent = item.serviceSummary?.serviceNameHi || item.serviceSummary?.serviceNameEn || "NityaAyu सेवा";
+      name.textContent = item.serviceSummary?.serviceNameHi || item.serviceSummary?.serviceNameEn || "AYUVDWAR सेवा";
       const provider = document.createElement("p");
       provider.textContent = item.partnerSummary?.displayName || "सेवा प्रदाता";
       const status = document.createElement("p");
