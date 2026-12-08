@@ -316,7 +316,7 @@ fun NityaAyuPatientDashboardHeroBanner(
                     NityaAyuPortalLogoEmblem(size = 38.dp)
                     Column {
                         Text(
-                            text = if (isHindi) "आयुव्द्वार हेल्थकेयर (AYUVDWAR)" else "NityaAyu Healthcare • नित्यायु",
+                            text = if (isHindi) "आयुव्द्वार हेल्थकेयर (AYUVDWAR)" else "AYUVDWAR Healthcare • आयुव्द्वार",
                             color = NityaGold,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp
@@ -429,7 +429,7 @@ fun NityaAyuServiceVisualGalleryStrip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isHindi) "नित्यायु स्वास्थ्य सेवाएं (12 श्रेणियां)" else "NityaAyu Healthcare Services (12 Specialties)",
+                text = if (isHindi) "आयुव्द्वार स्वास्थ्य सेवाएं (12 श्रेणियां)" else "AYUVDWAR Healthcare Services (12 Specialties)",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = NityaDeepEmerald
