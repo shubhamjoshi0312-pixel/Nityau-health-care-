@@ -217,15 +217,30 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       {
         token: partnerActor.token,
         body: {
-          payoutMethod: PayoutMethodType.BANK_IMPS_NEFT,
+          payoutMethod: PayoutMethodType.UPI_VPA,
           beneficiaryName: 'NityaAyu Partner Clinic LLP',
-          accountNumber: `91827364${Math.floor(1000 + Math.random() * 8999)}`,
-          ifscCode: 'HDFC0001234',
+          upiId: 'clinic.partner@upi',
         },
       }
     );
     assert.equal(payoutAccRes.status, 201);
     const payoutAccountId = payoutAccRes.body.data.id as string;
+
+    const rejectedBankPayoutRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-accounts',
+      {
+        token: partnerActor.token,
+        body: {
+          payoutMethod: PayoutMethodType.BANK_IMPS_NEFT,
+          beneficiaryName: 'Bank Details Must Not Be Collected',
+          accountNumber: '123456789012',
+          ifscCode: 'HDFC0001234',
+        },
+      }
+    );
+    assert.equal(rejectedBankPayoutRes.status, 400);
 
     const verifyAccRes = await sendRequest(
       baseUrl,
@@ -305,6 +320,39 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       slotEnd,
     };
   }
+
+  it('0. Legacy bank payout destinations cannot be used for new payout requests', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+    const legacyBankAccount = await prisma.partnerPayoutAccount.create({
+      data: {
+        partnerProfileId: setup.profileId,
+        payoutMethod: PayoutMethodType.BANK_IMPS_NEFT,
+        beneficiaryName: 'Legacy Bank Destination',
+        accountDetailsEncrypted: 'test-only-encrypted-payload',
+        accountDestinationHash: crypto.createHash('sha256').update('legacy-bank').digest('hex'),
+        maskedDestination: '****1234',
+        verificationStatus: PayoutAccountVerificationStatus.VERIFIED,
+        verifiedByAdminUserId: setup.financeAdmin.id,
+        verifiedAt: new Date(),
+        isActive: true,
+      },
+    });
+
+    const blocked = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-requests',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          idempotencyKey: `legacy-bank-${crypto.randomUUID()}`,
+          payoutAccountId: legacyBankAccount.id,
+        },
+      }
+    );
+    assert.equal(blocked.status, 403);
+    assert.match(String(blocked.body.message ?? blocked.body.error?.message ?? ''), /UPI VPA/i);
+  });
 
   it('1. 11-Role Partner Onboarding, AES-256-GCM Encryption, License Hash Uniqueness, and Admin Approval Workflow', async () => {
     const opsAdmin = seedActor(UserRole.OPERATIONS_ADMIN);
@@ -2023,9 +2071,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       resourceType: 'PartnerPayoutAccount',
       resourceId: setup.payoutAccountId,
       details: {
-        payoutMethod: 'BANK_IMPS_NEFT',
-        accountNumber: '9999888877776666',
-        ifscCode: 'HDFC0001234',
+        payoutMethod: 'UPI_VPA',
         upiId: 'secret@upi',
         registrationNumber: 'NMC-SECRET',
         clinicalNotes: 'Secret clinical note',
@@ -2034,7 +2080,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     });
     const recordedEvents = auditService.getRecordedEvents();
     const lastAudit = recordedEvents[recordedEvents.length - 1];
-    assert.equal(lastAudit.details?.payoutMethod, 'BANK_IMPS_NEFT');
+    assert.equal(lastAudit.details?.payoutMethod, 'UPI_VPA');
     assert.equal(lastAudit.details?.accountNumber, undefined);
     assert.equal(lastAudit.details?.ifscCode, undefined);
     assert.equal(lastAudit.details?.upiId, undefined);

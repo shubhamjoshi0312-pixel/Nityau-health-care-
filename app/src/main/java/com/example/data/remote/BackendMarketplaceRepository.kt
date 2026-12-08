@@ -585,9 +585,9 @@ class BackendMarketplaceRepository(
       return RemotePartnerPayoutAccountDto(
         id = json.optString("id", ""),
         partnerProfileId = json.optString("partnerProfileId", ""),
-        payoutMethod = json.optString("payoutMethod", "BANK_IMPS_NEFT"),
+        payoutMethod = json.optString("payoutMethod", "UNKNOWN"),
         beneficiaryName = json.optString("beneficiaryName", ""),
-        maskedAccountDisplay = json.optString("maskedAccountDisplay", "****"),
+        maskedAccountDisplay = json.optString("maskedDestination", json.optString("maskedAccountDisplay", "****")),
         verificationStatus = json.optString("verificationStatus", "PENDING_VERIFICATION"),
         verificationNotes = json.optString("verificationNotes").takeIf { it.isNotBlank() && it != "null" },
         isPrimary = json.optBoolean("isPrimary", true)
@@ -1002,7 +1002,7 @@ class BackendMarketplaceRepository(
         put("ifscCode", input.ifscCode.trim().uppercase(Locale.ROOT))
       }
       if (!input.upiVpa.isNullOrBlank()) {
-        put("upiVpa", input.upiVpa.trim())
+        put("upiId", input.upiVpa.trim())
       }
     }
     return backendClient.executeJsonRequest(

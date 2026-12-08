@@ -337,10 +337,9 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       .post('/api/v1/partner/marketplace/payout-accounts')
       .set('Authorization', `Bearer ${tokenPartner}`)
       .send({
-        payoutMethod: 'BANK_IMPS_NEFT',
+        payoutMethod: 'UPI_VPA',
         beneficiaryName: 'Pending Partner',
-        accountNumber: '123456789012',
-        ifscCode: 'HDFC0001234',
+        upiId: 'pending.partner@upi',
       });
     assert.equal(blockedPayoutRes.status, 403);
 

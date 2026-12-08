@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -667,10 +668,30 @@ class Phase1BConsentPrivacyPermissionTest {
     }
     assertTrue(consentRequests.contains(true))
 
-    // 3. Withdraw MARKETPLACE_SERVICE_DELIVERY consent via inline Withdraw button
+    // 3. Wait for the booking request to finish before withdrawing consent.
+    // The mock server increments createBookingCalls before its response reaches Compose;
+    // clicking while isSubmittingAction is still true would be a no-op.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      runCatching {
+        composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").assertIsEnabled()
+        true
+      }.getOrDefault(false)
+    }
     composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").performScrollTo().performClick()
     composeRule.waitUntil(timeoutMillis = 5_000) {
       consentRequests.contains(false)
+    }
+    // The mock server records the request before the response is processed by Compose.
+    // Wait for the consent state to update and the withdrawal control to disappear.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      composeRule.onAllNodesWithTag("marketplace_withdraw_consent_btn")
+        .fetchSemanticsNodes().isEmpty()
+    }
+
+    // Catalog refresh after the first booking is asynchronous; wait until the service is selectable again.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      composeRule.onAllNodesWithTag("marketplace_select_service_btn_svc_doc_1b")
+        .fetchSemanticsNodes().isNotEmpty()
     }
 
     // Subsequent booking attempt must re-prompt for consent and NOT auto-create booking

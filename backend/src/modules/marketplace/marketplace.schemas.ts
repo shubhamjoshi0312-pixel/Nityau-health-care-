@@ -13,8 +13,6 @@ import {
 import { z } from 'zod';
 
 const PINCODE_REGEX = /^[1-9][0-9]{5}$/;
-const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
-const BANK_ACC_REGEX = /^[0-9]{9,18}$/;
 const UPI_ID_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
 const UTR_REGEX = /^[A-Za-z0-9\-_]{6,64}$/;
 const OTP_REGEX = /^[0-9]{6}$/;
@@ -85,41 +83,13 @@ export const adminVerifyPartnerProfileSchema = z
 
 export const createPayoutAccountSchema = z
   .object({
-    payoutMethod: z.nativeEnum(PayoutMethodType),
+    // AYUVDWAR pilot payout policy: collect only a UPI VPA. The owner manually
+    // transfers earnings to the bank account linked to this verified UPI ID.
+    payoutMethod: z.literal(PayoutMethodType.UPI_VPA),
     beneficiaryName: z.string().trim().min(2).max(120),
-    accountNumber: z
-      .string()
-      .trim()
-      .regex(BANK_ACC_REGEX, 'Account number must be 9 to 18 digits')
-      .optional(),
-    ifscCode: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(IFSC_REGEX, 'Invalid Indian IFSC code')
-      .optional(),
-    upiId: z.string().trim().regex(UPI_ID_REGEX, 'Invalid UPI ID format').optional(),
+    upiId: z.string().trim().regex(UPI_ID_REGEX, 'Invalid UPI ID format'),
   })
-  .strict()
-  .superRefine((data, ctx) => {
-    if (data.payoutMethod === PayoutMethodType.BANK_IMPS_NEFT) {
-      if (!data.accountNumber || !data.ifscCode) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'accountNumber and ifscCode are required for BANK_IMPS_NEFT payout accounts',
-          path: ['accountNumber'],
-        });
-      }
-    } else if (data.payoutMethod === PayoutMethodType.UPI_VPA) {
-      if (!data.upiId) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'upiId is required for UPI_VPA payout accounts',
-          path: ['upiId'],
-        });
-      }
-    }
-  });
+  .strict();
 
 export const adminVerifyPayoutAccountSchema = z
   .object({
