@@ -604,7 +604,6 @@ fun PartnerMarketplaceConsoleSection(
                       coroutineScope.launch {
                         val res = marketplaceRepository.createPayoutAccount(
                           CreatePartnerPayoutAccountInput(
-                            payoutMethod = "UPI_VPA",
                             beneficiaryName = cleanBeneficiary,
                             upiVpa = cleanUpiVpa
                           )
