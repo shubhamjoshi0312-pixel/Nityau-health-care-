@@ -463,8 +463,8 @@ class BackendPatientRepository(
       return BackendApiResult.Unauthorized(
         code = BackendErrorCodes.UNAUTHORIZED,
         reason = SessionInvalidationReason.UNAUTHORIZED,
-        messageEn = "Please sign in with your NityaAyu account to access patient profile.",
-        messageHi = "कृपया मरीज प्रोफ़ाइल देखने के लिए अपने नित्यायु खाते से लॉगिन करें।"
+        messageEn = "Please sign in with your AYUVDWAR account to access patient profile.",
+        messageHi = "कृपया मरीज प्रोफ़ाइल देखने के लिए अपने आयुव्द्वार खाते से लॉगिन करें।"
       )
     }
     return null

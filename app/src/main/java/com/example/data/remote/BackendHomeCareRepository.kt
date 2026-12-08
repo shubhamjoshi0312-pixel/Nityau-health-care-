@@ -106,8 +106,8 @@ class BackendHomeCareRepository(
       return BackendApiResult.Unauthorized(
         code = BackendErrorCodes.UNAUTHORIZED,
         reason = SessionInvalidationReason.UNAUTHORIZED,
-        messageEn = "Please sign in with your NityaAyu account to manage Home-Care bookings.",
-        messageHi = "कृपया होम-केयर बुकिंग प्रबंधित करने के लिए अपने नित्यायु खाते से लॉगिन करें।"
+        messageEn = "Please sign in with your AYUVDWAR account to manage Home-Care bookings.",
+        messageHi = "कृपया होम-केयर बुकिंग प्रबंधित करने के लिए अपने आयुव्द्वार खाते से लॉगिन करें।"
       )
     }
     return null

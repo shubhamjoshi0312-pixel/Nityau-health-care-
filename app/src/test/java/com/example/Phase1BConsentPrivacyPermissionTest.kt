@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -42,6 +44,8 @@ import com.example.ui.theme.NityaAyuTheme
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -667,10 +671,27 @@ class Phase1BConsentPrivacyPermissionTest {
     }
     assertTrue(consentRequests.contains(true))
 
+    // Wait for the booking request to finish and re-enable actions before withdrawal.
+    // The mock server increments createBookingCalls before the HTTP response is parsed.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      runCatching {
+        composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").assertIsEnabled()
+        true
+      }.getOrDefault(false)
+    }
+    composeRule.waitForIdle()
+
     // 3. Withdraw MARKETPLACE_SERVICE_DELIVERY consent via inline Withdraw button
     composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").performScrollTo().performClick()
     composeRule.waitUntil(timeoutMillis = 5_000) {
       consentRequests.contains(false)
+    }
+
+    // The successful booking refreshes the catalog asynchronously. Wait for the
+    // service card to return before starting the next booking attempt.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      composeRule.onAllNodesWithTag("marketplace_select_service_btn_svc_doc_1b")
+        .fetchSemanticsNodes().isNotEmpty()
     }
 
     // Subsequent booking attempt must re-prompt for consent and NOT auto-create booking
@@ -818,6 +839,9 @@ class Phase1BConsentPrivacyPermissionTest {
 
     composeRule.onNodeWithTag("open_create_booking_dialog_btn").performScrollTo().performClick()
     composeRule.waitForIdle()
+    composeRule.onNodeWithTag("booking_input_date").assertTextContains(
+      LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1).toString()
+    )
     composeRule.onNodeWithTag("booking_input_address").performTextInput("Ward 4, Todabhim")
     composeRule.onNodeWithTag("submit_booking_btn").performClick()
     composeRule.waitForIdle()

@@ -51,6 +51,9 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Avoid the obsolete SDK 'tools' package; use supported platform-tools only.
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -63,6 +66,19 @@ jobs:
 
       - name: Run Android unit and Robolectric tests
         run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Create ephemeral CI-only Android debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Assemble debug APK with offline-safe API configuration
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug

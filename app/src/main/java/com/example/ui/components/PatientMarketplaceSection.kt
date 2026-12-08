@@ -129,8 +129,8 @@ fun PatientMarketplaceSection(
   fun loadCatalogAndBookings(categoryOverride: String? = selectedCategoryCode) {
     if (!isServerSessionActive) {
       catalogState = RemoteResourceState.OfflineLocalOnly(
-        noticeEn = "Local Offline / Sandbox Mode: Connect to the NityaAyu backend server and sign in to browse verified partners.",
-        noticeHi = "लोकल ऑफ़लाइन / सैंडबॉक्स मोड: सत्यापित पार्टनर्स देखने के लिए नित्यायु सर्वर से जुड़ें और लॉगिन करें।"
+        noticeEn = "Local Offline / Sandbox Mode: Connect to the AYUVDWAR backend server and sign in to browse verified partners.",
+        noticeHi = "लोकल ऑफ़लाइन / सैंडबॉक्स मोड: सत्यापित पार्टनर्स देखने के लिए आयुव्द्वार सर्वर से जुड़ें और लॉगिन करें।"
       )
       bookingsState = RemoteResourceState.OfflineLocalOnly(
         noticeEn = "No server marketplace bookings loaded in offline mode.",
@@ -893,8 +893,8 @@ fun PatientMarketplaceSection(
                 purpose = "MARKETPLACE_SERVICE_DELIVERY",
                 titleEn = "Partner Healthcare Data-Sharing Consent",
                 titleHi = "स्वास्थ्य पार्टनर डेटा साझाकरण सहमति",
-                explanationEn = "To confirm your booking with ${partner.displayName}, NityaAyu must share your booking details, service address, and optional clinical notes with this verified healthcare partner.",
-                explanationHi = "${partner.displayName} के साथ आपकी बुकिंग की पुष्टि करने के लिए, नित्यायु को आपका बुकिंग विवरण, सेवा पता और क्लिनिकल नोट्स इस सत्यापित स्वास्थ्य पार्टनर के साथ साझा करने की अनुमति चाहिए।",
+                explanationEn = "To confirm your booking with ${partner.displayName}, AYUVDWAR must share your booking details, service address, and optional clinical notes with this verified healthcare partner.",
+                explanationHi = "${partner.displayName} के साथ आपकी बुकिंग की पुष्टि करने के लिए, आयुव्द्वार को आपका बुकिंग विवरण, सेवा पता और क्लिनिकल नोट्स इस सत्यापित स्वास्थ्य पार्टनर के साथ साझा करने की अनुमति चाहिए।",
                 dataSharedSummaryEn = "Data shared: Patient name/contact, selected service (${svc.serviceNameEn}), address, and optional clinical notes. You can withdraw this consent anytime.",
                 dataSharedSummaryHi = "साझा डेटा: मरीज का नाम/संपर्क, चयनित सेवा (${svc.serviceNameHi.ifBlank { svc.serviceNameEn }}), सेवा का पता और ऐच्छिक क्लिनिकल नोट्स। आप इस सहमति को कभी भी वापस ले सकते हैं।",
                 onGrantConsent = {
@@ -1232,7 +1232,7 @@ fun PatientMarketplaceSection(
                         coroutineScope.launch {
                           val confRes = resolvedRepository.confirmServiceCompletionByPatient(
                             bookingId = booking.id,
-                            confirmationNotes = "Confirmed directly by patient in NityaAyu Android app"
+                            confirmationNotes = "Confirmed directly by patient in AYUVDWAR Android app"
                           )
                           isSubmittingAction = false
                           if (confRes is BackendApiResult.Success) {

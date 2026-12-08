@@ -713,7 +713,7 @@ fun PatientMedicalRecordsSection(
             text = if (isHindi)
               "अभी तक किसी सत्यापित लैब पार्टनर द्वारा आपके खाते में कोई रिपोर्ट अपलोड नहीं की गई है।"
             else
-              "No laboratory reports have been uploaded by verified NityaAyu lab partners for your bookings yet.",
+              "No laboratory reports have been uploaded by verified AYUVDWAR lab partners for your bookings yet.",
             fontSize = 12.sp,
             color = TextMuted,
             modifier = Modifier.testTag("lab_reports_tab_empty")
