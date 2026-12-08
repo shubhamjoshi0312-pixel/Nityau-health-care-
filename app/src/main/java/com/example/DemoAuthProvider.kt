@@ -209,8 +209,8 @@ object ProductionDisabledAuthProvider : DemoAuthProvider {
 
   override fun exploreGuest(): DemoAuthResult {
     return DemoAuthResult.Failure(
-      messageEn = "Guest Preview Disabled: Guest preview is not available in production release builds. Please sign in with your NityaAyu account.",
-      messageHi = "अतिथि पूर्वावलोकन बंद है: उत्पादन रिलीज़ बिल्ड में अतिथि मोड उपलब्ध नहीं है। कृपया अपने नित्यायु खाते से लॉगिन करें।"
+      messageEn = "Guest Preview Disabled: Guest preview is not available in production release builds. Please sign in with your AYUVDWAR account.",
+      messageHi = "अतिथि पूर्वावलोकन बंद है: उत्पादन रिलीज़ बिल्ड में अतिथि मोड उपलब्ध नहीं है। कृपया अपने आयुव्द्वार खाते से लॉगिन करें।"
     )
   }
 }
