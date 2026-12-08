@@ -286,17 +286,17 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       password: 'PatientPassword1',
       fullName: 'Ramesh Iyer',
     });
-    const nurseARes = await request(app).post('/api/v1/auth/register').send({
+    const nurseA = testPrismaAdapter.seedTestUser({
+      id: 'phase8b-staff-nurse-a',
       mobile: '9333344442',
-      password: 'NurseAPassword1',
+      role: UserRole.STAFF_NURSE,
       fullName: 'NurseKavita',
-      role: UserRole.STAFF_NURSE,
     });
-    const nurseBRes = await request(app).post('/api/v1/auth/register').send({
+    const nurseB = testPrismaAdapter.seedTestUser({
+      id: 'phase8b-staff-nurse-b',
       mobile: '9333344443',
-      password: 'NurseBPassword1',
-      fullName: 'NurseSunita',
       role: UserRole.STAFF_NURSE,
+      fullName: 'NurseSunita',
     });
 
     const opsAdmin = testPrismaAdapter.seedTestUser({
@@ -312,9 +312,17 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     });
 
     const patToken = patRes.body.data.accessToken;
-    const nurseAToken = nurseARes.body.data.accessToken;
-    const nurseBToken = nurseBRes.body.data.accessToken;
-    const nurseAId = nurseARes.body.data.user.id;
+    const nurseAToken = cryptoUtil.signAccessToken({
+      userId: nurseA.id,
+      mobile: nurseA.mobile,
+      role: UserRole.STAFF_NURSE,
+    });
+    const nurseBToken = cryptoUtil.signAccessToken({
+      userId: nurseB.id,
+      mobile: nurseB.mobile,
+      role: UserRole.STAFF_NURSE,
+    });
+    const nurseAId = nurseA.id;
 
     await request(app)
       .put('/api/v1/patient/consents')
@@ -516,14 +524,17 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
         consentVersion: '1.0',
       });
 
-    const nurseRes = await request(app).post('/api/v1/auth/register').send({
+    const nurse = testPrismaAdapter.seedTestUser({
+      id: 'phase8b-ist-staff-nurse',
       mobile: '9888877773',
-      password: 'IstNursePassword1',
+      role: UserRole.STAFF_NURSE,
       fullName: 'IST Staff Nurse',
+    });
+    const nurseToken = cryptoUtil.signAccessToken({
+      userId: nurse.id,
+      mobile: nurse.mobile,
       role: UserRole.STAFF_NURSE,
     });
-    assert.strictEqual(nurseRes.status, 201);
-    const nurseToken = nurseRes.body.data.accessToken as string;
 
     // 5. Invalid calendar dates (2027-02-31, non-leap 2026-02-29, 2026-13-01, 2026-00-10) -> HTTP 422 VALIDATION_ERROR in both HomeCareService and StaffAvailabilityService
     for (const invalidDate of ['2027-02-31', '2026-02-29', '2026-13-01', '2026-00-10']) {
