@@ -955,7 +955,7 @@ fun HomeCareAndServerSyncSection(
   if (showCreateBookingDialog) {
     var selectedServiceType by remember { mutableStateOf("STAFF_NURSE") }
     var selectedShiftType by remember { mutableStateOf("MORNING") }
-    var serviceDate by remember { mutableStateOf("2026-11-01") }
+    var serviceDate by remember { mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString()) }
     var addressLine by remember { mutableStateOf("") }
     var city by remember { mutableStateOf(localProfile?.city ?: "") }
     var stateName by remember { mutableStateOf("Rajasthan") }
@@ -981,9 +981,9 @@ fun HomeCareAndServerSyncSection(
         ) {
           Text(
             text = if (isHindi)
-              "सर्वर से पुष्टि मिलने के बाद ही बुकिंग संदर्भ (Booking Reference) जारी किया जाएगा।"
+              "सर्वर अनुरोध दर्ज करने पर संदर्भ देगा। यह सेवा की अंतिम पुष्टि नहीं है; सेवा तभी निश्चित होगी जब सत्यापित स्टाफ आवंटित हो और उपलब्धता की पुष्टि मिले।"
             else
-              "A booking is confirmed only after the AYUVDWAR backend server validates and stores the request.",
+              "A successful server response records your request as PENDING_ASSIGNMENT; it does not confirm staff availability. The service is confirmed only after verified staff are assigned.",
             fontSize = 12.sp,
             color = TextMuted
           )
@@ -1092,9 +1092,9 @@ fun HomeCareAndServerSyncSection(
                 is BackendApiResult.Success -> {
                   bookingActionIsError = false
                   bookingActionBanner = if (isHindi) {
-                    "सर्वर द्वारा बुकिंग की पुष्टि की गई: ${res.data.bookingReference}"
+                    "सर्वर पर होम-केयर अनुरोध दर्ज हुआ: ${res.data.bookingReference} (${res.data.statusLabel})"
                   } else {
-                    "Server confirmed booking: ${res.data.bookingReference} (${res.data.statusLabel})"
+                    "Server recorded home-care request: ${res.data.bookingReference} (${res.data.statusLabel})"
                   }
                   showCreateBookingDialog = false
                   refreshBookingsOnly()
@@ -1148,8 +1148,8 @@ fun HomeCareAndServerSyncSection(
       purpose = "HOME_CARE_CLINICAL_DELIVERY",
       titleEn = "Home-Care Nursing & Caregiver Data-Sharing Consent",
       titleHi = "होम-केयर नर्सिंग और केयरगिवर डेटा साझाकरण सहमति",
-      explanationEn = "To dispatch a verified Staff Nurse, GDA Caregiver, or Physiotherapist to your home, AYUVDWAR requires your explicit HOME_CARE_CLINICAL_DELIVERY consent to share your home address, shift schedule, and care requirements with the assigned clinical team.",
-      explanationHi = "आपके घर पर सत्यापित स्टाफ नर्स, जीडीए केयरगिवर या फिजियोथेरेपिस्ट भेजने के लिए, आयुव्द्वार को आपका घर का पता, शिफ्ट समय और देखभाल आवश्यकताएं संबंधित क्लिनिकल टीम के साथ साझा करने हेतु आपकी स्पष्ट HOME_CARE_CLINICAL_DELIVERY सहमति चाहिए।",
+      explanationEn = "To review your request and, if availability is confirmed, assign a verified Staff Nurse, GDA Caregiver, or Physiotherapist, AYUVDWAR requires your explicit HOME_CARE_CLINICAL_DELIVERY consent to share your home address, shift schedule, and care requirements with the assigned clinical team.",
+      explanationHi = "आपके अनुरोध की समीक्षा और उपलब्धता होने पर सत्यापित स्टाफ नर्स, जीडीए केयरगिवर या फिजियोथेरेपिस्ट आवंटित करने के लिए, आयुव्द्वार को आपका घर का पता, शिफ्ट समय और देखभाल आवश्यकताएं संबंधित क्लिनिकल टीम के साथ साझा करने हेतु आपकी स्पष्ट HOME_CARE_CLINICAL_DELIVERY सहमति चाहिए।",
       dataSharedSummaryEn = "Data shared: Home visit address (${req?.address.orEmpty()}, ${req?.city.orEmpty()} - ${req?.pincode.orEmpty()}), service & shift (${req?.serviceType.orEmpty()} / ${req?.shiftType.orEmpty()}), and care requirements.",
       dataSharedSummaryHi = "साझा डेटा: होम विज़िट पता (${req?.address.orEmpty()}, ${req?.city.orEmpty()} - ${req?.pincode.orEmpty()}), सेवा एवं शिफ्ट (${req?.serviceType.orEmpty()} / ${req?.shiftType.orEmpty()}), और देखभाल आवश्यकताएं।",
       onGrantConsent = {
@@ -1180,9 +1180,9 @@ fun HomeCareAndServerSyncSection(
             is BackendApiResult.Success -> {
               bookingActionIsError = false
               bookingActionBanner = if (isHindi) {
-                "सर्वर द्वारा बुकिंग की पुष्टि की गई: ${res.data.bookingReference}"
+                "सर्वर पर होम-केयर अनुरोध दर्ज हुआ: ${res.data.bookingReference} (${res.data.statusLabel})"
               } else {
-                "Server confirmed booking: ${res.data.bookingReference} (${res.data.statusLabel})"
+                "Server recorded home-care request: ${res.data.bookingReference} (${res.data.statusLabel})"
               }
               showCreateBookingDialog = false
               refreshBookingsOnly()
