@@ -312,11 +312,8 @@ data class RegisterPartnerProfileInput(
 )
 
 data class CreatePartnerPayoutAccountInput(
-  val payoutMethod: String,
   val beneficiaryName: String,
-  val accountNumber: String? = null,
-  val ifscCode: String? = null,
-  val upiVpa: String? = null
+  val upiVpa: String
 )
 
 data class CreatePartnerServiceCatalogInput(
@@ -585,9 +582,9 @@ class BackendMarketplaceRepository(
       return RemotePartnerPayoutAccountDto(
         id = json.optString("id", ""),
         partnerProfileId = json.optString("partnerProfileId", ""),
-        payoutMethod = json.optString("payoutMethod", "BANK_IMPS_NEFT"),
+        payoutMethod = json.optString("payoutMethod", "UNKNOWN"),
         beneficiaryName = json.optString("beneficiaryName", ""),
-        maskedAccountDisplay = json.optString("maskedAccountDisplay", "****"),
+        maskedAccountDisplay = json.optString("maskedDestination", json.optString("maskedAccountDisplay", "****")),
         verificationStatus = json.optString("verificationStatus", "PENDING_VERIFICATION"),
         verificationNotes = json.optString("verificationNotes").takeIf { it.isNotBlank() && it != "null" },
         isPrimary = json.optBoolean("isPrimary", true)
@@ -1007,17 +1004,9 @@ class BackendMarketplaceRepository(
   ): BackendApiResult<RemotePartnerPayoutAccountDto> {
     checkProtectedSessionGuard()?.let { return it }
     val body = JSONObject().apply {
-      put("payoutMethod", input.payoutMethod)
+      put("payoutMethod", "UPI_VPA")
       put("beneficiaryName", input.beneficiaryName.trim())
-      if (!input.accountNumber.isNullOrBlank()) {
-        put("accountNumber", input.accountNumber.trim())
-      }
-      if (!input.ifscCode.isNullOrBlank()) {
-        put("ifscCode", input.ifscCode.trim().uppercase(Locale.ROOT))
-      }
-      if (!input.upiVpa.isNullOrBlank()) {
-        put("upiVpa", input.upiVpa.trim())
-      }
+      put("upiId", input.upiVpa.trim())
     }
     return backendClient.executeJsonRequest(
       method = "POST",
