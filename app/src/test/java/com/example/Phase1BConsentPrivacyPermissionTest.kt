@@ -840,7 +840,7 @@ class Phase1BConsentPrivacyPermissionTest {
     composeRule.onNodeWithTag("open_create_booking_dialog_btn").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("booking_input_date").assertTextContains(
-      LocalDate.now(ZoneId.of("Asia/Kolkata")).toString()
+      LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1).toString()
     )
     composeRule.onNodeWithTag("booking_input_address").performTextInput("Ward 4, Todabhim")
     composeRule.onNodeWithTag("submit_booking_btn").performClick()
