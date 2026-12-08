@@ -145,7 +145,7 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
   // 2. SUPER_ADMIN USER PROVISIONING & RBAC BOUNDARIES
   // ===========================================================================
 
-  test('User Provisioning & RBAC: SUPER_ADMIN can create OPERATIONS_ADMIN and STAFF_NURSE, while non-SUPER_ADMIN roles are blocked with 403', async () => {
+  test('User Provisioning & RBAC: SUPER_ADMIN can create provider and delegated admin accounts, while non-SUPER_ADMIN roles are blocked with 403', async () => {
     const { superAdminToken } = await bootstrapAndLoginSuperAdmin();
 
     // 1. SUPER_ADMIN creates an OPERATIONS_ADMIN
@@ -161,6 +161,20 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
     assert.strictEqual(createOpsRes.status, 201);
     assert.strictEqual(createOpsRes.body.data.role, UserRole.OPERATIONS_ADMIN);
     assert.strictEqual(createOpsRes.body.data.passwordHash, undefined);
+
+    // SUPER_ADMIN provisions provider accounts; public self-registration cannot create them.
+    const createDoctorRes = await request(app)
+      .post('/api/v1/admin/users')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({
+        mobile: '9900000013',
+        password: 'DoctorProvider123!',
+        fullName: 'Owner Created Doctor',
+        role: UserRole.DOCTOR,
+      });
+    assert.strictEqual(createDoctorRes.status, 201);
+    assert.strictEqual(createDoctorRes.body.data.role, UserRole.DOCTOR);
+    assert.strictEqual(createDoctorRes.body.data.passwordHash, undefined);
 
     // The one-time bootstrap is the only path that may create a SUPER_ADMIN.
     const createSecondSuperAdmin = await request(app)
