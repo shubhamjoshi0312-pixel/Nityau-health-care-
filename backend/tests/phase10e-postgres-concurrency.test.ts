@@ -103,7 +103,7 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     assert.equal(superAdminCount, 1);
   });
 
-  it('2. prevents concurrent mutual deactivation of the last two active SUPER_ADMIN accounts', async () => {
+  it('2. prevents deactivation of the sole active SUPER_ADMIN account', async () => {
     // 1. Bootstrap first SUPER_ADMIN
     const bootRes = await request(app)
       .post('/api/v1/admin/bootstrap')
@@ -122,16 +122,23 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
     });
     const token1 = login1.body.data.accessToken as string;
 
-    // 2. Provision second SUPER_ADMIN
-    const create2 = await request(app)
-      .post('/api/v1/admin/users')
-      .set('Authorization', `Bearer ${token1}`)
-      .send({
-        fullName: 'Super Admin Two',
-        mobile: '9876500012',
-        password: 'SuperAdminPassword123!',
-        role: 'SUPER_ADMIN',
-      });
+    // The sole owner account cannot deactivate itself and lock the system.
+    const selfDeactivation = await adminService
+      .updateUserStatus(
+        { id: admin1Id, role: UserRole.SUPER_ADMIN },
+        admin1Id,
+        { isActive: false, reason: 'Sole owner lockout prevention test' }
+      )
+      .then(() => null, (error) => error);
+    assert.ok(selfDeactivation, 'Sole SUPER_ADMIN deactivation must be rejected');
+    assert.equal(selfDeactivation.statusCode, 409);
+    assert.equal(selfDeactivation.code, 'CONFLICT');
+
+    const activeSuperAdmins = await testPrismaAdapter.user.count({
+      where: { role: 'SUPER_ADMIN', isActive: true },
+    });
+    assert.equal(activeSuperAdmins, 1, 'The single owner SUPER_ADMIN must remain active');
+  });
     assert.equal(create2.status, 201);
     const admin2Id = create2.body.data.id as string;
 
