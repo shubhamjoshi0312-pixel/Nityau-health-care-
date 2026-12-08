@@ -209,8 +209,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </h3>
             <p style={{ fontSize: '0.9rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'सेवा पूर्ण होने की पुष्टि रोगी के 6-अंकीय OTP से होती है और रोगी का स्वास्थ्य डेटा AES-256-GCM एन्क्रिप्शन व DPDP सहमति से सुरक्षित रहता है।',
-                'Service completion is protected by a patient-held 6-digit OTP and explicit DPDP 2023 purpose consents with AES-256-GCM encrypted PHI.'
+                'सेवा पूर्ण होने की पुष्टि रोगी के 6-अंकीय OTP से होती है। सर्वर पर चुनिंदा संवेदनशील बुकिंग और पार्टनर विवरण AES-256-GCM से एन्क्रिप्ट किए जाते हैं; सेवा के लिए डेटा साझाकरण अलग स्पष्ट सहमति पर आधारित है।',
+                'Service completion uses a patient-held 6-digit OTP. Selected sensitive booking and partner fields are encrypted at rest using AES-256-GCM; service-related data sharing requires explicit purpose-specific consent.'
               )}
             </p>
           </div>
