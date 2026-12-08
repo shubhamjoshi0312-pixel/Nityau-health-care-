@@ -134,12 +134,12 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
           </button>
           <div>
             <h1 style={{ fontSize: '1.35rem', margin: 0 }}>
-              {t('होम-केयर नर्सिंग, ICU एवं GDA शिफ्ट बुकिंग', 'Clinical Home-Care Nursing, ICU & GDA Shift Booking')}
+              {t('होम-केयर नर्सिंग, ICU एवं GDA शिफ्ट अनुरोध', 'Clinical Home-Care Nursing, ICU & GDA Shift Request')}
             </h1>
             <span style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
               {t(
-                'घर पर प्रशिक्षित स्टाफ नर्स, ICU नर्स, GDA केयरगिवर और फिजियोथेरेपी शिफ्ट बुक करें',
-                'Book verified clinical nursing, elderly GDA care, and physiotherapy shifts at your home'
+                'घर पर नर्सिंग, ICU, GDA या फिजियोथेरेपी सेवा के लिए अनुरोध भेजें। पुष्टि सत्यापित स्टाफ की उपलब्धता और आवंटन के बाद होगी।',
+                'Request home-care nursing, ICU, GDA, or physiotherapy. Confirmation follows verified staff availability and assignment.'
               )}
             </span>
           </div>
@@ -153,8 +153,8 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
         <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
           <h2 style={{ fontSize: '1.3rem' }}>
             {t(
-              'होम-केयर नर्सिंग शिफ्ट बुक करने के लिए कृपया रोगी खाते से लॉगिन करें',
-              'Please Sign In with a Patient Account to Book Home-Care Shifts'
+              'होम-केयर शिफ्ट अनुरोध भेजने के लिए कृपया रोगी खाते से लॉगिन करें',
+              'Please Sign In with a Patient Account to Request Home-Care Shifts'
             )}
           </h2>
           <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 580, margin: '0 auto 1.25rem' }}>
@@ -196,7 +196,7 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
             {createdBooking && (
               <div className="alert alert-success" role="status">
                 <h3 style={{ margin: '0 0 0.4rem', color: 'var(--nitya-success-green)' }}>
-                  ✓ {t('होम-केयर बुकिंग दर्ज हो गई है!', 'Home-Care Shift Booking Recorded!')}
+                  ✓ {t('होम-केयर अनुरोध दर्ज हो गया है!', 'Home-Care Shift Request Recorded!')}
                 </h3>
                 <p style={{ margin: '0 0 0.5rem' }}>
                   <strong>{t('बुकिंग संदर्भ (Reference):', 'Reference:')}</strong>{' '}
@@ -208,6 +208,12 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
                   {createdBooking.shiftDisplay.startTime} – {createdBooking.shiftDisplay.endTime})
                   <br />
                   <strong>{t('स्थिति:', 'Status:')}</strong> {createdBooking.statusLabel}
+                </p>
+                <p style={{ margin: '0 0 0.6rem', fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
+                  {t(
+                    'यह अनुरोध दर्ज होने की पुष्टि है, सेवा की अंतिम पुष्टि नहीं। सेवा तभी निश्चित होगी जब सत्यापित स्टाफ आवंटित हो और उपलब्धता की पुष्टि मिले।',
+                    'This confirms that your request was recorded, not that the service is finally confirmed. The service is confirmed only after verified staff are assigned and availability is confirmed.'
+                  )}
                 </p>
                 <button
                   type="button"
@@ -281,6 +287,7 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
                     className="form-input"
                     value={serviceDate}
                     onChange={(e) => setServiceDate(e.target.value)}
+                    min={tomorrowDate}
                     required
                   />
                 </div>
@@ -423,8 +430,8 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
                 disabled={isSubmitting}
               >
                 {isSubmitting
-                  ? t('शिफ्ट बुकिंग दर्ज हो रही है...', 'Booking Home-Care Shift...')
-                  : t('होम-केयर शिफ्ट बुक करें', 'Book Home-Care Shift')}
+                  ? t('शिफ्ट अनुरोध दर्ज हो रहा है...', 'Submitting Home-Care Request...')
+                  : t('होम-केयर शिफ्ट अनुरोध भेजें', 'Request Home-Care Shift')}
               </button>
             </form>
           </div>
@@ -437,8 +444,8 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
               <li>
                 <strong>{t('प्रशासनिक स्टाफ आवंटन:', 'Clinical Admin Dispatch:')}</strong>{' '}
                 {t(
-                  'आपकी बुकिंग दर्ज होने के बाद क्लिनिकल एडमिन द्वारा सत्यापित नर्स या GDA केयरगिवर को शिफ्ट आवंटित की जाती है।',
-                  'Once requested, Clinical Administration assigns a verified nurse or GDA caregiver to your shift.'
+                  'आपका अनुरोध पहले क्लिनिकल एडमिन की कतार में जाता है। सत्यापित नर्स या GDA तभी आवंटित होंगे जब उनकी उपलब्धता की पुष्टि हो जाएगी।',
+                  'Your request first enters the Clinical Administration queue. A verified nurse or GDA is assigned only after availability is confirmed.'
                 )}
               </li>
               <li>
