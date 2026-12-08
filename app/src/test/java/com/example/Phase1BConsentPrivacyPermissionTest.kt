@@ -686,6 +686,12 @@ class Phase1BConsentPrivacyPermissionTest {
     composeRule.waitUntil(timeoutMillis = 5_000) {
       consentRequests.contains(false)
     }
+    // The mock server records the request before the response is processed by Compose.
+    // Wait for the consent state to update and the withdrawal control to disappear.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      composeRule.onAllNodesWithTag("marketplace_withdraw_consent_btn")
+        .fetchSemanticsNodes().isEmpty()
+    }
 
     // The successful booking refreshes the catalog asynchronously. Wait for the
     // service card to return before starting the next booking attempt.
