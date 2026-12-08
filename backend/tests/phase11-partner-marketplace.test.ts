@@ -217,15 +217,30 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       {
         token: partnerActor.token,
         body: {
-          payoutMethod: PayoutMethodType.BANK_IMPS_NEFT,
+          payoutMethod: PayoutMethodType.UPI_VPA,
           beneficiaryName: 'NityaAyu Partner Clinic LLP',
-          accountNumber: `91827364${Math.floor(1000 + Math.random() * 8999)}`,
-          ifscCode: 'HDFC0001234',
+          upiId: 'clinic.partner@upi',
         },
       }
     );
     assert.equal(payoutAccRes.status, 201);
     const payoutAccountId = payoutAccRes.body.data.id as string;
+
+    const rejectedBankPayoutRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-accounts',
+      {
+        token: partnerActor.token,
+        body: {
+          payoutMethod: PayoutMethodType.BANK_IMPS_NEFT,
+          beneficiaryName: 'Bank Details Must Not Be Collected',
+          accountNumber: '123456789012',
+          ifscCode: 'HDFC0001234',
+        },
+      }
+    );
+    assert.equal(rejectedBankPayoutRes.status, 400);
 
     const verifyAccRes = await sendRequest(
       baseUrl,
@@ -2023,9 +2038,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       resourceType: 'PartnerPayoutAccount',
       resourceId: setup.payoutAccountId,
       details: {
-        payoutMethod: 'BANK_IMPS_NEFT',
-        accountNumber: '9999888877776666',
-        ifscCode: 'HDFC0001234',
+        payoutMethod: 'UPI_VPA',
         upiId: 'secret@upi',
         registrationNumber: 'NMC-SECRET',
         clinicalNotes: 'Secret clinical note',
@@ -2034,7 +2047,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     });
     const recordedEvents = auditService.getRecordedEvents();
     const lastAudit = recordedEvents[recordedEvents.length - 1];
-    assert.equal(lastAudit.details?.payoutMethod, 'BANK_IMPS_NEFT');
+    assert.equal(lastAudit.details?.payoutMethod, 'UPI_VPA');
     assert.equal(lastAudit.details?.accountNumber, undefined);
     assert.equal(lastAudit.details?.ifscCode, undefined);
     assert.equal(lastAudit.details?.upiId, undefined);
