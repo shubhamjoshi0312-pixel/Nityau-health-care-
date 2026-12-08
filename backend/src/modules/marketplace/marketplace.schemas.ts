@@ -13,8 +13,6 @@ import {
 import { z } from 'zod';
 
 const PINCODE_REGEX = /^[1-9][0-9]{5}$/;
-const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
-const BANK_ACC_REGEX = /^[0-9]{9,18}$/;
 const UPI_ID_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
 const UTR_REGEX = /^[A-Za-z0-9\-_]{6,64}$/;
 const OTP_REGEX = /^[0-9]{6}$/;
