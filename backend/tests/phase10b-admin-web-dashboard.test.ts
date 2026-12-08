@@ -104,7 +104,7 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.equal(htmlRes.headers['x-content-type-options'], 'nosniff');
     assert.equal(htmlRes.headers['x-frame-options'], 'DENY');
     assert.match(htmlRes.headers['cache-control'] || '', /no-store/);
-    assert.match(htmlRes.text, /NityaAyu Healthcare — Admin Operations Dashboard/);
+    assert.match(htmlRes.text, /AYUVDWAR Healthcare — Admin Operations Dashboard/);
 
     const cssRes = await request(app).get('/admin/styles.css');
     assert.equal(cssRes.status, 200);
