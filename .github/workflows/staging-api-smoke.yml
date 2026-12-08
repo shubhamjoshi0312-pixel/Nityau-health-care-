@@ -30,6 +30,16 @@ jobs:
           echo
           grep -qiF "access-control-allow-origin: $WEB_ORIGIN" "$headers"
 
+          privacy_headers="$(mktemp)"
+          privacy_body="$(mktemp)"
+          curl --fail --silent --show-error --max-time 60 \
+            -D "$privacy_headers" -o "$privacy_body" \
+            -H "Origin: $WEB_ORIGIN" \
+            "$BASE_URL/api/v1/privacy/documents"
+          jq -e '.success == true' "$privacy_body" >/dev/null
+          grep -qiF "access-control-allow-origin: $WEB_ORIGIN" "$privacy_headers"
+          echo "Public privacy documents endpoint: HTTP 200 and valid success response."
+
           preflight="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 3 --max-time 60 \
             -D - -o /dev/null -X OPTIONS \
             -H "Origin: $WEB_ORIGIN" \
