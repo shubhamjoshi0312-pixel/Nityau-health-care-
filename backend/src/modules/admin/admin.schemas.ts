@@ -36,7 +36,10 @@ export const createManagedUserSchema = z
     mobile: indianMobileSchema,
     password: strongPasswordSchema,
     fullName: z.string().trim().min(2, 'fullName is required').max(100),
-    role: z.nativeEnum(UserRole),
+    role: z.nativeEnum(UserRole).refine(
+      (role) => role !== UserRole.SUPER_ADMIN,
+      'SUPER_ADMIN accounts can only be created through the one-time bootstrap flow'
+    ),
   })
   .strict();
 
