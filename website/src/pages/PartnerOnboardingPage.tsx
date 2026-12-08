@@ -59,11 +59,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [clinicAddress, setClinicAddress] = useState('');
 
   // Payout Account Form (F-07)
-  const [payoutMethod, setPayoutMethod] = useState<'UPI_VPA' | 'BANK_IMPS_NEFT'>('UPI_VPA');
   const [beneficiaryName, setBeneficiaryName] = useState('');
   const [upiId, setUpiId] = useState('');
-  const [accountNumber, setAccountNumber] = useState('');
-  const [ifscCode, setIfscCode] = useState('');
 
   // Service Catalog Form (INR input converted to exact integer paise)
   const [serviceCode, setServiceCode] = useState('GEN_CONSULT_01');
@@ -185,16 +182,22 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       return;
     }
 
+    const cleanUpiId = upiId.trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$/.test(cleanUpiId)) {
+      setErrorMsg(
+        t(
+          'कृपया सही UPI ID (VPA) दर्ज करें, जैसे clinic@bank। UPI PIN या OTP कभी न दें।',
+          'Please enter a valid UPI ID (VPA), e.g. clinic@bank. Never share a UPI PIN or OTP.'
+        )
+      );
+      return;
+    }
+
     try {
       await partnerApi.createPayoutAccount({
-        payoutMethod,
+        payoutMethod: 'UPI_VPA',
         beneficiaryName: beneficiaryName.trim(),
-        ...(payoutMethod === 'UPI_VPA'
-          ? { upiId: upiId.trim() }
-          : {
-              accountNumber: accountNumber.trim(),
-              ifscCode: ifscCode.trim().toUpperCase(),
-            }),
+        upiId: cleanUpiId,
       });
       setSuccessMsg(
         t(
@@ -203,8 +206,6 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
         )
       );
       setUpiId('');
-      setAccountNumber('');
-      setIfscCode('');
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -839,9 +840,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       >
                         <option value="CLINIC_OR_FACILITY">CLINIC_OR_FACILITY</option>
                         <option value="HOME_VISIT">HOME_VISIT</option>
-                        <option value="TELECONSULTATION">TELECONSULTATION</option>
                         <option value="SAMPLE_PICKUP">SAMPLE_PICKUP</option>
-                        <option value="MEDICINE_DELIVERY">MEDICINE_DELIVERY</option>
                       </select>
                     </div>
 
@@ -1028,26 +1027,9 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 <div className="card">
                   <div>
                     <h3 style={{ fontSize: '1.12rem', marginBottom: '0.85rem' }}>
-                      {t('3. पेआउट खाता पंजीकरण (UPI / बैंक)', '3. Register Payout Account')}
+                      {t('3. UPI पेआउट विवरण', '3. UPI Payout Details')}
                     </h3>
                     <form onSubmit={handleCreatePayoutAccount}>
-                      <div className="form-group">
-                        <label htmlFor="pay-method" className="form-label">
-                          {t('भुगतान माध्यम (Payout Method) *', 'Payout Method *')}
-                        </label>
-                        <select
-                          id="pay-method"
-                          className="form-select"
-                          value={payoutMethod}
-                          onChange={(e) =>
-                            setPayoutMethod(e.target.value as 'UPI_VPA' | 'BANK_IMPS_NEFT')
-                          }
-                        >
-                          <option value="UPI_VPA">{t('UPI VPA (जैसे name@upi)', 'UPI VPA (e.g. name@upi)')}</option>
-                          <option value="BANK_IMPS_NEFT">{t('बैंक खाता (IMPS / NEFT)', 'Bank Account (IMPS / NEFT)')}</option>
-                        </select>
-                      </div>
-
                       <div className="form-group">
                         <label htmlFor="pay-beneficiary" className="form-label">
                           {t('लाभार्थी का नाम (Beneficiary Name) *', 'Beneficiary Name *')}
@@ -1063,55 +1045,27 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         />
                       </div>
 
-                      {payoutMethod === 'UPI_VPA' ? (
-                        <div className="form-group">
-                          <label htmlFor="pay-upi" className="form-label">
-                            {t('UPI ID (VPA) *', 'UPI ID (VPA) *')}
-                          </label>
-                          <input
-                            id="pay-upi"
-                            type="text"
-                            className="form-input"
-                            value={upiId}
-                            onChange={(e) => setUpiId(e.target.value)}
-                            placeholder="clinic@sbi"
-                            required
-                          />
-                        </div>
-                      ) : (
-                        <>
-                          <div className="form-group">
-                            <label htmlFor="pay-acc" className="form-label">
-                              {t('बैंक खाता संख्या (9–18 अंक) *', 'Bank Account Number (9–18 digits) *')}
-                            </label>
-                            <input
-                              id="pay-acc"
-                              type="text"
-                              className="form-input"
-                              value={accountNumber}
-                              onChange={(e) => setAccountNumber(e.target.value.replace(/[^0-9]/g, ''))}
-                              placeholder="123456789012"
-                              required
-                            />
-                          </div>
-
-                          <div className="form-group">
-                            <label htmlFor="pay-ifsc" className="form-label">
-                              {t('IFSC कोड (IFSC Code) *', 'Bank IFSC Code *')}
-                            </label>
-                            <input
-                              id="pay-ifsc"
-                              type="text"
-                              maxLength={11}
-                              className="form-input"
-                              value={ifscCode}
-                              onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
-                              placeholder="SBIN0001234"
-                              required
-                            />
-                          </div>
-                        </>
-                      )}
+                      <div className="form-group">
+                        <label htmlFor="pay-upi" className="form-label">
+                          {t('UPI ID (VPA) *', 'UPI ID (VPA) *')}
+                        </label>
+                        <input
+                          id="pay-upi"
+                          type="text"
+                          autoComplete="off"
+                          className="form-input"
+                          value={upiId}
+                          onChange={(e) => setUpiId(e.target.value)}
+                          placeholder="clinic@bank"
+                          required
+                        />
+                        <p className="form-help">
+                          {t(
+                            'आपकी कमाई का भुगतान इस UPI ID से जुड़े बैंक खाते में मालिक द्वारा मैन्युअल रूप से किया जाएगा। UPI PIN या OTP कभी साझा न करें।',
+                            'Your earnings will be transferred manually by the owner to the bank account linked to this UPI ID. Never share your UPI PIN or OTP.'
+                          )}
+                        </p>
+                      </div>
 
                       <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
                         {t('पेआउट खाता सहेजें', 'Save Payout Account')}
