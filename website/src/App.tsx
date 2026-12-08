@@ -62,7 +62,7 @@ const AppContent: React.FC = () => {
       <main className="main-container" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
         <div className="card" style={{ maxWidth: 440, width: '100%', textAlign: 'center', padding: '2rem' }}>
           <p style={{ color: 'var(--nitya-deep-emerald)', fontWeight: 700, margin: 0 }}>
-            NityaAyu Healthcare • सुरक्षित सत्र जाँचा जा रहा है…
+            AYUVDWAR Healthcare • सुरक्षित सत्र जाँचा जा रहा है…
           </p>
         </div>
       </main>
@@ -75,7 +75,7 @@ const AppContent: React.FC = () => {
       <div className="public-site">
         <header className="public-header">
           <div className="public-header-inner">
-            <div className="public-brand"><NityaAyuCrest size={52} /><span><strong>NityaAyu Healthcare</strong><small>नित्यायु • CARE WITH TRUST</small></span></div>
+            <div className="public-brand"><NityaAyuCrest size={52} /><span><strong>AYUVDWAR Healthcare</strong><small>आयुव्द्वार • CARE WITH TRUST</small></span></div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
               <span className="public-location">{t('टोडाभीम, राजस्थान','Todabhim, Rajasthan')}</span>
               <button type="button" className="lang-toggle-btn" onClick={() => setLanguage(language === 'HI' ? 'EN' : 'HI')} aria-label={t('भाषा बदलें','Change language')}>
@@ -120,7 +120,7 @@ const AppContent: React.FC = () => {
           </section>
           <div className="public-emergency">{t('आपातकाल में बुकिंग का इंतज़ार न करें। भारत में 112 या उपलब्ध एम्बुलेंस सहायता 108 पर कॉल करें।','In an emergency, do not wait for a booking. Call 112 or ambulance assistance 108 where available in India.')}</div>
         </main>
-        <footer className="public-footer">NityaAyu Healthcare <span>नित्यायु • CARE WITH TRUST</span></footer>
+        <footer className="public-footer">AYUVDWAR Healthcare <span>आयुव्द्वार • CARE WITH TRUST</span></footer>
       </div>
     );
   }
@@ -135,7 +135,7 @@ const AppContent: React.FC = () => {
           fallback={
             <div className="card" style={{ textAlign: 'center', padding: '2.5rem' }}>
               <p style={{ fontWeight: 600, margin: 0 }}>
-                पृष्ठ लोड हो रहा है... (Loading NityaAyu Healthcare portal...)
+                पृष्ठ लोड हो रहा है... (Loading AYUVDWAR Healthcare portal...)
               </p>
             </div>
           }

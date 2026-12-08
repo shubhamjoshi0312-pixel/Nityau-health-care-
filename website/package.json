@@ -2,11 +2,11 @@
   "name": "nityaayu-healthcare-website",
   "private": true,
   "version": "1.0.0",
-  "description": "NityaAyu Healthcare (नित्यायु) — Bilingual Hindi/English Patient & Partner Web Portal for Todabhim, Rajasthan",
+  "description": "AYUVDWAR Healthcare (आयुव्द्वार) — Bilingual Hindi/English Patient & Partner Web Portal for Todabhim, Rajasthan",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/copy-patient-portal.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

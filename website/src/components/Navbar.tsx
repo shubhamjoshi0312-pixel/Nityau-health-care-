@@ -55,13 +55,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             type="button"
             className="brand-button"
             onClick={() => onNavigate({ page: 'HOME' })}
-            aria-label="NityaAyu Healthcare Home"
+            aria-label="AYUVDWAR Healthcare Home"
           >
             <NityaAyuCrest size={46} />
             <div>
               <div className="brand-title">
-                <span>NityaAyu Healthcare</span>
-                <span style={{ color: 'var(--nitya-gold)' }}>• नित्यायु</span>
+                <span>AYUVDWAR Healthcare</span>
+                <span style={{ color: 'var(--nitya-gold)' }}>• आयुव्द्वार</span>
               </div>
               <div className="brand-subtitle">
                 {t(

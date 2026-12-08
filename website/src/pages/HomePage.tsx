@@ -50,8 +50,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <h1 id="hero-heading" className="hero-title">
           {t(
-            'नित्यायु हेल्थकेयर — आपके परिवार की भरोसेमंद ग्रामीण एवं शहरी स्वास्थ्य सेवा',
-            'NityaAyu Healthcare — Trusted Clinical & Home-Care Portal for Your Family'
+            'आयुव्द्वार हेल्थकेयर — आपके परिवार की भरोसेमंद ग्रामीण एवं शहरी स्वास्थ्य सेवा',
+            'AYUVDWAR Healthcare — Trusted Clinical & Home-Care Portal for Your Family'
           )}
         </h1>
 
@@ -174,8 +174,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       <section aria-labelledby="trust-heading" className="card" style={{ backgroundColor: 'var(--nitya-soft-sage)' }}>
         <h2 id="trust-heading" style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
           {t(
-            'नित्यायु पारदर्शिता, सुरक्षा और क्लिनिकल प्रोटोकॉल (Clinical & Financial Integrity)',
-            'NityaAyu Clinical, Financial & Data Privacy Standards'
+            'आयुव्द्वार पारदर्शिता, सुरक्षा और क्लिनिकल प्रोटोकॉल (Clinical & Financial Integrity)',
+            'AYUVDWAR Clinical, Financial & Data Privacy Standards'
           )}
         </h2>
         <div className="grid-3">
@@ -233,14 +233,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </span>
             <h2 id="android-apk-heading" style={{ fontSize: '1.25rem', marginBottom: '0.4rem' }}>
               {t(
-                'आधिकारिक नित्यायु एंड्रॉइड ऐप (Android APK) और साझा खाता',
-                'Official NityaAyu Android Application & Shared PostgreSQL Account'
+                'आधिकारिक आयुव्द्वार एंड्रॉइड ऐप (Android APK) और साझा खाता',
+                'Official AYUVDWAR Android Application & Shared PostgreSQL Account'
               )}
             </h2>
             <p style={{ fontSize: '0.92rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'आपका एक ही 10-अंकीय मोबाइल नंबर और पासवर्ड इस वेबसाइट (NityaAyu.co.in) और आधिकारिक नित्यायु एंड्रॉइड ऐप दोनों पर काम करता है। सभी बुकिंग, UTR भुगतान और DPDP सहमतियां केंद्रीय PostgreSQL डेटाबेस में तुरंत सिंक होती हैं।',
-                'Your single 10-digit mobile number and password work across both this website (NityaAyu.co.in) and the official NityaAyu Android app. All bookings, UTR payments, and DPDP consents sync centrally through PostgreSQL.'
+                'आपका एक ही 10-अंकीय मोबाइल नंबर और पासवर्ड इस वेबसाइट (AYUVDWAR.co.in) और आधिकारिक आयुव्द्वार एंड्रॉइड ऐप दोनों पर काम करता है। सभी बुकिंग, UTR भुगतान और DPDP सहमतियां केंद्रीय PostgreSQL डेटाबेस में तुरंत सिंक होती हैं।',
+                'Your single 10-digit mobile number and password work across both this website (AYUVDWAR.co.in) and the official AYUVDWAR Android app. All bookings, UTR payments, and DPDP consents sync centrally through PostgreSQL.'
               )}
             </p>
             {import.meta.env.VITE_ANDROID_APK_SHA256 && (

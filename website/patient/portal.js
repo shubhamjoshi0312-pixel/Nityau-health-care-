@@ -37,7 +37,7 @@
     $("accountPanel").classList.remove("hidden");
     $("loginForm").classList.add("hidden");
     $("signupForm").classList.add("hidden");
-    setText("welcomeText", (user.fullName || "NityaAyu सदस्य") + " • " + user.mobile);
+    setText("welcomeText", (user.fullName || "AYUVDWAR सदस्य") + " • " + user.mobile);
     setText("accountStatus", language === "hi" ? "आप सुरक्षित रूप से लॉगिन हैं।" : "You are securely signed in.");
     if (user.role === "PATIENT") {
       $("marketplacePanel").classList.remove("hidden");
@@ -72,7 +72,7 @@
         ? (item.service?.serviceNameHi || item.service?.serviceNameEn || "स्वास्थ्य सेवा")
         : (item.service?.serviceNameEn || "Healthcare service");
       const provider = document.createElement("span");
-      provider.textContent = item.partner?.displayName || "NityaAyu सत्यापित पार्टनर";
+      provider.textContent = item.partner?.displayName || "AYUVDWAR सत्यापित पार्टनर";
       const price = document.createElement("p");
       price.textContent = formatPrice(item.service?.basePricePaise);
       card.append(title, provider, price);
@@ -128,7 +128,7 @@
       const row = document.createElement("article");
       row.className = "service";
       const name = document.createElement("strong");
-      name.textContent = item.serviceSummary?.serviceNameHi || item.serviceSummary?.serviceNameEn || "NityaAyu सेवा";
+      name.textContent = item.serviceSummary?.serviceNameHi || item.serviceSummary?.serviceNameEn || "AYUVDWAR सेवा";
       const provider = document.createElement("p");
       provider.textContent = item.partnerSummary?.displayName || "सेवा प्रदाता";
       const status = document.createElement("p");
