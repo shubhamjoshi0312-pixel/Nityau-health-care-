@@ -19,6 +19,13 @@ on:
     paths:
       - "website/**"
       - "backend/**"
+      - "app/**"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
 
