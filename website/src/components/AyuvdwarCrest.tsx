@@ -1,6 +1,6 @@
 import React from 'react';
 
-export const NityaAyuCrest: React.FC<{ size?: number }> = ({ size = 44 }) => {
+export const AyuvdwarCrest: React.FC<{ size?: number }> = ({ size = 44 }) => {
   return (
     <svg
       width={size}

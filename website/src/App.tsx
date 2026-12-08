@@ -4,7 +4,7 @@ import { type AppPageRoute, Navbar } from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { HomePage } from './pages/HomePage';
-import { NityaAyuCrest } from './components/NityaAyuCrest';
+import { AyuvdwarCrest } from './components/AyuvdwarCrest';
 import { useLanguage } from './context/LanguageContext';
 
 const AuthPage = lazy(() =>
@@ -75,7 +75,7 @@ const AppContent: React.FC = () => {
       <div className="public-site">
         <header className="public-header">
           <div className="public-header-inner">
-            <div className="public-brand"><NityaAyuCrest size={52} /><span><strong>AYUVDWAR Healthcare</strong><small>आयुव्द्वार • CARE WITH TRUST</small></span></div>
+            <div className="public-brand"><AyuvdwarCrest size={52} /><span><strong>AYUVDWAR Healthcare</strong><small>आयुव्द्वार • CARE WITH TRUST</small></span></div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
               <span className="public-location">{t('टोडाभीम, राजस्थान','Todabhim, Rajasthan')}</span>
               <button type="button" className="lang-toggle-btn" onClick={() => setLanguage(language === 'HI' ? 'EN' : 'HI')} aria-label={t('भाषा बदलें','Change language')}>

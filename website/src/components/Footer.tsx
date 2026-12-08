@@ -1,7 +1,7 @@
 import React from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import type { AppPageRoute } from './Navbar';
-import { NityaAyuCrest } from './NityaAyuCrest';
+import { AyuvdwarCrest } from './AyuvdwarCrest';
 
 interface FooterProps {
   onNavigate: (route: AppPageRoute) => void;
@@ -15,7 +15,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
       <div className="footer-inner">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
-            <NityaAyuCrest size={40} />
+            <AyuvdwarCrest size={40} />
             <div>
               <strong style={{ fontSize: '1.1rem', color: '#ffffff', display: 'block' }}>
                 AYUVDWAR Healthcare (आयुव्द्वार)

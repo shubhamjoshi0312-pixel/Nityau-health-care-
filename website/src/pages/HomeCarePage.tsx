@@ -431,7 +431,7 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
 
           <div className="card" style={{ backgroundColor: 'var(--nitya-soft-sage)' }}>
             <h2 style={{ fontSize: '1.2rem', marginBottom: '0.75rem' }}>
-              {t('नित्यायु होम-केयर प्रोटोकॉल (Home-Care Clinical Safeguards)', 'NityaAyu Home-Care Safety Protocol')}
+              {t('आयुव्द्वार होम-केयर प्रोटोकॉल (Home-Care Clinical Safeguards)', 'AYUVDWAR Home-Care Safety Protocol')}
             </h2>
             <ul style={{ paddingLeft: '1.2rem', color: 'var(--nitya-text-secondary)', display: 'grid', gap: '0.75rem' }}>
               <li>

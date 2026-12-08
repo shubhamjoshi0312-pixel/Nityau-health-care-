@@ -70,7 +70,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [serviceTitle, setServiceTitle] = useState('');
   const [serviceTitleHi, setServiceTitleHi] = useState('');
   const [serviceDesc, setServiceDesc] = useState('');
-  const [deliveryMode, setDeliveryMode] = useState<ServiceDeliveryMode>('CLINIC_VISIT');
+  const [deliveryMode, setDeliveryMode] = useState<ServiceDeliveryMode>('CLINIC_OR_FACILITY');
   const [basePriceRupees, setBasePriceRupees] = useState('300');
   const [homeVisitFeeRupees, setHomeVisitFeeRupees] = useState('0');
   const [durationMinutes, setDurationMinutes] = useState(30);
@@ -430,7 +430,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
           </button>
           <div>
             <h1 style={{ fontSize: '1.35rem', margin: 0 }}>
-              {t('नित्यायु पार्टनर ऑनबोर्डिंग एवं वर्कस्पेस', 'NityaAyu Healthcare Partner Onboarding & Workspace')}
+              {t('आयुव्द्वार पार्टनर ऑनबोर्डिंग एवं वर्कस्पेस', 'AYUVDWAR Healthcare Partner Onboarding & Workspace')}
             </h1>
             <span style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
               {t(
@@ -774,7 +774,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 <div className="card" role="status" aria-live="polite">
                   <h3 style={{ fontSize: '1.12rem', marginTop: 0 }}>
                     {workspace.profile.verificationStatus === 'PENDING_ADMIN_REVIEW'
-                      ? t('आपकी प्रोफ़ाइल Owner की जाँच में है', 'Your profile is awaiting NityaAyu Owner review')
+                      ? t('आपकी प्रोफ़ाइल Owner की जाँच में है', 'Your profile is awaiting AYUVDWAR Owner review')
                       : workspace.profile.verificationStatus === 'CHANGES_REQUESTED'
                         ? t('प्रोफ़ाइल में सुधार आवश्यक है', 'Changes are requested on your profile')
                         : workspace.profile.verificationStatus === 'REJECTED'
@@ -785,8 +785,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   </h3>
                   <p style={{ color: 'var(--nitya-text-secondary)', marginBottom: '0.5rem' }}>
                     {t(
-                      'आपकी KYC जानकारी सुरक्षित रूप से जमा है। NityaAyu Owner की मंज़ूरी मिलने तक सेवा, स्लॉट, बुकिंग और पेआउट सुविधाएँ बंद रहेंगी।',
-                      'Your KYC profile has been received. Service listings, availability, bookings, and payout actions remain disabled until the NityaAyu Owner approves your profile.'
+                      'आपकी KYC जानकारी सुरक्षित रूप से जमा है। AYUVDWAR Owner की मंज़ूरी मिलने तक सेवा, स्लॉट, बुकिंग और पेआउट सुविधाएँ बंद रहेंगी।',
+                      'Your KYC profile has been received. Service listings, availability, bookings, and payout actions remain disabled until the AYUVDWAR Owner approves your profile.'
                     )}
                   </p>
                   {workspace.profile.rejectionReason && (
@@ -837,10 +837,10 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         value={deliveryMode}
                         onChange={(e) => setDeliveryMode(e.target.value as ServiceDeliveryMode)}
                       >
-                        <option value="CLINIC_VISIT">CLINIC_VISIT</option>
+                        <option value="CLINIC_OR_FACILITY">CLINIC_OR_FACILITY</option>
                         <option value="HOME_VISIT">HOME_VISIT</option>
                         <option value="TELECONSULTATION">TELECONSULTATION</option>
-                        <option value="SAMPLE_COLLECTION">SAMPLE_COLLECTION</option>
+                        <option value="SAMPLE_PICKUP">SAMPLE_PICKUP</option>
                         <option value="MEDICINE_DELIVERY">MEDICINE_DELIVERY</option>
                       </select>
                     </div>

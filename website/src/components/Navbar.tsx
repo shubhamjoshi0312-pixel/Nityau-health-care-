@@ -2,7 +2,7 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { ServiceRouteKey } from '../i18n/translations';
-import { NityaAyuCrest } from './NityaAyuCrest';
+import { AyuvdwarCrest } from './AyuvdwarCrest';
 
 export type AppPageRoute =
   | { page: 'HOME' }
@@ -57,7 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             onClick={() => onNavigate({ page: 'HOME' })}
             aria-label="AYUVDWAR Healthcare Home"
           >
-            <NityaAyuCrest size={46} />
+            <AyuvdwarCrest size={46} />
             <div>
               <div className="brand-title">
                 <span>AYUVDWAR Healthcare</span>
