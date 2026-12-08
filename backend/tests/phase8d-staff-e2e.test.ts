@@ -1,13 +1,32 @@
 import { test, describe, beforeEach } from 'node:test';
+import { HomeCareShiftType } from '@prisma/client';
 import assert from 'node:assert';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { validateShiftStartTimeInIst } from '../src/modules/home-care/home-care.service.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { auditService } from '../src/common/services/audit.service.js';
 import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 import { evaluateDisposablePostgresTestGate } from './helpers/postgres-test-gate.ts';
+
+describe('Home-care IST shift start validation', () => {
+  test('rejects a same-day shift that has already started', () => {
+    const now = new Date('2026-12-08T04:00:00.000Z'); // 09:30 Asia/Kolkata
+    assert.throws(() => validateShiftStartTimeInIst('2026-12-08', HomeCareShiftType.MORNING, now));
+  });
+
+  test('accepts a same-day shift that has not started yet', () => {
+    const now = new Date('2026-12-08T07:00:00.000Z'); // 12:30 Asia/Kolkata
+    assert.doesNotThrow(() => validateShiftStartTimeInIst('2026-12-08', HomeCareShiftType.AFTERNOON, now));
+  });
+
+  test('accepts a future-date shift', () => {
+    const now = new Date('2026-12-08T07:00:00.000Z'); // 12:30 Asia/Kolkata
+    assert.doesNotThrow(() => validateShiftStartTimeInIst('2026-12-09', HomeCareShiftType.MORNING, now));
+  });
+});
 
 describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter Suite)', () => {
   const app = createApp();
