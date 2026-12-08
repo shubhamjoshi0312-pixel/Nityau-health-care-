@@ -1178,6 +1178,17 @@ model MedicalDocumentAccessLog {
   @@index([accessorUserId, createdAt])
 }
 
+model GoogleDriveOAuthStateNonce {
+  id        String   @id @default(uuid())
+  nonceHash String   @unique
+  adminUserId String
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@index([adminUserId, expiresAt])
+}
+
 model GoogleDriveStorageConfig {
   id                     String                  @id @default(uuid())
   configKey              String                  @unique @default("PRIMARY_GOOGLE_DRIVE")
