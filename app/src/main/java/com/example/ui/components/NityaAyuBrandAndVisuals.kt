@@ -248,7 +248,7 @@ fun NityaAyuPortalLogoEmblem(
     ) {
         Image(
             painter = painterResource(id = R.drawable.img_nityaayu_logo_symbol),
-            contentDescription = "NityaAyu Healthcare Emblem",
+            contentDescription = "AYUVDWAR Healthcare Emblem",
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
