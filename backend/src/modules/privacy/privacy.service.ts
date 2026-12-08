@@ -87,6 +87,19 @@ function isNewerPrivacyGrievanceRecord(
     return candidateUpdatedAt > currentUpdatedAt;
   }
 
+  // Legacy audit rows may share the same millisecond and have no revision field.
+  // RESOLVED is terminal, so prefer the later workflow state when timestamps tie.
+  const statusRank: Record<string, number> = {
+    SUBMITTED: 1,
+    IN_REVIEW: 2,
+    RESOLVED: 3,
+  };
+  const candidateStatusRank = statusRank[candidate.status] ?? 0;
+  const currentStatusRank = statusRank[current.status] ?? 0;
+  if (candidateStatusRank !== currentStatusRank) {
+    return candidateStatusRank > currentStatusRank;
+  }
+
   const candidateCreatedAt = Date.parse(candidate.createdAt);
   const currentCreatedAt = Date.parse(current.createdAt);
   return Number.isFinite(candidateCreatedAt) && Number.isFinite(currentCreatedAt) &&
