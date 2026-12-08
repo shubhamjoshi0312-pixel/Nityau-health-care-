@@ -391,6 +391,62 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     return superAdmin;
   }
 
+  it('rejects replay of a successfully consumed Google Drive OAuth state', async () => {
+    const admin = await seedRoleActor(UserRole.SUPER_ADMIN, 'OAuth Replay Admin');
+    const authUrlRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/storage/google-drive/auth-url',
+      { token: admin.token, body: {} }
+    );
+    assert.equal(authUrlRes.status, 200);
+    const state = authUrlRes.body.data.state;
+
+    const firstCallback = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/storage/google-drive/callback',
+      { token: admin.token, body: { code: 'valid_google_auth_code_123', state } }
+    );
+    assert.equal(firstCallback.status, 200);
+
+    const replayCallback = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/storage/google-drive/callback',
+      { token: admin.token, body: { code: 'valid_google_auth_code_123', state } }
+    );
+    assert.equal(replayCallback.status, 422);
+    assert.match(String(replayCallback.body?.message ?? replayCallback.body?.error?.message ?? ''), /already been used|invalid|expired/i);
+  });
+
+  it('rejects Google Drive OAuth callback if the initiating Super Admin is deactivated', async () => {
+    const admin = await seedRoleActor(UserRole.SUPER_ADMIN, 'Inactive OAuth Admin');
+    const authUrlRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/storage/google-drive/auth-url',
+      { token: admin.token, body: {} }
+    );
+    assert.equal(authUrlRes.status, 200);
+
+    await prisma.user.update({
+      where: { id: admin.userId },
+      data: { isActive: false },
+    });
+
+    const callback = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/storage/google-drive/callback',
+      {
+        token: admin.token,
+        body: { code: 'valid_google_auth_code_123', state: authUrlRes.body.data.state },
+      }
+    );
+    assert.equal(callback.status, 403);
+  });
+
   it('1. Super Admin Google Drive OAuth 2.0 Flow, AES-256-GCM Encrypted Refresh Token Storage, and Credential Revocation', async () => {
     const superAdmin = await connectGoogleDriveAsSuperAdmin();
 
