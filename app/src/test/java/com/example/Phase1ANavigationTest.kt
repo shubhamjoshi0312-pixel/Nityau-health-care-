@@ -46,7 +46,7 @@ class Phase1ANavigationTest {
   val composeRule = createAndroidComposeRule<ComponentActivity>()
 
   @Test
-  fun testAll12ServiceCardsDeterministicMapping_matchesApprovedPhase1ASpec() {
+  fun testAll12VisualAssetsDeterministicMapping_matchesApprovedPhase1ASpec() {
     val expectedMappings = listOf(
       Triple(NityaAyuVisualAsset.DOCTOR_SERVICES, NavigationTab.HOME, MarketplacePartnerCategory.DOCTOR),
       Triple(NityaAyuVisualAsset.LAB_TESTING, NavigationTab.HOME, MarketplacePartnerCategory.LABORATORY),
@@ -57,7 +57,8 @@ class Phase1ANavigationTest {
       Triple(NityaAyuVisualAsset.ICU_CARE, NavigationTab.HOME, MarketplacePartnerCategory.ICU_NURSE),
       Triple(NityaAyuVisualAsset.PHARMACY, NavigationTab.HOME, MarketplacePartnerCategory.PHARMACY),
       Triple(NityaAyuVisualAsset.HOSPITAL_SERVICES, NavigationTab.HOME, MarketplacePartnerCategory.HOSPITAL_PARTNER),
-      Triple(NityaAyuVisualAsset.MEDICINE_DELIVERY, NavigationTab.HOME, MarketplacePartnerCategory.DELIVERY_PARTNER),
+      // Legacy inactive delivery asset is routed to pharmacy information, not delivery booking.
+      Triple(NityaAyuVisualAsset.MEDICINE_DELIVERY, NavigationTab.HOME, MarketplacePartnerCategory.PHARMACY),
       Triple(NityaAyuVisualAsset.HEALTH_RECORDS, NavigationTab.RECORDS, null),
       Triple(NityaAyuVisualAsset.APPOINTMENT_BOOKING, NavigationTab.HOME, null)
     )
@@ -129,7 +130,7 @@ class Phase1ANavigationTest {
       composeRule.onAllNodesWithTag("active_service_focus_banner").fetchSemanticsNodes().isEmpty()
     )
 
-    // 4. Verify all 11 Marketplace-bound service cards in the 12-card horizontal strip
+    // 4. Verify all 10 active Marketplace-bound service cards in the 11-card horizontal strip
     val marketplaceServiceCards = listOf(
       "service_visual_card_doctor_services" to "DOCTOR",
       "service_visual_card_lab_testing" to "LABORATORY",
@@ -140,8 +141,12 @@ class Phase1ANavigationTest {
       "service_visual_card_icu_care" to "ICU_NURSE",
       "service_visual_card_pharmacy" to "PHARMACY",
       "service_visual_card_hospital_services" to "HOSPITAL_PARTNER",
-      "service_visual_card_medicine_delivery" to "DELIVERY_PARTNER",
       "service_visual_card_appointment_booking" to "ALL"
+    )
+
+    assertTrue(
+      "Inactive online medicine delivery must not appear as a bookable service card",
+      composeRule.onAllNodesWithTag("service_visual_card_medicine_delivery").fetchSemanticsNodes().isEmpty()
     )
 
     for ((cardTag, expectedCategoryCode) in marketplaceServiceCards) {

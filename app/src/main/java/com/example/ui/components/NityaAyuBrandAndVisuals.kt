@@ -45,96 +45,96 @@ enum class NityaAyuVisualAsset(
         photoRes = R.drawable.img_patient_hero_banner,
         titleEn = "Trusted Indian Family & Home Healthcare",
         titleHi = "विश्वसनीय भारतीय पारिवारिक एवं होम हेल्थकेयर",
-        subtitleEn = "Verified Doctors • NABL Labs • Staff Nurses • GDA Care • Pharmacy",
-        subtitleHi = "सत्यापित डॉक्टर • लैब जांच • स्टाफ नर्स • जीडीए केयर • फार्मेसी"
+        subtitleEn = "Doctor consultations • Lab tests • Home care • Pharmacy information",
+        subtitleHi = "डॉक्टर परामर्श • लैब जांच • होम केयर • फार्मेसी जानकारी"
     ),
     DOCTOR_SERVICES(
         illustrationRes = R.drawable.ill_service_doctor,
         photoRes = R.drawable.img_service_doctor_consult,
         titleEn = "Doctor Consultation",
         titleHi = "डॉक्टर परामर्श",
-        subtitleEn = "MBBS/MD clinic & home consultation",
-        subtitleHi = "एमबीबीएस/एमडी क्लिनिक व घर पर परामर्श"
+        subtitleEn = "Clinic and home consultations, subject to verified doctor availability",
+        subtitleHi = "सत्यापित डॉक्टर की उपलब्धता के अनुसार क्लिनिक या घर पर परामर्श"
     ),
     LAB_TESTING(
         illustrationRes = R.drawable.ill_service_lab,
         photoRes = R.drawable.img_service_lab_sample,
         titleEn = "Diagnostic Lab Testing",
         titleHi = "पैथोलॉजी लैब जांच",
-        subtitleEn = "NABL-grade blood & pathology panels",
-        subtitleHi = "प्रमाणित रक्त एवं पैथोलॉजी जांच"
+        subtitleEn = "Diagnostic tests subject to verified lab-partner availability",
+        subtitleHi = "सत्यापित लैब पार्टनर की उपलब्धता के अनुसार जांच"
     ),
     HOME_SAMPLE_COLLECTION(
         illustrationRes = R.drawable.ill_service_sample_collection,
         photoRes = R.drawable.img_service_lab_sample,
         titleEn = "Home Sample Collection",
         titleHi = "घर से सैंपल संग्रह",
-        subtitleEn = "Hygienic vacutainer pickup at home",
-        subtitleHi = "घर बैठे सुरक्षित रक्त व यूरिन सैंपल"
+        subtitleEn = "Home sample collection subject to verified lab-partner availability",
+        subtitleHi = "सत्यापित लैब पार्टनर की उपलब्धता के अनुसार घर से सैंपल संग्रह"
     ),
     NURSING_SERVICES(
         illustrationRes = R.drawable.ill_service_nursing,
         photoRes = R.drawable.img_service_nursing_homecare,
         titleEn = "Staff Nursing Care",
         titleHi = "स्टाफ नर्सिंग सेवा",
-        subtitleEn = "GNM/BSc nurses for injections & wound care",
-        subtitleHi = "इंजेक्शन, ड्रेसिंग और ड्रिप हेतु प्रशिक्षित नर्स"
+        subtitleEn = "Qualified nursing support subject to verified staff availability",
+        subtitleHi = "सत्यापित नर्सिंग स्टाफ की उपलब्धता के अनुसार देखभाल"
     ),
     GDA_HOME_CARE(
         illustrationRes = R.drawable.ill_service_gda,
         photoRes = R.drawable.img_service_nursing_homecare,
         titleEn = "GDA Home Caregiver",
         titleHi = "जीडीए होम केयरगिवर",
-        subtitleEn = "Daily elder care, mobility & hygiene support",
-        subtitleHi = "बुजुर्गों की दैनिक देखभाल एवं सहायता"
+        subtitleEn = "Elder care and daily assistance subject to verified caregiver availability",
+        subtitleHi = "सत्यापित केयरगिवर की उपलब्धता के अनुसार बुजुर्गों की देखभाल"
     ),
     CRITICAL_CARE(
         illustrationRes = R.drawable.ill_service_critical_care,
         photoRes = R.drawable.img_service_nursing_homecare,
         titleEn = "Critical Care at Home",
         titleHi = "क्रिटिकल केयर सेवा",
-        subtitleEn = "24x7 post-surgical & high-dependency nursing",
-        subtitleHi = "ऑपरेशन के बाद गहन चिकित्सा एवं निगरानी"
+        subtitleEn = "Critical-care nursing subject to verified staff and clinical availability",
+        subtitleHi = "सत्यापित स्टाफ और क्लिनिकल उपलब्धता के अनुसार क्रिटिकल केयर"
     ),
     ICU_CARE(
         illustrationRes = R.drawable.ill_service_icu,
         photoRes = R.drawable.img_service_pharmacy_hospital,
         titleEn = "Home ICU & Telemetry",
         titleHi = "होम आईसीयू एवं मॉनिटरिंग",
-        subtitleEn = "Cardiac monitor, oxygen & ICU-trained nurse",
-        subtitleHi = "कार्डियक मॉनिटर, ऑक्सीजन व आईसीयू नर्स"
+        subtitleEn = "Home ICU support subject to verified equipment and ICU-trained staff availability",
+        subtitleHi = "सत्यापित उपकरण और आईसीयू-प्रशिक्षित स्टाफ की उपलब्धता के अनुसार"
     ),
     PHARMACY(
         illustrationRes = R.drawable.ill_service_pharmacy,
         photoRes = R.drawable.img_service_pharmacy_hospital,
-        titleEn = "Verified Pharmacy",
-        titleHi = "प्रमाणित फार्मेसी",
-        subtitleEn = "Genuine prescribed & wellness medicines",
-        subtitleHi = "डॉक्टर के पर्चे की प्रमाणित दवाइयां"
+        titleEn = "Verified Pharmacy Information",
+        titleHi = "प्रमाणित फार्मेसी की जानकारी",
+        subtitleEn = "Licensed pharmacy information; online ordering and delivery are not enabled yet",
+        subtitleHi = "लाइसेंस प्राप्त फार्मेसी की जानकारी; ऑनलाइन दवा ऑर्डर और डिलीवरी अभी सक्रिय नहीं है"
     ),
     HOSPITAL_SERVICES(
         illustrationRes = R.drawable.ill_service_hospital,
         photoRes = R.drawable.img_service_pharmacy_hospital,
         titleEn = "Hospital & IPD Care",
         titleHi = "अस्पताल एवं भर्ती सेवा",
-        subtitleEn = "Partner hospital beds, OPD & emergency coordination",
-        subtitleHi = "पार्टनर अस्पताल ओपीडी, बेड व आपातकालीन समन्वय"
+        subtitleEn = "Verified hospital information and coordination, subject to availability",
+        subtitleHi = "सत्यापित अस्पतालों की जानकारी और समन्वय, उपलब्धता के अनुसार"
     ),
     MEDICINE_DELIVERY(
         illustrationRes = R.drawable.ill_service_medicine_delivery,
         photoRes = R.drawable.img_service_pharmacy_hospital,
-        titleEn = "Doorstep Medicine Delivery",
-        titleHi = "घर पर दवा डिलीवरी",
-        subtitleEn = "Sealed pharmacy dispatch to your home",
-        subtitleHi = "सील-पैक दवाइयों की घर तक सुरक्षित डिलीवरी"
+        titleEn = "Pharmacy Information (Ordering Not Active)",
+        titleHi = "फार्मेसी जानकारी (ऑर्डर सक्रिय नहीं)",
+        subtitleEn = "Online medicine ordering and delivery are not enabled yet",
+        subtitleHi = "ऑनलाइन दवा ऑर्डर और डिलीवरी अभी सक्रिय नहीं है"
     ),
     HEALTH_RECORDS(
         illustrationRes = R.drawable.ill_health_records,
         photoRes = null,
-        titleEn = "Digital Health Records",
-        titleHi = "डिजिटल स्वास्थ्य रिकॉर्ड",
-        subtitleEn = "Prescriptions, vitals & lab reports in one vault",
-        subtitleHi = "पर्चे, वाइटल्स और जांच रिपोर्ट एक सुरक्षित स्थान पर"
+        titleEn = "Local Health Notes",
+        titleHi = "स्थानीय स्वास्थ्य विवरण",
+        subtitleEn = "Self-reported vitals and reminders; cloud medical-record vault is not enabled yet",
+        subtitleHi = "स्वयं दर्ज वाइटल्स और रिमाइंडर; ऑनलाइन मेडिकल रिकॉर्ड वॉल्ट अभी सक्रिय नहीं है"
     ),
     APPOINTMENT_BOOKING(
         illustrationRes = R.drawable.ill_appointment_booking,
@@ -392,8 +392,8 @@ fun NityaAyuPatientDashboardHeroBanner(
 }
 
 /**
- * Horizontal visual strip showcasing the 12 NityaAyu Healthcare service domains
- * (Assets #2 through #13) with both clinical photography and custom vector badges.
+ * Horizontal visual strip showcasing 11 currently advertised healthcare service domains
+ * with both clinical photography and custom vector badges.
  */
 @Composable
 fun NityaAyuServiceVisualGalleryStrip(
@@ -411,7 +411,6 @@ fun NityaAyuServiceVisualGalleryStrip(
         NityaAyuVisualAsset.ICU_CARE,
         NityaAyuVisualAsset.PHARMACY,
         NityaAyuVisualAsset.HOSPITAL_SERVICES,
-        NityaAyuVisualAsset.MEDICINE_DELIVERY,
         NityaAyuVisualAsset.HEALTH_RECORDS,
         NityaAyuVisualAsset.APPOINTMENT_BOOKING
     )
@@ -428,7 +427,7 @@ fun NityaAyuServiceVisualGalleryStrip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isHindi) "आयुव्द्वार स्वास्थ्य सेवाएं (12 श्रेणियां)" else "AYUVDWAR Healthcare Services (12 Specialties)",
+                text = if (isHindi) "आयुव्द्वार स्वास्थ्य सेवाएं (11 श्रेणियां)" else "AYUVDWAR Healthcare Services (11 Specialties)",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = NityaDeepEmerald
