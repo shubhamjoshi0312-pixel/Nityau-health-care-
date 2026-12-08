@@ -98,15 +98,17 @@ export class MedicalRecordsService {
     trace?: RequestTraceContext
   ) {
     if (grantIfMissing) {
-      return patientService.updateConsent(
+      return patientService.upsertConsent(
         patientUserId,
         {
           purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
           isGranted: true,
           consentVersion: '1.0',
         },
-        trace?.ipAddress,
-        trace?.userAgent
+        {
+          ip: trace?.ipAddress,
+          userAgent: trace?.userAgent,
+        }
       );
     }
 
@@ -779,7 +781,7 @@ export class MedicalRecordsService {
     }
 
     const expiresAt = new Date(
-      Date.now() + input.expiresInHours * 60 * 60 * 1000
+      Date.now() + (input.expiresInHours ?? 72) * 60 * 60 * 1000
     );
 
     const share = await prisma.medicalDocumentShare.create({
