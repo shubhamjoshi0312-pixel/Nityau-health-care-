@@ -161,8 +161,7 @@ enum class NityaAyuUiStateIllustration(
 }
 
 /**
- * Full Official NityaAyu Brand Splash / Auth Hero Banner displaying the official full logo
- * (Emblem + "NityaAyu" + "— नित्यायु —") on the signature Ivory (#F7F8F3) surface framed by Gold (#D7B66D).
+ * AYUVDWAR Auth Hero Banner using the approved healthcare emblem with the AYUVDWAR wordmark rendered in Compose on the signature Ivory (#F7F8F3) surface framed by Gold (#D7B66D).
  */
 @Composable
 fun NityaAyuOfficialBrandHeroCard(
@@ -193,7 +192,7 @@ fun NityaAyuOfficialBrandHeroCard(
                 modifier = Modifier.size(136.dp)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_nityaayu_logo_full),
+                    painter = painterResource(id = R.drawable.img_nityaayu_logo_symbol),
                     contentDescription = "AYUVDWAR Healthcare Brand Logo",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
