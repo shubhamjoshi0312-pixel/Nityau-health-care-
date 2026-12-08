@@ -429,7 +429,7 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
                 disabled={isSubmitting}
               >
                 {isSubmitting
-                  ? t('शिफ्ट बुकिंग दर्ज हो रही है...', 'Booking Home-Care Shift...')
+                  ? t('शिफ्ट अनुरोध दर्ज हो रहा है...', 'Submitting Home-Care Request...')
                   : t('होम-केयर शिफ्ट अनुरोध भेजें', 'Request Home-Care Shift')}
               </button>
             </form>
