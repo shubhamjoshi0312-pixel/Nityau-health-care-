@@ -190,11 +190,13 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
 
     // Register two patients and create two bookings for the same date/shift/serviceType
     const pat1 = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       fullName: 'Patient One',
       mobile: '9876590011',
       password: 'PatientPassword123!',
     });
     const pat2 = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       fullName: 'Patient Two',
       mobile: '9876590012',
       password: 'PatientPassword123!',
@@ -396,6 +398,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     const adminSession = await bootstrapAndLoginSuperAdmin();
 
     const pat = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       fullName: 'Kamla Devi',
       mobile: '9876591010',
       password: 'PatientPassword123!',

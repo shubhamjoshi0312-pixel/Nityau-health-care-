@@ -22,6 +22,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [mode, setMode] = useState<'LOGIN' | 'REGISTER'>(initialMode);
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
+  const [postalCode, setPostalCode] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('PATIENT');
   const [acceptedPrivacyNotice, setAcceptedPrivacyNotice] = useState(true);
@@ -38,6 +39,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       );
     }
     if (mode === 'REGISTER') {
+      if (role === 'PATIENT' && postalCode.trim() !== '321611') {
+        return t(
+          'फिलहाल नित्यायु केवल Todabhim क्षेत्र में उपलब्ध है। सही पिन कोड 321611 दर्ज करें।',
+          'NityaAyu is currently available only in Todabhim. Enter the valid PIN code 321611.'
+        );
+      }
       if (fullName.trim().length < 2) {
         return t(
           'कृपया अपना पूरा नाम दर्ज करें (कम से कम 2 अक्षर)।',
@@ -94,6 +101,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           mobile: mobile.trim(),
           password,
           role,
+          postalCode: role === 'PATIENT' ? postalCode.trim() : undefined,
         });
         setSuccessMsg(
           t(
@@ -246,6 +254,27 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   required
                 />
               </div>
+
+              {role === 'PATIENT' && (
+                <div className="form-group">
+                  <label htmlFor="auth-postal-code" className="form-label">
+                    {t('पोस्टल कोड / पिन कोड *', 'Postal Code / PIN Code *')}
+                  </label>
+                  <input
+                    id="auth-postal-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    maxLength={6}
+                    className="form-input"
+                    value={postalCode}
+                    onChange={(e) => setPostalCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                    placeholder="321611"
+                    required
+                  />
+                  <small>{t('फिलहाल केवल Todabhim का पिन कोड 321611 स्वीकार है।', 'Only Todabhim PIN code 321611 is currently accepted.')}</small>
+                </div>
+              )}
 
               <div className="form-group">
                 <label htmlFor="auth-role" className="form-label">

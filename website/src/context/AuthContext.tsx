@@ -18,6 +18,7 @@ interface AuthContextValue {
     mobile: string;
     password: string;
     role?: UserRole;
+    postalCode?: string;
   }) => Promise<AuthenticatedUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;

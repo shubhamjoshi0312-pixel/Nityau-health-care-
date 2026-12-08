@@ -170,6 +170,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
 
     // Register Patient A & Patient B via /api/v1/auth/register
     const regPatientA = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9111100001',
       password: 'Password123!',
       fullName: 'Patient Alpha',
@@ -180,6 +181,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     const patientAUserId = regPatientA.body.data.user.id as string;
 
     const regPatientB = await request(app).post('/api/v1/auth/register').send({
+      postalCode: '321611',
       mobile: '9111100002',
       password: 'Password123!',
       fullName: 'Patient Beta',

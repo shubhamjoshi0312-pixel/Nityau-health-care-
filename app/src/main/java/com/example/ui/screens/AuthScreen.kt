@@ -132,13 +132,20 @@ class PatientAuthFlowController(
   suspend fun submitRealPatientRegistration(
     fullName: String,
     rawMobile: String,
-    password: String
+    password: String,
+    postalCode: String
   ): PatientAuthSubmissionOutcome {
     if (!inFlightGuard.compareAndSet(false, true)) {
       return PatientAuthSubmissionOutcome.IgnoredDuplicateTap
     }
     try {
       val cleanMobile = AuthInputValidator.normalizeMobileInput(rawMobile)
+      if (postalCode.trim() != "321611") {
+        return PatientAuthSubmissionOutcome.Failed(
+          messageEn = "NityaAyu is currently available only in Todabhim (PIN 321611).",
+          messageHi = "फिलहाल नित्यायु केवल Todabhim क्षेत्र में उपलब्ध है (पिन कोड 321611)।"
+        )
+      }
       val validation = AuthInputValidator.validateBackendRegistrationInput(fullName, cleanMobile, password)
       if (!validation.isValid) {
         return PatientAuthSubmissionOutcome.Failed(
@@ -147,7 +154,7 @@ class PatientAuthFlowController(
         )
       }
 
-      val apiResult = authRepository.registerPatientWithBackend(fullName.trim(), cleanMobile, password)
+      val apiResult = authRepository.registerPatientWithBackend(fullName.trim(), cleanMobile, password, postalCode.trim())
       return mapBackendAuthResult(apiResult)
     } finally {
       inFlightGuard.set(false)
@@ -343,6 +350,7 @@ fun AuthScreen(
   var mobileNumber by remember { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
   var fullName by remember { mutableStateOf("") }
+  var postalCode by remember { mutableStateOf("") }
   var isOtpMode by remember { mutableStateOf(false) }
   var isPasswordVisible by remember { mutableStateOf(false) }
   var hasAttemptedSubmit by remember { mutableStateOf(false) }
@@ -377,6 +385,9 @@ fun AuthScreen(
       selectedTab == 0 &&
       isRegistering &&
       fullName.trim().length !in AuthInputValidator.MIN_FULL_NAME_LENGTH..AuthInputValidator.MAX_FULL_NAME_LENGTH
+
+  val isPostalCodeInvalidAfterAttempt =
+    hasAttemptedSubmit && selectedTab == 0 && isRegistering && postalCode != "321611"
 
   val scrollState = rememberScrollState()
 
@@ -893,6 +904,33 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth().testTag("auth_name_input")
               )
               Spacer(modifier = Modifier.height(8.dp))
+
+              OutlinedTextField(
+                value = postalCode,
+                onValueChange = { raw ->
+                  postalCode = raw.filter { it.isDigit() }.take(6)
+                  errorMessage = null
+                },
+                enabled = !isSubmitting,
+                label = { Text(if (isHindi) "पोस्टल कोड / पिन कोड *" else "Postal Code / PIN Code *") },
+                placeholder = { Text("321611") },
+                leadingIcon = { Icon(Icons.Filled.LocationOn, contentDescription = null, tint = TealPrimary) },
+                isError = isPostalCodeInvalidAfterAttempt,
+                supportingText = {
+                  Text(
+                    text = if (isPostalCodeInvalidAfterAttempt) {
+                      if (isHindi) "फिलहाल केवल Todabhim का पिन कोड 321611 स्वीकार है।" else "Only Todabhim PIN code 321611 is currently accepted."
+                    } else {
+                      if (isHindi) "अकाउंट बनाने के लिए 6 अंकों का पिन कोड अनिवार्य है।" else "A 6-digit PIN code is required to create an account."
+                    },
+                    fontSize = 11.sp
+                  )
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("auth_postal_code_input")
+              )
+              Spacer(modifier = Modifier.height(8.dp))
             }
 
             OutlinedTextField(
@@ -1151,6 +1189,16 @@ fun AuthScreen(
                   return@Button
                 }
 
+                // Patient registration is restricted to the Todabhim pilot PIN before consent is recorded or a request is sent.
+                if (isRegistering && postalCode != "321611") {
+                  errorMessage = if (isHindi) {
+                    "फिलहाल केवल Todabhim का पिन कोड 321611 स्वीकार है। कृपया सही 6 अंकों का पिन कोड दर्ज करें।"
+                  } else {
+                    "NityaAyu is currently available only in Todabhim. Enter the 6-digit PIN code 321611."
+                  }
+                  return@Button
+                }
+
                 // Mandatory two-checkbox legal acceptance gate before account creation
                 if (isRegistering && (!registrationTermsChecked || !registrationPrivacyChecked)) {
                   errorMessage = if (isHindi) {
@@ -1176,7 +1224,8 @@ fun AuthScreen(
                     patientFlowController.submitRealPatientRegistration(
                       fullName = fullName,
                       rawMobile = mobileNumber,
-                      password = password
+                      password = password,
+                      postalCode = postalCode
                     )
                   } else {
                     patientFlowController.submitRealPatientLogin(
