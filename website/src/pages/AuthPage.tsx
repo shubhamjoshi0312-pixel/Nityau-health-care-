@@ -207,7 +207,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
         <h1 style={{ fontSize: '1.45rem', marginBottom: '0.35rem' }}>
           {mode === 'LOGIN'
-            ? t('अपने नित्यायु खाते में लॉगिन करें', 'Sign In to Your NityaAyu Account')
+            ? t('अपने आयुव्द्वार खाते में लॉगिन करें', 'Sign In to Your AYUVDWAR Account')
             : t('नया रोगी या पार्टनर खाता बनाएं', 'Create a Patient or Partner Account')}
         </h1>
         <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.92rem', marginBottom: '1.25rem' }}>
@@ -345,8 +345,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               />
               <label htmlFor="auth-dpdp-consent" style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
                 {t(
-                  'मैं डिजिटल व्यक्तिगत डेटा संरक्षण अधिनियम (DPDP Act 2023) के अंतर्गत स्वास्थ्य सेवा प्रसंस्करण हेतु नित्यायु की गोपनीयता नीति से सहमत हूँ।',
-                  'I acknowledge NityaAyu’s Privacy Policy under the Digital Personal Data Protection Act (DPDP 2023) for clinical service delivery.'
+                  'मैं डिजिटल व्यक्तिगत डेटा संरक्षण अधिनियम (DPDP Act 2023) के अंतर्गत स्वास्थ्य सेवा प्रसंस्करण हेतु आयुव्द्वार की गोपनीयता नीति से सहमत हूँ।',
+                  'I acknowledge AYUVDWAR’s Privacy Policy under the Digital Personal Data Protection Act (DPDP 2023) for clinical service delivery.'
                 )}
               </label>
             </div>
