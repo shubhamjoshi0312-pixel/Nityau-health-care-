@@ -847,7 +847,7 @@ fun AuthScreen(
             Text(
               text = if (isRemoteBackendConfigured) {
                 if (isHindi) {
-                  "नित्यायु बैकएंड सर्वर (/api/v1/auth) से सीधा JWT प्रमाणीकरण"
+                  "आयुव्द्वार बैकएंड सर्वर (/api/v1/auth) से सीधा JWT प्रमाणीकरण"
                 } else {
                   "Verified directly against AYUVDWAR backend (/api/v1/auth)"
                 }
@@ -992,7 +992,7 @@ fun AuthScreen(
                         }
                       }
                       else -> {
-                        if (isHindi) "अपना नित्यायु सर्वर पासवर्ड दर्ज करें" else "Enter your NityaAyu server account password"
+                        if (isHindi) "अपना आयुव्द्वार सर्वर पासवर्ड दर्ज करें" else "Enter your AYUVDWAR server account password"
                       }
                     },
                     fontSize = 11.sp
@@ -1428,7 +1428,7 @@ fun AuthScreen(
               text = when {
                 isRemoteBackendConfigured ->
                   if (isHindi)
-                    "नित्यायु बैकएंड सर्वर RBAC प्रमाणीकरण सक्रिय"
+                    "आयुव्द्वार बैकएंड सर्वर RBAC प्रमाणीकरण सक्रिय"
                   else
                     "Verified against AYUVDWAR backend RBAC (/api/v1/auth/login)"
                 patientFlowController.isDebugSandboxEnabled ->
@@ -1728,7 +1728,7 @@ fun AuthScreen(
       Spacer(modifier = Modifier.height(8.dp))
       Text(
         text = if (backendClient.connectionMode == BackendConnectionMode.REMOTE_CONFIGURED) {
-          if (isHindi) "NityaAyu • रिमोट सर्वर मोड सक्रिय" else "AYUVDWAR • Remote Server Mode Active"
+          if (isHindi) "AYUVDWAR • रिमोट सर्वर मोड सक्रिय" else "AYUVDWAR • Remote Server Mode Active"
         } else {
           if (isHindi)
             "AYUVDWAR • संपूर्ण ग्रामीण डिजिटल स्वास्थ्य नेटवर्क • सुरक्षित स्थानीय भंडारण"
