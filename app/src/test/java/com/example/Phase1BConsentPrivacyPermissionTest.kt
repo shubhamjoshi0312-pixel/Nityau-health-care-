@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -43,6 +44,8 @@ import com.example.ui.theme.NityaAyuTheme
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -836,6 +839,9 @@ class Phase1BConsentPrivacyPermissionTest {
 
     composeRule.onNodeWithTag("open_create_booking_dialog_btn").performScrollTo().performClick()
     composeRule.waitForIdle()
+    composeRule.onNodeWithTag("booking_input_date").assertTextContains(
+      LocalDate.now(ZoneId.of("Asia/Kolkata")).toString()
+    )
     composeRule.onNodeWithTag("booking_input_address").performTextInput("Ward 4, Todabhim")
     composeRule.onNodeWithTag("submit_booking_btn").performClick()
     composeRule.waitForIdle()
