@@ -304,10 +304,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               />
               <label htmlFor="auth-dpdp-consent" style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
                 {t(
-                  'मैं डिजिटल व्यक्तिगत डेटा संरक्षण अधिनियम (DPDP Act 2023) के अंतर्गत स्वास्थ्य सेवा प्रसंस्करण हेतु आयुव्द्वार की गोपनीयता नीति से सहमत हूँ।',
-                  'I acknowledge AYUVDWAR’s Privacy Policy under the Digital Personal Data Protection Act (DPDP 2023) for clinical service delivery.'
+                  'मैंने आयुव्द्वार की सेवा की शर्तें पढ़ ली हैं और DPDP 2023 गोपनीयता सूचना को समझ लिया है। यह वैकल्पिक स्वास्थ्य-डेटा साझाकरण की सहमति नहीं है।',
+                  'I confirm that I have read AYUVDWAR’s Terms & Conditions and acknowledge its DPDP 2023 Privacy Notice. This is not optional health-data sharing consent.'
                 )}
               </label>
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ marginTop: '0.5rem', fontSize: '0.82rem' }}
+                onClick={() => onNavigate({ page: 'PRIVACY' })}
+              >
+                {t('सेवा की शर्तें और गोपनीयता नीति पढ़ें', 'Read Terms & Conditions and Privacy Policy')}
+              </button>
             </div>
           )}
 
