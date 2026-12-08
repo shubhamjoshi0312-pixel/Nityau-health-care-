@@ -67,10 +67,9 @@ fun PartnerMarketplaceConsoleSection(
   var cityInput by remember { mutableStateOf("") }
   var pincodeInput by remember { mutableStateOf("") }
 
-  // Payout Account Form State (strictly empty initial values — never pre-filled with sample bank/IFSC details)
+  // UPI VPA payout form state (strictly empty; never pre-filled with sample payout details)
   var beneficiaryNameInput by remember { mutableStateOf("") }
-  var accountNumberInput by remember { mutableStateOf("") }
-  var ifscInput by remember { mutableStateOf("") }
+  var upiVpaInput by remember { mutableStateOf("") }
 
   // Service Catalog Form State (strictly empty initial values)
   var serviceCodeInput by remember { mutableStateOf("") }
@@ -539,59 +538,65 @@ fun PartnerMarketplaceConsoleSection(
                 // 2. Payout Account Registration
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
-                  text = if (isHindi) "2. पेआउट बैंक खाता (Masked Payout Accounts)" else "2. Masked Payout Accounts",
+                  text = if (isHindi) "2. UPI ID से पेआउट (UPI VPA)" else "2. UPI Payout Details",
                   fontWeight = FontWeight.Bold,
                   fontSize = 13.sp,
                   color = TextDark
                 )
                 overview.payoutAccounts.forEach { acc ->
                   Text(
-                    text = "${acc.beneficiaryName} • ${acc.maskedAccountDisplay} • ${acc.verificationStatus}",
+                    text = "${acc.beneficiaryName} • ${acc.payoutMethod} • ${acc.maskedAccountDisplay} • ${acc.verificationStatus}",
                     fontSize = 12.sp,
                     color = TextDark,
                     modifier = Modifier.testTag("partner_payout_account_row_${acc.id}")
                   )
                 }
-                if (overview.payoutAccounts.isEmpty()) {
+                if (overview.payoutAccounts.any { it.payoutMethod != "UPI_VPA" }) {
+                  Text(
+                    text = if (isHindi)
+                      "पुराना बैंक खाता पेआउट अब समर्थित नहीं है। कृपया ऊपर UPI ID जोड़ें; मालिक सत्यापन के बाद उसी से जुड़े बैंक खाते में मैन्युअल भुगतान करेंगे।"
+                    else
+                      "Legacy bank-account payout details are no longer supported. Add a UPI ID above; after verification, the owner will manually transfer earnings to the bank account linked to it.",
+                    fontSize = 11.sp,
+                    color = WarningAmber
+                  )
+                }
+                if (overview.payoutAccounts.none { it.payoutMethod == "UPI_VPA" }) {
                   OutlinedTextField(
                     value = beneficiaryNameInput,
                     onValueChange = { beneficiaryNameInput = it },
                     label = { Text(if (isHindi) "खाताधारक का नाम (Beneficiary Name)" else "Account Beneficiary Name", fontSize = 12.sp) },
-                    placeholder = { Text(if (isHindi) "बैंक खाते में दर्ज नाम" else "Exact name on bank account", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "UPI से जुड़े बैंक खाते का नाम" else "Name linked to the UPI bank account", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("partner_beneficiary_name_input")
                   )
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                      value = accountNumberInput,
-                      onValueChange = { accountNumberInput = it.filter(Char::isDigit).take(18) },
-                      label = { Text(if (isHindi) "बैंक खाता संख्या" else "Bank Account No.", fontSize = 12.sp) },
-                      placeholder = { Text(if (isHindi) "9-18 अंक" else "9-18 digits", fontSize = 12.sp) },
-                      singleLine = true,
-                      modifier = Modifier.weight(1f).testTag("partner_bank_account_input")
-                    )
-                    OutlinedTextField(
-                      value = ifscInput,
-                      onValueChange = { ifscInput = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(11) },
-                      label = { Text(if (isHindi) "IFSC कोड" else "IFSC", fontSize = 12.sp) },
-                      placeholder = { Text("11-char IFSC", fontSize = 12.sp) },
-                      singleLine = true,
-                      modifier = Modifier.weight(0.8f).testTag("partner_ifsc_input")
-                    )
-                  }
+                  OutlinedTextField(
+                    value = upiVpaInput,
+                    onValueChange = { upiVpaInput = it.trim().take(256) },
+                    label = { Text(if (isHindi) "UPI ID (VPA) *" else "UPI ID (VPA) *", fontSize = 12.sp) },
+                    placeholder = { Text("clinic@bank", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("partner_upi_vpa_input")
+                  )
+                  Text(
+                    text = if (isHindi)
+                      "कमाई इस UPI ID से जुड़े बैंक खाते में मालिक द्वारा मैन्युअल रूप से भेजी जाएगी। UPI PIN या OTP कभी न दें।"
+                    else
+                      "The owner will manually transfer earnings to the bank account linked to this UPI ID. Never share your UPI PIN or OTP.",
+                    fontSize = 11.sp,
+                    color = TextDark
+                  )
                   OutlinedButton(
                     onClick = {
                       val cleanBeneficiary = beneficiaryNameInput.trim().ifBlank { profile.displayName.trim() }
-                      val cleanAccount = accountNumberInput.trim()
-                      val cleanIfsc = ifscInput.trim().uppercase()
-                      val isValidAccount = cleanAccount.length in 9..18 && cleanAccount.all(Char::isDigit)
-                      val isValidIfsc = Regex("^[A-Z]{4}0[A-Z0-9]{6}$").matches(cleanIfsc)
-                      if (cleanBeneficiary.length < 3 || !isValidAccount || !isValidIfsc) {
+                      val cleanUpiVpa = upiVpaInput.trim()
+                      val isValidUpiVpa = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(cleanUpiVpa)
+                      if (cleanBeneficiary.length < 3 || !isValidUpiVpa) {
                         feedbackBanner = false to (
                           if (isHindi)
-                            "कृपया वैध खाताधारक नाम, 9-18 अंकों की बैंक खाता संख्या और वैध 11-अक्षरों का IFSC कोड दर्ज करें।"
+                            "कृपया वैध नाम और UPI ID (जैसे clinic@bank) दर्ज करें। UPI PIN या OTP न दें।"
                           else
-                            "Please enter a valid beneficiary name, 9–18 digit bank account number, and valid 11-character IFSC code."
+                            "Please enter a valid beneficiary name and UPI ID (e.g. clinic@bank). Do not enter a UPI PIN or OTP."
                           )
                         return@OutlinedButton
                       }
@@ -599,18 +604,17 @@ fun PartnerMarketplaceConsoleSection(
                       coroutineScope.launch {
                         val res = marketplaceRepository.createPayoutAccount(
                           CreatePartnerPayoutAccountInput(
-                            payoutMethod = "BANK_IMPS_NEFT",
+                            payoutMethod = "UPI_VPA",
                             beneficiaryName = cleanBeneficiary,
-                            accountNumber = cleanAccount,
-                            ifscCode = cleanIfsc
+                            upiVpa = cleanUpiVpa
                           )
                         )
                         isSubmitting = false
                         when (res) {
                           is BackendApiResult.Success -> {
                             feedbackBanner = true to (
-                              if (isHindi) "पेआउट खाता जोड़ा गया (${res.data.maskedAccountDisplay})।"
-                              else "Payout account added (${res.data.maskedAccountDisplay})."
+                              if (isHindi) "UPI पेआउट विवरण जोड़े गए (${res.data.maskedAccountDisplay})। सत्यापन लंबित है।"
+                              else "UPI payout details added (${res.data.maskedAccountDisplay}). Verification is pending."
                               )
                             refreshPartnerWorkspace()
                           }
