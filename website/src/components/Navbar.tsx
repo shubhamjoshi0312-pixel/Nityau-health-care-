@@ -123,13 +123,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
 
             {user?.role === 'PATIENT' && (
               <>
-                <button
-                  type="button"
-                  className={`nav-link-btn ${currentRoute.page === 'MEDICAL_RECORDS' ? 'active' : ''}`}
-                  onClick={() => onNavigate({ page: 'MEDICAL_RECORDS' })}
-                >
-                  {t('मेडिकल रिकॉर्ड', 'Medical Records')}
-                </button>
+                {import.meta.env.VITE_ENABLE_MEDICAL_RECORDS === 'true' && (
+                  <button
+                    type="button"
+                    className={`nav-link-btn ${currentRoute.page === 'MEDICAL_RECORDS' ? 'active' : ''}`}
+                    onClick={() => onNavigate({ page: 'MEDICAL_RECORDS' })}
+                  >
+                    {t('मेडिकल रिकॉर्ड', 'Medical Records')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={`nav-link-btn ${currentRoute.page === 'PATIENT_PROFILE' ? 'active' : ''}`}
