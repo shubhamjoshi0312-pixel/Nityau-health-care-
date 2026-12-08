@@ -1,0 +1,25 @@
+name: AYUVDWAR Staging Website API Smoke Test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/scripts/staging-api-smoke.mjs'
+      - '.github/workflows/staging-website-api-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging-api-smoke:
+    name: Verify staging API and exact-origin CORS
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check staging database readiness and browser CORS
+        run: node website/scripts/staging-api-smoke.mjs
