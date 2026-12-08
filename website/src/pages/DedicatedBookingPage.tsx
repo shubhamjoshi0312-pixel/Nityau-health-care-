@@ -7,6 +7,10 @@ import type {
   PublicCatalogItem,
   ServiceDeliveryMode,
 } from '../api/types';
+import {
+  GoogleMapEmbedCard,
+  GpsLocationDetectorButton,
+} from '../components/GoogleMapLocationWidget';
 import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -259,6 +263,18 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   onChange={(e) => setPincodeFilter(e.target.value.replace(/[^0-9]/g, ''))}
                   placeholder={t('321611 (सभी के लिए खाली छोड़ें)', '321611 (Leave empty for all)')}
                 />
+                <GpsLocationDetectorButton
+                  buttonLabelHi="GPS से पिनकोड व पता पहचानें"
+                  buttonLabelEn="Detect Pincode & Address via GPS"
+                  onLocationResolved={(loc) => {
+                    if (loc.pincode) {
+                      setPincodeFilter(loc.pincode);
+                    }
+                    if (loc.formattedAddress) {
+                      setPatientAddress(loc.formattedAddress);
+                    }
+                  }}
+                />
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
@@ -461,6 +477,19 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                           <strong>{formatPaiseToInr(totalPaise)}</strong>
                         </div>
                       </div>
+
+                      <div style={{ marginBottom: '0.9rem' }}>
+                        <GoogleMapEmbedCard
+                          query={`${item.partner.displayName}, ${item.partner.serviceCity}, Rajasthan ${item.partner.servicePincode}`}
+                          titleHi={`${item.partner.displayName} — लोकेशन और रास्ता`}
+                          titleEn={`${item.partner.displayName} — Location & Directions`}
+                          subtitleHi={`${item.partner.serviceCity} (PIN ${item.partner.servicePincode})`}
+                          subtitleEn={`${item.partner.serviceCity} (PIN ${item.partner.servicePincode})`}
+                          height={190}
+                          collapsible={true}
+                          defaultExpanded={false}
+                        />
+                      </div>
                     </div>
 
                     <div>
@@ -570,6 +599,33 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     onChange={(e) => setPatientAddress(e.target.value)}
                     placeholder={t('मकान/वार्ड, टोडाभीम, करौली, राजस्थान - 321611', 'House/Ward, Todabhim, Karauli, Rajasthan - 321611')}
                     required
+                  />
+                  <GpsLocationDetectorButton
+                    buttonLabelHi="मेरी वर्तमान GPS लोकेशन से पता भरें"
+                    buttonLabelEn="Auto-Fill Address from Current GPS Location"
+                    onLocationResolved={(loc) => {
+                      setPatientAddress(loc.formattedAddress);
+                    }}
+                  />
+                  <GoogleMapEmbedCard
+                    query={
+                      selectedItem.service.deliveryMode === 'CLINIC_VISIT'
+                        ? `${selectedItem.partner.displayName}, ${selectedItem.partner.serviceCity}, Rajasthan ${selectedItem.partner.servicePincode}`
+                        : patientAddress
+                    }
+                    titleHi={
+                      selectedItem.service.deliveryMode === 'CLINIC_VISIT'
+                        ? 'क्लिनिक / लैब जाने का रास्ता (Google Maps)'
+                        : 'मरीज के घर की सेवा लोकेशन (Google Maps)'
+                    }
+                    titleEn={
+                      selectedItem.service.deliveryMode === 'CLINIC_VISIT'
+                        ? 'Clinic / Lab Visit Directions (Google Maps)'
+                        : 'Patient Doorstep Service Location (Google Maps)'
+                    }
+                    height={210}
+                    collapsible={true}
+                    defaultExpanded={true}
                   />
                 </div>
 

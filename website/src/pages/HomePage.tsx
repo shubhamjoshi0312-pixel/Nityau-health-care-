@@ -1,4 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
+import {
+  GoogleMapEmbedCard,
+  GpsLocationDetectorButton,
+} from '../components/GoogleMapLocationWidget';
 import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -11,6 +15,9 @@ interface HomePageProps {
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const { user } = useAuth();
   const { t, tb } = useLanguage();
+  const [hubMapQuery, setHubMapQuery] = useState(
+    'Todabhim, District Karauli, Rajasthan 321611'
+  );
 
   const serviceKeys: ServiceRouteKey[] = [
     'DOCTOR',
@@ -266,6 +273,94 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             )}
           </div>
         </div>
+      </section>
+
+      <section
+        aria-labelledby="google-maps-hub-heading"
+        className="card"
+        style={{
+          marginTop: '1.5rem',
+          backgroundColor: '#ffffff',
+          border: '1px solid var(--nitya-border)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            flexWrap: 'wrap',
+            gap: '1rem',
+            marginBottom: '0.75rem',
+          }}
+        >
+          <div>
+            <span className="badge badge-verified" style={{ marginBottom: '0.45rem' }}>
+              📍 {t('Google Maps सेवा क्षेत्र एवं नेविगेशन', 'Google Maps Service Coverage & Navigation')}
+            </span>
+            <h2 id="google-maps-hub-heading" style={{ fontSize: '1.25rem', marginBottom: '0.3rem' }}>
+              {t(
+                'नित्यायु सेवा केंद्र, नजदीकी अस्पताल एवं क्लिनिक मैप (टोडाभीम • करौली)',
+                'NityaAyu Service Hubs, Verified Clinics & Hospital Navigation Map'
+              )}
+            </h2>
+            <p style={{ fontSize: '0.9rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
+              {t(
+                'नीचे दिए गए क्षेत्रीय केंद्रों पर क्लिक करें या अपनी वर्तमान GPS लोकेशन चुनकर नजदीकी स्वास्थ्य केंद्र और रास्ता (Directions) देखें।',
+                'Select a regional service hub below or detect your live GPS location to view nearby clinics and turn-by-turn Google Maps directions.'
+              )}
+            </p>
+          </div>
+
+          <GpsLocationDetectorButton
+            buttonLabelHi="मेरी वर्तमान GPS लोकेशन मैप पर देखें"
+            buttonLabelEn="Show My Current GPS Location on Map"
+            onLocationResolved={(loc) => setHubMapQuery(loc.mapsQuery)}
+          />
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+          {[
+            {
+              labelHi: 'टोडाभीम मुख्य केंद्र (PIN 321611)',
+              labelEn: 'Todabhim Pilot Hub (321611)',
+              query: 'Todabhim, District Karauli, Rajasthan 321611',
+            },
+            {
+              labelHi: 'CHC सरकारी अस्पताल, टोडाभीम',
+              labelEn: 'CHC Hospital Todabhim',
+              query: 'Community Health Centre Todabhim, Rajasthan 321611',
+            },
+            {
+              labelHi: 'करौली जिला अस्पताल केंद्र',
+              labelEn: 'Karauli District Hospital Hub',
+              query: 'General Hospital Karauli, Rajasthan 322241',
+            },
+            {
+              labelHi: 'हिंडौन सिटी डायग्नोस्टिक कॉरिडोर',
+              labelEn: 'Hindaun City Diagnostic Corridor',
+              query: 'Government Hospital Hindaun City, Rajasthan 322230',
+            },
+          ].map((hub) => (
+            <button
+              key={hub.query}
+              type="button"
+              className={hubMapQuery === hub.query ? 'btn btn-primary' : 'btn btn-outline'}
+              style={{ padding: '0.4rem 0.8rem', minHeight: 36, fontSize: '0.82rem' }}
+              onClick={() => setHubMapQuery(hub.query)}
+            >
+              {t(hub.labelHi, hub.labelEn)}
+            </button>
+          ))}
+        </div>
+
+        <GoogleMapEmbedCard
+          query={hubMapQuery}
+          titleHi="नित्यायु क्षेत्रीय स्वास्थ्य सेवा मानचित्र (Google Maps)"
+          titleEn="NityaAyu Regional Healthcare Map (Google Maps)"
+          height={290}
+          zoom={14}
+        />
       </section>
     </div>
   );

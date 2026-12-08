@@ -6,6 +6,10 @@ import type {
   HomeCareServiceType,
   HomeCareShiftType,
 } from '../api/types';
+import {
+  GoogleMapEmbedCard,
+  GpsLocationDetectorButton,
+} from '../components/GoogleMapLocationWidget';
 import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -295,6 +299,16 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
                   placeholder={t('मकान/गली/वार्ड, टोडाभीम', 'House No., Ward/Village, Todabhim')}
                   required
                 />
+                <GpsLocationDetectorButton
+                  buttonLabelHi="मेरी वर्तमान GPS लोकेशन चुनें (पता व पिनकोड भरें)"
+                  buttonLabelEn="Detect Home Address & Pincode via GPS"
+                  onLocationResolved={(loc) => {
+                    setAddress(loc.formattedAddress);
+                    if (loc.city) setCity(loc.city);
+                    if (loc.state) setStateName(loc.state);
+                    if (loc.pincode) setPincode(loc.pincode);
+                  }}
+                />
               </div>
 
               <div className="grid-3">
@@ -442,6 +456,20 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
                 )}
               </li>
             </ul>
+
+            <div style={{ marginTop: '1.25rem' }}>
+              <GoogleMapEmbedCard
+                query={
+                  address.trim()
+                    ? `${address.trim()}, ${city.trim()}, ${stateName.trim()} ${pincode.trim()}`
+                    : `${city.trim() || 'Todabhim'}, ${stateName.trim() || 'Rajasthan'} ${pincode.trim() || '321611'}`
+                }
+                titleHi="होम-केयर सेवा पते का Google Map प्रिव्यू"
+                titleEn="Home-Care Service Location Map Preview"
+                height={250}
+                zoom={14}
+              />
+            </div>
           </div>
         </div>
       )}

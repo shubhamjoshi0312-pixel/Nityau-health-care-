@@ -6,6 +6,7 @@ import type {
   HomeCareBookingRecord,
   MarketplaceBookingRecord,
 } from '../api/types';
+import { GoogleMapEmbedCard } from '../components/GoogleMapLocationWidget';
 import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -358,7 +359,29 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                             ? ` + ${t('गृह विज़िट:', 'Home Visit:')} ${formatPaiseToInr(b.quotedHomeVisitFeePaise)}`
                             : ''}
                           )
+                          {b.patientAddress ? (
+                            <>
+                              <br />
+                              <strong>{t('सेवा पता:', 'Service Address:')}</strong> {b.patientAddress}
+                            </>
+                          ) : null}
                         </p>
+
+                        <div style={{ marginBottom: '0.75rem' }}>
+                          <GoogleMapEmbedCard
+                            query={
+                              b.patientAddress ||
+                              `${b.partnerSummary?.displayName || 'NityaAyu Clinic'}, ${
+                                b.partnerSummary?.serviceCity || 'Todabhim'
+                              }, Rajasthan ${b.partnerSummary?.servicePincode || '321611'}`
+                            }
+                            titleHi="सेवा स्थान एवं Google Maps रास्ता"
+                            titleEn="Service Location & Google Maps Directions"
+                            height={180}
+                            collapsible={true}
+                            defaultExpanded={false}
+                          />
+                        </div>
 
                         {b.latestPayment && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
@@ -543,6 +566,16 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                         <br />
                         <strong>{t('पता:', 'Address:')}</strong> {hc.address.line}, {hc.address.city} ({hc.address.pincode})
                       </p>
+                      <div style={{ marginBottom: '0.75rem' }}>
+                        <GoogleMapEmbedCard
+                          query={`${hc.address.line}, ${hc.address.city}, ${hc.address.state || 'Rajasthan'} ${hc.address.pincode}`}
+                          titleHi="होम-केयर सेवा पते का मैप एवं रास्ता"
+                          titleEn="Home-Care Address Map & Directions"
+                          height={180}
+                          collapsible={true}
+                          defaultExpanded={false}
+                        />
+                      </div>
                     </div>
                     {hc.isCancellable && (
                       <button

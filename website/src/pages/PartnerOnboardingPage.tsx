@@ -6,6 +6,10 @@ import type {
   PartnerWorkspaceOverview,
   ServiceDeliveryMode,
 } from '../api/types';
+import {
+  GoogleMapEmbedCard,
+  GpsLocationDetectorButton,
+} from '../components/GoogleMapLocationWidget';
 import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -684,6 +688,27 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                     onChange={(e) => setClinicAddress(e.target.value)}
                     placeholder={t('मुख्य बाजार, टोडाभीम, राजस्थान - 321611', 'Main Market, Todabhim, Rajasthan - 321611')}
                   />
+                  <GpsLocationDetectorButton
+                    buttonLabelHi="क्लिनिक / लैब की वर्तमान GPS लोकेशन चुनें"
+                    buttonLabelEn="Detect Clinic / Lab GPS Location"
+                    onLocationResolved={(loc) => {
+                      setClinicAddress(loc.formattedAddress);
+                      if (loc.city) setServiceCity(loc.city);
+                      if (loc.pincode) setServicePincode(loc.pincode);
+                    }}
+                  />
+                  <GoogleMapEmbedCard
+                    query={
+                      clinicAddress.trim()
+                        ? `${clinicAddress.trim()}, ${serviceCity.trim()} ${servicePincode.trim()}`
+                        : `${displayName.trim() || 'Clinic'}, ${serviceCity.trim() || 'Todabhim'}, Rajasthan ${servicePincode.trim() || '321611'}`
+                    }
+                    titleHi="क्लिनिक / लैब लोकेशन प्रिव्यू (Google Maps)"
+                    titleEn="Clinic / Facility Location Preview (Google Maps)"
+                    height={210}
+                    collapsible={true}
+                    defaultExpanded={true}
+                  />
                 </div>
 
                 <button type="submit" className="btn btn-primary">
@@ -1194,6 +1219,19 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                               </>
                             ) : null}
                           </p>
+
+                          {b.patientAddress && (
+                            <div style={{ marginBottom: '0.75rem' }}>
+                              <GoogleMapEmbedCard
+                                query={b.patientAddress}
+                                titleHi="रोगी के पते पर नेविगेट करें (Google Maps)"
+                                titleEn="Navigate to Patient Address (Google Maps)"
+                                height={175}
+                                collapsible={true}
+                                defaultExpanded={false}
+                              />
+                            </div>
+                          )}
 
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                             {canRespond && (
