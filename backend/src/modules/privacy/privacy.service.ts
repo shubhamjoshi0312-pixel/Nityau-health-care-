@@ -70,6 +70,29 @@ const RESOURCE_TYPE_ACCOUNT_REQUEST = 'PrivacyAccountRequest';
 const RESOURCE_TYPE_DATA_RIGHTS_REQUEST = 'PrivacyDataRightsRequest';
 const RESOURCE_TYPE_GRIEVANCE_TICKET = 'PrivacyGrievanceTicket';
 
+function isNewerPrivacyGrievanceRecord(
+  candidate: PrivacyGrievanceRecord,
+  current: PrivacyGrievanceRecord
+): boolean {
+  const candidateRevision = candidate.revision ?? 0;
+  const currentRevision = current.revision ?? 0;
+  if (candidateRevision !== currentRevision) {
+    return candidateRevision > currentRevision;
+  }
+
+  const candidateUpdatedAt = Date.parse(candidate.updatedAt || candidate.createdAt);
+  const currentUpdatedAt = Date.parse(current.updatedAt || current.createdAt);
+  if (Number.isFinite(candidateUpdatedAt) && Number.isFinite(currentUpdatedAt) &&
+      candidateUpdatedAt !== currentUpdatedAt) {
+    return candidateUpdatedAt > currentUpdatedAt;
+  }
+
+  const candidateCreatedAt = Date.parse(candidate.createdAt);
+  const currentCreatedAt = Date.parse(current.createdAt);
+  return Number.isFinite(candidateCreatedAt) && Number.isFinite(currentCreatedAt) &&
+    candidateCreatedAt > currentCreatedAt;
+};
+
 const CONSENT_CATALOG: Omit<ConsentPurposeDefinition, 'currentStatus'>[] = [
   {
     purpose: ConsentPurpose.HOME_CARE_CLINICAL_DELIVERY,
@@ -1356,6 +1379,7 @@ export class PrivacyService {
       resolutionNotes: null,
       createdAt: nowIso,
       updatedAt: nowIso,
+      revision: 1,
     };
 
     await prisma.auditLog.create({
