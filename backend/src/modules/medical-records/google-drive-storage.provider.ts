@@ -233,11 +233,23 @@ export class GoogleDrivePrivateStorageProvider
     return this.formatStatusSummary(row);
   }
 
-  createSignedState(adminUserId: string): string {
+  async createSignedState(adminUserId: string): Promise<string> {
+    const nonce = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + OAUTH_STATE_TTL_MS);
+    const nonceHash = crypto.createHash('sha256').update(nonce).digest('hex');
+
+    // Keep only short-lived state records; the raw nonce is never persisted.
+    await prisma.googleDriveOAuthStateNonce.deleteMany({
+      where: { expiresAt: { lte: new Date() } },
+    });
+    await prisma.googleDriveOAuthStateNonce.create({
+      data: { nonceHash, adminUserId, expiresAt },
+    });
+
     const payload = JSON.stringify({
       adminUserId,
-      nonce: crypto.randomBytes(12).toString('hex'),
-      exp: Date.now() + OAUTH_STATE_TTL_MS,
+      nonce,
+      exp: expiresAt.getTime(),
     });
     const payloadB64 = Buffer.from(payload, 'utf8').toString('base64url');
     const sig = crypto
@@ -247,7 +259,7 @@ export class GoogleDrivePrivateStorageProvider
     return `${payloadB64}.${sig}`;
   }
 
-  verifySignedState(stateToken: string): { adminUserId: string } {
+  async verifySignedState(stateToken: string): Promise<{ adminUserId: string }> {
     const parts = stateToken.split('.');
     if (parts.length !== 2) {
       throw new AppError(
@@ -272,7 +284,7 @@ export class GoogleDrivePrivateStorageProvider
       );
     }
 
-    let parsed: { adminUserId?: string; exp?: number };
+    let parsed: { adminUserId?: string; nonce?: string; exp?: number };
     try {
       parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
     } catch {
@@ -283,13 +295,39 @@ export class GoogleDrivePrivateStorageProvider
       );
     }
 
-    if (!parsed.adminUserId || typeof parsed.exp !== 'number' || Date.now() > parsed.exp) {
+    const now = new Date();
+    if (
+      !parsed.adminUserId ||
+      typeof parsed.nonce !== 'string' ||
+      parsed.nonce.length < 32 ||
+      typeof parsed.exp !== 'number' ||
+      !Number.isFinite(parsed.exp) ||
+      parsed.exp <= now.getTime()
+    ) {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
         'Google OAuth authorization session has expired. Please initiate connection again.',
         422
       );
     }
+
+    // Atomic delete is a one-time consume: only one concurrent callback can win.
+    const nonceHash = crypto.createHash('sha256').update(parsed.nonce).digest('hex');
+    const consumed = await prisma.googleDriveOAuthStateNonce.deleteMany({
+      where: {
+        nonceHash,
+        adminUserId: parsed.adminUserId,
+        expiresAt: { gt: now },
+      },
+    });
+    if (consumed.count !== 1) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Google OAuth state is invalid, expired, or has already been used. Please reconnect.',
+        422
+      );
+    }
+
     return { adminUserId: parsed.adminUserId };
   }
 
@@ -307,7 +345,7 @@ export class GoogleDrivePrivateStorageProvider
       );
     }
 
-    const state = this.createSignedState(adminUserId);
+    const state = await this.createSignedState(adminUserId);
     const url = new URL(GOOGLE_OAUTH_AUTH_ENDPOINT);
     url.searchParams.set('client_id', env.GOOGLE_DRIVE_CLIENT_ID);
     url.searchParams.set('redirect_uri', env.GOOGLE_DRIVE_REDIRECT_URI);
@@ -339,7 +377,7 @@ export class GoogleDrivePrivateStorageProvider
       );
     }
 
-    const verifiedState = this.verifySignedState(input.state);
+    const verifiedState = await this.verifySignedState(input.state);
     if (input.adminUserId && input.adminUserId !== verifiedState.adminUserId) {
       throw new AppError(
         ErrorCodes.INSUFFICIENT_PERMISSIONS,
@@ -349,6 +387,18 @@ export class GoogleDrivePrivateStorageProvider
     }
 
     const actingAdminId = input.adminUserId || verifiedState.adminUserId;
+    const activeAdmin = await prisma.user.findUnique({
+      where: { id: actingAdminId },
+      select: { id: true, role: true, isActive: true },
+    });
+    if (!activeAdmin || !activeAdmin.isActive || activeAdmin.role !== 'SUPER_ADMIN') {
+      throw new AppError(
+        ErrorCodes.INSUFFICIENT_PERMISSIONS,
+        'The administrator who started Google Drive authorization is no longer an active Super Admin.',
+        403
+      );
+    }
+
     const row = await this.getOrInitConfigRow();
 
     const bodyParams = new URLSearchParams({
