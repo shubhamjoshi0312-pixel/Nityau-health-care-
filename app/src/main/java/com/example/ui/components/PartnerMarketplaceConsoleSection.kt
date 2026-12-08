@@ -465,13 +465,23 @@ fun PartnerMarketplaceConsoleSection(
                 )
                 overview.payoutAccounts.forEach { acc ->
                   Text(
-                    text = "${acc.beneficiaryName} • ${acc.maskedAccountDisplay} • ${acc.verificationStatus}",
+                    text = "${acc.beneficiaryName} • ${acc.payoutMethod} • ${acc.maskedAccountDisplay} • ${acc.verificationStatus}",
                     fontSize = 12.sp,
                     color = TextDark,
                     modifier = Modifier.testTag("partner_payout_account_row_${acc.id}")
                   )
                 }
-                if (overview.payoutAccounts.isEmpty()) {
+                if (overview.payoutAccounts.any { it.payoutMethod != "UPI_VPA" }) {
+                  Text(
+                    text = if (isHindi)
+                      "पुराना बैंक खाता पेआउट अब समर्थित नहीं है। कृपया ऊपर UPI ID जोड़ें; मालिक सत्यापन के बाद उसी से जुड़े बैंक खाते में मैन्युअल भुगतान करेंगे।"
+                    else
+                      "Legacy bank-account payout details are no longer supported. Add a UPI ID above; after verification, the owner will manually transfer earnings to the bank account linked to it.",
+                    fontSize = 11.sp,
+                    color = WarningAmber
+                  )
+                }
+                if (overview.payoutAccounts.none { it.payoutMethod == "UPI_VPA" }) {
                   OutlinedTextField(
                     value = beneficiaryNameInput,
                     onValueChange = { beneficiaryNameInput = it },
@@ -1006,8 +1016,9 @@ fun PartnerMarketplaceConsoleSection(
                     modifier = Modifier.testTag("partner_payout_request_row_${pr.id}")
                   )
                 }
-                val verifiedPayoutAccount = overview.payoutAccounts.firstOrNull { it.verificationStatus == "VERIFIED" }
-                  ?: overview.payoutAccounts.firstOrNull()
+                val verifiedPayoutAccount = overview.payoutAccounts.firstOrNull {
+                  it.payoutMethod == "UPI_VPA" && it.verificationStatus == "VERIFIED"
+                }
                 if (verifiedPayoutAccount != null && eligibleSumPaise > 0L) {
                   Button(
                     onClick = {
