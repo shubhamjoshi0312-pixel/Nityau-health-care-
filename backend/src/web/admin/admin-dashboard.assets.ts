@@ -1320,7 +1320,6 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           const tokenClient = window.google.accounts.oauth2.initTokenClient({
             client_id: PROVISIONED_GOOGLE_OAUTH_CLIENT_ID,
             scope: 'https://www.googleapis.com/auth/drive.file',
-            hint: 'smarty.coom@gmail.com',
             prompt: 'consent',
             callback: async (tokenResponse) => {
               if (!tokenResponse || tokenResponse.error || !tokenResponse.access_token) {
@@ -1341,7 +1340,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
                 });
                 showInlineAlert(
                   'overview-storage-feedback',
-                  'Google Drive connected successfully (' + (status.connectedAccountEmail || 'smarty.coom@gmail.com') + ') · Root Folder: ' + (status.rootFolderName || 'AYUVDWAR Medical Reports'),
+                  'Google Drive connected successfully' + (status.connectedAccountEmail ? ' (' + status.connectedAccountEmail + ')' : '') + ' · Root Folder: ' + (status.rootFolderName || 'AYUVDWAR Medical Reports'),
                   'success'
                 );
                 await loadOverview();
