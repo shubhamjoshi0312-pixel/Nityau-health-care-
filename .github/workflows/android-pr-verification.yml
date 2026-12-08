@@ -52,6 +52,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
+          # Avoid the obsolete SDK 'tools' package; use supported platform-tools only.
           packages: 'platform-tools'
 
       - name: Set up Gradle
