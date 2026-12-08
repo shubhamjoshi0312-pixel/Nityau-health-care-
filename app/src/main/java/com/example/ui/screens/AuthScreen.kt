@@ -847,7 +847,7 @@ fun AuthScreen(
             Text(
               text = if (isRemoteBackendConfigured) {
                 if (isHindi) {
-                  "नित्यायु बैकएंड सर्वर (/api/v1/auth) से सीधा JWT प्रमाणीकरण"
+                  "आयुव्द्वार बैकएंड सर्वर (/api/v1/auth) से सीधा JWT प्रमाणीकरण"
                 } else {
                   "Verified directly against AYUVDWAR backend (/api/v1/auth)"
                 }
@@ -1428,7 +1428,7 @@ fun AuthScreen(
               text = when {
                 isRemoteBackendConfigured ->
                   if (isHindi)
-                    "नित्यायु बैकएंड सर्वर RBAC प्रमाणीकरण सक्रिय"
+                    "आयुव्द्वार बैकएंड सर्वर RBAC प्रमाणीकरण सक्रिय"
                   else
                     "Verified against AYUVDWAR backend RBAC (/api/v1/auth/login)"
                 patientFlowController.isDebugSandboxEnabled ->
