@@ -259,7 +259,8 @@ export interface HomeCareBookingRecord {
 export interface PartnerPayoutAccount {
   id: string;
   partnerProfileId: string;
-  payoutMethod: 'UPI_VPA';
+  // BANK_IMPS_NEFT is read-only legacy data; new payout registrations accept UPI_VPA only.
+  payoutMethod: 'BANK_IMPS_NEFT' | 'UPI_VPA';
   beneficiaryName: string;
   maskedDestination: string;
   verificationStatus: 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED';
