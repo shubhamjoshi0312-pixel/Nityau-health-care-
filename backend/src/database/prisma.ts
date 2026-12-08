@@ -744,6 +744,9 @@ export const prisma: DatabaseClient = {
   get googleDriveStorageConfig() {
     return getActiveClient().googleDriveStorageConfig;
   },
+  get googleDriveOAuthStateNonce() {
+    return getActiveClient().googleDriveOAuthStateNonce;
+  },
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
