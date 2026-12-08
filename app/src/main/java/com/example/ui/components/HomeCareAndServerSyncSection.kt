@@ -983,7 +983,7 @@ fun HomeCareAndServerSyncSection(
             text = if (isHindi)
               "सर्वर से पुष्टि मिलने के बाद ही बुकिंग संदर्भ (Booking Reference) जारी किया जाएगा।"
             else
-              "A booking is confirmed only after the NityaAyu backend server validates and stores the request.",
+              "A booking is confirmed only after the AYUVDWAR backend server validates and stores the request.",
             fontSize = 12.sp,
             color = TextMuted
           )
