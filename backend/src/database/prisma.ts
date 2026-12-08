@@ -489,6 +489,10 @@ export interface DatabaseClient {
   serviceDisputeTicket: MarketplaceModelDelegate;
   partnerRecoveryLedger: MarketplaceModelDelegate;
   partnerRecoveryDeduction: MarketplaceModelDelegate;
+  medicalDocument: MarketplaceModelDelegate;
+  medicalDocumentShare: MarketplaceModelDelegate;
+  medicalDocumentAccessLog: MarketplaceModelDelegate;
+  googleDriveStorageConfig: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
@@ -725,6 +729,18 @@ export const prisma: DatabaseClient = {
   },
   get partnerRecoveryDeduction() {
     return getActiveClient().partnerRecoveryDeduction;
+  },
+  get medicalDocument() {
+    return getActiveClient().medicalDocument;
+  },
+  get medicalDocumentShare() {
+    return getActiveClient().medicalDocumentShare;
+  },
+  get medicalDocumentAccessLog() {
+    return getActiveClient().medicalDocumentAccessLog;
+  },
+  get googleDriveStorageConfig() {
+    return getActiveClient().googleDriveStorageConfig;
   },
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,

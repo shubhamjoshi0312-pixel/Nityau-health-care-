@@ -2895,6 +2895,17 @@ private fun AbhaRecordsContent(
       }
     }
 
+    item(key = "section_patient_medical_records_vault") {
+      com.example.ui.components.PatientMedicalRecordsSection(
+        patientId = patientId,
+        isGuest = isGuest,
+        isHindi = isHindi,
+        backendClient = backendClient,
+        appSessionState = appSessionState,
+        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+      )
+    }
+
     item(key = "section_central_privacy_rights") {
       PatientPrivacyRightsSection(
         patientId = patientId,

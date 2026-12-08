@@ -10,6 +10,7 @@ import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { formatPaiseToInr } from '../i18n/translations';
+import { PartnerMedicalRecordsSection } from '../components/PartnerMedicalRecordsSection';
 
 interface PartnerOnboardingPageProps {
   onNavigate: (route: AppPageRoute) => void;
@@ -1270,6 +1271,13 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   </div>
                 )}
               </section>
+
+              <PartnerMedicalRecordsSection
+                partnerCategory={workspace.profile.partnerCategory}
+                isVerifiedApproved={
+                  workspace.profile.verificationStatus === 'VERIFIED_APPROVED'
+                }
+              />
                 </>
               )}
             </div>

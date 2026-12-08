@@ -111,6 +111,19 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
             Open Partner Verification Queue
           </button>
         </div>
+        <div id="overview-google-drive-storage-card" class="card hidden">
+          <h3 class="subsection-title">Google Drive Private Medical Storage &amp; Clinical Records Audit (SUPER_ADMIN Only)</h3>
+          <p id="overview-storage-summary" class="section-note">Loading private medical storage connection and audit status…</p>
+          <div id="overview-storage-feedback" class="inline-alert hidden" role="status"></div>
+          <div class="action-bar">
+            <button type="button" id="btn-connect-google-drive" class="btn btn-primary">
+              Connect / Reconnect Google Drive OAuth
+            </button>
+            <button type="button" id="btn-revoke-google-drive" class="btn btn-danger">
+              Revoke Storage Credentials
+            </button>
+          </div>
+        </div>
         <div id="overview-recent-card" class="card">
           <h3 class="subsection-title">Recent Home-Care Bookings (Latest 5)</h3>
           <div id="overview-recent-bookings" class="table-responsive"></div>
@@ -1238,11 +1251,142 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       } else {
         clearNode(recentNode);
       }
+
+      const storageCard = document.getElementById('overview-google-drive-storage-card');
+      const storageSummary = document.getElementById('overview-storage-summary');
+      if (state.currentUser && state.currentUser.role === 'SUPER_ADMIN') {
+        if (storageCard) storageCard.classList.remove('hidden');
+        try {
+          const auditOverview = await apiRequest('/api/v1/admin/medical-records/audit-overview');
+          if (auditOverview && auditOverview.storage && storageSummary) {
+            const st = auditOverview.storage;
+            const mt = auditOverview.metrics || {};
+            storageSummary.textContent =
+              'Status: ' + (st.status || 'DISCONNECTED') +
+              ' · Root Folder: ' + (st.rootFolderName || 'NityaAyu Medical Reports') +
+              ' · Account: ' + (st.connectedAccountEmail || 'Not linked') +
+              ' · Active Records: ' + (mt.totalActiveDocuments || 0) +
+              ' (Lab Reports: ' + (mt.totalLabPartnerUploaded || 0) + ')' +
+              ' · Active Doctor Shares: ' + (mt.activeSharesCount || 0) +
+              ' · Upload Failures: ' + (st.uploadFailureCount || 0) +
+              (st.lastErrorMessage ? ' · Last Error: ' + st.lastErrorMessage : '');
+          }
+        } catch (storageErr) {
+          if (storageSummary) {
+            storageSummary.textContent = 'Unable to load storage audit overview: ' + storageErr.message;
+          }
+        }
+      } else if (storageCard) {
+        storageCard.classList.add('hidden');
+      }
     } catch (err) {
       clearNode(metricsNode);
       clearNode(recentNode);
       showBanner(err.message, err.status === 0 ? 'warning' : 'error');
     }
+  }
+
+  const PROVISIONED_GOOGLE_OAUTH_CLIENT_ID =
+    '639843862308-dlvsgeh2d6pi5lpe8r17b0tdua6v8tdu.apps.googleusercontent.com';
+
+  function loadGoogleIdentityScriptOnce() {
+    if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      const existing = document.getElementById('gis-client-script');
+      if (existing) {
+        existing.addEventListener('load', () => resolve());
+        existing.addEventListener('error', () => reject(new Error('Failed to load Google Identity Services script.')));
+        return;
+      }
+      const script = document.createElement('script');
+      script.id = 'gis-client-script';
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('Failed to load Google Identity Services script.'));
+      document.head.appendChild(script);
+    });
+  }
+
+  const connectGDriveBtn = document.getElementById('btn-connect-google-drive');
+  if (connectGDriveBtn) {
+    connectGDriveBtn.addEventListener('click', async () => {
+      try {
+        await loadGoogleIdentityScriptOnce();
+        if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+          const tokenClient = window.google.accounts.oauth2.initTokenClient({
+            client_id: PROVISIONED_GOOGLE_OAUTH_CLIENT_ID,
+            scope: 'https://www.googleapis.com/auth/drive.file',
+            hint: 'smarty.coom@gmail.com',
+            prompt: 'consent',
+            callback: async (tokenResponse) => {
+              if (!tokenResponse || tokenResponse.error || !tokenResponse.access_token) {
+                showInlineAlert(
+                  'overview-storage-feedback',
+                  'Google Drive authorization cancelled or failed: ' + (tokenResponse && tokenResponse.error ? tokenResponse.error : 'No token returned'),
+                  'error'
+                );
+                return;
+              }
+              try {
+                const status = await apiRequest('/api/v1/admin/storage/google-drive/connect-token', {
+                  method: 'POST',
+                  body: {
+                    accessToken: tokenResponse.access_token,
+                    expiresInSeconds: Number(tokenResponse.expires_in || 3600),
+                  },
+                });
+                showInlineAlert(
+                  'overview-storage-feedback',
+                  'Google Drive connected successfully (' + (status.connectedAccountEmail || 'smarty.coom@gmail.com') + ') · Root Folder: ' + (status.rootFolderName || 'NityaAyu Medical Reports'),
+                  'success'
+                );
+                await loadOverview();
+              } catch (saveErr) {
+                showInlineAlert('overview-storage-feedback', saveErr.message, 'error');
+              }
+            },
+          });
+          tokenClient.requestAccessToken();
+          return;
+        }
+      } catch (_gisErr) {
+        // Fallback to server-side authorization code redirect flow
+      }
+      try {
+        const res = await apiRequest('/api/v1/admin/storage/google-drive/auth-url', {
+          method: 'POST',
+          body: {},
+        });
+        if (res && res.authorizationUrl) {
+          window.location.assign(res.authorizationUrl);
+        }
+      } catch (err) {
+        showInlineAlert('overview-storage-feedback', err.message, 'error');
+      }
+    });
+  }
+
+  const revokeGDriveBtn = document.getElementById('btn-revoke-google-drive');
+  if (revokeGDriveBtn) {
+    revokeGDriveBtn.addEventListener('click', async () => {
+      const reason = window.prompt('Enter reason for revoking Google Drive storage credentials (min 3 chars):');
+      if (!reason || reason.trim().length < 3) return;
+      if (!window.confirm('Revoke Google Drive private storage credentials immediately?')) return;
+      try {
+        await apiRequest('/api/v1/admin/storage/google-drive/revoke', {
+          method: 'POST',
+          body: { reason: reason.trim() },
+        });
+        showInlineAlert('overview-storage-feedback', 'Google Drive credentials revoked and wiped from encrypted storage.', 'warning');
+        await loadOverview();
+      } catch (err) {
+        showInlineAlert('overview-storage-feedback', err.message, 'error');
+      }
+    });
   }
 
   const openPartnerKycButton = document.getElementById('overview-open-partner-kyc');

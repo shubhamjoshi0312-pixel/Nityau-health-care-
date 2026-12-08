@@ -28,6 +28,9 @@ const PrivacyPage = lazy(() =>
 const PatientProfilePage = lazy(() =>
   import('./pages/PatientProfilePage').then((m) => ({ default: m.PatientProfilePage }))
 );
+const MedicalRecordsPage = lazy(() =>
+  import('./pages/MedicalRecordsPage').then((m) => ({ default: m.MedicalRecordsPage }))
+);
 
 const AppContent: React.FC = () => {
   const { user, isInitializing, initializationError, retryInitialization } = useAuth();
@@ -146,6 +149,7 @@ const AppContent: React.FC = () => {
           {activeRoute.page === 'PARTNER_ONBOARDING' && <PartnerOnboardingPage onNavigate={handleNavigate} />}
           {activeRoute.page === 'PRIVACY' && <PrivacyPage onNavigate={handleNavigate} />}
           {activeRoute.page === 'PATIENT_PROFILE' && <PatientProfilePage onNavigate={handleNavigate} />}
+          {activeRoute.page === 'MEDICAL_RECORDS' && <MedicalRecordsPage onNavigate={handleNavigate} />}
         </Suspense>
       </main>
       <Footer onNavigate={handleNavigate} />

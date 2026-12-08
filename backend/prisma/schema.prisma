@@ -133,6 +133,16 @@ enum AuditAction {
   MARKETPLACE_PAYOUT_SETTLED
   MARKETPLACE_RECOVERY_RECORDED
   MARKETPLACE_DISPUTE_OPENED
+  MEDICAL_RECORD_UPLOADED
+  LAB_REPORT_UPLOADED
+  MEDICAL_RECORD_DOWNLOADED
+  MEDICAL_RECORD_DELETED
+  MEDICAL_RECORD_SHARED
+  MEDICAL_RECORD_SHARE_REVOKED
+  MEDICAL_RECORD_SHARE_ACCESSED
+  STORAGE_INTEGRATION_CONNECTED
+  STORAGE_INTEGRATION_REVOKED
+  STORAGE_INTEGRATION_ERROR
 }
 
 enum PartnerCategory {
@@ -1052,4 +1062,142 @@ model PartnerRecoveryDeduction {
   @@index([recoveryLedgerId])
   @@index([payoutRequestId])
 }
+
+enum MedicalDocumentCategory {
+  PRESCRIPTION
+  DISCHARGE_SUMMARY
+  DIAGNOSTIC_REPORT
+  LAB_REPORT
+  IMAGING_SCAN
+  VACCINATION_RECORD
+  OTHER
+}
+
+enum MedicalDocumentSourceType {
+  PATIENT_UPLOADED
+  LAB_PARTNER_UPLOADED
+}
+
+enum MedicalDocumentStatus {
+  ACTIVE
+  DELETED
+}
+
+enum StorageProviderType {
+  GOOGLE_DRIVE
+}
+
+enum StorageConnectionStatus {
+  DISCONNECTED
+  CONNECTED
+  ERROR
+  REVOKED
+}
+
+model MedicalDocument {
+  id                   String                     @id @default(uuid())
+  patientId            String
+  patientUserId        String
+  uploadedByUserId     String
+  uploadedByRole       String
+  sourceType           MedicalDocumentSourceType  @default(PATIENT_UPLOADED)
+  marketplaceBookingId String?
+  partnerProfileId     String?
+  partnerDisplayName   String?
+  title                String
+  category             MedicalDocumentCategory
+  hospitalOrLabName    String?
+  doctorName           String?
+  reportDate           DateTime                   @db.Timestamptz(3)
+  notes                String?
+  originalFileName     String
+  safeFileName         String
+  mimeType             String
+  fileSizeBytes        Int
+  checksumSha256       String
+  storageProvider      StorageProviderType        @default(GOOGLE_DRIVE)
+  driveFileId          String
+  driveFolderId        String
+  status               MedicalDocumentStatus      @default(ACTIVE)
+  deletedAt            DateTime?                  @db.Timestamptz(3)
+  deletedByUserId      String?
+  shares               MedicalDocumentShare[]
+  accessLogs           MedicalDocumentAccessLog[]
+  createdAt            DateTime                   @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                   @updatedAt @db.Timestamptz(3)
+
+  @@index([patientUserId, status, reportDate])
+  @@index([patientId, status, category])
+  @@index([partnerProfileId, createdAt])
+  @@index([marketplaceBookingId])
+}
+
+model MedicalDocumentShare {
+  id                        String                     @id @default(uuid())
+  documentId                String
+  document                  MedicalDocument            @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  patientId                 String
+  patientUserId             String
+  recipientUserId           String
+  recipientPartnerProfileId String
+  recipientDisplayName      String
+  recipientCategory         String
+  purpose                   String
+  consentId                 String
+  consentVersion            String                     @default("1.0")
+  expiresAt                 DateTime                   @db.Timestamptz(3)
+  revokedAt                 DateTime?                  @db.Timestamptz(3)
+  revokedByUserId           String?
+  accessCount               Int                        @default(0)
+  lastAccessedAt            DateTime?                  @db.Timestamptz(3)
+  accessLogs                MedicalDocumentAccessLog[]
+  createdAt                 DateTime                   @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime                   @updatedAt @db.Timestamptz(3)
+
+  @@index([documentId, revokedAt, expiresAt])
+  @@index([patientUserId, createdAt])
+  @@index([recipientUserId, revokedAt, expiresAt])
+}
+
+model MedicalDocumentAccessLog {
+  id             String                @id @default(uuid())
+  documentId     String
+  document       MedicalDocument       @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  shareId        String?
+  share          MedicalDocumentShare? @relation(fields: [shareId], references: [id], onDelete: SetNull)
+  accessorUserId String
+  accessorRole   String
+  accessorName   String?
+  actionType     String
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+
+  @@index([documentId, createdAt])
+  @@index([shareId, createdAt])
+  @@index([accessorUserId, createdAt])
+}
+
+model GoogleDriveStorageConfig {
+  id                     String                  @id @default(uuid())
+  configKey              String                  @unique @default("PRIMARY_GOOGLE_DRIVE")
+  status                 StorageConnectionStatus @default(DISCONNECTED)
+  encryptedRefreshToken  String?
+  encryptedAccessToken   String?
+  accessTokenExpiresAt   DateTime?               @db.Timestamptz(3)
+  rootFolderId           String?
+  rootFolderName         String                  @default("NityaAyu Medical Reports")
+  connectedAccountEmail  String?
+  connectedByAdminUserId String?
+  connectedAt            DateTime?               @db.Timestamptz(3)
+  revokedByAdminUserId   String?
+  revokedAt              DateTime?               @db.Timestamptz(3)
+  uploadFailureCount     Int                     @default(0)
+  lastErrorCode          String?
+  lastErrorMessage       String?
+  lastErrorAt            DateTime?               @db.Timestamptz(3)
+  createdAt              DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                @updatedAt @db.Timestamptz(3)
+}
+
 

@@ -29,6 +29,7 @@ import {
   patientPrivacyRouter,
   publicPrivacyRouter,
 } from './modules/privacy/privacy.routes.js';
+import { medicalRecordsRouter } from './modules/medical-records/medical-records.routes.js';
 
 const CLINICAL_STAFF_ROLES = [
   UserRole.STAFF_NURSE,
@@ -71,6 +72,12 @@ export function createApp(): Express {
     }
     next();
   });
+
+  // Allow up to 16MB JSON payloads strictly for base64 medical document & lab report uploads (up to 10MB binary)
+  app.use(
+    ['/api/v1/patient/medical-records', '/api/v1/partner/medical-records/lab-reports'],
+    express.json({ limit: '16mb' })
+  );
 
   app.use(
     express.json({
@@ -531,6 +538,11 @@ export function createApp(): Express {
   app.use('/api/v1/patient/marketplace', patientMarketplaceRouter);
   app.use('/api/v1/admin/marketplace', adminMarketplaceRouter);
   app.use('/api/v1/webhooks/marketplace', webhookMarketplaceRouter);
+
+  // =========================================================================
+  // 10. SECURE MEDICAL RECORDS, LAB REPORTS & GOOGLE DRIVE PRIVATE STORAGE
+  // =========================================================================
+  app.use('/api/v1', medicalRecordsRouter);
 
   app.use(errorHandler);
   return app;

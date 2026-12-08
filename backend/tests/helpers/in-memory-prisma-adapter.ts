@@ -71,7 +71,11 @@ type MarketplaceTableKey =
   | 'partnerPayoutRequest'
   | 'serviceDisputeTicket'
   | 'partnerRecoveryLedger'
-  | 'partnerRecoveryDeduction';
+  | 'partnerRecoveryDeduction'
+  | 'medicalDocument'
+  | 'medicalDocumentShare'
+  | 'medicalDocumentAccessLog'
+  | 'googleDriveStorageConfig';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
@@ -92,6 +96,10 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'serviceDisputeTicket',
   'partnerRecoveryLedger',
   'partnerRecoveryDeduction',
+  'medicalDocument',
+  'medicalDocumentShare',
+  'medicalDocumentAccessLog',
+  'googleDriveStorageConfig',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -204,6 +212,10 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     serviceDisputeTicket: new Map(),
     partnerRecoveryLedger: new Map(),
     partnerRecoveryDeduction: new Map(),
+    medicalDocument: new Map(),
+    medicalDocumentShare: new Map(),
+    medicalDocumentAccessLog: new Map(),
+    googleDriveStorageConfig: new Map(),
   };
 
   /**
@@ -1745,6 +1757,10 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   serviceDisputeTicket = this.createMarketplaceDelegate('serviceDisputeTicket');
   partnerRecoveryLedger = this.createMarketplaceDelegate('partnerRecoveryLedger');
   partnerRecoveryDeduction = this.createMarketplaceDelegate('partnerRecoveryDeduction');
+  medicalDocument = this.createMarketplaceDelegate('medicalDocument');
+  medicalDocumentShare = this.createMarketplaceDelegate('medicalDocumentShare');
+  medicalDocumentAccessLog = this.createMarketplaceDelegate('medicalDocumentAccessLog');
+  googleDriveStorageConfig = this.createMarketplaceDelegate('googleDriveStorageConfig');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
