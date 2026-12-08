@@ -129,8 +129,8 @@ fun PatientMarketplaceSection(
   fun loadCatalogAndBookings(categoryOverride: String? = selectedCategoryCode) {
     if (!isServerSessionActive) {
       catalogState = RemoteResourceState.OfflineLocalOnly(
-        noticeEn = "Local Offline / Sandbox Mode: Connect to the NityaAyu backend server and sign in to browse verified partners.",
-        noticeHi = "लोकल ऑफ़लाइन / सैंडबॉक्स मोड: सत्यापित पार्टनर्स देखने के लिए नित्यायु सर्वर से जुड़ें और लॉगिन करें।"
+        noticeEn = "Local Offline / Sandbox Mode: Connect to the AYUVDWAR backend server and sign in to browse verified partners.",
+        noticeHi = "लोकल ऑफ़लाइन / सैंडबॉक्स मोड: सत्यापित पार्टनर्स देखने के लिए आयुव्द्वार सर्वर से जुड़ें और लॉगिन करें।"
       )
       bookingsState = RemoteResourceState.OfflineLocalOnly(
         noticeEn = "No server marketplace bookings loaded in offline mode.",
