@@ -118,6 +118,26 @@ export function addDaysToIsoDate(serviceDate: string, daysToAdd: number): string
   return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}-${String(shifted.getUTCDate()).padStart(2, '0')}`;
 }
 
+export function validateShiftStartTimeInIst(
+  serviceDate: string,
+  shiftType: HomeCareShiftType,
+  now: Date = new Date()
+): void {
+  const { startDateTime } = getShiftWindow(serviceDate, shiftType);
+  if (startDateTime.getTime() <= now.getTime()) {
+    throw AppError.validation(
+      'Selected home-care shift has already started or passed. Choose a future shift.',
+      [
+        {
+          code: 'custom',
+          path: ['serviceDate'],
+          message: 'Selected shift must start in the future (Asia/Kolkata IST)',
+        },
+      ]
+    );
+  }
+}
+
 export function getShiftWindow(serviceDate: string, shiftType: HomeCareShiftType) {
   if (shiftType === HomeCareShiftType.MORNING) {
     return {
@@ -213,6 +233,7 @@ export class HomeCareService {
     const input = parsed.data;
 
     validateServiceDateInIst(input.serviceDate);
+    validateShiftStartTimeInIst(input.serviceDate, input.shiftType);
 
     const id = crypto.randomUUID();
     const bookingReference = `NA-HC-${id.slice(0, 8).toUpperCase()}`;
