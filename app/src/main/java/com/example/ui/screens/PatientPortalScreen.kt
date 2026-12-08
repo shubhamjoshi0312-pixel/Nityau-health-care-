@@ -1098,9 +1098,9 @@ private fun HomeDashboardContent(
               Spacer(modifier = Modifier.height(2.dp))
               Text(
                 text = if (isHindi)
-                  "यह सत्र केवल स्थानीय परीक्षण के लिए है और नित्यायु बैकएंड सर्वर से जुड़ा नहीं है।"
+                  "यह सत्र केवल स्थानीय परीक्षण के लिए है और आयुव्द्वार बैकएंड सर्वर से जुड़ा नहीं है।"
                 else
-                  "This session is strictly local for debug testing and is disconnected from the NityaAyu backend server.",
+                  "This session is strictly local for debug testing and is disconnected from the AYUVDWAR backend server.",
                 fontSize = 11.sp,
                 color = TextDark
               )
@@ -1149,7 +1149,7 @@ private fun HomeDashboardContent(
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = if (isHindi) "नित्यायु वाणी सहायक (बोलकर पूछें)" else "NityaAyu Voice Assistant (Speak)",
+                text = if (isHindi) "आयुव्द्वार वाणी सहायक (बोलकर पूछें)" else "AYUVDWAR Voice Assistant (Speak)",
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
                 color = TealDark
