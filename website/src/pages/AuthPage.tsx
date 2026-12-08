@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ApiClientError } from '../api/client';
-import type { UserRole } from '../api/types';
 import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -23,7 +22,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<UserRole>('PATIENT');
   const [acceptedPrivacyNotice, setAcceptedPrivacyNotice] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -93,7 +91,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           fullName: fullName.trim(),
           mobile: mobile.trim(),
           password,
-          role,
+          role: 'PATIENT',
         });
         setSuccessMsg(
           t(
@@ -208,7 +206,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <h1 style={{ fontSize: '1.45rem', marginBottom: '0.35rem' }}>
           {mode === 'LOGIN'
             ? t('अपने आयुव्द्वार खाते में लॉगिन करें', 'Sign In to Your AYUVDWAR Account')
-            : t('नया रोगी या पार्टनर खाता बनाएं', 'Create a Patient or Partner Account')}
+            : t('नया रोगी खाता बनाएं', 'Create a Patient Account')}
         </h1>
         <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.92rem', marginBottom: '1.25rem' }}>
           {t(
@@ -216,6 +214,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             'Your access token stays only in temporary in-memory session state. It is never saved in localStorage, sessionStorage, or IndexedDB.'
           )}
         </p>
+
+        {mode === 'REGISTER' && (
+          <p className="section-note" role="note">
+            {t(
+              'पार्टनर खाते सार्वजनिक रूप से नहीं बनाए जाते। डॉक्टर, लैब, नर्स, फार्मेसी और अन्य सेवा प्रदाताओं के खाते AYUVDWAR Super Admin द्वारा बनाए और सत्यापित किए जाते हैं।',
+              'Partner accounts are not created through public sign-up. Doctor, lab, nursing, pharmacy and other provider accounts are created and verified by the AYUVDWAR Super Admin.'
+            )}
+          </p>
+        )}
 
         {errorMsg && (
           <div className="alert alert-error" role="alert">
@@ -247,54 +254,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 />
               </div>
 
-              <div className="form-group">
-                <label htmlFor="auth-role" className="form-label">
-                  {t('खाता प्रकार (Account Type) *', 'Account Role *')}
-                </label>
-                <select
-                  id="auth-role"
-                  className="form-select"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as UserRole)}
-                >
-                  <option value="PATIENT">
-                    {t('रोगी / परिवार सदस्य (PATIENT)', 'Patient / Family Member (PATIENT)')}
-                  </option>
-                  <option value="DOCTOR">
-                    {t('पंजीकृत चिकित्सक (DOCTOR Partner)', 'Registered Doctor (DOCTOR Partner)')}
-                  </option>
-                  <option value="LAB">
-                    {t('पैथोलॉजी लैब (LAB Partner)', 'Diagnostic Laboratory (LAB Partner)')}
-                  </option>
-                  <option value="PHLEBOTOMIST">
-                    {t('सैंपल कलेक्शन फ्लेबोटोमिस्ट (PHLEBOTOMIST)', 'Phlebotomist (Sample Collection)')}
-                  </option>
-                  <option value="PHARMACY">
-                    {t('लाइसेंस प्राप्त फार्मेसी (PHARMACY)', 'Licensed Pharmacy (PHARMACY)')}
-                  </option>
-                  <option value="STAFF_NURSE">
-                    {t('स्टाफ नर्स (STAFF_NURSE)', 'Registered Staff Nurse (STAFF_NURSE)')}
-                  </option>
-                  <option value="GDA">
-                    {t('GDA केयरगिवर (GDA)', 'General Duty Assistant (GDA)')}
-                  </option>
-                  <option value="CRITICAL_CARE_NURSE">
-                    {t('क्रिटिकल केयर नर्स (CRITICAL_CARE_NURSE)', 'Critical Care Nurse')}
-                  </option>
-                  <option value="ICU_NURSE">
-                    {t('आईसीयू नर्स (ICU_NURSE)', 'ICU Nurse')}
-                  </option>
-                  <option value="PHYSIOTHERAPIST">
-                    {t('फिजियोथेरेपिस्ट (PHYSIOTHERAPIST)', 'Physiotherapist')}
-                  </option>
-                  <option value="DELIVERY">
-                    {t('डिलीवरी पार्टनर (DELIVERY)', 'Delivery Partner')}
-                  </option>
-                  <option value="HOSPITAL">
-                    {t('अस्पताल / नर्सिंग होम (HOSPITAL)', 'Hospital / Nursing Home')}
-                  </option>
-                </select>
-              </div>
             </>
           )}
 

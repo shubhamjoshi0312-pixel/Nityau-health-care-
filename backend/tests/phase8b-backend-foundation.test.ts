@@ -57,7 +57,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     assert.match(dbPatient.patientId, /^NA-P-[2-9A-HJ-NP-Z]{8}$/);
   });
 
-  test('Auth 2: Duplicate mobile registration returns 409 CONFLICT and blocks self-registration of admin roles', async () => {
+  test('Auth 2: Duplicate mobile registration returns 409 and blocks self-registration of admin and provider roles', async () => {
     await request(app).post('/api/v1/auth/register').send({
       mobile: '9123456781',
       password: 'SecurePassword123',
@@ -81,6 +81,31 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     });
     assert.strictEqual(adminAttempt.status, 403);
     assert.strictEqual(adminAttempt.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+
+    // Provider and staff accounts must be provisioned by the AYUVDWAR SUPER_ADMIN.
+    const providerRoles = [
+      UserRole.DOCTOR,
+      UserRole.LAB,
+      UserRole.STAFF_NURSE,
+      UserRole.CRITICAL_CARE_NURSE,
+      UserRole.ICU_NURSE,
+      UserRole.GDA,
+      UserRole.PHYSIOTHERAPIST,
+      UserRole.PHLEBOTOMIST,
+      UserRole.PHARMACY,
+      UserRole.DELIVERY,
+      UserRole.HOSPITAL,
+    ];
+    for (const [index, providerRole] of providerRoles.entries()) {
+      const providerAttempt = await request(app).post('/api/v1/auth/register').send({
+        mobile: String(9123456790 + index),
+        password: 'ProviderPassword123',
+        fullName: `Unprovisioned ${providerRole}`,
+        role: providerRole,
+      });
+      assert.strictEqual(providerAttempt.status, 403, `Expected ${providerRole} self-registration to be blocked`);
+      assert.strictEqual(providerAttempt.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+    }
   });
 
   test('Auth 3: Password login succeeds with correct password and rejects wrong password with 401', async () => {
@@ -261,17 +286,17 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       password: 'PatientPassword1',
       fullName: 'Ramesh Iyer',
     });
-    const nurseARes = await request(app).post('/api/v1/auth/register').send({
+    const nurseA = testPrismaAdapter.seedTestUser({
+      id: 'phase8b-staff-nurse-a',
       mobile: '9333344442',
-      password: 'NurseAPassword1',
+      role: UserRole.STAFF_NURSE,
       fullName: 'NurseKavita',
-      role: UserRole.STAFF_NURSE,
     });
-    const nurseBRes = await request(app).post('/api/v1/auth/register').send({
+    const nurseB = testPrismaAdapter.seedTestUser({
+      id: 'phase8b-staff-nurse-b',
       mobile: '9333344443',
-      password: 'NurseBPassword1',
-      fullName: 'NurseSunita',
       role: UserRole.STAFF_NURSE,
+      fullName: 'NurseSunita',
     });
 
     const opsAdmin = testPrismaAdapter.seedTestUser({
@@ -287,9 +312,17 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     });
 
     const patToken = patRes.body.data.accessToken;
-    const nurseAToken = nurseARes.body.data.accessToken;
-    const nurseBToken = nurseBRes.body.data.accessToken;
-    const nurseAId = nurseARes.body.data.user.id;
+    const nurseAToken = cryptoUtil.signAccessToken({
+      userId: nurseA.id,
+      mobile: nurseA.mobile,
+      role: UserRole.STAFF_NURSE,
+    });
+    const nurseBToken = cryptoUtil.signAccessToken({
+      userId: nurseB.id,
+      mobile: nurseB.mobile,
+      role: UserRole.STAFF_NURSE,
+    });
+    const nurseAId = nurseA.id;
 
     await request(app)
       .put('/api/v1/patient/consents')
@@ -491,14 +524,17 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
         consentVersion: '1.0',
       });
 
-    const nurseRes = await request(app).post('/api/v1/auth/register').send({
+    const nurse = testPrismaAdapter.seedTestUser({
+      id: 'phase8b-ist-staff-nurse',
       mobile: '9888877773',
-      password: 'IstNursePassword1',
+      role: UserRole.STAFF_NURSE,
       fullName: 'IST Staff Nurse',
+    });
+    const nurseToken = cryptoUtil.signAccessToken({
+      userId: nurse.id,
+      mobile: nurse.mobile,
       role: UserRole.STAFF_NURSE,
     });
-    assert.strictEqual(nurseRes.status, 201);
-    const nurseToken = nurseRes.body.data.accessToken as string;
 
     // 5. Invalid calendar dates (2027-02-31, non-leap 2026-02-29, 2026-13-01, 2026-00-10) -> HTTP 422 VALIDATION_ERROR in both HomeCareService and StaffAvailabilityService
     for (const invalidDate of ['2027-02-31', '2026-02-29', '2026-13-01', '2026-00-10']) {
