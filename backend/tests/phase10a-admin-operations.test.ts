@@ -212,6 +212,18 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
     assert.strictEqual(createOpsRes.body.data.role, UserRole.OPERATIONS_ADMIN);
     assert.strictEqual(createOpsRes.body.data.passwordHash, undefined);
 
+    const blockedOwnerCreation = await request(app)
+      .post('/api/v1/admin/users')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({
+        mobile: '9900000012',
+        password: 'AdminOnlyTest123!',
+        fullName: 'Extra Owner Attempt',
+        role: UserRole.SUPER_ADMIN,
+      });
+    assert.strictEqual(blockedOwnerCreation.status, 422);
+    assert.strictEqual(blockedOwnerCreation.body.error.code, 'VALIDATION_ERROR');
+
     // 2. Login as the newly provisioned OPERATIONS_ADMIN
     const opsLogin = await request(app).post('/api/v1/auth/login').send({
       mobile: '9900000010',
