@@ -150,7 +150,7 @@ fun resolvePatientServiceCardDestination(asset: NityaAyuVisualAsset): PatientSer
       asset = asset,
       targetTab = NavigationTab.HOME,
       focusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE,
-      marketplaceCategory = MarketplacePartnerCategory.DELIVERY_PARTNER
+      marketplaceCategory = MarketplacePartnerCategory.PHARMACY
     )
     NityaAyuVisualAsset.HEALTH_RECORDS -> PatientServiceCardDestination(
       asset = asset,
