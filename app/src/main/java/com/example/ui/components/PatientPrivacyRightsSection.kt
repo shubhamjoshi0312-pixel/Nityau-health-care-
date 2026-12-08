@@ -391,7 +391,7 @@ fun LegalDocumentViewerDialog(
           text = if (isHindi)
             "नित्यायु नियम एवं गोपनीयता नीति"
           else
-            "NityaAyu Terms & Privacy Policy",
+            "AYUVDWAR Terms & Privacy Policy",
           fontWeight = FontWeight.Bold,
           fontSize = 16.sp,
           color = TextDark
