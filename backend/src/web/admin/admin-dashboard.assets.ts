@@ -1341,7 +1341,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
                 });
                 showInlineAlert(
                   'overview-storage-feedback',
-                  'Google Drive connected successfully (' + (status.connectedAccountEmail || 'smarty.coom@gmail.com') + ') · Root Folder: ' + (status.rootFolderName || 'NityaAyu Medical Reports'),
+                  'Google Drive connected successfully (' + (status.connectedAccountEmail || 'smarty.coom@gmail.com') + ') · Root Folder: ' + (status.rootFolderName || 'AYUVDWAR Medical Reports'),
                   'success'
                 );
                 await loadOverview();
