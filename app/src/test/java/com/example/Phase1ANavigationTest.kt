@@ -46,7 +46,7 @@ class Phase1ANavigationTest {
   val composeRule = createAndroidComposeRule<ComponentActivity>()
 
   @Test
-  fun testAll12ServiceCardsDeterministicMapping_matchesApprovedPhase1ASpec() {
+  fun testAll12VisualAssetsDeterministicMapping_matchesApprovedPhase1ASpec() {
     val expectedMappings = listOf(
       Triple(NityaAyuVisualAsset.DOCTOR_SERVICES, NavigationTab.HOME, MarketplacePartnerCategory.DOCTOR),
       Triple(NityaAyuVisualAsset.LAB_TESTING, NavigationTab.HOME, MarketplacePartnerCategory.LABORATORY),
@@ -57,7 +57,8 @@ class Phase1ANavigationTest {
       Triple(NityaAyuVisualAsset.ICU_CARE, NavigationTab.HOME, MarketplacePartnerCategory.ICU_NURSE),
       Triple(NityaAyuVisualAsset.PHARMACY, NavigationTab.HOME, MarketplacePartnerCategory.PHARMACY),
       Triple(NityaAyuVisualAsset.HOSPITAL_SERVICES, NavigationTab.HOME, MarketplacePartnerCategory.HOSPITAL_PARTNER),
-      Triple(NityaAyuVisualAsset.MEDICINE_DELIVERY, NavigationTab.HOME, MarketplacePartnerCategory.DELIVERY_PARTNER),
+      // Legacy inactive delivery asset is routed to pharmacy information, not delivery booking.
+      Triple(NityaAyuVisualAsset.MEDICINE_DELIVERY, NavigationTab.HOME, MarketplacePartnerCategory.PHARMACY),
       Triple(NityaAyuVisualAsset.HEALTH_RECORDS, NavigationTab.RECORDS, null),
       Triple(NityaAyuVisualAsset.APPOINTMENT_BOOKING, NavigationTab.HOME, null)
     )
