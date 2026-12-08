@@ -163,8 +163,8 @@ class PatientAuthFlowController(
     }
     if (!isDebugSandboxEnabled || !demoAuthProvider.isDemoModeActive) {
       return PatientAuthSubmissionOutcome.Failed(
-        messageEn = "Offline Demo Sandbox is disabled in release builds. Please sign in with your NityaAyu server account.",
-        messageHi = "रिलीज़ बिल्ड में ऑफ़लाइन डेमो सैंडबॉक्स बंद है। कृपया अपने नित्यायु सर्वर खाते से लॉगिन करें।"
+        messageEn = "Offline Demo Sandbox is disabled in release builds. Please sign in with your AYUVDWAR server account.",
+        messageHi = "रिलीज़ बिल्ड में ऑफ़लाइन डेमो सैंडबॉक्स बंद है। कृपया अपने आयुव्द्वार सर्वर खाते से लॉगिन करें।"
       )
     }
 
@@ -389,7 +389,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
               Text(
-                text = if (isHindi) "नित्यायु स्वास्थ्य सेवा" else "NityaAyu Healthcare",
+                text = if (isHindi) "आयुव्द्वार स्वास्थ्य सेवा" else "AYUVDWAR Healthcare",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
               )
               Text(
@@ -576,9 +576,9 @@ fun AuthScreen(
             ) {
               Text(
                 text = if (isHindi) {
-                  "मरीज पोर्टल में प्रवेश करने से पहले कृपया नित्यायु सेवा की शर्तें ($requiredTermsVersion) और डीपीडीपी गोपनीयता नीति ($requiredPrivacyVersion) पढ़ें और स्वीकार करें। यह सामान्य कानूनी सहमति किसी भी वैकल्पिक स्वास्थ्य-डेटा साझाकरण (डॉक्टर/लैब/होम-केयर) की अनुमति स्वतः नहीं देती है।"
+                  "मरीज पोर्टल में प्रवेश करने से पहले कृपया आयुव्द्वार सेवा की शर्तें ($requiredTermsVersion) और डीपीडीपी गोपनीयता नीति ($requiredPrivacyVersion) पढ़ें और स्वीकार करें। यह सामान्य कानूनी सहमति किसी भी वैकल्पिक स्वास्थ्य-डेटा साझाकरण (डॉक्टर/लैब/होम-केयर) की अनुमति स्वतः नहीं देती है।"
                 } else {
-                  "Before entering the Patient Portal, please review and accept the NityaAyu Terms & Conditions ($requiredTermsVersion) and DPDP Privacy Policy ($requiredPrivacyVersion). Accepting these mandatory legal documents never auto-grants optional service or health-record sharing consents."
+                  "Before entering the Patient Portal, please review and accept the AYUVDWAR Terms & Conditions ($requiredTermsVersion) and DPDP Privacy Policy ($requiredPrivacyVersion). Accepting these mandatory legal documents never auto-grants optional service or health-record sharing consents."
                 },
                 fontSize = 12.sp,
                 color = TextDark,
@@ -849,7 +849,7 @@ fun AuthScreen(
                 if (isHindi) {
                   "नित्यायु बैकएंड सर्वर (/api/v1/auth) से सीधा JWT प्रमाणीकरण"
                 } else {
-                  "Verified directly against NityaAyu backend (/api/v1/auth)"
+                  "Verified directly against AYUVDWAR backend (/api/v1/auth)"
                 }
               } else {
                 if (isHindi) {
@@ -992,7 +992,7 @@ fun AuthScreen(
                         }
                       }
                       else -> {
-                        if (isHindi) "अपना नित्यायु सर्वर पासवर्ड दर्ज करें" else "Enter your NityaAyu server account password"
+                        if (isHindi) "अपना आयुव्द्वार सर्वर पासवर्ड दर्ज करें" else "Enter your AYUVDWAR server account password"
                       }
                     },
                     fontSize = 11.sp
@@ -1430,7 +1430,7 @@ fun AuthScreen(
                   if (isHindi)
                     "नित्यायु बैकएंड सर्वर RBAC प्रमाणीकरण सक्रिय"
                   else
-                    "Verified against NityaAyu backend RBAC (/api/v1/auth/login)"
+                    "Verified against AYUVDWAR backend RBAC (/api/v1/auth/login)"
                 patientFlowController.isDebugSandboxEnabled ->
                   if (isHindi)
                     "लोकल डेमो सैंडबॉक्स • वास्तविक अस्पताल RBAC सर्वर आवश्यक है"
@@ -1728,12 +1728,12 @@ fun AuthScreen(
       Spacer(modifier = Modifier.height(8.dp))
       Text(
         text = if (backendClient.connectionMode == BackendConnectionMode.REMOTE_CONFIGURED) {
-          if (isHindi) "NityaAyu • रिमोट सर्वर मोड सक्रिय" else "NityaAyu • Remote Server Mode Active"
+          if (isHindi) "AYUVDWAR • रिमोट सर्वर मोड सक्रिय" else "AYUVDWAR • Remote Server Mode Active"
         } else {
           if (isHindi)
-            "NityaAyu • संपूर्ण ग्रामीण डिजिटल स्वास्थ्य नेटवर्क • सुरक्षित स्थानीय भंडारण"
+            "AYUVDWAR • संपूर्ण ग्रामीण डिजिटल स्वास्थ्य नेटवर्क • सुरक्षित स्थानीय भंडारण"
           else
-            "NityaAyu • Rural Healthcare Network • Safe Local Device Isolation"
+            "AYUVDWAR • Rural Healthcare Network • Safe Local Device Isolation"
         },
         fontSize = 11.sp,
         color = TextMuted,
