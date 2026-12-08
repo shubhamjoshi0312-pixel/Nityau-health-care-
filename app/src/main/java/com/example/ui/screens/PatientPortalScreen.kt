@@ -1149,7 +1149,7 @@ private fun HomeDashboardContent(
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = if (isHindi) "नित्यायु वाणी सहायक (बोलकर पूछें)" else "NityaAyu Voice Assistant (Speak)",
+                text = if (isHindi) "आयुव्द्वार वाणी सहायक (बोलकर पूछें)" else "AYUVDWAR Voice Assistant (Speak)",
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
                 color = TealDark
