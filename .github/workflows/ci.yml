@@ -6,6 +6,7 @@ on:
     paths:
       - "website/**"
       - "backend/**"
+      - "docs/**"
       - "app/**"
       - "gradle/**"
       - "gradlew"
@@ -19,6 +20,7 @@ on:
     paths:
       - "website/**"
       - "backend/**"
+      - "docs/**"
       - "app/**"
       - "gradle/**"
       - "gradlew"
