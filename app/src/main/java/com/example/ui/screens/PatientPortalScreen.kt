@@ -412,9 +412,9 @@ fun PatientPortalScreen(
           Spacer(modifier = Modifier.height(8.dp))
           Text(
             text = if (isHindi)
-              "उत्पादन रिलीज़ बिल्ड में अतिथि पूर्वावलोकन (Guest Preview) अनुमत नहीं है। कृपया अपने पंजीकृत नित्यायु खाते से साइन इन करें।"
+              "उत्पादन रिलीज़ बिल्ड में अतिथि पूर्वावलोकन (Guest Preview) अनुमत नहीं है। कृपया अपने पंजीकृत आयुव्द्वार खाते से साइन इन करें।"
             else
-              "Guest preview is not permitted in production release builds. Please sign in with your registered NityaAyu account.",
+              "Guest preview is not permitted in production release builds. Please sign in with your registered AYUVDWAR account.",
             fontSize = 13.sp,
             color = TextMuted,
             textAlign = TextAlign.Center,
@@ -454,7 +454,7 @@ fun PatientPortalScreen(
               Spacer(modifier = Modifier.width(10.dp))
               Column {
                 Text(
-                  text = if (isHindi) "नित्यायु स्वास्थ्य पोर्टल" else "NityaAyu Patient Care",
+                  text = if (isHindi) "आयुव्द्वार स्वास्थ्य पोर्टल" else "AYUVDWAR Patient Care",
                   style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
                     color = NityaDeepEmerald
@@ -751,7 +751,7 @@ fun PatientPortalScreen(
       purpose = "CARE_RECORD_PROCESSING",
       titleEn = "Health Profile & Clinical Record Processing Consent",
       titleHi = "स्वास्थ्य प्रोफ़ाइल और क्लिनिकल रिकॉर्ड प्रसंस्करण सहमति",
-      explanationEn = "To store and synchronize your optional medical profile (blood group and allergies) on the NityaAyu backend server, your explicit CARE_RECORD_PROCESSING consent is required.",
+      explanationEn = "To store and synchronize your optional medical profile (blood group and allergies) on the AYUVDWAR backend server, your explicit CARE_RECORD_PROCESSING consent is required.",
       explanationHi = "नित्यायु बैकएंड सर्वर पर अपनी ऐच्छिक चिकित्सा प्रोफ़ाइल (रक्त समूह और एलर्जी) को सहेजने और सिंक करने के लिए आपकी स्पष्ट CARE_RECORD_PROCESSING सहमति आवश्यक है।",
       dataSharedSummaryEn = "Medical data synchronized: Blood Group (${pending?.bloodGroup.orEmpty().ifBlank { "--" }}) and Allergies (${pending?.allergies.orEmpty().ifBlank { "--" }}).",
       dataSharedSummaryHi = "सिंक किया जाने वाला डेटा: रक्त समूह (${pending?.bloodGroup.orEmpty().ifBlank { "--" }}) और एलर्जी (${pending?.allergies.orEmpty().ifBlank { "--" }})।",
