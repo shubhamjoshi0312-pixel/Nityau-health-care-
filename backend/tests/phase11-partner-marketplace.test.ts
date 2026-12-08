@@ -305,6 +305,25 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('0a. New bank-account payout registration is rejected', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+    const rejected = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-accounts',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          payoutMethod: PayoutMethodType.BANK_IMPS_NEFT,
+          beneficiaryName: 'Legacy Bank Destination',
+          accountNumber: '123456789012',
+          ifscCode: 'HDFC0001234',
+        },
+      }
+    );
+    assert.equal(rejected.status, 400);
+  });
+
   it('0. Legacy bank payout destinations cannot be used for new payout requests', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     const legacyBankAccount = await prisma.partnerPayoutAccount.create({
