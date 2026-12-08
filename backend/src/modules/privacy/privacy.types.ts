@@ -126,6 +126,8 @@ export interface DataRightsRequestRecord {
   resolutionNotes: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Monotonic audit-history revision; optional for backwards-compatible parsing of older records. */
+  revision?: number;
 }
 
 export interface PrivacyGrievanceRecord {
