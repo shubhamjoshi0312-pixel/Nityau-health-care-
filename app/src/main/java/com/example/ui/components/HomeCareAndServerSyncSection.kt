@@ -955,7 +955,7 @@ fun HomeCareAndServerSyncSection(
   if (showCreateBookingDialog) {
     var selectedServiceType by remember { mutableStateOf("STAFF_NURSE") }
     var selectedShiftType by remember { mutableStateOf("MORNING") }
-    var serviceDate by remember { mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString()) }
+    var serviceDate by remember { mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(1).toString()) }
     var addressLine by remember { mutableStateOf("") }
     var city by remember { mutableStateOf(localProfile?.city ?: "") }
     var stateName by remember { mutableStateOf("Rajasthan") }
