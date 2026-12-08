@@ -684,6 +684,13 @@ class Phase1BConsentPrivacyPermissionTest {
       consentRequests.contains(false)
     }
 
+    // The successful booking refreshes the catalog asynchronously. Wait for the
+    // service card to return before starting the next booking attempt.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      composeRule.onAllNodesWithTag("marketplace_select_service_btn_svc_doc_1b")
+        .fetchSemanticsNodes().isNotEmpty()
+    }
+
     // Subsequent booking attempt must re-prompt for consent and NOT auto-create booking
     composeRule.onNodeWithTag("marketplace_select_service_btn_svc_doc_1b").performScrollTo().performClick()
     composeRule.waitForIdle()
