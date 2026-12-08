@@ -312,7 +312,6 @@ data class RegisterPartnerProfileInput(
 )
 
 data class CreatePartnerPayoutAccountInput(
-  val payoutMethod: String,
   val beneficiaryName: String,
   val upiVpa: String
 )
@@ -1005,7 +1004,7 @@ class BackendMarketplaceRepository(
   ): BackendApiResult<RemotePartnerPayoutAccountDto> {
     checkProtectedSessionGuard()?.let { return it }
     val body = JSONObject().apply {
-      put("payoutMethod", input.payoutMethod)
+      put("payoutMethod", "UPI_VPA")
       put("beneficiaryName", input.beneficiaryName.trim())
       put("upiId", input.upiVpa.trim())
     }
