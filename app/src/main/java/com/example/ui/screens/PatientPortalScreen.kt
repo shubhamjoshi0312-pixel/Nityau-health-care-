@@ -752,7 +752,7 @@ fun PatientPortalScreen(
       titleEn = "Health Profile & Clinical Record Processing Consent",
       titleHi = "स्वास्थ्य प्रोफ़ाइल और क्लिनिकल रिकॉर्ड प्रसंस्करण सहमति",
       explanationEn = "To store and synchronize your optional medical profile (blood group and allergies) on the AYUVDWAR backend server, your explicit CARE_RECORD_PROCESSING consent is required.",
-      explanationHi = "नित्यायु बैकएंड सर्वर पर अपनी ऐच्छिक चिकित्सा प्रोफ़ाइल (रक्त समूह और एलर्जी) को सहेजने और सिंक करने के लिए आपकी स्पष्ट CARE_RECORD_PROCESSING सहमति आवश्यक है।",
+      explanationHi = "आयुव्द्वार बैकएंड सर्वर पर अपनी ऐच्छिक चिकित्सा प्रोफ़ाइल (रक्त समूह और एलर्जी) को सहेजने और सिंक करने के लिए आपकी स्पष्ट CARE_RECORD_PROCESSING सहमति आवश्यक है।",
       dataSharedSummaryEn = "Medical data synchronized: Blood Group (${pending?.bloodGroup.orEmpty().ifBlank { "--" }}) and Allergies (${pending?.allergies.orEmpty().ifBlank { "--" }}).",
       dataSharedSummaryHi = "सिंक किया जाने वाला डेटा: रक्त समूह (${pending?.bloodGroup.orEmpty().ifBlank { "--" }}) और एलर्जी (${pending?.allergies.orEmpty().ifBlank { "--" }})।",
       onGrantConsent = {
@@ -1098,9 +1098,9 @@ private fun HomeDashboardContent(
               Spacer(modifier = Modifier.height(2.dp))
               Text(
                 text = if (isHindi)
-                  "यह सत्र केवल स्थानीय परीक्षण के लिए है और नित्यायु बैकएंड सर्वर से जुड़ा नहीं है।"
+                  "यह सत्र केवल स्थानीय परीक्षण के लिए है और आयुव्द्वार बैकएंड सर्वर से जुड़ा नहीं है।"
                 else
-                  "This session is strictly local for debug testing and is disconnected from the NityaAyu backend server.",
+                  "This session is strictly local for debug testing and is disconnected from the AYUVDWAR backend server.",
                 fontSize = 11.sp,
                 color = TextDark
               )
