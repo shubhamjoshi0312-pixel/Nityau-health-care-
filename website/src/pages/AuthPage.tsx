@@ -212,8 +212,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         </h1>
         <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.92rem', marginBottom: '1.25rem' }}>
           {t(
-            'आपका सत्र टोकन केवल सुरक्षित मेमोरी और HttpOnly कुकी में रहता है — ब्राउज़र स्टोरेज में कभी सहेजा नहीं जाता।',
-            'Your session token is kept strictly in volatile memory and same-origin HttpOnly cookies — never stored in localStorage.'
+            'आपका Access Token केवल अस्थायी सुरक्षित मेमोरी में रहता है। इसे localStorage, sessionStorage या IndexedDB में सहेजा नहीं जाता।',
+            'Your access token stays only in temporary in-memory session state. It is never saved in localStorage, sessionStorage, or IndexedDB.'
           )}
         </p>
 
