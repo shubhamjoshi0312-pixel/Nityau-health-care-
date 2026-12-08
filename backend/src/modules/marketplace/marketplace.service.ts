@@ -983,22 +983,16 @@ export class MarketplaceService {
       rawPayload
     );
 
-    const rawDest =
-      input.payoutMethod === PayoutMethodType.BANK_IMPS_NEFT
-        ? `${input.ifscCode}:${input.accountNumber}`
-        : input.upiId!;
+    const rawDest = input.upiId;
     const destHash = hashDeterministicSha256(rawDest, 'partner-payout-dest-v1');
-    const maskedDest =
-      input.payoutMethod === PayoutMethodType.BANK_IMPS_NEFT
-        ? maskAccountDestination(input.accountNumber!)
-        : maskAccountDestination(input.upiId!);
+    const maskedDest = maskAccountDestination(input.upiId);
     const encryptedDetails = encryptFieldAes256Gcm(
       JSON.stringify({
-        payoutMethod: input.payoutMethod,
+        payoutMethod: PayoutMethodType.UPI_VPA,
         beneficiaryName: input.beneficiaryName,
-        accountNumber: input.accountNumber ?? null,
-        ifscCode: input.ifscCode ?? null,
-        upiId: input.upiId ?? null,
+        accountNumber: null,
+        ifscCode: null,
+        upiId: input.upiId,
       })
     );
 
