@@ -16,14 +16,14 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NityaAyu Healthcare — Admin Operations Dashboard</title>
+  <title>AYUVDWAR Healthcare — Admin Operations Dashboard</title>
   <link rel="stylesheet" href="/admin/styles.css" />
   <script src="/admin/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-brand">
-      <span class="brand-badge">NityaAyu</span>
+      <span class="brand-badge">AYUVDWAR</span>
       <div>
         <h1 class="topbar-title">Clinical &amp; Home-Care Operations</h1>
         <p class="topbar-subtitle">Secure Operations Console · Role-based access · Audited actions</p>
@@ -407,7 +407,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <!-- 7A. Partner Verification & Suspension (SUPER_ADMIN, OPERATIONS_ADMIN, CLINICAL_ADMIN) -->
         <div id="marketplace-partners-card" class="card">
           <h3 class="subsection-title">1. Partner Verification &amp; Suspension Queue</h3>
-          <p class="section-note">Partner records are reviewable by Operations and Clinical Admin. Only SUPER_ADMIN (NityaAyu Owner) can approve or suspend a partner.</p>
+          <p class="section-note">Partner records are reviewable by Operations and Clinical Admin. Only SUPER_ADMIN (AYUVDWAR Owner) can approve or suspend a partner.</p>
           <div id="marketplace-partners-container" class="table-responsive"></div>
         </div>
 
@@ -1005,7 +1005,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         credentials: 'same-origin',
       });
     } catch {
-      const offlineError = new Error('Network error: Unable to reach NityaAyu backend server.');
+      const offlineError = new Error('Network error: Unable to reach AYUVDWAR backend server.');
       offlineError.status = 0;
       throw offlineError;
     }
@@ -1263,7 +1263,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             const mt = auditOverview.metrics || {};
             storageSummary.textContent =
               'Status: ' + (st.status || 'DISCONNECTED') +
-              ' · Root Folder: ' + (st.rootFolderName || 'NityaAyu Medical Reports') +
+              ' · Root Folder: ' + (st.rootFolderName || 'AYUVDWAR Medical Reports') +
               ' · Account: ' + (st.connectedAccountEmail || 'Not linked') +
               ' · Active Records: ' + (mt.totalActiveDocuments || 0) +
               ' (Lab Reports: ' + (mt.totalLabPartnerUploaded || 0) + ')' +
