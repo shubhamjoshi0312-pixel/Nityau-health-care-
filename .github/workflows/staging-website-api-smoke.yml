@@ -1,6 +1,11 @@
 name: AYUVDWAR Staging Website API Smoke Test
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'website/scripts/staging-api-smoke.mjs'
+      - '.github/workflows/staging-website-api-smoke.yml'
   push:
     branches: [main]
     paths:
