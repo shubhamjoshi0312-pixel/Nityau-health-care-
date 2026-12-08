@@ -30,7 +30,7 @@ import com.example.R
 import com.example.ui.theme.*
 
 /**
- * Enumerates all 20 required visual assets in the NityaAyu Image Design System.
+ * Enumerates all 20 required visual assets in the AYUVDWAR Image Design System.
  */
 enum class NityaAyuVisualAsset(
     @DrawableRes val illustrationRes: Int,
@@ -161,8 +161,8 @@ enum class NityaAyuUiStateIllustration(
 }
 
 /**
- * Full Official NityaAyu Brand Splash / Auth Hero Banner displaying the official full logo
- * (Emblem + "NityaAyu" + "— नित्यायु —") on the signature Ivory (#F7F8F3) surface framed by Gold (#D7B66D).
+ * Full Official AYUVDWAR Brand Splash / Auth Hero Banner displaying the official full logo
+ * (Emblem + "AYUVDWAR" + "— आयुव्द्वार —") on the signature Ivory (#F7F8F3) surface framed by Gold (#D7B66D).
  */
 @Composable
 fun NityaAyuOfficialBrandHeroCard(
@@ -229,7 +229,7 @@ fun NityaAyuOfficialBrandHeroCard(
 }
 
 /**
- * Compact circular Official NityaAyu Emblem Badge for Portal Top Bars
+ * Compact circular Official AYUVDWAR Emblem Badge for Portal Top Bars
  * (Patient, Doctor, Nurse, GDA, Lab, Pharmacy, Hospital, and Admin portals).
  */
 @Composable
@@ -260,7 +260,7 @@ fun NityaAyuPortalLogoEmblem(
 
 /**
  * Patient Dashboard Hero Banner (Asset #1) combining authentic Indian clinical photography,
- * Deep Emerald gradient overlay, official NityaAyu symbol emblem, and Gold accents.
+ * Deep Emerald gradient overlay, official AYUVDWAR symbol emblem, and Gold accents.
  */
 @Composable
 fun NityaAyuPatientDashboardHeroBanner(
@@ -393,7 +393,7 @@ fun NityaAyuPatientDashboardHeroBanner(
 }
 
 /**
- * Horizontal visual strip showcasing the 12 NityaAyu Healthcare service domains
+ * Horizontal visual strip showcasing the 12 AYUVDWAR Healthcare service domains
  * (Assets #2 through #13) with both clinical photography and custom vector badges.
  */
 @Composable
