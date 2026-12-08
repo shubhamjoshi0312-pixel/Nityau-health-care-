@@ -145,7 +145,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
     const requiresAddress =
       selectedItem.service.deliveryMode === 'HOME_VISIT' ||
-      selectedItem.service.deliveryMode === 'SAMPLE_COLLECTION' ||
+      selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' ||
       selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY';
 
     if (requiresAddress && patientAddress.trim().length < 5) {
@@ -272,10 +272,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   onChange={(e) => setDeliveryModeFilter(e.target.value as ServiceDeliveryMode | '')}
                 >
                   <option value="">{t('सभी माध्यम (सभी तरह की सेवाएँ देखें)', 'All modes (show every service)')}</option>
-                  <option value="CLINIC_VISIT">{t('क्लिनिक में परामर्श (आपको डॉक्टर के क्लिनिक जाना होगा)', 'Clinic visit (you go to the doctor’s clinic)')}</option>
+                  <option value="CLINIC_OR_FACILITY">{t('क्लिनिक में परामर्श (आपको डॉक्टर के क्लिनिक जाना होगा)', 'Clinic visit (you go to the doctor’s clinic)')}</option>
                   <option value="HOME_VISIT">{t('घर पर परामर्श (डॉक्टर आपके घर आएँगे)', 'Home visit (the doctor comes to your home)')}</option>
                   <option value="TELECONSULTATION">{t('वीडियो या फोन पर परामर्श (घर बैठे बात करें)', 'Video or phone consultation (talk from home)')}</option>
-                  <option value="SAMPLE_COLLECTION">{t('घर से नमूना संग्रह (लैब कर्मचारी घर से सैंपल लेगा)', 'Home sample collection (a lab worker collects the sample at home)')}</option>
+                  <option value="SAMPLE_PICKUP">{t('घर से नमूना संग्रह (लैब कर्मचारी घर से सैंपल लेगा)', 'Home sample collection (a lab worker collects the sample at home)')}</option>
                   <option value="MEDICINE_DELIVERY">{t('दवा की घर पर डिलीवरी (दवा आपके पते पर पहुँचेगी)', 'Medicine delivery (medicines arrive at your address)')}</option>
                 </select>
               </div>
@@ -399,10 +399,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                           ✓ {t('सत्यापित प्रदाता', 'VERIFIED_APPROVED')}
                         </span>
                         <span className="badge badge-gold">{({
-                          CLINIC_VISIT: t('क्लिनिक में परामर्श', 'Clinic visit'),
+                          CLINIC_OR_FACILITY: t('क्लिनिक में परामर्श', 'Clinic visit'),
                           HOME_VISIT: t('घर पर परामर्श', 'Home visit'),
                           TELECONSULTATION: t('वीडियो या फोन पर परामर्श', 'Video or phone consultation'),
-                          SAMPLE_COLLECTION: t('घर से नमूना संग्रह', 'Home sample collection'),
+                          SAMPLE_PICKUP: t('घर से नमूना संग्रह', 'Home sample collection'),
                           MEDICINE_DELIVERY: t('दवा की घर पर डिलीवरी', 'Medicine delivery'),
                         } as Record<string, string>)[item.service.deliveryMode] || t('सेवा उपलब्धता पूछें', 'Ask about service mode')}</span>
                       </div>
