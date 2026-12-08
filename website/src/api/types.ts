@@ -259,7 +259,7 @@ export interface HomeCareBookingRecord {
 export interface PartnerPayoutAccount {
   id: string;
   partnerProfileId: string;
-  payoutMethod: 'BANK_IMPS_NEFT' | 'UPI_VPA';
+  payoutMethod: 'UPI_VPA';
   beneficiaryName: string;
   maskedDestination: string;
   verificationStatus: 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED';

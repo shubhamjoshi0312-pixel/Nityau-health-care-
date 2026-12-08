@@ -53,11 +53,9 @@ export const partnerApi = {
   },
 
   async createPayoutAccount(input: {
-    payoutMethod: 'BANK_IMPS_NEFT' | 'UPI_VPA';
+    payoutMethod: 'UPI_VPA';
     beneficiaryName: string;
-    accountNumber?: string;
-    ifscCode?: string;
-    upiId?: string;
+    upiId: string;
   }): Promise<PartnerPayoutAccount> {
     return apiRequest<PartnerPayoutAccount>('/partner/marketplace/payout-accounts', {
       method: 'POST',
