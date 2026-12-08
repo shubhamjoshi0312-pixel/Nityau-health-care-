@@ -121,6 +121,8 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [user]);
 
+  const isStagingEnvironment = import.meta.env.VITE_APP_ENV === 'staging';
+
   if (isInitializing) {
     return (
       <main className="main-container" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -137,6 +139,11 @@ const AppContent: React.FC = () => {
   if (!user) {
     return (
       <div className="public-site">
+        {isStagingEnvironment && (
+          <div role="status" aria-live="polite" style={{ padding: '8px 16px', textAlign: 'center', background: '#fff4d6', color: '#684d00', borderBottom: '1px solid #ead7a3', fontSize: '0.85rem', fontWeight: 600 }}>
+            AYUVDWAR STAGING • परीक्षण संस्करण — वास्तविक मरीजों का डेटा न डालें / Do not enter real patient data.
+          </div>
+        )}
         <header className="public-header">
           <div className="public-header-inner">
             <div className="public-brand"><NityaAyuCrest size={52} /><span><strong>AYUVDWAR Healthcare</strong><small>आयुव्द्वार • CARE WITH TRUST</small></span></div>
@@ -176,10 +183,10 @@ const AppContent: React.FC = () => {
             <div className="public-service-grid">
               <article><b>🩺</b><h3>{t('डॉक्टर परामर्श','Doctor consultation')}</h3><p>{t('सत्यापित डॉक्टरों से क्लिनिक या घर पर परामर्श, उपलब्धता के अनुसार।','Doctor consultation at clinics or homes, subject to verified provider availability.')}</p></article>
               <article><b>🧪</b><h3>{t('लैब टेस्ट','Lab tests')}</h3><p>{t('जाँच की जानकारी और उपलब्धता के अनुसार सैंपल कलेक्शन।','Test information and sample collection subject to availability.')}</p></article>
-              <article><b>💊</b><h3>{t('दवाइयाँ','Medicines')}</h3><p>{t('लाइसेंस प्राप्त फार्मेसी पार्टनर के माध्यम से।','Through licensed pharmacy partners.')}</p></article>
+              <article><b>💊</b><h3>{t('दवाइयाँ','Medicines')}</h3><p>{t('लाइसेंस प्राप्त फार्मेसी की जानकारी; ऑनलाइन दवा ऑर्डर और डिलीवरी अभी सक्रिय नहीं है।','Licensed pharmacy information; online medicine ordering and delivery are not enabled yet.')}</p></article>
               <article><b>🧑‍⚕️</b><h3>{t('होम नर्सिंग','Home nursing')}</h3><p>{t('उपलब्धता के अनुसार घर पर नर्सिंग सहायता।','Home nursing support subject to availability.')}</p></article>
-              <article><b>🏥</b><h3>{t('अस्पताल सहायता','Hospital support')}</h3><p>{t('अस्पताल और नर्सिंग होम समन्वय।','Hospital and nursing-home coordination.')}</p></article>
-              <article><b>🫁</b><h3>{t('मेडिकल उपकरण','Medical equipment')}</h3><p>{t('ऑक्सीजन और अन्य उपकरणों की उपलब्धता की जानकारी।','Availability information for oxygen and other equipment.')}</p></article>
+              <article><b>🏥</b><h3>{t('अस्पताल सहायता','Hospital support')}</h3><p>{t('सत्यापित अस्पताल और नर्सिंग होम की जानकारी, उपलब्धता के अनुसार।','Verified hospital and nursing-home information, subject to availability.')}</p></article>
+              <article><b>🫁</b><h3>{t('मेडिकल उपकरण','Medical equipment')}</h3><p>{t('मेडिकल उपकरणों की ऑनलाइन बुकिंग अभी सक्रिय नहीं है।','Online medical-equipment booking is not enabled yet.')}</p></article>
             </div>
           </section>
           <div className="public-emergency">{t('आपातकाल में बुकिंग का इंतज़ार न करें। भारत में 112 या उपलब्ध एम्बुलेंस सहायता 108 पर कॉल करें।','In an emergency, do not wait for a booking. Call 112 or ambulance assistance 108 where available in India.')}</div>
@@ -193,6 +200,11 @@ const AppContent: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      {isStagingEnvironment && (
+        <div role="status" aria-live="polite" style={{ padding: '8px 16px', textAlign: 'center', background: '#fff4d6', color: '#684d00', borderBottom: '1px solid #ead7a3', fontSize: '0.85rem', fontWeight: 600 }}>
+          AYUVDWAR STAGING • परीक्षण संस्करण — वास्तविक मरीजों का डेटा न डालें / Do not enter real patient data.
+        </div>
+      )}
       <Navbar currentRoute={activeRoute} onNavigate={handleNavigate} />
       <main className="main-container" style={{ flex: 1, width: '100%' }}>
         <Suspense
