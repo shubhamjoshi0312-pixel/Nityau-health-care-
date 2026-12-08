@@ -106,11 +106,11 @@ for required in (
     'bookingStatus:"Online bookings are not available on this website yet."',
     '<meta property="og:title"',
     '<meta property="og:description"',
-    'role="img" aria-label="NityaAyu healthcare emblem"',
+    'role="img" aria-label="AYUVDWAR healthcare emblem"',
     'aria-label="मुख्य मेन्यू खोलें"',
     'Open main menu',
     'aria-hidden="true"',
-    '<a class="brand" href="#home" aria-label="नित्यायु होम पेज">',
+    '<a class="brand" href="#home" aria-label="आयुव्द्वार होम पेज">',
     '<img class="symbol" src="assets/nityaayu-healthcare-mark.svg" alt="">',
 ):
     if required not in source:
