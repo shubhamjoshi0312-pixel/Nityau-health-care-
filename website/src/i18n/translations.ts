@@ -30,8 +30,8 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
       en: 'Doctor Consultation',
     },
     subtitle: {
-      hi: 'टोडाभीम और आसपास के पंजीकृत चिकित्सकों से क्लिनिक, वीडियो या घर पर परामर्श बुक करें',
-      en: 'Book verified registered medical practitioners for clinic visits, teleconsultation, or home visits in Todabhim',
+      hi: 'टोडाभीम और आसपास के पंजीकृत चिकित्सकों से क्लिनिक या घर पर परामर्श बुक करें',
+      en: 'Book verified registered medical practitioners for clinic or home visits in Todabhim',
     },
     badge: {
       hi: 'लाइसेंस सत्यापन के बाद ही डॉक्टर सूची में दिखेंगे',
@@ -90,8 +90,8 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
       en: 'Pharmacy & Medicine Ordering',
     },
     subtitle: {
-      hi: 'लाइसेंस प्राप्त स्थानीय मेडिकल स्टोर से दवाइयों की उपलब्धता एवं होम डिलीवरी स्लॉट बुक करें',
-      en: 'Order prescribed medicines from licensed local pharmacies with doorstep delivery or pickup slots',
+      hi: 'लाइसेंस प्राप्त फार्मेसी पार्टनर की जानकारी देखें। ऑनलाइन दवा ऑर्डर और डिलीवरी अभी सक्रिय नहीं है।',
+      en: 'View licensed pharmacy partner information. Online medicine ordering and delivery are not enabled yet.',
     },
     badge: {
       hi: 'लाइसेंस प्राप्त फार्मेसी (Licensed Pharmacy)',
