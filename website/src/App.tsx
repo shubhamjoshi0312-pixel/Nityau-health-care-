@@ -174,7 +174,7 @@ const AppContent: React.FC = () => {
           <section className="public-services">
             <div className="public-section-heading"><span>{t('हमारी सेवाएँ','OUR SERVICES')}</span><h2>{t('देखभाल की ज़रूरतों के लिए एक जगह','One place for your care needs')}</h2></div>
             <div className="public-service-grid">
-              <article><b>🩺</b><h3>{t('डॉक्टर परामर्श','Doctor consultation')}</h3><p>{t('डॉक्टर से सलाह और उपलब्ध होने पर वीडियो परामर्श।','Doctor advice and video consultation where available.')}</p></article>
+              <article><b>🩺</b><h3>{t('डॉक्टर परामर्श','Doctor consultation')}</h3><p>{t('सत्यापित डॉक्टरों से क्लिनिक या घर पर परामर्श, उपलब्धता के अनुसार।','Doctor consultation at clinics or homes, subject to verified provider availability.')}</p></article>
               <article><b>🧪</b><h3>{t('लैब टेस्ट','Lab tests')}</h3><p>{t('जाँच की जानकारी और उपलब्धता के अनुसार सैंपल कलेक्शन।','Test information and sample collection subject to availability.')}</p></article>
               <article><b>💊</b><h3>{t('दवाइयाँ','Medicines')}</h3><p>{t('लाइसेंस प्राप्त फार्मेसी पार्टनर के माध्यम से।','Through licensed pharmacy partners.')}</p></article>
               <article><b>🧑‍⚕️</b><h3>{t('होम नर्सिंग','Home nursing')}</h3><p>{t('उपलब्धता के अनुसार घर पर नर्सिंग सहायता।','Home nursing support subject to availability.')}</p></article>
