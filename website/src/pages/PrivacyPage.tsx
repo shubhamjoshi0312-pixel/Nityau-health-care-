@@ -287,12 +287,41 @@ export const PrivacyPage: React.FC<PrivacyPageProps> = ({ onNavigate }) => {
         )}
       </section>
 
+      <section aria-labelledby="gps-privacy-heading" style={{ marginBottom: '2rem' }}>
+        <h2 id="gps-privacy-heading" style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
+          {t('2. वैकल्पिक GPS लोकेशन और बाहरी मैप सेवाएं', '2. Optional GPS Location & External Map Services')}
+        </h2>
+        <div className="card">
+          <p style={{ margin: '0 0 0.65rem', color: 'var(--nitya-text-secondary)' }}>
+            {t(
+              'GPS लोकेशन केवल तब मांगी जाती है जब आप स्वयं “मेरी वर्तमान GPS लोकेशन” बटन दबाते हैं और ब्राउज़र अनुमति देते हैं। अनुमति न देने पर आप पता मैन्युअल रूप से दर्ज कर सकते हैं।',
+              'GPS location is requested only when you choose the “Use My Current GPS Location” button and grant your browser permission. You can enter an address manually instead.'
+            )}
+          </p>
+          <p style={{ margin: 0, color: 'var(--nitya-text-secondary)' }}>
+            {t(
+              'लोकेशन चुनने पर निर्देशांक OpenStreetMap Nominatim को पता पहचानने के लिए और Google Maps को मैप खोज / दिशा दिखाने के लिए भेजे जा सकते हैं। ये बाहरी सेवाएं AYUVDWAR द्वारा संचालित नहीं हैं; उनके मैप परिणाम सत्यापित डॉक्टरों या स्वास्थ्य प्रदाताओं की सूची नहीं हैं।',
+              'When you choose a location, coordinates may be sent to OpenStreetMap Nominatim for address lookup and to Google Maps to display map searches or directions. These external services are not operated by AYUVDWAR, and their map results are not a directory of healthcare providers verified by AYUVDWAR.'
+            )}
+          </p>
+          <p style={{ margin: '0.55rem 0 0', fontSize: '0.82rem' }}>
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+              OpenStreetMap contributors &amp; copyright
+            </a>
+            {' · '}
+            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
+              Google Privacy Policy
+            </a>
+          </p>
+        </div>
+      </section>
+
       {/* Public Legal Documents Summary (F-05 Structured Bilingual Cards) */}
       <section>
         <h2 style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
           {t(
-            '2. आधिकारिक गोपनीयता नीति एवं सेवा की शर्तें (/api/v1/privacy/documents)',
-            '2. Official Privacy Policy & Terms of Use (/api/v1/privacy/documents)'
+            '3. आधिकारिक गोपनीयता नीति एवं सेवा की शर्तें (/api/v1/privacy/documents)',
+            '3. Official Privacy Policy & Terms of Use (/api/v1/privacy/documents)'
           )}
         </h2>
         {isLoadingDocs ? (
