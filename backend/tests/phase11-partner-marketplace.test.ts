@@ -321,6 +321,39 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('0. Legacy bank payout destinations cannot be used for new payout requests', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+    const legacyBankAccount = await prisma.partnerPayoutAccount.create({
+      data: {
+        partnerProfileId: setup.profileId,
+        payoutMethod: PayoutMethodType.BANK_IMPS_NEFT,
+        beneficiaryName: 'Legacy Bank Destination',
+        accountDetailsEncrypted: 'test-only-encrypted-payload',
+        accountDestinationHash: crypto.createHash('sha256').update('legacy-bank').digest('hex'),
+        maskedDestination: '****1234',
+        verificationStatus: PayoutAccountVerificationStatus.VERIFIED,
+        verifiedByAdminUserId: setup.financeAdmin.id,
+        verifiedAt: new Date(),
+        isActive: true,
+      },
+    });
+
+    const blocked = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-requests',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          idempotencyKey: `legacy-bank-${crypto.randomUUID()}`,
+          payoutAccountId: legacyBankAccount.id,
+        },
+      }
+    );
+    assert.equal(blocked.status, 403);
+    assert.match(String(blocked.body.message ?? blocked.body.error?.message ?? ''), /UPI VPA/i);
+  });
+
   it('1. 11-Role Partner Onboarding, AES-256-GCM Encryption, License Hash Uniqueness, and Admin Approval Workflow', async () => {
     const opsAdmin = seedActor(UserRole.OPERATIONS_ADMIN);
     const ownerActor = seedActor(UserRole.SUPER_ADMIN);
