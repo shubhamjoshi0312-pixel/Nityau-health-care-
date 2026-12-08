@@ -300,8 +300,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </span>
             <h2 id="google-maps-hub-heading" style={{ fontSize: '1.25rem', marginBottom: '0.3rem' }}>
               {t(
-                'नित्यायु सेवा केंद्र, नजदीकी अस्पताल एवं क्लिनिक मैप (टोडाभीम • करौली)',
-                'NityaAyu Service Hubs, Verified Clinics & Hospital Navigation Map'
+                'आयुव्द्वार सेवा केंद्र, नजदीकी अस्पताल एवं क्लिनिक मैप (टोडाभीम • करौली)',
+                'AYUVDWAR Service Hubs, Verified Clinics & Hospital Navigation Map'
               )}
             </h2>
             <p style={{ fontSize: '0.9rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
@@ -356,8 +356,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <GoogleMapEmbedCard
           query={hubMapQuery}
-          titleHi="नित्यायु क्षेत्रीय स्वास्थ्य सेवा मानचित्र (Google Maps)"
-          titleEn="NityaAyu Regional Healthcare Map (Google Maps)"
+          titleHi="आयुव्द्वार क्षेत्रीय स्वास्थ्य सेवा मानचित्र (Google Maps)"
+          titleEn="AYUVDWAR Regional Healthcare Map (Google Maps)"
           height={290}
           zoom={14}
         />
