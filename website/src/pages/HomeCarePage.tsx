@@ -287,6 +287,7 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
                     className="form-input"
                     value={serviceDate}
                     onChange={(e) => setServiceDate(e.target.value)}
+                    min={tomorrowDate}
                     required
                   />
                 </div>
