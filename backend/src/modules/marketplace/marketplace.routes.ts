@@ -41,7 +41,7 @@ async function requireApprovedPartner(
     });
     if (!profile || profile.verificationStatus !== 'VERIFIED_APPROVED') {
       return next(new AppError(
-        'Partner account is pending NityaAyu Owner approval. Marketplace actions are disabled until approval.',
+        'Partner account is pending AYUVDWAR Owner approval. Marketplace actions are disabled until approval.',
         403,
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       ));
