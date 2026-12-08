@@ -66,7 +66,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [serviceTitle, setServiceTitle] = useState('');
   const [serviceTitleHi, setServiceTitleHi] = useState('');
   const [serviceDesc, setServiceDesc] = useState('');
-  const [deliveryMode, setDeliveryMode] = useState<ServiceDeliveryMode>('CLINIC_VISIT');
+  const [deliveryMode, setDeliveryMode] = useState<ServiceDeliveryMode>('CLINIC_OR_FACILITY');
   const [basePriceRupees, setBasePriceRupees] = useState('300');
   const [homeVisitFeeRupees, setHomeVisitFeeRupees] = useState('0');
   const [durationMinutes, setDurationMinutes] = useState(30);
@@ -812,10 +812,10 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         value={deliveryMode}
                         onChange={(e) => setDeliveryMode(e.target.value as ServiceDeliveryMode)}
                       >
-                        <option value="CLINIC_VISIT">CLINIC_VISIT</option>
+                        <option value="CLINIC_OR_FACILITY">CLINIC_OR_FACILITY</option>
                         <option value="HOME_VISIT">HOME_VISIT</option>
                         <option value="TELECONSULTATION">TELECONSULTATION</option>
-                        <option value="SAMPLE_COLLECTION">SAMPLE_COLLECTION</option>
+                        <option value="SAMPLE_PICKUP">SAMPLE_PICKUP</option>
                         <option value="MEDICINE_DELIVERY">MEDICINE_DELIVERY</option>
                       </select>
                     </div>
