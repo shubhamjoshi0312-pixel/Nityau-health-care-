@@ -32,12 +32,47 @@ const MedicalRecordsPage = lazy(() =>
   import('./pages/MedicalRecordsPage').then((m) => ({ default: m.MedicalRecordsPage }))
 );
 
+function isAppPageRoute(value: unknown): value is AppPageRoute {
+  if (!value || typeof value !== 'object' || !('page' in value)) return false;
+  const route = value as Record<string, unknown>;
+  switch (route.page) {
+    case 'HOME':
+    case 'HOME_CARE':
+    case 'MY_BOOKINGS':
+    case 'PARTNER_ONBOARDING':
+    case 'PRIVACY':
+    case 'PATIENT_PROFILE':
+    case 'MEDICAL_RECORDS':
+      return true;
+    case 'AUTH':
+      return route.initialMode === undefined || route.initialMode === 'LOGIN' || route.initialMode === 'REGISTER';
+    case 'SERVICE_BOOKING':
+      return ['DOCTOR', 'LABORATORY', 'PHLEBOTOMIST', 'PHARMACY', 'HOME_CARE'].includes(String(route.serviceKey));
+    default:
+      return false;
+  }
+}
+
+function readHistoryRoute(): AppPageRoute | null {
+  if (typeof window === 'undefined') return null;
+  const state = window.history.state as { ayuvdwarRoute?: unknown } | null;
+  return isAppPageRoute(state?.ayuvdwarRoute) ? state.ayuvdwarRoute : null;
+}
+
+function writeHistoryRoute(route: AppPageRoute, replace = false): void {
+  if (typeof window === 'undefined') return;
+  const method = replace ? 'replaceState' : 'pushState';
+  window.history[method]({ ayuvdwarRoute: route }, '', window.location.href);
+}
+
 const AppContent: React.FC = () => {
   const { user, isInitializing, initializationError, retryInitialization } = useAuth();
   const { t, language, setLanguage } = useLanguage();
   const [route, setRoute] = useState<AppPageRoute>({ page: 'AUTH', initialMode: 'LOGIN' });
 
   const handleNavigate = (nextRoute: AppPageRoute) => {
+    if (JSON.stringify(route) === JSON.stringify(nextRoute)) return;
+    writeHistoryRoute(nextRoute);
     setRoute(nextRoute);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -45,13 +80,41 @@ const AppContent: React.FC = () => {
   };
 
   useEffect(() => {
-    if (user && route.page === 'AUTH') setRoute({ page: 'HOME' });
-    if (!user && !isInitializing) setRoute({ page: 'AUTH', initialMode: 'LOGIN' });
+    writeHistoryRoute(route, true);
+  }, []);
+
+  useEffect(() => {
+    if (user && route.page === 'AUTH') {
+      const homeRoute: AppPageRoute = { page: 'HOME' };
+      setRoute(homeRoute);
+      writeHistoryRoute(homeRoute, true);
+    }
+    if (!user && !isInitializing) {
+      const authRoute: AppPageRoute = { page: 'AUTH', initialMode: 'LOGIN' };
+      setRoute(authRoute);
+      writeHistoryRoute(authRoute, true);
+    }
   }, [user, isInitializing, route.page]);
 
   useEffect(() => {
     const handlePopState = () => {
-      setRoute(user ? { page: 'HOME' } : { page: 'AUTH', initialMode: 'LOGIN' });
+      const historyRoute = readHistoryRoute();
+      if (!user) {
+        const authRoute: AppPageRoute = { page: 'AUTH', initialMode: 'LOGIN' };
+        setRoute(authRoute);
+        writeHistoryRoute(authRoute, true);
+        return;
+      }
+
+      const nextRoute =
+        historyRoute && historyRoute.page !== 'AUTH'
+          ? historyRoute
+          : ({ page: 'HOME' } as const);
+      setRoute(nextRoute);
+      if (!historyRoute || historyRoute.page === 'AUTH') {
+        writeHistoryRoute(nextRoute, true);
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
