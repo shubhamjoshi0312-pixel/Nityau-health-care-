@@ -314,9 +314,7 @@ data class RegisterPartnerProfileInput(
 data class CreatePartnerPayoutAccountInput(
   val payoutMethod: String,
   val beneficiaryName: String,
-  val accountNumber: String? = null,
-  val ifscCode: String? = null,
-  val upiVpa: String? = null
+  val upiVpa: String
 )
 
 data class CreatePartnerServiceCatalogInput(
@@ -1009,15 +1007,7 @@ class BackendMarketplaceRepository(
     val body = JSONObject().apply {
       put("payoutMethod", input.payoutMethod)
       put("beneficiaryName", input.beneficiaryName.trim())
-      if (!input.accountNumber.isNullOrBlank()) {
-        put("accountNumber", input.accountNumber.trim())
-      }
-      if (!input.ifscCode.isNullOrBlank()) {
-        put("ifscCode", input.ifscCode.trim().uppercase(Locale.ROOT))
-      }
-      if (!input.upiVpa.isNullOrBlank()) {
-        put("upiId", input.upiVpa.trim())
-      }
+      put("upiId", input.upiVpa.trim())
     }
     return backendClient.executeJsonRequest(
       method = "POST",
