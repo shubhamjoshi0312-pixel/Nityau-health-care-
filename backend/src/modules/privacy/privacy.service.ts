@@ -1408,19 +1408,23 @@ export class PrivacyService {
       take: 50,
     });
 
-    const items: PrivacyGrievanceRecord[] = [];
+    const latestByReference = new Map<string, PrivacyGrievanceRecord>();
     for (const log of logs) {
       if (!log.detailsJson) continue;
       try {
         const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        if (parsed.patientUserId === userId) {
-          items.push(parsed);
+        if (parsed.patientUserId !== userId) continue;
+        const current = latestByReference.get(parsed.referenceId);
+        if (!current || isNewerPrivacyGrievanceRecord(parsed, current)) {
+          latestByReference.set(parsed.referenceId, parsed);
         }
       } catch {
-        // Ignore
+        // Ignore malformed historical audit entries.
       }
     }
-    return items;
+    return Array.from(latestByReference.values()).sort(
+      (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+    );
   }
 
   /**
@@ -1468,9 +1472,11 @@ export class PrivacyService {
       if (!log.detailsJson) continue;
       try {
         const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        if (parsed.referenceId === referenceOrGrievanceId || parsed.grievanceId === referenceOrGrievanceId) {
+        if (parsed.referenceId !== referenceOrGrievanceId && parsed.grievanceId !== referenceOrGrievanceId) {
+          continue;
+        }
+        if (!target || isNewerPrivacyGrievanceRecord(parsed, target)) {
           target = parsed;
-          break;
         }
       } catch {
         // Ignore malformed historical audit entries.
@@ -1488,11 +1494,16 @@ export class PrivacyService {
         ErrorCodes.CONFLICT
       );
     }
+    const previousUpdatedAt = Date.parse(target.updatedAt || target.createdAt);
+    const nextUpdatedAt = new Date(
+      Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : Date.now())
+    ).toISOString();
     const updatedRecord: PrivacyGrievanceRecord = {
       ...target,
       status: input.status,
       resolutionNotes: input.resolutionNotes,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nextUpdatedAt,
+      revision: (target.revision ?? 0) + 1,
     };
     await prisma.auditLog.create({
       data: {
@@ -1576,7 +1587,8 @@ export class PrivacyService {
       if (!log.detailsJson) continue;
       try {
         const parsed = JSON.parse(log.detailsJson) as PrivacyGrievanceRecord;
-        if (!latestGrievances.has(parsed.referenceId)) {
+        const current = latestGrievances.get(parsed.referenceId);
+        if (!current || isNewerPrivacyGrievanceRecord(parsed, current)) {
           latestGrievances.set(parsed.referenceId, parsed);
         }
       } catch {
