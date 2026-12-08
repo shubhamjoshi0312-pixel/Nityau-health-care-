@@ -305,6 +305,33 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('0b. Inactive video consultation and medicine delivery service modes are rejected', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+    for (const deliveryMode of [
+      ServiceDeliveryMode.TELECONSULTATION,
+      ServiceDeliveryMode.MEDICINE_DELIVERY,
+    ]) {
+      const rejected = await sendRequest(
+        baseUrl,
+        'POST',
+        '/api/v1/partner/marketplace/services',
+        {
+          token: setup.partnerActor.token,
+          body: {
+            serviceCode: `INACTIVE_${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+            title: 'Inactive service mode test',
+            description: 'Test-only inactive service mode.',
+            deliveryMode,
+            basePricePaise: 10000,
+            homeVisitFeePaise: 0,
+            durationMinutes: 30,
+          },
+        }
+      );
+      assert.equal(rejected.status, 400);
+    }
+  });
+
   it('0a. New bank-account payout registration is rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     const rejected = await sendRequest(
