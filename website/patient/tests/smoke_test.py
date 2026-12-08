@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dependency-free smoke checks for the static NityaAyu patient website."""
+"""Dependency-free smoke checks for the static AYUVDWAR patient website."""
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -111,7 +111,7 @@ for required in (
     'Open main menu',
     'aria-hidden="true"',
     '<a class="brand" href="#home" aria-label="आयुव्द्वार होम पेज">',
-    '<img class="symbol" src="assets/nityaayu-healthcare-mark.svg" alt="">',
+    '<img class="symbol" src="assets/ayuvdwar-healthcare-mark.svg" alt="">',
 ):
     if required not in source:
         errors.append(f"Expected metadata or accessible label missing: {required}")
@@ -210,12 +210,12 @@ else:
             errors.append(f"Patient booking UI control missing: {required}")
 
 if errors:
-    print("NityaAyu website smoke test: FAIL")
+    print("AYUVDWAR website smoke test: FAIL")
     for error in errors:
         print(f"- {error}")
     sys.exit(1)
 
-print("NityaAyu website smoke test: PASS")
+print("AYUVDWAR website smoke test: PASS")
 print(f"- {len(audit.ids)} unique element IDs")
 print(f"- {len(set(audit.i18n_keys))} bilingual text keys")
 print(f"- {len(set(audit.local_assets))} local assets checked")
