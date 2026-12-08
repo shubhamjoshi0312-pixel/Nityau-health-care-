@@ -667,7 +667,15 @@ class Phase1BConsentPrivacyPermissionTest {
     }
     assertTrue(consentRequests.contains(true))
 
-    // 3. Withdraw MARKETPLACE_SERVICE_DELIVERY consent via inline Withdraw button
+    // 3. Wait for the booking request to finish before withdrawing consent.
+    // The mock server increments createBookingCalls before its response reaches Compose;
+    // clicking while isSubmittingAction is still true would be a no-op.
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      runCatching {
+        composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").assertIsEnabled()
+        true
+      }.getOrDefault(false)
+    }
     composeRule.onNodeWithTag("marketplace_withdraw_consent_btn").performScrollTo().performClick()
     composeRule.waitUntil(timeoutMillis = 5_000) {
       consentRequests.contains(false)
