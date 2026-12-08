@@ -435,8 +435,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
             </h1>
             <span style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
               {t(
-                'डॉक्टर, पैथोलॉजी लैब, फ्लेबोटोमिस्ट, फार्मेसी और नर्सिंग पार्टनर KYC, पेआउट व बुकिंग प्रबंधन',
-                'KYC onboarding, payout accounts, service catalog pricing, time slots, and booking execution'
+                'डॉक्टर, लैब, फार्मेसी, नर्सिंग, अस्पताल और डिलीवरी पार्टनर के लिए KYC, पेआउट व बुकिंग प्रबंधन',
+                'KYC, payouts, service catalogs, slots and booking operations for doctors, labs, pharmacies, nursing, hospitals and delivery partners'
               )}
             </span>
           </div>
@@ -487,8 +487,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
           </h2>
           <p style={{ color: 'var(--nitya-text-secondary)' }}>
             {t(
-              'पार्टनर ऑनबोर्डिंग केवल DOCTOR, LAB, PHLEBOTOMIST, PHARMACY, STAFF_NURSE या GDA खातों के लिए है।',
-              'Partner onboarding is restricted to DOCTOR, LAB, PHLEBOTOMIST, PHARMACY, STAFF_NURSE, or GDA accounts.'
+              'पार्टनर पोर्टल केवल अधिकृत DOCTOR, LAB, PHLEBOTOMIST, PHARMACY, STAFF_NURSE, CRITICAL_CARE_NURSE, ICU_NURSE, GDA, PHYSIOTHERAPIST, DELIVERY और HOSPITAL खातों के लिए है।',
+              'The partner portal is restricted to authorized DOCTOR, LAB, PHLEBOTOMIST, PHARMACY, STAFF_NURSE, CRITICAL_CARE_NURSE, ICU_NURSE, GDA, PHYSIOTHERAPIST, DELIVERY and HOSPITAL accounts.'
             )}
           </p>
         </div>

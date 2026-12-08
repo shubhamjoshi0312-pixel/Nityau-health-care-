@@ -151,8 +151,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               </h3>
               <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.95rem' }}>
                 {t(
-                  'टोडाभीम और करौली के अधिकृत डॉक्टर, पैथोलॉजी लैब, फ्लेबोटोमिस्ट, नर्स और मेडिकल स्टोर मालिक द्वारा बनाए गए खाते से KYC, सेवाएँ और उपलब्धता जमा कर सकते हैं।',
-                  'Authorized doctors, labs, phlebotomists, nurses, and pharmacies in Todabhim can submit KYC, services, and availability through owner-created accounts.'
+                  'टोडाभीम और करौली के अधिकृत डॉक्टर, लैब, फ्लेबोटोमिस्ट, नर्स, फार्मेसी, अस्पताल और डिलीवरी पार्टनर मालिक द्वारा बनाए गए खाते से KYC, सेवाएँ और उपलब्धता जमा कर सकते हैं।',
+                  'Authorized doctors, labs, phlebotomists, nurses, pharmacies, hospitals, and delivery partners can submit KYC, services, and availability through owner-created accounts.'
                 )}
               </p>
             </div>
