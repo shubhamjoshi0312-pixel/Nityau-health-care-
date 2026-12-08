@@ -200,7 +200,7 @@ export const PrivacyPage: React.FC<PrivacyPageProps> = ({ onNavigate }) => {
             </span>
           </div>
         </div>
-        <span className="badge badge-verified">AES-256-GCM Encrypted PHI</span>
+        <span className="badge badge-verified">Selected Sensitive Fields Encrypted</span>
       </div>
 
       {errorMsg && (
@@ -316,8 +316,8 @@ export const PrivacyPage: React.FC<PrivacyPageProps> = ({ onNavigate }) => {
           <div className="card">
             <p style={{ color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'आयुव्द्वार हेल्थकेयर (टोडाभीम, राजस्थान) आपके व्यक्तिगत और क्लिनिकल डेटा को AES-256-GCM एन्क्रिप्शन के साथ सुरक्षित रखता है और बिना आपकी स्पष्ट सहमति के किसी तीसरे पक्ष के साथ साझा नहीं करता।',
-                'AYUVDWAR Healthcare (Todabhim, Rajasthan) protects your personal and clinical records with field-level AES-256-GCM encryption and enforces strict role-based and purpose-based access controls.'
+                'आयुव्द्वार हेल्थकेयर (टोडाभीम, राजस्थान) सर्वर पर चुनिंदा संवेदनशील जानकारी—जैसे बुकिंग पते, क्लिनिकल नोट्स, पार्टनर लाइसेंस/बैंक विवरण और सेवा-पूर्णता OTP—को AES-256-GCM से एन्क्रिप्ट करता है। अन्य डेटा पर अलग सुरक्षा नियंत्रण लागू हैं। सेवा पार्टनर के साथ आवश्यक बुकिंग डेटा तभी साझा किया जाता है जब आप संबंधित सेवा की स्पष्ट सहमति देते हैं।',
+                'AYUVDWAR Healthcare (Todabhim, Rajasthan) encrypts selected sensitive backend fields—such as booking addresses, clinical notes, partner license and payout details, and service-completion OTPs—at rest using AES-256-GCM. Other data is protected by separate access and transport controls. Necessary booking data is shared with a selected service partner only after you grant the relevant service-specific consent.'
               )}
             </p>
           </div>
