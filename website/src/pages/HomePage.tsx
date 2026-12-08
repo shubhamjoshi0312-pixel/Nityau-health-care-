@@ -58,7 +58,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <p className="hero-subtitle">
           {t(
             'डॉक्टर परामर्श, लैब जांच, घर से सैंपल संग्रह और होम-केयर सेवाओं के विकल्प देखें। फार्मेसी पार्टनर की जानकारी उपलब्ध है; ऑनलाइन दवा ऑर्डर और डिलीवरी अभी सक्रिय नहीं है। वास्तविक बुकिंग सत्यापित पार्टनर की उपलब्धता और पुष्टि के बाद ही सुनिश्चित होगी.',
-            'Explore doctor consultations, lab tests, home sample collection, pharmacy, and home-care options. A booking is confirmed only after an approved partner accepts it and availability is verified.'
+            'Explore doctor consultations, lab tests, home sample collection, and home-care options. Pharmacy information is available, but online medicine ordering and delivery are not enabled yet. A booking is confirmed only after an approved partner accepts it and availability is verified.'
           )}
         </p>
 
