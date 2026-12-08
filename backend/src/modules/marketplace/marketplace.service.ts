@@ -4624,6 +4624,13 @@ export class MarketplaceService {
       ) {
         throw new AppError('Payout account must be VERIFIED and active before requesting a payout', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
       }
+      if (payoutAccount.payoutMethod !== PayoutMethodType.UPI_VPA) {
+        throw new AppError(
+          'Only verified UPI VPA payout accounts are supported. Contact AYUVDWAR support to update legacy payout details.',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
 
       const eligibleSettlements = (
         await tx.partnerSettlementLedger.findMany({
