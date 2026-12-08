@@ -585,7 +585,7 @@ class BackendMarketplaceRepository(
       return RemotePartnerPayoutAccountDto(
         id = json.optString("id", ""),
         partnerProfileId = json.optString("partnerProfileId", ""),
-        payoutMethod = json.optString("payoutMethod", "UPI_VPA"),
+        payoutMethod = json.optString("payoutMethod", "UNKNOWN"),
         beneficiaryName = json.optString("beneficiaryName", ""),
         maskedAccountDisplay = json.optString("maskedDestination", json.optString("maskedAccountDisplay", "****")),
         verificationStatus = json.optString("verificationStatus", "PENDING_VERIFICATION"),
