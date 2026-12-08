@@ -18,7 +18,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             <NityaAyuCrest size={40} />
             <div>
               <strong style={{ fontSize: '1.1rem', color: '#ffffff', display: 'block' }}>
-                NityaAyu Healthcare (नित्यायु)
+                AYUVDWAR Healthcare (आयुव्द्वार)
               </strong>
               <span style={{ color: 'var(--nitya-gold)', fontSize: '0.85rem' }}>
                 Todabhim Pilot • PIN 321611 • Rajasthan
