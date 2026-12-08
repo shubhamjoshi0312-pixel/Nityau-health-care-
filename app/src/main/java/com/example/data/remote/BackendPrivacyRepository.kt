@@ -222,8 +222,8 @@ class BackendPrivacyRepository(
         ),
         termsVersion = "2026.11-TERMS-v1",
         termsLastUpdated = "2026-11-25",
-        nonEmergencyDisclaimerEn = "IMPORTANT MEDICAL DISCLAIMER: NityaAyu is a healthcare coordination and home-care / partner service marketplace platform. NityaAyu is NOT a hospital and does NOT provide emergency ambulance or emergency life-support services. In a medical emergency, call 108 / 112 or go to the nearest hospital emergency department immediately.",
-        nonEmergencyDisclaimerHi = "महत्वपूर्ण चिकित्सा अस्वीकरण: नित्यायु एक स्वास्थ्य समन्वय और गृह-देखभाल / पार्टनर सेवा मार्केटप्लेस प्लेटफ़ॉर्म है। नित्यायु कोई अस्पताल नहीं है और आपातकालीन एम्बुलेंस या आपातकालीन जीवन-रक्षक सेवा प्रदान नहीं करता है। किसी भी चिकित्सा आपातकाल में तुरंत 108 / 112 पर कॉल करें या निकटतम अस्पताल के आपातकालीन विभाग में जाएं।",
+        nonEmergencyDisclaimerEn = "IMPORTANT MEDICAL DISCLAIMER: AYUVDWAR is a healthcare coordination and home-care / partner service marketplace platform. AYUVDWAR is NOT a hospital and does NOT provide emergency ambulance or emergency life-support services. In a medical emergency, call 108 / 112 or go to the nearest hospital emergency department immediately.",
+        nonEmergencyDisclaimerHi = "महत्वपूर्ण चिकित्सा अस्वीकरण: आयुव्द्वार एक स्वास्थ्य समन्वय और गृह-देखभाल / पार्टनर सेवा मार्केटप्लेस प्लेटफ़ॉर्म है। आयुव्द्वार कोई अस्पताल नहीं है और आपातकालीन एम्बुलेंस या आपातकालीन जीवन-रक्षक सेवा प्रदान नहीं करता है। किसी भी चिकित्सा आपातकाल में तुरंत 108 / 112 पर कॉल करें या निकटतम अस्पताल के आपातकालीन विभाग में जाएं।",
         termsSections = listOf(
           BilingualDocumentSectionDto(
             sectionId = "terms_1_patient_responsibilities",
@@ -264,8 +264,8 @@ class BackendPrivacyRepository(
             sectionId = "terms_6_availability_emergency_and_disputes",
             titleEn = "6. Service Availability, Emergency Limitations & Dispute Resolution",
             titleHi = "6. सेवा उपलब्धता, आपातकालीन सीमाएं एवं विवाद समाधान",
-            bodyEn = "Service availability depends on verified partner schedules in your 6-digit PIN code. NityaAyu does not guarantee immediate or emergency medical dispatch. Service quality or billing disputes can be raised within the dispute window for Operations/Finance Admin review.",
-            bodyHi = "सेवा की उपलब्धता आपके 6-अंकीय पिनकोड में सत्यापित पार्टनर्स के स्लॉट पर निर्भर करती है। नित्यायु तत्काल या आपातकालीन चिकित्सा डिस्पैच की गारंटी नहीं देता है। सेवा या बिलिंग संबंधी विवादों को निर्धारित समय में एडमिन समीक्षा हेतु दर्ज किया जा सकता है।"
+            bodyEn = "Service availability depends on verified partner schedules in your 6-digit PIN code. AYUVDWAR does not guarantee immediate or emergency medical dispatch. Service quality or billing disputes can be raised within the dispute window for Operations/Finance Admin review.",
+            bodyHi = "सेवा की उपलब्धता आपके 6-अंकीय पिनकोड में सत्यापित पार्टनर्स के स्लॉट पर निर्भर करती है। आयुव्द्वार तत्काल या आपातकालीन चिकित्सा डिस्पैच की गारंटी नहीं देता है। सेवा या बिलिंग संबंधी विवादों को निर्धारित समय में एडमिन समीक्षा हेतु दर्ज किया जा सकता है।"
           )
         )
       )
@@ -315,8 +315,8 @@ class BackendPrivacyRepository(
           purpose = "CARE_RECORD_PROCESSING",
           titleEn = "Self-Reported Health Profile & Care Record Processing",
           titleHi = "स्वयं दर्ज स्वास्थ्य प्रोफ़ाइल एवं देखभाल रिकॉर्ड प्रसंस्करण",
-          descriptionEn = "Allows NityaAyu to store and display your self-reported blood group, known allergies, and medical conditions across your authenticated devices.",
-          descriptionHi = "नित्यायु को आपके प्रमाणित उपकरणों पर आपका स्वयं दर्ज रक्त समूह, ज्ञात एलर्जी और स्वास्थ्य विवरण सुरक्षित रखने और दिखाने की अनुमति देता है।",
+          descriptionEn = "Allows AYUVDWAR to store and display your self-reported blood group, known allergies, and medical conditions across your authenticated devices.",
+          descriptionHi = "आयुव्द्वार को आपके प्रमाणित उपकरणों पर आपका स्वयं दर्ज रक्त समूह, ज्ञात एलर्जी और स्वास्थ्य विवरण सुरक्षित रखने और दिखाने की अनुमति देता है।",
           dataSharedEn = "Self-reported blood group, allergies, and patient-reported medical alerts (always labeled PATIENT_REPORTED).",
           dataSharedHi = "स्वयं दर्ज रक्त समूह, एलर्जी और मरीज द्वारा सूचित स्वास्थ्य अलर्ट (हमेशा PATIENT_REPORTED के रूप में चिह्नित)।",
           recipientsEn = "Authenticated patient account owner and assigned clinical staff during active consented care.",
@@ -341,8 +341,8 @@ class BackendPrivacyRepository(
           recipientsEn = "Assigned clinical care provider or Operations Admin strictly during an active visit emergency.",
           recipientsHi = "केवल सक्रिय विज़िट आपातकाल के दौरान नियुक्त क्लिनिकल प्रदाता या ऑपरेशंस एडमिन।",
           isOptional = true,
-          workflowImpactEn = "Optional consent. You can use NityaAyu without granting this consent, or withdraw it anytime.",
-          workflowImpactHi = "वैकल्पिक सहमति। आप इस सहमति के बिना भी नित्यायु का उपयोग कर सकते हैं या इसे कभी भी वापस ले सकते हैं।",
+          workflowImpactEn = "Optional consent. You can use AYUVDWAR without granting this consent, or withdraw it anytime.",
+          workflowImpactHi = "वैकल्पिक सहमति। आप इस सहमति के बिना भी आयुव्द्वार का उपयोग कर सकते हैं या इसे कभी भी वापस ले सकते हैं।",
           isGranted = false,
           consentVersion = "1.0",
           grantedAt = null,
@@ -570,7 +570,7 @@ class BackendPrivacyRepository(
       return BackendApiResult.Unauthorized(
         code = BackendErrorCodes.UNAUTHORIZED,
         reason = SessionInvalidationReason.UNAUTHORIZED,
-        messageEn = "Please sign in with your verified NityaAyu account to manage server privacy & data rights.",
+        messageEn = "Please sign in with your verified AYUVDWAR account to manage server privacy & data rights.",
         messageHi = "कृपया सर्वर गोपनीयता एवं डेटा अधिकार प्रबंधित करने के लिए अपने सत्यापित खाते से लॉगिन करें।"
       )
     }
