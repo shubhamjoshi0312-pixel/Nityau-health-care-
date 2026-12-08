@@ -131,7 +131,7 @@ export async function apiRequest<T>(
     response = await fetch(url, {
       method,
       headers,
-      credentials: 'same-origin',
+      credentials: 'omit', // Web auth uses the short-lived in-memory Bearer token; do not depend on cross-origin cookies.
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,
     });
