@@ -224,8 +224,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
           </h2>
           <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 600, margin: '0 auto 1.5rem' }}>
             {t(
-              'नित्यायु बैकएंड सुरक्षा नीति के अनुसार, लाइव मार्केटप्लेस कैटलॉग (/api/v1/patient/marketplace/catalog) केवल प्रमाणित उपयोगकर्ताओं के लिए उपलब्ध है। हम कभी भी नकली डॉक्टर या डमी डेटा नहीं दिखाते।',
-              'Per NityaAyu backend security policy, the live marketplace catalog (/api/v1/patient/marketplace/catalog) requires an authenticated session. We never display fake doctors or placeholder listings.'
+              'आयुव्द्वार बैकएंड सुरक्षा नीति के अनुसार, लाइव मार्केटप्लेस कैटलॉग (/api/v1/patient/marketplace/catalog) केवल प्रमाणित उपयोगकर्ताओं के लिए उपलब्ध है। हम कभी भी नकली डॉक्टर या डमी डेटा नहीं दिखाते।',
+              'Per AYUVDWAR backend security policy, the live marketplace catalog (/api/v1/patient/marketplace/catalog) requires an authenticated session. We never display fake doctors or placeholder listings.'
             )}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
@@ -376,8 +376,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               </h2>
               <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 640, margin: '0 auto 1.25rem' }}>
                 {t(
-                  'नित्यायु कभी भी काल्पनिक डॉक्टर या नकली लैब प्रदर्शित नहीं करता। जब कोई पार्टनर पंजीकृत होता है और प्रशासन द्वारा उसका लाइसेंस VERIFIED_APPROVED किया जाता है, तभी वह यहाँ दिखाई देता है।',
-                  'NityaAyu never displays fake doctors or mock laboratories. Listings appear here only after a partner registers and an Administrator approves their license (VERIFIED_APPROVED) and service catalog.'
+                  'आयुव्द्वार कभी भी काल्पनिक डॉक्टर या नकली लैब प्रदर्शित नहीं करता। जब कोई पार्टनर पंजीकृत होता है और प्रशासन द्वारा उसका लाइसेंस VERIFIED_APPROVED किया जाता है, तभी वह यहाँ दिखाई देता है।',
+                  'AYUVDWAR never displays fake doctors or mock laboratories. Listings appear here only after a partner registers and an Administrator approves their license (VERIFIED_APPROVED) and service catalog.'
                 )}
               </p>
               <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
