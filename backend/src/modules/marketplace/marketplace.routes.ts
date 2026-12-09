@@ -201,6 +201,64 @@ partnerMarketplaceRouter.post(
   }
 );
 
+partnerMarketplaceRouter.get(
+  '/bookings/:bookingId/lab-samples',
+  authenticateToken,
+  requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const overview = await marketplaceService.getPartnerWorkspaceOverview(getActor(req));
+      const bookingId = req.params.bookingId as string;
+      const booking = overview.bookings.find((item: any) => item.id === bookingId);
+      if (!booking) {
+        return sendSuccess(res, [], 200);
+      }
+      sendSuccess(res, (overview.labSamples ?? []).filter((sample: any) => sample.bookingId === bookingId), 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
+  '/bookings/:bookingId/lab-samples',
+  authenticateToken,
+  requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const sample = await marketplaceService.createLabSample(
+        getActor(req),
+        req.params.bookingId as string,
+        req.body
+      );
+      sendSuccess(res, sample, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.patch(
+  '/lab-samples/:sampleId/status',
+  authenticateToken,
+  requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const sample = await marketplaceService.updateLabSampleStatus(
+        getActor(req),
+        req.params.sampleId as string,
+        req.body
+      );
+      sendSuccess(res, sample, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 partnerMarketplaceRouter.post(
   '/bookings/:bookingId/start',
   authenticateToken,
