@@ -651,6 +651,7 @@ model PartnerServiceCatalog {
   rejectionReason         String?
   isActive                Boolean                      @default(true)
   priceHistory            PartnerServicePriceHistory[]
+  labTestSelection         PartnerLabTestSelection?
   availabilitySlots       PartnerAvailabilitySlot[]
   commissionOverrides     PlatformCommissionConfig[]
   bookings                MarketplaceBooking[]
