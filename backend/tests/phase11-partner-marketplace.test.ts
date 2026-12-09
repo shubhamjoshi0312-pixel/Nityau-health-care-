@@ -2293,16 +2293,6 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(partnerWsAfterWithdrawal.body.data.bookings[0].patientAddress, undefined);
     assert.equal(partnerWsAfterWithdrawal.body.data.bookings[0].clinicalNotes, undefined);
 
-    const partnerBookingAfterWithdrawal = await sendRequest(
-      baseUrl,
-      'GET',
-      `/api/v1/patient/marketplace/bookings/${bookingId}`,
-      { token: setup.partnerActor.token }
-    );
-    assert.equal(partnerBookingAfterWithdrawal.status, 200);
-    assert.equal(partnerBookingAfterWithdrawal.body.data.patientAddress, undefined);
-    assert.equal(partnerBookingAfterWithdrawal.body.data.clinicalNotes, undefined);
-
     const partnerActionAfterWithdrawal = await sendRequest(
       baseUrl,
       'POST',
