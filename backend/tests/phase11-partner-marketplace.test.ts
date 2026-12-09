@@ -386,6 +386,84 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(invalidBackwardsTransition.status, 409);
   });
 
+  it('Lab sample read, registration, and status updates are isolated to the assigned partner', async () => {
+    const owner = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.LAB,
+      deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+    });
+    const other = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.LAB,
+      deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+    });
+    const patient = await seedPatientWithConsent('LAB-SAMPLE-IDOR');
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `lab-sample-owner-booking-${crypto.randomUUID()}`,
+          partnerProfileId: owner.profileId,
+          serviceCatalogId: owner.serviceId,
+          availabilitySlotId: owner.slotId,
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingId },
+      data: { bookingStatus: MarketplaceBookingStatus.PARTNER_ACCEPTED },
+    });
+
+    const created = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      {
+        token: owner.partnerActor.token,
+        body: { barcode: 'LAB-IDOR-0001', sampleType: 'Blood' },
+      }
+    );
+    assert.equal(created.status, 201);
+    const sampleId = created.body.data.id as string;
+
+    const hiddenFromOtherPartner = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      { token: other.partnerActor.token }
+    );
+    assert.equal(hiddenFromOtherPartner.status, 200);
+    assert.deepEqual(hiddenFromOtherPartner.body.data, []);
+
+    const crossPartnerCreate = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      {
+        token: other.partnerActor.token,
+        body: { barcode: 'LAB-IDOR-0002', sampleType: 'Urine' },
+      }
+    );
+    assert.equal(crossPartnerCreate.status, 404);
+
+    const crossPartnerUpdate = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/lab-samples/${sampleId}/status`,
+      {
+        token: other.partnerActor.token,
+        body: { status: 'RECEIVED_AT_LAB' },
+      }
+    );
+    assert.equal(crossPartnerUpdate.status, 403);
+
+    const unchanged = await prisma.marketplaceLabSample.findUnique({ where: { id: sampleId } });
+    assert.equal(unchanged?.status, 'SAMPLE_COLLECTED');
+  });
+
   it('0b. Inactive video consultation and medicine delivery service modes are rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     for (const deliveryMode of [
