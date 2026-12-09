@@ -557,6 +557,20 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(draft.isActive, false);
     assert.equal(draft.approvalStatus, ServiceApprovalStatus.PENDING_APPROVAL);
 
+    const patient = await seedPatientWithConsent('LAB_DRAFT_VISIBILITY');
+    const catalogBeforePricing = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?city=Jaipur',
+      { token: patient.token }
+    );
+    assert.equal(catalogBeforePricing.status, 200);
+    assert.equal(
+      catalogBeforePricing.body.data.some((item: any) => item.service.id === draft.id),
+      false,
+      'Unpriced draft must never appear in the patient catalog'
+    );
+
     const approveWithoutPrice = await sendRequest(
       baseUrl,
       'PATCH',
@@ -625,6 +639,19 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       }
     );
     assert.equal(publishSlot.status, 201);
+
+    const catalogAfterApproval = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?city=Jaipur',
+      { token: patient.token }
+    );
+    assert.equal(catalogAfterApproval.status, 200);
+    assert.equal(
+      catalogAfterApproval.body.data.some((item: any) => item.service.id === draft.id),
+      true,
+      'Priced, approved service with an available slot should appear in the patient catalog'
+    );
   });
 
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {
