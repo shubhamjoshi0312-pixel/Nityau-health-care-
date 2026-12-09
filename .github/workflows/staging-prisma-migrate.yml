@@ -431,8 +431,57 @@ jobs:
               process.exitCode = 1;
             }
 
+            const requiredColumns = [
+              ['PartnerServicePriceHistory', 'changeReason', 'text', 'YES'],
+              ['PaymentWebhookEventReceipt', 'rawTimestampHeader', 'text', 'NO'],
+              ['PaymentWebhookEventReceipt', 'eventTimestamp', 'timestamp with time zone', 'NO']
+            ];
+            const columnRows = await prisma.$queryRaw`
+              SELECT table_name, column_name, data_type, is_nullable
+              FROM information_schema.columns
+              WHERE table_schema = current_schema()
+                AND (
+                  (table_name = 'PartnerServicePriceHistory' AND column_name = 'changeReason') OR
+                  (table_name = 'PaymentWebhookEventReceipt' AND column_name IN ('rawTimestampHeader', 'eventTimestamp'))
+                )
+            `;
+            for (const [tableName, columnName, dataType, nullable] of requiredColumns) {
+              const found = columnRows.find((row) =>
+                row.table_name === tableName &&
+                row.column_name === columnName &&
+                row.data_type === dataType &&
+                row.is_nullable === nullable
+              );
+              if (!found) {
+                console.error(`Post-migration check failed: expected column ${tableName}.${columnName} with correct type/nullability is missing.`);
+                process.exitCode = 1;
+              }
+            }
+
+            const requiredMedicalTables = [
+              'MedicalDocument',
+              'MedicalDocumentShare',
+              'MedicalDocumentAccessLog',
+              'GoogleDriveStorageConfig',
+              'GoogleDriveOAuthStateNonce'
+            ];
+            const medicalRows = await prisma.$queryRaw`
+              SELECT table_name
+              FROM information_schema.tables
+              WHERE table_schema = current_schema()
+                AND table_type = 'BASE TABLE'
+                AND table_name = ANY(${requiredMedicalTables})
+            `;
+            const existingMedicalTables = new Set(medicalRows.map((row) => String(row.table_name)));
+            for (const tableName of requiredMedicalTables) {
+              if (!existingMedicalTables.has(tableName)) {
+                console.error(`Post-migration check failed: required Medical Records table ${tableName} is missing.`);
+                process.exitCode = 1;
+              }
+            }
+
             if (!process.exitCode) {
-              console.log('Verified all 6 Prisma migrations and btree_gist extension are active in staging.');
+              console.log('Verified all 6 Prisma migrations, CP46 columns, 5 Medical Records tables, and btree_gist extension in staging.');
             }
           } finally {
             await prisma.$disconnect();
