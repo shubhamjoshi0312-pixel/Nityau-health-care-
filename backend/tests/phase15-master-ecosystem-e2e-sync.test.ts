@@ -386,25 +386,26 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         {
           token: partnerToken,
           body: {
-            businessName: spec.businessName,
+            displayName: spec.businessName,
+            legalBusinessName: spec.businessName,
             registrationNumber: `REG-${spec.role}-2026`,
+            licenseAuthority: 'AYUVDWAR Test Credential Authority',
+            licenseExpiryDate: '2099-12-31T00:00:00.000Z',
             qualificationSummary: `Certified ${spec.expectedCategory}`,
-            experienceYears: 8,
-            bio: `Verified ${spec.businessName} serving Bhopal`,
-            addressLine: '101 MP Nagar Zone 1',
-            city: 'Bhopal',
-            state: 'Madhya Pradesh',
-            pincode: '462001',
-            servicePincodes: ['462001', '462011'],
-            baseHomeVisitFeePaise: 10000,
+            yearsOfExperience: 8,
+            serviceCity: 'Bhopal',
+            servicePincode: '462001',
+            serviceRadiusKm: 15,
+            clinicAddress: '101 MP Nagar Zone 1',
+            submitForVerification: true,
           },
         }
       );
-      assert.equal(profileRes.status, 200);
+      assert.equal(profileRes.status, 201);
       assert.equal(profileRes.body.data.partnerCategory, spec.expectedCategory);
       assert.equal(
         profileRes.body.data.verificationStatus,
-        'PENDING_SUPER_ADMIN_APPROVAL'
+        'PENDING_ADMIN_REVIEW'
       );
       const partnerProfileId = profileRes.body.data.id;
 
@@ -416,8 +417,8 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         {
           token: superAdmin.token,
           body: {
-            decision: 'VERIFIED_APPROVED',
-            notes: `Approved ${spec.role} KYC after credential verification`,
+            verificationStatus: 'VERIFIED_APPROVED',
+            isPubliclyListed: true,
           },
         }
       );
@@ -432,18 +433,19 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         {
           token: partnerToken,
           body: {
-            serviceMode: spec.serviceMode,
+            serviceCode: `${spec.role}_SERVICE_2026`,
             title: spec.serviceTitle,
             description: `${spec.serviceTitle} by ${spec.businessName}`,
+            deliveryMode:
+              spec.role === UserRole.LAB || spec.role === UserRole.PHLEBOTOMIST
+                ? 'SAMPLE_PICKUP'
+                : spec.role === UserRole.HOSPITAL
+                  ? 'CLINIC_OR_FACILITY'
+                  : 'HOME_VISIT',
             basePricePaise: 50000,
             homeVisitFeePaise: 10000,
             durationMinutes: 45,
-            sampleType:
-              spec.role === UserRole.LAB || spec.role === UserRole.PHLEBOTOMIST
-                ? 'Blood EDTA'
-                : null,
             preparationInstructions: 'Keep prior prescriptions ready',
-            turnaroundHours: 12,
           },
         }
       );
@@ -575,20 +577,22 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       {
         token: labToken,
         body: {
-          businessName: 'Ayuvdwar Central Diagnostics',
+          displayName: 'Ayuvdwar Central Diagnostics',
+          legalBusinessName: 'Ayuvdwar Central Diagnostics',
           registrationNumber: 'NABL-MP-2026-999',
+          licenseAuthority: 'NABL',
+          licenseExpiryDate: '2099-12-31T00:00:00.000Z',
           qualificationSummary: 'NABL Accredited Pathology Laboratory',
-          experienceYears: 12,
-          addressLine: 'Arera Colony E-4',
-          city: 'Bhopal',
-          state: 'Madhya Pradesh',
-          pincode: '462001',
-          servicePincodes: ['462001'],
-          baseHomeVisitFeePaise: 5000,
+          yearsOfExperience: 12,
+          serviceCity: 'Bhopal',
+          servicePincode: '462001',
+          serviceRadiusKm: 20,
+          clinicAddress: 'Arera Colony E-4',
+          submitForVerification: true,
         },
       }
     );
-    assert.equal(labProfileRes.status, 200);
+    assert.equal(labProfileRes.status, 201);
     const labProfileId = labProfileRes.body.data.id;
 
     // Approve Lab KYC
@@ -598,7 +602,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       `/api/v1/admin/marketplace/partners/${labProfileId}/verify`,
       {
         token: superAdmin.token,
-        body: { decision: 'VERIFIED_APPROVED', notes: 'NABL certificate verified' },
+        body: { verificationStatus: 'VERIFIED_APPROVED', isPubliclyListed: true },
       }
     );
     assert.equal(approveLabRes.status, 200);
@@ -611,15 +615,14 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       {
         token: labToken,
         body: {
-          serviceMode: 'HOME_SAMPLE_COLLECTION',
+          serviceCode: 'LAB_TSH_HBA1C_2026',
           title: 'Full Body Thyroid & HbA1c Panel',
           description: 'Fasting home sample collection',
+          deliveryMode: 'SAMPLE_PICKUP',
           basePricePaise: 85000,
           homeVisitFeePaise: 5000,
           durationMinutes: 30,
-          sampleType: 'Blood',
           preparationInstructions: '10-12 hours fasting required',
-          turnaroundHours: 6,
         },
       }
     );
@@ -629,15 +632,14 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const slotRes = await sendRequest(
       baseUrl,
       'POST',
-      '/api/v1/partner/marketplace/slots',
+      '/api/v1/partner/marketplace/availability-slots',
       {
         token: labToken,
         body: {
-          serviceId,
-          serviceDate: '2026-12-20',
-          startTime: '08:00',
-          endTime: '09:00',
-          maxCapacity: 3,
+          serviceCatalogId: serviceId,
+          slotStartTime: '2026-12-20T08:00:00+05:30',
+          slotEndTime: '2026-12-20T09:00:00+05:30',
+          maxConcurrentCapacity: 3,
         },
       }
     );
