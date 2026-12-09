@@ -61,6 +61,8 @@ type MarketplaceTableKey =
   | 'partnerAvailabilitySlot'
   | 'platformCommissionConfig'
   | 'marketplaceBooking'
+  | 'marketplaceLabSample'
+  | 'marketplaceLabSampleEvent'
   | 'bookingRescheduleReceipt'
   | 'paymentLedgerEntry'
   | 'paymentWebhookEventReceipt'
@@ -86,6 +88,8 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerAvailabilitySlot',
   'platformCommissionConfig',
   'marketplaceBooking',
+  'marketplaceLabSample',
+  'marketplaceLabSampleEvent',
   'bookingRescheduleReceipt',
   'paymentLedgerEntry',
   'paymentWebhookEventReceipt',
@@ -203,6 +207,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     partnerAvailabilitySlot: new Map(),
     platformCommissionConfig: new Map(),
     marketplaceBooking: new Map(),
+    marketplaceLabSample: new Map(),
+    marketplaceLabSampleEvent: new Map(),
     bookingRescheduleReceipt: new Map(),
     paymentLedgerEntry: new Map(),
     paymentWebhookEventReceipt: new Map(),
@@ -1760,6 +1766,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   partnerAvailabilitySlot = this.createMarketplaceDelegate('partnerAvailabilitySlot');
   platformCommissionConfig = this.createMarketplaceDelegate('platformCommissionConfig');
   marketplaceBooking = this.createMarketplaceDelegate('marketplaceBooking');
+  marketplaceLabSample = this.createMarketplaceDelegate('marketplaceLabSample');
+  marketplaceLabSampleEvent = this.createMarketplaceDelegate('marketplaceLabSampleEvent');
   bookingRescheduleReceipt = this.createMarketplaceDelegate('bookingRescheduleReceipt');
   paymentLedgerEntry = this.createMarketplaceDelegate('paymentLedgerEntry');
   paymentWebhookEventReceipt = this.createMarketplaceDelegate('paymentWebhookEventReceipt');
