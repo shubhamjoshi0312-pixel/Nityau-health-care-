@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.EmergencyContactEntity
@@ -238,7 +239,7 @@ class Phase1HBDemoReleaseSeparationTest {
     )
 
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
-    composeRule.onNodeWithText("Clinical Staff", substring = false).performClick()
+    composeRule.onNodeWithTag("auth_tab_staff").performTouchInput { click() }
     composeRule.waitUntil(5_000) {
       composeRule.onAllNodesWithText(
         "Staff Portal (Server Connection Required)",
