@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
 import type {
+  LabSampleRecord,
   MarketplaceBookingRecord,
   PartnerWorkspaceOverview,
   ServiceDeliveryMode,
