@@ -1,6 +1,5 @@
 import {
   CommissionScopeType,
-  LabSampleStatus,
   DisputeTicketStatus,
   PartnerCategory,
   PartnerVerificationStatus,
@@ -440,6 +439,6 @@ export const createLabSampleSchema = z.object({
 }).strict();
 
 export const updateLabSampleStatusSchema = z.object({
-  status: z.nativeEnum(LabSampleStatus),
+  status: z.enum(['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING', 'REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED']),
   note: z.string().trim().min(3).max(300).optional(),
 }).strict();
