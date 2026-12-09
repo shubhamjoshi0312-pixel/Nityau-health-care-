@@ -187,6 +187,12 @@ export interface AuditLogEntity {
 export const AuditLogEntity = {};
 
 export interface DatabaseClient {
+  // Prisma delegates introduced with the secure medical-records storage module.
+  googleDriveStorageConfig: PrismaClient['googleDriveStorageConfig'];
+  googleDriveOAuthStateNonce: PrismaClient['googleDriveOAuthStateNonce'];
+  medicalDocument: PrismaClient['medicalDocument'];
+  medicalDocumentShare: PrismaClient['medicalDocumentShare'];
+  medicalDocumentAccessLog: PrismaClient['medicalDocumentAccessLog'];
   user: {
     findUnique(args: { where: { id?: string; mobile?: string } }): Promise<UserEntity | null>;
     findMany(args?: {
@@ -671,6 +677,21 @@ export const prisma: DatabaseClient = {
   },
   get auditLog() {
     return getActiveClient().auditLog;
+  },
+  get googleDriveStorageConfig() {
+    return getActiveClient().googleDriveStorageConfig;
+  },
+  get googleDriveOAuthStateNonce() {
+    return getActiveClient().googleDriveOAuthStateNonce;
+  },
+  get medicalDocument() {
+    return getActiveClient().medicalDocument;
+  },
+  get medicalDocumentShare() {
+    return getActiveClient().medicalDocumentShare;
+  },
+  get medicalDocumentAccessLog() {
+    return getActiveClient().medicalDocumentAccessLog;
   },
   get partnerProfile() {
     return getActiveClient().partnerProfile;
