@@ -5444,9 +5444,16 @@ export class MarketplaceService {
     });
 
     this.recordLockTrace(tracker);
+    const partnerOwner = await prisma.partnerProfile.findUnique({
+      where: { id: result.booking.partnerProfileId },
+    });
+    const sanitizedBooking =
+      partnerOwner?.userId === actor.userId
+        ? await this.sanitizePartnerBooking(result.booking, actor.role)
+        : this.sanitizeBooking(result.booking, { viewerRole: actor.role });
     return {
       ticket: result.ticket,
-      booking: this.sanitizeBooking(result.booking, { viewerRole: actor.role }),
+      booking: sanitizedBooking,
       supersededPayoutRequestId: result.supersededPayoutRequestId,
       supersededPayoutIds: result.supersededPayoutRequestId
         ? [result.supersededPayoutRequestId]
