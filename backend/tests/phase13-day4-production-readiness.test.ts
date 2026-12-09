@@ -402,8 +402,12 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
         homeVisitFeePaise: 5000,
         durationMinutes: 30,
         preparationInstructions: 'No fasting required',
+        sampleType: 'Blood',
+        turnaroundHours: 24,
       });
     assert.equal(createServiceRes.status, 201);
+    assert.equal(createServiceRes.body.data.sampleType, 'Blood');
+    assert.equal(createServiceRes.body.data.turnaroundHours, 24);
     const serviceId = createServiceRes.body.data.id as string;
 
     // Unapproved service is still hidden from patient catalog
