@@ -151,8 +151,10 @@ jobs:
           console.log('Preflight URL validation passed (staging environment, direct non-pooled TLS URI, mandatory host and database identity matched).');
           EOF
 
-      - name: Checkout repository
+      - name: Checkout staging backend branch (schema and migrations must match target)
         uses: actions/checkout@v4
+        with:
+          ref: staging/render-free-backend
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
