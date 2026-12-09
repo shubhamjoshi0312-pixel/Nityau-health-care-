@@ -1090,10 +1090,10 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(getProfileAndroidRes.status, 200);
     assert.equal(
-      getProfileAndroidRes.body.data.addressLine1,
+      getProfileAndroidRes.body.data.address.line1,
       'Villa 42, Shyamla Hills'
     );
-    assert.equal(getProfileAndroidRes.body.data.pincode, '462002');
+    assert.equal(getProfileAndroidRes.body.data.address.pincode, '462002');
 
     // =========================================================================
     // SYNC FLOW 6: Logout revokes JWT jti -> Immediate 401 UNAUTHORIZED
