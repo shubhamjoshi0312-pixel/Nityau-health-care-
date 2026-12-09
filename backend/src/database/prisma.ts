@@ -478,6 +478,7 @@ export interface DatabaseClient {
     }): Promise<number>;
   };
   partnerProfile: MarketplaceModelDelegate;
+  partnerLabTestSelection: MarketplaceModelDelegate;
   partnerPayoutAccount: MarketplaceModelDelegate;
   partnerServiceCatalog: MarketplaceModelDelegate;
   partnerServicePriceHistory: MarketplaceModelDelegate;
