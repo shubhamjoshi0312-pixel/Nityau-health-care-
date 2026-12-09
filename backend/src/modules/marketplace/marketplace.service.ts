@@ -1166,12 +1166,14 @@ export class MarketplaceService {
             titleHindi: input.titleHindi ?? null,
             description: input.description,
             deliveryMode: input.deliveryMode,
-            basePricePaise: input.basePricePaise,
+            // Zero is a private draft sentinel only; active/patient-facing services
+            // must always have a real price of at least 100 paise.
+            basePricePaise: input.basePricePaise ?? 0,
             homeVisitFeePaise: input.homeVisitFeePaise,
             durationMinutes: input.durationMinutes,
             preparationInstructions: input.preparationInstructions ?? null,
             approvalStatus: ServiceApprovalStatus.PENDING_APPROVAL,
-            isActive: true,
+            isActive: input.basePricePaise !== undefined,
           },
         });
         tracker.acquire(LockLevel.L6_PARTNER_SERVICE_CATALOG, 'PartnerServiceCatalog', catalog.id);
@@ -1245,6 +1247,19 @@ export class MarketplaceService {
       const priceChanged =
         nextBasePrice !== existing.basePricePaise ||
         nextHomeVisitFee !== existing.homeVisitFeePaise;
+      if (input.isActive === true && nextBasePrice < 100) {
+        throw new AppError(
+          'A service cannot be activated until the partner enters a valid base price',
+          400,
+          ErrorCodes.VALIDATION_ERROR
+        );
+      }
+      const shouldActivateAfterPricing =
+        existing.basePricePaise === 0 && nextBasePrice >= 100;
+      const nextIsActive =
+        input.isActive !== undefined
+          ? input.isActive
+          : (shouldActivateAfterPricing ? true : existing.isActive);
 
       const record = await tx.partnerServiceCatalog.update({
         where: { id: serviceCatalogId },
@@ -1260,11 +1275,11 @@ export class MarketplaceService {
           ...(input.preparationInstructions !== undefined
             ? { preparationInstructions: input.preparationInstructions }
             : {}),
-          ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+          isActive: nextIsActive,
         },
       });
 
-      if (priceChanged) {
+      if (priceChanged && existing.basePricePaise > 0) {
         const priceHistory = await tx.partnerServicePriceHistory.create({
           data: {
             serviceCatalogId: existing.id,
@@ -1352,6 +1367,16 @@ export class MarketplaceService {
         'PartnerServiceCatalog',
         serviceCatalogId
       );
+      if (
+        input.approvalStatus === ServiceApprovalStatus.APPROVED &&
+        (existing.basePricePaise < 100 || !existing.isActive)
+      ) {
+        throw new AppError(
+          'A partner service must have a valid price and be active before admin approval',
+          400,
+          ErrorCodes.VALIDATION_ERROR
+        );
+      }
 
       const record = await tx.partnerServiceCatalog.update({
         where: { id: serviceCatalogId },
@@ -1430,6 +1455,17 @@ export class MarketplaceService {
           });
           if (!svc || svc.partnerProfileId !== profile.id) {
             throw new AppError('Service catalog item does not belong to this partner', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+          }
+          if (
+            svc.approvalStatus !== ServiceApprovalStatus.APPROVED ||
+            !svc.isActive ||
+            svc.basePricePaise < 100
+          ) {
+            throw new AppError(
+              'Availability can only be created for an active, priced, admin-approved service',
+              400,
+              ErrorCodes.VALIDATION_ERROR
+            );
           }
         }
 
