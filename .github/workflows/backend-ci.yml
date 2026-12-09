@@ -68,6 +68,11 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nityaayu_ephemeral_ci?schema=public
         run: npm run migrate:deploy
 
+      - name: Generate Prisma Client from the checked-in staging schema
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nityaayu_ephemeral_ci?schema=public
+        run: npm run db:generate
+
       - name: Run backend automated tests including disposable PostgreSQL integration
         run: npm test
 
