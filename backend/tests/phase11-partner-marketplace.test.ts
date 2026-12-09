@@ -2379,6 +2379,81 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(partnerActionAfterWithdrawal.status, 403);
 
+    const partnerCompletionAfterWithdrawal = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/confirm-otp`,
+      {
+        token: setup.partnerActor.token,
+        body: {
+          confirmationChannel: 'OTP_VERIFIED',
+          otp: listAfterComplete.body.data.items[0].completionOtpForPatient,
+        },
+      }
+    );
+    assert.equal(partnerCompletionAfterWithdrawal.status, 403);
+
+    const partnerDisputeAfterWithdrawal = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/disputes`,
+      {
+        token: setup.partnerActor.token,
+        body: {
+          category: 'SERVICE_FOLLOW_UP',
+          description: 'Partner dispute raised after consent withdrawal for testing.',
+        },
+      }
+    );
+    assert.equal(partnerDisputeAfterWithdrawal.status, 201);
+    assert.equal(partnerDisputeAfterWithdrawal.body.data.booking.patientAddress, undefined);
+    assert.equal(partnerDisputeAfterWithdrawal.body.data.booking.clinicalNotes, undefined);
+
+    // A separate pending booking exercises partner cancellation after consent withdrawal.
+    const cancelSetup = await seedVerifiedPartnerWithServiceAndSlot();
+    const cancelPatient = await seedPatientWithConsent('PartnerCancelConsent');
+    const cancelBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: cancelPatient.token,
+        body: {
+          idempotencyKey: `idem_partner_cancel_${crypto.randomUUID()}`,
+          partnerProfileId: cancelSetup.profileId,
+          serviceCatalogId: cancelSetup.serviceId,
+          availabilitySlotId: cancelSetup.slotId,
+          patientAddress: 'House 18, Todabhim, Rajasthan 321611',
+          clinicalNotes: 'Private notes for cancellation privacy test',
+        },
+      }
+    );
+    assert.equal(cancelBookingRes.status, 201);
+    const cancelBookingId = cancelBookingRes.body.data.id as string;
+    const cancelConsentWithdrawal = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/consent',
+      {
+        token: cancelPatient.token,
+        body: { isGranted: false, consentVersion: '1.0' },
+      }
+    );
+    assert.equal(cancelConsentWithdrawal.status, 200);
+
+    const partnerCancelAfterWithdrawal = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${cancelBookingId}/cancel`,
+      {
+        token: cancelSetup.partnerActor.token,
+        body: { cancellationReason: 'Partner cannot proceed after consent withdrawal' },
+      }
+    );
+    assert.equal(partnerCancelAfterWithdrawal.status, 200);
+    assert.equal(partnerCancelAfterWithdrawal.body.data.patientAddress, undefined);
+    assert.equal(partnerCancelAfterWithdrawal.body.data.clinicalNotes, undefined);
+
     // 9e. Admin Overview (GET /api/v1/admin/marketplace/overview) enforces FINANCE_ADMIN clinical firewall
     const financeOverviewRes = await sendRequest(
       baseUrl,
