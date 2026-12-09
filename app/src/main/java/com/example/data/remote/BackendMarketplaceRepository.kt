@@ -323,8 +323,8 @@ data class CreatePartnerServiceCatalogInput(
   val serviceCode: String,
   val serviceNameEn: String,
   val serviceNameHi: String,
-  val descriptionEn: String? = null,
-  val descriptionHi: String? = null,
+  val descriptionEn: String,
+  val preparationInstructions: String? = null,
   val deliveryMode: String,
   val durationMinutes: Int,
   val basePricePaise: Long,
@@ -1020,13 +1020,11 @@ class BackendMarketplaceRepository(
     checkProtectedSessionGuard()?.let { return it }
     val body = JSONObject().apply {
       put("serviceCode", input.serviceCode.trim().uppercase(Locale.ROOT))
-      put("serviceNameEn", input.serviceNameEn.trim())
-      put("serviceNameHi", input.serviceNameHi.trim())
-      if (!input.descriptionEn.isNullOrBlank()) {
-        put("descriptionEn", input.descriptionEn.trim())
-      }
-      if (!input.descriptionHi.isNullOrBlank()) {
-        put("descriptionHi", input.descriptionHi.trim())
+      put("title", input.serviceNameEn.trim())
+      if (input.serviceNameHi.isNotBlank()) put("titleHindi", input.serviceNameHi.trim())
+      put("description", input.descriptionEn.trim())
+      if (!input.preparationInstructions.isNullOrBlank()) {
+        put("preparationInstructions", input.preparationInstructions.trim())
       }
       put("deliveryMode", input.deliveryMode)
       put("durationMinutes", input.durationMinutes)
@@ -1062,6 +1060,22 @@ class BackendMarketplaceRepository(
       requiresAuth = true,
       requestBodyJson = body,
       responseParser = ::parseServiceCatalogJson
+    )
+  }
+
+  suspend fun updateAvailabilitySlot(
+    slotId: String,
+    isBlocked: Boolean
+  ): BackendApiResult<RemotePartnerAvailabilitySlotDto> {
+    require(slotId.isNotBlank()) { "slotId must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().put("isBlocked", isBlocked)
+    return backendClient.executeJsonRequest(
+      method = "PATCH",
+      path = "/api/v1/partner/marketplace/availability-slots/${slotId.trim()}",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = ::parseAvailabilitySlotJson
     )
   }
 
