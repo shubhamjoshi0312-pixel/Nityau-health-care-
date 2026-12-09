@@ -71,7 +71,12 @@ type MarketplaceTableKey =
   | 'partnerPayoutRequest'
   | 'serviceDisputeTicket'
   | 'partnerRecoveryLedger'
-  | 'partnerRecoveryDeduction';
+  | 'partnerRecoveryDeduction'
+  | 'googleDriveStorageConfig'
+  | 'googleDriveOAuthStateNonce'
+  | 'medicalDocument'
+  | 'medicalDocumentShare'
+  | 'medicalDocumentAccessLog';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
@@ -92,6 +97,11 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'serviceDisputeTicket',
   'partnerRecoveryLedger',
   'partnerRecoveryDeduction',
+  'googleDriveStorageConfig',
+  'googleDriveOAuthStateNonce',
+  'medicalDocument',
+  'medicalDocumentShare',
+  'medicalDocumentAccessLog',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -204,6 +214,11 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     serviceDisputeTicket: new Map(),
     partnerRecoveryLedger: new Map(),
     partnerRecoveryDeduction: new Map(),
+    googleDriveStorageConfig: new Map(),
+    googleDriveOAuthStateNonce: new Map(),
+    medicalDocument: new Map(),
+    medicalDocumentShare: new Map(),
+    medicalDocumentAccessLog: new Map(),
   };
 
   /**
@@ -1718,6 +1733,18 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         return { ...existing };
       },
 
+      deleteMany: async (args?: { where?: Record<string, unknown> }) => {
+        const store = this.marketplaceStores[table];
+        let count = 0;
+        for (const [id, item] of store.entries()) {
+          if (matchesWhereClause(item, args?.where)) {
+            store.delete(id);
+            count++;
+          }
+        }
+        return { count };
+      },
+
       count: async (args?: { where?: Record<string, unknown> }) => {
         const store = this.marketplaceStores[table];
         return Array.from(store.values()).filter((item) =>
@@ -1745,6 +1772,11 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   serviceDisputeTicket = this.createMarketplaceDelegate('serviceDisputeTicket');
   partnerRecoveryLedger = this.createMarketplaceDelegate('partnerRecoveryLedger');
   partnerRecoveryDeduction = this.createMarketplaceDelegate('partnerRecoveryDeduction');
+  googleDriveStorageConfig = this.createMarketplaceDelegate('googleDriveStorageConfig');
+  googleDriveOAuthStateNonce = this.createMarketplaceDelegate('googleDriveOAuthStateNonce');
+  medicalDocument = this.createMarketplaceDelegate('medicalDocument');
+  medicalDocumentShare = this.createMarketplaceDelegate('medicalDocumentShare');
+  medicalDocumentAccessLog = this.createMarketplaceDelegate('medicalDocumentAccessLog');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
