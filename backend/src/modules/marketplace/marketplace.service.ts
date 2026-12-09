@@ -5465,10 +5465,17 @@ export class MarketplaceService {
     }
 
     const body =
-      rawPayload && typeof rawPayload === 'object'
+      rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload)
         ? (rawPayload as Record<string, unknown>)
         : {};
-    const isGranted = body.isGranted === undefined ? true : Boolean(body.isGranted);
+    if (typeof body.isGranted !== 'boolean') {
+      throw new AppError(
+        'Explicit boolean isGranted is required to grant or withdraw marketplace consent',
+        400,
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
+    const isGranted = body.isGranted;
     const consentVersion =
       typeof body.consentVersion === 'string' && body.consentVersion.trim().length > 0
         ? body.consentVersion.trim().slice(0, 32)
