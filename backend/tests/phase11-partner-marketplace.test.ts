@@ -353,7 +353,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
   });
 
   it('partner can save an unpriced service draft, add its price later, and only then request admin approval', async () => {
-    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
     const serviceCode = `LAB_DRAFT_${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
     const draftRes = await sendRequest(
       baseUrl,
