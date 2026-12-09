@@ -491,7 +491,8 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const catalogRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/patient/marketplace/catalog?city=Bhopal&pincode=462001'
+      '/api/v1/patient/marketplace/catalog?city=Bhopal&pincode=462001',
+      { token: superAdmin.token }
     );
     assert.equal(catalogRes.status, 200);
     assert.equal(catalogRes.body.data.length, 9);
@@ -737,7 +738,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(webBookingsList1.status, 200);
     assert.equal(
-      webBookingsList1.body.data.some((b: any) => b.id === androidBookingId),
+      webBookingsList1.body.data.items.some((b: any) => b.id === androidBookingId),
       true
     );
 
@@ -791,9 +792,9 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(androidBookingsList.status, 200);
-    assert.equal(androidBookingsList.body.data.length, 2);
+    assert.equal(androidBookingsList.body.data.items.length, 2);
     assert.equal(
-      androidBookingsList.body.data.some((b: any) => b.id === webBookingId),
+      androidBookingsList.body.data.items.some((b: any) => b.id === webBookingId),
       true
     );
 
