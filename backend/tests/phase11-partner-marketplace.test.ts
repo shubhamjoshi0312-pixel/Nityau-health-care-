@@ -2393,6 +2393,22 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(partnerCompletionAfterWithdrawal.status, 403);
 
+    const partnerDisputeAfterWithdrawal = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/disputes`,
+      {
+        token: setup.partnerActor.token,
+        body: {
+          category: 'SERVICE_FOLLOW_UP',
+          description: 'Partner dispute raised after consent withdrawal for testing.',
+        },
+      }
+    );
+    assert.equal(partnerDisputeAfterWithdrawal.status, 201);
+    assert.equal(partnerDisputeAfterWithdrawal.body.data.booking.patientAddress, undefined);
+    assert.equal(partnerDisputeAfterWithdrawal.body.data.booking.clinicalNotes, undefined);
+
     // A separate pending booking exercises partner cancellation after consent withdrawal.
     const cancelSetup = await seedVerifiedPartnerWithServiceAndSlot();
     const cancelPatient = await seedPatientWithConsent('PartnerCancelConsent');
