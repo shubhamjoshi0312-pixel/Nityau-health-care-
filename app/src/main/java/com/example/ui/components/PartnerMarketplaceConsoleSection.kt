@@ -76,9 +76,10 @@ fun PartnerMarketplaceConsoleSection(
   var serviceNameEnInput by remember { mutableStateOf("") }
   var serviceNameHiInput by remember { mutableStateOf("") }
   var deliveryModeInput by remember { mutableStateOf("HOME_VISIT") }
-  var durationMinutesInput by remember { mutableStateOf("") }
+  var isDeliveryModeMenuExpanded by remember { mutableStateOf(false) }
+  var durationMinutesInput by remember { mutableStateOf("30") }
   var basePricePaiseInput by remember { mutableStateOf("") }
-  var homeVisitFeePaiseInput by remember { mutableStateOf("") }
+  var homeVisitFeePaiseInput by remember { mutableStateOf("0") }
 
   // Availability Slot Form State (strictly empty initial values)
   var slotStartInput by remember { mutableStateOf("") }
@@ -695,6 +696,64 @@ fun PartnerMarketplaceConsoleSection(
                     modifier = Modifier.weight(1f).testTag("partner_service_name_hi_input")
                   )
                 }
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Box(modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                      onClick = { isDeliveryModeMenuExpanded = true },
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("partner_service_delivery_mode_dropdown")
+                    ) {
+                      Text(
+                        text = if (isHindi) "सेवा मोड: $deliveryModeInput" else "Mode: $deliveryModeInput",
+                        fontSize = 11.sp
+                      )
+                    }
+                    DropdownMenu(
+                      expanded = isDeliveryModeMenuExpanded,
+                      onDismissRequest = { isDeliveryModeMenuExpanded = false }
+                    ) {
+                      listOf("HOME_VISIT", "CLINIC_OR_FACILITY", "SAMPLE_PICKUP").forEach { mode ->
+                        DropdownMenuItem(
+                          text = {
+                            Text(
+                              when (mode) {
+                                "HOME_VISIT" -> if (isHindi) "घर पर सेवा" else "Home Visit"
+                                "CLINIC_OR_FACILITY" -> if (isHindi) "क्लिनिक / अस्पताल" else "Clinic / Facility"
+                                else -> if (isHindi) "सैंपल कलेक्शन" else "Sample Pickup"
+                              }
+                            )
+                          },
+                          onClick = {
+                            deliveryModeInput = mode
+                            isDeliveryModeMenuExpanded = false
+                          }
+                        )
+                      }
+                    }
+                  }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  OutlinedTextField(
+                    value = durationMinutesInput,
+                    onValueChange = { durationMinutesInput = it.filter(Char::isDigit).take(4) },
+                    label = { Text(if (isHindi) "अवधि (मिनट)" else "Duration (minutes)", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("partner_service_duration_input")
+                  )
+                  OutlinedTextField(
+                    value = homeVisitFeePaiseInput,
+                    onValueChange = { homeVisitFeePaiseInput = it.filter(Char::isDigit).take(10) },
+                    label = { Text(if (isHindi) "विज़िट शुल्क (Paise)" else "Visit Fee (Paise)", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("partner_service_visit_fee_input")
+                  )
+                }
                 OutlinedButton(
                   onClick = {
                     val cleanCode = serviceCodeInput.trim()
@@ -710,8 +769,17 @@ fun PartnerMarketplaceConsoleSection(
                     }
                     val resolvedNameEn = serviceNameEnInput.trim().ifBlank { cleanCode }
                     val resolvedNameHi = serviceNameHiInput.trim().ifBlank { resolvedNameEn }
-                    val visitPaise = homeVisitFeePaiseInput.trim().toLongOrNull() ?: 0L
-                    val durMins = durationMinutesInput.trim().toIntOrNull() ?: 30
+                    val visitPaise = homeVisitFeePaiseInput.trim().toLongOrNull()
+                    val durMins = durationMinutesInput.trim().toIntOrNull()
+                    if (visitPaise == null || durMins == null || durMins !in 5..1440) {
+                      feedbackBanner = false to (
+                        if (isHindi)
+                          "कृपया विज़िट शुल्क Paise में और 5 से 1440 मिनट के बीच वैध अवधि दर्ज करें।"
+                        else
+                          "Enter a valid visit fee in paise and a duration between 5 and 1440 minutes."
+                      )
+                      return@OutlinedButton
+                    }
                     isSubmitting = true
                     coroutineScope.launch {
                       val res = marketplaceRepository.createServiceCatalogItem(
