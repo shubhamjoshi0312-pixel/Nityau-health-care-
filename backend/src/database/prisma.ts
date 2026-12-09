@@ -244,6 +244,13 @@ export interface DatabaseClient {
       where: { userId?: string; patientId?: string; id?: string };
       include?: { user?: boolean };
     }): Promise<(PatientEntity & { user: UserEntity }) | null>;
+    findMany(args?: {
+      where?: {
+        id?: string | { in?: string[] };
+        userId?: string | { in?: string[] };
+        patientId?: string | { in?: string[] };
+      };
+    }): Promise<PatientEntity[]>;
     create(args: {
       data: Partial<PatientEntity> & { userId: string; patientId: string; fullName: string };
       include?: { user?: boolean };
@@ -494,6 +501,7 @@ export interface DatabaseClient {
   medicalDocumentAccessLog: MarketplaceModelDelegate;
   googleDriveStorageConfig: MarketplaceModelDelegate;
   googleDriveOAuthStateNonce: MarketplaceModelDelegate;
+  labSampleTracking: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
@@ -563,6 +571,27 @@ export function isPrismaSerializationError(err: unknown): boolean {
 let realPrismaInstance: (DatabaseClient & { $disconnect?: () => Promise<void> }) | null = null;
 let injectedTestAdapter: DatabaseClient | null = null;
 
+function buildPooledPostgresUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'postgresql:' && parsed.protocol !== 'postgres:') {
+      return rawUrl;
+    }
+    if (!parsed.searchParams.has('connection_limit')) {
+      parsed.searchParams.set('connection_limit', '10');
+    }
+    if (!parsed.searchParams.has('pool_timeout')) {
+      parsed.searchParams.set('pool_timeout', '20');
+    }
+    if (!parsed.searchParams.has('connect_timeout')) {
+      parsed.searchParams.set('connect_timeout', '10');
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 function getOrCreateRealPrismaClient(): DatabaseClient {
   if (!realPrismaInstance) {
     if (!isValidPostgresDatabaseUrl(env.DATABASE_URL) && isStagingOrProductionEnv(env.NODE_ENV)) {
@@ -574,7 +603,7 @@ function getOrCreateRealPrismaClient(): DatabaseClient {
       env.DATABASE_URL
         ? {
             datasources: {
-              db: { url: env.DATABASE_URL },
+              db: { url: buildPooledPostgresUrl(env.DATABASE_URL) },
             },
           }
         : undefined
@@ -620,6 +649,21 @@ export async function checkDatabaseReadiness(): Promise<boolean> {
       where: { id: '__health_readiness_probe__' },
     });
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Safely pre-warms the Prisma database connection pool at server startup
+ * so the first user request does not pay cold TCP/TLS handshake latency.
+ */
+export async function prewarmDatabaseConnection(): Promise<boolean> {
+  if (!isDatabaseConnected()) {
+    return false;
+  }
+  try {
+    return await checkDatabaseReadiness();
   } catch {
     return false;
   }
@@ -746,6 +790,9 @@ export const prisma: DatabaseClient = {
   },
   get googleDriveOAuthStateNonce() {
     return getActiveClient().googleDriveOAuthStateNonce;
+  },
+  get labSampleTracking() {
+    return getActiveClient().labSampleTracking;
   },
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,

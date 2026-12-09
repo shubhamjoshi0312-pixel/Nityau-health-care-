@@ -55,18 +55,18 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             type="button"
             className="brand-button"
             onClick={() => onNavigate({ page: 'HOME' })}
-            aria-label="AYUVDWAR Healthcare Home"
+            aria-label="AYUVDWAR (आयुव्द्वार) — स्वास्थ्य सेवा, आपके द्वार"
           >
             <NityaAyuCrest size={46} />
             <div>
               <div className="brand-title">
-                <span>AYUVDWAR Healthcare</span>
-                <span style={{ color: 'var(--nitya-gold)' }}>• आयुव्द्वार</span>
+                <span>AYUVDWAR</span>
+                <span style={{ color: 'var(--ayuvdwar-primary)' }}>• आयुव्द्वार</span>
               </div>
               <div className="brand-subtitle">
                 {t(
-                  'टोडाभीम, राजस्थान (321611) • सत्यापित ग्रामीण स्वास्थ्य नेटवर्क',
-                  'Todabhim, Rajasthan (321611) • Verified Healthcare Network'
+                  'स्वास्थ्य सेवा, आपके द्वार • NityaAyu.co.in',
+                  'स्वास्थ्य सेवा, आपके द्वार • Healthcare at Your Doorstep'
                 )}
               </div>
             </div>
@@ -123,7 +123,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
 
             {user?.role === 'PATIENT' && (
               <>
-                {import.meta.env.VITE_ENABLE_MEDICAL_RECORDS === 'true' && (
+                {import.meta.env.VITE_ENABLE_MEDICAL_RECORDS !== 'false' && (
                   <button
                     type="button"
                     className={`nav-link-btn ${currentRoute.page === 'MEDICAL_RECORDS' ? 'active' : ''}`}

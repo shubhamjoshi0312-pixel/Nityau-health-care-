@@ -20,6 +20,8 @@ export interface StorageProviderStatusSummary {
   lastErrorCode: string | null;
   lastErrorMessage: string | null;
   lastErrorAt: string | null;
+  lastHealthCheckAt: string | null;
+  lastHealthCheckStatus: string | null;
   redirectUriConfigured: string | null;
 }
 export const StorageProviderStatusSummary = {};
@@ -70,9 +72,7 @@ export interface IPrivateMedicalStorageProvider {
     adminUserId?: string;
   }): Promise<StorageProviderStatusSummary>;
 
-  connectWithAuthorizedAccessToken(input: {
-    accessToken: string;
-    expiresInSeconds?: number;
+  checkConnectionHealth(input: {
     adminUserId: string;
   }): Promise<StorageProviderStatusSummary>;
 

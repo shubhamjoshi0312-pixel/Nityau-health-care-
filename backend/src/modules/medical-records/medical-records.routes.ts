@@ -248,9 +248,52 @@ medicalRecordsRouter.get(
       const result =
         await medicalRecordsService.listLabPartnerEligibleBookings(
           req.user!.id,
-          req.user!.role
+          req.user!.role,
+          req.query
         );
       sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+medicalRecordsRouter.get(
+  '/partner/lab-dashboard/overview',
+  authenticateToken,
+  requireRole(...PARTNER_LAB_AND_PROVIDER_ROLES),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result =
+        await medicalRecordsService.listLabPartnerEligibleBookings(
+          req.user!.id,
+          req.user!.role,
+          req.query
+        );
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+medicalRecordsRouter.post(
+  '/partner/lab-bookings/:bookingId/sample-status',
+  authenticateToken,
+  requireRole(...PARTNER_LAB_AND_PROVIDER_ROLES),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const updated = await medicalRecordsService.updateLabSampleStatus(
+        req.user!.id,
+        req.user!.role,
+        req.params.bookingId as string,
+        req.body,
+        {
+          ipAddress: req.ip || req.socket?.remoteAddress,
+          userAgent: req.get('user-agent'),
+        }
+      );
+      sendSuccess(res, updated);
     } catch (err) {
       next(err);
     }
@@ -454,16 +497,15 @@ medicalRecordsRouter.post(
 );
 
 medicalRecordsRouter.post(
-  '/admin/storage/google-drive/connect-token',
+  '/admin/storage/google-drive/health-check',
   authenticateToken,
   requireRole(UserRole.SUPER_ADMIN),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const status =
-        await medicalRecordsService.connectSuperAdminGoogleDriveWithToken(
+        await medicalRecordsService.checkSuperAdminGoogleDriveHealth(
           req.user!.id,
-          req.user!.role,
-          req.body
+          req.user!.role
         );
       sendSuccess(res, status);
     } catch (err) {

@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- AYUVDWAR Brand Ivory Splash Canvas (#F7F8F3) -->
+    <!-- AYUVDWAR Brand Warm White Splash Canvas (#F7F9F7) -->
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#F7F8F3" />
+            <solid android:color="#F7F9F7" />
         </shape>
     </item>
 
-    <!-- Centered healthcare emblem; AYUVDWAR app name is provided by the app label -->
+    <!-- Centered AYUVDWAR Open-Doorway + Life-Leaf emblem -->
     <item
-        android:width="240dp"
-        android:height="240dp"
+        android:width="220dp"
+        android:height="220dp"
         android:gravity="center"
-        android:drawable="@drawable/img_nityaayu_logo_symbol" />
+        android:drawable="@drawable/ic_ayuvdwar_symbol" />
 </layer-list>

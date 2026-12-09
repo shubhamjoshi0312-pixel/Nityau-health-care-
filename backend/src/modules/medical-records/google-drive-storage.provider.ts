@@ -224,6 +224,11 @@ export class GoogleDrivePrivateStorageProvider
         row.lastErrorAt instanceof Date
           ? row.lastErrorAt.toISOString()
           : row.lastErrorAt ?? null,
+      lastHealthCheckAt:
+        row.lastHealthCheckAt instanceof Date
+          ? row.lastHealthCheckAt.toISOString()
+          : row.lastHealthCheckAt ?? null,
+      lastHealthCheckStatus: row.lastHealthCheckStatus ?? null,
       redirectUriConfigured: env.GOOGLE_DRIVE_REDIRECT_URI || null,
     };
   }
@@ -435,23 +440,24 @@ export class GoogleDrivePrivateStorageProvider
       );
     }
 
-    const accessToken = String(tokenJson.access_token);
-    const refreshToken = tokenJson.refresh_token
-      ? String(tokenJson.refresh_token)
-      : row.encryptedRefreshToken
-        ? decryptOAuthTokenAtRest(row.encryptedRefreshToken)
+    const accessToken = String(tokenJson.access_token).trim();
+    const refreshToken =
+      typeof tokenJson.refresh_token === 'string' &&
+      tokenJson.refresh_token.trim().length > 0 &&
+      tokenJson.refresh_token.trim() !== accessToken
+        ? tokenJson.refresh_token.trim()
         : null;
 
     if (!refreshToken) {
       await this.recordStorageError(
         row.id,
         'MISSING_REFRESH_TOKEN',
-        'Google OAuth response did not include an offline refresh_token. Please reconnect with prompt=consent.',
+        'Google OAuth response did not include a valid offline refresh_token. Please reconnect with prompt=consent.',
         actingAdminId
       );
       throw new AppError(
         ErrorCodes.BAD_REQUEST,
-        'Google OAuth did not return an offline refresh token. Please reconnect and approve offline access.',
+        'Google OAuth did not return a valid offline refresh token. Please reconnect and approve offline access.',
         400
       );
     }
@@ -479,6 +485,7 @@ export class GoogleDrivePrivateStorageProvider
 
     // Ensure private root folder "AYUVDWAR Medical Reports" exists
     const rootFolderId = await this.ensureRootFolderWithToken(accessToken, row.rootFolderId);
+    const now = new Date();
 
     const updated = await prisma.googleDriveStorageConfig.update({
       where: { id: row.id },
@@ -491,12 +498,14 @@ export class GoogleDrivePrivateStorageProvider
         rootFolderName: GOOGLE_DRIVE_ROOT_FOLDER_NAME,
         connectedAccountEmail: connectedEmail,
         connectedByAdminUserId: actingAdminId,
-        connectedAt: new Date(),
+        connectedAt: now,
         revokedByAdminUserId: null,
         revokedAt: null,
         lastErrorCode: null,
         lastErrorMessage: null,
         lastErrorAt: null,
+        lastHealthCheckAt: now,
+        lastHealthCheckStatus: 'HEALTHY',
       },
     });
 
@@ -600,89 +609,60 @@ export class GoogleDrivePrivateStorageProvider
     });
   }
 
-  async connectWithAuthorizedAccessToken(input: {
-    accessToken: string;
-    expiresInSeconds?: number;
+  async checkConnectionHealth(input: {
     adminUserId: string;
   }): Promise<StorageProviderStatusSummary> {
-    const token = String(input.accessToken || '').trim();
-    if (!token || token.length < 16) {
-      throw new AppError(
-        ErrorCodes.VALIDATION_ERROR,
-        'A valid Google OAuth 2.0 access token with drive.file scope is required.',
-        422
-      );
-    }
-
     const row = await this.getOrInitConfigRow();
-    const aboutRes = await this.httpTransport(GOOGLE_DRIVE_ABOUT_ENDPOINT, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      },
-    });
-
-    if (aboutRes.status < 200 || aboutRes.status >= 300) {
-      await this.recordStorageError(
-        row.id,
-        'OAUTH_TOKEN_VERIFICATION_FAILED',
-        `Google Drive token verification failed with HTTP ${aboutRes.status}`,
-        input.adminUserId
-      );
+    if (
+      row.status !== StorageConnectionStatus.CONNECTED ||
+      !row.encryptedRefreshToken
+    ) {
+      const now = new Date();
+      await prisma.googleDriveStorageConfig.update({
+        where: { id: row.id },
+        data: {
+          lastHealthCheckAt: now,
+          lastHealthCheckStatus: 'DISCONNECTED',
+        },
+      });
       throw new AppError(
-        ErrorCodes.BAD_REQUEST,
-        'Google Drive OAuth access token verification failed.',
-        400
+        ErrorCodes.SERVICE_UNAVAILABLE,
+        'Google Drive Private Storage is not connected or lacks an offline refresh token. Please connect via Super Admin OAuth.',
+        503
       );
     }
 
-    const aboutData = aboutRes.json ? await aboutRes.json() : {};
-    const connectedEmail: string | null = aboutData?.user?.emailAddress ?? null;
-    const rootFolderId = await this.ensureRootFolderWithToken(token, row.rootFolderId);
-    const expiresInSec = Number(input.expiresInSeconds || 3600);
-    const accessTokenExpiresAt = new Date(
-      Date.now() + Math.max(expiresInSec - 60, 60) * 1000
-    );
-
-    const updated = await prisma.googleDriveStorageConfig.update({
-      where: { id: row.id },
-      data: {
-        status: StorageConnectionStatus.CONNECTED,
-        encryptedAccessToken: encryptOAuthTokenAtRest(token),
-        encryptedRefreshToken:
-          row.encryptedRefreshToken || encryptOAuthTokenAtRest(token),
-        accessTokenExpiresAt,
-        rootFolderId,
-        rootFolderName: GOOGLE_DRIVE_ROOT_FOLDER_NAME,
-        connectedAccountEmail: connectedEmail,
-        connectedByAdminUserId: input.adminUserId,
-        connectedAt: new Date(),
-        revokedByAdminUserId: null,
-        revokedAt: null,
-        lastErrorCode: null,
-        lastErrorMessage: null,
-        lastErrorAt: null,
-      },
-    });
-
-    this.patientFolderCache.clear();
-
-    await auditService.record({
-      actorId: input.adminUserId,
-      action: AuditAction.STORAGE_INTEGRATION_CONNECTED,
-      resourceType: 'GoogleDriveStorageConfig',
-      resourceId: updated.id,
-      details: {
-        provider: 'GOOGLE_DRIVE',
-        connectedAccountEmail: connectedEmail,
-        rootFolderId,
-        rootFolderName: GOOGLE_DRIVE_ROOT_FOLDER_NAME,
-        scope: GOOGLE_DRIVE_LEAST_PRIVILEGE_SCOPE,
-      },
-    });
-
-    return this.formatStatusSummary(updated);
+    try {
+      const { accessToken } = await this.getValidAccessToken();
+      const rootFolderId = await this.ensureRootFolderWithToken(
+        accessToken,
+        row.rootFolderId
+      );
+      const now = new Date();
+      const updated = await prisma.googleDriveStorageConfig.update({
+        where: { id: row.id },
+        data: {
+          status: StorageConnectionStatus.CONNECTED,
+          rootFolderId,
+          lastHealthCheckAt: now,
+          lastHealthCheckStatus: 'HEALTHY',
+          lastErrorCode: null,
+          lastErrorMessage: null,
+          lastErrorAt: null,
+        },
+      });
+      return this.formatStatusSummary(updated);
+    } catch (err: any) {
+      const now = new Date();
+      await prisma.googleDriveStorageConfig.update({
+        where: { id: row.id },
+        data: {
+          lastHealthCheckAt: now,
+          lastHealthCheckStatus: 'UNHEALTHY',
+        },
+      });
+      throw err;
+    }
   }
 
   private async getValidAccessToken(): Promise<{

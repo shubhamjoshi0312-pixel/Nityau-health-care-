@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
 import express, { type Express, type Response, type NextFunction } from 'express';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
 import { authenticateToken, requireRole } from './common/middleware/auth.middleware.js';
@@ -50,20 +53,48 @@ export function createApp(): Express {
   const proxyHops = env.TRUST_PROXY_HOPS;
   app.set('trust proxy', proxyHops > 0 ? proxyHops : false);
 
-  // Exact-origin CORS for the separately hosted patient website. No wildcard origins
-  // and no credentialed cookies: browser sessions use short-lived in-memory Bearer tokens.
+  // Exact-origin CORS for the patient website (separate origin or same-origin unified host).
+  // No wildcard origins and no credentialed cookies: browser sessions use short-lived in-memory Bearer tokens.
   app.use((req, res, next) => {
-    const configuredOrigin = env.WEB_APP_ORIGIN;
-    const requestOrigin = req.header('Origin');
-    if (requestOrigin && configuredOrigin && requestOrigin === configuredOrigin) {
-      res.setHeader('Access-Control-Allow-Origin', configuredOrigin);
+    const configuredOrigins = (env.WEB_APP_ORIGIN || '')
+      .split(',')
+      .map((item) => item.trim().replace(/\/+$/, ''))
+      .filter(Boolean);
+    const requestOrigin = req.header('Origin')?.trim().replace(/\/+$/, '');
+    const hostHeader = req.get('host');
+    const sameOriginUrl = hostHeader ? `${req.protocol}://${hostHeader}` : '';
+    const isLocalDevUnconfigured =
+      configuredOrigins.length === 0 &&
+      env.NODE_ENV !== 'production' &&
+      env.NODE_ENV !== 'staging' &&
+      Boolean(
+        requestOrigin &&
+          [
+            'http://localhost:5173',
+            'http://127.0.0.1:5173',
+            'http://localhost:4000',
+            'http://127.0.0.1:4000',
+          ].includes(requestOrigin)
+      );
+    const isAllowedOrigin = Boolean(
+      requestOrigin &&
+        (configuredOrigins.includes(requestOrigin) ||
+          (sameOriginUrl && requestOrigin === sameOriginUrl) ||
+          isLocalDevUnconfigured)
+    );
+
+    if (isAllowedOrigin && requestOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, X-CSRF-Token, X-Request-Id, X-HTTP-Method-Override'
+      );
       res.setHeader('Access-Control-Max-Age', '600');
     }
     if (req.method === 'OPTIONS') {
-      if (!requestOrigin || !configuredOrigin || requestOrigin !== configuredOrigin) {
+      if (!isAllowedOrigin) {
         res.sendStatus(403);
         return;
       }
@@ -95,12 +126,58 @@ export function createApp(): Express {
   });
   app.use(requestIdMiddleware);
 
-  // Baseline HTTP Security Headers across all API and Web responses
-  app.use((_req, res, next) => {
+  // Baseline HTTP Security Headers, Strict Private/No-Store Cache Policy for Clinical APIs,
+  // and Built-in HTTP Gzip Compression for JSON/HTML/JS/CSS payloads (>= 1024 bytes).
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+
+    // Never allow public/shared caches to store API or Admin responses (Medical Records, Lab Reports, Bookings, Admin Data)
+    if (req.path.startsWith('/api/') || req.path.startsWith('/admin')) {
+      res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+    }
+
+    const acceptEncoding = req.header('Accept-Encoding') || '';
+    if (/\bgzip\b/i.test(acceptEncoding) && req.method !== 'HEAD') {
+      const origSend = res.send.bind(res);
+      res.send = ((body?: any): Response => {
+        try {
+          if (res.headersSent || res.getHeader('Content-Encoding')) {
+            return origSend(body);
+          }
+          const contentType = String(res.getHeader('Content-Type') || '');
+          const isCompressible =
+            /json|text\/|javascript|xml|svg/i.test(contentType) ||
+            typeof body === 'string';
+          if (!isCompressible || body === undefined || body === null) {
+            return origSend(body);
+          }
+          const rawBuf = Buffer.isBuffer(body)
+            ? body
+            : Buffer.from(typeof body === 'string' ? body : String(body), 'utf8');
+          if (rawBuf.byteLength < 1024) {
+            return origSend(body);
+          }
+          const compressed = zlib.gzipSync(rawBuf, { level: zlib.constants.Z_BEST_SPEED });
+          res.setHeader('Content-Encoding', 'gzip');
+          const existingVary = String(res.getHeader('Vary') || '');
+          if (!/Accept-Encoding/i.test(existingVary)) {
+            res.setHeader(
+              'Vary',
+              existingVary ? `${existingVary}, Accept-Encoding` : 'Accept-Encoding'
+            );
+          }
+          res.setHeader('Content-Length', String(compressed.byteLength));
+          return origSend(compressed);
+        } catch {
+          return origSend(body);
+        }
+      }) as typeof res.send;
+    }
+
     next();
   });
 
@@ -543,6 +620,47 @@ export function createApp(): Express {
   // 10. SECURE MEDICAL RECORDS, LAB REPORTS & GOOGLE DRIVE PRIVATE STORAGE
   // =========================================================================
   app.use('/api/v1', medicalRecordsRouter);
+
+  // =========================================================================
+  // 11. UNIFIED PATIENT & PARTNER WEBSITE STATIC HOSTING (website/dist)
+  // =========================================================================
+  const candidateWebsiteDirs = [
+    path.resolve(process.cwd(), 'website', 'dist'),
+    path.resolve(process.cwd(), '..', 'website', 'dist'),
+  ];
+  const websiteDistDir = candidateWebsiteDirs.find((dir) =>
+    fs.existsSync(path.join(dir, 'index.html'))
+  );
+  if (websiteDistDir) {
+    app.use(
+      express.static(websiteDistDir, {
+        index: 'index.html',
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.endsWith('.html')) {
+            // HTML shells must always revalidate so new hashed bundle references take effect immediately
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          } else if (normalized.includes('/assets/')) {
+            // Vite fingerprinted JS/CSS chunks are content-addressed and safe to cache immutably for 1 year
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/\.(svg|png|jpg|jpeg|webp|ico|woff2?|ttf)$/i.test(normalized)) {
+            // Static brand icons, logos, and fonts: cache 24h with 7-day stale-while-revalidate
+            res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          }
+        },
+      })
+    );
+    app.get(/^(?!\/api(?:\/|$)|\/admin(?:\/|$)).*/, (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/admin')) {
+        next();
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.sendFile(path.join(websiteDistDir, 'index.html'));
+    });
+  }
 
   app.use(errorHandler);
   return app;

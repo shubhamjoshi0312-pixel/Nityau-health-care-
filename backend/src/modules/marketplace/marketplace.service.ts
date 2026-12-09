@@ -1671,35 +1671,53 @@ export class MarketplaceService {
       return [];
     }
 
-    const approvedServices = await prisma.partnerServiceCatalog.findMany({
-      where: {
-        approvalStatus: ServiceApprovalStatus.APPROVED,
-        isActive: true,
-        ...(query.deliveryMode ? { deliveryMode: query.deliveryMode } : {}),
-      },
-    });
-
-    const catalogItems: Array<Record<string, any>> = [];
-    for (const svc of approvedServices) {
-      const partner = partnerMap.get(svc.partnerProfileId);
-      if (!partner) continue;
-
-      const slots = await prisma.partnerAvailabilitySlot.findMany({
+    const activePartnerIds = Array.from(partnerMap.keys());
+    const [approvedServices, allPartnerSlots] = await Promise.all([
+      prisma.partnerServiceCatalog.findMany({
         where: {
-          partnerProfileId: partner.id,
+          partnerProfileId: { in: activePartnerIds },
+          approvalStatus: ServiceApprovalStatus.APPROVED,
+          isActive: true,
+          ...(query.deliveryMode ? { deliveryMode: query.deliveryMode } : {}),
+        },
+      }),
+      prisma.partnerAvailabilitySlot.findMany({
+        where: {
+          partnerProfileId: { in: activePartnerIds },
           isBlocked: false,
         },
-      });
+      }),
+    ]);
+
+    const slotsByPartnerId = new Map<string, Array<Record<string, any>>>();
+    for (const slot of allPartnerSlots) {
+      const list = slotsByPartnerId.get(slot.partnerProfileId) ?? [];
+      list.push(slot);
+      slotsByPartnerId.set(slot.partnerProfileId, list);
+    }
+
+    const sanitizedPartnerMap = new Map<string, Record<string, any>>();
+    for (const [partnerId, partner] of partnerMap.entries()) {
+      sanitizedPartnerMap.set(partnerId, this.sanitizePartnerProfile(partner));
+    }
+
+    const nowMs = now.getTime();
+    const catalogItems: Array<Record<string, any>> = [];
+    for (const svc of approvedServices) {
+      const sanitizedPartner = sanitizedPartnerMap.get(svc.partnerProfileId);
+      if (!sanitizedPartner) continue;
+
+      const slots = slotsByPartnerId.get(svc.partnerProfileId) ?? [];
       const availableSlots = slots.filter(
         (s) =>
           s.bookedCount < s.maxConcurrentCapacity &&
-          new Date(s.slotStartTime).getTime() > now.getTime() &&
+          new Date(s.slotStartTime).getTime() > nowMs &&
           (!s.serviceCatalogId || s.serviceCatalogId === svc.id)
       );
 
       catalogItems.push({
         service: svc,
-        partner: this.sanitizePartnerProfile(partner),
+        partner: sanitizedPartner,
         availableSlots,
       });
     }
@@ -5551,30 +5569,83 @@ export class MarketplaceService {
       orderBy: { createdAt: 'desc' },
     });
 
+    if (bookings.length === 0) {
+      return { items: [] };
+    }
+
+    const bookingIds = bookings.map((b: Record<string, any>) => String(b.id));
+    const partnerProfileIds = Array.from(
+      new Set(bookings.map((b: Record<string, any>) => String(b.partnerProfileId)).filter(Boolean))
+    );
+    const serviceCatalogIds = Array.from(
+      new Set(bookings.map((b: Record<string, any>) => String(b.serviceCatalogId)).filter(Boolean))
+    );
+
+    // Wave 1 (max 3 concurrent DB queries to respect connection limits)
+    const [partnersList, servicesList, paymentsList] = await Promise.all([
+      prisma.partnerProfile.findMany({
+        where: { id: { in: partnerProfileIds } },
+      }),
+      prisma.partnerServiceCatalog.findMany({
+        where: { id: { in: serviceCatalogIds } },
+      }),
+      prisma.paymentLedgerEntry.findMany({
+        where: { bookingId: { in: bookingIds } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    // Wave 2 (max 2 concurrent DB queries)
+    const [refundsList, disputesList] = await Promise.all([
+      prisma.refundRequest.findMany({
+        where: { bookingId: { in: bookingIds } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.serviceDisputeTicket.findMany({
+        where: { bookingId: { in: bookingIds } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const partnerById = new Map<string, Record<string, any>>(
+      partnersList.map((p: Record<string, any>) => [String(p.id), p])
+    );
+    const serviceById = new Map<string, Record<string, any>>(
+      servicesList.map((s: Record<string, any>) => [String(s.id), s])
+    );
+    const latestPaymentByBookingId = new Map<string, Record<string, any>>();
+    for (const p of paymentsList) {
+      const bId = String(p.bookingId);
+      if (!latestPaymentByBookingId.has(bId)) {
+        latestPaymentByBookingId.set(bId, p);
+      }
+    }
+    const latestRefundByBookingId = new Map<string, Record<string, any>>();
+    for (const r of refundsList) {
+      const bId = String(r.bookingId);
+      if (!latestRefundByBookingId.has(bId)) {
+        latestRefundByBookingId.set(bId, r);
+      }
+    }
+    const latestDisputeByBookingId = new Map<string, Record<string, any>>();
+    for (const d of disputesList) {
+      const bId = String(d.bookingId);
+      if (!latestDisputeByBookingId.has(bId)) {
+        latestDisputeByBookingId.set(bId, d);
+      }
+    }
+
     const items: Array<Record<string, any>> = [];
     for (const b of bookings) {
       const sanitized = this.sanitizeBooking(b, {
         viewerRole: patientActor.role,
         isPatientOwner: true,
       });
-      const partner = await prisma.partnerProfile.findUnique({
-        where: { id: b.partnerProfileId },
-      });
-      const service = await prisma.partnerServiceCatalog.findUnique({
-        where: { id: b.serviceCatalogId },
-      });
-      const payments = await prisma.paymentLedgerEntry.findMany({
-        where: { bookingId: b.id },
-        orderBy: { createdAt: 'desc' },
-      });
-      const refunds = await prisma.refundRequest.findMany({
-        where: { bookingId: b.id },
-        orderBy: { createdAt: 'desc' },
-      });
-      const disputes = await prisma.serviceDisputeTicket.findMany({
-        where: { bookingId: b.id },
-        orderBy: { createdAt: 'desc' },
-      });
+      const partner = partnerById.get(String(b.partnerProfileId));
+      const service = serviceById.get(String(b.serviceCatalogId));
+      const latestPayment = latestPaymentByBookingId.get(String(b.id)) ?? null;
+      const latestRefund = latestRefundByBookingId.get(String(b.id)) ?? null;
+      const latestDisputeRow = latestDisputeByBookingId.get(String(b.id)) ?? null;
 
       items.push({
         ...sanitized,
@@ -5598,14 +5669,14 @@ export class MarketplaceService {
               durationMinutes: service.durationMinutes,
             }
           : null,
-        latestPayment: payments[0] ?? null,
-        latestRefund: refunds[0] ?? null,
-        latestDispute: disputes[0]
+        latestPayment,
+        latestRefund,
+        latestDispute: latestDisputeRow
           ? {
-              id: disputes[0].id,
-              category: disputes[0].category,
-              status: disputes[0].status,
-              resolutionNotes: disputes[0].resolutionNotes,
+              id: latestDisputeRow.id,
+              category: latestDisputeRow.category,
+              status: latestDisputeRow.status,
+              resolutionNotes: latestDisputeRow.resolutionNotes,
             }
           : null,
       });
@@ -5645,15 +5716,8 @@ export class MarketplaceService {
       };
     }
 
-    const [
-      rawPayoutAccounts,
-      services,
-      availabilitySlots,
-      rawBookings,
-      settlements,
-      payoutRequests,
-      recoveries,
-    ] = await Promise.all([
+    // Bounded concurrency waves (max 4 concurrent queries per wave)
+    const [rawPayoutAccounts, services, availabilitySlots, rawBookings] = await Promise.all([
       prisma.partnerPayoutAccount.findMany({
         where: { partnerProfileId: profile.id },
         orderBy: { createdAt: 'desc' },
@@ -5670,6 +5734,9 @@ export class MarketplaceService {
         where: { partnerProfileId: profile.id },
         orderBy: { createdAt: 'desc' },
       }),
+    ]);
+
+    const [settlements, payoutRequests, recoveries] = await Promise.all([
       prisma.partnerSettlementLedger.findMany({
         where: { partnerProfileId: profile.id },
         orderBy: { createdAt: 'desc' },
@@ -5762,23 +5829,19 @@ export class MarketplaceService {
     const canManageFinance =
       adminActor.role === UserRole.SUPER_ADMIN || adminActor.role === UserRole.FINANCE_ADMIN;
 
-    const [
-      rawPartners,
-      rawPayoutAccounts,
-      rawServices,
-      rawBookings,
-      rawPayments,
-      rawRefunds,
-      rawSettlements,
-      rawPayoutRequests,
-      rawRecoveries,
-      rawDisputes,
-      reserveAccount,
-    ] = await Promise.all([
+    // Bounded concurrency waves (max 4 concurrent queries per wave to protect DB pool)
+    const [rawPartners, rawPayoutAccounts, rawServices, rawBookings] = await Promise.all([
       prisma.partnerProfile.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.partnerPayoutAccount.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.partnerServiceCatalog.findMany({ orderBy: { createdAt: 'desc' } }),
+      canManageFinance
+        ? prisma.partnerPayoutAccount.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canVerifyPartnersAndServices
+        ? prisma.partnerServiceCatalog.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
       prisma.marketplaceBooking.findMany({ orderBy: { createdAt: 'desc' } }),
+    ]);
+
+    const [rawPayments, rawRefunds, rawSettlements, rawPayoutRequests] = await Promise.all([
       canManageFinance
         ? prisma.paymentLedgerEntry.findMany({ orderBy: { createdAt: 'desc' } })
         : Promise.resolve([]),
@@ -5791,6 +5854,9 @@ export class MarketplaceService {
       canManageFinance
         ? prisma.partnerPayoutRequest.findMany({ orderBy: { createdAt: 'desc' } })
         : Promise.resolve([]),
+    ]);
+
+    const [rawRecoveries, rawDisputes, reserveAccount] = await Promise.all([
       canManageFinance
         ? prisma.partnerRecoveryLedger.findMany({ orderBy: { createdAt: 'desc' } })
         : Promise.resolve([]),

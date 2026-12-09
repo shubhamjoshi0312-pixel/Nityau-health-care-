@@ -1072,12 +1072,29 @@ fun PatientMedicalRecordsSection(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text(
             text = if (isHindi)
-              "श्रेणी: ${doc.category}\nरिपोर्ट तिथि: ${doc.reportDate}\nफ़ाइल: ${doc.safeFileName} (${BackendMedicalRecordsRepository.formatFileSize(doc.fileSizeBytes)})\nMIME: ${doc.mimeType}\nSHA-256: ${doc.checksumSha256.take(24)}..."
+              "श्रेणी: ${doc.category}\nरिपोर्ट तिथि: ${doc.reportDate}\nफ़ाइल: ${doc.safeFileName} (${BackendMedicalRecordsRepository.formatFileSize(doc.fileSizeBytes)})\nMIME: ${doc.mimeType}\nSHA-256: ${doc.checksumSha256.take(24)}..." +
+                (if (doc.isLabVerifiedReport) "\nसैंपल स्थिति: ${doc.sampleStatus ?: "REPORT_READY"}\nसैंपल बारकोड: ${doc.sampleBarcode ?: "N/A"} (${doc.sampleType ?: "BLOOD"})" else "")
             else
-              "Category: ${doc.category}\nReport Date: ${doc.reportDate}\nFile: ${doc.safeFileName} (${BackendMedicalRecordsRepository.formatFileSize(doc.fileSizeBytes)})\nMIME: ${doc.mimeType}\nSHA-256: ${doc.checksumSha256.take(24)}...",
+              "Category: ${doc.category}\nReport Date: ${doc.reportDate}\nFile: ${doc.safeFileName} (${BackendMedicalRecordsRepository.formatFileSize(doc.fileSizeBytes)})\nMIME: ${doc.mimeType}\nSHA-256: ${doc.checksumSha256.take(24)}..." +
+                (if (doc.isLabVerifiedReport) "\nSample Status: ${doc.sampleStatus ?: "REPORT_READY"}\nSample Barcode: ${doc.sampleBarcode ?: "N/A"} (${doc.sampleType ?: "BLOOD"})" else ""),
             fontSize = 12.sp,
             lineHeight = 17.sp
           )
+          if (doc.sampleEventHistory.isNotEmpty()) {
+            Text(
+              text = if (isHindi) "सैंपल जीवनचक्र इतिहास:" else "Sample Lifecycle History:",
+              fontWeight = FontWeight.Bold,
+              fontSize = 12.sp,
+              color = TealDark
+            )
+            doc.sampleEventHistory.takeLast(5).forEach { ev ->
+              Text(
+                text = "• ${ev.status} (${ev.barcode}) — ${ev.timestamp.take(19).replace('T', ' ')}",
+                fontSize = 11.sp,
+                color = TextDark
+              )
+            }
+          }
         }
       },
       confirmButton = {
@@ -1116,14 +1133,23 @@ private fun MedicalRecordItemCard(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        StatusPill(
-          text = if (doc.isLabVerifiedReport)
-            (if (isHindi) "सत्यापित लैब रिपोर्ट" else "VERIFIED LAB REPORT")
-          else
-            (if (isHindi) "मरीज द्वारा अपलोड" else "PATIENT UPLOADED"),
-          bg = if (doc.isLabVerifiedReport) SuccessLight else TealLight,
-          textColor = if (doc.isLabVerifiedReport) SuccessGreen else TealDark
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+          StatusPill(
+            text = if (doc.isLabVerifiedReport)
+              (if (isHindi) "सत्यापित लैब रिपोर्ट" else "VERIFIED LAB REPORT")
+            else
+              (if (isHindi) "मरीज द्वारा अपलोड" else "PATIENT UPLOADED"),
+            bg = if (doc.isLabVerifiedReport) SuccessLight else TealLight,
+            textColor = if (doc.isLabVerifiedReport) SuccessGreen else TealDark
+          )
+          if (doc.isLabVerifiedReport) {
+            StatusPill(
+              text = doc.sampleStatus ?: "REPORT_READY",
+              bg = SuccessLight,
+              textColor = SuccessGreen
+            )
+          }
+        }
         Text(
           text = doc.reportDate,
           fontSize = 11.sp,
@@ -1148,6 +1174,18 @@ private fun MedicalRecordItemCard(
         fontSize = 12.sp,
         color = TextMuted
       )
+
+      if (doc.isLabVerifiedReport && (!doc.sampleBarcode.isNullOrBlank() || !doc.sampleType.isNullOrBlank())) {
+        Text(
+          text = if (isHindi)
+            "सैंपल बारकोड: ${doc.sampleBarcode ?: "N/A"} • प्रकार: ${doc.sampleType ?: "BLOOD"} • स्थिति: ${doc.sampleStatus ?: "REPORT_READY"}"
+          else
+            "Sample Barcode: ${doc.sampleBarcode ?: "N/A"} • Type: ${doc.sampleType ?: "BLOOD"} • Status: ${doc.sampleStatus ?: "REPORT_READY"}",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = TealDark
+        )
+      }
 
       Text(
         text = "${doc.safeFileName} (${BackendMedicalRecordsRepository.formatFileSize(doc.fileSizeBytes)}) • " +

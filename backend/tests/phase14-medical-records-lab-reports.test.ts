@@ -1005,4 +1005,581 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(downloadAfterExpiry.status, 403);
   });
+
+  it('6. 6-Stage Lab Sample Lifecycle Tracking, Barcode Uniqueness, Mandatory Recollection/Rejection Reason & Cross-Lab Isolation', async () => {
+    await connectGoogleDriveAsSuperAdmin();
+    const patient = await seedUserAndPatient('Mohan Lal');
+    const labUserA = await seedRoleActor(UserRole.STAFF_NURSE, 'Sample Tracking Lab A');
+    const labUserB = await seedRoleActor(UserRole.STAFF_NURSE, 'Sample Tracking Lab B');
+
+    const labProfileA = await prisma.partnerProfile.create({
+      data: {
+        userId: labUserA.userId,
+        partnerCategory: PartnerCategory.LABORATORY,
+        displayName: 'Todabhim Central Pathology Lab A',
+        registrationNumberEncrypted: 'enc_reg_sample_a',
+        licenseNumberHash: `hash_sample_a_${crypto.randomUUID()}`,
+        licenseNumberMasked: 'RJ-LAB-***11',
+        licenseAuthority: 'Rajasthan Clinical Establishment Board',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+        qualificationSummary: 'NABL Pathology Lab',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+      },
+    });
+
+    await prisma.partnerProfile.create({
+      data: {
+        userId: labUserB.userId,
+        partnerCategory: PartnerCategory.LABORATORY,
+        displayName: 'Karauli Pathology Lab B',
+        registrationNumberEncrypted: 'enc_reg_sample_b',
+        licenseNumberHash: `hash_sample_b_${crypto.randomUUID()}`,
+        licenseNumberMasked: 'RJ-LAB-***22',
+        licenseAuthority: 'Rajasthan Clinical Establishment Board',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+        qualificationSummary: 'Pathology Lab',
+        serviceCity: 'Karauli',
+        servicePincode: '322241',
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+      },
+    });
+
+    const serviceA = await prisma.partnerServiceCatalog.create({
+      data: {
+        partnerProfileId: labProfileA.id,
+        serviceCode: 'LIPID_PROFILE_01',
+        title: 'Comprehensive Lipid & Liver Panel',
+        description: 'Fasting lipid and hepatic panel',
+        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        basePricePaise: 60000,
+        homeVisitFeePaise: 5000,
+        durationMinutes: 30,
+        approvalStatus: ServiceApprovalStatus.APPROVED,
+        isActive: true,
+      },
+    });
+
+    const slotA = await prisma.partnerAvailabilitySlot.create({
+      data: {
+        partnerProfileId: labProfileA.id,
+        serviceCatalogId: serviceA.id,
+        slotStartTime: new Date(Date.now() + 3600_000),
+        slotEndTime: new Date(Date.now() + 7200_000),
+        maxConcurrentCapacity: 4,
+        bookedCount: 2,
+      },
+    });
+
+    const commission = await prisma.platformCommissionConfig.create({
+      data: {
+        scopeType: 'GLOBAL_DEFAULT',
+        commissionBasisPoints: 500,
+        homeVisitFeeCommissionBps: 500,
+        isActive: true,
+        configuredByAdminUserId: labUserA.userId,
+        reason: 'Default',
+      },
+    });
+
+    const mktConsent = await prisma.patientConsent.create({
+      data: {
+        patientUserId: patient.userId,
+        patientProfileId: patient.patient.id,
+        purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+        isGranted: true,
+        consentVersion: '1.0',
+        grantedAt: new Date(),
+      },
+    });
+
+    const booking1 = await prisma.marketplaceBooking.create({
+      data: {
+        idempotencyKey: `idem_sample_1_${crypto.randomUUID()}`,
+        patientId: patient.patient.id,
+        bookedByUserId: patient.userId,
+        consentId: mktConsent.id,
+        partnerProfileId: labProfileA.id,
+        partnerCategorySnapshot: PartnerCategory.LABORATORY,
+        serviceCatalogId: serviceA.id,
+        availabilitySlotId: slotA.id,
+        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        startDateTime: slotA.slotStartTime,
+        endDateTime: slotA.slotEndTime,
+        quotedBasePricePaise: 60000,
+        quotedHomeVisitFeePaise: 5000,
+        grossTotalAmountPaise: 65000,
+        appliedCommissionConfigId: commission.id,
+        appliedCommissionBps: 500,
+        appliedHomeVisitCommissionBps: 500,
+        platformServiceCommissionPaise: 3000,
+        platformHomeVisitCommissionPaise: 250,
+        platformCommissionPaise: 3250,
+        partnerServiceSharePaise: 57000,
+        partnerHomeVisitSharePaise: 4750,
+        partnerNetPayablePaise: 61750,
+        bookingStatus: MarketplaceBookingStatus.PARTNER_ACCEPTED,
+      },
+    });
+
+    const booking2 = await prisma.marketplaceBooking.create({
+      data: {
+        idempotencyKey: `idem_sample_2_${crypto.randomUUID()}`,
+        patientId: patient.patient.id,
+        bookedByUserId: patient.userId,
+        consentId: mktConsent.id,
+        partnerProfileId: labProfileA.id,
+        partnerCategorySnapshot: PartnerCategory.LABORATORY,
+        serviceCatalogId: serviceA.id,
+        availabilitySlotId: slotA.id,
+        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        startDateTime: slotA.slotStartTime,
+        endDateTime: slotA.slotEndTime,
+        quotedBasePricePaise: 60000,
+        quotedHomeVisitFeePaise: 5000,
+        grossTotalAmountPaise: 65000,
+        appliedCommissionConfigId: commission.id,
+        appliedCommissionBps: 500,
+        appliedHomeVisitCommissionBps: 500,
+        platformServiceCommissionPaise: 3000,
+        platformHomeVisitCommissionPaise: 250,
+        platformCommissionPaise: 3250,
+        partnerServiceSharePaise: 57000,
+        partnerHomeVisitSharePaise: 4750,
+        partnerNetPayablePaise: 61750,
+        bookingStatus: MarketplaceBookingStatus.CONFIRMED,
+      },
+    });
+
+    // Cross-lab isolation: Lab B cannot update sample status for Lab A's booking (403)
+    const crossLabSampleUpdate = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserB.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(crossLabSampleUpdate.status, 403);
+
+    // Stage 1: SAMPLE_COLLECTED
+    const stage1 = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(stage1.status, 200);
+    assert.equal(stage1.body.data.status, 'SAMPLE_COLLECTED');
+    assert.equal(stage1.body.data.sampleBarcode, 'NA-BC-90001');
+    assert.ok(stage1.body.data.collectedAt);
+
+    // Barcode uniqueness: Booking 2 cannot reuse barcode NA-BC-90001 -> 409 CONFLICT
+    const duplicateBarcodeRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'URINE',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(duplicateBarcodeRes.status, 409);
+
+    // Stage 2 & 3: RECEIVED_AT_LAB -> PROCESSING
+    const stage2 = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'RECEIVED_AT_LAB',
+        },
+      }
+    );
+    assert.equal(stage2.status, 200);
+    assert.ok(stage2.body.data.receivedAtLabAt);
+
+    const stage3 = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'PROCESSING',
+        },
+      }
+    );
+    assert.equal(stage3.status, 200);
+    assert.equal(stage3.body.data.eventHistory.length, 3);
+
+    // Mandatory reason enforcement: RECOLLECTION_REQUIRED or REJECTED without reason -> 422
+    const missingReasonRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90002',
+          status: 'RECOLLECTION_REQUIRED',
+        },
+      }
+    );
+    assert.equal(missingReasonRes.status, 422);
+
+    const validRecollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90002',
+          status: 'RECOLLECTION_REQUIRED',
+          reason: 'Sample hemolyzed during transit; fresh fasting draw required',
+        },
+      }
+    );
+    assert.equal(validRecollectionRes.status, 200);
+    assert.equal(
+      validRecollectionRes.body.data.status,
+      'RECOLLECTION_REQUIRED'
+    );
+
+    // Verify Lab Dashboard Overview returns summary counts, UPI VPA-only payout mode, and barcode search filter
+    const dashboardRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/lab-dashboard/overview?search=NA-BC-90001',
+      { token: labUserA.token }
+    );
+    assert.equal(dashboardRes.status, 200);
+    assert.equal(dashboardRes.body.data.summary.totalBookings, 2);
+    assert.equal(dashboardRes.body.data.summary.samplesInProcessingCount, 1);
+    assert.equal(dashboardRes.body.data.summary.recollectionOrRejectedCount, 1);
+    assert.equal(dashboardRes.body.data.payoutSummary.payoutMode, 'UPI_VPA_ONLY');
+    assert.equal(dashboardRes.body.data.items.length, 1);
+    assert.equal(
+      dashboardRes.body.data.items[0].sampleTracking.sampleBarcode,
+      'NA-BC-90001'
+    );
+  });
+
+  it('7. Duplicate Lab Report Upload Protection, Explicit Replacement & Automatic REPORT_READY Transition', async () => {
+    await connectGoogleDriveAsSuperAdmin();
+    const patient = await seedUserAndPatient('Gopal Prasad');
+    const labUser = await seedRoleActor(UserRole.STAFF_NURSE, 'Duplicate Guard Lab');
+
+    const labProfile = await prisma.partnerProfile.create({
+      data: {
+        userId: labUser.userId,
+        partnerCategory: PartnerCategory.LABORATORY,
+        displayName: 'NityaAyu Verified PathLab',
+        registrationNumberEncrypted: 'enc_reg_dup',
+        licenseNumberHash: `hash_dup_${crypto.randomUUID()}`,
+        licenseNumberMasked: 'RJ-LAB-***55',
+        licenseAuthority: 'Rajasthan Clinical Establishment Board',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+        qualificationSummary: 'Pathology Lab',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+      },
+    });
+
+    const service = await prisma.partnerServiceCatalog.create({
+      data: {
+        partnerProfileId: labProfile.id,
+        serviceCode: 'HBA1C_01',
+        title: 'HbA1c Glycated Hemoglobin Test',
+        description: '3-month average blood glucose monitoring',
+        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        basePricePaise: 45000,
+        homeVisitFeePaise: 0,
+        durationMinutes: 20,
+        approvalStatus: ServiceApprovalStatus.APPROVED,
+        isActive: true,
+      },
+    });
+
+    const slot = await prisma.partnerAvailabilitySlot.create({
+      data: {
+        partnerProfileId: labProfile.id,
+        serviceCatalogId: service.id,
+        slotStartTime: new Date(Date.now() + 3600_000),
+        slotEndTime: new Date(Date.now() + 7200_000),
+        maxConcurrentCapacity: 2,
+        bookedCount: 1,
+      },
+    });
+
+    const commission = await prisma.platformCommissionConfig.create({
+      data: {
+        scopeType: 'GLOBAL_DEFAULT',
+        commissionBasisPoints: 500,
+        homeVisitFeeCommissionBps: 500,
+        isActive: true,
+        configuredByAdminUserId: labUser.userId,
+        reason: 'Default',
+      },
+    });
+
+    const mktConsent = await prisma.patientConsent.create({
+      data: {
+        patientUserId: patient.userId,
+        patientProfileId: patient.patient.id,
+        purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+        isGranted: true,
+        consentVersion: '1.0',
+        grantedAt: new Date(),
+      },
+    });
+
+    const booking = await prisma.marketplaceBooking.create({
+      data: {
+        idempotencyKey: `idem_dup_${crypto.randomUUID()}`,
+        patientId: patient.patient.id,
+        bookedByUserId: patient.userId,
+        consentId: mktConsent.id,
+        partnerProfileId: labProfile.id,
+        partnerCategorySnapshot: PartnerCategory.LABORATORY,
+        serviceCatalogId: service.id,
+        availabilitySlotId: slot.id,
+        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        startDateTime: slot.slotStartTime,
+        endDateTime: slot.slotEndTime,
+        quotedBasePricePaise: 45000,
+        quotedHomeVisitFeePaise: 0,
+        grossTotalAmountPaise: 45000,
+        appliedCommissionConfigId: commission.id,
+        appliedCommissionBps: 500,
+        appliedHomeVisitCommissionBps: 500,
+        platformServiceCommissionPaise: 2250,
+        platformHomeVisitCommissionPaise: 0,
+        platformCommissionPaise: 2250,
+        partnerServiceSharePaise: 42750,
+        partnerHomeVisitSharePaise: 0,
+        partnerNetPayablePaise: 42750,
+        bookingStatus: MarketplaceBookingStatus.IN_PROGRESS,
+      },
+    });
+
+    // First upload succeeds and automatically transitions sample status to REPORT_READY
+    const firstUpload = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: booking.id,
+          title: 'HbA1c Final Lab Report',
+          doctorName: 'Dr. S. K. Jain',
+          reportDate: '2026-11-23',
+          fileName: 'hba1c_report.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+          sampleBarcode: 'NA-HBA1C-7701',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(firstUpload.status, 201);
+    assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
+    assert.equal(firstUpload.body.data.sampleBarcode, 'NA-HBA1C-7701');
+
+    // Duplicate upload with same booking + title/checksum when replaceExisting=false -> 409 CONFLICT
+    const duplicateUpload = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: booking.id,
+          title: 'HbA1c Final Lab Report',
+          reportDate: '2026-11-23',
+          fileName: 'hba1c_report.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+        },
+      }
+    );
+    assert.equal(duplicateUpload.status, 409);
+
+    // Explicit replacement when replaceExisting=true -> succeeds (201) and supersedes prior document
+    const replacementUpload = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: booking.id,
+          title: 'HbA1c Final Lab Report',
+          doctorName: 'Dr. S. K. Jain (Corrected)',
+          reportDate: '2026-11-23',
+          fileName: 'hba1c_report_v2.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+          sampleBarcode: 'NA-HBA1C-7701',
+          sampleType: 'BLOOD',
+          replaceExisting: true,
+        },
+      }
+    );
+    assert.equal(replacementUpload.status, 201);
+
+    // Patient sees exactly 1 active lab report with REPORT_READY sample status
+    const patientList = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/medical-records',
+      { token: patient.token }
+    );
+    assert.equal(patientList.status, 200);
+    assert.equal(patientList.body.data.labReportCount, 1);
+    assert.equal(patientList.body.data.items[0].sampleStatus, 'REPORT_READY');
+    assert.equal(patientList.body.data.items[0].sampleBarcode, 'NA-HBA1C-7701');
+  });
+
+  it('8. Google Drive OAuth Missing Refresh Token Rejection & Super Admin Storage Health Check', async () => {
+    const superAdmin = await seedRoleActor(
+      UserRole.SUPER_ADMIN,
+      'Health Check Super Admin'
+    );
+    const financeAdmin = await seedRoleActor(
+      UserRole.FINANCE_ADMIN,
+      'Blocked Finance Admin'
+    );
+
+    // 8a. Reject OAuth callback if Google does not return a genuine offline refresh_token
+    const authUrlRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/storage/google-drive/auth-url',
+      { token: superAdmin.token, body: {} }
+    );
+    assert.equal(authUrlRes.status, 200);
+    const badState = authUrlRes.body.data.state;
+
+    googleDriveStorageProvider.setCustomHttpTransportForTesting(async (url) => {
+      if (url === 'https://oauth2.googleapis.com/token') {
+        return {
+          status: 200,
+          json: async () => ({
+            access_token: 'ya29.access_only_no_refresh_token',
+            expires_in: 3600,
+            token_type: 'Bearer',
+          }),
+        };
+      }
+      return { status: 200, json: async () => ({}) };
+    });
+
+    const missingRefreshRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/storage/google-drive/callback',
+      {
+        token: superAdmin.token,
+        body: { code: 'code_without_refresh_token', state: badState },
+      }
+    );
+    assert.equal(missingRefreshRes.status, 400);
+
+    // 8b. Reconnect properly and run Super Admin Storage Health Check
+    // Restore valid OAuth token transport via connectGoogleDriveAsSuperAdmin after resetting custom transport
+    googleDriveStorageProvider.setCustomHttpTransportForTesting(async (url) => {
+      if (url === 'https://oauth2.googleapis.com/token') {
+        return {
+          status: 200,
+          json: async () => ({
+            access_token: 'ya29.healthy_access_token',
+            refresh_token: '1//0g_healthy_offline_refresh_token',
+            expires_in: 3600,
+            token_type: 'Bearer',
+          }),
+        };
+      }
+      if (url.startsWith('https://www.googleapis.com/drive/v3/about')) {
+        return {
+          status: 200,
+          json: async () => ({
+            user: {
+              emailAddress: 'vault-storage@nityaayu.co.in',
+              displayName: 'AYUVDWAR Clinical Vault',
+            },
+          }),
+        };
+      }
+      if (url.startsWith('https://www.googleapis.com/drive/v3/files')) {
+        return {
+          status: 200,
+          json: async () => ({
+            id: 'gdrive_root_folder_id',
+            name: 'AYUVDWAR Medical Reports',
+            trashed: false,
+            files: [],
+          }),
+        };
+      }
+      return { status: 200, json: async () => ({}) };
+    });
+
+    const connectedAdmin = await connectGoogleDriveAsSuperAdmin();
+
+    // Finance Admin is strictly forbidden from calling health-check (403)
+    const forbiddenHealth = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/storage/google-drive/health-check',
+      { token: financeAdmin.token, body: {} }
+    );
+    assert.equal(forbiddenHealth.status, 403);
+
+    // Super Admin runs live health check -> returns HEALTHY and records lastHealthCheckAt
+    const healthRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/storage/google-drive/health-check',
+      { token: connectedAdmin.token, body: {} }
+    );
+    assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.body.data.lastHealthCheckStatus, 'HEALTHY');
+    assert.ok(healthRes.body.data.lastHealthCheckAt);
+  });
 });

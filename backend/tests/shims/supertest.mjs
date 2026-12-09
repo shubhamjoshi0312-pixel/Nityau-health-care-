@@ -1,4 +1,5 @@
 import http from 'node:http';
+import zlib from 'node:zlib';
 
 class TestRequest {
   constructor(app, method, path) {
@@ -51,7 +52,12 @@ class TestRequest {
             const chunks = [];
             res.on('data', (chunk) => chunks.push(chunk));
             res.on('end', () => {
-              const text = Buffer.concat(chunks).toString('utf8');
+              const rawBuffer = Buffer.concat(chunks);
+              const decodedBuffer =
+                res.headers['content-encoding'] === 'gzip'
+                  ? zlib.gunzipSync(rawBuffer)
+                  : rawBuffer;
+              const text = decodedBuffer.toString('utf8');
               let parsedBody = {};
               try {
                 parsedBody = text ? JSON.parse(text) : {};

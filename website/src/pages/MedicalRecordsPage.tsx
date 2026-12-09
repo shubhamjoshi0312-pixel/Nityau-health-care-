@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import {
+  type LabSampleTrackingRecord,
   type MedicalDocumentAccessLogRecord,
   type MedicalDocumentCategory,
   type MedicalDocumentRecord,
@@ -12,6 +13,7 @@ import {
 import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 interface MedicalRecordsPageProps {
   onNavigate: (route: AppPageRoute) => void;
@@ -48,6 +50,9 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
   >('ALL_RECORDS');
 
   const [records, setRecords] = useState<MedicalDocumentRecord[]>([]);
+  const [sampleTrackings, setSampleTrackings] = useState<
+    LabSampleTrackingRecord[]
+  >([]);
   const [storageReady, setStorageReady] = useState<boolean>(false);
   const [storageStatus, setStorageStatus] = useState<string>('DISCONNECTED');
   const [verifiedProviders, setVerifiedProviders] = useState<VerifiedProviderForSharing[]>([]);
@@ -64,6 +69,7 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
   const [filterFromDate, setFilterFromDate] = useState<string>('');
   const [filterToDate, setFilterToDate] = useState<string>('');
   const [filterSearch, setFilterSearch] = useState<string>('');
+  const debouncedFilterSearch = useDebouncedValue(filterSearch, 300);
 
   // Upload Form
   const [uploadTitle, setUploadTitle] = useState('');
@@ -109,7 +115,7 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
           sourceType: filterSource || undefined,
           fromDate: filterFromDate || undefined,
           toDate: filterToDate || undefined,
-          search: filterSearch || undefined,
+          search: debouncedFilterSearch.trim() || undefined,
         }),
         medicalRecordsApi.listVerifiedProviders().catch(() => ({ items: [] })),
         medicalRecordsApi
@@ -118,11 +124,12 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
       ]);
 
       setRecords(listRes.items);
+      setSampleTrackings(listRes.sampleTrackings ?? []);
       setStorageReady(listRes.storageReady);
       setStorageStatus(listRes.storageStatus);
       setVerifiedProviders(providersRes.items);
-      if (providersRes.items.length > 0 && !shareRecipientId) {
-        setShareRecipientId(providersRes.items[0].partnerProfileId);
+      if (providersRes.items.length > 0) {
+        setShareRecipientId((prev) => prev || providersRes.items[0].partnerProfileId);
       }
       setShares(sharesRes.shares);
       setAccessLogs(sharesRes.accessLogs);
@@ -139,8 +146,7 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
     filterSource,
     filterFromDate,
     filterToDate,
-    filterSearch,
-    shareRecipientId,
+    debouncedFilterSearch,
   ]);
 
   useEffect(() => {
@@ -1115,21 +1121,107 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
         </section>
       )}
 
-      {/* TAB 3: VERIFIED LAB REPORTS */}
+      {/* TAB 3: VERIFIED LAB REPORTS & SAMPLE LIFECYCLE TRACKING */}
       {activeTab === 'LAB_REPORTS' && (
         <section className="card">
           <h2 style={{ marginTop: 0, color: 'var(--nitya-deep-emerald)' }}>
             {t(
-              'सत्यापित पैथोलॉजी लैब रिपोर्ट',
-              'Verified Pathology Laboratory Reports'
+              'सत्यापित पैथोलॉजी लैब रिपोर्ट एवं सैंपल स्थिति',
+              'Verified Pathology Lab Reports & Sample Lifecycle'
             )}
           </h2>
           <p style={{ color: 'var(--nitya-text-secondary)' }}>
             {t(
-              'ये रिपोर्ट सीधे आपकी बुकिंग से जुड़ी सत्यापित आयुव्द्वार लैब द्वारा अपलोड की गई हैं।',
-              'These diagnostic reports were uploaded directly by verified AYUVDWAR laboratory partners linked to your bookings.'
+              'यहाँ आपकी बुकिंग से जुड़े सैंपल की लाइव स्थिति (SAMPLE_COLLECTED → RECEIVED_AT_LAB → PROCESSING → REPORT_READY) और सत्यापित लैब द्वारा अपलोड की गई रिपोर्ट दिखाई देती हैं।',
+              'Track your sample status in real time (SAMPLE_COLLECTED → RECEIVED_AT_LAB → PROCESSING → REPORT_READY) and view or download reports uploaded by verified laboratories.'
             )}
           </p>
+
+          {sampleTrackings.length > 0 && (
+            <div style={{ marginBottom: '1.5rem' }}>
+              <h3
+                style={{
+                  fontSize: '1.08rem',
+                  margin: '0 0 0.65rem',
+                  color: 'var(--nitya-deep-emerald)',
+                }}
+              >
+                {t(
+                  'सैंपल कलेक्शन एवं लैब प्रोसेसिंग स्थिति',
+                  'Sample Collection & Laboratory Processing Status'
+                )}
+              </h3>
+              <div style={{ display: 'grid', gap: '0.65rem' }}>
+                {sampleTrackings.map((sample) => (
+                  <div
+                    key={sample.id}
+                    style={{
+                      padding: '0.85rem 1rem',
+                      background: 'var(--nitya-ivory)',
+                      borderRadius: '0.6rem',
+                      border: '1px solid var(--nitya-border)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '0.5rem',
+                        marginBottom: '0.35rem',
+                      }}
+                    >
+                      <span>
+                        <strong>{t('बारकोड:', 'Sample Barcode:')}</strong>{' '}
+                        <code>{sample.sampleBarcode}</code> •{' '}
+                        <strong>{t('प्रकार:', 'Specimen:')}</strong>{' '}
+                        {sample.sampleType}
+                      </span>
+                      <span
+                        className={
+                          sample.status === 'REPORT_READY'
+                            ? 'badge badge-verified'
+                            : sample.status === 'RECOLLECTION_REQUIRED' ||
+                                sample.status === 'REJECTED'
+                              ? 'badge badge-pending'
+                              : 'badge badge-gold'
+                        }
+                      >
+                        {sample.status}
+                      </span>
+                    </div>
+                    <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                      {t('बुकिंग संदर्भ:', 'Booking Ref:')}{' '}
+                      {sample.marketplaceBookingId.slice(0, 8).toUpperCase()} •{' '}
+                      {t('कलेक्शन माध्यम:', 'Collection Mode:')}{' '}
+                      {sample.collectionMode}
+                      {sample.updatedAt
+                        ? ` • ${t('अंतिम अपडेट:', 'Updated:')} ${new Date(
+                            sample.updatedAt
+                          ).toLocaleString('en-IN', {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}`
+                        : ''}
+                    </small>
+                    {sample.statusReason && (
+                      <div
+                        style={{
+                          marginTop: '0.4rem',
+                          color: '#b42318',
+                          fontSize: '0.85rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {t('लैब सूचना / कारण:', 'Lab Reason:')}{' '}
+                        {sample.statusReason}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {labOnlyRecords.length === 0 ? (
             <div
@@ -1155,9 +1247,20 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
                   className="card"
                   style={{ background: 'var(--nitya-ivory)' }}
                 >
-                  <span className="badge badge-verified">
-                    {t('सत्यापित लैब रिपोर्ट', 'VERIFIED LAB REPORT')}
-                  </span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: '0.45rem',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span className="badge badge-verified">
+                      {t('सत्यापित लैब रिपोर्ट', 'VERIFIED LAB REPORT')}
+                    </span>
+                    <span className="badge badge-gold">
+                      {doc.sampleStatus || 'REPORT_READY'}
+                    </span>
+                  </div>
                   <h3
                     style={{
                       margin: '0.6rem 0 0.25rem',
@@ -1172,6 +1275,14 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
                     <br />
                     <strong>{t('रिपोर्ट तिथि:', 'Report Date:')}</strong>{' '}
                     {doc.reportDate}
+                    {doc.sampleBarcode ? (
+                      <>
+                        <br />
+                        <strong>{t('सैंपल बारकोड:', 'Sample Barcode:')}</strong>{' '}
+                        <code>{doc.sampleBarcode}</code>
+                        {doc.sampleType ? ` (${doc.sampleType})` : ''}
+                      </>
+                    ) : null}
                     {doc.marketplaceBookingId ? (
                       <>
                         <br />
@@ -1193,7 +1304,7 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
                       className="btn btn-primary"
                       onClick={() => void handleDownloadRecord(doc)}
                     >
-                      {t('रिपोर्ट डाउनलोड करें', 'Download Report')}
+                      {t('रिपोर्ट खोलें / डाउनलोड करें', 'Open / Download Report')}
                     </button>
                     <button
                       type="button"

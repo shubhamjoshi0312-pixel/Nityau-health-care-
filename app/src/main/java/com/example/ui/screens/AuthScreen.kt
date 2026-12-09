@@ -310,27 +310,42 @@ fun AuthScreen(
   var postLoginGateError by remember { mutableStateOf<String?>(null) }
   var hasCompletedVerifiedAuthInSession by remember { mutableStateOf(false) }
 
-  val resolvedAuthRepository = remember(authRepository, backendClient, context) {
-    authRepository ?: BackendAuthRepository(
-      backendClient = backendClient,
-      tokenStore = SecureSessionTokenStore(context.applicationContext)
+  var activeBackendClient by remember(backendClient) { mutableStateOf(backendClient) }
+  var showServerConfigDialog by remember { mutableStateOf(false) }
+  var serverUrlInput by remember(preferencesRepo) {
+    mutableStateOf(
+      preferencesRepo.getSavedBackendServerUrl().ifEmpty {
+        NityaAyuBackendClient.resolveDefaultBaseUrl()
+      }
     )
+  }
+  var serverConfigFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+  val resolvedAuthRepository = remember(authRepository, activeBackendClient, context) {
+    if (authRepository != null && activeBackendClient === backendClient) {
+      authRepository
+    } else {
+      BackendAuthRepository(
+        backendClient = activeBackendClient,
+        tokenStore = SecureSessionTokenStore(context.applicationContext)
+      )
+    }
   }
 
   val activeDemoProvider = remember(isDebugSandboxEnabled) {
     if (isDebugSandboxEnabled) DemoCredentialsProvider else com.example.ProductionDisabledAuthProvider
   }
 
-  val patientFlowController = remember(resolvedAuthRepository, backendClient, isDebugSandboxEnabled, activeDemoProvider) {
+  val patientFlowController = remember(resolvedAuthRepository, activeBackendClient, isDebugSandboxEnabled, activeDemoProvider) {
     PatientAuthFlowController(
       authRepository = resolvedAuthRepository,
-      backendClient = backendClient,
+      backendClient = activeBackendClient,
       demoAuthProvider = activeDemoProvider,
       isDebugSandboxEnabled = isDebugSandboxEnabled
     )
   }
 
-  val isRemoteBackendConfigured = backendClient.isBackendConfigured
+  val isRemoteBackendConfigured = activeBackendClient.isBackendConfigured
 
   val signingAudit = remember(context) {
     ReleaseSigningAudit.inspectRuntimeSigning(context, BuildConfig.DEBUG)
@@ -1726,8 +1741,124 @@ fun AuthScreen(
       }
 
       Spacer(modifier = Modifier.height(8.dp))
+      TextButton(
+        onClick = {
+          serverConfigFeedback = null
+          showServerConfigDialog = true
+        },
+        modifier = Modifier.testTag("auth_server_connection_config_btn")
+      ) {
+        Icon(
+          imageVector = Icons.Filled.CloudSync,
+          contentDescription = null,
+          tint = TealPrimary,
+          modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+          text = if (activeBackendClient.connectionMode == BackendConnectionMode.REMOTE_CONFIGURED) {
+            if (isHindi)
+              "सर्वर कनेक्शन सक्रिय (ऐप + वेबसाइट सिंक) • बदलें"
+            else
+              "Server Connected (App + Website Sync) • Configure"
+          } else {
+            if (isHindi)
+              "ऐप और वेबसाइट को एक साथ चलाने के लिए सर्वर URL जोड़ें"
+            else
+              "Connect Backend Server URL (Sync App + Website)"
+          },
+          fontSize = 11.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = TealPrimary
+        )
+      }
+
+      if (showServerConfigDialog) {
+        AlertDialog(
+          onDismissRequest = { showServerConfigDialog = false },
+          title = {
+            Text(
+              text = if (isHindi)
+                "आयुव्द्वार सर्वर कनेक्शन (ऐप + वेबसाइट सिंक)"
+              else
+                "AYUVDWAR Backend Server URL (App + Website Sync)",
+              fontWeight = FontWeight.Bold,
+              fontSize = 15.sp
+            )
+          },
+          text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Text(
+                text = if (isHindi)
+                  "ऐप और वेबसाइट दोनों को एक ही खाते और डेटाबेस से चलाने के लिए अपने बैकएंड सर्वर का HTTPS URL (या लोकल टेस्टिंग के लिए http://127.0.0.1:4000) दर्ज करें:"
+                else
+                  "To run both the Android App and Website on the same account and database, enter your Backend Server HTTPS URL (or http://127.0.0.1:4000 for local testing):",
+                fontSize = 12.sp,
+                color = TextDark
+              )
+              OutlinedTextField(
+                value = serverUrlInput,
+                onValueChange = {
+                  serverUrlInput = it
+                  serverConfigFeedback = null
+                },
+                label = {
+                  Text(
+                    if (isHindi) "बैकएंड सर्वर URL (HTTPS)" else "Backend Server URL (HTTPS)",
+                    fontSize = 12.sp
+                  )
+                },
+                placeholder = { Text("https://api.nityaayu.co.in", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .testTag("auth_server_url_input")
+              )
+              serverConfigFeedback?.let { (ok, msg) ->
+                Text(
+                  text = msg,
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = if (ok) SuccessGreen else EmergencyRed
+                )
+              }
+            }
+          },
+          confirmButton = {
+            Button(
+              onClick = {
+                coroutineScope.launch {
+                  val saved = preferencesRepo.setCustomBackendUrl(serverUrlInput)
+                  if (saved) {
+                    activeBackendClient = NityaAyuBackendClient.sharedInstance
+                    errorMessage = null
+                    showServerConfigDialog = false
+                  } else {
+                    serverConfigFeedback = false to (
+                      if (isHindi)
+                        "कृपया वैध HTTPS सर्वर URL दर्ज करें (या लोकलहोस्ट के लिए http://127.0.0.1:4000)।"
+                      else
+                        "Please enter a valid HTTPS server URL (or http://127.0.0.1:4000 for localhost)."
+                      )
+                  }
+                }
+              },
+              colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+              modifier = Modifier.testTag("auth_save_server_url_btn")
+            ) {
+              Text(if (isHindi) "सर्वर से जोड़ें" else "Save & Connect")
+            }
+          },
+          dismissButton = {
+            TextButton(onClick = { showServerConfigDialog = false }) {
+              Text(if (isHindi) "बंद करें" else "Cancel")
+            }
+          }
+        )
+      }
+
       Text(
-        text = if (backendClient.connectionMode == BackendConnectionMode.REMOTE_CONFIGURED) {
+        text = if (activeBackendClient.connectionMode == BackendConnectionMode.REMOTE_CONFIGURED) {
           if (isHindi) "AYUVDWAR • रिमोट सर्वर मोड सक्रिय" else "AYUVDWAR • Remote Server Mode Active"
         } else {
           if (isHindi)

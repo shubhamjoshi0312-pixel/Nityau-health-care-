@@ -15,13 +15,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
       <div className="footer-inner">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
-            <NityaAyuCrest size={40} />
+            <NityaAyuCrest size={42} variant="dark" />
             <div>
-              <strong style={{ fontSize: '1.1rem', color: '#ffffff', display: 'block' }}>
-                AYUVDWAR Healthcare (आयुव्द्वार)
+              <strong style={{ fontSize: '1.15rem', color: '#ffffff', display: 'block' }}>
+                AYUVDWAR • आयुव्द्वार
               </strong>
-              <span style={{ color: 'var(--nitya-gold)', fontSize: '0.85rem' }}>
-                Todabhim Pilot • PIN 321611 • Rajasthan
+              <span style={{ color: 'var(--nitya-gold)', fontSize: '0.88rem', fontWeight: 700 }}>
+                स्वास्थ्य सेवा, आपके द्वार • NityaAyu.co.in
               </span>
             </div>
           </div>

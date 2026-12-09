@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Biotech
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,23 +46,59 @@ fun PartnerMedicalRecordsSection(
   val repository = remember(backendClient) { BackendMedicalRecordsRepository(backendClient) }
   val isLabPartner = partnerCategory.equals("LABORATORY", ignoreCase = true)
 
+  var dashboardSummary by remember { mutableStateOf(RemoteLabDashboardSummary()) }
+  var payoutSummary by remember { mutableStateOf(RemoteLabPayoutSummary()) }
   var eligibleBookings by remember { mutableStateOf<List<RemoteLabEligibleBooking>>(emptyList()) }
   var uploadedLabReports by remember { mutableStateOf<List<RemoteMedicalDocument>>(emptyList()) }
   var sharedRecords by remember { mutableStateOf<List<RemoteSharedWithProviderRecord>>(emptyList()) }
 
+  // Filters & Search
+  var bookingStatusFilter by remember { mutableStateOf("") }
+  var sampleStatusFilter by remember { mutableStateOf("") }
+  var searchQuery by remember { mutableStateOf("") }
+
+  // Selected Booking & Sample Tracking State
   var selectedBookingId by remember { mutableStateOf("") }
+  var sampleType by remember { mutableStateOf("BLOOD") }
+  var sampleBarcode by remember { mutableStateOf("") }
+  var sampleStatus by remember { mutableStateOf("SAMPLE_COLLECTED") }
+  var sampleReason by remember { mutableStateOf("") }
+  var collectorName by remember { mutableStateOf("") }
+  var sampleNotes by remember { mutableStateOf("") }
+
+  // Lab Report Upload State
   var reportTitle by remember { mutableStateOf("") }
   var doctorName by remember { mutableStateOf("") }
   var reportDate by remember {
     mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
   }
   var reportNotes by remember { mutableStateOf("") }
+  var replaceExistingReport by remember { mutableStateOf(false) }
   var pickedFileName by remember { mutableStateOf("") }
   var pickedMimeType by remember { mutableStateOf("application/pdf") }
   var pickedFileBase64 by remember { mutableStateOf("") }
 
   var isSubmitting by remember { mutableStateOf(false) }
   var statusBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+  val selectedBooking = remember(eligibleBookings, selectedBookingId) {
+    eligibleBookings.firstOrNull { it.bookingId == selectedBookingId }
+  }
+
+  LaunchedEffect(selectedBooking?.bookingId, selectedBooking?.sampleTracking?.updatedAt) {
+    selectedBooking?.sampleTracking?.let { tr ->
+      sampleType = tr.sampleType.ifBlank { "BLOOD" }
+      sampleBarcode = tr.sampleBarcode
+      sampleStatus = tr.status.ifBlank { "SAMPLE_COLLECTED" }
+      collectorName = tr.collectorName.orEmpty()
+      sampleReason = tr.statusReason.orEmpty()
+      sampleNotes = tr.notes.orEmpty()
+    } ?: run {
+      if (selectedBooking != null && sampleBarcode.isBlank()) {
+        sampleBarcode = "NA-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
+      }
+    }
+  }
 
   val labFilePicker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.OpenDocument()
@@ -115,12 +153,26 @@ fun PartnerMedicalRecordsSection(
         sharedRecords = sharedRes.data
       }
       if (isLabPartner) {
-        val bRes = repository.listLabEligibleBookings()
+        val overviewRes = repository.getLabDashboardOverview(
+          bookingStatus = bookingStatusFilter.takeIf { it.isNotBlank() },
+          sampleStatus = sampleStatusFilter.takeIf { it.isNotBlank() },
+          search = searchQuery.takeIf { it.isNotBlank() }
+        )
         val rRes = repository.listLabUploadedReports()
-        if (bRes is BackendApiResult.Success) {
-          eligibleBookings = bRes.data
-          if (selectedBookingId.isBlank() && bRes.data.isNotEmpty()) {
-            selectedBookingId = bRes.data.first().bookingId
+        if (overviewRes is BackendApiResult.Success) {
+          dashboardSummary = overviewRes.data.summary
+          payoutSummary = overviewRes.data.payoutSummary
+          eligibleBookings = overviewRes.data.items
+          if (selectedBookingId.isBlank() || overviewRes.data.items.none { it.bookingId == selectedBookingId }) {
+            selectedBookingId = overviewRes.data.items.firstOrNull()?.bookingId.orEmpty()
+          }
+        } else {
+          val bRes = repository.listLabEligibleBookings()
+          if (bRes is BackendApiResult.Success) {
+            eligibleBookings = bRes.data
+            if (selectedBookingId.isBlank() && bRes.data.isNotEmpty()) {
+              selectedBookingId = bRes.data.first().bookingId
+            }
           }
         }
         if (rRes is BackendApiResult.Success) {
@@ -130,7 +182,14 @@ fun PartnerMedicalRecordsSection(
     }
   }
 
-  LaunchedEffect(partnerCategory, isVerifiedApproved, backendClient.isBackendConfigured) {
+  LaunchedEffect(
+    partnerCategory,
+    isVerifiedApproved,
+    backendClient.isBackendConfigured,
+    bookingStatusFilter,
+    sampleStatusFilter,
+    searchQuery
+  ) {
     refreshPartnerClinicalRecords()
   }
 
@@ -164,32 +223,111 @@ fun PartnerMedicalRecordsSection(
         Spacer(modifier = Modifier.width(6.dp))
         Text(
           text = if (isHindi)
-            "7. सत्यापित पैथोलॉजी लैब रिपोर्ट अपलोड (बुकिंग-लिंक्ड)"
+            "7. पैथोलॉजी लैब पार्टनर ऑपरेशन डैशबोर्ड (सैंपल ट्रैकिंग एवं रिपोर्ट अपलोड)"
           else
-            "7. Verified Pathology Lab Report Upload (Booking-Linked)",
+            "7. Pathology Lab Partner Operations Dashboard (Sample Tracking & Report Upload)",
           fontWeight = FontWeight.Bold,
           fontSize = 13.sp,
           color = TextDark
         )
       }
 
+      // 7.1 Lab Operational Statistics Grid
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceBackground,
+        border = BorderStroke(1.dp, BorderMuted),
+        modifier = Modifier.fillMaxWidth().testTag("partner_lab_dashboard_stats_card")
+      ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = if (isHindi) "लैब बुकिंग एवं सैंपल सारांश" else "Lab Bookings & Sample Lifecycle Summary",
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            color = TealDark
+          )
+          Text(
+            text = if (isHindi)
+              "कुल: ${dashboardSummary.totalBookings} • नई (CONFIRMED): ${dashboardSummary.newBookingsCount} • स्वीकृत: ${dashboardSummary.acceptedBookingsCount} • प्रगति में: ${dashboardSummary.inProgressBookingsCount} • पूर्ण: ${dashboardSummary.completedBookingsCount}"
+            else
+              "Total: ${dashboardSummary.totalBookings} • New (CONFIRMED): ${dashboardSummary.newBookingsCount} • Accepted: ${dashboardSummary.acceptedBookingsCount} • In Progress: ${dashboardSummary.inProgressBookingsCount} • Completed: ${dashboardSummary.completedBookingsCount}",
+            fontSize = 11.sp,
+            color = TextDark
+          )
+          Text(
+            text = if (isHindi)
+              "लैब प्रोसेसिंग में सैंपल: ${dashboardSummary.samplesInProcessingCount} • रिपोर्ट तैयार (REPORT_READY): ${dashboardSummary.reportsReadyCount} • पुनः सैंपल/अस्वीकृत: ${dashboardSummary.recollectionOrRejectedCount}"
+            else
+              "Samples in Processing: ${dashboardSummary.samplesInProcessingCount} • Reports Ready: ${dashboardSummary.reportsReadyCount} • Recollection/Rejected: ${dashboardSummary.recollectionOrRejectedCount}",
+            fontSize = 11.sp,
+            color = TealDark,
+            fontWeight = FontWeight.SemiBold
+          )
+          Text(
+            text = if (isHindi)
+              "UPI VPA पेआउट सारांश: सत्यापित UPI: ${payoutSummary.verifiedUpiVpaMasked ?: "लंबित"} • केवल UPI ID ली जाती है (बैंक खाता, IFSC, UPI PIN या OTP कभी न दें)।"
+            else
+              "UPI VPA Payout Summary: Verified UPI: ${payoutSummary.verifiedUpiVpaMasked ?: "Pending"} • Strictly UPI VPA only (never enter Bank Account, IFSC, UPI PIN, or OTP).",
+            fontSize = 11.sp,
+            color = TextMuted
+          )
+        }
+      }
+
+      // 7.2 Search & Status Filters
+      OutlinedTextField(
+        value = searchQuery,
+        onValueChange = { searchQuery = it },
+        label = {
+          Text(
+            if (isHindi) "बुकिंग ID, मरीज का नाम/कोड या सैंपल बारकोड खोजें" else "Search Booking ID, Patient Name/Code, or Sample Barcode",
+            fontSize = 11.sp
+          )
+        },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("partner_lab_search_input")
+      )
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+      ) {
+        val statusFilters = listOf(
+          "" to (if (isHindi) "सभी" else "All"),
+          "CONFIRMED" to "Confirmed",
+          "PARTNER_ACCEPTED" to "Accepted",
+          "IN_PROGRESS" to "In Progress",
+          "COMPLETED" to "Completed"
+        )
+        statusFilters.forEach { (code, label) ->
+          FilterChip(
+            selected = bookingStatusFilter == code,
+            onClick = { bookingStatusFilter = code },
+            label = { Text(label, fontSize = 10.sp) },
+            modifier = Modifier.testTag("partner_lab_status_filter_${code.ifEmpty { "ALL" }}")
+          )
+        }
+      }
+
       if (eligibleBookings.isEmpty()) {
         Text(
           text = if (isHindi)
-            "रिपोर्ट अपलोड के लिए कोई पात्र बुकिंग (CONFIRMED / IN_PROGRESS / COMPLETED) उपलब्ध नहीं है।"
+            "सैंपल ट्रैकिंग या रिपोर्ट अपलोड के लिए कोई पात्र बुकिंग (CONFIRMED / PARTNER_ACCEPTED / IN_PROGRESS / COMPLETED) उपलब्ध नहीं है।"
           else
-            "No eligible bookings (CONFIRMED, IN_PROGRESS, COMPLETED) available for lab report upload.",
+            "No eligible bookings (CONFIRMED, PARTNER_ACCEPTED, IN_PROGRESS, COMPLETED) available for sample tracking or lab report upload.",
           fontSize = 12.sp,
           color = TextMuted
         )
       } else {
-        eligibleBookings.take(4).forEach { b ->
+        eligibleBookings.take(6).forEach { b ->
           FilterChip(
             selected = selectedBookingId == b.bookingId,
             onClick = { selectedBookingId = b.bookingId },
             label = {
+              val sampleBadge = b.latestSampleStatus ?: "UNREGISTERED"
               Text(
-                "${b.patientFullName} (${b.patientCode}) • ${b.serviceTitle}",
+                "${b.patientFullName} (${b.patientCode}) • ${b.serviceTitle} • [$sampleBadge]",
                 fontSize = 11.sp
               )
             },
@@ -199,6 +337,199 @@ fun PartnerMedicalRecordsSection(
           )
         }
 
+        // 7.3 Sample Barcode & 6-Stage Sample Lifecycle Tracking Form
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = SurfaceBackground,
+          border = BorderStroke(1.dp, BorderMuted),
+          modifier = Modifier.fillMaxWidth().testTag("partner_lab_sample_tracking_card")
+        ) {
+          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = if (isHindi)
+                  "सैंपल बारकोड एवं 6-चरणीय सैंपल स्थिति (Sample Lifecycle)"
+                else
+                  "Sample Barcode & 6-Stage Sample Lifecycle Tracking",
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = TealDark
+              )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              OutlinedTextField(
+                value = sampleBarcode,
+                onValueChange = { sampleBarcode = it.uppercase() },
+                label = { Text(if (isHindi) "यूनिक सैंपल बारकोड *" else "Unique Sample Barcode *", fontSize = 11.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f).testTag("partner_lab_sample_barcode_input")
+              )
+              OutlinedTextField(
+                value = collectorName,
+                onValueChange = { collectorName = it },
+                label = { Text(if (isHindi) "सैंपल कलेक्टर" else "Phlebotomist", fontSize = 11.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f).testTag("partner_lab_collector_name_input")
+              )
+            }
+
+            // Sample Type Selection
+            Text(
+              text = if (isHindi) "सैंपल का प्रकार:" else "Sample Type:",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TextDark
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+              listOf("BLOOD", "URINE", "SWAB", "STOOL", "SPUTUM", "OTHER").forEach { typeCode ->
+                FilterChip(
+                  selected = sampleType == typeCode,
+                  onClick = { sampleType = typeCode },
+                  label = { Text(typeCode, fontSize = 10.sp) },
+                  modifier = Modifier.testTag("partner_lab_sample_type_$typeCode")
+                )
+              }
+            }
+
+            // 6-Stage Sample Status Selection
+            Text(
+              text = if (isHindi) "सैंपल स्थिति चुनें (6 चरण):" else "Select Sample Lifecycle Stage:",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TextDark
+            )
+            val lifecycleStages = listOf(
+              "SAMPLE_COLLECTED" to (if (isHindi) "1. सैंपल लिया गया" else "1. Collected"),
+              "RECEIVED_AT_LAB" to (if (isHindi) "2. लैब में प्राप्त" else "2. Received at Lab"),
+              "PROCESSING" to (if (isHindi) "3. जांच प्रक्रिया में" else "3. Processing"),
+              "REPORT_READY" to (if (isHindi) "4. रिपोर्ट तैयार" else "4. Report Ready"),
+              "RECOLLECTION_REQUIRED" to (if (isHindi) "5. पुनः सैंपल आवश्यक" else "5. Recollection"),
+              "REJECTED" to (if (isHindi) "6. सैंपल अस्वीकृत" else "6. Rejected")
+            )
+            lifecycleStages.chunked(2).forEach { pairRow ->
+              Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                pairRow.forEach { (stageCode, stageLabel) ->
+                  FilterChip(
+                    selected = sampleStatus == stageCode,
+                    onClick = { sampleStatus = stageCode },
+                    label = { Text(stageLabel, fontSize = 10.sp) },
+                    modifier = Modifier.weight(1f).testTag("partner_lab_sample_stage_$stageCode")
+                  )
+                }
+              }
+            }
+
+            val requiresReason = sampleStatus == "RECOLLECTION_REQUIRED" || sampleStatus == "REJECTED"
+            if (requiresReason) {
+              OutlinedTextField(
+                value = sampleReason,
+                onValueChange = { sampleReason = it },
+                label = {
+                  Text(
+                    if (isHindi)
+                      "पुनः सैंपल / अस्वीकृति का अनिवार्य कारण (न्यूनतम 5 अक्षर) *"
+                    else
+                      "Mandatory Reason for Recollection / Rejection (min 5 chars) *",
+                    fontSize = 11.sp
+                  )
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("partner_lab_sample_reason_input")
+              )
+            }
+
+            Button(
+              onClick = {
+                if (selectedBookingId.isBlank() || sampleBarcode.trim().length < 4) {
+                  statusBanner = false to (
+                    if (isHindi)
+                      "कृपया बुकिंग चुनें और वैध यूनिक सैंपल बारकोड दर्ज करें।"
+                    else
+                      "Please select a booking and enter a valid unique sample barcode."
+                    )
+                  return@Button
+                }
+                if (requiresReason && sampleReason.trim().length < 5) {
+                  statusBanner = false to (
+                    if (isHindi)
+                      "पुनः सैंपल या अस्वीकृत स्थिति के लिए कारण दर्ज करना अनिवार्य है (न्यूनतम 5 अक्षर)।"
+                    else
+                      "A reason (min 5 chars) is mandatory when setting status to RECOLLECTION_REQUIRED or REJECTED."
+                    )
+                  return@Button
+                }
+                isSubmitting = true
+                coroutineScope.launch {
+                  val res = repository.updateLabSampleStatus(
+                    bookingId = selectedBookingId,
+                    sampleType = sampleType,
+                    sampleBarcode = sampleBarcode,
+                    status = sampleStatus,
+                    reason = sampleReason.takeIf { it.isNotBlank() },
+                    collectorName = collectorName.takeIf { it.isNotBlank() },
+                    notes = sampleNotes.takeIf { it.isNotBlank() }
+                  )
+                  isSubmitting = false
+                  when (res) {
+                    is BackendApiResult.Success -> {
+                      statusBanner = true to (
+                        if (isHindi)
+                          "सैंपल स्थिति अपडेट की गई: ${res.data.status} (${res.data.sampleBarcode})"
+                        else
+                          "Sample status updated: ${res.data.status} (${res.data.sampleBarcode})"
+                        )
+                      refreshPartnerClinicalRecords()
+                    }
+                    is BackendApiResult.ApiError -> {
+                      statusBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                    }
+                    is BackendApiResult.ValidationError -> {
+                      statusBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                    }
+                    else -> Unit
+                  }
+                }
+              },
+              enabled = !isSubmitting,
+              colors = ButtonDefaults.buttonColors(containerColor = StaffNavy),
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("partner_update_sample_status_btn")
+            ) {
+              Text(
+                text = if (isHindi) "सैंपल स्थिति एवं बारकोड अपडेट करें" else "Update Sample Status & Barcode",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+              )
+            }
+
+            // Timestamped Event History Timeline
+            val history = selectedBooking?.sampleTracking?.eventHistory.orEmpty()
+            if (history.isNotEmpty()) {
+              Text(
+                text = if (isHindi) "सैंपल टाइमस्टैम्प इतिहास:" else "Sample Lifecycle Event History:",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = TealDark
+              )
+              history.takeLast(5).forEach { ev ->
+                Text(
+                  text = "• ${ev.status} (${ev.barcode} • ${ev.sampleType}) — ${ev.timestamp.take(19).replace('T', ' ')}" +
+                    (ev.reason?.let { " | Reason: $it" } ?: ""),
+                  fontSize = 10.sp,
+                  color = TextDark
+                )
+              }
+            }
+          }
+        }
+
+        // 7.4 Verified Lab Report Upload Form
         OutlinedTextField(
           value = reportTitle,
           onValueChange = { reportTitle = it },
@@ -221,6 +552,22 @@ fun PartnerMedicalRecordsSection(
             label = { Text(if (isHindi) "रिपोर्ट तिथि *" else "Report Date *", fontSize = 12.sp) },
             singleLine = true,
             modifier = Modifier.weight(1f)
+          )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Checkbox(
+            checked = replaceExistingReport,
+            onCheckedChange = { replaceExistingReport = it },
+            modifier = Modifier.testTag("partner_replace_existing_report_checkbox")
+          )
+          Text(
+            text = if (isHindi)
+              "यदि इसी बुकिंग/शीर्षक की रिपोर्ट पहले से मौजूद है, तो उसे संशोधित रिपोर्ट से बदलें (Replace Existing)"
+            else
+              "Replace existing report for this booking if already uploaded (Duplicate Protection Override)",
+            fontSize = 11.sp,
+            color = TextDark
           )
         }
 
@@ -269,7 +616,10 @@ fun PartnerMedicalRecordsSection(
                 notes = reportNotes,
                 fileName = pickedFileName,
                 mimeType = pickedMimeType,
-                fileContentBase64 = pickedFileBase64
+                fileContentBase64 = pickedFileBase64,
+                sampleBarcode = sampleBarcode.takeIf { it.isNotBlank() },
+                sampleType = sampleType.takeIf { it.isNotBlank() },
+                replaceExisting = replaceExistingReport
               )
               isSubmitting = false
               when (res) {
@@ -277,11 +627,12 @@ fun PartnerMedicalRecordsSection(
                   reportTitle = ""
                   pickedFileName = ""
                   pickedFileBase64 = ""
+                  replaceExistingReport = false
                   statusBanner = true to (
                     if (isHindi)
-                      "लैब रिपोर्ट मरीज के निजी खाते में अपलोड कर दी गई है।"
+                      "लैब रिपोर्ट मरीज के निजी Google Drive वॉल्ट में अपलोड हो गई है और सैंपल स्थिति REPORT_READY हो गई है।"
                     else
-                      "Lab report uploaded to patient's private medical vault."
+                      "Lab report uploaded to patient's private Google Drive vault and sample status transitioned to REPORT_READY."
                     )
                   refreshPartnerClinicalRecords()
                 }
@@ -303,7 +654,7 @@ fun PartnerMedicalRecordsSection(
             .testTag("partner_submit_lab_report_btn")
         ) {
           Text(
-            if (isHindi) "मरीज के खाते में लैब रिपोर्ट अपलोड करें" else "Upload Lab Report to Patient Account",
+            if (isHindi) "मरीज के खाते में लैब रिपोर्ट अपलोड करें (REPORT_READY)" else "Upload Lab Report to Patient Account (REPORT_READY)",
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold
           )

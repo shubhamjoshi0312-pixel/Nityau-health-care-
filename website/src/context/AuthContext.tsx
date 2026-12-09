@@ -3,6 +3,7 @@ import { authApi } from '../api/auth.api';
 import {
   clearInMemorySession,
   getInMemoryAccessToken,
+  prewarmBackendHealth,
   setOnUnauthorizedListener,
 } from '../api/client';
 import type { AuthenticatedUser, UserRole } from '../api/types';
@@ -54,6 +55,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsInitializing(true);
     setInitializationError(null);
     try {
+      // Pre-warm the backend /api/v1/health liveness endpoint in the background
+      prewarmBackendHealth();
+
       // Access tokens are intentionally memory-only. After a fresh page load there
       // is no token to validate, so treat the visitor as signed out without making
       // an unauthenticated /auth/me request that produces a misleading server error.

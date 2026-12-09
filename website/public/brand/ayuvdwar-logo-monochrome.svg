@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="ayuvdwar-mono-title">
+  <title id="ayuvdwar-mono-title">AYUVDWAR Monochrome Emblem</title>
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="none" stroke="#064B38" stroke-width="6"/>
+  <path d="M30 102 V56 C30 35 45 20 64 20 C83 20 98 35 98 56 V102 H86 V56 C86 42 76 32 64 32 C52 32 42 42 42 56 V102 Z" fill="#064B38"/>
+  <rect x="22" y="100" width="84" height="6" rx="3" fill="#064B38"/>
+  <path d="M64 95 C64 74 47 64 47 51 C60 51 64 63 64 76 C64 60 70 46 83 45 C83 61 64 73 64 95 Z" fill="#064B38"/>
+  <path d="M64 96 V54" stroke="#064B38" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M61 38 H67 V43 H72 V49 H67 V54 H61 V49 H56 V43 H61 Z" fill="#064B38"/>
+</svg>

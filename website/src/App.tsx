@@ -3,10 +3,12 @@ import { Footer } from './components/Footer';
 import { type AppPageRoute, Navbar } from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
-import { HomePage } from './pages/HomePage';
 import { NityaAyuCrest } from './components/NityaAyuCrest';
 import { useLanguage } from './context/LanguageContext';
 
+const HomePage = lazy(() =>
+  import('./pages/HomePage').then((m) => ({ default: m.HomePage }))
+);
 const AuthPage = lazy(() =>
   import('./pages/AuthPage').then((m) => ({ default: m.AuthPage }))
 );
@@ -68,7 +70,7 @@ function writeHistoryRoute(route: AppPageRoute, replace = false): void {
 const AppContent: React.FC = () => {
   const { user, isInitializing, initializationError, retryInitialization } = useAuth();
   const { t, language, setLanguage } = useLanguage();
-  const medicalRecordsEnabled = import.meta.env.VITE_ENABLE_MEDICAL_RECORDS === 'true';
+  const medicalRecordsEnabled = import.meta.env.VITE_ENABLE_MEDICAL_RECORDS !== 'false';
   const [route, setRoute] = useState<AppPageRoute>({ page: 'AUTH', initialMode: 'LOGIN' });
 
   const handleNavigate = (nextRoute: AppPageRoute) => {
@@ -146,7 +148,7 @@ const AppContent: React.FC = () => {
         )}
         <header className="public-header">
           <div className="public-header-inner">
-            <div className="public-brand"><NityaAyuCrest size={52} /><span><strong>AYUVDWAR Healthcare</strong><small>आयुव्द्वार • CARE WITH TRUST</small></span></div>
+            <div className="public-brand"><NityaAyuCrest size={52} /><span><strong>AYUVDWAR • आयुव्द्वार</strong><small>स्वास्थ्य सेवा, आपके द्वार • NITYAAYU.CO.IN</small></span></div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
               <span className="public-location">{t('टोडाभीम, राजस्थान','Todabhim, Rajasthan')}</span>
               <button type="button" className="lang-toggle-btn" onClick={() => setLanguage(language === 'HI' ? 'EN' : 'HI')} aria-label={t('भाषा बदलें','Change language')}>
@@ -167,9 +169,9 @@ const AppContent: React.FC = () => {
         <main className="public-main">
           <section className="public-hero">
             <div className="public-intro">
-              <span className="public-eyebrow">{t('आपके परिवार की सेहत के लिए','FOR YOUR FAMILY’S HEALTH')}</span>
-              <h1>{t('स्वास्थ्य सेवाएँ, अब और आसान।','Healthcare, made simpler.')}</h1>
-              <p>{t('डॉक्टर परामर्श, लैब टेस्ट और घर पर देखभाल से जुड़ी सेवाओं तक पहुँच को सरल और भरोसेमंद बनाना हमारा उद्देश्य है।','Our aim is to make access to doctor consultations, lab tests and home-care services simpler and more reliable.')}</p>
+              <span className="public-eyebrow">{t('आयुव्द्वार (AYUVDWAR) • NITYAAYU.CO.IN','AYUVDWAR • आयुव्द्वार • NITYAAYU.CO.IN')}</span>
+              <h1>{t('स्वास्थ्य सेवा, आपके द्वार','स्वास्थ्य सेवा, आपके द्वार — Healthcare at Your Doorstep')}</h1>
+              <p>{t('डॉक्टर परामर्श, लैब टेस्ट, मेडिकल रिकॉर्ड और घर पर देखभाल से जुड़ी सेवाओं तक पहुँच को सरल और भरोसेमंद बनाना आयुव्द्वार (AYUVDWAR) का उद्देश्य है।','AYUVDWAR makes access to doctor consultations, diagnostic lab tests, medical records, and home-care services simpler and more dependable.')}</p>
               <div className="public-trust"><span>{t('मरीज-केंद्रित सोच','Patient-centred care')}</span><span>{t('सरल और सुरक्षित पहुँच','Simple, secure access')}</span></div>
             </div>
             <div className="public-auth-card">
@@ -191,7 +193,7 @@ const AppContent: React.FC = () => {
           </section>
           <div className="public-emergency">{t('आपातकाल में बुकिंग का इंतज़ार न करें। भारत में 112 या उपलब्ध एम्बुलेंस सहायता 108 पर कॉल करें।','In an emergency, do not wait for a booking. Call 112 or ambulance assistance 108 where available in India.')}</div>
         </main>
-        <footer className="public-footer">AYUVDWAR Healthcare <span>आयुव्द्वार • CARE WITH TRUST</span></footer>
+        <footer className="public-footer">AYUVDWAR (आयुव्द्वार) <span>स्वास्थ्य सेवा, आपके द्वार • NityaAyu.co.in</span></footer>
       </div>
     );
   }

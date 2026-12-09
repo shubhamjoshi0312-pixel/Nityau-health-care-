@@ -25,10 +25,12 @@ import { googleDriveStorageProvider } from './google-drive-storage.provider.js';
 import {
   createMedicalDocumentShareSchema,
   decodeAndVerifyMedicalFileBytes,
+  listLabPartnerDashboardQuerySchema,
   listPatientMedicalRecordsQuerySchema,
   parseOrThrowMedicalValidation,
   revokeGoogleDriveStorageSchema,
   sanitizeMedicalFileName,
+  updateLabSampleStatusSchema,
   uploadLabPartnerReportSchema,
   uploadPatientMedicalRecordSchema,
 } from './medical-records.schemas.js';
@@ -132,10 +134,56 @@ export class MedicalRecordsService {
     return existing;
   }
 
+  private parseSampleEventHistory(rawJson: unknown): Array<Record<string, any>> {
+    if (typeof rawJson !== 'string' || !rawJson.trim()) {
+      return [];
+    }
+    try {
+      const parsed = JSON.parse(rawJson);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private formatSampleTrackingResponse(row: Record<string, any> | null | undefined) {
+    if (!row) return null;
+    const toIso = (val: unknown) =>
+      val instanceof Date
+        ? val.toISOString()
+        : typeof val === 'string' && val.trim()
+          ? val
+          : null;
+    return {
+      id: row.id,
+      marketplaceBookingId: row.marketplaceBookingId,
+      partnerProfileId: row.partnerProfileId,
+      patientId: row.patientId,
+      patientUserId: row.patientUserId,
+      sampleType: row.sampleType ?? 'BLOOD',
+      sampleBarcode: row.sampleBarcode,
+      collectionMode: row.collectionMode ?? 'HOME_COLLECTION',
+      collectorName: row.collectorName ?? null,
+      collectionAddress: row.collectionAddress ?? null,
+      collectionNotes: row.collectionNotes ?? null,
+      status: row.status,
+      statusReason: row.statusReason ?? null,
+      collectedAt: toIso(row.collectedAt),
+      receivedAtLabAt: toIso(row.receivedAtLabAt),
+      processingStartedAt: toIso(row.processingStartedAt),
+      reportReadyAt: toIso(row.reportReadyAt),
+      recollectionRequiredAt: toIso(row.recollectionRequiredAt),
+      rejectedAt: toIso(row.rejectedAt),
+      eventHistory: this.parseSampleEventHistory(row.eventHistoryJson),
+      updatedAt: toIso(row.updatedAt),
+    };
+  }
+
   private formatDocumentResponse(
     doc: Record<string, any>,
     shares?: Record<string, any>[],
-    accessLogs?: Record<string, any>[]
+    accessLogs?: Record<string, any>[],
+    sampleTracking?: Record<string, any> | null
   ) {
     const nowMs = Date.now();
     const formattedShares = (shares ?? []).map((s) => {
@@ -175,6 +223,8 @@ export class MedicalRecordsService {
       };
     });
 
+    const formattedSample = this.formatSampleTrackingResponse(sampleTracking);
+
     return {
       id: doc.id,
       patientId: doc.patientId,
@@ -201,6 +251,14 @@ export class MedicalRecordsService {
       status: doc.status,
       isLabVerifiedReport:
         doc.sourceType === MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+      sampleStatus:
+        formattedSample?.status ??
+        (doc.sourceType === MedicalDocumentSourceType.LAB_PARTNER_UPLOADED
+          ? 'REPORT_READY'
+          : null),
+      sampleBarcode: formattedSample?.sampleBarcode ?? null,
+      sampleType: formattedSample?.sampleType ?? null,
+      sampleTracking: formattedSample,
       canPatientDelete:
         doc.sourceType === MedicalDocumentSourceType.PATIENT_UPLOADED &&
         doc.status === MedicalDocumentStatus.ACTIVE,
@@ -246,15 +304,26 @@ export class MedicalRecordsService {
       rawQuery ?? {}
     );
 
-    const allDocs = await prisma.medicalDocument.findMany({
-      where: {
-        patientUserId,
-        status: MedicalDocumentStatus.ACTIVE,
-        ...(query.category ? { category: query.category } : {}),
-        ...(query.sourceType ? { sourceType: query.sourceType } : {}),
-      },
-      orderBy: { reportDate: 'desc' },
-    });
+    const [allDocs, allShares, patientSampleRows, storageStatus] = await Promise.all([
+      prisma.medicalDocument.findMany({
+        where: {
+          patientUserId,
+          status: MedicalDocumentStatus.ACTIVE,
+          ...(query.category ? { category: query.category } : {}),
+          ...(query.sourceType ? { sourceType: query.sourceType } : {}),
+        },
+        orderBy: { reportDate: 'desc' },
+      }),
+      prisma.medicalDocumentShare.findMany({
+        where: { patientUserId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.labSampleTracking.findMany({
+        where: { patientUserId },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      this.storageProvider.getConnectionStatus(),
+    ]);
 
     const filteredDocs = allDocs.filter((doc) => {
       const reportDateStr =
@@ -288,11 +357,6 @@ export class MedicalRecordsService {
       return true;
     });
 
-    const allShares = await prisma.medicalDocumentShare.findMany({
-      where: { patientUserId },
-      orderBy: { createdAt: 'desc' },
-    });
-
     const sharesByDocId = new Map<string, Record<string, any>[]>();
     for (const share of allShares) {
       const list = sharesByDocId.get(share.documentId) ?? [];
@@ -300,10 +364,20 @@ export class MedicalRecordsService {
       sharesByDocId.set(share.documentId, list);
     }
 
-    const storageStatus = await this.storageProvider.getConnectionStatus();
+    const sampleByBookingId = new Map<string, Record<string, any>>();
+    for (const sRow of patientSampleRows) {
+      sampleByBookingId.set(sRow.marketplaceBookingId, sRow);
+    }
 
     const items = filteredDocs.map((doc) =>
-      this.formatDocumentResponse(doc, sharesByDocId.get(doc.id) ?? [])
+      this.formatDocumentResponse(
+        doc,
+        sharesByDocId.get(doc.id) ?? [],
+        [],
+        doc.marketplaceBookingId
+          ? sampleByBookingId.get(doc.marketplaceBookingId) ?? null
+          : null
+      )
     );
 
     return {
@@ -317,6 +391,9 @@ export class MedicalRecordsService {
       labReportCount: items.filter(
         (d) => d.sourceType === MedicalDocumentSourceType.LAB_PARTNER_UPLOADED
       ).length,
+      sampleTrackings: patientSampleRows
+        .map((s) => this.formatSampleTrackingResponse(s))
+        .filter(Boolean),
       items,
     };
   }
@@ -855,24 +932,25 @@ export class MedicalRecordsService {
     this.assertNotFinanceAdmin(role);
     await this.resolvePatientRecordForUser(patientUserId);
 
-    const shares = await prisma.medicalDocumentShare.findMany({
-      where: { patientUserId },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    const docs = await prisma.medicalDocument.findMany({
-      where: { patientUserId },
-    });
+    const [shares, docs] = await Promise.all([
+      prisma.medicalDocumentShare.findMany({
+        where: { patientUserId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.medicalDocument.findMany({
+        where: { patientUserId },
+      }),
+    ]);
     const docById = new Map(docs.map((d) => [d.id, d]));
+    const docIds = docs.map((d) => d.id);
 
-    const accessLogs = await prisma.medicalDocumentAccessLog.findMany({
-      where: {},
-      orderBy: { createdAt: 'desc' },
-    });
-    const patientDocIds = new Set(docs.map((d) => d.id));
-    const filteredLogs = accessLogs.filter((l) =>
-      patientDocIds.has(l.documentId)
-    );
+    const filteredLogs =
+      docIds.length > 0
+        ? await prisma.medicalDocumentAccessLog.findMany({
+            where: { documentId: { in: docIds } },
+            orderBy: { createdAt: 'desc' },
+          })
+        : [];
 
     const nowMs = Date.now();
     return {
@@ -1063,28 +1141,77 @@ export class MedicalRecordsService {
     return profile;
   }
 
-  async listLabPartnerEligibleBookings(userId: string, role: UserRole) {
+  async listLabPartnerEligibleBookings(
+    userId: string,
+    role: UserRole,
+    rawQuery?: unknown
+  ) {
     this.assertNotFinanceAdmin(role);
     const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
+    const query = parseOrThrowMedicalValidation(
+      listLabPartnerDashboardQuerySchema,
+      rawQuery ?? {}
+    );
 
-    const bookings = await prisma.marketplaceBooking.findMany({
-      where: {
-        partnerProfileId: labProfile.id,
-      },
-      orderBy: { startDateTime: 'desc' },
-    });
+    // Wave 1 (max 3 concurrent DB queries)
+    const [bookings, uploadedReports, sampleRows] = await Promise.all([
+      prisma.marketplaceBooking.findMany({
+        where: {
+          partnerProfileId: labProfile.id,
+        },
+        orderBy: { startDateTime: 'desc' },
+      }),
+      prisma.medicalDocument.findMany({
+        where: {
+          partnerProfileId: labProfile.id,
+          status: MedicalDocumentStatus.ACTIVE,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.labSampleTracking.findMany({
+        where: {
+          partnerProfileId: labProfile.id,
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
 
     const eligibleBookings = bookings.filter((b) =>
       ELIGIBLE_LAB_REPORT_BOOKING_STATUSES.has(b.bookingStatus)
     );
 
-    const uploadedReports = await prisma.medicalDocument.findMany({
-      where: {
-        partnerProfileId: labProfile.id,
-        status: MedicalDocumentStatus.ACTIVE,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const uniquePatientIds = Array.from(
+      new Set(eligibleBookings.map((b) => String(b.patientId)).filter(Boolean))
+    );
+    const uniqueServiceIds = Array.from(
+      new Set(eligibleBookings.map((b) => String(b.serviceCatalogId)).filter(Boolean))
+    );
+
+    // Wave 2: Batch-fetch linked patients & service catalog items (zero N+1 inside loop)
+    const [patientsList, servicesList] = await Promise.all([
+      uniquePatientIds.length > 0
+        ? prisma.patient.findMany({
+            where: { id: { in: uniquePatientIds } },
+          })
+        : Promise.resolve([]),
+      uniqueServiceIds.length > 0
+        ? prisma.partnerServiceCatalog.findMany({
+            where: { id: { in: uniqueServiceIds } },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const patientById = new Map<string, Record<string, any>>(
+      patientsList.map((p: Record<string, any>) => [String(p.id), p])
+    );
+    const serviceById = new Map<string, Record<string, any>>(
+      servicesList.map((s: Record<string, any>) => [String(s.id), s])
+    );
+
+    const sampleByBookingId = new Map<string, Record<string, any>>();
+    for (const row of sampleRows) {
+      sampleByBookingId.set(row.marketplaceBookingId, row);
+    }
 
     const reportsByBookingId = new Map<string, Record<string, any>[]>();
     for (const rep of uploadedReports) {
@@ -1095,34 +1222,55 @@ export class MedicalRecordsService {
       }
     }
 
-    const items = [];
+    const allItems = [];
     for (const booking of eligibleBookings) {
-      const patient = await prisma.patient.findUnique({
-        where: { id: booking.patientId },
-      });
-      const service = await prisma.partnerServiceCatalog.findUnique({
-        where: { id: booking.serviceCatalogId },
-      });
+      const patient = patientById.get(String(booking.patientId));
+      const service = serviceById.get(String(booking.serviceCatalogId));
       const bookingReports = reportsByBookingId.get(booking.id) ?? [];
+      const sampleRow = sampleByBookingId.get(booking.id) ?? null;
+      const formattedSample = this.formatSampleTrackingResponse(sampleRow);
 
-      items.push({
+      allItems.push({
         bookingId: booking.id,
+        bookingReference: `LAB-${booking.id.slice(0, 8).toUpperCase()}`,
         bookingStatus: booking.bookingStatus,
         deliveryMode: booking.deliveryMode,
         startDateTime:
           booking.startDateTime instanceof Date
             ? booking.startDateTime.toISOString()
             : String(booking.startDateTime),
+        endDateTime:
+          booking.endDateTime instanceof Date
+            ? booking.endDateTime.toISOString()
+            : booking.endDateTime
+              ? String(booking.endDateTime)
+              : null,
         patientInternalId: booking.patientId,
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
+        patientCity: booking.serviceCity ?? patient?.city ?? labProfile.serviceCity,
+        patientPincode: booking.servicePincode ?? patient?.pincode ?? labProfile.servicePincode,
+        serviceAddressLine: booking.serviceAddressLine ?? patient?.addressLine1 ?? null,
         serviceTitle: service?.title ?? 'Laboratory Diagnostic Test',
         serviceCode: service?.serviceCode ?? 'LAB',
+        grossTotalAmountPaise: Number(booking.grossTotalAmountPaise ?? 0),
+        partnerNetPayablePaise: Number(booking.partnerNetPayablePaise ?? 0),
+        sampleTracking: formattedSample,
+        sampleStatus:
+          formattedSample?.status ??
+          (bookingReports.length > 0 ? 'REPORT_READY' : 'PENDING_COLLECTION'),
+        sampleBarcode: formattedSample?.sampleBarcode ?? null,
+        sampleType: formattedSample?.sampleType ?? null,
         uploadedReportCount: bookingReports.length,
         uploadedReports: bookingReports.map((r) => ({
           id: r.id,
           title: r.title,
+          category: r.category,
+          doctorName: r.doctorName ?? null,
           safeFileName: r.safeFileName,
+          mimeType: r.mimeType,
+          fileSizeBytes: Number(r.fileSizeBytes ?? 0),
+          checksumSha256: r.checksumSha256,
           reportDate:
             r.reportDate instanceof Date
               ? r.reportDate.toISOString().slice(0, 10)
@@ -1135,11 +1283,373 @@ export class MedicalRecordsService {
       });
     }
 
+    // Apply optional filters (bookingStatus, sampleStatus, search)
+    const filteredItems = allItems.filter((item) => {
+      if (query.bookingStatus && query.bookingStatus !== 'ALL') {
+        if (query.bookingStatus === 'COMPLETED_GROUP') {
+          if (
+            item.bookingStatus !==
+              MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION &&
+            item.bookingStatus !== MarketplaceBookingStatus.COMPLETED
+          ) {
+            return false;
+          }
+        } else if (item.bookingStatus !== query.bookingStatus) {
+          return false;
+        }
+      }
+      if (query.sampleStatus) {
+        if (item.sampleStatus !== query.sampleStatus) {
+          return false;
+        }
+      }
+      if (query.search) {
+        const needle = query.search.toLowerCase();
+        const haystack = [
+          item.bookingId,
+          item.bookingReference,
+          item.patientCode,
+          item.patientFullName,
+          item.sampleBarcode,
+          item.serviceTitle,
+          item.serviceCode,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(needle)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    // Compute operational dashboard statistics across all eligible lab bookings
+    const newConfirmedCount = allItems.filter(
+      (i) => i.bookingStatus === MarketplaceBookingStatus.CONFIRMED
+    ).length;
+    const acceptedCount = allItems.filter(
+      (i) => i.bookingStatus === MarketplaceBookingStatus.PARTNER_ACCEPTED
+    ).length;
+    const inProgressCount = allItems.filter(
+      (i) => i.bookingStatus === MarketplaceBookingStatus.IN_PROGRESS
+    ).length;
+    const completedCount = allItems.filter(
+      (i) =>
+        i.bookingStatus ===
+          MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION ||
+        i.bookingStatus === MarketplaceBookingStatus.COMPLETED
+    ).length;
+
+    const samplesInProcessingCount = allItems.filter(
+      (i) =>
+        i.sampleStatus === 'SAMPLE_COLLECTED' ||
+        i.sampleStatus === 'RECEIVED_AT_LAB' ||
+        i.sampleStatus === 'PROCESSING'
+    ).length;
+    const reportsReadyCount = allItems.filter(
+      (i) => i.sampleStatus === 'REPORT_READY' || i.uploadedReportCount > 0
+    ).length;
+    const recollectionOrRejectedCount = allItems.filter(
+      (i) =>
+        i.sampleStatus === 'RECOLLECTION_REQUIRED' ||
+        i.sampleStatus === 'REJECTED'
+    ).length;
+
+    // Wave 3: Fetch partner earnings & UPI VPA payout summary (3 concurrent DB queries)
+    const [settlements, payoutAccounts, payoutRequests] = await Promise.all([
+      prisma.partnerSettlementLedger.findMany({
+        where: { partnerProfileId: labProfile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.partnerPayoutAccount.findMany({
+        where: { partnerProfileId: labProfile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.partnerPayoutRequest.findMany({
+        where: { partnerProfileId: labProfile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const totalBookingNetPayablePaise = allItems.reduce(
+      (acc, i) => acc + Number(i.partnerNetPayablePaise || 0),
+      0
+    );
+    const settledPaidPaise = settlements
+      .filter((s) => s.settlementStatus === 'SETTLED_PAID')
+      .reduce((acc, s) => acc + Number(s.finalPayableAmountPaise ?? s.partnerNetPayablePaise ?? 0), 0);
+    const eligibleForPayoutPaise = settlements
+      .filter((s) => s.settlementStatus === 'ELIGIBLE_FOR_PAYOUT')
+      .reduce((acc, s) => acc + Number(s.finalPayableAmountPaise ?? s.partnerNetPayablePaise ?? 0), 0);
+
+    const upiPayoutAccounts = payoutAccounts
+      .filter((a) => a.payoutMethod === 'UPI_VPA')
+      .map((a) => ({
+        id: a.id,
+        beneficiaryName: a.beneficiaryName,
+        payoutMethod: a.payoutMethod,
+        upiVpaMasked:
+          a.maskedDestination ?? a.upiVpaMasked ?? a.accountDestinationMasked ?? 'UPI-VPA',
+        verificationStatus: a.verificationStatus,
+        isPrimary: Boolean(a.isPrimary ?? a.isActive),
+      }));
+
     return {
       labPartnerProfileId: labProfile.id,
       labDisplayName: labProfile.displayName,
-      items,
+      serviceCity: labProfile.serviceCity,
+      verificationStatus: labProfile.verificationStatus,
+      summary: {
+        totalBookings: allItems.length,
+        newConfirmedCount,
+        newBookingsCount: newConfirmedCount,
+        acceptedCount,
+        acceptedBookingsCount: acceptedCount,
+        inProgressCount,
+        inProgressBookingsCount: inProgressCount,
+        completedCount,
+        completedBookingsCount: completedCount,
+        samplesInProcessingCount,
+        reportsReadyCount,
+        recollectionOrRejectedCount,
+        totalReportsUploaded: uploadedReports.length,
+      },
+      payoutSummary: {
+        payoutMode: 'UPI_VPA_ONLY',
+        payoutModePolicy: 'UPI_VPA_ONLY',
+        verifiedUpiVpaMasked: upiPayoutAccounts[0]?.upiVpaMasked ?? null,
+        hasVerifiedUpiAccount: upiPayoutAccounts.some(
+          (a) => a.verificationStatus === 'VERIFIED'
+        ),
+        totalBookingNetPayablePaise,
+        totalEarnedNetPaise: totalBookingNetPayablePaise,
+        settledPaidPaise,
+        totalPaidOutNetPaise: settledPaidPaise,
+        eligibleForPayoutPaise,
+        pendingPayoutNetPaise: eligibleForPayoutPaise,
+        upiPayoutAccounts,
+        recentPayoutRequests: payoutRequests.slice(0, 10).map((pr) => ({
+          id: pr.id,
+          requestedAmountPaise: Number(pr.requestedAmountPaise ?? 0),
+          payoutStatus: pr.payoutStatus,
+          bankReferenceUtr: pr.bankReferenceUtr ?? null,
+          createdAt:
+            pr.createdAt instanceof Date
+              ? pr.createdAt.toISOString()
+              : String(pr.createdAt),
+        })),
+      },
+      items: filteredItems,
     };
+  }
+
+  async updateLabSampleStatus(
+    userId: string,
+    role: UserRole,
+    bookingId: string,
+    rawBody: unknown,
+    trace?: RequestTraceContext
+  ) {
+    this.assertNotFinanceAdmin(role);
+    const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
+    const input = parseOrThrowMedicalValidation(
+      updateLabSampleStatusSchema,
+      rawBody
+    );
+
+    const booking = await prisma.marketplaceBooking.findUnique({
+      where: { id: bookingId },
+    });
+
+    if (!booking) {
+      throw new AppError(
+        ErrorCodes.RESOURCE_NOT_FOUND,
+        'Referenced laboratory booking was not found.',
+        404
+      );
+    }
+
+    if (booking.partnerProfileId !== labProfile.id) {
+      await auditService.record({
+        actorId: userId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'MarketplaceBooking',
+        resourceId: bookingId,
+        ipAddress: trace?.ipAddress,
+        userAgent: trace?.userAgent,
+        details: {
+          reason:
+            'Cross-laboratory sample status update attempt blocked (booking belongs to another partner)',
+          attemptingPartnerProfileId: labProfile.id,
+        },
+      });
+      throw new AppError(
+        ErrorCodes.INSUFFICIENT_PERMISSIONS,
+        'Access denied: You can only update sample status for bookings assigned to your own verified laboratory.',
+        403
+      );
+    }
+
+    if (!ELIGIBLE_LAB_REPORT_BOOKING_STATUSES.has(booking.bookingStatus)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        `Booking status ${booking.bookingStatus} is not eligible for sample tracking.`,
+        422
+      );
+    }
+
+    const patient = await prisma.patient.findUnique({
+      where: { id: booking.patientId },
+    });
+
+    if (!patient) {
+      throw new AppError(
+        ErrorCodes.RESOURCE_NOT_FOUND,
+        'Patient record associated with this booking was not found.',
+        404
+      );
+    }
+
+    const normalizedBarcode = input.sampleBarcode.trim().toUpperCase();
+
+    // Ensure barcode is not already assigned to a different booking
+    const existingBarcodeRow = await prisma.labSampleTracking.findUnique({
+      where: { sampleBarcode: normalizedBarcode },
+    });
+    if (
+      existingBarcodeRow &&
+      existingBarcodeRow.marketplaceBookingId !== booking.id
+    ) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        `Sample barcode ${normalizedBarcode} is already assigned to another laboratory booking. Each sample must use a unique barcode.`,
+        409
+      );
+    }
+
+    const existingSample = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+
+    const now = new Date();
+    const currentEvents = this.parseSampleEventHistory(
+      existingSample?.eventHistoryJson
+    );
+    const newEvent = {
+      id: crypto.randomUUID(),
+      status: input.status,
+      sampleBarcode: normalizedBarcode,
+      sampleType: input.sampleType,
+      reason: input.reason ?? null,
+      notes: input.notes ?? null,
+      collectorName: input.collectorName ?? existingSample?.collectorName ?? null,
+      actorUserId: userId,
+      actorName: labProfile.displayName,
+      timestamp: now.toISOString(),
+    };
+    const updatedEvents = [...currentEvents, newEvent];
+
+    const statusTimestamps: Record<string, Date | null> = {
+      collectedAt:
+        input.status === 'SAMPLE_COLLECTED'
+          ? now
+          : existingSample?.collectedAt ?? now,
+      receivedAtLabAt:
+        input.status === 'RECEIVED_AT_LAB'
+          ? now
+          : existingSample?.receivedAtLabAt ?? null,
+      processingStartedAt:
+        input.status === 'PROCESSING'
+          ? now
+          : existingSample?.processingStartedAt ?? null,
+      reportReadyAt:
+        input.status === 'REPORT_READY'
+          ? now
+          : existingSample?.reportReadyAt ?? null,
+      recollectionRequiredAt:
+        input.status === 'RECOLLECTION_REQUIRED'
+          ? now
+          : existingSample?.recollectionRequiredAt ?? null,
+      rejectedAt:
+        input.status === 'REJECTED'
+          ? now
+          : existingSample?.rejectedAt ?? null,
+    };
+
+    const savedRow = existingSample
+      ? await prisma.labSampleTracking.update({
+          where: { id: existingSample.id },
+          data: {
+            sampleType: input.sampleType,
+            sampleBarcode: normalizedBarcode,
+            collectionMode:
+              input.collectionMode ??
+              existingSample.collectionMode ??
+              'HOME_COLLECTION',
+            collectorName:
+              input.collectorName ?? existingSample.collectorName ?? null,
+            collectionAddress:
+              input.collectionAddress ??
+              existingSample.collectionAddress ??
+              booking.serviceAddressLine ??
+              null,
+            collectionNotes:
+              input.notes ?? existingSample.collectionNotes ?? null,
+            status: input.status,
+            statusReason:
+              input.status === 'RECOLLECTION_REQUIRED' ||
+              input.status === 'REJECTED'
+                ? input.reason ?? null
+                : null,
+            ...statusTimestamps,
+            eventHistoryJson: JSON.stringify(updatedEvents),
+            updatedByUserId: userId,
+          },
+        })
+      : await prisma.labSampleTracking.create({
+          data: {
+            marketplaceBookingId: booking.id,
+            partnerProfileId: labProfile.id,
+            patientId: patient.id,
+            patientUserId: patient.userId,
+            sampleType: input.sampleType,
+            sampleBarcode: normalizedBarcode,
+            collectionMode: input.collectionMode ?? 'HOME_COLLECTION',
+            collectorName: input.collectorName ?? null,
+            collectionAddress:
+              input.collectionAddress ?? booking.serviceAddressLine ?? null,
+            collectionNotes: input.notes ?? null,
+            status: input.status,
+            statusReason:
+              input.status === 'RECOLLECTION_REQUIRED' ||
+              input.status === 'REJECTED'
+                ? input.reason ?? null
+                : null,
+            ...statusTimestamps,
+            eventHistoryJson: JSON.stringify(updatedEvents),
+            updatedByUserId: userId,
+          },
+        });
+
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+      resourceType: 'LabSampleTracking',
+      resourceId: savedRow.id,
+      ipAddress: trace?.ipAddress,
+      userAgent: trace?.userAgent,
+      details: {
+        bookingId: booking.id,
+        partnerProfileId: labProfile.id,
+        sampleBarcode: normalizedBarcode,
+        sampleType: input.sampleType,
+        status: input.status,
+        reason: input.reason ?? null,
+      },
+    });
+
+    return this.formatSampleTrackingResponse(savedRow);
   }
 
   async uploadLabReportForBooking(
@@ -1250,6 +1760,39 @@ export class MedicalRecordsService {
       );
     }
 
+    // Duplicate Upload Protection: check existing active reports for this booking
+    const existingBookingReports = await prisma.medicalDocument.findMany({
+      where: {
+        marketplaceBookingId: booking.id,
+        partnerProfileId: labProfile.id,
+        status: MedicalDocumentStatus.ACTIVE,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const exactDuplicate = existingBookingReports.find(
+      (doc) => doc.checksumSha256 === checksumSha256
+    );
+    if (exactDuplicate && !input.replaceExisting) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'Duplicate lab report upload blocked: This exact report file (identical SHA-256 checksum) has already been uploaded for this booking.',
+        409
+      );
+    }
+
+    const sameTitleDuplicate = existingBookingReports.find(
+      (doc) =>
+        doc.title.trim().toLowerCase() === input.title.trim().toLowerCase()
+    );
+    if (sameTitleDuplicate && !input.replaceExisting) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        `A lab report titled "${input.title}" is already active for this booking. Enable "Replace existing report" to upload a revised report version.`,
+        409
+      );
+    }
+
     const documentId = crypto.randomUUID();
 
     // Store in the patient's private opaque folder inside "AYUVDWAR Medical Reports"
@@ -1261,6 +1804,28 @@ export class MedicalRecordsService {
       fileBuffer,
       checksumSha256,
     });
+
+    // If replaceExisting was requested, archive replaced active report(s) for this booking
+    if (input.replaceExisting && existingBookingReports.length > 0) {
+      const replaceCutoff = new Date();
+      for (const oldDoc of existingBookingReports) {
+        try {
+          await this.storageProvider.deletePatientDocument({
+            driveFileId: oldDoc.driveFileId,
+          });
+        } catch {
+          // Best-effort cleanup of replaced Drive object
+        }
+        await prisma.medicalDocument.update({
+          where: { id: oldDoc.id },
+          data: {
+            status: MedicalDocumentStatus.DELETED,
+            deletedAt: replaceCutoff,
+            deletedByUserId: userId,
+          },
+        });
+      }
+    }
 
     const createdDoc = await prisma.medicalDocument.create({
       data: {
@@ -1291,6 +1856,69 @@ export class MedicalRecordsService {
       },
     });
 
+    // Automatically advance or initialize the booking's LabSampleTracking to REPORT_READY
+    const existingSample = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    const now = new Date();
+    const resolvedBarcode = (
+      input.sampleBarcode ||
+      existingSample?.sampleBarcode ||
+      `NITYA-LAB-${booking.id.slice(0, 8).toUpperCase()}`
+    )
+      .trim()
+      .toUpperCase();
+    const resolvedSampleType =
+      input.sampleType || existingSample?.sampleType || 'BLOOD';
+    const currentEvents = this.parseSampleEventHistory(
+      existingSample?.eventHistoryJson
+    );
+    const reportReadyEvent = {
+      id: crypto.randomUUID(),
+      status: 'REPORT_READY',
+      sampleBarcode: resolvedBarcode,
+      sampleType: resolvedSampleType,
+      reason: null,
+      notes: `Verified lab report uploaded: ${input.title} (${safeFileName})`,
+      actorUserId: userId,
+      actorName: labProfile.displayName,
+      timestamp: now.toISOString(),
+    };
+    const updatedSampleRow = existingSample
+      ? await prisma.labSampleTracking.update({
+          where: { id: existingSample.id },
+          data: {
+            sampleBarcode: resolvedBarcode,
+            sampleType: resolvedSampleType,
+            status: 'REPORT_READY',
+            statusReason: null,
+            collectedAt: existingSample.collectedAt ?? now,
+            reportReadyAt: now,
+            eventHistoryJson: JSON.stringify([
+              ...currentEvents,
+              reportReadyEvent,
+            ]),
+            updatedByUserId: userId,
+          },
+        })
+      : await prisma.labSampleTracking.create({
+          data: {
+            marketplaceBookingId: booking.id,
+            partnerProfileId: labProfile.id,
+            patientId: patient.id,
+            patientUserId: patient.userId,
+            sampleType: resolvedSampleType,
+            sampleBarcode: resolvedBarcode,
+            collectionMode: 'HOME_COLLECTION',
+            collectionAddress: booking.serviceAddressLine ?? null,
+            status: 'REPORT_READY',
+            collectedAt: now,
+            reportReadyAt: now,
+            eventHistoryJson: JSON.stringify([reportReadyEvent]),
+            updatedByUserId: userId,
+          },
+        });
+
     await prisma.medicalDocumentAccessLog.create({
       data: {
         documentId: createdDoc.id,
@@ -1318,11 +1946,13 @@ export class MedicalRecordsService {
         mimeType: createdDoc.mimeType,
         fileSizeBytes: createdDoc.fileSizeBytes,
         checksumSha256: createdDoc.checksumSha256,
+        sampleBarcode: resolvedBarcode,
+        replacedExisting: Boolean(input.replaceExisting),
       },
     });
 
     return {
-      ...this.formatDocumentResponse(createdDoc),
+      ...this.formatDocumentResponse(createdDoc, [], [], updatedSampleRow),
       patientNotificationStatus: 'DELIVERED_TO_PATIENT_RECORDS',
       patientCode: patient.patientId,
       patientFullName: patient.fullName,
@@ -1342,17 +1972,27 @@ export class MedicalRecordsService {
       orderBy: { createdAt: 'desc' },
     });
 
-    const items = [];
-    for (const doc of docs) {
-      const patient = await prisma.patient.findUnique({
-        where: { id: doc.patientId },
-      });
-      items.push({
+    const uniquePatientIds = Array.from(
+      new Set(docs.map((d) => String(d.patientId)).filter(Boolean))
+    );
+    const patientsList =
+      uniquePatientIds.length > 0
+        ? await prisma.patient.findMany({
+            where: { id: { in: uniquePatientIds } },
+          })
+        : [];
+    const patientById = new Map<string, Record<string, any>>(
+      patientsList.map((p: Record<string, any>) => [String(p.id), p])
+    );
+
+    const items = docs.map((doc) => {
+      const patient = patientById.get(String(doc.patientId));
+      return {
         ...this.formatDocumentResponse(doc),
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
-      });
-    }
+      };
+    });
 
     return {
       labPartnerProfileId: labProfile.id,
@@ -1377,24 +2017,54 @@ export class MedicalRecordsService {
     });
 
     const nowMs = Date.now();
-    const activeItems = [];
-
-    for (const share of shares) {
-      if (share.revokedAt) continue;
+    const validShares = shares.filter((share) => {
+      if (share.revokedAt) return false;
       const expMs =
         share.expiresAt instanceof Date
           ? share.expiresAt.getTime()
           : new Date(share.expiresAt).getTime();
-      if (expMs <= nowMs) continue;
+      return expMs > nowMs;
+    });
 
-      const doc = await prisma.medicalDocument.findUnique({
-        where: { id: share.documentId },
-      });
+    if (validShares.length === 0) {
+      return {
+        totalActiveCount: 0,
+        items: [],
+      };
+    }
+
+    const docIds = Array.from(
+      new Set(validShares.map((s) => String(s.documentId)).filter(Boolean))
+    );
+    const patientIds = Array.from(
+      new Set(validShares.map((s) => String(s.patientId)).filter(Boolean))
+    );
+
+    const [docsList, patientsList] = await Promise.all([
+      prisma.medicalDocument.findMany({
+        where: {
+          id: { in: docIds },
+          status: MedicalDocumentStatus.ACTIVE,
+        },
+      }),
+      prisma.patient.findMany({
+        where: { id: { in: patientIds } },
+      }),
+    ]);
+
+    const docById = new Map<string, Record<string, any>>(
+      docsList.map((d: Record<string, any>) => [String(d.id), d])
+    );
+    const patientById = new Map<string, Record<string, any>>(
+      patientsList.map((p: Record<string, any>) => [String(p.id), p])
+    );
+
+    const activeItems = [];
+    for (const share of validShares) {
+      const doc = docById.get(String(share.documentId));
       if (!doc || doc.status !== MedicalDocumentStatus.ACTIVE) continue;
 
-      const patient = await prisma.patient.findUnique({
-        where: { id: share.patientId },
-      });
+      const patient = patientById.get(String(share.patientId));
 
       activeItems.push({
         shareId: share.id,
@@ -1617,18 +2287,9 @@ export class MedicalRecordsService {
     });
   }
 
-  async connectSuperAdminGoogleDriveWithToken(
-    adminUserId: string,
-    role: UserRole,
-    rawBody: unknown
-  ) {
+  async checkSuperAdminGoogleDriveHealth(adminUserId: string, role: UserRole) {
     this.assertSuperAdminOnly(role);
-    const body = (rawBody && typeof rawBody === 'object' ? rawBody : {}) as Record<string, unknown>;
-    const accessToken = String(body.accessToken || '').trim();
-    const expiresInSeconds = Number(body.expiresInSeconds || 3600);
-    return this.storageProvider.connectWithAuthorizedAccessToken({
-      accessToken,
-      expiresInSeconds: Number.isFinite(expiresInSeconds) ? expiresInSeconds : 3600,
+    return this.storageProvider.checkConnectionHealth({
       adminUserId,
     });
   }
@@ -1655,30 +2316,76 @@ export class MedicalRecordsService {
   ) {
     this.assertSuperAdminOnly(role);
 
-    const storageStatus = await this.storageProvider.getConnectionStatus();
+    // Wave 1 (3 counts + 1 storage check)
+    const [
+      storageStatus,
+      totalActiveDocuments,
+      totalPatientUploaded,
+      totalLabPartnerUploaded,
+    ] = await Promise.all([
+      this.storageProvider.getConnectionStatus(),
+      prisma.medicalDocument.count({
+        where: { status: MedicalDocumentStatus.ACTIVE },
+      }),
+      prisma.medicalDocument.count({
+        where: {
+          status: MedicalDocumentStatus.ACTIVE,
+          sourceType: MedicalDocumentSourceType.PATIENT_UPLOADED,
+        },
+      }),
+      prisma.medicalDocument.count({
+        where: {
+          status: MedicalDocumentStatus.ACTIVE,
+          sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+        },
+      }),
+    ]);
 
-    const totalActiveDocuments = await prisma.medicalDocument.count({
-      where: { status: MedicalDocumentStatus.ACTIVE },
-    });
+    // Wave 2 (max 4 concurrent DB queries)
+    const [allSampleRows, labPartners, labDocs, allShares] = await Promise.all([
+      prisma.labSampleTracking.findMany({
+        where: {},
+        orderBy: { updatedAt: 'desc' },
+        take: 200,
+      }),
+      prisma.partnerProfile.findMany({
+        where: { partnerCategory: PartnerCategory.LABORATORY },
+        orderBy: { displayName: 'asc' },
+      }),
+      prisma.medicalDocument.findMany({
+        where: {
+          status: MedicalDocumentStatus.ACTIVE,
+          sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.medicalDocumentShare.findMany({
+        where: {},
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+    ]);
 
-    const totalPatientUploaded = await prisma.medicalDocument.count({
-      where: {
-        status: MedicalDocumentStatus.ACTIVE,
-        sourceType: MedicalDocumentSourceType.PATIENT_UPLOADED,
-      },
-    });
-
-    const totalLabPartnerUploaded = await prisma.medicalDocument.count({
-      where: {
-        status: MedicalDocumentStatus.ACTIVE,
-        sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
-      },
-    });
-
-    const allShares = await prisma.medicalDocumentShare.findMany({
-      where: {},
-      orderBy: { createdAt: 'desc' },
-      take: 100,
+    const partnerActivityOverview = labPartners.map((lp) => {
+      const partnerReports = labDocs.filter((d) => d.partnerProfileId === lp.id);
+      const partnerSamples = allSampleRows.filter(
+        (s) => s.partnerProfileId === lp.id
+      );
+      return {
+        partnerProfileId: lp.id,
+        displayName: lp.displayName,
+        serviceCity: lp.serviceCity,
+        verificationStatus: lp.verificationStatus,
+        uploadedReportCount: partnerReports.length,
+        samplesTrackedCount: partnerSamples.length,
+        samplesReportReadyCount: partnerSamples.filter(
+          (s) => s.status === 'REPORT_READY'
+        ).length,
+        samplesRecollectionOrRejectedCount: partnerSamples.filter(
+          (s) =>
+            s.status === 'RECOLLECTION_REQUIRED' || s.status === 'REJECTED'
+        ).length,
+      };
     });
 
     const nowMs = Date.now();
@@ -1708,6 +2415,7 @@ export class MedicalRecordsService {
       AuditAction.STORAGE_INTEGRATION_REVOKED,
       AuditAction.STORAGE_INTEGRATION_ERROR,
       AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+      AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
     ]);
 
     const filteredEvents = recentAuditLogs
@@ -1734,7 +2442,22 @@ export class MedicalRecordsService {
         activeSharesCount,
         revokedSharesCount: allShares.filter((s) => Boolean(s.revokedAt)).length,
         uploadFailureCount: storageStatus.uploadFailureCount,
+        totalSamplesTracked: allSampleRows.length,
+        samplesInProcessing: allSampleRows.filter(
+          (s) =>
+            s.status === 'SAMPLE_COLLECTED' ||
+            s.status === 'RECEIVED_AT_LAB' ||
+            s.status === 'PROCESSING'
+        ).length,
+        samplesReportReady: allSampleRows.filter(
+          (s) => s.status === 'REPORT_READY'
+        ).length,
+        samplesRecollectionOrRejected: allSampleRows.filter(
+          (s) =>
+            s.status === 'RECOLLECTION_REQUIRED' || s.status === 'REJECTED'
+        ).length,
       },
+      partnerActivityOverview,
       recentAuditEvents: filteredEvents,
     };
   }

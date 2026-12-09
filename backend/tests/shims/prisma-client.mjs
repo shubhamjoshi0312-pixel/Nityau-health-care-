@@ -357,6 +357,25 @@ export const StorageConnectionStatus = realPrismaModule?.StorageConnectionStatus
   REVOKED: 'REVOKED',
 };
 
+export const LabSampleStatus = realPrismaModule?.LabSampleStatus ?? {
+  SAMPLE_COLLECTED: 'SAMPLE_COLLECTED',
+  RECEIVED_AT_LAB: 'RECEIVED_AT_LAB',
+  PROCESSING: 'PROCESSING',
+  REPORT_READY: 'REPORT_READY',
+  RECOLLECTION_REQUIRED: 'RECOLLECTION_REQUIRED',
+  REJECTED: 'REJECTED',
+};
+
+export const LabSampleType = realPrismaModule?.LabSampleType ?? {
+  BLOOD: 'BLOOD',
+  URINE: 'URINE',
+  SWAB: 'SWAB',
+  STOOL: 'STOOL',
+  SPUTUM: 'SPUTUM',
+  BIOPSY: 'BIOPSY',
+  OTHER: 'OTHER',
+};
+
 class FallbackPrismaClient {
   constructor(options = {}) {
     this._options = options;

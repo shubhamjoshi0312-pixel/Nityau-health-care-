@@ -1,17 +1,80 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import {
+  type LabPartnerDashboardOverviewResponse,
   type LabPartnerEligibleBooking,
+  type LabSampleStatusType,
+  type LabSampleTypeValue,
   type MedicalDocumentRecord,
   type SharedWithProviderRecord,
   medicalRecordsApi,
   triggerBase64FileDownload,
 } from '../api/medicalRecords.api';
 import { useLanguage } from '../context/LanguageContext';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 interface PartnerMedicalRecordsSectionProps {
   partnerCategory: string;
   isVerifiedApproved: boolean;
+}
+
+const SAMPLE_STATUS_OPTIONS: Array<{
+  value: LabSampleStatusType;
+  hi: string;
+  en: string;
+}> = [
+  {
+    value: 'SAMPLE_COLLECTED',
+    hi: '1. सैंपल एकत्र किया गया (SAMPLE_COLLECTED)',
+    en: '1. Sample Collected (SAMPLE_COLLECTED)',
+  },
+  {
+    value: 'RECEIVED_AT_LAB',
+    hi: '2. लैब में प्राप्त हुआ (RECEIVED_AT_LAB)',
+    en: '2. Received at Lab (RECEIVED_AT_LAB)',
+  },
+  {
+    value: 'PROCESSING',
+    hi: '3. जांच प्रक्रिया में (PROCESSING)',
+    en: '3. Processing in Lab (PROCESSING)',
+  },
+  {
+    value: 'REPORT_READY',
+    hi: '4. रिपोर्ट तैयार (REPORT_READY)',
+    en: '4. Report Ready (REPORT_READY)',
+  },
+  {
+    value: 'RECOLLECTION_REQUIRED',
+    hi: '5. पुनः सैंपल आवश्यक (RECOLLECTION_REQUIRED)',
+    en: '5. Recollection Required (RECOLLECTION_REQUIRED)',
+  },
+  {
+    value: 'REJECTED',
+    hi: '6. सैंपल अस्वीकृत (REJECTED)',
+    en: '6. Sample Rejected (REJECTED)',
+  },
+];
+
+const SAMPLE_TYPE_OPTIONS: Array<{
+  value: LabSampleTypeValue;
+  hi: string;
+  en: string;
+}> = [
+  { value: 'BLOOD', hi: 'रक्त (Blood)', en: 'Blood (Venous / Capillary)' },
+  { value: 'URINE', hi: 'मूत्र (Urine)', en: 'Urine Sample' },
+  { value: 'SWAB', hi: 'स्वाब (Swab / Nasal / Throat)', en: 'Swab (Nasal / Throat)' },
+  { value: 'STOOL', hi: 'मल (Stool)', en: 'Stool Sample' },
+  { value: 'SPUTUM', hi: 'बलगम (Sputum)', en: 'Sputum Sample' },
+  { value: 'BIOPSY', hi: 'बायोप्सी / ऊतक (Biopsy)', en: 'Biopsy / Tissue' },
+  { value: 'OTHER', hi: 'अन्य (Other)', en: 'Other Specimen' },
+];
+
+function formatPaiseToInr(paise?: number): string {
+  const safe = Number.isFinite(Number(paise)) ? Number(paise) : 0;
+  return `₹${(safe / 100).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 export const PartnerMedicalRecordsSection: React.FC<
@@ -19,13 +82,45 @@ export const PartnerMedicalRecordsSection: React.FC<
 > = ({ partnerCategory, isVerifiedApproved }) => {
   const { t } = useLanguage();
 
-  const isLabPartner = partnerCategory === 'LABORATORY' || partnerCategory === 'LAB';
+  const isLabPartner =
+    partnerCategory === 'LABORATORY' || partnerCategory === 'LAB';
 
-  const [eligibleBookings, setEligibleBookings] = useState<LabPartnerEligibleBooking[]>([]);
-  const [uploadedReports, setUploadedReports] = useState<MedicalDocumentRecord[]>([]);
-  const [sharedRecords, setSharedRecords] = useState<SharedWithProviderRecord[]>([]);
+  const [dashboardOverview, setDashboardOverview] =
+    useState<LabPartnerDashboardOverviewResponse | null>(null);
+  const [eligibleBookings, setEligibleBookings] = useState<
+    LabPartnerEligibleBooking[]
+  >([]);
+  const [uploadedReports, setUploadedReports] = useState<
+    MedicalDocumentRecord[]
+  >([]);
+  const [sharedRecords, setSharedRecords] = useState<
+    SharedWithProviderRecord[]
+  >([]);
 
+  // Search & Filter Controls
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<string>('ALL');
+  const [sampleStatusFilter, setSampleStatusFilter] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 300);
+
+  // Selected Booking for Sample Lifecycle & Report Upload
   const [selectedBookingId, setSelectedBookingId] = useState('');
+
+  // Sample Lifecycle Form State
+  const [sampleType, setSampleType] = useState<LabSampleTypeValue>('BLOOD');
+  const [sampleBarcode, setSampleBarcode] = useState('');
+  const [sampleStatus, setSampleStatus] =
+    useState<LabSampleStatusType>('SAMPLE_COLLECTED');
+  const [collectionMode, setCollectionMode] = useState<
+    'HOME_COLLECTION' | 'LAB_WALK_IN'
+  >('HOME_COLLECTION');
+  const [collectorName, setCollectorName] = useState('');
+  const [collectionAddress, setCollectionAddress] = useState('');
+  const [sampleReason, setSampleReason] = useState('');
+  const [sampleNotes, setSampleNotes] = useState('');
+  const [isUpdatingSample, setIsUpdatingSample] = useState(false);
+
+  // Lab Report Upload Form State
   const [reportTitle, setReportTitle] = useState('');
   const [doctorName, setDoctorName] = useState('');
   const [reportDate, setReportDate] = useState(
@@ -37,6 +132,8 @@ export const PartnerMedicalRecordsSection: React.FC<
     'application/pdf' | 'image/png' | 'image/jpeg'
   >('application/pdf');
   const [fileBase64, setFileBase64] = useState('');
+  const [replaceExisting, setReplaceExisting] = useState(false);
+  const [uploadProgressPct, setUploadProgressPct] = useState<number>(0);
 
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -56,13 +153,23 @@ export const PartnerMedicalRecordsSection: React.FC<
 
       if (isLabPartner) {
         const [bookingsRes, reportsRes] = await Promise.all([
-          medicalRecordsApi.listLabEligibleBookings(),
+          medicalRecordsApi.listLabEligibleBookings({
+            bookingStatus:
+              bookingStatusFilter !== 'ALL' ? bookingStatusFilter : undefined,
+            sampleStatus: sampleStatusFilter || undefined,
+            search: debouncedSearchQuery.trim() || undefined,
+          }),
           medicalRecordsApi.listLabUploadedReports(),
         ]);
+        setDashboardOverview(bookingsRes);
         setEligibleBookings(bookingsRes.items);
         setUploadedReports(reportsRes.items);
-        if (bookingsRes.items.length > 0 && !selectedBookingId) {
-          setSelectedBookingId(bookingsRes.items[0].bookingId);
+        if (bookingsRes.items.length > 0) {
+          setSelectedBookingId((prev) =>
+            !prev || !bookingsRes.items.some((b) => b.bookingId === prev)
+              ? bookingsRes.items[0].bookingId
+              : prev
+          );
         }
       }
     } catch (err) {
@@ -72,11 +179,116 @@ export const PartnerMedicalRecordsSection: React.FC<
     } finally {
       setIsLoading(false);
     }
-  }, [isVerifiedApproved, isLabPartner, selectedBookingId]);
+  }, [
+    isVerifiedApproved,
+    isLabPartner,
+    bookingStatusFilter,
+    sampleStatusFilter,
+    debouncedSearchQuery,
+  ]);
 
   useEffect(() => {
     void loadPartnerClinicalData();
   }, [loadPartnerClinicalData]);
+
+  const selectedBooking = useMemo(
+    () =>
+      eligibleBookings.find((b) => b.bookingId === selectedBookingId) ?? null,
+    [eligibleBookings, selectedBookingId]
+  );
+
+  // Sync sample tracking form fields whenever selected booking changes
+  useEffect(() => {
+    if (!selectedBooking) return;
+    const tracking = selectedBooking.sampleTracking;
+    if (tracking) {
+      setSampleType(tracking.sampleType || 'BLOOD');
+      setSampleBarcode(tracking.sampleBarcode || '');
+      setSampleStatus(tracking.status || 'SAMPLE_COLLECTED');
+      setCollectionMode(
+        tracking.collectionMode === 'LAB_WALK_IN'
+          ? 'LAB_WALK_IN'
+          : 'HOME_COLLECTION'
+      );
+      setCollectorName(tracking.collectorName || '');
+      setCollectionAddress(
+        tracking.collectionAddress || selectedBooking.serviceAddressLine || ''
+      );
+      setSampleReason(tracking.statusReason || '');
+      setSampleNotes(tracking.collectionNotes || '');
+    } else {
+      const defaultBarcode = `NITYA-LAB-${selectedBooking.bookingId
+        .slice(0, 8)
+        .toUpperCase()}`;
+      setSampleType('BLOOD');
+      setSampleBarcode(defaultBarcode);
+      setSampleStatus('SAMPLE_COLLECTED');
+      setCollectionMode(
+        selectedBooking.deliveryMode === 'CLINIC_OR_FACILITY'
+          ? 'LAB_WALK_IN'
+          : 'HOME_COLLECTION'
+      );
+      setCollectorName('');
+      setCollectionAddress(selectedBooking.serviceAddressLine || '');
+      setSampleReason('');
+      setSampleNotes('');
+    }
+  }, [selectedBooking]);
+
+  const handleUpdateSampleStatus = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    if (!selectedBookingId) {
+      setErrorMsg(
+        t('कृपया पहले बुकिंग चुनें।', 'Please select a booking first.')
+      );
+      return;
+    }
+
+    if (
+      (sampleStatus === 'RECOLLECTION_REQUIRED' ||
+        sampleStatus === 'REJECTED') &&
+      sampleReason.trim().length < 5
+    ) {
+      setErrorMsg(
+        t(
+          'पुनः सैंपल (RECOLLECTION_REQUIRED) या अस्वीकृत (REJECTED) स्थिति के लिए न्यूनतम 5 अक्षरों का कारण देना अनिवार्य है।',
+          'A mandatory clinical reason (at least 5 characters) is required when sample status is RECOLLECTION_REQUIRED or REJECTED.'
+        )
+      );
+      return;
+    }
+
+    setIsUpdatingSample(true);
+    try {
+      await medicalRecordsApi.updateLabSampleStatus(selectedBookingId, {
+        sampleType,
+        sampleBarcode: sampleBarcode.trim().toUpperCase(),
+        status: sampleStatus,
+        reason: sampleReason.trim() || undefined,
+        collectionMode,
+        collectorName: collectorName.trim() || undefined,
+        collectionAddress: collectionAddress.trim() || undefined,
+        notes: sampleNotes.trim() || undefined,
+      });
+
+      setSuccessMsg(
+        t(
+          `सैंपल स्थिति (${sampleStatus}) और बारकोड (${sampleBarcode.toUpperCase()}) टाइमस्टैम्प सहित अपडेट कर दिए गए हैं।`,
+          `Sample status (${sampleStatus}) and barcode (${sampleBarcode.toUpperCase()}) recorded with timestamp in event history.`
+        )
+      );
+      await loadPartnerClinicalData();
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMsg(err.message);
+      }
+    } finally {
+      setIsUpdatingSample(false);
+    }
+  };
 
   const handleLabFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     setErrorMsg(null);
@@ -136,7 +348,9 @@ export const PartnerMedicalRecordsSection: React.FC<
     }
 
     setIsUploading(true);
+    setUploadProgressPct(25);
     try {
+      setUploadProgressPct(60);
       await medicalRecordsApi.uploadLabReport({
         bookingId: selectedBookingId,
         title: reportTitle.trim(),
@@ -146,22 +360,28 @@ export const PartnerMedicalRecordsSection: React.FC<
         fileName,
         mimeType,
         fileContentBase64: fileBase64,
+        sampleBarcode: sampleBarcode.trim() || undefined,
+        sampleType,
+        replaceExisting,
       });
+      setUploadProgressPct(100);
 
       setReportTitle('');
       setDoctorName('');
       setClinicalNotes('');
       setFileName('');
       setFileBase64('');
+      setReplaceExisting(false);
 
       setSuccessMsg(
         t(
-          'लैब रिपोर्ट सफलतापूर्वक मरीज के निजी खाते में अपलोड कर दी गई है और ऑडिट लॉग दर्ज किया गया है।',
-          'Lab report uploaded directly to the linked patient’s private vault and recorded in the clinical audit log.'
+          'लैब रिपोर्ट निजी Google Drive में सुरक्षित रूप से अपलोड हो गई है, सैंपल स्थिति REPORT_READY हो गई है, और मरीज को रिपोर्ट उपलब्ध करा दी गई है।',
+          'Lab report uploaded to Private Google Drive, sample status updated to REPORT_READY, and report delivered to the linked patient account.'
         )
       );
       await loadPartnerClinicalData();
     } catch (err) {
+      setUploadProgressPct(0);
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
       }
@@ -196,6 +416,9 @@ export const PartnerMedicalRecordsSection: React.FC<
     return null;
   }
 
+  const summary = dashboardOverview?.summary;
+  const payoutSummary = dashboardOverview?.payoutSummary;
+
   return (
     <div style={{ display: 'grid', gap: '1.5rem' }}>
       {errorMsg && (
@@ -210,201 +433,1040 @@ export const PartnerMedicalRecordsSection: React.FC<
         </div>
       )}
 
-      {/* SECTION A: LAB PARTNER REPORT UPLOAD WORKFLOW */}
+      {/* SECTION A: COMPLETE OPERATIONAL LAB PARTNER DASHBOARD */}
       {isLabPartner && (
-        <section className="card">
-          <span className="badge badge-verified">
-            {t(
-              'सत्यापित पैथोलॉजी लैब रिपोर्ट अपलोड',
-              'VERIFIED LABORATORY REPORT UPLOAD WORKFLOW'
-            )}
-          </span>
-          <h3
-            style={{
-              margin: '0.5rem 0 0.35rem',
-              color: 'var(--nitya-deep-emerald)',
-            }}
-          >
-            {t(
-              'बुकिंग से जुड़े मरीज के लिए लैब रिपोर्ट अपलोड करें',
-              'Upload Pathology Lab Report for Linked Patient Booking'
-            )}
-          </h3>
-          <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.9rem' }}>
-            {t(
-              'सुरक्षा नियम: केवल आपकी लैब के साथ सक्रिय/पूर्ण बुकिंग वाले मरीजों के लिए ही रिपोर्ट अपलोड की जा सकती है। किसी अन्य लैब या असंबद्ध मरीज के रिकॉर्ड तक पहुँच पूर्णतः प्रतिबंधित है।',
-              'Security Rule: You may upload lab reports strictly for patients with a valid booking assigned to your laboratory. Cross-laboratory or unrelated patient access is strictly blocked.'
-            )}
-          </p>
-
-          {isLoading ? (
-            <p>{t('पात्र बुकिंग लोड हो रही हैं...', 'Loading eligible lab bookings...')}</p>
-          ) : eligibleBookings.length === 0 ? (
+        <>
+          <section className="card">
             <div
               style={{
-                padding: '1.25rem',
-                background: 'var(--nitya-ivory)',
-                borderRadius: '0.6rem',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '0.75rem',
+                marginBottom: '0.75rem',
               }}
             >
-              <p style={{ margin: 0 }}>
-                {t(
-                  'वर्तमान में रिपोर्ट अपलोड के लिए कोई पात्र बुकिंग (CONFIRMED / IN_PROGRESS / COMPLETED) उपलब्ध नहीं है।',
-                  'No eligible bookings (CONFIRMED, PARTNER_ACCEPTED, IN_PROGRESS, or COMPLETED) are currently waiting for lab report uploads.'
-                )}
-              </p>
+              <div>
+                <span className="badge badge-verified">
+                  {t(
+                    'पैथोलॉजी लैब पार्टनर ऑपरेशनल डैशबोर्ड',
+                    'LABORATORY PARTNER OPERATIONAL DASHBOARD'
+                  )}
+                </span>
+                <h3
+                  style={{
+                    margin: '0.45rem 0 0.2rem',
+                    color: 'var(--nitya-deep-emerald)',
+                  }}
+                >
+                  {dashboardOverview?.labDisplayName ||
+                    t('सत्यापित पैथोलॉजी लैब', 'Verified Pathology Laboratory')}
+                </h3>
+                <p
+                  style={{
+                    margin: 0,
+                    color: 'var(--nitya-text-secondary)',
+                    fontSize: '0.88rem',
+                  }}
+                >
+                  {t(
+                    'सैंपल कलेक्शन, बारकोड ट्रैकिंग, सैंपल लाइफसाइकल, सुरक्षित Google Drive रिपोर्ट अपलोड और UPI पेआउट प्रबंधन।',
+                    'Sample collection, barcode tracking, sample lifecycle, secure Google Drive report upload, and UPI payout summary.'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => void loadPartnerClinicalData()}
+                disabled={isLoading}
+              >
+                {t('डैशबोर्ड रीफ्रेश करें', 'Refresh Dashboard')}
+              </button>
             </div>
-          ) : (
-            <form onSubmit={(e) => void handleUploadLabReport(e)}>
+
+            {/* 1. Dashboard Overview & Booking Statistics */}
+            {summary && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))',
+                  gap: '0.75rem',
+                  marginBottom: '1.25rem',
+                }}
+              >
+                <div
+                  style={{
+                    padding: '0.85rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.6rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                    {t('कुल लैब बुकिंग', 'Total Lab Bookings')}
+                  </small>
+                  <div
+                    style={{
+                      fontSize: '1.35rem',
+                      fontWeight: 700,
+                      color: 'var(--nitya-deep-emerald)',
+                    }}
+                  >
+                    {summary.totalBookings}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    padding: '0.85rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.6rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                    {t('नई / स्वीकृत बुकिंग', 'New / Accepted')}
+                  </small>
+                  <div
+                    style={{
+                      fontSize: '1.35rem',
+                      fontWeight: 700,
+                      color: 'var(--nitya-deep-emerald)',
+                    }}
+                  >
+                    {summary.newConfirmedCount} / {summary.acceptedCount}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    padding: '0.85rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.6rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                    {t('प्रगति में / पूर्ण बुकिंग', 'In Progress / Completed')}
+                  </small>
+                  <div
+                    style={{
+                      fontSize: '1.35rem',
+                      fontWeight: 700,
+                      color: 'var(--nitya-deep-emerald)',
+                    }}
+                  >
+                    {summary.inProgressCount} / {summary.completedCount}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    padding: '0.85rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.6rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                    {t('जांच प्रक्रिया में सैंपल', 'Samples in Processing')}
+                  </small>
+                  <div
+                    style={{
+                      fontSize: '1.35rem',
+                      fontWeight: 700,
+                      color: 'var(--nitya-deep-emerald)',
+                    }}
+                  >
+                    {summary.samplesInProcessingCount}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    padding: '0.85rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.6rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                    {t('रिपोर्ट तैयार (REPORT_READY)', 'Reports Ready')}
+                  </small>
+                  <div
+                    style={{
+                      fontSize: '1.35rem',
+                      fontWeight: 700,
+                      color: '#0e7c61',
+                    }}
+                  >
+                    {summary.reportsReadyCount}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    padding: '0.85rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.6rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                    {t('पुनः सैंपल / अस्वीकृत', 'Recollection / Rejected')}
+                  </small>
+                  <div
+                    style={{
+                      fontSize: '1.35rem',
+                      fontWeight: 700,
+                      color:
+                        summary.recollectionOrRejectedCount > 0
+                          ? '#b42318'
+                          : 'var(--nitya-deep-emerald)',
+                    }}
+                  >
+                    {summary.recollectionOrRejectedCount}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 2. Search by Booking ID / Patient Reference & Status Filters */}
+            <div
+              style={{
+                padding: '1rem',
+                background: 'var(--nitya-soft-sage)',
+                borderRadius: '0.65rem',
+                marginBottom: '1.25rem',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '0.5rem',
+                  marginBottom: '0.75rem',
+                }}
+              >
+                {[
+                  {
+                    key: 'ALL',
+                    hi: 'सभी बुकिंग (All)',
+                    en: 'All Bookings',
+                  },
+                  {
+                    key: 'CONFIRMED',
+                    hi: 'नई बुकिंग (CONFIRMED)',
+                    en: 'New (CONFIRMED)',
+                  },
+                  {
+                    key: 'PARTNER_ACCEPTED',
+                    hi: 'स्वीकृत (ACCEPTED)',
+                    en: 'Accepted (PARTNER_ACCEPTED)',
+                  },
+                  {
+                    key: 'IN_PROGRESS',
+                    hi: 'प्रगति में (IN_PROGRESS)',
+                    en: 'In Progress',
+                  },
+                  {
+                    key: 'COMPLETED_GROUP',
+                    hi: 'पूर्ण बुकिंग (COMPLETED)',
+                    en: 'Completed',
+                  },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    className={
+                      bookingStatusFilter === tab.key
+                        ? 'btn btn-primary'
+                        : 'btn btn-outline'
+                    }
+                    onClick={() => setBookingStatusFilter(tab.key)}
+                  >
+                    {t(tab.hi, tab.en)}
+                  </button>
+                ))}
+              </div>
+
               <div className="grid-2">
-                <div className="form-group">
+                <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label">
-                    {t('पात्र मरीज बुकिंग चुनें *', 'Select Eligible Patient Booking *')}
+                    {t(
+                      'बुकिंग ID / मरीज संदर्भ / बारकोड से खोजें',
+                      'Search by Booking ID, Patient Ref, or Sample Barcode'
+                    )}
+                  </label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t(
+                      'उदा. LAB-12AB34CD, NITYA-PAT-..., या बारकोड',
+                      'e.g. LAB-12AB34CD, Patient ID, or Sample Barcode'
+                    )}
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">
+                    {t('सैंपल स्थिति फ़िल्टर', 'Filter by Sample Lifecycle Status')}
                   </label>
                   <select
                     className="form-select"
-                    value={selectedBookingId}
-                    onChange={(e) => setSelectedBookingId(e.target.value)}
-                    required
+                    value={sampleStatusFilter}
+                    onChange={(e) => setSampleStatusFilter(e.target.value)}
                   >
-                    {eligibleBookings.map((b) => (
-                      <option key={b.bookingId} value={b.bookingId}>
-                        {b.patientFullName} ({b.patientCode}) — {b.serviceTitle} [
-                        {b.bookingStatus}]
+                    <option value="">
+                      {t('सभी सैंपल स्थितियाँ (All Sample Statuses)', 'All Sample Statuses')}
+                    </option>
+                    {SAMPLE_STATUS_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {t(opt.hi, opt.en)}
                       </option>
                     ))}
                   </select>
                 </div>
-
-                <div className="form-group">
-                  <label className="form-label">
-                    {t('जांच रिपोर्ट का शीर्षक *', 'Lab Report Title *')}
-                  </label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    required
-                    minLength={2}
-                    maxLength={160}
-                    value={reportTitle}
-                    onChange={(e) => setReportTitle(e.target.value)}
-                    placeholder={t(
-                      'उदा. CBC एवं लिपिड प्रोफाइल रिपोर्ट',
-                      'e.g. Complete Blood Count (CBC) & Lipid Profile'
-                    )}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">
-                    {t('पैथोलॉजिस्ट / डॉक्टर का नाम', 'Pathologist / Signatory Doctor')}
-                  </label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    maxLength={120}
-                    value={doctorName}
-                    onChange={(e) => setDoctorName(e.target.value)}
-                    placeholder={t('उदा. डॉ. अनिल वर्मा (MD Pathology)', 'e.g. Dr. Anil Verma (MD Pathology)')}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">
-                    {t('रिपोर्ट जारी होने की तिथि *', 'Report Date *')}
-                  </label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    required
-                    value={reportDate}
-                    onChange={(e) => setReportDate(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">
-                    {t('लैब रिपोर्ट PDF / छवि (अधिकतम 10 MB) *', 'Lab Report PDF / Image (Max 10 MB) *')}
-                  </label>
-                  <input
-                    type="file"
-                    className="form-input"
-                    accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"
-                    required
-                    onChange={handleLabFileSelect}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">
-                    {t('लैब क्लिनिकल टिप्पणी (वैकल्पिक)', 'Clinical Remarks (Optional)')}
-                  </label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    maxLength={1000}
-                    value={clinicalNotes}
-                    onChange={(e) => setClinicalNotes(e.target.value)}
-                    placeholder={t(
-                      'उदा. फास्टिंग सैंपल सत्यापित',
-                      'e.g. Fasting venous sample verified'
-                    )}
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={isUploading}
-              >
-                {isUploading
-                  ? t('रिपोर्ट अपलोड हो रही है...', 'Uploading lab report...')
-                  : t(
-                      'मरीज के खाते में लैब रिपोर्ट अपलोड करें',
-                      'Upload Lab Report to Patient Account'
-                    )}
-              </button>
-            </form>
-          )}
-
-          {uploadedReports.length > 0 && (
-            <div style={{ marginTop: '1.25rem' }}>
-              <h4 style={{ margin: '0 0 0.5rem', color: 'var(--nitya-deep-emerald)' }}>
-                {t(
-                  'आपकी लैब द्वारा अपलोड की गई रिपोर्ट',
-                  'Reports Uploaded by Your Laboratory'
-                )}{' '}
-                ({uploadedReports.length})
-              </h4>
-              <div style={{ display: 'grid', gap: '0.5rem' }}>
-                {uploadedReports.map((rep) => (
-                  <div
-                    key={rep.id}
-                    style={{
-                      padding: '0.65rem 0.9rem',
-                      background: 'var(--nitya-ivory)',
-                      borderRadius: '0.5rem',
-                      fontSize: '0.86rem',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: '0.5rem',
-                    }}
-                  >
-                    <span>
-                      <strong>{rep.title}</strong> — {rep.patientFullName} (
-                      {rep.patientCode}) • {rep.reportDate}
-                    </span>
-                    <span className="badge badge-verified">
-                      {t('मरीज को वितरित', 'DELIVERED TO PATIENT')}
-                    </span>
-                  </div>
-                ))}
               </div>
             </div>
+
+            {/* 3. Bookings List & Active Selection */}
+            {isLoading ? (
+              <p>
+                {t(
+                  'लैब बुकिंग और सैंपल स्थिति लोड हो रही हैं...',
+                  'Loading lab bookings and sample lifecycle records...'
+                )}
+              </p>
+            ) : eligibleBookings.length === 0 ? (
+              <div
+                style={{
+                  padding: '1.25rem',
+                  background: 'var(--nitya-ivory)',
+                  borderRadius: '0.6rem',
+                }}
+              >
+                <p style={{ margin: 0 }}>
+                  {t(
+                    'चयनित फ़िल्टर/खोज के लिए कोई पात्र बुकिंग नहीं मिली।',
+                    'No eligible laboratory bookings match the current search or filter.'
+                  )}
+                </p>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'grid',
+                  gap: '0.65rem',
+                  marginBottom: '1.5rem',
+                }}
+              >
+                {eligibleBookings.map((b) => {
+                  const isSelected = b.bookingId === selectedBookingId;
+                  return (
+                    <div
+                      key={b.bookingId}
+                      onClick={() => setSelectedBookingId(b.bookingId)}
+                      style={{
+                        padding: '0.85rem 1rem',
+                        borderRadius: '0.6rem',
+                        border: isSelected
+                          ? '2px solid var(--nitya-deep-emerald)'
+                          : '1px solid var(--nitya-border)',
+                        background: isSelected
+                          ? '#f0faf5'
+                          : 'var(--nitya-ivory)',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '0.65rem',
+                      }}
+                    >
+                      <div>
+                        <div
+                          style={{
+                            fontWeight: 700,
+                            color: 'var(--nitya-deep-emerald)',
+                          }}
+                        >
+                          {b.patientFullName} ({b.patientCode}) —{' '}
+                          {b.serviceTitle}
+                        </div>
+                        <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                          {t('बुकिंग संदर्भ:', 'Booking Ref:')}{' '}
+                          <strong>
+                            {b.bookingReference || b.bookingId.slice(0, 8)}
+                          </strong>{' '}
+                          • {t('माध्यम:', 'Mode:')} {b.deliveryMode} •{' '}
+                          {new Date(b.startDateTime).toLocaleString('en-IN', {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}
+                          {b.sampleBarcode
+                            ? ` • Barcode: ${b.sampleBarcode}`
+                            : ''}
+                        </small>
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: '0.45rem',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <span className="badge badge-gold">
+                          {b.bookingStatus}
+                        </span>
+                        <span className="badge badge-verified">
+                          {b.sampleStatus || 'PENDING_COLLECTION'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 4. Selected Booking Details + Sample Collection & Barcode Lifecycle Management */}
+            {selectedBooking && (
+              <div
+                style={{
+                  borderTop: '1px solid var(--nitya-border)',
+                  paddingTop: '1.25rem',
+                  display: 'grid',
+                  gap: '1.5rem',
+                }}
+              >
+                {/* Patient & Sample Collection Details Summary */}
+                <div
+                  style={{
+                    padding: '1rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.65rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <h4
+                    style={{
+                      margin: '0 0 0.5rem',
+                      color: 'var(--nitya-deep-emerald)',
+                    }}
+                  >
+                    {t(
+                      'चयनित बुकिंग एवं सैंपल कलेक्शन विवरण',
+                      'Selected Booking & Sample Collection Details'
+                    )}
+                  </h4>
+                  <div className="grid-2" style={{ fontSize: '0.9rem' }}>
+                    <div>
+                      <strong>{t('मरीज का नाम:', 'Patient Name:')}</strong>{' '}
+                      {selectedBooking.patientFullName} (
+                      {selectedBooking.patientCode})
+                      <br />
+                      <strong>{t('बुकिंग ID:', 'Booking ID:')}</strong>{' '}
+                      {selectedBooking.bookingId}
+                      <br />
+                      <strong>{t('जांच सेवा:', 'Diagnostic Test:')}</strong>{' '}
+                      {selectedBooking.serviceTitle} (
+                      {selectedBooking.serviceCode})
+                    </div>
+                    <div>
+                      <strong>
+                        {t('सैंपल कलेक्शन माध्यम:', 'Collection Mode:')}
+                      </strong>{' '}
+                      {selectedBooking.deliveryMode}
+                      <br />
+                      <strong>
+                        {t('कलेक्शन पता / शहर:', 'Collection Address / City:')}
+                      </strong>{' '}
+                      {selectedBooking.serviceAddressLine ||
+                        selectedBooking.patientCity ||
+                        t('लैब केंद्र', 'Lab Center')}
+                      <br />
+                      <strong>
+                        {t('वर्तमान सैंपल स्थिति:', 'Current Sample Status:')}
+                      </strong>{' '}
+                      <span className="badge badge-verified">
+                        {selectedBooking.sampleStatus || 'PENDING_COLLECTION'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Sample Type, Barcode & Lifecycle Status Update Form */}
+                <form
+                  onSubmit={(e) => void handleUpdateSampleStatus(e)}
+                  style={{
+                    padding: '1.15rem',
+                    background: '#f8fcf9',
+                    borderRadius: '0.65rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <h4
+                    style={{
+                      margin: '0 0 0.65rem',
+                      color: 'var(--nitya-deep-emerald)',
+                    }}
+                  >
+                    {t(
+                      '1. सैंपल बारकोड एवं सैंपल लाइफसाइकल स्थिति अपडेट करें',
+                      '1. Sample Barcode & Lifecycle Status Tracking'
+                    )}
+                  </h4>
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label className="form-label">
+                        {t('सैंपल बारकोड (Unique Barcode) *', 'Sample Barcode (Unique) *')}
+                      </label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        required
+                        minLength={4}
+                        maxLength={64}
+                        value={sampleBarcode}
+                        onChange={(e) => setSampleBarcode(e.target.value)}
+                        placeholder="e.g. NITYA-LAB-89AF12"
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        {t('सैंपल का प्रकार (Sample Type) *', 'Sample Type *')}
+                      </label>
+                      <select
+                        className="form-select"
+                        value={sampleType}
+                        onChange={(e) =>
+                          setSampleType(e.target.value as LabSampleTypeValue)
+                        }
+                      >
+                        {SAMPLE_TYPE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {t(opt.hi, opt.en)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        {t(
+                          'सैंपल लाइफसाइकल स्थिति (Sample Lifecycle Status) *',
+                          'Sample Lifecycle Status *'
+                        )}
+                      </label>
+                      <select
+                        className="form-select"
+                        value={sampleStatus}
+                        onChange={(e) =>
+                          setSampleStatus(e.target.value as LabSampleStatusType)
+                        }
+                      >
+                        {SAMPLE_STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {t(opt.hi, opt.en)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        {t(
+                          'फ्लेबोटोमिस्ट / सैंपल संग्राहक का नाम',
+                          'Phlebotomist / Collector Name'
+                        )}
+                      </label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        maxLength={120}
+                        value={collectorName}
+                        onChange={(e) => setCollectorName(e.target.value)}
+                        placeholder={t(
+                          'उदा. राजेश शर्मा (Phlebotomist)',
+                          'e.g. Rajesh Sharma (Phlebotomist)'
+                        )}
+                      />
+                    </div>
+                  </div>
+
+                  {(sampleStatus === 'RECOLLECTION_REQUIRED' ||
+                    sampleStatus === 'REJECTED') && (
+                    <div className="form-group">
+                      <label
+                        className="form-label"
+                        style={{ color: '#b42318', fontWeight: 700 }}
+                      >
+                        {t(
+                          'पुनः सैंपल या अस्वीकृति का अनिवार्य कारण (Mandatory Reason) *',
+                          'Mandatory Clinical Reason for Recollection / Rejection *'
+                        )}
+                      </label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        required
+                        minLength={5}
+                        maxLength={400}
+                        value={sampleReason}
+                        onChange={(e) => setSampleReason(e.target.value)}
+                        placeholder={t(
+                          'उदा. सैंपल हेमोलाइज्ड था / अपर्याप्त मात्रा — पुनः सैंपल आवश्यक',
+                          'e.g. Hemolyzed specimen / insufficient volume — recollection required'
+                        )}
+                      />
+                    </div>
+                  )}
+
+                  <div className="form-group">
+                    <label className="form-label">
+                      {t('सैंपल कलेक्शन / लैब नोट्स', 'Sample Collection / Handling Notes')}
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      maxLength={500}
+                      value={sampleNotes}
+                      onChange={(e) => setSampleNotes(e.target.value)}
+                      placeholder={t(
+                        'उदा. कोल्ड-चेन बॉक्स में प्राप्त, फास्टिंग सत्यापित',
+                        'e.g. Received in cold-chain box, fasting verified'
+                      )}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={isUpdatingSample}
+                  >
+                    {isUpdatingSample
+                      ? t('सैंपल स्थिति सहेजी जा रही है...', 'Saving sample status...')
+                      : t(
+                          'सैंपल बारकोड और स्थिति अपडेट करें',
+                          'Save Sample Barcode & Lifecycle Status'
+                        )}
+                  </button>
+
+                  {/* Timestamp & Event History Timeline */}
+                  {selectedBooking.sampleTracking &&
+                    selectedBooking.sampleTracking.eventHistory.length > 0 && (
+                      <div style={{ marginTop: '1rem' }}>
+                        <h5
+                          style={{
+                            margin: '0 0 0.45rem',
+                            color: 'var(--nitya-deep-emerald)',
+                          }}
+                        >
+                          {t(
+                            'सैंपल स्थिति परिवर्तन इतिहास (Timestamp & Event History)',
+                            'Sample Status Change Timestamp & Event History'
+                          )}
+                        </h5>
+                        <div style={{ display: 'grid', gap: '0.4rem' }}>
+                          {selectedBooking.sampleTracking.eventHistory.map(
+                            (ev) => (
+                              <div
+                                key={ev.id}
+                                style={{
+                                  padding: '0.5rem 0.75rem',
+                                  background: 'var(--nitya-ivory)',
+                                  borderRadius: '0.45rem',
+                                  fontSize: '0.82rem',
+                                  borderLeft:
+                                    '3px solid var(--nitya-deep-emerald)',
+                                }}
+                              >
+                                <strong>{ev.status}</strong> • Barcode:{' '}
+                                <code>{ev.sampleBarcode}</code> ({ev.sampleType})
+                                •{' '}
+                                {new Date(ev.timestamp).toLocaleString(
+                                  'en-IN',
+                                  {
+                                    dateStyle: 'medium',
+                                    timeStyle: 'short',
+                                  }
+                                )}
+                                {ev.reason ? (
+                                  <div style={{ color: '#b42318' }}>
+                                    <strong>
+                                      {t('कारण:', 'Reason:')}
+                                    </strong>{' '}
+                                    {ev.reason}
+                                  </div>
+                                ) : null}
+                                {ev.notes ? (
+                                  <div
+                                    style={{
+                                      color: 'var(--nitya-text-secondary)',
+                                    }}
+                                  >
+                                    {ev.notes}
+                                  </div>
+                                ) : null}
+                              </div>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    )}
+                </form>
+
+                {/* 5. Lab Report Upload Form (with Progress & Duplicate Handling) */}
+                <form
+                  onSubmit={(e) => void handleUploadLabReport(e)}
+                  style={{
+                    padding: '1.15rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.65rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <h4
+                    style={{
+                      margin: '0 0 0.5rem',
+                      color: 'var(--nitya-deep-emerald)',
+                    }}
+                  >
+                    {t(
+                      '2. चयनित बुकिंग के लिए लैब रिपोर्ट अपलोड करें (Private Google Drive)',
+                      '2. Upload Verified Lab Report for Selected Booking (Private Google Drive)'
+                    )}
+                  </h4>
+                  <p
+                    style={{
+                      margin: '0 0 0.85rem',
+                      fontSize: '0.86rem',
+                      color: 'var(--nitya-text-secondary)',
+                    }}
+                  >
+                    {t(
+                      'केवल PDF, PNG या JPEG (अधिकतम 10 MB)। अपलोड सफल होते ही सैंपल स्थिति स्वतः REPORT_READY हो जाएगी और मरीज को रिपोर्ट दिखने लगेगी।',
+                      'Only PDF, PNG, or JPEG (max 10 MB). Upon upload, sample status automatically transitions to REPORT_READY and the report appears in the patient’s Medical Records.'
+                    )}
+                  </p>
+
+                  <div className="grid-2">
+                    <div className="form-group">
+                      <label className="form-label">
+                        {t('जांच रिपोर्ट का शीर्षक *', 'Lab Report Title *')}
+                      </label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        required
+                        minLength={2}
+                        maxLength={160}
+                        value={reportTitle}
+                        onChange={(e) => setReportTitle(e.target.value)}
+                        placeholder={t(
+                          'उदा. CBC एवं लिपिड प्रोफाइल रिपोर्ट',
+                          'e.g. Complete Blood Count (CBC) & Lipid Profile'
+                        )}
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        {t(
+                          'पैथोलॉजिस्ट / डॉक्टर का नाम',
+                          'Pathologist / Signatory Doctor'
+                        )}
+                      </label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        maxLength={120}
+                        value={doctorName}
+                        onChange={(e) => setDoctorName(e.target.value)}
+                        placeholder={t(
+                          'उदा. डॉ. अनिल वर्मा (MD Pathology)',
+                          'e.g. Dr. Anil Verma (MD Pathology)'
+                        )}
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        {t('रिपोर्ट जारी होने की तिथि *', 'Report Date *')}
+                      </label>
+                      <input
+                        type="date"
+                        className="form-input"
+                        required
+                        value={reportDate}
+                        onChange={(e) => setReportDate(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        {t(
+                          'लैब रिपोर्ट PDF / छवि (अधिकतम 10 MB) *',
+                          'Lab Report PDF / Image (Max 10 MB) *'
+                        )}
+                      </label>
+                      <input
+                        type="file"
+                        className="form-input"
+                        accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg"
+                        required
+                        onChange={handleLabFileSelect}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label">
+                      {t(
+                        'लैब क्लिनिकल टिप्पणी (वैकल्पिक)',
+                        'Clinical Remarks (Optional)'
+                      )}
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      maxLength={1000}
+                      value={clinicalNotes}
+                      onChange={(e) => setClinicalNotes(e.target.value)}
+                      placeholder={t(
+                        'उदा. फास्टिंग सैंपल सत्यापित',
+                        'e.g. Fasting venous sample verified'
+                      )}
+                    />
+                  </div>
+
+                  {selectedBooking.uploadedReportCount > 0 && (
+                    <div className="form-group">
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.5rem',
+                          fontSize: '0.88rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={replaceExisting}
+                          onChange={(e) => setReplaceExisting(e.target.checked)}
+                        />
+                        <span>
+                          {t(
+                            'इस बुकिंग की पुरानी रिपोर्ट को संशोधित/नई रिपोर्ट से बदलें (Replace existing report)',
+                            'Replace existing uploaded report for this booking with this revised version'
+                          )}
+                        </span>
+                      </label>
+                    </div>
+                  )}
+
+                  {isUploading && uploadProgressPct > 0 && (
+                    <div
+                      style={{
+                        marginBottom: '0.75rem',
+                        background: '#e2ece7',
+                        borderRadius: '999px',
+                        overflow: 'hidden',
+                        height: '8px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${uploadProgressPct}%`,
+                          height: '100%',
+                          background: 'var(--nitya-deep-emerald)',
+                          transition: 'width 0.25s ease',
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={isUploading}
+                  >
+                    {isUploading
+                      ? t(
+                          `रिपोर्ट अपलोड हो रही है (${uploadProgressPct}%)...`,
+                          `Uploading lab report (${uploadProgressPct}%)...`
+                        )
+                      : t(
+                          'मरीज के खाते में लैब रिपोर्ट अपलोड करें',
+                          'Upload Lab Report to Patient Account'
+                        )}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* 6. Uploaded Reports List */}
+            {uploadedReports.length > 0 && (
+              <div style={{ marginTop: '1.25rem' }}>
+                <h4
+                  style={{
+                    margin: '0 0 0.5rem',
+                    color: 'var(--nitya-deep-emerald)',
+                  }}
+                >
+                  {t(
+                    'आपकी लैब द्वारा अपलोड की गई रिपोर्ट',
+                    'Reports Uploaded by Your Laboratory'
+                  )}{' '}
+                  ({uploadedReports.length})
+                </h4>
+                <div style={{ display: 'grid', gap: '0.5rem' }}>
+                  {uploadedReports.map((rep) => (
+                    <div
+                      key={rep.id}
+                      style={{
+                        padding: '0.65rem 0.9rem',
+                        background: 'var(--nitya-ivory)',
+                        borderRadius: '0.5rem',
+                        fontSize: '0.86rem',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '0.5rem',
+                      }}
+                    >
+                      <span>
+                        <strong>{rep.title}</strong> — {rep.patientFullName} (
+                        {rep.patientCode}) • {rep.reportDate}
+                        {rep.sampleBarcode
+                          ? ` • Barcode: ${rep.sampleBarcode}`
+                          : ''}
+                      </span>
+                      <span className="badge badge-verified">
+                        {t('REPORT_READY • मरीज को वितरित', 'REPORT_READY • DELIVERED')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* 7. Lab Partner Earnings & UPI VPA-Only Payout Summary */}
+          {payoutSummary && (
+            <section className="card">
+              <span className="badge badge-gold">
+                {t(
+                  'लैब पार्टनर कमाई एवं UPI VPA पेआउट विवरण',
+                  'LAB PARTNER EARNINGS & UPI VPA PAYOUT SUMMARY'
+                )}
+              </span>
+              <h3
+                style={{
+                  margin: '0.5rem 0 0.35rem',
+                  color: 'var(--nitya-deep-emerald)',
+                }}
+              >
+                {t(
+                  'कमाई, निपटान और UPI VPA पेआउट इतिहास',
+                  'Lab Earnings, Settlements & UPI VPA Payout History'
+                )}
+              </h3>
+              <p
+                style={{
+                  margin: '0 0 0.85rem',
+                  fontSize: '0.88rem',
+                  color: 'var(--nitya-text-secondary)',
+                }}
+              >
+                {t(
+                  'सुरक्षा नियम (UPI VPA Only): लैब पार्टनर पेआउट केवल सत्यापित UPI VPA (UPI ID) के माध्यम से होते हैं। हम कभी भी Bank Account Number, IFSC, UPI PIN या OTP नहीं माँगते।',
+                  'Security Policy (UPI VPA Only): Lab partner payouts use verified UPI VPA addresses only. We never collect Bank Account Numbers, IFSC, UPI PIN, or OTP.'
+                )}
+              </p>
+
+              <div className="grid-3" style={{ marginBottom: '1rem' }}>
+                <div
+                  style={{
+                    padding: '0.85rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.55rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                    {t('कुल बुकिंग नेट अंश', 'Total Booking Net Share')}
+                  </small>
+                  <div
+                    style={{
+                      fontSize: '1.2rem',
+                      fontWeight: 700,
+                      color: 'var(--nitya-deep-emerald)',
+                    }}
+                  >
+                    {formatPaiseToInr(payoutSummary.totalBookingNetPayablePaise)}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    padding: '0.85rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.55rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                    {t('पेआउट हेतु पात्र राशि', 'Eligible for Payout')}
+                  </small>
+                  <div
+                    style={{
+                      fontSize: '1.2rem',
+                      fontWeight: 700,
+                      color: 'var(--nitya-deep-emerald)',
+                    }}
+                  >
+                    {formatPaiseToInr(payoutSummary.eligibleForPayoutPaise)}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    padding: '0.85rem',
+                    background: 'var(--nitya-ivory)',
+                    borderRadius: '0.55rem',
+                    border: '1px solid var(--nitya-border)',
+                  }}
+                >
+                  <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                    {t('भुगतान की गई राशि (Settled)', 'Settled / Paid Out')}
+                  </small>
+                  <div
+                    style={{
+                      fontSize: '1.2rem',
+                      fontWeight: 700,
+                      color: '#0e7c61',
+                    }}
+                  >
+                    {formatPaiseToInr(payoutSummary.settledPaidPaise)}
+                  </div>
+                </div>
+              </div>
+
+              {payoutSummary.upiPayoutAccounts.length > 0 && (
+                <div style={{ fontSize: '0.86rem' }}>
+                  <strong>
+                    {t('पंजीकृत UPI VPA खाते:', 'Registered UPI VPA Accounts:')}
+                  </strong>{' '}
+                  {payoutSummary.upiPayoutAccounts
+                    .map(
+                      (a) =>
+                        `${a.beneficiaryName} (${a.upiVpaMasked} • ${a.verificationStatus})`
+                    )
+                    .join(' | ')}
+                </div>
+              )}
+            </section>
           )}
-        </section>
+        </>
       )}
 
       {/* SECTION B: PATIENT RECORDS SHARED WITH THIS DOCTOR / PROVIDER */}
@@ -448,41 +1510,42 @@ export const PartnerMedicalRecordsSection: React.FC<
                 className="card"
                 style={{ background: 'var(--nitya-ivory)' }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span className="badge badge-verified">{item.category}</span>
-                  <small style={{ color: 'var(--nitya-text-muted)' }}>
-                    {t('समाप्ति:', 'Expires:')}{' '}
-                    {new Date(item.expiresAt).toLocaleString('en-IN')}
-                  </small>
-                </div>
+                <span className="badge badge-verified">{item.category}</span>
                 <h4
                   style={{
-                    margin: '0.5rem 0 0.25rem',
+                    margin: '0.45rem 0 0.25rem',
                     color: 'var(--nitya-deep-emerald)',
                   }}
                 >
                   {item.title}
                 </h4>
-                <p style={{ fontSize: '0.86rem', margin: '0.25rem 0' }}>
-                  <strong>{t('मरीज:', 'Patient:')}</strong> {item.patientFullName} (
-                  {item.patientCode})
-                  <br />
-                  <strong>{t('साझा करने का उद्देश्य:', 'Purpose:')}</strong>{' '}
-                  {item.purpose}
+                <p
+                  style={{
+                    margin: '0 0 0.5rem',
+                    fontSize: '0.86rem',
+                    color: 'var(--nitya-text-secondary)',
+                  }}
+                >
+                  <strong>{t('मरीज:', 'Patient:')}</strong>{' '}
+                  {item.patientFullName} ({item.patientCode})
                   <br />
                   <strong>{t('रिपोर्ट तिथि:', 'Report Date:')}</strong>{' '}
                   {item.reportDate}
+                  <br />
+                  <strong>{t('उद्देश्य:', 'Purpose:')}</strong> {item.purpose}
+                  <br />
+                  <strong>{t('मान्य समय:', 'Expires:')}</strong>{' '}
+                  {new Date(item.expiresAt).toLocaleString()}
                 </p>
                 <button
                   type="button"
                   className="btn btn-primary"
-                  style={{ marginTop: '0.5rem' }}
                   disabled={busyShareId === item.shareId}
                   onClick={() => void handleDownloadSharedRecord(item)}
                 >
                   {busyShareId === item.shareId
                     ? t('डाउनलोड हो रहा है...', 'Downloading...')
-                    : t('सुरक्षित रूप से डाउनलोड करें (Audited)', 'Download Shared Report (Audited)')}
+                    : t('रिपोर्ट देखें / डाउनलोड करें', 'View / Download Report')}
                 </button>
               </article>
             ))}

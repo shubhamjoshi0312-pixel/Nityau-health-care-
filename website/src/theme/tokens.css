@@ -1,24 +1,31 @@
 :root {
-  /* Official NityaAyu Healthcare Brand Palette */
-  --nitya-deep-emerald: #075B49;
-  --nitya-emerald: #0E8B70;
-  --nitya-emerald-hover: #0B725C;
-  --nitya-ivory: #F7F8F3;
+  /* Official AYUVDWAR (आयुव्द्वार) Healthcare Brand Palette — स्वास्थ्य सेवा, आपके द्वार */
+  --ayuvdwar-primary: #087A55;
+  --ayuvdwar-deep-green: #064B38;
+  --ayuvdwar-soft-mint: #E9F3ED;
+  --ayuvdwar-warm-white: #F7F9F7;
+  --ayuvdwar-text: #25352E;
+
+  /* Mapped Design Tokens across the Web Ecosystem */
+  --nitya-deep-emerald: #064B38;
+  --nitya-emerald: #087A55;
+  --nitya-emerald-hover: #064B38;
+  --nitya-ivory: #F7F9F7;
   --nitya-gold: #D7B66D;
   --nitya-gold-soft: #FBF6E9;
-  --nitya-teal-mist: #D8F1E9;
-  --nitya-soft-sage: #EAF3EE;
+  --nitya-teal-mist: #E9F3ED;
+  --nitya-soft-sage: #E9F3ED;
   --nitya-surface: #FFFFFF;
   --nitya-border: #D4E4DC;
-  --nitya-text-primary: #102A23;
+  --nitya-text-primary: #25352E;
   --nitya-text-secondary: #3E5950;
-  --nitya-text-muted: #647D74;
+  --nitya-text-muted: #5C746B;
   --nitya-emergency-coral: #C93B3B;
   --nitya-emergency-bg: #FDF2F2;
   --nitya-warning-amber: #B45309;
   --nitya-warning-bg: #FEF3C7;
-  --nitya-success-green: #065F46;
-  --nitya-success-bg: #D1FAE5;
+  --nitya-success-green: #064B38;
+  --nitya-success-bg: #E9F3ED;
 
   /* Typography — Plus Jakarta Sans + Noto Sans Devanagari */
   --font-bilingual: 'Plus Jakarta Sans', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -28,8 +35,8 @@
   --radius-md: 14px;
   --radius-lg: 20px;
   --radius-pill: 9999px;
-  --shadow-card: 0 4px 18px rgba(7, 91, 73, 0.07);
-  --shadow-elevated: 0 10px 30px rgba(7, 91, 73, 0.13);
+  --shadow-card: 0 4px 18px rgba(6, 75, 56, 0.07);
+  --shadow-elevated: 0 10px 30px rgba(6, 75, 56, 0.13);
 }
 
 *,
@@ -513,50 +520,50 @@ textarea {
 }
 
 
-/* Original NityaAyu public website visual language */
-.public-site{min-height:100vh;background:#f7f9f5;color:#18352e;font-family:var(--font-bilingual)}
-.public-header{position:sticky;top:0;z-index:50;background:#ffffffed;border-bottom:1px solid #dce8e0;backdrop-filter:blur(14px)}
+/* Official AYUVDWAR (आयुव्द्वार) public website visual language */
+.public-site{min-height:100vh;background:#F7F9F7;color:#25352E;font-family:var(--font-bilingual)}
+.public-header{position:sticky;top:0;z-index:50;background:#ffffffed;border-bottom:1px solid #d4e4dc;backdrop-filter:blur(14px)}
 .public-header-inner{width:min(1120px,calc(100% - 36px));min-height:76px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:18px}
-.public-brand{display:flex;align-items:center;gap:12px;color:#075b49}
+.public-brand{display:flex;align-items:center;gap:12px;color:#064B38}
 .public-brand strong{display:block;font-size:19px;line-height:1.2;font-weight:800}
-.public-brand small{display:block;color:#61766e;font-size:10px;letter-spacing:.12em;font-weight:700}
-.public-location{color:#61766e;font-size:13px;font-weight:650}
+.public-brand small{display:block;color:#087A55;font-size:11px;letter-spacing:.08em;font-weight:700}
+.public-location{color:#3E5950;font-size:13px;font-weight:650}
 .public-main{width:min(1120px,calc(100% - 36px));margin:auto;padding:0 0 42px}
-.public-hero{display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;padding:54px 0 44px;background:radial-gradient(ellipse at 22% 10%,#d9eee2 0,transparent 48%)}
-.public-eyebrow,.public-section-heading>span{color:#0b8065;font-size:12px;font-weight:850;letter-spacing:.12em}
-.public-intro h1{font-size:clamp(34px,5vw,56px);line-height:1.14;letter-spacing:-.035em;color:#075b49;margin:14px 0}
-.public-intro>p{font-size:17px;line-height:1.7;color:#61766e;max-width:570px}
-.public-trust{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px;color:#557167;font-size:13px;font-weight:700}
-.public-trust span:before{content:'✓';color:#0b8065;margin-right:7px}
-.public-auth-card{background:#fff;border:1px solid #dce8e0;border-radius:22px;padding:16px;box-shadow:0 16px 44px #143d2b12}
+.public-hero{display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;padding:54px 0 44px;background:radial-gradient(ellipse at 22% 10%,#E9F3ED 0,transparent 48%)}
+.public-eyebrow,.public-section-heading>span{color:#087A55;font-size:12px;font-weight:850;letter-spacing:.12em}
+.public-intro h1{font-size:clamp(34px,5vw,56px);line-height:1.14;letter-spacing:-.035em;color:#064B38;margin:14px 0}
+.public-intro>p{font-size:17px;line-height:1.7;color:#25352E;max-width:570px}
+.public-trust{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px;color:#3E5950;font-size:13px;font-weight:700}
+.public-trust span:before{content:'✓';color:#087A55;margin-right:7px}
+.public-auth-card{background:#fff;border:1px solid #d4e4dc;border-radius:22px;padding:16px;box-shadow:0 16px 44px #064B3812}
 .public-auth-card>div{max-width:none!important}
 .public-auth-card .page-toolbar{padding:0;border:0;box-shadow:none;margin:0 0 12px;background:transparent}
 .public-auth-card .page-toolbar>button{display:none}
 .public-auth-card .page-toolbar .badge{margin-left:auto}
 .public-auth-card .card{border:0;box-shadow:none;padding:10px}
-.public-auth-card h1{color:#075b49}
+.public-auth-card h1{color:#064B38}
 .public-auth-card .btn{border-radius:999px}
 .public-services{padding:34px 0 20px}
 .public-section-heading{text-align:center;margin:0 auto 25px;max-width:700px}
-.public-section-heading h2{font-size:clamp(26px,4vw,36px);color:#075b49;margin:8px 0}
+.public-section-heading h2{font-size:clamp(26px,4vw,36px);color:#064B38;margin:8px 0}
 .public-service-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.public-service-grid article{background:#fff;border:1px solid #dce8e0;border-radius:19px;padding:21px;box-shadow:0 8px 24px #143d2b08}
-.public-service-grid article>b{display:grid;place-items:center;width:48px;height:48px;border-radius:15px;background:#eaf5ef;font-size:24px;margin-bottom:12px}
-.public-service-grid h3{font-size:17px;color:#075b49;margin:0 0 5px}
-.public-service-grid p{font-size:13px;color:#61766e;line-height:1.6;margin:0}
+.public-service-grid article{background:#fff;border:1px solid #d4e4dc;border-radius:19px;padding:21px;box-shadow:0 8px 24px #064B3808}
+.public-service-grid article>b{display:grid;place-items:center;width:48px;height:48px;border-radius:15px;background:#E9F3ED;font-size:24px;margin-bottom:12px}
+.public-service-grid h3{font-size:17px;color:#064B38;margin:0 0 5px}
+.public-service-grid p{font-size:13px;color:#3E5950;line-height:1.6;margin:0}
 .public-emergency{margin:20px 0 0;padding:15px 18px;border:1px solid #eadbb6;border-radius:15px;background:#fff9e9;color:#66532b;font-size:13px}
-.public-footer{background:#073f33;color:#e0eee7;padding:25px max(18px,calc((100% - 1120px)/2));display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-weight:750}
-.public-footer span{color:#d6b45f;font-size:12px;letter-spacing:.08em}
+.public-footer{background:#064B38;color:#E9F3ED;padding:25px max(18px,calc((100% - 1120px)/2));display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-weight:750}
+.public-footer span{color:#D7B66D;font-size:12px;letter-spacing:.08em}
 @media(max-width:800px){.public-hero{grid-template-columns:1fr;gap:18px;padding:38px 0 28px}.public-intro h1{font-size:38px}.public-service-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.public-header-inner{min-height:68px}.public-brand strong{font-size:16px}.public-location{font-size:11px}.public-main{width:calc(100% - 28px)}.public-hero{padding-top:28px}.public-intro h1{font-size:34px}.public-intro>p{font-size:15px}.public-service-grid{grid-template-columns:1fr}.public-auth-card{padding:10px}.public-auth-card .card{padding:8px}}
-/* Patient portal adopts the original white, emerald, sage and gold palette */
-.navbar{background:#ffffffed;color:#075b49;border-bottom:1px solid #dce8e0;border-top:0;box-shadow:0 5px 20px #143d2b0c;backdrop-filter:blur(14px)}
-.brand-button{color:#075b49}.brand-title,.brand-title span:first-child{color:#075b49}.brand-subtitle{color:#61766e}
-.nav-link-btn{background:#fff;color:#49645a;border:1px solid #dce8e0}.nav-link-btn:hover,.nav-link-btn.active{background:#eaf5ef;color:#075b49;border-color:#bfd4c8}
-.emergency-strip{background:#fff9e9;color:#66532b;border-bottom:1px solid #eadbb6}.emergency-strip a{color:#075b49}
+/* Patient & Partner portal adopts the AYUVDWAR Warm White (#F7F9F7), Primary Emerald (#087A55), Deep Green (#064B38), Soft Mint (#E9F3ED) & Gold palette */
+.navbar{background:#ffffffed;color:#064B38;border-bottom:1px solid #d4e4dc;border-top:0;box-shadow:0 5px 20px #064B380c;backdrop-filter:blur(14px)}
+.brand-button{color:#064B38}.brand-title,.brand-title span:first-child{color:#064B38}.brand-subtitle{color:#087A55}
+.nav-link-btn{background:#fff;color:#25352E;border:1px solid #d4e4dc}.nav-link-btn:hover,.nav-link-btn.active{background:#E9F3ED;color:#064B38;border-color:#087A55}
+.emergency-strip{background:#fff9e9;color:#66532b;border-bottom:1px solid #eadbb6}.emergency-strip a{color:#064B38}
 .main-container{max-width:1120px}
-.hero-banner{background:radial-gradient(ellipse at 85% 12%,#d9eee2 0,transparent 42%),linear-gradient(180deg,#f7fbf7,#f7f9f5);color:#18352e;border:1px solid #dce8e0;border-radius:24px;box-shadow:0 12px 34px #143d2b0b}
-.hero-title{color:#075b49}.hero-subtitle{color:#61766e}.hero-badge{background:#fff9e9;color:#66532b;border-color:#eadbb6}
-.card{border-radius:19px;border-color:#dce8e0;box-shadow:0 8px 24px #143d2b08}
-.footer{background:#073f33;border-top:3px solid #d6b45f}
+.hero-banner{background:radial-gradient(ellipse at 85% 12%,#E9F3ED 0,transparent 42%),linear-gradient(180deg,#F7F9F7,#F7F9F7);color:#25352E;border:1px solid #d4e4dc;border-radius:24px;box-shadow:0 12px 34px #064B380b}
+.hero-title{color:#064B38}.hero-subtitle{color:#3E5950}.hero-badge{background:#fff9e9;color:#66532b;border-color:#eadbb6}
+.card{border-radius:19px;border-color:#d4e4dc;box-shadow:0 8px 24px #064B3808}
+.footer{background:#064B38;border-top:3px solid #D7B66D}
 @media(max-width:640px){.navbar-inner{background:#ffffff}.main-container{padding:1.1rem .9rem 2.5rem}}

@@ -52,6 +52,58 @@ data class RemoteMedicalDocumentAccessLog(
   val createdAt: String
 )
 
+data class RemoteLabSampleEvent(
+  val status: String,
+  val timestamp: String,
+  val actorUserId: String,
+  val barcode: String,
+  val sampleType: String,
+  val reason: String? = null,
+  val notes: String? = null
+)
+
+data class RemoteLabSampleTracking(
+  val id: String,
+  val marketplaceBookingId: String,
+  val patientId: String,
+  val partnerProfileId: String,
+  val sampleType: String,
+  val sampleBarcode: String,
+  val status: String,
+  val collectedAt: String?,
+  val receivedAtLabAt: String?,
+  val processingStartedAt: String?,
+  val reportReadyAt: String?,
+  val recollectionRequestedAt: String?,
+  val rejectedAt: String?,
+  val statusReason: String?,
+  val collectorName: String?,
+  val notes: String?,
+  val eventHistory: List<RemoteLabSampleEvent>,
+  val updatedAt: String
+)
+
+data class RemoteLabDashboardSummary(
+  val totalBookings: Int = 0,
+  val newBookingsCount: Int = 0,
+  val acceptedBookingsCount: Int = 0,
+  val inProgressBookingsCount: Int = 0,
+  val completedBookingsCount: Int = 0,
+  val samplesInProcessingCount: Int = 0,
+  val reportsReadyCount: Int = 0,
+  val recollectionOrRejectedCount: Int = 0
+)
+
+data class RemoteLabPayoutSummary(
+  val payoutMode: String = "UPI_VPA_ONLY",
+  val verifiedUpiVpaMasked: String? = null,
+  val hasVerifiedUpiAccount: Boolean = false,
+  val totalCompletedBookingsCount: Int = 0,
+  val totalEarnedNetPaise: Long = 0L,
+  val totalPaidOutNetPaise: Long = 0L,
+  val pendingPayoutNetPaise: Long = 0L
+)
+
 data class RemoteMedicalDocument(
   val id: String,
   val patientId: String,
@@ -80,7 +132,11 @@ data class RemoteMedicalDocument(
   val accessLogs: List<RemoteMedicalDocumentAccessLog>,
   val createdAt: String,
   val patientCode: String? = null,
-  val patientFullName: String? = null
+  val patientFullName: String? = null,
+  val sampleStatus: String? = null,
+  val sampleBarcode: String? = null,
+  val sampleType: String? = null,
+  val sampleEventHistory: List<RemoteLabSampleEvent> = emptyList()
 )
 
 data class RemotePatientMedicalRecordsOverview(
@@ -120,15 +176,30 @@ data class RemoteDownloadedMedicalFile(
 
 data class RemoteLabEligibleBooking(
   val bookingId: String,
+  val bookingReference: String = "",
   val bookingStatus: String,
   val deliveryMode: String,
   val startDateTime: String,
   val patientInternalId: String,
+  val patientId: String = "",
   val patientCode: String,
   val patientFullName: String,
   val serviceTitle: String,
   val serviceCode: String,
-  val uploadedReportCount: Int
+  val totalPayablePaise: Long = 0L,
+  val partnerNetPayoutPaise: Long = 0L,
+  val uploadedReportCount: Int,
+  val sampleTracking: RemoteLabSampleTracking? = null,
+  val latestSampleStatus: String? = null,
+  val latestSampleBarcode: String? = null,
+  val latestSampleType: String? = null,
+  val latestReportStatus: String = "PENDING_UPLOAD"
+)
+
+data class RemoteLabDashboardOverview(
+  val summary: RemoteLabDashboardSummary,
+  val payoutSummary: RemoteLabPayoutSummary,
+  val items: List<RemoteLabEligibleBooking>
 )
 
 data class RemoteSharedWithProviderRecord(
@@ -159,6 +230,47 @@ class BackendMedicalRecordsRepository(
       if (bytes < 1024) return "$bytes B"
       if (bytes < 1024 * 1024) return String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
       return String.format(java.util.Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
+    }
+
+    internal fun parseSampleEvent(json: JSONObject): RemoteLabSampleEvent {
+      return RemoteLabSampleEvent(
+        status = json.optString("status", "SAMPLE_COLLECTED"),
+        timestamp = json.optString("timestamp"),
+        actorUserId = json.optString("actorUserId"),
+        barcode = json.optString("barcode"),
+        sampleType = json.optString("sampleType", "BLOOD"),
+        reason = json.optString("reason").takeIf { it.isNotBlank() && it != "null" },
+        notes = json.optString("notes").takeIf { it.isNotBlank() && it != "null" }
+      )
+    }
+
+    internal fun parseSampleTracking(json: JSONObject): RemoteLabSampleTracking {
+      val eventsArr = json.optJSONArray("eventHistory") ?: JSONArray()
+      val events = buildList {
+        for (i in 0 until eventsArr.length()) {
+          eventsArr.optJSONObject(i)?.let { add(parseSampleEvent(it)) }
+        }
+      }
+      return RemoteLabSampleTracking(
+        id = json.optString("id"),
+        marketplaceBookingId = json.optString("marketplaceBookingId"),
+        patientId = json.optString("patientId"),
+        partnerProfileId = json.optString("partnerProfileId"),
+        sampleType = json.optString("sampleType", "BLOOD"),
+        sampleBarcode = json.optString("sampleBarcode"),
+        status = json.optString("status", "SAMPLE_COLLECTED"),
+        collectedAt = json.optString("collectedAt").takeIf { it.isNotBlank() && it != "null" },
+        receivedAtLabAt = json.optString("receivedAtLabAt").takeIf { it.isNotBlank() && it != "null" },
+        processingStartedAt = json.optString("processingStartedAt").takeIf { it.isNotBlank() && it != "null" },
+        reportReadyAt = json.optString("reportReadyAt").takeIf { it.isNotBlank() && it != "null" },
+        recollectionRequestedAt = json.optString("recollectionRequestedAt").takeIf { it.isNotBlank() && it != "null" },
+        rejectedAt = json.optString("rejectedAt").takeIf { it.isNotBlank() && it != "null" },
+        statusReason = json.optString("statusReason").takeIf { it.isNotBlank() && it != "null" },
+        collectorName = json.optString("collectorName").takeIf { it.isNotBlank() && it != "null" },
+        notes = json.optString("notes").takeIf { it.isNotBlank() && it != "null" },
+        eventHistory = events,
+        updatedAt = json.optString("updatedAt")
+      )
     }
 
     internal fun parseShare(json: JSONObject): RemoteMedicalDocumentShare {
@@ -206,6 +318,12 @@ class BackendMedicalRecordsRepository(
           logsArr.optJSONObject(i)?.let { add(parseAccessLog(it)) }
         }
       }
+      val sampleEventsArr = json.optJSONArray("sampleEventHistory") ?: JSONArray()
+      val sampleEventsList = buildList {
+        for (i in 0 until sampleEventsArr.length()) {
+          sampleEventsArr.optJSONObject(i)?.let { add(parseSampleEvent(it)) }
+        }
+      }
       return RemoteMedicalDocument(
         id = json.optString("id"),
         patientId = json.optString("patientId"),
@@ -234,7 +352,11 @@ class BackendMedicalRecordsRepository(
         accessLogs = logsList,
         createdAt = json.optString("createdAt"),
         patientCode = json.optString("patientCode").takeIf { it.isNotBlank() && it != "null" },
-        patientFullName = json.optString("patientFullName").takeIf { it.isNotBlank() && it != "null" }
+        patientFullName = json.optString("patientFullName").takeIf { it.isNotBlank() && it != "null" },
+        sampleStatus = json.optString("sampleStatus").takeIf { it.isNotBlank() && it != "null" },
+        sampleBarcode = json.optString("sampleBarcode").takeIf { it.isNotBlank() && it != "null" },
+        sampleType = json.optString("sampleType").takeIf { it.isNotBlank() && it != "null" },
+        sampleEventHistory = sampleEventsList
       )
     }
   }
@@ -445,6 +567,81 @@ class BackendMedicalRecordsRepository(
     }
   }
 
+  private fun parseLabEligibleBooking(b: JSONObject): RemoteLabEligibleBooking {
+    val trackingJson = b.optJSONObject("sampleTracking")
+    val parsedTracking = trackingJson?.let { parseSampleTracking(it) }
+    return RemoteLabEligibleBooking(
+      bookingId = b.optString("bookingId"),
+      bookingReference = b.optString("bookingReference", b.optString("bookingId").take(8).uppercase()),
+      bookingStatus = b.optString("bookingStatus"),
+      deliveryMode = b.optString("deliveryMode"),
+      startDateTime = b.optString("startDateTime"),
+      patientInternalId = b.optString("patientInternalId"),
+      patientId = b.optString("patientId", b.optString("patientInternalId")),
+      patientCode = b.optString("patientCode"),
+      patientFullName = b.optString("patientFullName"),
+      serviceTitle = b.optString("serviceTitle"),
+      serviceCode = b.optString("serviceCode"),
+      totalPayablePaise = b.optLong("totalPayablePaise", 0L),
+      partnerNetPayoutPaise = b.optLong("partnerNetPayoutPaise", 0L),
+      uploadedReportCount = b.optInt("uploadedReportCount", 0),
+      sampleTracking = parsedTracking,
+      latestSampleStatus = b.optString("latestSampleStatus").takeIf { it.isNotBlank() && it != "null" } ?: parsedTracking?.status,
+      latestSampleBarcode = b.optString("latestSampleBarcode").takeIf { it.isNotBlank() && it != "null" } ?: parsedTracking?.sampleBarcode,
+      latestSampleType = b.optString("latestSampleType").takeIf { it.isNotBlank() && it != "null" } ?: parsedTracking?.sampleType,
+      latestReportStatus = b.optString("latestReportStatus", if (b.optInt("uploadedReportCount", 0) > 0) "REPORT_READY" else "PENDING_UPLOAD")
+    )
+  }
+
+  suspend fun getLabDashboardOverview(
+    bookingStatus: String? = null,
+    sampleStatus: String? = null,
+    search: String? = null
+  ): BackendApiResult<RemoteLabDashboardOverview> {
+    val queryParts = mutableListOf<String>()
+    if (!bookingStatus.isNullOrBlank()) queryParts.add("bookingStatus=${encodeParam(bookingStatus)}")
+    if (!sampleStatus.isNullOrBlank()) queryParts.add("sampleStatus=${encodeParam(sampleStatus)}")
+    if (!search.isNullOrBlank()) queryParts.add("search=${encodeParam(search)}")
+    val qs = if (queryParts.isEmpty()) "" else "?${queryParts.joinToString("&")}"
+
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/partner/lab-dashboard/overview$qs",
+      requiresAuth = true
+    ) { data ->
+      val summaryJson = data.optJSONObject("summary") ?: JSONObject()
+      val payoutJson = data.optJSONObject("payoutSummary") ?: JSONObject()
+      val itemsArr = data.optJSONArray("items") ?: JSONArray()
+      val items = buildList {
+        for (i in 0 until itemsArr.length()) {
+          itemsArr.optJSONObject(i)?.let { add(parseLabEligibleBooking(it)) }
+        }
+      }
+      RemoteLabDashboardOverview(
+        summary = RemoteLabDashboardSummary(
+          totalBookings = summaryJson.optInt("totalBookings", items.size),
+          newBookingsCount = summaryJson.optInt("newBookingsCount", 0),
+          acceptedBookingsCount = summaryJson.optInt("acceptedBookingsCount", 0),
+          inProgressBookingsCount = summaryJson.optInt("inProgressBookingsCount", 0),
+          completedBookingsCount = summaryJson.optInt("completedBookingsCount", 0),
+          samplesInProcessingCount = summaryJson.optInt("samplesInProcessingCount", 0),
+          reportsReadyCount = summaryJson.optInt("reportsReadyCount", 0),
+          recollectionOrRejectedCount = summaryJson.optInt("recollectionOrRejectedCount", 0)
+        ),
+        payoutSummary = RemoteLabPayoutSummary(
+          payoutMode = payoutJson.optString("payoutMode", "UPI_VPA_ONLY"),
+          verifiedUpiVpaMasked = payoutJson.optString("verifiedUpiVpaMasked").takeIf { it.isNotBlank() && it != "null" },
+          hasVerifiedUpiAccount = payoutJson.optBoolean("hasVerifiedUpiAccount", false),
+          totalCompletedBookingsCount = payoutJson.optInt("totalCompletedBookingsCount", 0),
+          totalEarnedNetPaise = payoutJson.optLong("totalEarnedNetPaise", 0L),
+          totalPaidOutNetPaise = payoutJson.optLong("totalPaidOutNetPaise", 0L),
+          pendingPayoutNetPaise = payoutJson.optLong("pendingPayoutNetPaise", 0L)
+        ),
+        items = items
+      )
+    }
+  }
+
   suspend fun listLabEligibleBookings(): BackendApiResult<List<RemoteLabEligibleBooking>> {
     return backendClient.executeJsonRequest(
       method = "GET",
@@ -455,23 +652,38 @@ class BackendMedicalRecordsRepository(
       buildList {
         for (i in 0 until itemsArr.length()) {
           itemsArr.optJSONObject(i)?.let { b ->
-            add(
-              RemoteLabEligibleBooking(
-                bookingId = b.optString("bookingId"),
-                bookingStatus = b.optString("bookingStatus"),
-                deliveryMode = b.optString("deliveryMode"),
-                startDateTime = b.optString("startDateTime"),
-                patientInternalId = b.optString("patientInternalId"),
-                patientCode = b.optString("patientCode"),
-                patientFullName = b.optString("patientFullName"),
-                serviceTitle = b.optString("serviceTitle"),
-                serviceCode = b.optString("serviceCode"),
-                uploadedReportCount = b.optInt("uploadedReportCount", 0)
-              )
-            )
+            add(parseLabEligibleBooking(b))
           }
         }
       }
+    }
+  }
+
+  suspend fun updateLabSampleStatus(
+    bookingId: String,
+    sampleType: String,
+    sampleBarcode: String,
+    status: String,
+    reason: String? = null,
+    collectorName: String? = null,
+    notes: String? = null
+  ): BackendApiResult<RemoteLabSampleTracking> {
+    val payload = JSONObject().apply {
+      put("sampleType", sampleType.trim().uppercase())
+      put("sampleBarcode", sampleBarcode.trim().uppercase())
+      put("status", status.trim().uppercase())
+      if (!reason.isNullOrBlank()) put("reason", reason.trim())
+      if (!collectorName.isNullOrBlank()) put("collectorName", collectorName.trim())
+      if (!notes.isNullOrBlank()) put("notes", notes.trim())
+    }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/partner/lab-bookings/${encodeParam(bookingId)}/sample-status",
+      requiresAuth = true,
+      requestBodyJson = payload
+    ) { data ->
+      val trackingJson = data.optJSONObject("sampleTracking") ?: data
+      parseSampleTracking(trackingJson)
     }
   }
 
@@ -498,7 +710,10 @@ class BackendMedicalRecordsRepository(
     notes: String?,
     fileName: String,
     mimeType: String,
-    fileContentBase64: String
+    fileContentBase64: String,
+    sampleBarcode: String? = null,
+    sampleType: String? = null,
+    replaceExisting: Boolean = false
   ): BackendApiResult<RemoteMedicalDocument> {
     val payload = JSONObject().apply {
       put("bookingId", bookingId.trim())
@@ -509,6 +724,9 @@ class BackendMedicalRecordsRepository(
       put("fileName", fileName.trim())
       put("mimeType", mimeType.trim())
       put("fileContentBase64", fileContentBase64.trim())
+      if (!sampleBarcode.isNullOrBlank()) put("sampleBarcode", sampleBarcode.trim().uppercase())
+      if (!sampleType.isNullOrBlank()) put("sampleType", sampleType.trim().uppercase())
+      put("replaceExisting", replaceExisting)
     }
     return backendClient.executeJsonRequest(
       method = "POST",

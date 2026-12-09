@@ -76,7 +76,8 @@ type MarketplaceTableKey =
   | 'medicalDocumentShare'
   | 'medicalDocumentAccessLog'
   | 'googleDriveStorageConfig'
-  | 'googleDriveOAuthStateNonce';
+  | 'googleDriveOAuthStateNonce'
+  | 'labSampleTracking';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
@@ -102,6 +103,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'medicalDocumentAccessLog',
   'googleDriveStorageConfig',
   'googleDriveOAuthStateNonce',
+  'labSampleTracking',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -219,6 +221,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     medicalDocumentAccessLog: new Map(),
     googleDriveStorageConfig: new Map(),
     googleDriveOAuthStateNonce: new Map(),
+    labSampleTracking: new Map(),
   };
 
   /**
@@ -427,6 +430,14 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       const user = this.usersById.get(found.userId);
       if (!user) return null;
       return { ...found, user: { ...user } };
+    },
+
+    findMany: async (args) => {
+      const all = Array.from(this.patientsById.values());
+      const filtered = all.filter((item) =>
+        matchesWhereClause(item as unknown as Record<string, any>, args?.where as Record<string, any>)
+      );
+      return filtered.map((p) => ({ ...p }));
     },
 
     create: async ({ data }) => {
@@ -1423,6 +1434,13 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         ) {
           throw createUniqueConstraintError(['recoveryLedgerId', 'payoutRequestId']);
         }
+      } else if (table === 'labSampleTracking') {
+        if (row.marketplaceBookingId === candidate.marketplaceBookingId) {
+          throw createUniqueConstraintError(['marketplaceBookingId']);
+        }
+        if (row.sampleBarcode === candidate.sampleBarcode) {
+          throw createUniqueConstraintError(['sampleBarcode']);
+        }
       }
     }
 
@@ -1776,6 +1794,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   medicalDocumentAccessLog = this.createMarketplaceDelegate('medicalDocumentAccessLog');
   googleDriveStorageConfig = this.createMarketplaceDelegate('googleDriveStorageConfig');
   googleDriveOAuthStateNonce = this.createMarketplaceDelegate('googleDriveOAuthStateNonce');
+  labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 

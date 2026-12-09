@@ -1,20 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 192" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
   <title id="title">AYUVDWAR Healthcare emblem</title>
-  <desc id="desc">Emerald and gold infinity symbol with a healthcare heartbeat, medical cross, and two leaves.</desc>
+  <desc id="desc">Original AYUVDWAR emblem featuring an open arched doorway (Dwar), a rising twin healing leaf of life (Ayu), and a clinical care cross.</desc>
   <defs>
-    <linearGradient id="emerald" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#16a36c"/>
-      <stop offset="1" stop-color="#075c40"/>
+    <linearGradient id="ayuv-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#087A55"/>
+      <stop offset="100%" stop-color="#064B38"/>
     </linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f1cb70"/>
-      <stop offset="1" stop-color="#b8872e"/>
+    <linearGradient id="ayuv-arch" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F9F7"/>
+      <stop offset="100%" stop-color="#E9F3ED"/>
+    </linearGradient>
+    <linearGradient id="ayuv-leaf" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#087A55"/>
+      <stop offset="100%" stop-color="#12A374"/>
     </linearGradient>
   </defs>
-  <path d="M128 53 C101 13 54 16 35 48 C8 93 48 143 91 123 C111 114 120 95 128 85 C142 65 163 34 193 39 C235 45 249 97 220 126 C193 153 153 141 128 106" fill="none" stroke="url(#gold)" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M128 85 C111 62 93 37 65 42 C25 48 14 95 39 121 C64 148 102 137 128 106 C147 83 165 54 193 54 C227 54 243 92 220 119 C198 146 157 137 128 85" fill="none" stroke="url(#emerald)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M128 46 C112 27 102 12 104 4 C124 7 135 19 128 46Z" fill="#0b7650"/>
-  <path d="M133 45 C137 18 154 5 176 3 C174 26 158 42 133 45Z" fill="#08734f"/>
-  <path d="M39 91 H62 L72 77 L83 109 L97 64 L109 91 H124" fill="none" stroke="#d5ad4f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M179 92 H207 M193 78 V106" fill="none" stroke="#08734f" stroke-width="8" stroke-linecap="round"/>
+  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#ayuv-bg)" stroke="#D7B66D" stroke-width="3"/>
+  <path d="M30 102 V56 C30 35 45 20 64 20 C83 20 98 35 98 56 V102 H86 V56 C86 42 76 32 64 32 C52 32 42 42 42 56 V102 Z" fill="url(#ayuv-arch)"/>
+  <path d="M44 102 V57 C44 45 53 36 64 36 C75 36 84 45 84 57 V102 Z" fill="#F7F9F7" fill-opacity="0.96"/>
+  <rect x="22" y="100" width="84" height="6" rx="3" fill="#D7B66D"/>
+  <path d="M64 95 C64 74 47 64 47 51 C60 51 64 63 64 76 C64 60 70 46 83 45 C83 61 64 73 64 95 Z" fill="url(#ayuv-leaf)"/>
+  <path d="M64 96 V54" stroke="#064B38" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M61 40 H67 V45 H72 V51 H67 V56 H61 V51 H56 V45 H61 Z" fill="#087A55"/>
 </svg>

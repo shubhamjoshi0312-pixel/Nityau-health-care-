@@ -16,7 +16,8 @@ val Context.appPreferencesDataStore: DataStore<Preferences> by preferencesDataSt
 data class AppUserPreferences(
   val isHindi: Boolean = false,
   val largeFontMode: Boolean = false,
-  val audioAlertsEnabled: Boolean = true
+  val audioAlertsEnabled: Boolean = true,
+  val customBackendUrl: String = ""
 )
 
 /**
@@ -43,13 +44,18 @@ data class ContextualConsentStateRecord(
 )
 
 class AppPreferencesRepository(
-  private val dataStore: DataStore<Preferences>
+  private val dataStore: DataStore<Preferences>,
+  private val appContext: Context? = null
 ) {
 
   companion object {
     val PREF_IS_HINDI = booleanPreferencesKey("pref_is_hindi")
     val PREF_LARGE_FONT_MODE = booleanPreferencesKey("pref_large_font_mode")
     val PREF_AUDIO_ALERTS = booleanPreferencesKey("pref_audio_alerts_enabled")
+    val PREF_CUSTOM_BACKEND_URL = stringPreferencesKey("pref_custom_backend_url")
+
+    private const val PREFS_RUNTIME_SERVER_CONFIG = "nityaayu_runtime_server_config"
+    private const val KEY_RUNTIME_BACKEND_URL = "runtime_backend_base_url_v1"
 
     const val SCOPE_FIRST_LAUNCH_DEVICE = "device_first_launch"
     const val GUEST_READONLY_SCOPE = "guest_readonly_preview"
@@ -87,8 +93,21 @@ class AppPreferencesRepository(
     private var INSTANCE: AppPreferencesRepository? = null
 
     fun getInstance(context: Context): AppPreferencesRepository {
+      val appCtx = context.applicationContext
+      runCatching {
+        val prefs = appCtx.getSharedPreferences(PREFS_RUNTIME_SERVER_CONFIG, Context.MODE_PRIVATE)
+        val savedUrl = prefs.getString(KEY_RUNTIME_BACKEND_URL, null)?.trim().orEmpty()
+        if (
+          savedUrl.isNotEmpty() &&
+          !com.example.data.remote.NityaAyuBackendClient.sharedInstance.isBackendConfigured &&
+          com.example.data.remote.NityaAyuBackendClient.isVerifiedBackendBaseUrl(savedUrl)
+        ) {
+          com.example.data.remote.NityaAyuBackendClient.sharedInstance =
+            com.example.data.remote.NityaAyuBackendClient(configuredBaseUrl = savedUrl)
+        }
+      }
       return INSTANCE ?: synchronized(this) {
-        INSTANCE ?: AppPreferencesRepository(context.applicationContext.appPreferencesDataStore).also {
+        INSTANCE ?: AppPreferencesRepository(appCtx.appPreferencesDataStore, appCtx).also {
           INSTANCE = it
         }
       }
@@ -119,9 +138,42 @@ class AppPreferencesRepository(
       AppUserPreferences(
         isHindi = preferences[PREF_IS_HINDI] ?: false,
         largeFontMode = preferences[PREF_LARGE_FONT_MODE] ?: false,
-        audioAlertsEnabled = preferences[PREF_AUDIO_ALERTS] ?: true
+        audioAlertsEnabled = preferences[PREF_AUDIO_ALERTS] ?: true,
+        customBackendUrl = preferences[PREF_CUSTOM_BACKEND_URL] ?: ""
       )
     }
+
+  fun getSavedBackendServerUrl(): String {
+    val ctx = appContext ?: return ""
+    return runCatching {
+      val prefs = ctx.getSharedPreferences(PREFS_RUNTIME_SERVER_CONFIG, Context.MODE_PRIVATE)
+      prefs.getString(KEY_RUNTIME_BACKEND_URL, null)?.trim().orEmpty()
+    }.getOrDefault("")
+  }
+
+  suspend fun setCustomBackendUrl(rawUrl: String): Boolean {
+    val cleanUrl = rawUrl.trim().trimEnd('/')
+    if (cleanUrl.isNotEmpty() && !com.example.data.remote.NityaAyuBackendClient.isVerifiedBackendBaseUrl(cleanUrl)) {
+      return false
+    }
+    val effectiveUrl = cleanUrl.ifEmpty { com.example.data.remote.NityaAyuBackendClient.resolveDefaultBaseUrl() }
+    com.example.data.remote.NityaAyuBackendClient.sharedInstance =
+      com.example.data.remote.NityaAyuBackendClient(configuredBaseUrl = effectiveUrl)
+    appContext?.let { ctx ->
+      runCatching {
+        val prefs = ctx.getSharedPreferences(PREFS_RUNTIME_SERVER_CONFIG, Context.MODE_PRIVATE)
+        if (cleanUrl.isEmpty()) {
+          prefs.edit().remove(KEY_RUNTIME_BACKEND_URL).commit()
+        } else {
+          prefs.edit().putString(KEY_RUNTIME_BACKEND_URL, cleanUrl).commit()
+        }
+      }
+    }
+    dataStore.edit { preferences ->
+      preferences[PREF_CUSTOM_BACKEND_URL] = cleanUrl
+    }
+    return true
+  }
 
   suspend fun setLanguage(isHindi: Boolean) {
     dataStore.edit { preferences ->

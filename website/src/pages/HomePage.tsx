@@ -50,8 +50,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <h1 id="hero-heading" className="hero-title">
           {t(
-            'आयुव्द्वार हेल्थकेयर — आपके परिवार की भरोसेमंद ग्रामीण एवं शहरी स्वास्थ्य सेवा',
-            'AYUVDWAR Healthcare — Trusted Clinical & Home-Care Portal for Your Family'
+            'आयुव्द्वार (AYUVDWAR) — स्वास्थ्य सेवा, आपके द्वार',
+            'AYUVDWAR (आयुव्द्वार) — स्वास्थ्य सेवा, आपके द्वार | Healthcare at Your Doorstep'
           )}
         </h1>
 
@@ -239,8 +239,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </h2>
             <p style={{ fontSize: '0.92rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'वेबसाइट और Android ऐप के साझा लॉगिन तथा डेटा सिंक को सक्रिय करने से पहले सर्वर कनेक्शन और सुरक्षा परीक्षण पूरे किए जा रहे हैं। अभी दोनों पर एक ही खाते से लॉगिन या सभी डेटा के तुरंत सिंक होने का दावा नहीं किया जा रहा है।',
-                'Shared website and Android app sign-in and data sync are still being validated. A single account across both platforms and immediate syncing will be announced only after end-to-end server and security testing is complete.'
+                'वेबसाइट (NityaAyu.co.in) और AYUVDWAR Android ऐप एक ही क्लिनिकल बैकएंड सर्वर और डेटाबेस से जुड़कर काम करते हैं। Android ऐप की लॉगिन स्क्रीन पर "Server Connection" में अपना बैकएंड URL सेट करके आप एक ही रोगी, स्टाफ़ या पार्टनर खाते से वेबसाइट और ऐप दोनों पर बुकिंग, मेडिकल रिकॉर्ड और लैब रिपोर्ट एक्सेस कर सकते हैं।',
+                'The Website (NityaAyu.co.in) and AYUVDWAR Android App operate on the same clinical backend server and database. By configuring your backend server URL under "Server Connection" on the Android app sign-in screen, you can use the same Patient, Staff, or Partner account across both the Website and Android App for bookings, medical records, and lab reports.'
               )}
             </p>
             {import.meta.env.VITE_ANDROID_APK_SHA256 && (

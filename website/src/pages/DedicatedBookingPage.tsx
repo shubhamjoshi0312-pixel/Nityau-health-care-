@@ -19,6 +19,7 @@ import {
   formatPaiseToInr,
   type ServiceRouteKey,
 } from '../i18n/translations';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 interface DedicatedBookingPageProps {
   serviceKey: ServiceRouteKey;
@@ -36,6 +37,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const [pincodeFilter, setPincodeFilter] = useState('321611');
   const [deliveryModeFilter, setDeliveryModeFilter] = useState<ServiceDeliveryMode | ''>('');
   const [keywordFilter, setKeywordFilter] = useState('');
+  const debouncedPincodeFilter = useDebouncedValue(pincodeFilter, 300);
+  const debouncedKeywordFilter = useDebouncedValue(keywordFilter, 200);
 
   const [catalogItems, setCatalogItems] = useState<PublicCatalogItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -59,7 +62,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const cleanPin = pincodeFilter.trim();
+      const cleanPin = debouncedPincodeFilter.trim();
       if (cleanPin && !/^[1-9][0-9]{5}$/.test(cleanPin)) {
         setErrorMsg(
           t(
@@ -91,7 +94,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [user, meta.partnerCategory, pincodeFilter, deliveryModeFilter, t]);
+  }, [user, meta.partnerCategory, debouncedPincodeFilter, deliveryModeFilter, t]);
 
   useEffect(() => {
     setSelectedItem(null);
@@ -103,8 +106,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const filteredItems = catalogItems.filter((item) => {
     // Do not expose workflows that are not yet implemented end-to-end.
     if (item.service.deliveryMode === 'TELECONSULTATION' || item.service.deliveryMode === 'MEDICINE_DELIVERY') return false;
-    if (!keywordFilter.trim()) return true;
-    const q = keywordFilter.trim().toLowerCase();
+    if (!debouncedKeywordFilter.trim()) return true;
+    const q = debouncedKeywordFilter.trim().toLowerCase();
     const titleEn = (item.service.title || item.service.serviceNameEn || '').toLowerCase();
     const titleHi = (item.service.titleHindi || item.service.serviceNameHi || '').toLowerCase();
     const partnerName = (item.partner.displayName || '').toLowerCase();

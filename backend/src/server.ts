@@ -2,7 +2,7 @@ import http from 'http';
 import { pathToFileURL } from 'url';
 import { createApp } from './app.js';
 import { env, validateRuntimeEnvironment } from './config/env.js';
-import { disconnectDatabase } from './database/prisma.js';
+import { disconnectDatabase, prewarmDatabaseConnection } from './database/prisma.js';
 import { redactSensitiveText } from './common/utils/logger.util.js';
 
 export interface RunningServerHandle {
@@ -48,6 +48,9 @@ export async function startServer(options?: {
     server.once('listening', onListening);
     server.listen(targetPort, targetHost);
   });
+
+  // Safely pre-warm the Prisma database connection in the background without blocking startup
+  void prewarmDatabaseConnection();
 
   const addressInfo = server.address();
   const boundPort =

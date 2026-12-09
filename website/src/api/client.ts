@@ -1,12 +1,16 @@
 /**
- * NityaAyu Healthcare Website — Secure API Client
+ * NityaAyu / AYUVDWAR Healthcare Website — Secure API Client
  *
- * Security Rules Enforced:
+ * Security & Performance Rules Enforced:
  * 1. Access tokens are stored ONLY in volatile JavaScript memory (inMemoryAccessToken).
- * 2. Access tokens are NEVER persisted in localStorage, sessionStorage, or IndexedDB.
- * 3. Uses configurable VITE_API_BASE_URL defaulting to relative '/api/v1' (same-origin proxy).
- * 4. Supports same-origin HttpOnly cookie sessions + double-submit X-CSRF-Token header.
- * 5. Notifies AuthContext immediately on HTTP 401 so expired sessions never leave stale UI state.
+ * 2. Access tokens and clinical/booking/admin responses are NEVER persisted in localStorage,
+ *    sessionStorage, IndexedDB, or shared browser caches.
+ * 3. Patient Medical Records, Lab Reports, Bookings, and Admin Data are NEVER stored in any
+ *    response cache (strictly bypassed via isSensitiveUncacheablePath).
+ * 4. Identical concurrent in-flight GET requests are deduplicated so rapid tab switches or
+ *    parallel component mounts share the same active network promise.
+ * 5. Non-PHI catalog discovery GET requests (/patient/marketplace/catalog) use a short-lived
+ *    (12s) volatile in-memory cache that is immediately wiped on any mutation or session change.
  */
 
 const RAW_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
@@ -19,7 +23,41 @@ export const ADMIN_CONSOLE_URL = import.meta.env.VITE_ADMIN_CONSOLE_URL || '/adm
 let inMemoryAccessToken: string | null = null;
 let onUnauthorizedListener: (() => void) | null = null;
 
+// In-flight GET request deduplication map (keyed by token fingerprint + URL)
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
+
+// Short-lived volatile memory cache ONLY for non-PHI catalog discovery
+const NON_PHI_CATALOG_TTL_MS = 12_000;
+const volatileCatalogCache = new Map<string, { expiresAt: number; data: unknown }>();
+
+let healthPrewarmTriggered = false;
+
+function isSensitiveUncacheablePath(normalizedPath: string): boolean {
+  // Strictly prohibit caching Patient Medical Records, Lab Reports, Bookings, Auth, or Admin data
+  if (
+    normalizedPath.includes('/medical-records') ||
+    normalizedPath.includes('/lab-reports') ||
+    normalizedPath.includes('/bookings') ||
+    normalizedPath.includes('/admin') ||
+    normalizedPath.includes('/auth') ||
+    normalizedPath.includes('/privacy') ||
+    normalizedPath.includes('/workspace')
+  ) {
+    return true;
+  }
+  // Only allow short-lived volatile memory caching on non-PHI service catalog discovery
+  return !normalizedPath.startsWith('/patient/marketplace/catalog');
+}
+
+export function clearVolatileApiCaches(): void {
+  inFlightGetRequests.clear();
+  volatileCatalogCache.clear();
+}
+
 export function setInMemoryAccessToken(token: string | null): void {
+  if (inMemoryAccessToken !== token) {
+    clearVolatileApiCaches();
+  }
   inMemoryAccessToken = token;
 }
 
@@ -29,10 +67,36 @@ export function getInMemoryAccessToken(): string | null {
 
 export function clearInMemorySession(): void {
   inMemoryAccessToken = null;
+  clearVolatileApiCaches();
 }
 
 export function setOnUnauthorizedListener(listener: (() => void) | null): void {
   onUnauthorizedListener = listener;
+}
+
+/**
+ * Sends a lightweight background GET /api/v1/health ping once on app load
+ * to wake up cold serverless/container instances before the user submits login.
+ */
+export function prewarmBackendHealth(): void {
+  if (healthPrewarmTriggered || typeof fetch === 'undefined') {
+    return;
+  }
+  healthPrewarmTriggered = true;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 15_000);
+  void fetch(`${API_BASE_URL}/health`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    credentials: 'omit',
+    signal: controller.signal,
+  })
+    .catch(() => {
+      // Ignore background pre-warm errors silently
+    })
+    .finally(() => {
+      window.clearTimeout(timer);
+    });
 }
 
 function readCsrfCookie(): string | null {
@@ -93,6 +157,11 @@ export async function apiRequest<T>(
   const method = options.method || 'GET';
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
 
+  // Any state-changing mutation immediately invalidates volatile catalog caches
+  if (method !== 'GET') {
+    volatileCatalogCache.clear();
+  }
+
   let url = `${API_BASE_URL}${normalizedPath}`;
   if (options.query) {
     const searchParams = new URLSearchParams();
@@ -107,81 +176,118 @@ export async function apiRequest<T>(
     }
   }
 
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
+  const tokenScopeKey = inMemoryAccessToken ? inMemoryAccessToken.slice(-16) : 'anon';
+  const dedupeKey = `${tokenScopeKey}:${url}`;
+  const canUseCatalogCache = method === 'GET' && !isSensitiveUncacheablePath(normalizedPath);
+
+  if (canUseCatalogCache) {
+    const cached = volatileCatalogCache.get(dedupeKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T;
+    }
+  }
+
+  if (method === 'GET') {
+    const existingInFlight = inFlightGetRequests.get(dedupeKey);
+    if (existingInFlight) {
+      return existingInFlight as Promise<T>;
+    }
+  }
+
+  const executeFetch = async (): Promise<T> => {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+    };
+
+    if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    if (inMemoryAccessToken) {
+      headers['Authorization'] = `Bearer ${inMemoryAccessToken}`;
+    }
+
+    const csrfToken = readCsrfCookie();
+    if (csrfToken && method !== 'GET') {
+      headers['X-CSRF-Token'] = csrfToken;
+    }
+
+    let response: Response;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 75000);
+    try {
+      response = await fetch(url, {
+        method,
+        headers,
+        credentials: 'omit', // Web auth uses the short-lived in-memory Bearer token; do not depend on cross-origin cookies.
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        signal: controller.signal,
+      });
+    } catch (error) {
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const timedOut = error instanceof Error && error.name === 'AbortError';
+      throw new ApiClientError({
+        message: timedOut
+          ? 'बैकएंड सर्वर शुरू होने में अधिक समय ले रहा है। कृपया 1 मिनट बाद पुनः प्रयास करें (The backend is taking too long to wake up. Please retry in a minute).'
+          : isOffline
+            ? 'इंटरनेट कनेक्शन उपलब्ध नहीं है (You appear to be offline. Please check your internet connection).'
+            : 'AYUVDWAR सर्वर से सुरक्षित कनेक्शन नहीं हो सका। कृपया इंटरनेट कनेक्शन जाँचें और थोड़ी देर बाद पुनः प्रयास करें (Unable to connect to the AYUVDWAR server. Check your connection and try again).',
+        statusCode: 0,
+        errorCode: timedOut ? 'API_TIMEOUT' : isOffline ? 'OFFLINE' : 'BACKEND_UNREACHABLE',
+        isNetworkError: true,
+      });
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+
+    let payload: ApiEnvelope<T> | null = null;
+    try {
+      payload = (await response.json()) as ApiEnvelope<T>;
+    } catch {
+      payload = null;
+    }
+
+    if (!response.ok || !payload || payload.success === false) {
+      if (response.status === 401) {
+        clearInMemorySession();
+        if (!options.suppressUnauthorizedHook && onUnauthorizedListener) {
+          onUnauthorizedListener();
+        }
+      }
+      const serverMessage =
+        payload?.error?.message ||
+        (response.status === 401
+          ? 'सत्र समाप्त हो गया है या लॉगिन आवश्यक है (Authentication required — please sign in).'
+          : response.status === 403
+            ? 'इस कार्य के लिए अनुमति या रोगी सहमति आवश्यक है (Permission or patient consent required).'
+            : `Request failed with HTTP ${response.status}`);
+      throw new ApiClientError({
+        message: serverMessage,
+        statusCode: response.status,
+        errorCode: payload?.error?.code || `HTTP_${response.status}`,
+        details: payload?.error?.details,
+      });
+    }
+
+    if (canUseCatalogCache) {
+      volatileCatalogCache.set(dedupeKey, {
+        expiresAt: Date.now() + NON_PHI_CATALOG_TTL_MS,
+        data: payload.data,
+      });
+    }
+
+    return payload.data;
   };
 
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-
-  if (inMemoryAccessToken) {
-    headers['Authorization'] = `Bearer ${inMemoryAccessToken}`;
-  }
-
-  const csrfToken = readCsrfCookie();
-  if (csrfToken && method !== 'GET') {
-    headers['X-CSRF-Token'] = csrfToken;
-  }
-
-  let response: Response;
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 75000);
-  try {
-    response = await fetch(url, {
-      method,
-      headers,
-      credentials: 'omit', // Web auth uses the short-lived in-memory Bearer token; do not depend on cross-origin cookies.
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      signal: controller.signal,
+  if (method === 'GET') {
+    const requestPromise = executeFetch().finally(() => {
+      inFlightGetRequests.delete(dedupeKey);
     });
-  } catch (error) {
-    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    const timedOut = error instanceof Error && error.name === 'AbortError';
-    throw new ApiClientError({
-      message: timedOut
-        ? 'बैकएंड सर्वर शुरू होने में अधिक समय ले रहा है। कृपया 1 मिनट बाद पुनः प्रयास करें (The backend is taking too long to wake up. Please retry in a minute).'
-        : isOffline
-          ? 'इंटरनेट कनेक्शन उपलब्ध नहीं है (You appear to be offline. Please check your internet connection).'
-          : 'AYUVDWAR सर्वर से सुरक्षित कनेक्शन नहीं हो सका। कृपया इंटरनेट कनेक्शन जाँचें और थोड़ी देर बाद पुनः प्रयास करें (Unable to connect to the AYUVDWAR server. Check your connection and try again).',
-      statusCode: 0,
-      errorCode: timedOut ? 'API_TIMEOUT' : isOffline ? 'OFFLINE' : 'BACKEND_UNREACHABLE',
-      isNetworkError: true,
-    });
-  } finally {
-    window.clearTimeout(timeoutId);
+    inFlightGetRequests.set(dedupeKey, requestPromise);
+    return requestPromise;
   }
 
-  let payload: ApiEnvelope<T> | null = null;
-  try {
-    payload = (await response.json()) as ApiEnvelope<T>;
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok || !payload || payload.success === false) {
-    if (response.status === 401) {
-      clearInMemorySession();
-      if (!options.suppressUnauthorizedHook && onUnauthorizedListener) {
-        onUnauthorizedListener();
-      }
-    }
-    const serverMessage =
-      payload?.error?.message ||
-      (response.status === 401
-        ? 'सत्र समाप्त हो गया है या लॉगिन आवश्यक है (Authentication required — please sign in).'
-        : response.status === 403
-          ? 'इस कार्य के लिए अनुमति या रोगी सहमति आवश्यक है (Permission or patient consent required).'
-          : `Request failed with HTTP ${response.status}`);
-    throw new ApiClientError({
-      message: serverMessage,
-      statusCode: response.status,
-      errorCode: payload?.error?.code || `HTTP_${response.status}`,
-      details: payload?.error?.details,
-    });
-  }
-
-  return payload.data;
+  return executeFetch();
 }
 
 export function generateIdempotencyKey(prefix: string): string {

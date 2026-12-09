@@ -161,14 +161,27 @@ enum class NityaAyuUiStateIllustration(
 }
 
 /**
- * AYUVDWAR Auth Hero Banner using the approved healthcare emblem with the AYUVDWAR wordmark rendered in Compose on the signature Ivory (#F7F8F3) surface framed by Gold (#D7B66D).
+ * Central AYUVDWAR Brand Identity Constants shared across Patient, Doctor, Lab,
+ * Pharmacy, Nursing, and Admin screens.
+ */
+object AyuvdwarBrandIdentity {
+    const val MAIN_BRAND = "AYUVDWAR"
+    const val HINDI_NAME = "आयुव्द्वार"
+    const val TAGLINE_HI = "स्वास्थ्य सेवा, आपके द्वार"
+    const val TAGLINE_EN = "Healthcare at Your Doorstep"
+    const val DOMAIN = "NityaAyu.co.in"
+}
+
+/**
+ * AYUVDWAR Auth Hero Banner using the original Open-Doorway + Life-Leaf emblem with the AYUVDWAR
+ * wordmark and tagline "स्वास्थ्य सेवा, आपके द्वार" on Warm White (#F7F9F7).
  */
 @Composable
 fun NityaAyuOfficialBrandHeroCard(
     isHindi: Boolean,
     modifier: Modifier = Modifier,
-    subtitleEn: String = "Official Integrated Healthcare Platform • Patient, Doctor, Nurse, Lab & Hospital",
-    subtitleHi: String = "आधिकारिक एकीकृत स्वास्थ्य मंच • रोगी, डॉक्टर, नर्स, लैब एवं अस्पताल"
+    subtitleEn: String = "स्वास्थ्य सेवा, आपके द्वार • Patient, Doctor, Nurse, Lab & Hospital",
+    subtitleHi: String = "स्वास्थ्य सेवा, आपके द्वार • रोगी, डॉक्टर, नर्स, लैब एवं अस्पताल"
 ) {
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -186,14 +199,14 @@ fun NityaAyuOfficialBrandHeroCard(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = NityaIvory,
                 border = BorderStroke(1.dp, NityaGold.copy(alpha = 0.55f)),
-                modifier = Modifier.size(136.dp)
+                modifier = Modifier.size(116.dp)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_nityaayu_logo_symbol),
-                    contentDescription = "AYUVDWAR Healthcare Brand Logo",
+                    painter = painterResource(id = R.drawable.ic_ayuvdwar_symbol),
+                    contentDescription = "AYUVDWAR (आयुव्द्वार) — स्वास्थ्य सेवा, आपके द्वार",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
@@ -202,13 +215,24 @@ fun NityaAyuOfficialBrandHeroCard(
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "AYUVDWAR • आयुव्द्वार",
+                color = NityaDeepEmerald,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 18.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             Surface(
                 shape = RoundedCornerShape(50),
-                color = NityaDeepEmerald.copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, NityaGold.copy(alpha = 0.7f))
+                color = TealLight,
+                border = BorderStroke(1.dp, NityaEmerald.copy(alpha = 0.35f))
             ) {
                 Text(
-                    text = if (isHindi) "आयुव्द्वार हेल्थकेयर • समेकित स्वास्थ्य सेवा" else "AYUVDWAR HEALTHCARE • INTEGRATED CARE",
+                    text = if (isHindi)
+                        "स्वास्थ्य सेवा, आपके द्वार • NityaAyu.co.in"
+                    else
+                        "स्वास्थ्य सेवा, आपके द्वार • Healthcare at Your Doorstep",
                     color = NityaDeepEmerald,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
@@ -228,7 +252,7 @@ fun NityaAyuOfficialBrandHeroCard(
 }
 
 /**
- * Compact circular Official NityaAyu Emblem Badge for Portal Top Bars
+ * Compact circular Official AYUVDWAR Open-Doorway + Life-Leaf Emblem Badge for Portal Top Bars
  * (Patient, Doctor, Nurse, GDA, Lab, Pharmacy, Hospital, and Admin portals).
  */
 @Composable
@@ -246,12 +270,12 @@ fun NityaAyuPortalLogoEmblem(
             .testTag("nityaayu_portal_logo_emblem")
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_nityaayu_logo_symbol),
+            painter = painterResource(id = R.drawable.ic_ayuvdwar_symbol),
             contentDescription = "AYUVDWAR Healthcare Emblem",
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(2.dp)
+                .padding(3.dp)
                 .clip(CircleShape)
         )
     }
@@ -259,7 +283,7 @@ fun NityaAyuPortalLogoEmblem(
 
 /**
  * Patient Dashboard Hero Banner (Asset #1) combining authentic Indian clinical photography,
- * Deep Emerald gradient overlay, official NityaAyu symbol emblem, and Gold accents.
+ * Deep Green (#064B38) gradient overlay, official AYUVDWAR symbol emblem, and tagline.
  */
 @Composable
 fun NityaAyuPatientDashboardHeroBanner(
@@ -294,9 +318,9 @@ fun NityaAyuPatientDashboardHeroBanner(
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                NityaDeepEmerald.copy(alpha = 0.93f),
-                                NityaDeepEmerald.copy(alpha = 0.78f),
-                                NityaDeepEmerald.copy(alpha = 0.35f)
+                                NityaDeepEmerald.copy(alpha = 0.94f),
+                                NityaDeepEmerald.copy(alpha = 0.80f),
+                                NityaDeepEmerald.copy(alpha = 0.38f)
                             )
                         )
                     )
@@ -315,7 +339,10 @@ fun NityaAyuPatientDashboardHeroBanner(
                     NityaAyuPortalLogoEmblem(size = 38.dp)
                     Column {
                         Text(
-                            text = if (isHindi) "आयुव्द्वार हेल्थकेयर (AYUVDWAR)" else "AYUVDWAR Healthcare • आयुव्द्वार",
+                            text = if (isHindi)
+                                "आयुव्द्वार (AYUVDWAR) • स्वास्थ्य सेवा, आपके द्वार"
+                            else
+                                "AYUVDWAR • आयुव्द्वार — स्वास्थ्य सेवा, आपके द्वार",
                             color = NityaGold,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp
@@ -324,7 +351,7 @@ fun NityaAyuPatientDashboardHeroBanner(
                             text = if (!patientName.isNullOrBlank()) {
                                 if (isHindi) "नमस्ते, $patientName" else "Welcome, $patientName"
                             } else {
-                                if (isHindi) "विश्वसनीय भारतीय स्वास्थ्य सेवाएं" else "Trusted Indian Healthcare at Home & Clinic"
+                                if (isHindi) "स्वास्थ्य सेवा, आपके द्वार" else "Trusted Healthcare at Your Doorstep"
                             },
                             color = Color.White,
                             fontWeight = FontWeight.Bold,

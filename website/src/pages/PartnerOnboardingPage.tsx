@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
 import type {
@@ -14,7 +14,12 @@ import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { formatPaiseToInr } from '../i18n/translations';
-import { PartnerMedicalRecordsSection } from '../components/PartnerMedicalRecordsSection';
+
+const PartnerMedicalRecordsSection = lazy(() =>
+  import('../components/PartnerMedicalRecordsSection').then((m) => ({
+    default: m.PartnerMedicalRecordsSection,
+  }))
+);
 
 interface PartnerOnboardingPageProps {
   onNavigate: (route: AppPageRoute) => void;
@@ -1162,8 +1167,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         />
                         <p className="form-help">
                           {t(
-                            'आपकी कमाई का भुगतान इस UPI ID से जुड़े बैंक खाते में मालिक द्वारा मैन्युअल रूप से किया जाएगा। UPI PIN या OTP कभी साझा न करें।',
-                            'Your earnings will be transferred manually by the owner to the bank account linked to this UPI ID. Never share your UPI PIN or OTP.'
+                            'सुरक्षा नीति (UPI VPA Only): आपकी कमाई का भुगतान केवल इस UPI ID से जुड़े खाते में मैन्युअल रूप से किया जाएगा। यहाँ कभी भी Bank Account Number, IFSC, UPI PIN या OTP न दर्ज करें।',
+                            'Security Policy (UPI VPA Only): Your earnings are transferred manually to the verified UPI VPA. Never enter a Bank Account Number, IFSC, UPI PIN, or OTP.'
                           )}
                         </p>
                       </div>
@@ -1371,13 +1376,21 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 )}
               </section>
 
-              {import.meta.env.VITE_ENABLE_MEDICAL_RECORDS === 'true' ? (
-                <PartnerMedicalRecordsSection
-                  partnerCategory={workspace.profile.partnerCategory}
-                  isVerifiedApproved={
-                    workspace.profile.verificationStatus === 'VERIFIED_APPROVED'
+              {import.meta.env.VITE_ENABLE_MEDICAL_RECORDS !== 'false' ? (
+                <Suspense
+                  fallback={
+                    <div className="card" style={{ textAlign: 'center', padding: '1.5rem' }}>
+                      {t('लैब और क्लिनिकल रिपोर्ट पैनल लोड हो रहा है…', 'Loading clinical report workspace…')}
+                    </div>
                   }
-                />
+                >
+                  <PartnerMedicalRecordsSection
+                    partnerCategory={workspace.profile.partnerCategory}
+                    isVerifiedApproved={
+                      workspace.profile.verificationStatus === 'VERIFIED_APPROVED'
+                    }
+                  />
+                </Suspense>
               ) : (
                 <section className="card" role="status">
                   <h3 style={{ marginTop: 0 }}>

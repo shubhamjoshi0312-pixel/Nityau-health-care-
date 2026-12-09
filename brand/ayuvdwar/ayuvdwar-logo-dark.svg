@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 136" role="img" aria-labelledby="ayuvdwar-dark-title">
+  <title id="ayuvdwar-dark-title">AYUVDWAR Logo — Dark Background Edition</title>
+  <rect width="540" height="136" rx="20" fill="#064B38"/>
+  <g transform="translate(14, 12)">
+    <rect x="0" y="0" width="112" height="112" rx="28" fill="#087A55" stroke="#D7B66D" stroke-width="2.5"/>
+    <path d="M24 94 V50 C24 30 38 15 56 15 C74 15 88 30 88 50 V94 H76 V50 C76 37 67 27 56 27 C45 27 36 37 36 50 V94 Z" fill="#E9F3ED"/>
+    <path d="M38 94 V51 C38 40 46 31 56 31 C66 31 74 40 74 51 V94 Z" fill="#F7F9F7"/>
+    <rect x="16" y="92" width="80" height="6" rx="3" fill="#D7B66D"/>
+    <path d="M56 87 C56 67 40 57 40 45 C52 45 56 56 56 69 C56 54 62 40 74 39 C74 54 56 66 56 87 Z" fill="#087A55"/>
+    <path d="M56 88 V48" stroke="#064B38" stroke-width="3" stroke-linecap="round"/>
+    <path d="M53 34 H59 V39 H64 V45 H59 V50 H53 V45 H48 V39 H53 Z" fill="#087A55"/>
+  </g>
+  <text x="146" y="54" fill="#F7F9F7" font-family="'Plus Jakarta Sans', sans-serif" font-size="38" font-weight="800" letter-spacing="1.4">AYUVDWAR</text>
+  <text x="394" y="52" fill="#D7B66D" font-family="'Noto Sans Devanagari', sans-serif" font-size="25" font-weight="700">आयुव्द्वार</text>
+  <text x="146" y="88" fill="#E9F3ED" font-family="'Noto Sans Devanagari', sans-serif" font-size="18" font-weight="700">स्वास्थ्य सेवा, आपके द्वार</text>
+  <text x="146" y="112" fill="#D7B66D" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="600" letter-spacing="0.8">HEALTHCARE AT YOUR DOORSTEP</text>
+</svg>

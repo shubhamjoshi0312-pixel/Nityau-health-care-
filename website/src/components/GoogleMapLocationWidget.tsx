@@ -52,8 +52,8 @@ export const GoogleMapEmbedCard: React.FC<GoogleMapEmbedCardProps> = ({
   subtitleEn,
   height = 240,
   zoom = 14,
-  collapsible = false,
-  defaultExpanded = true,
+  collapsible = true,
+  defaultExpanded = false,
 }) => {
   const { t } = useLanguage();
   const [isExpanded, setIsExpanded] = useState(collapsible ? defaultExpanded : true);

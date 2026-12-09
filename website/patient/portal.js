@@ -2,35 +2,68 @@
   "use strict";
   const config = window.NITYAAU_CONFIG || {};
   const apiBaseUrl = typeof config.apiBaseUrl === "string" ? config.apiBaseUrl.trim().replace(/\/$/, "") : "";
-  const allowedSite = location.protocol === "https:" && location.hostname === "nityaayu.co.in";
+  const isSecurePage =
+    location.protocol === "https:" ||
+    location.hostname === "localhost" ||
+    location.hostname === "127.0.0.1";
   let accessToken = "";
   let language = "hi";
   const $ = (id) => document.getElementById(id);
   const setText = (id, message) => { const el = $(id); if (el) el.textContent = message; };
   const ready = (() => {
+    if (!isSecurePage) return false;
+    if (!apiBaseUrl) return true; // Same-origin /api/v1
     try {
-      const api = new URL(apiBaseUrl);
-      return allowedSite && api.protocol === "https:" && (api.hostname === "api.nityaayu.co.in");
+      const api = new URL(apiBaseUrl, location.origin);
+      return (
+        (api.protocol === "https:" && (api.hostname === "api.nityaayu.co.in" || Boolean(api.hostname))) ||
+        api.hostname === "localhost" ||
+        api.hostname === "127.0.0.1"
+      );
     } catch { return false; }
   })();
 
-  async function request(path, options = {}) {
-    const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-    if (accessToken) headers.Authorization = "Bearer " + accessToken;
-    const response = await fetch(apiBaseUrl + path, {
-      method: options.method || "GET",
-      headers,
-      body: options.body ? JSON.stringify(options.body) : undefined,
+  const inFlightGets = new Map();
+
+  // Pre-warm backend health endpoint on portal startup
+  if (ready && typeof fetch === "function") {
+    void fetch(apiBaseUrl + "/api/v1/health", {
+      method: "GET",
       credentials: "omit",
       cache: "no-store"
-    });
-    let payload = {};
-    try { payload = await response.json(); } catch {}
-    if (!response.ok || payload.success === false) {
-      const message = payload.message || payload.error?.message || payload.error || "Request पूरा नहीं हो सका।";
-      throw new Error(typeof message === "string" ? message : "कृपया दोबारा प्रयास करें।");
+    }).catch(() => {});
+  }
+
+  async function request(path, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    const dedupeKey = (accessToken ? accessToken.slice(-12) : "anon") + ":" + path;
+    if (method === "GET" && inFlightGets.has(dedupeKey)) {
+      return inFlightGets.get(dedupeKey);
     }
-    return payload.data ?? payload;
+    const run = async () => {
+      const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+      if (accessToken) headers.Authorization = "Bearer " + accessToken;
+      const response = await fetch(apiBaseUrl + path, {
+        method,
+        headers,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+        credentials: "omit",
+        cache: "no-store"
+      });
+      let payload = {};
+      try { payload = await response.json(); } catch {}
+      if (!response.ok || payload.success === false) {
+        const message = payload.message || payload.error?.message || payload.error || "Request पूरा नहीं हो सका।";
+        throw new Error(typeof message === "string" ? message : "कृपया दोबारा प्रयास करें।");
+      }
+      return payload.data ?? payload;
+    };
+    if (method === "GET") {
+      const pending = run().finally(() => inFlightGets.delete(dedupeKey));
+      inFlightGets.set(dedupeKey, pending);
+      return pending;
+    }
+    return run();
   }
 
   async function showAccount(user) {
@@ -64,6 +97,7 @@
       grid.append(empty);
       return;
     }
+    const frag = document.createDocumentFragment();
     for (const item of items) {
       const card = document.createElement("article");
       card.className = "service";
@@ -93,8 +127,9 @@
           card.append(button);
         }
       }
-      grid.append(card);
+      frag.append(card);
     }
+    grid.append(frag);
   }
 
   async function loadMarketplace() {
@@ -124,6 +159,7 @@
       list.append(empty);
       return;
     }
+    const frag = document.createDocumentFragment();
     for (const item of items) {
       const row = document.createElement("article");
       row.className = "service";
@@ -134,8 +170,9 @@
       const status = document.createElement("p");
       status.textContent = "स्थिति: " + (item.bookingStatus || "अपडेट उपलब्ध नहीं");
       row.append(name, provider, status);
-      list.append(row);
+      frag.append(row);
     }
+    list.append(frag);
   }
 
   async function createBooking(item, slot, button) {

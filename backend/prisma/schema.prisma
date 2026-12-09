@@ -1207,8 +1207,60 @@ model GoogleDriveStorageConfig {
   lastErrorCode          String?
   lastErrorMessage       String?
   lastErrorAt            DateTime?               @db.Timestamptz(3)
+  lastHealthCheckAt      DateTime?               @db.Timestamptz(3)
+  lastHealthCheckStatus  String?
   createdAt              DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime                @updatedAt @db.Timestamptz(3)
 }
+
+enum LabSampleStatus {
+  SAMPLE_COLLECTED
+  RECEIVED_AT_LAB
+  PROCESSING
+  REPORT_READY
+  RECOLLECTION_REQUIRED
+  REJECTED
+}
+
+enum LabSampleType {
+  BLOOD
+  URINE
+  SWAB
+  STOOL
+  SPUTUM
+  BIOPSY
+  OTHER
+}
+
+model LabSampleTracking {
+  id                     String          @id @default(uuid())
+  marketplaceBookingId   String          @unique
+  partnerProfileId       String
+  patientId              String
+  patientUserId          String
+  sampleType             LabSampleType   @default(BLOOD)
+  sampleBarcode          String          @unique
+  collectionMode         String          @default("HOME_COLLECTION")
+  collectorName          String?
+  collectionAddress      String?
+  collectionNotes        String?
+  status                 LabSampleStatus @default(SAMPLE_COLLECTED)
+  statusReason           String?
+  collectedAt            DateTime?       @db.Timestamptz(3)
+  receivedAtLabAt        DateTime?       @db.Timestamptz(3)
+  processingStartedAt    DateTime?       @db.Timestamptz(3)
+  reportReadyAt          DateTime?       @db.Timestamptz(3)
+  recollectionRequiredAt DateTime?       @db.Timestamptz(3)
+  rejectedAt             DateTime?       @db.Timestamptz(3)
+  eventHistoryJson       String          @default("[]")
+  updatedByUserId        String
+  createdAt              DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@index([partnerProfileId, status, updatedAt])
+  @@index([patientUserId, updatedAt])
+  @@index([sampleBarcode])
+}
+
 
 
