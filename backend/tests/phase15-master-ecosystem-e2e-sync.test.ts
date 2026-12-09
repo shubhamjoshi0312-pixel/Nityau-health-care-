@@ -84,7 +84,7 @@ const VALID_SAMPLE_PDF_BUFFER = Buffer.from(
   'utf8'
 );
 
-describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admin Roles & 7 Cross-Platform Sync Flows', () => {
+describe('Phase 15: API Integration Verification — 11 Current Partner Roles, 5 Admin Roles & Simulated Client Sync', () => {
   let server: http.Server;
   let baseUrl = '';
 
@@ -279,7 +279,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     return { userId, mobile, role, token };
   }
 
-  it('1. Owner provisions all 11 Partner roles via /api/v1/admin/users, partners complete KYC onboarding, and Owner verifies all 11 into public discovery', async () => {
+  it('1. Owner provisions the 11 currently defined partner roles; 9 supported services are approved and medicine delivery remains blocked', async () => {
     const superAdmin = seedRoleActor(
       UserRole.SUPER_ADMIN,
       '9999900001',
@@ -541,7 +541,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(catalogRes.body.data.length, 9);
   });
 
-  it('2. Executes all 7 Cross-Platform Synchronization Workflows (Android <-> Website), Real UserRole.LAB 6-Stage Tracking + Google Drive Report Upload, and 5-Admin RBAC', async () => {
+  it('2. Exercises API-level Android/Web synchronization with simulated clients, LAB sample tracking, mocked Google Drive transport, and 5-Admin RBAC', async () => {
     const superAdmin = seedRoleActor(
       UserRole.SUPER_ADMIN,
       '9999900001',
