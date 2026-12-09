@@ -195,4 +195,28 @@ export const env = {
   get ABDM_GATEWAY_ENV(): string {
     return process.env.ABDM_GATEWAY_ENV || 'SANDBOX_DISABLED';
   },
+  get GOOGLE_DRIVE_CLIENT_ID(): string {
+    if (process.env.GOOGLE_DRIVE_CLIENT_ID !== undefined) {
+      return process.env.GOOGLE_DRIVE_CLIENT_ID.trim();
+    }
+    return this.NODE_ENV === 'test'
+      ? ''
+      : '639843862308-dlvsgeh2d6pi5lpe8r17b0tdua6v8tdu.apps.googleusercontent.com';
+  },
+  get GOOGLE_DRIVE_CLIENT_SECRET(): string {
+    return process.env.GOOGLE_DRIVE_CLIENT_SECRET?.trim() || '';
+  },
+  get GOOGLE_DRIVE_REDIRECT_URI(): string {
+    return process.env.GOOGLE_DRIVE_REDIRECT_URI?.trim() || '';
+  },
+  get GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY(): string {
+    return process.env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY?.trim() || '';
+  },
+  get MEDICAL_RECORD_MAX_UPLOAD_BYTES(): number {
+    const raw = Number(process.env.MEDICAL_RECORD_MAX_UPLOAD_BYTES || 10 * 1024 * 1024);
+    if (!Number.isFinite(raw) || raw < 1024 || raw > 10 * 1024 * 1024) {
+      return 10 * 1024 * 1024;
+    }
+    return Math.trunc(raw);
+  },
 };
