@@ -1266,7 +1266,7 @@ export class MarketplaceService {
         },
       });
 
-      if (priceChanged && existing.basePricePaise >= 100) {
+      if (priceChanged) {
         const priceHistory = await tx.partnerServicePriceHistory.create({
           data: {
             serviceCatalogId: existing.id,
