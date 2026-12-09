@@ -221,6 +221,25 @@ partnerMarketplaceRouter.post(
 );
 
 partnerMarketplaceRouter.post(
+  '/bookings/:bookingId/disputes',
+  authenticateToken,
+  requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.createServiceDisputeTicket(
+        getActor(req),
+        req.params.bookingId as string,
+        req.body
+      );
+      sendSuccess(res, result, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
   '/bookings/:bookingId/start',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
