@@ -276,12 +276,15 @@ data class RemotePartnerRecoveryLedgerDto(
   val partnerDisputeReason: String?
 )
 
+data class RemoteLabSampleEventDto(val previousStatus: String?, val nextStatus: String, val note: String?, val createdAt: String)
+data class RemoteLabSampleDto(val id: String, val bookingId: String, val barcode: String, val sampleType: String, val status: String, val collectedAt: String, val receivedAt: String?, val processingAt: String?, val reportReadyAt: String?, val events: List<RemoteLabSampleEventDto> = emptyList())
 data class RemotePartnerWorkspaceOverviewDto(
   val profile: RemotePartnerProfileDto?,
   val payoutAccounts: List<RemotePartnerPayoutAccountDto>,
   val services: List<RemotePartnerServiceCatalogDto>,
   val availabilitySlots: List<RemotePartnerAvailabilitySlotDto>,
   val bookings: List<RemoteMarketplaceBookingDto>,
+  val labSamples: List<RemoteLabSampleDto>,
   val settlements: List<RemotePartnerSettlementLedgerDto>,
   val payoutRequests: List<RemotePartnerPayoutRequestDto>,
   val recoveries: List<RemotePartnerRecoveryLedgerDto>
@@ -632,12 +635,35 @@ class BackendMarketplaceRepository(
       )
     }
 
+    fun parseLabSampleJson(json: JSONObject): RemoteLabSampleDto {
+      val eventsArray = json.optJSONArray("events") ?: JSONArray()
+      val events = (0 until eventsArray.length()).mapNotNull { i ->
+        eventsArray.optJSONObject(i)?.let { event ->
+          RemoteLabSampleEventDto(
+            previousStatus = event.optString("previousStatus").takeIf { it.isNotBlank() && it != "null" },
+            nextStatus = event.optString("nextStatus", ""),
+            note = event.optString("note").takeIf { it.isNotBlank() && it != "null" },
+            createdAt = event.optString("createdAt", "")
+          )
+        }
+      }
+      return RemoteLabSampleDto(
+        id = json.optString("id", ""), bookingId = json.optString("bookingId", ""),
+        barcode = json.optString("barcode", ""), sampleType = json.optString("sampleType", ""),
+        status = json.optString("status", ""), collectedAt = json.optString("collectedAt", ""),
+        receivedAt = json.optString("receivedAt").takeIf { it.isNotBlank() && it != "null" },
+        processingAt = json.optString("processingAt").takeIf { it.isNotBlank() && it != "null" },
+        reportReadyAt = json.optString("reportReadyAt").takeIf { it.isNotBlank() && it != "null" },
+        events = events
+      )
+    }
     fun parsePartnerWorkspaceOverviewJson(json: JSONObject): RemotePartnerWorkspaceOverviewDto {
       val profileObj = json.optJSONObject("profile")
       val payoutArr = json.optJSONArray("payoutAccounts") ?: JSONArray()
       val servicesArr = json.optJSONArray("services") ?: JSONArray()
       val slotsArr = json.optJSONArray("availabilitySlots") ?: JSONArray()
       val bookingsArr = json.optJSONArray("bookings") ?: JSONArray()
+      val labSamplesArr = json.optJSONArray("labSamples") ?: JSONArray()
       val settlementsArr = json.optJSONArray("settlements") ?: JSONArray()
       val payoutReqArr = json.optJSONArray("payoutRequests") ?: JSONArray()
       val recoveriesArr = json.optJSONArray("recoveries") ?: JSONArray()
@@ -657,6 +683,7 @@ class BackendMarketplaceRepository(
           completionOtpForPatient = null
         )
       }
+      val labSamples = (0 until labSamplesArr.length()).mapNotNull { i -> labSamplesArr.optJSONObject(i)?.let(::parseLabSampleJson) }
       val settlements = (0 until settlementsArr.length()).mapNotNull { i ->
         settlementsArr.optJSONObject(i)?.let(::parseSettlementLedgerJson)
       }
@@ -673,6 +700,7 @@ class BackendMarketplaceRepository(
         services = services,
         availabilitySlots = slots,
         bookings = bookings,
+        labSamples = labSamples,
         settlements = settlements,
         payoutRequests = payoutRequests,
         recoveries = recoveries
@@ -952,6 +980,20 @@ class BackendMarketplaceRepository(
     )
   }
 
+  suspend fun registerLabSample(bookingId: String, barcode: String, sampleType: String): BackendApiResult<RemoteLabSampleDto> {
+    require(bookingId.isNotBlank())
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().put("barcode", barcode.trim()).put("sampleType", sampleType.trim())
+    return backendClient.executeJsonRequest(method = "POST", path = "/api/v1/partner/marketplace/bookings/${bookingId.trim()}/lab-samples", requiresAuth = true, requestBodyJson = body, responseParser = ::parseLabSampleJson)
+  }
+
+  suspend fun updateLabSampleStatus(sampleId: String, status: String, note: String? = null): BackendApiResult<RemoteLabSampleDto> {
+    require(sampleId.isNotBlank())
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().put("status", status)
+    if (!note.isNullOrBlank()) body.put("note", note.trim())
+    return backendClient.executeJsonRequest(method = "PATCH", path = "/api/v1/partner/marketplace/lab-samples/${sampleId.trim()}/status", requiresAuth = true, requestBodyJson = body, responseParser = ::parseLabSampleJson)
+  }
   suspend fun updatePartnerAvailability(
     isAcceptingBookings: Boolean
   ): BackendApiResult<RemotePartnerProfileDto> {
