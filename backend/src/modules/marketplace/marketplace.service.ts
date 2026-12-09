@@ -1196,6 +1196,9 @@ export class MarketplaceService {
     actor: { userId: string; role: UserRole },
     rawPayload: unknown
   ) {
+    if (actor.role === UserRole.LAB) {
+      throw new AppError('LAB partners must use the lab test master selection and pricing workflow', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
     const input = parseZodOrThrow<ReturnType<typeof createPartnerServiceCatalogSchema.parse>>(
       createPartnerServiceCatalogSchema,
       rawPayload
