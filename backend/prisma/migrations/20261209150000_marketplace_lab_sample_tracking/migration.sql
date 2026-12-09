@@ -49,3 +49,13 @@ ALTER TABLE "MarketplaceLabSample"
 ALTER TABLE "MarketplaceLabSampleEvent"
   ADD CONSTRAINT "MarketplaceLabSampleEvent_sampleId_fkey"
   FOREIGN KEY ("sampleId") REFERENCES "MarketplaceLabSample"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE "MarketplaceLabSample"
+  ADD CONSTRAINT "MarketplaceLabSample_createdByUserId_fkey"
+  FOREIGN KEY ("createdByUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE "MarketplaceLabSampleEvent"
+  ADD CONSTRAINT "MarketplaceLabSampleEvent_actorUserId_fkey"
+  FOREIGN KEY ("actorUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+CREATE INDEX "MarketplaceLabSample_createdByUserId_idx" ON "MarketplaceLabSample"("createdByUserId");
