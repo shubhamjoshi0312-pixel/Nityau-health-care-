@@ -2358,6 +2358,13 @@ export class MarketplaceService {
       return record;
     });
     this.recordLockTrace(tracker);
+    const partnerOwner = await prisma.partnerProfile.findUnique({
+      where: { id: updated.partnerProfileId },
+      select: { userId: true },
+    });
+    if (partnerOwner?.userId === actor.userId) {
+      return this.sanitizePartnerBooking(updated, actor.role);
+    }
     return this.sanitizeBooking(updated, {
       viewerRole: actor.role,
       isPatientOwner: updated.bookedByUserId === actor.userId,
