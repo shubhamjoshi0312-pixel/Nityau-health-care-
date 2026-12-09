@@ -87,6 +87,9 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
   const [partnerOtpInputs, setPartnerOtpInputs] = useState<Record<string, string>>({});
   const [isSavingAvailability, setIsSavingAvailability] = useState(false);
+  const [busyCatalogId, setBusyCatalogId] = useState<string | null>(null);
+  const [busySlotId, setBusySlotId] = useState<string | null>(null);
+  const [isRequestingPayout, setIsRequestingPayout] = useState(false);
 
   const isEligiblePartner = Boolean(user && PARTNER_ROLES.has(user.role));
 
@@ -289,6 +292,54 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
       }
+    }
+  };
+
+  const handleToggleServiceActive = async (serviceId: string, isActive: boolean) => {
+    setBusyCatalogId(serviceId);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await partnerApi.updateServiceCatalogItem(serviceId, { isActive: !isActive });
+      setSuccessMsg(t(!isActive ? 'सेवा फिर से सक्रिय कर दी गई।' : 'सेवा निष्क्रिय कर दी गई।', !isActive ? 'Service reactivated.' : 'Service deactivated.'));
+      await loadWorkspace();
+    } catch (err) {
+      setErrorMsg(err instanceof ApiClientError ? err.message : t('सेवा अपडेट नहीं हो सकी।', 'Could not update service.'));
+    } finally {
+      setBusyCatalogId(null);
+    }
+  };
+
+  const handleToggleSlotBlocked = async (slotId: string, isBlocked: boolean) => {
+    setBusySlotId(slotId);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await partnerApi.updateAvailabilitySlot(slotId, { isBlocked: !isBlocked });
+      setSuccessMsg(t(!isBlocked ? 'समय स्लॉट ब्लॉक कर दिया गया।' : 'समय स्लॉट फिर से खोल दिया गया।', !isBlocked ? 'Availability slot blocked.' : 'Availability slot reopened.'));
+      await loadWorkspace();
+    } catch (err) {
+      setErrorMsg(err instanceof ApiClientError ? err.message : t('स्लॉट अपडेट नहीं हो सका।', 'Could not update slot.'));
+    } finally {
+      setBusySlotId(null);
+    }
+  };
+
+  const handleCreatePayoutRequest = async (accountId: string) => {
+    setIsRequestingPayout(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await partnerApi.createPayoutRequest({
+        idempotencyKey: `partner-payout-${crypto.randomUUID()}`,
+        payoutAccountId: accountId,
+      });
+      setSuccessMsg(t('पेआउट अनुरोध जमा हो गया है। भुगतान केवल Owner द्वारा मैन्युअल सत्यापन के बाद होगा।', 'Payout request submitted. Transfer remains manual and subject to Owner verification.'));
+      await loadWorkspace();
+    } catch (err) {
+      setErrorMsg(err instanceof ApiClientError ? err.message : t('पेआउट अनुरोध जमा नहीं हो सका।', 'Could not submit payout request.'));
+    } finally {
+      setIsRequestingPayout(false);
     }
   };
 
@@ -1053,18 +1104,21 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       )}
                     </h4>
                     {workspace.services.map((svc) => (
-                      <div
-                        key={svc.id}
-                        style={{
-                          padding: '0.6rem 0.8rem',
-                          backgroundColor: 'var(--nitya-soft-sage)',
-                          borderRadius: 'var(--radius-sm)',
-                          marginBottom: '0.5rem',
-                          fontSize: '0.86rem',
-                        }}
-                      >
-                        <strong>{svc.title || svc.serviceNameEn || svc.serviceCode}</strong> —{' '}
-                        {formatPaiseToInr(svc.basePricePaise)} ({svc.approvalStatus})
+                      <div key={svc.id} style={{ padding: '0.65rem 0.8rem', backgroundColor: 'var(--nitya-soft-sage)', borderRadius: 'var(--radius-sm)', marginBottom: '0.5rem', fontSize: '0.86rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <span><strong>{svc.title || svc.serviceNameEn || svc.serviceCode}</strong> — {formatPaiseToInr(svc.basePricePaise)} ({svc.approvalStatus}) • {svc.isActive ? t('सक्रिय', 'Active') : t('निष्क्रिय', 'Inactive')}</span>
+                          <button type="button" className="btn btn-outline" disabled={busyCatalogId === svc.id || svc.approvalStatus !== 'APPROVED'} onClick={() => void handleToggleServiceActive(svc.id, svc.isActive)}>{busyCatalogId === svc.id ? t('अपडेट…', 'Updating…') : svc.isActive ? t('सेवा बंद करें', 'Deactivate') : t('सेवा चालू करें', 'Reactivate')}</button>
+                        </div>
+                        {svc.preparationInstructions && <small>{t('तैयारी:', 'Preparation:')} {svc.preparationInstructions}</small>}
+                      </div>
+                    ))}
+                    <h4 style={{ fontSize: '0.98rem', margin: '1rem 0 0.5rem' }}>{t(`उपलब्धता स्लॉट (${workspace.availabilitySlots.length})`, `Availability Slots (${workspace.availabilitySlots.length})`)}</h4>
+                    {workspace.availabilitySlots.map((slot) => (
+                      <div key={slot.id} style={{ padding: '0.6rem 0.8rem', border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', marginBottom: '0.45rem', fontSize: '0.84rem' }}>
+                        <div>{new Date(slot.slotStartTime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} – {new Date(slot.slotEndTime).toLocaleTimeString('en-IN', { timeStyle: 'short' })}</div>
+                        <small>{t('क्षमता:', 'Capacity:')} {slot.bookedCount}/{slot.maxConcurrentCapacity} • {slot.isBlocked ? t('ब्लॉक', 'Blocked') : t('खुला', 'Open')}</small>
+                        <div style={{ marginTop: '0.35rem' }}><button type="button" className="btn btn-outline" disabled={busySlotId === slot.id || slot.bookedCount > 0} onClick={() => void handleToggleSlotBlocked(slot.id, slot.isBlocked)}>{busySlotId === slot.id ? t('अपडेट…', 'Updating…') : slot.isBlocked ? t('फिर खोलें', 'Reopen') : t('ब्लॉक करें', 'Block slot')}</button></div>
+                        {slot.bookedCount > 0 && <small>{t('बुकिंग होने पर स्लॉट ब्लॉक/बदलना बंद है।', 'Booked slots cannot be blocked or changed here.')}</small>}
                       </div>
                     ))}
                   </div>
@@ -1142,6 +1196,12 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         {acc.maskedDestination} • <span>{acc.verificationStatus}</span>
                       </div>
                     ))}
+                    {workspace.payoutAccounts.filter((acc) => acc.payoutMethod === 'UPI_VPA' && acc.verificationStatus === 'VERIFIED' && acc.isActive).map((acc) => (
+                      <button key={`request-${acc.id}`} type="button" className="btn btn-primary" style={{ width: '100%', marginTop: '0.5rem' }} disabled={isRequestingPayout || workspace.settlements.length === 0} onClick={() => void handleCreatePayoutRequest(acc.id)}>
+                        {isRequestingPayout ? t('अनुरोध भेज रहे हैं…', 'Submitting…') : t('उपलब्ध कमाई का पेआउट माँगें', 'Request payout for available earnings')}
+                      </button>
+                    ))}
+                    {workspace.payoutRequests.length > 0 && <div style={{ marginTop: '1rem' }}><h4>{t('पेआउट अनुरोध इतिहास', 'Payout Request History')}</h4>{workspace.payoutRequests.map((request, index) => <div key={String(request.id ?? index)} style={{ padding: '0.5rem', borderBottom: '1px solid var(--nitya-border)', fontSize: '0.84rem' }}>{String(request.status ?? request.payoutStatus ?? 'REQUESTED')} {request.amountPaise != null ? `• ${formatPaiseToInr(Number(request.amountPaise))}` : ''} {request.bankReferenceUtr ? `• UTR: ${String(request.bankReferenceUtr)}` : ''}</div>)}</div>}
                   </div>
                 </div>
               </div>
