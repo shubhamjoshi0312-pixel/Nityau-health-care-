@@ -2379,6 +2379,20 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(partnerActionAfterWithdrawal.status, 403);
 
+    // Cancellation responses must also honor withdrawn patient consent for partner viewers.
+    const partnerCancelAfterWithdrawal = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/cancel`,
+      {
+        token: setup.partnerActor.token,
+        body: { cancellationReason: 'Partner cannot proceed after consent withdrawal' },
+      }
+    );
+    assert.equal(partnerCancelAfterWithdrawal.status, 200);
+    assert.equal(partnerCancelAfterWithdrawal.body.data.patientAddress, undefined);
+    assert.equal(partnerCancelAfterWithdrawal.body.data.clinicalNotes, undefined);
+
     // 9e. Admin Overview (GET /api/v1/admin/marketplace/overview) enforces FINANCE_ADMIN clinical firewall
     const financeOverviewRes = await sendRequest(
       baseUrl,
