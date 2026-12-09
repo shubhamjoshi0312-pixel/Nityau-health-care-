@@ -3812,6 +3812,35 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      // Idempotency keys are global; never let a caller replay another patient's
+      // refund request or use a key against a different booking.
+      if (existingByIdempotency.bookingId !== bookingId) {
+        throw new AppError(
+          'Idempotency key is already associated with a different booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+
+      const replayBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingByIdempotency.bookingId },
+      });
+      if (!replayBooking) {
+        throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+
+      const isPatientOwner = replayBooking.bookedByUserId === actor.userId;
+      const isAdmin =
+        actor.role === UserRole.SUPER_ADMIN ||
+        actor.role === UserRole.FINANCE_ADMIN ||
+        actor.role === UserRole.OPERATIONS_ADMIN;
+      if (!isPatientOwner && !isAdmin) {
+        throw new AppError(
+          'Only the booking patient or an authorized admin can access this refund request',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
       return existingByIdempotency;
     }
 
