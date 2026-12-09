@@ -122,6 +122,8 @@ export const createPartnerServiceCatalogSchema = z
     homeVisitFeePaise: z.number().int().min(0).max(5_000_000).default(0),
     durationMinutes: z.number().int().min(10).max(720),
     preparationInstructions: z.string().trim().max(500).optional(),
+    sampleType: z.string().trim().min(2).max(100).optional(),
+    turnaroundHours: z.number().int().min(1).max(720).optional(),
   })
   .strict();
 
@@ -134,6 +136,8 @@ export const updatePartnerServiceCatalogSchema = z
     homeVisitFeePaise: z.number().int().min(0).max(5_000_000).optional(),
     durationMinutes: z.number().int().min(10).max(720).optional(),
     preparationInstructions: z.string().trim().max(500).nullable().optional(),
+    sampleType: z.string().trim().min(2).max(100).nullable().optional(),
+    turnaroundHours: z.number().int().min(1).max(720).nullable().optional(),
     isActive: z.boolean().optional(),
     priceChangeReason: z.string().trim().min(3).max(300).optional(),
   })
