@@ -453,24 +453,6 @@ medicalRecordsRouter.post(
   }
 );
 
-medicalRecordsRouter.post(
-  '/admin/storage/google-drive/connect-token',
-  authenticateToken,
-  requireRole(UserRole.SUPER_ADMIN),
-  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    try {
-      const status =
-        await medicalRecordsService.connectSuperAdminGoogleDriveWithToken(
-          req.user!.id,
-          req.user!.role,
-          req.body
-        );
-      sendSuccess(res, status);
-    } catch (err) {
-      next(err);
-    }
-  }
-);
 
 medicalRecordsRouter.post(
   '/admin/storage/google-drive/revoke',
