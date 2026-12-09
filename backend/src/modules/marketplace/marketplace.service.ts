@@ -5637,26 +5637,25 @@ export class MarketplaceService {
    */
   async createLabSample(partnerActor: { userId: string; role: UserRole }, bookingId: string, rawPayload: unknown) {
     const input = parseZodOrThrow<ReturnType<typeof createLabSampleSchema.parse>>(createLabSampleSchema, rawPayload);
-    const profile = await prisma.partnerProfile.findUnique({ where: { userId: partnerActor.userId } });
-    if (!profile || profile.partnerCategory !== PartnerCategory.LABORATORY) {
-      throw new AppError('Only an approved laboratory partner can register samples', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
-    }
-    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId } });
-    if (!booking || booking.partnerProfileId !== profile.id) {
-      throw new AppError('Booking not found for this laboratory', 404, ErrorCodes.RESOURCE_NOT_FOUND);
-    }
-    if (booking.partnerCategorySnapshot !== PartnerCategory.LABORATORY || booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
-      throw new AppError('Samples can only be registered for laboratory sample-pickup bookings', 409, ErrorCodes.CONFLICT);
-    }
-    if (![MarketplaceBookingStatus.PARTNER_ACCEPTED, MarketplaceBookingStatus.IN_PROGRESS].some((status) => status === booking.bookingStatus)) {
-      throw new AppError('Booking must be accepted or in progress before sample registration', 409, ErrorCodes.CONFLICT);
-    }
-    const now = new Date();
     try {
-      return await prisma.$transaction(async (tx) => {
+      return await runSerializableTransaction(async (tx) => {
+        const profile = await tx.partnerProfile.findUnique({ where: { userId: partnerActor.userId } });
+        if (!profile || profile.partnerCategory !== PartnerCategory.LABORATORY) {
+          throw new AppError('Only an approved laboratory partner can register samples', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        }
+        const booking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
+        if (!booking || booking.partnerProfileId !== profile.id) {
+          throw new AppError('Booking not found for this laboratory', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+        if (booking.partnerCategorySnapshot !== PartnerCategory.LABORATORY || booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
+          throw new AppError('Samples can only be registered for laboratory sample-pickup bookings', 409, ErrorCodes.CONFLICT);
+        }
+        if (![MarketplaceBookingStatus.PARTNER_ACCEPTED, MarketplaceBookingStatus.IN_PROGRESS].some((status) => status === booking.bookingStatus)) {
+          throw new AppError('Booking must be accepted or in progress before sample registration', 409, ErrorCodes.CONFLICT);
+        }
         const sample = await tx.marketplaceLabSample.create({ data: {
           bookingId, barcode: input.barcode, sampleType: input.sampleType,
-          status: LabSampleStatus.SAMPLE_COLLECTED, collectedAt: now,
+          status: LabSampleStatus.SAMPLE_COLLECTED, collectedAt: new Date(),
           createdByUserId: partnerActor.userId,
         } });
         await tx.marketplaceLabSampleEvent.create({ data: {
@@ -5681,23 +5680,23 @@ export class MarketplaceService {
 
   async updateLabSampleStatus(partnerActor: { userId: string; role: UserRole }, sampleId: string, rawPayload: unknown) {
     const input = parseZodOrThrow<ReturnType<typeof updateLabSampleStatusSchema.parse>>(updateLabSampleStatusSchema, rawPayload);
-    const sample = await prisma.marketplaceLabSample.findUnique({ where: { id: sampleId } });
-    if (!sample) throw new AppError('Lab sample not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
-    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: String(sample.bookingId) } });
-    const profile = await prisma.partnerProfile.findUnique({ where: { userId: partnerActor.userId } });
-    if (!booking || !profile || booking.partnerProfileId !== profile.id || profile.partnerCategory !== PartnerCategory.LABORATORY) {
-      throw new AppError('You are not authorized to update this sample', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
-    }
-    const transitions: Record<string, string[]> = {
-      SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
-      RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
-      PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
-    };
-    if (!transitions[String(sample.status)]?.includes(input.status)) {
-      throw new AppError('Invalid lab sample status transition', 409, ErrorCodes.CONFLICT);
-    }
-    const now = new Date();
-    return prisma.$transaction(async (tx) => {
+    return runSerializableTransaction(async (tx) => {
+      const sample = await tx.marketplaceLabSample.findUnique({ where: { id: sampleId } });
+      if (!sample) throw new AppError('Lab sample not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      const booking = await tx.marketplaceBooking.findUnique({ where: { id: String(sample.bookingId) } });
+      const profile = await tx.partnerProfile.findUnique({ where: { userId: partnerActor.userId } });
+      if (!booking || !profile || booking.partnerProfileId !== profile.id || profile.partnerCategory !== PartnerCategory.LABORATORY) {
+        throw new AppError('You are not authorized to update this sample', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      const transitions: Record<string, string[]> = {
+        SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+        RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+        PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      };
+      if (!transitions[String(sample.status)]?.includes(input.status)) {
+        throw new AppError('Invalid lab sample status transition', 409, ErrorCodes.CONFLICT);
+      }
+      const now = new Date();
       const data: Record<string, unknown> = { status: input.status };
       if (input.status === LabSampleStatus.RECEIVED_AT_LAB) data.receivedAt = now;
       if (input.status === LabSampleStatus.PROCESSING) data.processingAt = now;
