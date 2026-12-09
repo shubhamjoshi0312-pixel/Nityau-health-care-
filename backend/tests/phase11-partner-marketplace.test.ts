@@ -332,9 +332,9 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     }
   });
 
-  it('0a. New bank-account payout registration is rejected', async () => {
+  it('0a. New bank-account payout registration and UPI PIN/OTP collection are rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
-    const rejected = await sendRequest(
+    const rejectedBank = await sendRequest(
       baseUrl,
       'POST',
       '/api/v1/partner/marketplace/payout-accounts',
@@ -348,7 +348,24 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         },
       }
     );
-    assert.equal(rejected.status, 400);
+    assert.equal(rejectedBank.status, 400);
+
+    const rejectedPinCollection = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-accounts',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          payoutMethod: PayoutMethodType.UPI_VPA,
+          beneficiaryName: 'Partner Test',
+          upiId: 'partner.test@upi',
+          upiPin: '1234',
+          otp: '123456',
+        },
+      }
+    );
+    assert.equal(rejectedPinCollection.status, 400);
   });
 
   it('0. Legacy bank payout destinations cannot be used for new payout requests', async () => {
