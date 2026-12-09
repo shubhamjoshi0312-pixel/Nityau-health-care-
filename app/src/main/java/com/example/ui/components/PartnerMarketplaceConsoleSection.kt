@@ -608,9 +608,9 @@ fun PartnerMarketplaceConsoleSection(
                   ) {
                     Text(
                       text = if (isHindi)
-                        "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]"
+                        "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क: ${if (svc.basePricePaise < 100L) (if (isHindi) "कीमत तय नहीं" else "Price not set") else BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]"
                       else
-                        "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
+                        "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${if (svc.basePricePaise < 100L) (if (isHindi) "कीमत तय नहीं" else "Price not set") else BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
                       fontSize = 12.sp,
                       color = TextDark
                     )
@@ -821,7 +821,7 @@ fun PartnerMarketplaceConsoleSection(
                 OutlinedButton(
                   onClick = {
                     val cleanCode = serviceCodeInput.trim()
-                    val basePaise = basePricePaiseInput.trim().toLongOrNull()
+                    val basePaise = basePricePaiseInput.trim().toLongOrNull() ?: 0L
                     val durMins = durationMinutesInput.trim().toIntOrNull() ?: 30
                     val visitPaise = homeVisitFeePaiseInput.trim().toLongOrNull() ?: 0L
                     if (
@@ -834,9 +834,9 @@ fun PartnerMarketplaceConsoleSection(
                     ) {
                       feedbackBanner = false to (
                         if (isHindi)
-                          "सेवा कोड, नाम, विवरण, 100–50,000,000 Paise मूल्य, 10–720 मिनट अवधि और 0–5,000,000 Paise विज़िट शुल्क सही भरें।"
+                          "सेवा कोड, नाम, विवरण, खाली छोड़ें या 100–50,000,000 Paise मूल्य, 10–720 मिनट अवधि और 0–5,000,000 Paise विज़िट शुल्क सही भरें।"
                         else
-                          "Enter a 3+ character code, service name, 5+ character description, base price 100–50,000,000 paise, duration 10–720 minutes, and visit fee 0–5,000,000 paise."
+                          "Enter a 3+ character code, service name, 5+ character description, leave price blank to save a draft, or enter 100–50,000,000 paise; duration 10–720 minutes, and visit fee 0–5,000,000 paise."
                         )
                       return@OutlinedButton
                     }
@@ -862,9 +862,9 @@ fun PartnerMarketplaceConsoleSection(
                         is BackendApiResult.Success -> {
                           feedbackBanner = true to (
                             if (isHindi)
-                              "सेवा '${res.data.serviceCode}' बनाई गई (${BackendMarketplaceRepository.formatPaiseToInr(res.data.basePricePaise, true)})।"
+                              "सेवा '${res.data.serviceCode}' ${if (res.data.basePricePaise < 100L) "ड्राफ्ट में सेव हुई — कीमत बाकी है" else "मंज़ूरी के लिए भेजी गई"}।"
                             else
-                              "Service '${res.data.serviceCode}' created (${BackendMarketplaceRepository.formatPaiseToInr(res.data.basePricePaise, true)})."
+                              "Service '${res.data.serviceCode}' ${if (res.data.basePricePaise < 100L) "saved as draft — price not set" else "created and sent for approval"}."
                             )
                           refreshPartnerWorkspace()
                         }
@@ -884,7 +884,7 @@ fun PartnerMarketplaceConsoleSection(
                     .heightIn(min = 48.dp)
                     .testTag("partner_add_service_btn")
                 ) {
-                  Text(if (isHindi) "नई सेवा जोड़ें (Add Service)" else "Add Service to Catalog", fontSize = 12.sp)
+                  Text(if (basePricePaiseInput.isBlank()) (if (isHindi) "ड्राफ्ट सेव करें" else "Save Draft") else (if (isHindi) "नई सेवा जोड़ें (Add Service)" else "Add Service to Catalog"), fontSize = 12.sp)
                 }
 
                 // 4. Availability Slot Management
