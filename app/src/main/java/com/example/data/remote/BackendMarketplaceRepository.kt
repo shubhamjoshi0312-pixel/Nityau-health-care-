@@ -327,7 +327,7 @@ data class CreatePartnerServiceCatalogInput(
   val preparationInstructions: String? = null,
   val deliveryMode: String,
   val durationMinutes: Int,
-  val basePricePaise: Long,
+  val basePricePaise: Long? = null,
   val homeVisitFeePaise: Long = 0L,
   val maxConcurrentCapacity: Int = 1
 )
@@ -1032,7 +1032,7 @@ class BackendMarketplaceRepository(
       }
       put("deliveryMode", input.deliveryMode)
       put("durationMinutes", input.durationMinutes)
-      put("basePricePaise", input.basePricePaise)
+      input.basePricePaise?.let { put("basePricePaise", it) }
       put("homeVisitFeePaise", input.homeVisitFeePaise)
       put("maxConcurrentCapacity", input.maxConcurrentCapacity)
     }
