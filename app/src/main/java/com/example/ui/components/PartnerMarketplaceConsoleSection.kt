@@ -75,6 +75,8 @@ fun PartnerMarketplaceConsoleSection(
   var serviceCodeInput by remember { mutableStateOf("") }
   var serviceNameEnInput by remember { mutableStateOf("") }
   var serviceNameHiInput by remember { mutableStateOf("") }
+  var serviceDescriptionInput by remember { mutableStateOf("") }
+  var preparationInstructionsInput by remember { mutableStateOf("") }
   var deliveryModeInput by remember { mutableStateOf("HOME_VISIT") }
   var durationMinutesInput by remember { mutableStateOf("") }
   var basePricePaiseInput by remember { mutableStateOf("") }
@@ -84,6 +86,7 @@ fun PartnerMarketplaceConsoleSection(
   var slotStartInput by remember { mutableStateOf("") }
   var slotEndInput by remember { mutableStateOf("") }
   var slotCapacityInput by remember { mutableStateOf("") }
+  var selectedSlotServiceId by remember { mutableStateOf<String?>(null) }
 
   // Booking OTP Input Map
   var otpInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -405,6 +408,14 @@ fun PartnerMarketplaceConsoleSection(
                             if (isHindi) "पार्टनर प्रोफ़ाइल सत्यापन के लिए जमा किया गया (${res.data.verificationStatus})।"
                             else "Partner profile submitted for verification (${res.data.verificationStatus})."
                             )
+                          serviceCodeInput = ""
+                          serviceNameEnInput = ""
+                          serviceNameHiInput = ""
+                          serviceDescriptionInput = ""
+                          preparationInstructionsInput = ""
+                          basePricePaiseInput = ""
+                          homeVisitFeePaiseInput = ""
+                          durationMinutesInput = ""
                           refreshPartnerWorkspace()
                         }
                         is BackendApiResult.ValidationError -> {
@@ -569,16 +580,64 @@ fun PartnerMarketplaceConsoleSection(
                   fontSize = 13.sp,
                   color = TextDark
                 )
-                overview.services.forEach { svc ->
+                if (overview.services.isEmpty()) {
                   Text(
-                    text = if (isHindi)
-                      "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क (Base): ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट (Visit): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]"
-                    else
-                      "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
+                    text = if (isHindi) "अभी कोई सेवा नहीं है। पहले वास्तविक सेवा जोड़ें।" else "No services yet. Add an actual service first.",
                     fontSize = 12.sp,
-                    color = TextDark,
-                    modifier = Modifier.testTag("partner_service_row_${svc.id}")
+                    color = TextMuted
                   )
+                }
+                overview.services.forEach { svc ->
+                  Column(
+                    modifier = Modifier.fillMaxWidth().testTag("partner_service_row_${svc.id}"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                  ) {
+                    Text(
+                      text = if (isHindi)
+                        "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]"
+                      else
+                        "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
+                      fontSize = 12.sp,
+                      color = TextDark
+                    )
+                    if (!svc.preparationInstructionsEn.isNullOrBlank() || !svc.preparationInstructionsHi.isNullOrBlank()) {
+                      Text(
+                        text = if (isHindi) "तैयारी: ${svc.preparationInstructionsHi ?: svc.preparationInstructionsEn}" else "Preparation: ${svc.preparationInstructionsEn ?: svc.preparationInstructionsHi}",
+                        fontSize = 11.sp,
+                        color = TextMuted
+                      )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      Text(
+                        text = if (svc.isActive) (if (isHindi) "सक्रिय" else "Active") else (if (isHindi) "बंद" else "Inactive"),
+                        fontSize = 11.sp,
+                        color = if (svc.isActive) SuccessGreen else WarningAmber
+                      )
+                      Spacer(Modifier.weight(1f))
+                      OutlinedButton(
+                        onClick = {
+                          isSubmitting = true
+                          coroutineScope.launch {
+                            val res = marketplaceRepository.updateServiceCatalogItem(svc.id, isActive = !svc.isActive)
+                            isSubmitting = false
+                            when (res) {
+                              is BackendApiResult.Success -> {
+                                feedbackBanner = true to (if (isHindi) "सेवा स्थिति अपडेट हुई।" else "Service status updated.")
+                                refreshPartnerWorkspace()
+                              }
+                              is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                              is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                              else -> Unit
+                            }
+                          }
+                        },
+                        enabled = !isSubmitting,
+                        modifier = Modifier.testTag("partner_toggle_service_${svc.id}")
+                      ) {
+                        Text(if (svc.isActive) (if (isHindi) "बंद करें" else "Deactivate") else (if (isHindi) "चालू करें" else "Reactivate"))
+                      }
+                    }
+                  }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   OutlinedTextField(
@@ -598,6 +657,20 @@ fun PartnerMarketplaceConsoleSection(
                     modifier = Modifier.weight(1f).testTag("partner_service_price_paise_input")
                   )
                 }
+                OutlinedTextField(
+                  value = serviceDescriptionInput,
+                  onValueChange = { serviceDescriptionInput = it },
+                  label = { Text(if (isHindi) "सेवा विवरण (कम से कम 5 अक्षर)" else "Service Description (minimum 5 characters)", fontSize = 12.sp) },
+                  minLines = 2,
+                  modifier = Modifier.fillMaxWidth().testTag("partner_service_description_input")
+                )
+                OutlinedTextField(
+                  value = preparationInstructionsInput,
+                  onValueChange = { preparationInstructionsInput = it },
+                  label = { Text(if (isHindi) "सेवा से पहले तैयारी के निर्देश (वैकल्पिक)" else "Preparation Instructions (optional)", fontSize = 12.sp) },
+                  minLines = 2,
+                  modifier = Modifier.fillMaxWidth().testTag("partner_service_preparation_input")
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   OutlinedTextField(
                     value = serviceNameEnInput,
@@ -620,12 +693,12 @@ fun PartnerMarketplaceConsoleSection(
                   onClick = {
                     val cleanCode = serviceCodeInput.trim()
                     val basePaise = basePricePaiseInput.trim().toLongOrNull()
-                    if (cleanCode.isBlank() || basePaise == null || basePaise <= 0L) {
+                    if (cleanCode.length < 3 || serviceNameEnInput.trim().length < 3 || serviceDescriptionInput.trim().length < 5 || basePaise == null || basePaise < 100L) {
                       feedbackBanner = false to (
                         if (isHindi)
                           "कृपया सेवा कोड और वैध धनात्मक मूल्य (Paise में) दर्ज करें।"
                         else
-                          "Please enter a service code and a valid positive base price in integer paise."
+                          "Enter a service code (3+ characters), English service name, description (5+ characters), and base price of at least 100 paise."
                         )
                       return@OutlinedButton
                     }
@@ -640,6 +713,8 @@ fun PartnerMarketplaceConsoleSection(
                           serviceCode = cleanCode,
                           serviceNameEn = resolvedNameEn,
                           serviceNameHi = resolvedNameHi,
+                          descriptionEn = serviceDescriptionInput.trim(),
+                          preparationInstructions = preparationInstructionsInput.trim().takeIf { it.isNotBlank() },
                           deliveryMode = deliveryModeInput,
                           durationMinutes = durMins,
                           basePricePaise = basePaise,
@@ -685,14 +760,76 @@ fun PartnerMarketplaceConsoleSection(
                   color = TextDark
                 )
                 overview.availabilitySlots.forEach { slot ->
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Column(Modifier.weight(1f)) {
+                      Text(
+                        text = "${slot.slotStartTime.take(16)} ➔ ${slot.slotEndTime.take(16)} • ${slot.bookedCount}/${slot.maxConcurrentCapacity}",
+                        fontSize = 12.sp,
+                        color = TextDark
+                      )
+                      Text(
+                        text = if (slot.isBlocked) (if (isHindi) "रोका गया" else "Blocked") else (if (isHindi) "उपलब्ध" else "Available"),
+                        fontSize = 11.sp,
+                        color = if (slot.isBlocked) WarningAmber else SuccessGreen
+                      )
+                    }
+                    OutlinedButton(
+                      onClick = {
+                        isSubmitting = true
+                        coroutineScope.launch {
+                          val res = marketplaceRepository.updateAvailabilitySlot(slot.id, !slot.isBlocked)
+                          isSubmitting = false
+                          when (res) {
+                            is BackendApiResult.Success -> {
+                              feedbackBanner = true to (if (isHindi) "स्लॉट स्थिति अपडेट हुई।" else "Slot status updated.")
+                              refreshPartnerWorkspace()
+                            }
+                            is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                            is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                            else -> Unit
+                          }
+                        }
+                      },
+                      enabled = !isSubmitting && (slot.bookedCount == 0 || slot.isBlocked),
+                      modifier = Modifier.testTag("partner_toggle_slot_${slot.id}")
+                    ) {
+                      Text(if (slot.isBlocked) (if (isHindi) "खोलें" else "Unblock") else (if (isHindi) "रोकें" else "Block"))
+                    }
+                  }
+                }
+                if (overview.services.none { it.isActive && it.approvalStatus == "APPROVED" }) {
                   Text(
-                    text = if (isHindi)
-                      "${slot.slotStartTime.take(16)} ➔ ${slot.slotEndTime.take(16)} • बुक किए गए (Booked): ${slot.bookedCount}/${slot.maxConcurrentCapacity}"
-                    else
-                      "${slot.slotStartTime.take(16)} ➔ ${slot.slotEndTime.take(16)} • Booked: ${slot.bookedCount}/${slot.maxConcurrentCapacity}",
+                    text = if (isHindi) "स्लॉट बनाने के लिए कम से कम एक सक्रिय और स्वीकृत सेवा आवश्यक है।" else "At least one active, approved service is required before creating slots.",
+                    fontSize = 11.sp,
+                    color = WarningAmber
+                  )
+                } else {
+                  Text(
+                    text = if (isHindi) "स्लॉट किस सेवा के लिए है? सेवा चुनें:" else "Select which service this slot belongs to:",
                     fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = TextDark
                   )
+                  overview.services.filter { it.isActive && it.approvalStatus == "APPROVED" }.forEach { svc ->
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      modifier = Modifier.fillMaxWidth().testTag("partner_slot_service_option_${svc.id}")
+                    ) {
+                      RadioButton(
+                        selected = selectedSlotServiceId == svc.id,
+                        onClick = { selectedSlotServiceId = svc.id },
+                        enabled = !isSubmitting
+                      )
+                      Text(
+                        text = if (isHindi) svc.serviceNameHi.ifBlank { svc.serviceNameEn } else svc.serviceNameEn,
+                        fontSize = 12.sp,
+                        color = TextDark
+                      )
+                    }
+                  }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   OutlinedTextField(
@@ -716,6 +853,11 @@ fun PartnerMarketplaceConsoleSection(
                   onClick = {
                     val cleanStart = slotStartInput.trim()
                     val cleanEnd = slotEndInput.trim()
+                    val selectedService = overview.services.firstOrNull { it.id == selectedSlotServiceId && it.isActive && it.approvalStatus == "APPROVED" }
+                    if (selectedService == null) {
+                      feedbackBanner = false to (if (isHindi) "कृपया स्लॉट के लिए स्वीकृत सेवा चुनें।" else "Please select an approved service for this slot.")
+                      return@OutlinedButton
+                    }
                     if (cleanStart.isBlank() || cleanEnd.isBlank()) {
                       feedbackBanner = false to (
                         if (isHindi)
@@ -729,7 +871,7 @@ fun PartnerMarketplaceConsoleSection(
                     coroutineScope.launch {
                       val res = marketplaceRepository.createAvailabilitySlot(
                         CreatePartnerAvailabilitySlotInput(
-                          serviceCatalogId = overview.services.firstOrNull()?.id,
+                          serviceCatalogId = selectedService.id,
                           slotStartTime = cleanStart,
                           slotEndTime = cleanEnd,
                           maxConcurrentCapacity = slotCapacityInput.trim().toIntOrNull() ?: 1
@@ -754,7 +896,7 @@ fun PartnerMarketplaceConsoleSection(
                       }
                     }
                   },
-                  enabled = !isSubmitting,
+                  enabled = !isSubmitting && overview.services.any { it.isActive && it.approvalStatus == "APPROVED" } && selectedSlotServiceId != null,
                   modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
