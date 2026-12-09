@@ -50,7 +50,7 @@
     {"serviceCode":"LAB_WIDAL","category":"Serology","title":"Widal Test","titleHindi":"विडाल टेस्ट","specimen":"Serum","fastingRequired":false},
     {"serviceCode":"LAB_CRPM","category":"Inflammation","title":"C-Reactive Protein (CRP)","titleHindi":"सीआरपी","specimen":"Serum","fastingRequired":false},
     {"serviceCode":"LAB_HSCRP","category":"Inflammation","title":"High Sensitivity CRP (hs-CRP)","titleHindi":"एचएस-सीआरपी","specimen":"Serum","fastingRequired":false},
-    {"serviceCode":"LAB_ESR2","category":"Inflammation","title":"Procalcitonin","titleHindi":"प्रोकैल्सिटोनिन","specimen":"Serum","fastingRequired":false},
+    {"serviceCode":"LAB_PROCALC","category":"Inflammation","title":"Procalcitonin","titleHindi":"प्रोकैल्सिटोनिन","specimen":"Serum","fastingRequired":false},
     {"serviceCode":"LAB_BHCG","category":"Hormones","title":"Beta-hCG","titleHindi":"बीटा एचसीजी","specimen":"Serum","fastingRequired":false},
     {"serviceCode":"LAB_PROLACTIN","category":"Hormones","title":"Prolactin","titleHindi":"प्रोलैक्टिन","specimen":"Serum","fastingRequired":false},
     {"serviceCode":"LAB_TESTOST","category":"Hormones","title":"Testosterone","titleHindi":"टेस्टोस्टेरोन","specimen":"Serum","fastingRequired":false},
