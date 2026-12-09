@@ -21,6 +21,7 @@ import {
   ReserveLedgerEntryType,
   ServiceApprovalStatus,
   ServiceDeliveryMode,
+  LabTestSelectionStatus,
 } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
@@ -60,6 +61,8 @@ import {
   createDisputeTicketSchema,
   createMarketplaceBookingSchema,
   createPartnerServiceCatalogSchema,
+  createLabTestSelectionSchema,
+  updateLabTestSelectionSchema,
   createPayoutAccountSchema,
   createPayoutRequestSchema,
   createRefundRequestSchema,
@@ -734,6 +737,93 @@ export class MarketplaceService {
       throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
     return this.sanitizePartnerProfile(profile, actor.role);
+  }
+
+
+  private async getOwnLabPartnerProfile(actor: { userId: string; role: UserRole }) {
+    if (actor.role !== UserRole.LAB) {
+      throw new AppError('Only laboratory partner accounts can manage lab test selections', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const profile = await prisma.partnerProfile.findUnique({ where: { userId: actor.userId } });
+    if (!profile || profile.partnerCategory !== PartnerCategory.LABORATORY) {
+      throw new AppError('Laboratory partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    return profile;
+  }
+
+  async listOwnLabTestSelections(actor: { userId: string; role: UserRole }) {
+    const profile = await this.getOwnLabPartnerProfile(actor);
+    return prisma.partnerLabTestSelection.findMany({
+      where: { partnerProfileId: profile.id },
+      orderBy: [{ category: 'asc' }, { title: 'asc' }],
+    });
+  }
+
+  async saveOwnLabTestSelection(actor: { userId: string; role: UserRole }, rawPayload: unknown) {
+    const profile = await this.getOwnLabPartnerProfile(actor);
+    const input = parseZodOrThrow<ReturnType<typeof createLabTestSelectionSchema.parse>>(
+      createLabTestSelectionSchema,
+      rawPayload
+    );
+    const existing = await prisma.partnerLabTestSelection.findUnique({
+      where: { partnerProfileId_serviceCode: { partnerProfileId: profile.id, serviceCode: input.serviceCode } },
+    });
+    if (existing && ![LabTestSelectionStatus.DRAFT, LabTestSelectionStatus.REJECTED].includes(existing.status)) {
+      throw new AppError('A submitted or approved lab test selection cannot be replaced by a draft', 409, ErrorCodes.CONFLICT);
+    }
+    return prisma.partnerLabTestSelection.upsert({
+      where: { partnerProfileId_serviceCode: { partnerProfileId: profile.id, serviceCode: input.serviceCode } },
+      create: { ...input, partnerProfileId: profile.id, status: LabTestSelectionStatus.DRAFT },
+      update: { ...input, status: LabTestSelectionStatus.DRAFT, rejectionReason: null, submittedAt: null },
+    });
+  }
+
+  async updateOwnLabTestSelection(
+    actor: { userId: string; role: UserRole },
+    selectionId: string,
+    rawPayload: unknown
+  ) {
+    const profile = await this.getOwnLabPartnerProfile(actor);
+    const input = parseZodOrThrow<ReturnType<typeof updateLabTestSelectionSchema.parse>>(
+      updateLabTestSelectionSchema,
+      rawPayload
+    );
+    const existing = await prisma.partnerLabTestSelection.findFirst({
+      where: { id: selectionId, partnerProfileId: profile.id },
+    });
+    if (!existing) throw new AppError('Lab test selection not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    if (![LabTestSelectionStatus.DRAFT, LabTestSelectionStatus.REJECTED].includes(existing.status)) {
+      throw new AppError('Only draft or rejected lab test selections can be edited', 409, ErrorCodes.CONFLICT);
+    }
+    return prisma.partnerLabTestSelection.update({
+      where: { id: existing.id },
+      data: { ...input, status: LabTestSelectionStatus.DRAFT, rejectionReason: null },
+    });
+  }
+
+  async submitOwnLabTestSelectionForReview(
+    actor: { userId: string; role: UserRole },
+    selectionId: string
+  ) {
+    const profile = await this.getOwnLabPartnerProfile(actor);
+    const existing = await prisma.partnerLabTestSelection.findFirst({
+      where: { id: selectionId, partnerProfileId: profile.id },
+    });
+    if (!existing) throw new AppError('Lab test selection not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    if (![LabTestSelectionStatus.DRAFT, LabTestSelectionStatus.REJECTED].includes(existing.status)) {
+      throw new AppError('This lab test selection is not eligible for submission', 409, ErrorCodes.CONFLICT);
+    }
+    if (existing.basePricePaise === null || existing.basePricePaise < 100 || existing.durationMinutes === null) {
+      throw new AppError('Enter a valid price and service duration before submitting this test for review', 400, ErrorCodes.VALIDATION_ERROR);
+    }
+    return prisma.partnerLabTestSelection.update({
+      where: { id: existing.id },
+      data: {
+        status: LabTestSelectionStatus.READY_FOR_REVIEW,
+        submittedAt: new Date(),
+        rejectionReason: null,
+      },
+    });
   }
 
   async updateOwnPartnerProfile(
