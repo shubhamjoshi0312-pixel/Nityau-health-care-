@@ -697,6 +697,9 @@ export const prisma: DatabaseClient = {
   get partnerProfile() {
     return getActiveClient().partnerProfile;
   },
+  get partnerLabTestSelection() {
+    return getActiveClient().partnerLabTestSelection;
+  },
   get partnerPayoutAccount() {
     return getActiveClient().partnerPayoutAccount;
   },
