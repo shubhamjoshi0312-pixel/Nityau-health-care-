@@ -4885,8 +4885,9 @@ export class MarketplaceService {
         data: {
           payoutStatus: PayoutRequestStatus.SETTLED,
           processedByAdminUserId: adminActor.userId,
-          bankReferenceUtr:
-            input.bankReferenceUtr ?? `ZERO-NET-OFFSET-${payout.id.slice(0, 8)}`,
+          // A zero-net payout has no bank transfer, so it must not receive a
+          // synthetic value that could be mistaken for a real bank UTR.
+          bankReferenceUtr: payout.totalNetPayablePaise > 0 ? input.bankReferenceUtr! : null,
           settledAt: now,
         },
       });
