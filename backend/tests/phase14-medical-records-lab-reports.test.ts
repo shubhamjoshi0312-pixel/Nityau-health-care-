@@ -1276,6 +1276,11 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       validRecollectionRes.body.data.status,
       'RECOLLECTION_REQUIRED'
     );
+    assert.ok(validRecollectionRes.body.data.recollectionRequiredAt);
+    assert.equal(
+      validRecollectionRes.body.data.recollectionRequestedAt,
+      validRecollectionRes.body.data.recollectionRequiredAt
+    );
 
     // Verify Lab Dashboard Overview returns summary counts, UPI VPA-only payout mode, and barcode search filter
     const dashboardRes = await sendRequest(
