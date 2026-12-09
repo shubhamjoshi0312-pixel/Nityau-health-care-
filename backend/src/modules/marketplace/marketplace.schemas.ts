@@ -100,6 +100,26 @@ export const adminVerifyPayoutAccountSchema = z
   })
   .strict();
 
+
+export const createLabTestSelectionSchema = z
+  .object({
+    serviceCode: z.string().trim().toUpperCase().regex(/^LAB_[A-Z0-9_]{2,35}$/),
+    category: z.string().trim().min(2).max(80),
+    title: z.string().trim().min(3).max(140),
+    titleHindi: z.string().trim().min(2).max(140).optional(),
+    specimen: z.string().trim().min(2).max(120),
+    fastingRequired: z.boolean().default(false),
+  })
+  .strict();
+
+export const updateLabTestSelectionSchema = z
+  .object({
+    basePricePaise: z.number().int().min(100).max(50_000_000).nullable().optional(),
+    preparationNotes: z.string().trim().max(500).nullable().optional(),
+    durationMinutes: z.number().int().min(10).max(720).nullable().optional(),
+  })
+  .strict();
+
 export const createPartnerServiceCatalogSchema = z
   .object({
     serviceCode: z
