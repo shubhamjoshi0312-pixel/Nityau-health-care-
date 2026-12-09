@@ -1,6 +1,7 @@
 import {
   AuditAction,
   CommissionScopeType,
+  LabSampleStatus,
   ConsentPurpose,
   DisputeTicketStatus,
   MarketplaceBookingStatus,
@@ -59,6 +60,8 @@ import {
   createAvailabilitySlotSchema,
   createDisputeTicketSchema,
   createMarketplaceBookingSchema,
+  createLabSampleSchema,
+  updateLabSampleStatusSchema,
   createPartnerServiceCatalogSchema,
   createPayoutAccountSchema,
   createPayoutRequestSchema,
@@ -5625,6 +5628,87 @@ export class MarketplaceService {
    * patient completion OTP is NEVER exposed to partner), settlements, payout requests,
    * and recovery ledgers.
    */
+  async createLabSample(partnerActor: { userId: string; role: UserRole }, bookingId: string, rawPayload: unknown) {
+    const input = parseZodOrThrow<ReturnType<typeof createLabSampleSchema.parse>>(createLabSampleSchema, rawPayload);
+    const profile = await prisma.partnerProfile.findUnique({ where: { userId: partnerActor.userId } });
+    if (!profile || profile.partnerCategory !== PartnerCategory.LABORATORY) {
+      throw new AppError('Only an approved laboratory partner can register samples', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId } });
+    if (!booking || booking.partnerProfileId !== profile.id) {
+      throw new AppError('Booking not found for this laboratory', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    if (booking.partnerCategorySnapshot !== PartnerCategory.LABORATORY || booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
+      throw new AppError('Samples can only be registered for laboratory sample-pickup bookings', 409, ErrorCodes.CONFLICT);
+    }
+    if (![MarketplaceBookingStatus.PARTNER_ACCEPTED, MarketplaceBookingStatus.IN_PROGRESS].includes(booking.bookingStatus)) {
+      throw new AppError('Booking must be accepted or in progress before sample registration', 409, ErrorCodes.CONFLICT);
+    }
+    const now = new Date();
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const sample = await tx.marketplaceLabSample.create({ data: {
+          bookingId, barcode: input.barcode, sampleType: input.sampleType,
+          status: LabSampleStatus.SAMPLE_COLLECTED, collectedAt: now,
+          createdByUserId: partnerActor.userId,
+        } });
+        await tx.marketplaceLabSampleEvent.create({ data: {
+          sampleId: sample.id, actorUserId: partnerActor.userId,
+          previousStatus: null, nextStatus: LabSampleStatus.SAMPLE_COLLECTED,
+          note: 'Sample registered by laboratory partner',
+        } });
+        await auditService.record({
+          actorId: partnerActor.userId, action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+          resourceType: 'MarketplaceLabSample', resourceId: sample.id,
+          details: { bookingId, status: LabSampleStatus.SAMPLE_COLLECTED },
+        }, tx);
+        return sample;
+      });
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err)) {
+        throw new AppError('This barcode is already in use. Please use a unique barcode.', 409, ErrorCodes.CONFLICT);
+      }
+      throw err;
+    }
+  }
+
+  async updateLabSampleStatus(partnerActor: { userId: string; role: UserRole }, sampleId: string, rawPayload: unknown) {
+    const input = parseZodOrThrow<ReturnType<typeof updateLabSampleStatusSchema.parse>>(updateLabSampleStatusSchema, rawPayload);
+    const sample = await prisma.marketplaceLabSample.findUnique({ where: { id: sampleId } });
+    if (!sample) throw new AppError('Lab sample not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: String(sample.bookingId) } });
+    const profile = await prisma.partnerProfile.findUnique({ where: { userId: partnerActor.userId } });
+    if (!booking || !profile || booking.partnerProfileId !== profile.id || profile.partnerCategory !== PartnerCategory.LABORATORY) {
+      throw new AppError('You are not authorized to update this sample', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const transitions: Record<string, string[]> = {
+      SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    };
+    if (!transitions[String(sample.status)]?.includes(input.status)) {
+      throw new AppError('Invalid lab sample status transition', 409, ErrorCodes.CONFLICT);
+    }
+    const now = new Date();
+    return prisma.$transaction(async (tx) => {
+      const data: Record<string, unknown> = { status: input.status };
+      if (input.status === LabSampleStatus.RECEIVED_AT_LAB) data.receivedAt = now;
+      if (input.status === LabSampleStatus.PROCESSING) data.processingAt = now;
+      if (input.status === LabSampleStatus.REPORT_READY) data.reportReadyAt = now;
+      const updated = await tx.marketplaceLabSample.update({ where: { id: sampleId }, data });
+      await tx.marketplaceLabSampleEvent.create({ data: {
+        sampleId, actorUserId: partnerActor.userId, previousStatus: sample.status,
+        nextStatus: input.status, note: input.note ?? null,
+      } });
+      await auditService.record({
+        actorId: partnerActor.userId, action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+        resourceType: 'MarketplaceLabSample', resourceId: sampleId,
+        details: { bookingId: booking.id, previousStatus: sample.status, nextStatus: input.status },
+      }, tx);
+      return updated;
+    });
+  }
+
   async getPartnerWorkspaceOverview(partnerActor: { userId: string; role: UserRole }) {
     if (!PARTNER_USER_ROLES.has(partnerActor.role)) {
       throw new AppError(
@@ -5655,6 +5739,7 @@ export class MarketplaceService {
       services,
       availabilitySlots,
       rawBookings,
+      labSamples,
       settlements,
       payoutRequests,
       recoveries,
@@ -5673,6 +5758,10 @@ export class MarketplaceService {
       }),
       prisma.marketplaceBooking.findMany({
         where: { partnerProfileId: profile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.marketplaceLabSample.findMany({
+        where: { booking: { partnerProfileId: profile.id } },
         orderBy: { createdAt: 'desc' },
       }),
       prisma.partnerSettlementLedger.findMany({
@@ -5734,6 +5823,10 @@ export class MarketplaceService {
       services,
       availabilitySlots,
       bookings: sanitizedBookings,
+      labSamples: await Promise.all(labSamples.map(async (sample: Record<string, any>) => ({
+        ...sample,
+        events: await prisma.marketplaceLabSampleEvent.findMany({ where: { sampleId: sample.id }, orderBy: { createdAt: 'asc' } }),
+      }))),
       settlements,
       payoutRequests,
       recoveries,
