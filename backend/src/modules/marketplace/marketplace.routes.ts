@@ -514,7 +514,7 @@ adminMarketplaceRouter.patch(
 adminMarketplaceRouter.patch(
   '/payout-accounts/:accountId/verify',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminVerifyPayoutAccount(
@@ -550,7 +550,7 @@ adminMarketplaceRouter.patch(
 adminMarketplaceRouter.post(
   '/commission-configs',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const config = await marketplaceService.adminUpsertCommissionConfig(getActor(req), req.body);
@@ -666,7 +666,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.post(
   '/settlements/release-mature',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN),
   async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.releaseMatureSettlements();
