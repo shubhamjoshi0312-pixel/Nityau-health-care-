@@ -903,29 +903,29 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       true
     );
 
-    // Progress through sample tracking stages with real UserRole.LAB token
+    // Progress through the first three physical sample stages. REPORT_READY is
+    // applied only after a verified report upload, not by a manual status toggle.
     for (const status of [
       'SAMPLE_COLLECTED',
       'RECEIVED_AT_LAB',
       'PROCESSING',
-      'REPORT_READY',
     ]) {
       const sampleRes = await sendRequest(
         baseUrl,
-        'PATCH',
+        'POST',
         `/api/v1/partner/lab-bookings/${androidBookingId}/sample-status`,
         {
           token: labToken,
           body: {
-            sampleStatus: status,
-            sampleId: 'SMP-2026-8881',
-            sampleType: 'Venous Blood',
+            status,
+            sampleBarcode: 'SMP-2026-8881',
+            sampleType: 'BLOOD',
             notes: `Stage ${status} verified`,
           },
         }
       );
       assert.equal(sampleRes.status, 200);
-      assert.equal(sampleRes.body.data.sampleStatus, status);
+      assert.equal(sampleRes.body.data.status, status);
     }
 
     // Also test RECOLLECTION_REQUIRED and REJECTED on second booking to verify all 6 states
@@ -940,35 +940,54 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(accept2Res.status, 200);
 
-    const recolRes = await sendRequest(
+    const secondSampleStartRes = await sendRequest(
       baseUrl,
-      'PATCH',
+      'POST',
       `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
       {
         token: labToken,
         body: {
-          sampleStatus: 'RECOLLECTION_REQUIRED',
-          recollectionReason: 'Hemolyzed sample requires fresh collection',
+          sampleBarcode: 'SMP-2026-8882',
+          sampleType: 'BLOOD',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(secondSampleStartRes.status, 200);
+
+    const recolRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
+      {
+        token: labToken,
+        body: {
+          sampleBarcode: 'SMP-2026-8882',
+          sampleType: 'BLOOD',
+          status: 'RECOLLECTION_REQUIRED',
+          reason: 'Hemolyzed sample requires fresh collection',
         },
       }
     );
     assert.equal(recolRes.status, 200);
-    assert.equal(recolRes.body.data.sampleStatus, 'RECOLLECTION_REQUIRED');
+    assert.equal(recolRes.body.data.status, 'RECOLLECTION_REQUIRED');
 
     const rejectSampleRes = await sendRequest(
       baseUrl,
-      'PATCH',
+      'POST',
       `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
       {
         token: labToken,
         body: {
-          sampleStatus: 'REJECTED',
-          rejectionReason: 'Insufficient sample volume',
+          sampleBarcode: 'SMP-2026-8882',
+          sampleType: 'BLOOD',
+          status: 'REJECTED',
+          reason: 'Insufficient sample volume',
         },
       }
     );
     assert.equal(rejectSampleRes.status, 200);
-    assert.equal(rejectSampleRes.body.data.sampleStatus, 'REJECTED');
+    assert.equal(rejectSampleRes.body.data.status, 'REJECTED');
 
     // =========================================================================
     // SYNC FLOW 4: Lab uploads Report -> Immediately visible & downloadable on Android & Website
@@ -987,13 +1006,14 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         body: {
           bookingId: androidBookingId,
           title: 'HbA1c & Thyroid Complete Report',
-          reportCategory: 'BLOOD_TEST',
-          sampleType: 'Venous Blood',
-          sampleId: 'SMP-2026-8881',
+          category: 'LAB_REPORT',
+          reportDate: '2026-12-09',
+          sampleType: 'BLOOD',
+          sampleBarcode: 'SMP-2026-8881',
           notes: 'HbA1c 5.4% - Normal range',
           fileName: 'hba1c-thyroid-report.pdf',
           mimeType: 'application/pdf',
-          fileBase64: VALID_SAMPLE_PDF_BUFFER.toString('base64'),
+          fileContentBase64: VALID_SAMPLE_PDF_BUFFER.toString('base64'),
         },
       }
     );
