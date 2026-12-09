@@ -10,6 +10,7 @@ import { sendSuccess } from './common/utils/response.util.js';
 import { env } from './config/env.js';
 import { checkDatabaseReadiness } from './database/prisma.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { medicalRecordsRouter } from './modules/medical-records/medical-records.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { patientRouter } from './modules/patient/patient.routes.js';
 import { adminWebRouter } from './web/admin/admin-web.routes.js';
@@ -129,6 +130,7 @@ export function createApp(): Express {
 
   // 0. Authentication & Session Routes (/register, /login, /me, /logout)
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1', medicalRecordsRouter);
 
   // 0A. Privacy, DPDP, Patient Data Rights & Account Lifecycle Routes
   app.use('/api/v1/privacy', publicPrivacyRouter);
