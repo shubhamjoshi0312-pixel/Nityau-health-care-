@@ -53,17 +53,21 @@ export function createApp(): Express {
   // Exact-origin CORS for the separately hosted patient website. No wildcard origins
   // and no credentialed cookies: browser sessions use short-lived in-memory Bearer tokens.
   app.use((req, res, next) => {
-    const configuredOrigin = env.WEB_APP_ORIGIN;
+    const allowedOrigins = env.WEB_APP_ORIGIN
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
     const requestOrigin = req.header('Origin');
-    if (requestOrigin && configuredOrigin && requestOrigin === configuredOrigin) {
-      res.setHeader('Access-Control-Allow-Origin', configuredOrigin);
+    const isAllowedOrigin = Boolean(requestOrigin && allowedOrigins.includes(requestOrigin));
+    if (requestOrigin && isAllowedOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       res.setHeader('Access-Control-Max-Age', '600');
     }
     if (req.method === 'OPTIONS') {
-      if (!requestOrigin || !configuredOrigin || requestOrigin !== configuredOrigin) {
+      if (!isAllowedOrigin) {
         res.sendStatus(403);
         return;
       }
