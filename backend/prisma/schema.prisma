@@ -343,6 +343,8 @@ model User {
   attendances                           HomeCareAttendance[]
   completedTasks                        HomeCareCareTask[]            @relation("TaskCompletedBy")
   partnerProfile                        PartnerProfile?               @relation("PartnerUser")
+  createdLabSamples                     MarketplaceLabSample[]        @relation("LabSampleCreatedBy")
+  actedOnLabSampleEvents                 MarketplaceLabSampleEvent[]   @relation("LabSampleEventActor")
   verifiedPartnerProfiles               PartnerProfile[]              @relation("PartnerVerifiedByAdmin")
   verifiedPayoutAccounts                PartnerPayoutAccount[]        @relation("PayoutAccountVerifiedByAdmin")
   approvedServiceCatalogs               PartnerServiceCatalog[]       @relation("ServiceApprovedByAdmin")
@@ -1239,12 +1241,14 @@ model MarketplaceLabSample {
   processingAt   DateTime?                @db.Timestamptz(3)
   reportReadyAt  DateTime?                @db.Timestamptz(3)
   createdByUserId String
+  createdByUser   User                     @relation("LabSampleCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
   updatedAt      DateTime                 @updatedAt @db.Timestamptz(3)
   events         MarketplaceLabSampleEvent[]
   createdAt      DateTime                 @default(now()) @db.Timestamptz(3)
 
   @@index([bookingId, createdAt])
   @@index([status, updatedAt])
+  @@index([createdByUserId])
 }
 
 model MarketplaceLabSampleEvent {
@@ -1252,6 +1256,7 @@ model MarketplaceLabSampleEvent {
   sampleId       String
   sample         MarketplaceLabSample @relation(fields: [sampleId], references: [id], onDelete: Restrict)
   actorUserId    String
+  actorUser      User                @relation("LabSampleEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
   previousStatus LabSampleStatus?
   nextStatus     LabSampleStatus
   note           String?             @db.VarChar(300)
