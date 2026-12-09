@@ -89,6 +89,7 @@ fun PartnerMarketplaceConsoleSection(
   var otpInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var labBarcodeByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var labSampleTypeByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var labSampleReasonById by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var feedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmitting by remember { mutableStateOf(false) }
   var isUpdatingDoctorAvailability by remember { mutableStateOf(false) }
@@ -999,6 +1000,69 @@ fun PartnerMarketplaceConsoleSection(
                                       else -> if (isHindi) "रिपोर्ट तैयार" else "Mark report ready"
                                     }
                                   )
+                                }
+                              }
+                              if (sample.status !in listOf("REPORT_READY", "RECOLLECTION_REQUIRED", "REJECTED")) {
+                                OutlinedTextField(
+                                  value = labSampleReasonById[sample.id].orEmpty(),
+                                  onValueChange = { value ->
+                                    labSampleReasonById = labSampleReasonById + (sample.id to value.take(300))
+                                  },
+                                  label = { Text(if (isHindi) "दोबारा सैंपल / अस्वीकृति का कारण" else "Reason for recollection / rejection") },
+                                  minLines = 2,
+                                  modifier = Modifier.fillMaxWidth().testTag("lab_sample_reason_${sample.id}")
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                  OutlinedButton(
+                                    onClick = {
+                                      val reason = labSampleReasonById[sample.id].orEmpty().trim()
+                                      if (reason.length < 3) {
+                                        feedbackBanner = false to if (isHindi) "कृपया कम से कम 3 अक्षरों में कारण लिखें।" else "Enter a reason of at least 3 characters."
+                                      } else {
+                                        isSubmitting = true
+                                        coroutineScope.launch {
+                                          val result = marketplaceRepository.updateLabSampleStatus(sample.id, "RECOLLECTION_REQUIRED", reason)
+                                          isSubmitting = false
+                                          if (result is BackendApiResult.Success) {
+                                            labSampleReasonById = labSampleReasonById - sample.id
+                                            feedbackBanner = true to if (isHindi) "दोबारा सैंपल की आवश्यकता दर्ज हुई।" else "Recollection requirement recorded."
+                                            refreshPartnerWorkspace()
+                                          } else if (result is BackendApiResult.ApiError) {
+                                            feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                          } else if (result is BackendApiResult.ValidationError) {
+                                            feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                          }
+                                        }
+                                      }
+                                    },
+                                    enabled = !isSubmitting,
+                                    modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("lab_sample_recollect_${sample.id}")
+                                  ) { Text(if (isHindi) "दोबारा सैंपल" else "Recollection") }
+                                  OutlinedButton(
+                                    onClick = {
+                                      val reason = labSampleReasonById[sample.id].orEmpty().trim()
+                                      if (reason.length < 3) {
+                                        feedbackBanner = false to if (isHindi) "कृपया कम से कम 3 अक्षरों में कारण लिखें।" else "Enter a reason of at least 3 characters."
+                                      } else {
+                                        isSubmitting = true
+                                        coroutineScope.launch {
+                                          val result = marketplaceRepository.updateLabSampleStatus(sample.id, "REJECTED", reason)
+                                          isSubmitting = false
+                                          if (result is BackendApiResult.Success) {
+                                            labSampleReasonById = labSampleReasonById - sample.id
+                                            feedbackBanner = true to if (isHindi) "सैंपल अस्वीकृत दर्ज हुआ।" else "Sample rejection recorded."
+                                            refreshPartnerWorkspace()
+                                          } else if (result is BackendApiResult.ApiError) {
+                                            feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                          } else if (result is BackendApiResult.ValidationError) {
+                                            feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                          }
+                                        }
+                                      }
+                                    },
+                                    enabled = !isSubmitting,
+                                    modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("lab_sample_reject_${sample.id}")
+                                  ) { Text(if (isHindi) "अस्वीकार" else "Reject") }
                                 }
                               }
                               if (sample.status == "REPORT_READY") {
