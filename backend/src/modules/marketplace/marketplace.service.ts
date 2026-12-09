@@ -21,7 +21,6 @@ import {
   ReserveLedgerEntryType,
   ServiceApprovalStatus,
   ServiceDeliveryMode,
-  LabTestSelectionStatus,
 } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
@@ -29,6 +28,13 @@ import { assertActivePatientConsent } from '../../common/middleware/consent.midd
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { findLabMasterTest } from './lab-test-master-catalog.js';
+
+const LabTestSelectionStatus = {
+  DRAFT: 'DRAFT',
+  READY_FOR_REVIEW: 'READY_FOR_REVIEW',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+} as const;
 import {
   decryptFieldAes256Gcm,
   encryptFieldAes256Gcm,
