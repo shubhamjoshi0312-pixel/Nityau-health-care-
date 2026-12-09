@@ -1316,11 +1316,22 @@ export class MarketplaceService {
         await auditService.record(
           {
             actorId: actor.userId,
-            action: AuditAction.PARTNER_SERVICE_UPDATED,
+            action: priceChanged
+              ? AuditAction.PARTNER_SERVICE_PRICE_CHANGED
+              : AuditAction.PARTNER_SERVICE_UPDATED,
             resourceType: 'PartnerServiceCatalog',
             resourceId: existing.id,
             details: {
               isActive: record.isActive,
+              ...(priceChanged
+                ? {
+                    previousBasePricePaise: existing.basePricePaise,
+                    newBasePricePaise: nextBasePrice,
+                    previousHomeVisitFeePaise: existing.homeVisitFeePaise,
+                    newHomeVisitFeePaise: nextHomeVisitFee,
+                    initialPriceEntry: existing.basePricePaise === 0,
+                  }
+                : {}),
             },
           },
           tx
