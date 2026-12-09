@@ -104,11 +104,6 @@ export const adminVerifyPayoutAccountSchema = z
 export const createLabTestSelectionSchema = z
   .object({
     serviceCode: z.string().trim().toUpperCase().regex(/^LAB_[A-Z0-9_]{2,35}$/),
-    category: z.string().trim().min(2).max(80),
-    title: z.string().trim().min(3).max(140),
-    titleHindi: z.string().trim().min(2).max(140).optional(),
-    specimen: z.string().trim().min(2).max(120),
-    fastingRequired: z.boolean().default(false),
   })
   .strict();
 
