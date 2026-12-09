@@ -3049,6 +3049,12 @@ export class MarketplaceService {
         throw new AppError('Only the assigned partner can accept or reject this booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
       }
 
+      await assertActivePatientConsent(
+        tx,
+        booking.bookedByUserId,
+        ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY
+      );
+
       if (booking.bookingStatus !== MarketplaceBookingStatus.CONFIRMED) {
         throw new AppError(`Partner can only respond to CONFIRMED bookings (current: ${booking.bookingStatus})`, 409, ErrorCodes.CONFLICT);
       }
@@ -3137,6 +3143,12 @@ export class MarketplaceService {
         throw new AppError('Only the assigned partner can start service', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
       }
 
+      await assertActivePatientConsent(
+        tx,
+        booking.bookedByUserId,
+        ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY
+      );
+
       if (booking.bookingStatus !== MarketplaceBookingStatus.PARTNER_ACCEPTED) {
         throw new AppError(`Booking must be PARTNER_ACCEPTED before starting service (current: ${booking.bookingStatus})`, 409, ErrorCodes.CONFLICT);
       }
@@ -3200,6 +3212,12 @@ export class MarketplaceService {
       if (!partner || !booking || partner.userId !== partnerActor.userId) {
         throw new AppError('Only the assigned partner can mark service completed', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
       }
+
+      await assertActivePatientConsent(
+        tx,
+        booking.bookedByUserId,
+        ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY
+      );
 
       if (booking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS) {
         throw new AppError(`Service must be IN_PROGRESS before provider completion (current: ${booking.bookingStatus})`, 409, ErrorCodes.CONFLICT);
