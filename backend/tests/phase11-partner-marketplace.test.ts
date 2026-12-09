@@ -2379,6 +2379,20 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(partnerActionAfterWithdrawal.status, 403);
 
+    const partnerCompletionAfterWithdrawal = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/confirm-otp`,
+      {
+        token: setup.partnerActor.token,
+        body: {
+          confirmationChannel: 'OTP_VERIFIED',
+          otp: listAfterComplete.body.data.items[0].completionOtpForPatient,
+        },
+      }
+    );
+    assert.equal(partnerCompletionAfterWithdrawal.status, 403);
+
     // A separate pending booking exercises partner cancellation after consent withdrawal.
     const cancelSetup = await seedVerifiedPartnerWithServiceAndSlot();
     const cancelPatient = await seedPatientWithConsent('PartnerCancelConsent');
