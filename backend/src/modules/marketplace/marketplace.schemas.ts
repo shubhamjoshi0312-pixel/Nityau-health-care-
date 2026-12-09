@@ -118,12 +118,23 @@ export const createPartnerServiceCatalogSchema = z
           mode !== ServiceDeliveryMode.MEDICINE_DELIVERY,
         'Video consultation and online medicine delivery are not enabled yet'
       ),
-    basePricePaise: z.number().int().min(100).max(50_000_000),
+    // Omitted price creates a private partner draft. A real price is required
+    // before activation, availability, admin approval, or patient visibility.
+    basePricePaise: z.number().int().min(100).max(50_000_000).optional(),
     homeVisitFeePaise: z.number().int().min(0).max(5_000_000).default(0),
     durationMinutes: z.number().int().min(10).max(720),
     preparationInstructions: z.string().trim().max(500).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.basePricePaise === undefined && data.homeVisitFeePaise > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'A base price is required before setting a home visit fee',
+        path: ['basePricePaise'],
+      });
+    }
+  });
 
 export const updatePartnerServiceCatalogSchema = z
   .object({
