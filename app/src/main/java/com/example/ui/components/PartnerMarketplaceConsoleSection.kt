@@ -87,6 +87,8 @@ fun PartnerMarketplaceConsoleSection(
 
   // Booking OTP Input Map
   var otpInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var labBarcodeByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var labSampleTypeByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var feedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmitting by remember { mutableStateOf(false) }
   var isUpdatingDoctorAvailability by remember { mutableStateOf(false) }
@@ -885,6 +887,120 @@ fun PartnerMarketplaceConsoleSection(
                           fontSize = 12.sp,
                           color = TextDark
                         )
+                      }
+
+                      if (overview.profile?.partnerCategory == "LABORATORY" && b.deliveryMode == "SAMPLE_PICKUP") {
+                        HorizontalDivider()
+                        Text(
+                          text = if (isHindi) "सैंपल ट्रैकिंग" else "Sample Tracking",
+                          fontWeight = FontWeight.SemiBold,
+                          fontSize = 12.sp,
+                          color = StaffNavy
+                        )
+                        OutlinedTextField(
+                          value = labBarcodeByBookingId[b.id].orEmpty(),
+                          onValueChange = { value -> labBarcodeByBookingId = labBarcodeByBookingId + (b.id to value.take(80)) },
+                          label = { Text(if (isHindi) "सैंपल बारकोड / ID" else "Sample barcode / ID") },
+                          singleLine = true,
+                          modifier = Modifier.fillMaxWidth().testTag("lab_sample_barcode_${b.id}")
+                        )
+                        OutlinedTextField(
+                          value = labSampleTypeByBookingId[b.id].orEmpty(),
+                          onValueChange = { value -> labSampleTypeByBookingId = labSampleTypeByBookingId + (b.id to value.take(100)) },
+                          label = { Text(if (isHindi) "सैंपल का प्रकार" else "Sample type") },
+                          singleLine = true,
+                          modifier = Modifier.fillMaxWidth().testTag("lab_sample_type_${b.id}")
+                        )
+                        Button(
+                          onClick = {
+                            val barcode = labBarcodeByBookingId[b.id].orEmpty().trim()
+                            val sampleType = labSampleTypeByBookingId[b.id].orEmpty().trim()
+                            if (barcode.length >= 3 && sampleType.length >= 2) {
+                              isSubmitting = true
+                              coroutineScope.launch {
+                                val result = marketplaceRepository.registerLabSample(b.id, barcode, sampleType)
+                                isSubmitting = false
+                                if (result is BackendApiResult.Success) {
+                                  labBarcodeByBookingId = labBarcodeByBookingId - b.id
+                                  labSampleTypeByBookingId = labSampleTypeByBookingId - b.id
+                                  feedbackBanner = true to if (isHindi) "सैंपल दर्ज हो गया।" else "Sample registered."
+                                  refreshPartnerWorkspace()
+                                } else if (result is BackendApiResult.ApiError) {
+                                  feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                } else if (result is BackendApiResult.ValidationError) {
+                                  feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                }
+                              }
+                            } else {
+                              feedbackBanner = false to if (isHindi) "बारकोड और सैंपल प्रकार सही भरें।" else "Enter a valid barcode and sample type."
+                            }
+                          },
+                          enabled = !isSubmitting && b.bookingStatus in listOf("PARTNER_ACCEPTED", "IN_PROGRESS"),
+                          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("lab_register_sample_${b.id}")
+                        ) { Text(if (isHindi) "सैंपल दर्ज करें" else "Register Sample") }
+
+                        overview.labSamples.filter { it.bookingId == b.id }.forEach { sample ->
+                          Card(
+                            colors = CardDefaults.cardColors(containerColor = SurfaceBackground),
+                            modifier = Modifier.fillMaxWidth().testTag("lab_sample_card_${sample.id}")
+                          ) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                              Text("${sample.barcode} • ${sample.sampleType}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                              Text(
+                                text = if (isHindi) "स्थिति: ${sample.status}" else "Status: ${sample.status}",
+                                fontSize = 12.sp,
+                                color = TextDark
+                              )
+                              sample.events.forEach { event ->
+                                Text(
+                                  text = "${event.previousStatus ?: "NEW"} → ${event.nextStatus} • ${event.createdAt}",
+                                  fontSize = 10.sp,
+                                  color = TextMuted
+                                )
+                              }
+                              val nextStatus = when (sample.status) {
+                                "SAMPLE_COLLECTED" -> "RECEIVED_AT_LAB"
+                                "RECEIVED_AT_LAB" -> "PROCESSING"
+                                "PROCESSING" -> "REPORT_READY"
+                                else -> null
+                              }
+                              if (nextStatus != null) {
+                                OutlinedButton(
+                                  onClick = {
+                                    isSubmitting = true
+                                    coroutineScope.launch {
+                                      val result = marketplaceRepository.updateLabSampleStatus(sample.id, nextStatus)
+                                      isSubmitting = false
+                                      if (result is BackendApiResult.Success) {
+                                        feedbackBanner = true to if (isHindi) "सैंपल स्थिति अपडेट हुई।" else "Sample status updated."
+                                        refreshPartnerWorkspace()
+                                      } else if (result is BackendApiResult.ApiError) {
+                                        feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                      }
+                                    }
+                                  },
+                                  enabled = !isSubmitting,
+                                  modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("lab_sample_next_${sample.id}")
+                                ) {
+                                  Text(
+                                    when (nextStatus) {
+                                      "RECEIVED_AT_LAB" -> if (isHindi) "लैब में प्राप्त" else "Mark received at lab"
+                                      "PROCESSING" -> if (isHindi) "जाँच प्रक्रिया शुरू" else "Start processing"
+                                      else -> if (isHindi) "रिपोर्ट तैयार" else "Mark report ready"
+                                    }
+                                  )
+                                }
+                              }
+                              if (sample.status == "REPORT_READY") {
+                                Text(
+                                  if (isHindi) "स्थिति रिपोर्ट तैयार है; रिपोर्ट फ़ाइल अपलोड/साझा नहीं हुई है।" else "Report status is ready; no report file has been uploaded or shared.",
+                                  fontSize = 10.sp,
+                                  color = TextMuted
+                                )
+                              }
+                            }
+                          }
+                        }
                       }
 
                       when (b.bookingStatus) {
