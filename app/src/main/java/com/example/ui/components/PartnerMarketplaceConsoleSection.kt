@@ -689,23 +689,69 @@ fun PartnerMarketplaceConsoleSection(
                     modifier = Modifier.weight(1f).testTag("partner_service_name_hi_input")
                   )
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  OutlinedTextField(
+                    value = durationMinutesInput,
+                    onValueChange = { durationMinutesInput = it.filter(Char::isDigit).take(3) },
+                    label = { Text(if (isHindi) "अवधि (मिनट, 10–720)" else "Duration (minutes, 10–720)", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("partner_service_duration_input")
+                  )
+                  OutlinedTextField(
+                    value = homeVisitFeePaiseInput,
+                    onValueChange = { homeVisitFeePaiseInput = it.filter(Char::isDigit).take(8) },
+                    label = { Text(if (isHindi) "होम विज़िट शुल्क (Paise)" else "Home Visit Fee (Paise)", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("partner_service_visit_fee_input")
+                  )
+                }
+                Text(
+                  text = if (isHindi) "सेवा देने का तरीका चुनें:" else "Choose delivery mode:",
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = TextDark
+                )
+                listOf(
+                  "HOME_VISIT" to (if (isHindi) "घर पर सेवा" else "Home visit"),
+                  "CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक / केंद्र पर" else "Clinic / facility"),
+                  "SAMPLE_PICKUP" to (if (isHindi) "घर से सैंपल कलेक्शन" else "Home sample pickup")
+                ).forEach { (mode, label) ->
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().testTag("partner_delivery_mode_$mode")
+                  ) {
+                    RadioButton(
+                      selected = deliveryModeInput == mode,
+                      onClick = { deliveryModeInput = mode },
+                      enabled = !isSubmitting
+                    )
+                    Text(label, fontSize = 12.sp, color = TextDark)
+                  }
+                }
                 OutlinedButton(
                   onClick = {
                     val cleanCode = serviceCodeInput.trim()
                     val basePaise = basePricePaiseInput.trim().toLongOrNull()
-                    if (cleanCode.length < 3 || serviceNameEnInput.trim().length < 3 || serviceDescriptionInput.trim().length < 5 || basePaise == null || basePaise < 100L) {
+                    val durMins = durationMinutesInput.trim().toIntOrNull() ?: 30
+                    val visitPaise = homeVisitFeePaiseInput.trim().toLongOrNull() ?: 0L
+                    if (
+                      cleanCode.length < 3 ||
+                      serviceNameEnInput.trim().length < 3 ||
+                      serviceDescriptionInput.trim().length < 5 ||
+                      basePaise == null || basePaise !in 100L..50_000_000L ||
+                      durMins !in 10..720 ||
+                      visitPaise !in 0L..5_000_000L
+                    ) {
                       feedbackBanner = false to (
                         if (isHindi)
-                          "कृपया सेवा कोड और वैध धनात्मक मूल्य (Paise में) दर्ज करें।"
+                          "सेवा कोड, नाम, विवरण, 100–50,000,000 Paise मूल्य, 10–720 मिनट अवधि और 0–5,000,000 Paise विज़िट शुल्क सही भरें।"
                         else
-                          "Enter a service code (3+ characters), English service name, description (5+ characters), and base price of at least 100 paise."
+                          "Enter a 3+ character code, service name, 5+ character description, base price 100–50,000,000 paise, duration 10–720 minutes, and visit fee 0–5,000,000 paise."
                         )
                       return@OutlinedButton
                     }
                     val resolvedNameEn = serviceNameEnInput.trim().ifBlank { cleanCode }
                     val resolvedNameHi = serviceNameHiInput.trim().ifBlank { resolvedNameEn }
-                    val visitPaise = homeVisitFeePaiseInput.trim().toLongOrNull() ?: 0L
-                    val durMins = durationMinutesInput.trim().toIntOrNull() ?: 30
                     isSubmitting = true
                     coroutineScope.launch {
                       val res = marketplaceRepository.createServiceCatalogItem(
