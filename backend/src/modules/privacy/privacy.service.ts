@@ -511,6 +511,50 @@ export class PrivacyService {
       clientContext
     );
 
+    // Withdrawal of care-record consent immediately revokes every outstanding provider share.
+    if (
+      !input.isGranted &&
+      input.purpose === ConsentPurpose.CARE_RECORD_PROCESSING
+    ) {
+      const activeShares = await prisma.medicalDocumentShare.findMany({
+        where: { patientUserId: userId, revokedAt: null },
+      });
+
+      for (const share of activeShares) {
+        const revokedAt = new Date();
+        const result = await prisma.medicalDocumentShare.updateMany({
+          where: { id: share.id, revokedAt: null },
+          data: { revokedAt, revokedByUserId: userId },
+        });
+        if (result.count !== 1) continue;
+
+        await prisma.medicalDocumentAccessLog.create({
+          data: {
+            documentId: share.documentId,
+            shareId: share.id,
+            accessorUserId: userId,
+            accessorRole: role as UserRole,
+            accessorName: 'Patient (care-record consent withdrawn)',
+            actionType: 'CARE_RECORD_CONSENT_WITHDRAWN',
+            ipAddress: clientContext?.ip ?? null,
+            userAgent: clientContext?.userAgent ?? null,
+          },
+        });
+
+        await auditService.record({
+          actorId: userId,
+          action: AuditAction.MEDICAL_RECORD_SHARE_REVOKED,
+          resourceType: 'MedicalDocumentShare',
+          resourceId: share.id,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+          details: {
+            reason: 'CARE_RECORD_PROCESSING consent withdrawn',
+          },
+        });
+      }
+    }
+
     return {
       consent: updated,
       activeBookingWarning,
