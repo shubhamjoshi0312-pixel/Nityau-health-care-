@@ -1334,6 +1334,18 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                                 <strong>{t('सेवा पता:', 'Patient Address:')}</strong> {b.patientAddress}
                               </>
                             ) : null}
+                            {b.serviceSummary?.sampleType ? (
+                              <>
+                                <br />
+                                <strong>{t('सैंपल:', 'Sample:')}</strong> {b.serviceSummary.sampleType}
+                              </>
+                            ) : null}
+                            {b.serviceSummary?.turnaroundHours != null ? (
+                              <>
+                                <br />
+                                <strong>{t('अनुमानित रिपोर्ट समय:', 'Estimated report time:')}</strong> {b.serviceSummary.turnaroundHours} {t('घंटे', 'hours')}
+                              </>
+                            ) : null}
                             {b.clinicalNotes ? (
                               <>
                                 <br />
