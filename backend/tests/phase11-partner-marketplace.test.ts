@@ -321,6 +321,37 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('admin marketplace routes reject roles outside their assigned permission boundaries', async () => {
+    const operationsAdmin = seedActor(UserRole.OPERATIONS_ADMIN, 'ROLE_DENIAL_OPS');
+    const financeAdmin = seedActor(UserRole.FINANCE_ADMIN, 'ROLE_DENIAL_FINANCE');
+
+    const deniedRequests: Array<{ role: string; token: string; method: string; path: string }> = [
+      { role: 'FINANCE_ADMIN', token: financeAdmin.token, method: 'PATCH', path: '/api/v1/admin/marketplace/services/not-a-real-service/approve' },
+      { role: 'OPERATIONS_ADMIN', token: operationsAdmin.token, method: 'PATCH', path: '/api/v1/admin/marketplace/payout-accounts/not-a-real-account/verify' },
+      { role: 'OPERATIONS_ADMIN', token: operationsAdmin.token, method: 'POST', path: '/api/v1/admin/marketplace/commission-configs' },
+      { role: 'OPERATIONS_ADMIN', token: operationsAdmin.token, method: 'POST', path: '/api/v1/admin/marketplace/settlements/release-mature' },
+      { role: 'OPERATIONS_ADMIN', token: operationsAdmin.token, method: 'POST', path: '/api/v1/admin/marketplace/payments/not-a-real-payment/verify' },
+      { role: 'OPERATIONS_ADMIN', token: operationsAdmin.token, method: 'POST', path: '/api/v1/admin/marketplace/refund-reserve/top-up' },
+      { role: 'OPERATIONS_ADMIN', token: operationsAdmin.token, method: 'POST', path: '/api/v1/admin/marketplace/refunds/not-a-real-refund/process' },
+      { role: 'OPERATIONS_ADMIN', token: operationsAdmin.token, method: 'POST', path: '/api/v1/admin/marketplace/payout-requests/not-a-real-payout/settle' },
+      { role: 'OPERATIONS_ADMIN', token: operationsAdmin.token, method: 'POST', path: '/api/v1/admin/marketplace/recoveries/not-a-real-recovery/resolve' },
+      { role: 'FINANCE_ADMIN', token: financeAdmin.token, method: 'POST', path: '/api/v1/admin/marketplace/bookings/not-a-real-booking/resolve-unresponsive' },
+      { role: 'FINANCE_ADMIN', token: financeAdmin.token, method: 'POST', path: '/api/v1/admin/marketplace/disputes/not-a-real-dispute/resolve' },
+    ];
+
+    for (const request of deniedRequests) {
+      const response = await sendRequest(baseUrl, request.method, request.path, {
+        token: request.token,
+        body: {},
+      });
+      assert.equal(
+        response.status,
+        403,
+        request.role + ' must be denied from ' + request.method + ' ' + request.path
+      );
+    }
+  });
+
   it('0b. Inactive video consultation and medicine delivery service modes are rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     for (const deliveryMode of [
