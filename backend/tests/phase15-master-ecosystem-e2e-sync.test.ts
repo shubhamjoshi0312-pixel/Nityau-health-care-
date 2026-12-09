@@ -161,7 +161,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
           const contentTypeHeader =
             (init.headers as Record<string, string>)['Content-Type'] ?? '';
           const boundary = contentTypeHeader.match(/boundary=([^;]+)/)?.[1];
-          const headerSeparator = Buffer.from('\\r\\n\\r\\n');
+          const headerSeparator = Buffer.from('\r\n\r\n');
           const firstHeaderEnd = multipartBody.indexOf(headerSeparator);
           const secondHeaderEnd =
             firstHeaderEnd >= 0
@@ -169,7 +169,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
               : -1;
           const payloadStart = secondHeaderEnd + headerSeparator.length;
           const payloadEnd = boundary
-            ? multipartBody.lastIndexOf(Buffer.from(`\\r\\n--${boundary}--`))
+            ? multipartBody.lastIndexOf(Buffer.from(`\r\n--${boundary}--`))
             : -1;
           if (
             !boundary ||
