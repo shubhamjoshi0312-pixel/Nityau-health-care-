@@ -643,6 +643,8 @@ model PartnerServiceCatalog {
   homeVisitFeePaise       Int                          @default(0)
   durationMinutes         Int
   preparationInstructions String?
+  sampleType              String?                      @db.VarChar(100)
+  turnaroundHours         Int?
   approvalStatus          ServiceApprovalStatus        @default(PENDING_APPROVAL)
   approvedByAdminUserId   String?
   approvedByAdminUser     User?                        @relation("ServiceApprovedByAdmin", fields: [approvedByAdminUserId], references: [id], onDelete: Restrict)
