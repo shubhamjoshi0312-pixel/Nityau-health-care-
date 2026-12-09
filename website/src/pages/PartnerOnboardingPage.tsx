@@ -71,6 +71,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [basePriceRupees, setBasePriceRupees] = useState('300');
   const [homeVisitFeeRupees, setHomeVisitFeeRupees] = useState('0');
   const [durationMinutes, setDurationMinutes] = useState(30);
+  const [preparationInstructions, setPreparationInstructions] = useState('');
+  const [slotServiceCatalogId, setSlotServiceCatalogId] = useState('');
 
   // Availability Slot Form
   const defaultStart = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -241,6 +243,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
         basePricePaise: basePaise,
         homeVisitFeePaise: homePaise,
         durationMinutes: Number(durationMinutes),
+        preparationInstructions: preparationInstructions.trim() || undefined,
       });
       setSuccessMsg(
         t(
@@ -261,7 +264,16 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
+      if (!slotServiceCatalogId) {
+        setErrorMsg(t('समय स्लॉट बनाने से पहले स्वीकृत सेवा चुनें।', 'Select an approved service before publishing an availability slot.'));
+        return;
+      }
+      if (new Date(slotEndIso).getTime() <= new Date(slotStartIso).getTime()) {
+        setErrorMsg(t('समाप्ति समय, प्रारंभ समय के बाद होना चाहिए।', 'End time must be later than start time.'));
+        return;
+      }
       await partnerApi.createAvailabilitySlot({
+        serviceCatalogId: slotServiceCatalogId,
         slotStartTime: new Date(slotStartIso).toISOString(),
         slotEndTime: new Date(slotEndIso).toISOString(),
         maxConcurrentCapacity: Number(maxCapacity),
@@ -881,6 +893,20 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       />
                     </div>
 
+                    <div className="form-group">
+                      <label htmlFor="svc-preparation" className="form-label">
+                        {t('जाँच से पहले तैयारी / निर्देश', 'Preparation Instructions')}
+                      </label>
+                      <textarea
+                        id="svc-preparation"
+                        className="form-input"
+                        rows={3}
+                        value={preparationInstructions}
+                        onChange={(e) => setPreparationInstructions(e.target.value)}
+                        placeholder={t('जैसे: 8–10 घंटे उपवास, यदि लागू हो', 'e.g. 8–10 hours fasting, if applicable')}
+                      />
+                    </div>
+
                     <div className="grid-2">
                       <div className="form-group">
                         <label htmlFor="svc-base" className="form-label">
@@ -942,6 +968,26 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                     </h3>
                     <form onSubmit={handleCreateSlot}>
                       <div className="form-group">
+                        <label htmlFor="slot-service" className="form-label">
+                          {t('किस सेवा के लिए स्लॉट? *', 'Service for this slot *')}
+                        </label>
+                        <select
+                          id="slot-service"
+                          className="form-select"
+                          value={slotServiceCatalogId}
+                          onChange={(e) => setSlotServiceCatalogId(e.target.value)}
+                          required
+                        >
+                          <option value="">{t('स्वीकृत सेवा चुनें', 'Select approved service')}</option>
+                          {workspace.services.filter((svc) => svc.approvalStatus === 'APPROVED' && svc.isActive).map((svc) => (
+                            <option key={svc.id} value={svc.id}>{svc.titleHindi || svc.title || svc.serviceNameEn || svc.serviceCode}</option>
+                          ))}
+                        </select>
+                        {workspace.services.filter((svc) => svc.approvalStatus === 'APPROVED' && svc.isActive).length === 0 && (
+                          <small className="form-help">{t('अभी कोई स्वीकृत सेवा नहीं है। पहले सेवा जोड़ें और Admin approval मिलने के बाद स्लॉट बनाएँ।', 'No approved services yet. Add a service first, then publish slots after Admin approval.')}</small>
+                        )}
+                      </div>
+                      <div className="form-group">
                         <label htmlFor="slot-start" className="form-label">
                           {t('प्रारंभ समय (Slot Start Time) *', 'Slot Start Date & Time *')}
                         </label>
@@ -985,7 +1031,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         />
                       </div>
 
-                      <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+                      <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={!workspace.services.some((svc) => svc.approvalStatus === 'APPROVED' && svc.isActive)}>
                         {t('समय स्लॉट प्रकाशित करें', 'Publish Time Slot')}
                       </button>
                     </form>
