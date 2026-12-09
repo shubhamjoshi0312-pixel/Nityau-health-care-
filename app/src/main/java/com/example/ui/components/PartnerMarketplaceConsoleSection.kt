@@ -94,6 +94,7 @@ fun PartnerMarketplaceConsoleSection(
   var deliveryModeInput by remember { mutableStateOf("HOME_VISIT") }
   var durationMinutesInput by remember { mutableStateOf("") }
   var basePricePaiseInput by remember { mutableStateOf("") }
+  var servicePriceDraftInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var homeVisitFeePaiseInput by remember { mutableStateOf("") }
 
   // Availability Slot Form State (strictly empty initial values)
@@ -608,12 +609,60 @@ fun PartnerMarketplaceConsoleSection(
                   ) {
                     Text(
                       text = if (isHindi)
-                        "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]"
+                        "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • " +
+                          (if (svc.basePricePaise == 0L) "मूल्य बाकी — Draft" else "मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)}") +
+                          " • विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]"
                       else
-                        "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
+                        "${svc.serviceCode}: ${svc.serviceNameEn} • " +
+                          (if (svc.basePricePaise == 0L) "Price pending — Draft" else "Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)}") +
+                          " • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
                       fontSize = 12.sp,
                       color = TextDark
                     )
+                    if (svc.basePricePaise == 0L) {
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                      ) {
+                        OutlinedTextField(
+                          value = servicePriceDraftInputs[svc.id].orEmpty(),
+                          onValueChange = { value ->
+                            servicePriceDraftInputs = servicePriceDraftInputs + (svc.id to value.filter(Char::isDigit))
+                          },
+                          label = { Text(if (isHindi) "अपना मूल्य (Paise)" else "Enter own price (Paise)") },
+                          singleLine = true,
+                          modifier = Modifier.weight(1f).testTag("partner_draft_price_${svc.id}")
+                        )
+                        OutlinedButton(
+                          onClick = {
+                            val price = servicePriceDraftInputs[svc.id]?.toLongOrNull()
+                            if (price == null || price !in 100L..50_000_000L) {
+                              feedbackBanner = false to (if (isHindi) "100 से 50,000,000 Paise तक सही मूल्य भरें।" else "Enter a valid price from 100 to 50,000,000 paise.")
+                              return@OutlinedButton
+                            }
+                            isSubmitting = true
+                            coroutineScope.launch {
+                              val res = marketplaceRepository.updateServiceCatalogItem(svc.id, basePricePaise = price)
+                              isSubmitting = false
+                              when (res) {
+                                is BackendApiResult.Success -> {
+                                  feedbackBanner = true to (if (isHindi) "मूल्य सेव हुआ। सेवा अब Admin की मंज़ूरी के लिए लंबित है।" else "Price saved. The service is now pending admin approval.")
+                                  servicePriceDraftInputs = servicePriceDraftInputs - svc.id
+                                  refreshPartnerWorkspace()
+                                }
+                                is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                else -> Unit
+                              }
+                            }
+                          },
+                          enabled = !isSubmitting,
+                          modifier = Modifier.testTag("partner_save_draft_price_${svc.id}")
+                        ) {
+                          Text(if (isHindi) "मूल्य सेव करें" else "Save price")
+                        }
+                      }
+                    }
                     if (!svc.preparationInstructionsEn.isNullOrBlank() || !svc.preparationInstructionsHi.isNullOrBlank()) {
                       Text(
                         text = if (isHindi) "तैयारी: ${svc.preparationInstructionsHi ?: svc.preparationInstructionsEn}" else "Preparation: ${svc.preparationInstructionsEn ?: svc.preparationInstructionsHi}",
@@ -821,22 +870,23 @@ fun PartnerMarketplaceConsoleSection(
                 OutlinedButton(
                   onClick = {
                     val cleanCode = serviceCodeInput.trim()
-                    val basePaise = basePricePaiseInput.trim().toLongOrNull()
+                    val basePaise = basePricePaiseInput.trim().takeIf { it.isNotBlank() }?.toLongOrNull()
                     val durMins = durationMinutesInput.trim().toIntOrNull() ?: 30
                     val visitPaise = homeVisitFeePaiseInput.trim().toLongOrNull() ?: 0L
                     if (
                       cleanCode.length < 3 ||
                       serviceNameEnInput.trim().length < 3 ||
                       serviceDescriptionInput.trim().length < 5 ||
-                      basePaise == null || basePaise !in 100L..50_000_000L ||
+                      (basePricePaiseInput.isNotBlank() && (basePaise == null || basePaise !in 100L..50_000_000L)) ||
+                      (basePaise == null && visitPaise > 0L) ||
                       durMins !in 10..720 ||
                       visitPaise !in 0L..5_000_000L
                     ) {
                       feedbackBanner = false to (
                         if (isHindi)
-                          "सेवा कोड, नाम, विवरण, 100–50,000,000 Paise मूल्य, 10–720 मिनट अवधि और 0–5,000,000 Paise विज़िट शुल्क सही भरें।"
+                          "सेवा कोड, नाम, विवरण और 10–720 मिनट अवधि सही भरें। Draft के लिए मूल्य खाली रखें; विज़िट शुल्क मूल्य के बाद ही भरें।"
                         else
-                          "Enter a 3+ character code, service name, 5+ character description, base price 100–50,000,000 paise, duration 10–720 minutes, and visit fee 0–5,000,000 paise."
+                          "Enter a valid code, name, description and duration. Leave price blank to save a draft; visit fee requires a base price."
                         )
                       return@OutlinedButton
                     }
@@ -861,11 +911,16 @@ fun PartnerMarketplaceConsoleSection(
                       when (res) {
                         is BackendApiResult.Success -> {
                           feedbackBanner = true to (
-                            if (isHindi)
-                              "सेवा '${res.data.serviceCode}' बनाई गई (${BackendMarketplaceRepository.formatPaiseToInr(res.data.basePricePaise, true)})।"
-                            else
-                              "Service '${res.data.serviceCode}' created (${BackendMarketplaceRepository.formatPaiseToInr(res.data.basePricePaise, true)})."
-                            )
+                            if (res.data.basePricePaise == 0L) {
+                              if (isHindi) "सेवा Draft में सेव हुई। कीमत भरने के बाद Admin मंज़ूरी के लिए भेजें।"
+                              else "Service saved as a draft. Enter a price later to submit it for admin approval."
+                            } else {
+                              if (isHindi)
+                                "सेवा '${res.data.serviceCode}' बनाई गई (${BackendMarketplaceRepository.formatPaiseToInr(res.data.basePricePaise, true)})।"
+                              else
+                                "Service '${res.data.serviceCode}' created (${BackendMarketplaceRepository.formatPaiseToInr(res.data.basePricePaise, true)})."
+                            }
+                          )
                           refreshPartnerWorkspace()
                         }
                         is BackendApiResult.ValidationError -> {
@@ -884,7 +939,14 @@ fun PartnerMarketplaceConsoleSection(
                     .heightIn(min = 48.dp)
                     .testTag("partner_add_service_btn")
                 ) {
-                  Text(if (isHindi) "नई सेवा जोड़ें (Add Service)" else "Add Service to Catalog", fontSize = 12.sp)
+                  Text(
+                    if (basePricePaiseInput.isBlank()) {
+                      if (isHindi) "Draft सेव करें — कीमत बाद में" else "Save draft — price later"
+                    } else {
+                      if (isHindi) "नई सेवा जोड़ें (Add Service)" else "Add Service to Catalog"
+                    },
+                    fontSize = 12.sp
+                  )
                 }
 
                 // 4. Availability Slot Management
