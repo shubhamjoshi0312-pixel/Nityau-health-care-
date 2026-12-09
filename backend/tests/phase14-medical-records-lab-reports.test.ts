@@ -669,8 +669,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
   it('4. Authorized Laboratory Partner Workflow & Cross-Lab Isolation (Lab A vs Lab B)', async () => {
     await connectGoogleDriveAsSuperAdmin();
     const patient = await seedUserAndPatient('Kailash Meena');
-    const labUserA = await seedRoleActor(UserRole.STAFF_NURSE, 'Todabhim PathLab A');
-    const labUserB = await seedRoleActor(UserRole.STAFF_NURSE, 'Jaipur PathLab B');
+    const labUserA = await seedRoleActor(UserRole.LAB, 'Todabhim PathLab A');
+    const labUserB = await seedRoleActor(UserRole.LAB, 'Jaipur PathLab B');
 
     const labProfileA = await prisma.partnerProfile.create({
       data: {
@@ -1009,8 +1009,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
   it('6. 6-Stage Lab Sample Lifecycle Tracking, Barcode Uniqueness, Mandatory Recollection/Rejection Reason & Cross-Lab Isolation', async () => {
     await connectGoogleDriveAsSuperAdmin();
     const patient = await seedUserAndPatient('Mohan Lal');
-    const labUserA = await seedRoleActor(UserRole.STAFF_NURSE, 'Sample Tracking Lab A');
-    const labUserB = await seedRoleActor(UserRole.STAFF_NURSE, 'Sample Tracking Lab B');
+    const labUserA = await seedRoleActor(UserRole.LAB, 'Sample Tracking Lab A');
+    const labUserB = await seedRoleActor(UserRole.LAB, 'Sample Tracking Lab B');
 
     const labProfileA = await prisma.partnerProfile.create({
       data: {
@@ -1304,7 +1304,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
   it('7. Duplicate Lab Report Upload Protection, Explicit Replacement & Automatic REPORT_READY Transition', async () => {
     await connectGoogleDriveAsSuperAdmin();
     const patient = await seedUserAndPatient('Gopal Prasad');
-    const labUser = await seedRoleActor(UserRole.STAFF_NURSE, 'Duplicate Guard Lab');
+    const labUser = await seedRoleActor(UserRole.LAB, 'Duplicate Guard Lab');
 
     const labProfile = await prisma.partnerProfile.create({
       data: {
