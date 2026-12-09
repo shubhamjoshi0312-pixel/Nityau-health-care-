@@ -38,7 +38,7 @@ const preflight = await fetch(`${API_BASE_URL}/health/ready`, {
   headers: {
     Origin: WEBSITE_ORIGIN,
     'Access-Control-Request-Method': 'POST',
-    'Access-Control-Request-Headers': 'content-type,authorization',
+    'Access-Control-Request-Headers': 'content-type,authorization,x-csrf-token',
   },
   signal: AbortSignal.timeout(30_000),
 });
@@ -49,7 +49,7 @@ if (preflight.headers.get('access-control-allow-origin') !== WEBSITE_ORIGIN) {
   throw new Error('Staging API did not allow the exact AYUVDWAR staging website origin.');
 }
 const allowedHeaders = (preflight.headers.get('access-control-allow-headers') || '').toLowerCase();
-if (!allowedHeaders.includes('content-type') || !allowedHeaders.includes('authorization')) {
+if (!allowedHeaders.includes('content-type') || !allowedHeaders.includes('authorization') || !allowedHeaders.includes('x-csrf-token')) {
   throw new Error(`Required browser headers are not allowed by CORS: ${allowedHeaders || '(missing)'}`);
 }
 
@@ -58,7 +58,7 @@ const blockedOrigin = await fetch(`${API_BASE_URL}/health/ready`, {
   headers: {
     Origin: 'https://untrusted-origin.invalid',
     'Access-Control-Request-Method': 'POST',
-    'Access-Control-Request-Headers': 'content-type,authorization',
+    'Access-Control-Request-Headers': 'content-type,authorization,x-csrf-token',
   },
   signal: AbortSignal.timeout(30_000),
 });
