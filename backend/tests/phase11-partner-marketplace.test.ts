@@ -1544,6 +1544,19 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(confirm1.status, 200);
 
+    // A terminal booking must still enforce ownership before returning patient data.
+    const terminalBookingAttacker = await seedPatientWithConsent('TerminalBookingAttacker');
+    const unauthorizedTerminalCancel = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${booking1Id}/cancel`,
+      {
+        token: terminalBookingAttacker.token,
+        body: { cancellationReason: 'Unauthorized access attempt' },
+      }
+    );
+    assert.equal(unauthorizedTerminalCancel.status, 403);
+
     // Fast-forward 24h dispute window and release mature settlements
     await prisma.marketplaceBooking.update({
       where: { id: booking1Id },
@@ -1615,6 +1628,40 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(ref1Req.status, 201);
     const refund1Id = ref1Req.body.data.id as string;
+
+    // A global idempotency key must not disclose another patient's refund request.
+    const refundReplayAttacker = await seedPatientWithConsent('RefundReplayAttacker');
+    const unauthorizedRefundReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${booking1Id}/refunds`,
+      {
+        token: refundReplayAttacker.token,
+        body: {
+          idempotencyKey: 'post-payout-refund-1',
+          requestedAmountPaise: 60_000,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          reason: 'Attempted idempotency replay',
+        },
+      }
+    );
+    assert.equal(unauthorizedRefundReplay.status, 403);
+
+    const crossBookingRefundReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings/not-the-original-booking/refunds',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'post-payout-refund-1',
+          requestedAmountPaise: 60_000,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          reason: 'Attempted cross-booking replay',
+        },
+      }
+    );
+    assert.equal(crossBookingRefundReplay.status, 409);
 
     // Step 1: INITIATE_PROCESSING locks 60,000 paise in PlatformRefundReserveAccount
     const initRefRes = await sendRequest(

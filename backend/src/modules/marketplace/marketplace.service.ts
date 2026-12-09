@@ -2283,6 +2283,21 @@ export class MarketplaceService {
         throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
+      // Authorize the caller before every early return. Even terminal bookings
+      // contain encrypted patient address and clinical notes in the sanitized response.
+      const partner = await tx.partnerProfile.findUnique({
+        where: { id: booking.partnerProfileId },
+      });
+      const isPatientOwner = booking.bookedByUserId === actor.userId;
+      const isPartnerOwner = partner?.userId === actor.userId;
+      const isAdmin =
+        actor.role === UserRole.SUPER_ADMIN ||
+        actor.role === UserRole.OPERATIONS_ADMIN ||
+        actor.role === UserRole.CLINICAL_ADMIN;
+      if (!isPatientOwner && !isPartnerOwner && !isAdmin) {
+        throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+
       if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
         return booking;
       }
@@ -2298,22 +2313,13 @@ export class MarketplaceService {
         throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
       }
 
-      const partner = await tx.partnerProfile.findUnique({
-        where: { id: booking.partnerProfileId },
-      });
       let targetStatus: MarketplaceBookingStatus;
-      if (booking.bookedByUserId === actor.userId) {
+      if (isPatientOwner) {
         targetStatus = MarketplaceBookingStatus.CANCELLED_BY_PATIENT;
-      } else if (partner && partner.userId === actor.userId) {
+      } else if (isPartnerOwner) {
         targetStatus = MarketplaceBookingStatus.CANCELLED_BY_PARTNER;
-      } else if (
-        actor.role === UserRole.SUPER_ADMIN ||
-        actor.role === UserRole.OPERATIONS_ADMIN ||
-        actor.role === UserRole.CLINICAL_ADMIN
-      ) {
-        targetStatus = MarketplaceBookingStatus.CANCELLED_BY_ADMIN;
       } else {
-        throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        targetStatus = MarketplaceBookingStatus.CANCELLED_BY_ADMIN;
       }
 
       const slot = await tx.partnerAvailabilitySlot.findUnique({
@@ -3812,6 +3818,35 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      // Idempotency keys are global; never let a caller replay another patient's
+      // refund request or use a key against a different booking.
+      if (existingByIdempotency.bookingId !== bookingId) {
+        throw new AppError(
+          'Idempotency key is already associated with a different booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+
+      const replayBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingByIdempotency.bookingId },
+      });
+      if (!replayBooking) {
+        throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+
+      const isPatientOwner = replayBooking.bookedByUserId === actor.userId;
+      const isAdmin =
+        actor.role === UserRole.SUPER_ADMIN ||
+        actor.role === UserRole.FINANCE_ADMIN ||
+        actor.role === UserRole.OPERATIONS_ADMIN;
+      if (!isPatientOwner && !isAdmin) {
+        throw new AppError(
+          'Only the booking patient or an authorized admin can access this refund request',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
       return existingByIdempotency;
     }
 
