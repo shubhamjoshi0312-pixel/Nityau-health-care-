@@ -604,6 +604,34 @@ export class MarketplaceService {
     return out;
   }
 
+  /**
+   * Partner views may include patient address/clinical notes only while the
+   * patient has active MARKETPLACE_SERVICE_DELIVERY consent. Re-check on every
+   * response so consent withdrawal takes effect without waiting for token expiry.
+   */
+  private async sanitizePartnerBooking(
+    booking: Record<string, any>,
+    viewerRole: UserRole
+  ) {
+    const sanitized = this.sanitizeBooking(booking, {
+      viewerRole,
+      isPatientOwner: false,
+    });
+    const consent = await prisma.patientConsent.findUnique({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: booking.bookedByUserId,
+          purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+        },
+      },
+    });
+    if (!consent?.isGranted) {
+      delete sanitized.patientAddress;
+      delete sanitized.clinicalNotes;
+    }
+    return sanitized;
+  }
+
   // ==========================================================================
   // 4. PARTNER ONBOARDING, VERIFICATION & PAYOUT ACCOUNTS
   // ==========================================================================
@@ -3079,7 +3107,7 @@ export class MarketplaceService {
       return record;
     });
     this.recordLockTrace(tracker);
-    return this.sanitizeBooking(updated, { viewerRole: partnerActor.role });
+    return this.sanitizePartnerBooking(updated, partnerActor.role);
   }
 
   async partnerStartService(
@@ -3208,10 +3236,7 @@ export class MarketplaceService {
       return record;
     });
     this.recordLockTrace(tracker);
-    return this.sanitizeBooking(updated, {
-      viewerRole: partnerActor.role,
-      isPatientOwner: false,
-    });
+    return this.sanitizePartnerBooking(updated, partnerActor.role);
   }
 
   /**
@@ -3246,6 +3271,9 @@ export class MarketplaceService {
       throw new AppError('IDOR protection: You are not authorized to access this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
     }
 
+    if (isPartnerOwner) {
+      return this.sanitizePartnerBooking(booking, actor.role);
+    }
     return this.sanitizeBooking(booking, {
       viewerRole: actor.role,
       isPatientOwner,
@@ -5718,11 +5746,8 @@ export class MarketplaceService {
     const serviceMap = new Map<string, Record<string, any>>(
       services.map((s: Record<string, any>) => [String(s.id), s])
     );
-    const sanitizedBookings = rawBookings.map((b: Record<string, any>) => {
-      const clean = this.sanitizeBooking(b, {
-        viewerRole: partnerActor.role,
-        isPatientOwner: false,
-      });
+    const sanitizedBookings = await Promise.all(rawBookings.map(async (b: Record<string, any>) => {
+      const clean = await this.sanitizePartnerBooking(b, partnerActor.role);
       // Authorize delivery address for home-visit/delivery modes only when booking is confirmed or active
       const authorizedStatusesForAddress = new Set<MarketplaceBookingStatus>([
         MarketplaceBookingStatus.CONFIRMED,
@@ -5748,7 +5773,7 @@ export class MarketplaceService {
             }
           : null,
       };
-    });
+    }));
 
     return {
       profile: this.sanitizePartnerProfile(profile, partnerActor.role),
