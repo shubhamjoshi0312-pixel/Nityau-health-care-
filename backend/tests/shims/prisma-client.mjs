@@ -168,6 +168,11 @@ export const MedicalDocumentSourceType = realPrismaModule?.MedicalDocumentSource
   LAB_PARTNER_UPLOADED: 'LAB_PARTNER_UPLOADED',
 };
 
+export const MedicalDocumentStatus = realPrismaModule?.MedicalDocumentStatus ?? {
+  ACTIVE: 'ACTIVE',
+  DELETED: 'DELETED',
+};
+
 export const PartnerCategory = realPrismaModule?.PartnerCategory ?? {
   DOCTOR: 'DOCTOR',
   LABORATORY: 'LABORATORY',
