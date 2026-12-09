@@ -828,7 +828,7 @@ fun PartnerMarketplaceConsoleSection(
                       cleanCode.length < 3 ||
                       serviceNameEnInput.trim().length < 3 ||
                       serviceDescriptionInput.trim().length < 5 ||
-                      basePaise == null || basePaise !in 100L..50_000_000L ||
+                      (basePaise != 0L && basePaise !in 100L..50_000_000L) ||
                       durMins !in 10..720 ||
                       visitPaise !in 0L..5_000_000L
                     ) {
