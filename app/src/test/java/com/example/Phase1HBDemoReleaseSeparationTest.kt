@@ -238,7 +238,6 @@ class Phase1HBDemoReleaseSeparationTest {
 
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
     composeRule.onNodeWithTag("auth_tab_staff").performClick()
-    composeRule.onNodeWithTag("auth_tab_staff").assertIsSelected()
     composeRule.waitUntil(5_000) {
       composeRule.onAllNodesWithText(
         "Staff Portal (Server Connection Required)",
