@@ -145,6 +145,16 @@ enum AuditAction {
   STORAGE_INTEGRATION_ERROR
 }
 
+
+enum LabSampleStatus {
+  SAMPLE_COLLECTED
+  RECEIVED_AT_LAB
+  PROCESSING
+  REPORT_READY
+  RECOLLECTION_REQUIRED
+  REJECTED
+}
+
 enum PartnerCategory {
   DOCTOR
   LABORATORY
@@ -799,6 +809,7 @@ model MarketplaceBooking {
   refundRequests                      RefundRequest[]
   settlement                          PartnerSettlementLedger?
   disputeTickets                      ServiceDisputeTicket[]
+  labSamples                           MarketplaceLabSample[]
   recoveryLedgers                     PartnerRecoveryLedger[]
   createdAt                           DateTime                     @default(now()) @db.Timestamptz(3)
   updatedAt                           DateTime                     @updatedAt @db.Timestamptz(3)
@@ -1214,3 +1225,38 @@ model GoogleDriveStorageConfig {
 }
 
 
+
+
+model MarketplaceLabSample {
+  id             String                   @id @default(uuid())
+  bookingId      String
+  booking        MarketplaceBooking       @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  barcode        String                   @unique @db.VarChar(80)
+  sampleType     String                   @db.VarChar(100)
+  status         LabSampleStatus          @default(SAMPLE_COLLECTED)
+  collectedAt    DateTime                 @default(now()) @db.Timestamptz(3)
+  receivedAt     DateTime?                @db.Timestamptz(3)
+  processingAt   DateTime?                @db.Timestamptz(3)
+  reportReadyAt  DateTime?                @db.Timestamptz(3)
+  createdByUserId String
+  updatedAt      DateTime                 @updatedAt @db.Timestamptz(3)
+  events         MarketplaceLabSampleEvent[]
+  createdAt      DateTime                 @default(now()) @db.Timestamptz(3)
+
+  @@index([bookingId, createdAt])
+  @@index([status, updatedAt])
+}
+
+model MarketplaceLabSampleEvent {
+  id             String              @id @default(uuid())
+  sampleId       String
+  sample         MarketplaceLabSample @relation(fields: [sampleId], references: [id], onDelete: Restrict)
+  actorUserId    String
+  previousStatus LabSampleStatus?
+  nextStatus     LabSampleStatus
+  note           String?             @db.VarChar(300)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@index([sampleId, createdAt])
+  @@index([actorUserId, createdAt])
+}
