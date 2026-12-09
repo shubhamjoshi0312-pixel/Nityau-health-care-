@@ -488,11 +488,24 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     }
 
     // Verify the 9 currently supported service catalog items are discoverable.
+    const catalogPatientUserId = crypto.randomUUID();
+    const catalogPatientMobile = '9888800099';
+    testPrismaAdapter.seedTestUser({
+      id: catalogPatientUserId,
+      mobile: catalogPatientMobile,
+      role: UserRole.PATIENT,
+      fullName: 'Catalog Test Patient',
+    });
+    const catalogPatientToken = cryptoUtil.signAccessToken({
+      userId: catalogPatientUserId,
+      mobile: catalogPatientMobile,
+      role: UserRole.PATIENT,
+    });
     const catalogRes = await sendRequest(
       baseUrl,
       'GET',
       '/api/v1/patient/marketplace/catalog?city=Bhopal&pincode=462001',
-      { token: superAdmin.token }
+      { token: catalogPatientToken }
     );
     assert.equal(catalogRes.status, 200);
     assert.equal(catalogRes.body.data.length, 9);
@@ -726,6 +739,32 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(androidBookingRes.status, 201);
     const androidBookingId = androidBookingRes.body.data.id;
 
+    const androidPaymentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${androidBookingId}/payments`,
+      {
+        token: patientAndroidToken,
+        body: {
+          idempotencyKey: `phase15-payment-android-${crypto.randomUUID()}`,
+          amountPaise: androidBookingRes.body.data.grossTotalAmountPaise,
+          channelType: 'MANUAL_UTR_VERIFIED',
+          externalReferenceUtr: 'UTR20261209A1001',
+        },
+      }
+    );
+    assert.equal(androidPaymentRes.status, 201);
+    const androidPaymentVerifyRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${androidPaymentRes.body.data.id}/verify`,
+      {
+        token: superAdmin.token,
+        body: { decision: 'VERIFY' },
+      }
+    );
+    assert.equal(androidPaymentVerifyRes.status, 200);
+
     // Website immediately fetches bookings
     const webBookingsList1 = await sendRequest(
       baseUrl,
@@ -780,6 +819,32 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(webBookingRes.status, 201);
     const webBookingId = webBookingRes.body.data.id;
+
+    const webPaymentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${webBookingId}/payments`,
+      {
+        token: patientWebToken,
+        body: {
+          idempotencyKey: `phase15-payment-web-${crypto.randomUUID()}`,
+          amountPaise: webBookingRes.body.data.grossTotalAmountPaise,
+          channelType: 'MANUAL_UTR_VERIFIED',
+          externalReferenceUtr: 'UTR20261209A1002',
+        },
+      }
+    );
+    assert.equal(webPaymentRes.status, 201);
+    const webPaymentVerifyRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${webPaymentRes.body.data.id}/verify`,
+      {
+        token: superAdmin.token,
+        body: { decision: 'VERIFY' },
+      }
+    );
+    assert.equal(webPaymentVerifyRes.status, 200);
 
     // Android immediately fetches bookings and sees both
     const androidBookingsList = await sendRequest(
