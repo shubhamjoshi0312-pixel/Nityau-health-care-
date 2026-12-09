@@ -1045,7 +1045,7 @@ export class MarketplaceService {
             accountDestinationHash: destHash,
             maskedDestination: maskedDest,
             verificationStatus: PayoutAccountVerificationStatus.PENDING_VERIFICATION,
-            isActive: input.basePricePaise >= 100,
+            isActive: true,
           },
         });
         tracker.acquire(LockLevel.L5_PARTNER_PAYOUT_ACCOUNT, 'PartnerPayoutAccount', created.id);
@@ -1171,7 +1171,7 @@ export class MarketplaceService {
             durationMinutes: input.durationMinutes,
             preparationInstructions: input.preparationInstructions ?? null,
             approvalStatus: ServiceApprovalStatus.PENDING_APPROVAL,
-            isActive: true,
+            isActive: input.basePricePaise >= 100,
           },
         });
         tracker.acquire(LockLevel.L6_PARTNER_SERVICE_CATALOG, 'PartnerServiceCatalog', catalog.id);
