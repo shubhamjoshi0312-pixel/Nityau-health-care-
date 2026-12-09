@@ -70,11 +70,6 @@ export interface IPrivateMedicalStorageProvider {
     adminUserId?: string;
   }): Promise<StorageProviderStatusSummary>;
 
-  connectWithAuthorizedAccessToken(input: {
-    accessToken: string;
-    expiresInSeconds?: number;
-    adminUserId: string;
-  }): Promise<StorageProviderStatusSummary>;
 
   revokeIntegration(input: {
     adminUserId: string;
