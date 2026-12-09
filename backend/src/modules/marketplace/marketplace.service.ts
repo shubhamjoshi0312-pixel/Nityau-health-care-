@@ -3186,7 +3186,7 @@ export class MarketplaceService {
       return record;
     });
     this.recordLockTrace(tracker);
-    return this.sanitizeBooking(updated, { viewerRole: partnerActor.role });
+    return this.sanitizePartnerBooking(updated, partnerActor.role);
   }
 
   /**
@@ -3353,6 +3353,14 @@ export class MarketplaceService {
         throw new AppError('Only the booking patient or assigned partner can confirm service completion', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
       }
 
+      if (isPartnerOwner) {
+        await assertActivePatientConsent(
+          tx,
+          booking.bookedByUserId,
+          ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY
+        );
+      }
+
       if (
         booking.bookingStatus !==
         MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION
@@ -3403,6 +3411,7 @@ export class MarketplaceService {
           return {
             otpFailedAttempts: nextAttempts,
             completedBooking: null as Record<string, any> | null,
+            isPartnerOwner,
           };
         }
       }
@@ -3455,7 +3464,7 @@ export class MarketplaceService {
         },
         tx
       );
-      return { otpFailedAttempts: 0, completedBooking };
+      return { otpFailedAttempts: 0, completedBooking, isPartnerOwner };
     });
     this.recordLockTrace(tracker);
     if (!txOutcome.completedBooking) {
@@ -3469,6 +3478,9 @@ export class MarketplaceService {
           ? ErrorCodes.RATE_LIMIT_EXCEEDED
           : ErrorCodes.UNAUTHORIZED
       );
+    }
+    if (txOutcome.isPartnerOwner) {
+      return this.sanitizePartnerBooking(txOutcome.completedBooking, actor.role);
     }
     return this.sanitizeBooking(txOutcome.completedBooking, {
       viewerRole: actor.role,
