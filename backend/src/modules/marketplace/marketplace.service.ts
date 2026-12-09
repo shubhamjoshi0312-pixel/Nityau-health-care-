@@ -5761,7 +5761,7 @@ export class MarketplaceService {
         orderBy: { createdAt: 'desc' },
       }),
       prisma.marketplaceLabSample.findMany({
-        where: { booking: { partnerProfileId: profile.id } },
+        where: { bookingId: { in: rawBookings.map((b: Record<string, any>) => b.id) } },
         orderBy: { createdAt: 'desc' },
       }),
       prisma.partnerSettlementLedger.findMany({
