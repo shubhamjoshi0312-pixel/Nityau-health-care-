@@ -866,13 +866,11 @@ export class MedicalRecordsService {
     const docById = new Map(docs.map((d) => [d.id, d]));
 
     const accessLogs = await prisma.medicalDocumentAccessLog.findMany({
-      where: {},
+      where: {
+        documentId: { in: docs.map((doc) => doc.id) },
+      },
       orderBy: { createdAt: 'desc' },
     });
-    const patientDocIds = new Set(docs.map((d) => d.id));
-    const filteredLogs = accessLogs.filter((l) =>
-      patientDocIds.has(l.documentId)
-    );
 
     const nowMs = Date.now();
     return {
@@ -913,7 +911,7 @@ export class MedicalRecordsService {
               : String(s.createdAt),
         };
       }),
-      accessLogs: filteredLogs.map((log) => {
+      accessLogs: accessLogs.map((log) => {
         const doc = docById.get(log.documentId);
         return {
           id: log.id,
