@@ -474,6 +474,7 @@ export interface DatabaseClient {
   partnerProfile: MarketplaceModelDelegate;
   partnerPayoutAccount: MarketplaceModelDelegate;
   partnerServiceCatalog: MarketplaceModelDelegate;
+  partnerLabTestSelection: MarketplaceModelDelegate;
   partnerServicePriceHistory: MarketplaceModelDelegate;
   partnerAvailabilitySlot: MarketplaceModelDelegate;
   platformCommissionConfig: MarketplaceModelDelegate;
