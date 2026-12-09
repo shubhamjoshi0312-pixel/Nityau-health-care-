@@ -2360,7 +2360,6 @@ export class MarketplaceService {
     this.recordLockTrace(tracker);
     const partnerOwner = await prisma.partnerProfile.findUnique({
       where: { id: updated.partnerProfileId },
-      select: { userId: true },
     });
     if (partnerOwner?.userId === actor.userId) {
       return this.sanitizePartnerBooking(updated, actor.role);
