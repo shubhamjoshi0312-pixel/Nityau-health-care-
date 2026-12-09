@@ -810,7 +810,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(acceptRes.status, 200);
-    assert.equal(acceptRes.body.data.status, 'PARTNER_ACCEPTED');
+    assert.equal(acceptRes.body.data.bookingStatus, 'PARTNER_ACCEPTED');
 
     // Verify UserRole.LAB can access Lab Dashboard Overview and Eligible Bookings (RBAC fix verification)
     const labOverviewRes = await sendRequest(
@@ -967,23 +967,11 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     // =========================================================================
     const pauseProfileRes = await sendRequest(
       baseUrl,
-      'POST',
+      'PATCH',
       '/api/v1/partner/marketplace/profile',
       {
         token: labToken,
-        body: {
-          businessName: 'Ayuvdwar Central Diagnostics',
-          registrationNumber: 'NABL-MP-2026-999',
-          qualificationSummary: 'NABL Accredited Pathology Laboratory',
-          experienceYears: 12,
-          addressLine: 'Arera Colony E-4',
-          city: 'Bhopal',
-          state: 'Madhya Pradesh',
-          pincode: '462001',
-          servicePincodes: ['462001'],
-          baseHomeVisitFeePaise: 5000,
-          isAcceptingBookings: false,
-        },
+        body: { isAcceptingBookings: false },
       }
     );
     assert.equal(pauseProfileRes.status, 200);
