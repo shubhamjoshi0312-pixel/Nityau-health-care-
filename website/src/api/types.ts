@@ -272,12 +272,33 @@ export interface PartnerPayoutAccount {
   createdAt: string;
 }
 
+export interface LabSampleEventRecord {
+  previousStatus: string | null;
+  nextStatus: string;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface LabSampleRecord {
+  id: string;
+  bookingId: string;
+  barcode: string;
+  sampleType: string;
+  status: 'SAMPLE_COLLECTED' | 'RECEIVED_AT_LAB' | 'PROCESSING' | 'REPORT_READY' | 'RECOLLECTION_REQUIRED' | 'REJECTED';
+  collectedAt: string;
+  receivedAt?: string | null;
+  processingAt?: string | null;
+  reportReadyAt?: string | null;
+  events: LabSampleEventRecord[];
+}
+
 export interface PartnerWorkspaceOverview {
   profile: MarketplacePartnerSummary | null;
   payoutAccounts: PartnerPayoutAccount[];
   services: MarketplaceServiceListing[];
   availabilitySlots: MarketplaceAvailabilitySlot[];
   bookings: MarketplaceBookingRecord[];
+  labSamples?: LabSampleRecord[];
   settlements: Array<Record<string, unknown>>;
   payoutRequests: Array<Record<string, unknown>>;
   recoveries: Array<Record<string, unknown>>;
