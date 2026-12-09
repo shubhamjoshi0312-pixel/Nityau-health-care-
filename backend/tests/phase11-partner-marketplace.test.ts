@@ -1504,6 +1504,18 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const payout1Id = payout1Req.body.data.payoutRequest.id as string;
     assert.equal(payout1Req.body.data.payoutRequest.totalNetPayablePaise, 114_000);
 
+    // A positive-net payout must never be marked settled without a real bank UTR.
+    const settle1WithoutUtrRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payout-requests/${payout1Id}/settle`,
+      {
+        token: setup.financeAdmin.token,
+        body: { decision: 'SETTLE' },
+      }
+    );
+    assert.equal(settle1WithoutUtrRes.status, 400);
+
     const settle1Res = await sendRequest(
       baseUrl,
       'POST',
