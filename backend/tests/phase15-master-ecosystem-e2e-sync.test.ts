@@ -362,7 +362,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
           mobile: spec.mobile,
           fullName: spec.businessName,
           role: spec.role,
-          initialPassword: 'PartnerPass@2026',
+          password: 'PartnerPass@2026',
         },
       });
       assert.equal(createUserRes.status, 201);
@@ -557,7 +557,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         mobile: '9777711111',
         fullName: 'Ayuvdwar Central Lab Partner',
         role: UserRole.LAB,
-        initialPassword: 'LabPartner@2026',
+        password: 'LabPartner@2026',
       },
     });
     assert.equal(createLabRes.status, 201);
