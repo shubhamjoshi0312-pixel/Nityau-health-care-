@@ -101,6 +101,20 @@ partnerMarketplaceRouter.patch(
 
 
 partnerMarketplaceRouter.get(
+  '/lab-test-master',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const catalog = await marketplaceService.getLabTestMasterCatalog(getActor(req));
+      sendSuccess(res, catalog, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.get(
   '/lab-test-selections',
   authenticateToken,
   requireRole(UserRole.LAB),
