@@ -5716,6 +5716,8 @@ export class MarketplaceService {
               serviceCode: svc.serviceCode,
               title: svc.title,
               titleHindi: svc.titleHindi,
+              sampleType: svc.sampleType,
+              turnaroundHours: svc.turnaroundHours,
               deliveryMode: svc.deliveryMode,
               durationMinutes: svc.durationMinutes,
             }
