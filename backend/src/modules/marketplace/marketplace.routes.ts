@@ -114,6 +114,61 @@ partnerMarketplaceRouter.post(
   }
 );
 
+// Lab-only pathology master catalog and partner-owned test selections.
+partnerMarketplaceRouter.get(
+  '/lab-tests/master',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, marketplaceService.getLabTestMasterCatalog(getActor(req)), 200); }
+    catch (err) { next(err); }
+  }
+);
+
+partnerMarketplaceRouter.get(
+  '/lab-tests/selections',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await marketplaceService.getOwnLabTestSelections(getActor(req)), 200); }
+    catch (err) { next(err); }
+  }
+);
+
+partnerMarketplaceRouter.post(
+  '/lab-tests/selections',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await marketplaceService.selectOwnLabTest(getActor(req), req.body), 201); }
+    catch (err) { next(err); }
+  }
+);
+
+partnerMarketplaceRouter.delete(
+  '/lab-tests/selections/:serviceCode',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await marketplaceService.removeOwnLabTest(getActor(req), req.params.serviceCode as string), 200); }
+    catch (err) { next(err); }
+  }
+);
+
+partnerMarketplaceRouter.put(
+  '/lab-tests/selections/:serviceCode/price',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await marketplaceService.setOwnLabTestPrice(getActor(req), req.params.serviceCode as string, req.body), 201); }
+    catch (err) { next(err); }
+  }
+);
+
 partnerMarketplaceRouter.post(
   '/services',
   authenticateToken,
