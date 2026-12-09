@@ -2,6 +2,7 @@ import { apiRequest } from './client';
 import type {
   MarketplaceAvailabilitySlot,
   MarketplaceBookingRecord,
+  LabSampleRecord,
   MarketplacePartnerSummary,
   MarketplaceServiceListing,
   PartnerPayoutAccount,
@@ -118,6 +119,23 @@ export const partnerApi = {
     maxConcurrentCapacity?: number;
   }): Promise<MarketplaceAvailabilitySlot> {
     return apiRequest<MarketplaceAvailabilitySlot>(`/partner/marketplace/availability-slots/${slotId}`, {
+      method: 'PATCH',
+      body: input,
+    });
+  },
+
+  async registerLabSample(bookingId: string, input: { barcode: string; sampleType: string }): Promise<LabSampleRecord> {
+    return apiRequest<LabSampleRecord>(`/partner/marketplace/bookings/${encodeURIComponent(bookingId)}/lab-samples`, {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  async updateLabSampleStatus(sampleId: string, input: {
+    status: LabSampleRecord['status'];
+    note?: string;
+  }): Promise<LabSampleRecord> {
+    return apiRequest<LabSampleRecord>(`/partner/marketplace/lab-samples/${encodeURIComponent(sampleId)}/status`, {
       method: 'PATCH',
       body: input,
     });
