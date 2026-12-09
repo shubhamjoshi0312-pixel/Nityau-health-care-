@@ -59,6 +59,8 @@ import {
   createAvailabilitySlotSchema,
   createDisputeTicketSchema,
   createMarketplaceBookingSchema,
+  createLabSampleSchema,
+  updateLabSampleStatusSchema,
   createPartnerServiceCatalogSchema,
   createPayoutAccountSchema,
   createPayoutRequestSchema,
@@ -99,6 +101,14 @@ const BOOKING_PAYMENT_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
 const COMPLETION_OTP_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
 const COMPLETION_OTP_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_OTP_FAILED_ATTEMPTS = 5;
+const LabSampleStatus = {
+  SAMPLE_COLLECTED: 'SAMPLE_COLLECTED',
+  RECEIVED_AT_LAB: 'RECEIVED_AT_LAB',
+  PROCESSING: 'PROCESSING',
+  REPORT_READY: 'REPORT_READY',
+  RECOLLECTION_REQUIRED: 'RECOLLECTION_REQUIRED',
+  REJECTED: 'REJECTED',
+} as const;
 
 function parseZodOrThrow<T>(schema: { safeParse: (data: unknown) => any }, payload: unknown): T {
   const parsed = schema.safeParse(payload);
@@ -1142,6 +1152,8 @@ export class MarketplaceService {
             homeVisitFeePaise: input.homeVisitFeePaise,
             durationMinutes: input.durationMinutes,
             preparationInstructions: input.preparationInstructions ?? null,
+            sampleType: input.sampleType ?? null,
+            turnaroundHours: input.turnaroundHours ?? null,
             approvalStatus: ServiceApprovalStatus.PENDING_APPROVAL,
             isActive: true,
           },
@@ -1232,6 +1244,8 @@ export class MarketplaceService {
           ...(input.preparationInstructions !== undefined
             ? { preparationInstructions: input.preparationInstructions }
             : {}),
+          ...(input.sampleType !== undefined ? { sampleType: input.sampleType } : {}),
+          ...(input.turnaroundHours !== undefined ? { turnaroundHours: input.turnaroundHours } : {}),
           ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         },
       });
@@ -4881,8 +4895,9 @@ export class MarketplaceService {
         data: {
           payoutStatus: PayoutRequestStatus.SETTLED,
           processedByAdminUserId: adminActor.userId,
-          bankReferenceUtr:
-            input.bankReferenceUtr ?? `ZERO-NET-OFFSET-${payout.id.slice(0, 8)}`,
+          // A zero-net payout has no bank transfer, so it must not receive a
+          // synthetic value that could be mistaken for a real bank UTR.
+          bankReferenceUtr: payout.totalNetPayablePaise > 0 ? input.bankReferenceUtr! : null,
           settledAt: now,
         },
       });
@@ -5620,6 +5635,86 @@ export class MarketplaceService {
    * patient completion OTP is NEVER exposed to partner), settlements, payout requests,
    * and recovery ledgers.
    */
+  async createLabSample(partnerActor: { userId: string; role: UserRole }, bookingId: string, rawPayload: unknown) {
+    const input = parseZodOrThrow<ReturnType<typeof createLabSampleSchema.parse>>(createLabSampleSchema, rawPayload);
+    try {
+      return await runSerializableTransaction(async (tx) => {
+        const profile = await tx.partnerProfile.findUnique({ where: { userId: partnerActor.userId } });
+        if (!profile || profile.partnerCategory !== PartnerCategory.LABORATORY) {
+          throw new AppError('Only an approved laboratory partner can register samples', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        }
+        const booking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
+        if (!booking || booking.partnerProfileId !== profile.id) {
+          throw new AppError('Booking not found for this laboratory', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+        if (booking.partnerCategorySnapshot !== PartnerCategory.LABORATORY || booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
+          throw new AppError('Samples can only be registered for laboratory sample-pickup bookings', 409, ErrorCodes.CONFLICT);
+        }
+        if (![MarketplaceBookingStatus.PARTNER_ACCEPTED, MarketplaceBookingStatus.IN_PROGRESS].some((status) => status === booking.bookingStatus)) {
+          throw new AppError('Booking must be accepted or in progress before sample registration', 409, ErrorCodes.CONFLICT);
+        }
+        const sample = await tx.marketplaceLabSample.create({ data: {
+          bookingId, barcode: input.barcode, sampleType: input.sampleType,
+          status: LabSampleStatus.SAMPLE_COLLECTED, collectedAt: new Date(),
+          createdByUserId: partnerActor.userId,
+        } });
+        await tx.marketplaceLabSampleEvent.create({ data: {
+          sampleId: sample.id, actorUserId: partnerActor.userId,
+          previousStatus: null, nextStatus: LabSampleStatus.SAMPLE_COLLECTED,
+          note: 'Sample registered by laboratory partner',
+        } });
+        await auditService.record({
+          actorId: partnerActor.userId, action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+          resourceType: 'MarketplaceLabSample', resourceId: sample.id,
+          details: { bookingId, status: LabSampleStatus.SAMPLE_COLLECTED },
+        }, tx);
+        return sample;
+      });
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err)) {
+        throw new AppError('This barcode is already in use. Please use a unique barcode.', 409, ErrorCodes.CONFLICT);
+      }
+      throw err;
+    }
+  }
+
+  async updateLabSampleStatus(partnerActor: { userId: string; role: UserRole }, sampleId: string, rawPayload: unknown) {
+    const input = parseZodOrThrow<ReturnType<typeof updateLabSampleStatusSchema.parse>>(updateLabSampleStatusSchema, rawPayload);
+    return runSerializableTransaction(async (tx) => {
+      const sample = await tx.marketplaceLabSample.findUnique({ where: { id: sampleId } });
+      if (!sample) throw new AppError('Lab sample not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      const booking = await tx.marketplaceBooking.findUnique({ where: { id: String(sample.bookingId) } });
+      const profile = await tx.partnerProfile.findUnique({ where: { userId: partnerActor.userId } });
+      if (!booking || !profile || booking.partnerProfileId !== profile.id || profile.partnerCategory !== PartnerCategory.LABORATORY) {
+        throw new AppError('You are not authorized to update this sample', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      const transitions: Record<string, string[]> = {
+        SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+        RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+        PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      };
+      if (!transitions[String(sample.status)]?.includes(input.status)) {
+        throw new AppError('Invalid lab sample status transition', 409, ErrorCodes.CONFLICT);
+      }
+      const now = new Date();
+      const data: Record<string, unknown> = { status: input.status };
+      if (input.status === LabSampleStatus.RECEIVED_AT_LAB) data.receivedAt = now;
+      if (input.status === LabSampleStatus.PROCESSING) data.processingAt = now;
+      if (input.status === LabSampleStatus.REPORT_READY) data.reportReadyAt = now;
+      const updated = await tx.marketplaceLabSample.update({ where: { id: sampleId }, data });
+      await tx.marketplaceLabSampleEvent.create({ data: {
+        sampleId, actorUserId: partnerActor.userId, previousStatus: sample.status,
+        nextStatus: input.status, note: input.note ?? null,
+      } });
+      await auditService.record({
+        actorId: partnerActor.userId, action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+        resourceType: 'MarketplaceLabSample', resourceId: sampleId,
+        details: { bookingId: booking.id, previousStatus: sample.status, nextStatus: input.status },
+      }, tx);
+      return updated;
+    });
+  }
+
   async getPartnerWorkspaceOverview(partnerActor: { userId: string; role: UserRole }) {
     if (!PARTNER_USER_ROLES.has(partnerActor.role)) {
       throw new AppError(
@@ -5639,6 +5734,7 @@ export class MarketplaceService {
         services: [],
         availabilitySlots: [],
         bookings: [],
+        labSamples: [],
         settlements: [],
         payoutRequests: [],
         recoveries: [],
@@ -5683,6 +5779,12 @@ export class MarketplaceService {
         orderBy: { createdAt: 'desc' },
       }),
     ]);
+    const labSamples = rawBookings.length > 0
+      ? await prisma.marketplaceLabSample.findMany({
+          where: { bookingId: { in: rawBookings.map((b: Record<string, any>) => b.id) } },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
 
     const serviceMap = new Map<string, Record<string, any>>(
       services.map((s: Record<string, any>) => [String(s.id), s])
@@ -5710,8 +5812,10 @@ export class MarketplaceService {
           ? {
               id: svc.id,
               serviceCode: svc.serviceCode,
-              serviceNameEn: svc.serviceNameEn,
-              serviceNameHi: svc.serviceNameHi,
+              title: svc.title,
+              titleHindi: svc.titleHindi,
+              sampleType: svc.sampleType,
+              turnaroundHours: svc.turnaroundHours,
               deliveryMode: svc.deliveryMode,
               durationMinutes: svc.durationMinutes,
             }
@@ -5727,6 +5831,10 @@ export class MarketplaceService {
       services,
       availabilitySlots,
       bookings: sanitizedBookings,
+      labSamples: await Promise.all(labSamples.map(async (sample: Record<string, any>) => ({
+        ...sample,
+        events: await prisma.marketplaceLabSampleEvent.findMany({ where: { sampleId: sample.id }, orderBy: { createdAt: 'asc' } }),
+      }))),
       settlements,
       payoutRequests,
       recoveries,

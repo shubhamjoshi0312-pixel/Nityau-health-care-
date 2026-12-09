@@ -122,6 +122,9 @@ export const createPartnerServiceCatalogSchema = z
     homeVisitFeePaise: z.number().int().min(0).max(5_000_000).default(0),
     durationMinutes: z.number().int().min(10).max(720),
     preparationInstructions: z.string().trim().max(500).optional(),
+    // Lab metadata is optional so legacy and non-laboratory partner services remain compatible.
+    sampleType: z.string().trim().min(2).max(100).optional(),
+    turnaroundHours: z.number().int().min(1).max(720).optional(),
   })
   .strict();
 
@@ -134,6 +137,8 @@ export const updatePartnerServiceCatalogSchema = z
     homeVisitFeePaise: z.number().int().min(0).max(5_000_000).optional(),
     durationMinutes: z.number().int().min(10).max(720).optional(),
     preparationInstructions: z.string().trim().max(500).nullable().optional(),
+    sampleType: z.string().trim().min(2).max(100).nullable().optional(),
+    turnaroundHours: z.number().int().min(1).max(720).nullable().optional(),
     isActive: z.boolean().optional(),
     priceChangeReason: z.string().trim().min(3).max(300).optional(),
   })
@@ -426,3 +431,22 @@ export const publicCatalogSearchQuerySchema = z
     deliveryMode: z.nativeEnum(ServiceDeliveryMode).optional(),
   })
   .strict();
+
+
+export const createLabSampleSchema = z.object({
+  barcode: z.string().trim().min(3).max(80).regex(/^[A-Za-z0-9._-]+$/, 'Barcode may contain letters, numbers, dot, underscore and hyphen only'),
+  sampleType: z.string().trim().min(2).max(100),
+}).strict();
+
+export const updateLabSampleStatusSchema = z.object({
+  status: z.enum(['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING', 'REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED']),
+  note: z.string().trim().min(3).max(300).optional(),
+}).strict().superRefine((data, ctx) => {
+  if (['RECOLLECTION_REQUIRED', 'REJECTED'].includes(data.status) && !data.note) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'A reason is required for recollection or rejection',
+      path: ['note'],
+    });
+  }
+});

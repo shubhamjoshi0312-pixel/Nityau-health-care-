@@ -478,6 +478,8 @@ export interface DatabaseClient {
   partnerAvailabilitySlot: MarketplaceModelDelegate;
   platformCommissionConfig: MarketplaceModelDelegate;
   marketplaceBooking: MarketplaceModelDelegate;
+  marketplaceLabSample: MarketplaceModelDelegate;
+  marketplaceLabSampleEvent: MarketplaceModelDelegate;
   bookingRescheduleReceipt: MarketplaceModelDelegate;
   paymentLedgerEntry: MarketplaceModelDelegate;
   paymentWebhookEventReceipt: MarketplaceModelDelegate;
@@ -698,6 +700,12 @@ export const prisma: DatabaseClient = {
   },
   get marketplaceBooking() {
     return getActiveClient().marketplaceBooking;
+  },
+  get marketplaceLabSample() {
+    return getActiveClient().marketplaceLabSample;
+  },
+  get marketplaceLabSampleEvent() {
+    return getActiveClient().marketplaceLabSampleEvent;
   },
   get bookingRescheduleReceipt() {
     return getActiveClient().bookingRescheduleReceipt;

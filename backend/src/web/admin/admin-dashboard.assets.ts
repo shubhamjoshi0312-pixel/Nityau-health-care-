@@ -1285,85 +1285,25 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     }
   }
 
-  const PROVISIONED_GOOGLE_OAUTH_CLIENT_ID =
-    '639843862308-dlvsgeh2d6pi5lpe8r17b0tdua6v8tdu.apps.googleusercontent.com';
-
-  function loadGoogleIdentityScriptOnce() {
-    if (window.google && window.google.accounts && window.google.accounts.oauth2) {
-      return Promise.resolve();
-    }
-    return new Promise((resolve, reject) => {
-      const existing = document.getElementById('gis-client-script');
-      if (existing) {
-        existing.addEventListener('load', () => resolve());
-        existing.addEventListener('error', () => reject(new Error('Failed to load Google Identity Services script.')));
-        return;
-      }
-      const script = document.createElement('script');
-      script.id = 'gis-client-script';
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Failed to load Google Identity Services script.'));
-      document.head.appendChild(script);
-    });
-  }
-
+  // Use the server-side OAuth authorization-code flow so Google returns an
+  // offline refresh token. A browser-only GIS access token expires quickly and
+  // must never be stored as a refresh token for persistent medical-report access.
   const connectGDriveBtn = document.getElementById('btn-connect-google-drive');
   if (connectGDriveBtn) {
     connectGDriveBtn.addEventListener('click', async () => {
-      try {
-        await loadGoogleIdentityScriptOnce();
-        if (window.google && window.google.accounts && window.google.accounts.oauth2) {
-          const tokenClient = window.google.accounts.oauth2.initTokenClient({
-            client_id: PROVISIONED_GOOGLE_OAUTH_CLIENT_ID,
-            scope: 'https://www.googleapis.com/auth/drive.file',
-            prompt: 'consent',
-            callback: async (tokenResponse) => {
-              if (!tokenResponse || tokenResponse.error || !tokenResponse.access_token) {
-                showInlineAlert(
-                  'overview-storage-feedback',
-                  'Google Drive authorization cancelled or failed: ' + (tokenResponse && tokenResponse.error ? tokenResponse.error : 'No token returned'),
-                  'error'
-                );
-                return;
-              }
-              try {
-                const status = await apiRequest('/api/v1/admin/storage/google-drive/connect-token', {
-                  method: 'POST',
-                  body: {
-                    accessToken: tokenResponse.access_token,
-                    expiresInSeconds: Number(tokenResponse.expires_in || 3600),
-                  },
-                });
-                showInlineAlert(
-                  'overview-storage-feedback',
-                  'Google Drive connected successfully' + (status.connectedAccountEmail ? ' (' + status.connectedAccountEmail + ')' : '') + ' · Root Folder: ' + (status.rootFolderName || 'AYUVDWAR Medical Reports'),
-                  'success'
-                );
-                await loadOverview();
-              } catch (saveErr) {
-                showInlineAlert('overview-storage-feedback', saveErr.message, 'error');
-              }
-            },
-          });
-          tokenClient.requestAccessToken();
-          return;
-        }
-      } catch (_gisErr) {
-        // Fallback to server-side authorization code redirect flow
-      }
+      connectGDriveBtn.disabled = true;
       try {
         const res = await apiRequest('/api/v1/admin/storage/google-drive/auth-url', {
           method: 'POST',
           body: {},
         });
-        if (res && res.authorizationUrl) {
-          window.location.assign(res.authorizationUrl);
+        if (!res || !res.authorizationUrl) {
+          throw new Error('Google Drive authorization URL was not returned by the backend.');
         }
+        window.location.assign(res.authorizationUrl);
       } catch (err) {
         showInlineAlert('overview-storage-feedback', err.message, 'error');
+        connectGDriveBtn.disabled = false;
       }
     });
   }

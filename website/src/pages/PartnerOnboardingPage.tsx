@@ -72,6 +72,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [homeVisitFeeRupees, setHomeVisitFeeRupees] = useState('0');
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [preparationInstructions, setPreparationInstructions] = useState('');
+  const [sampleType, setSampleType] = useState('');
+  const [turnaroundHours, setTurnaroundHours] = useState('24');
   const [slotServiceCatalogId, setSlotServiceCatalogId] = useState('');
 
   // Availability Slot Form
@@ -85,6 +87,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
 
   // Partner Booking Action State (F-07)
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
+  const [bookingStatusFilter, setBookingStatusFilter] = useState('ALL');
+  const [bookingSearch, setBookingSearch] = useState('');
   const [partnerOtpInputs, setPartnerOtpInputs] = useState<Record<string, string>>({});
   const [isSavingAvailability, setIsSavingAvailability] = useState(false);
   const [busyCatalogId, setBusyCatalogId] = useState<string | null>(null);
@@ -247,6 +251,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
         homeVisitFeePaise: homePaise,
         durationMinutes: Number(durationMinutes),
         preparationInstructions: preparationInstructions.trim() || undefined,
+        sampleType: sampleType.trim() || undefined,
+        turnaroundHours: turnaroundHours ? Number(turnaroundHours) : undefined,
       });
       setSuccessMsg(
         t(
@@ -960,6 +966,17 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
 
                     <div className="grid-2">
                       <div className="form-group">
+                        <label htmlFor="svc-sample-type" className="form-label">{t('सैंपल का प्रकार', 'Sample Type')}</label>
+                        <input id="svc-sample-type" type="text" className="form-input" value={sampleType} onChange={(e) => setSampleType(e.target.value)} placeholder={t('जैसे रक्त, मूत्र, स्वाब', 'e.g. Blood, Urine, Swab')} maxLength={100} />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="svc-turnaround" className="form-label">{t('रिपोर्ट का अनुमानित समय (घंटे)', 'Estimated Report Turnaround (hours)')}</label>
+                        <input id="svc-turnaround" type="number" min={1} max={720} className="form-input" value={turnaroundHours} onChange={(e) => setTurnaroundHours(e.target.value)} />
+                        <small className="form-help">{t('यह अनुमान है, गारंटी नहीं।', 'This is an estimate, not a guarantee.')}</small>
+                      </div>
+                    </div>
+                    <div className="grid-2">
+                      <div className="form-group">
                         <label htmlFor="svc-base" className="form-label">
                           {t('मूल शुल्क (₹ INR) *', 'Base Fee (₹ INR) *')}
                         </label>
@@ -1109,7 +1126,9 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                           <span><strong>{svc.title || svc.serviceNameEn || svc.serviceCode}</strong> — {formatPaiseToInr(svc.basePricePaise)} ({svc.approvalStatus}) • {svc.isActive ? t('सक्रिय', 'Active') : t('निष्क्रिय', 'Inactive')}</span>
                           <button type="button" className="btn btn-outline" disabled={busyCatalogId === svc.id || svc.approvalStatus !== 'APPROVED'} onClick={() => void handleToggleServiceActive(svc.id, svc.isActive)}>{busyCatalogId === svc.id ? t('अपडेट…', 'Updating…') : svc.isActive ? t('सेवा बंद करें', 'Deactivate') : t('सेवा चालू करें', 'Reactivate')}</button>
                         </div>
-                        {svc.preparationInstructions && <small>{t('तैयारी:', 'Preparation:')} {svc.preparationInstructions}</small>}
+                        {svc.sampleType && <small style={{ display: 'block' }}>{t('सैंपल प्रकार:', 'Sample type:')} {svc.sampleType}</small>}
+                        {svc.turnaroundHours != null && <small style={{ display: 'block' }}>{t('रिपोर्ट का अनुमानित समय:', 'Estimated report turnaround:')} {svc.turnaroundHours} {t('घंटे', 'hours')}</small>}
+                        {svc.preparationInstructions && <small style={{ display: 'block' }}>{t('तैयारी:', 'Preparation:')} {svc.preparationInstructions}</small>}
                       </div>
                     ))}
                     <h4 style={{ fontSize: '0.98rem', margin: '1rem 0 0.5rem' }}>{t(`उपलब्धता स्लॉट (${workspace.availabilitySlots.length})`, `Availability Slots (${workspace.availabilitySlots.length})`)}</h4>
@@ -1201,10 +1220,27 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         {isRequestingPayout ? t('अनुरोध भेज रहे हैं…', 'Submitting…') : t('उपलब्ध कमाई का पेआउट माँगें', 'Request payout for available earnings')}
                       </button>
                     ))}
-                    {workspace.payoutRequests.length > 0 && <div style={{ marginTop: '1rem' }}><h4>{t('पेआउट अनुरोध इतिहास', 'Payout Request History')}</h4>{workspace.payoutRequests.map((request, index) => <div key={String(request.id ?? index)} style={{ padding: '0.5rem', borderBottom: '1px solid var(--nitya-border)', fontSize: '0.84rem' }}>{String(request.status ?? request.payoutStatus ?? 'REQUESTED')} {request.amountPaise != null ? `• ${formatPaiseToInr(Number(request.amountPaise))}` : ''} {request.bankReferenceUtr ? `• UTR: ${String(request.bankReferenceUtr)}` : ''}</div>)}</div>}
+                    {workspace.payoutRequests.length > 0 && <div style={{ marginTop: '1rem' }}><h4>{t('पेआउट अनुरोध इतिहास', 'Payout Request History')}</h4>{workspace.payoutRequests.map((request, index) => <div key={String(request.id ?? index)} style={{ padding: '0.5rem', borderBottom: '1px solid var(--nitya-border)', fontSize: '0.84rem' }}>{String(request.payoutStatus ?? request.status ?? 'REQUESTED')} {(request.totalNetPayablePaise ?? request.amountPaise) != null ? `• ${formatPaiseToInr(Number(request.totalNetPayablePaise ?? request.amountPaise))}` : ''} {request.bankReferenceUtr ? `• UTR: ${String(request.bankReferenceUtr)}` : ''}</div>)}</div>}
                   </div>
                 </div>
               </div>
+
+              {/* Partner operational overview: values are read-only aggregates from this partner's own workspace. */}
+              <section className="grid-3" aria-label="Lab partner operational summary">
+                {[
+                  { label: t('कुल बुकिंग', 'Total bookings'), value: workspace.bookings.length },
+                  { label: t('नई / स्वीकार की गई', 'New / accepted'), value: workspace.bookings.filter((b) => ['CONFIRMED', 'PARTNER_ACCEPTED'].includes(b.bookingStatus)).length },
+                  { label: t('प्रगति में', 'In progress'), value: workspace.bookings.filter((b) => b.bookingStatus === 'IN_PROGRESS').length },
+                  { label: t('रिपोर्ट / पुष्टि लंबित', 'Awaiting patient confirmation'), value: workspace.bookings.filter((b) => b.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION').length },
+                  { label: t('भुगतान योग्य कमाई', 'Eligible earnings'), value: formatPaiseToInr(workspace.settlements.filter((s) => String(s.settlementStatus) === 'ELIGIBLE_FOR_PAYOUT').reduce((sum, s) => sum + Number(s.finalPartnerPayablePaise ?? 0), 0)) },
+                  { label: t('भुगतान हो चुका', 'Paid out'), value: formatPaiseToInr(workspace.settlements.filter((s) => String(s.settlementStatus) === 'SETTLED_PAID').reduce((sum, s) => sum + Number(s.finalPartnerPayablePaise ?? 0), 0)) },
+                ].map((item) => (
+                  <div key={item.label} className="card" style={{ padding: '0.9rem 1rem' }}>
+                    <small style={{ color: 'var(--nitya-text-secondary)' }}>{item.label}</small>
+                    <strong style={{ display: 'block', fontSize: '1.25rem', color: 'var(--nitya-deep-emerald)', marginTop: '0.25rem' }}>{item.value}</strong>
+                  </div>
+                ))}
+              </section>
 
               {/* 4. Partner Assigned Bookings Lifecycle Workspace (F-07) */}
               <section className="card">
@@ -1215,6 +1251,19 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   )}
                 </h3>
 
+                <div className="grid-2" style={{ marginBottom: '1rem' }}>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="partner-booking-search">{t('बुकिंग / सेवा खोजें', 'Search booking / service')}</label>
+                    <input id="partner-booking-search" className="form-input" value={bookingSearch} onChange={(e) => setBookingSearch(e.target.value)} placeholder={t('बुकिंग ID या जाँच का नाम', 'Booking ID or test name')} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="partner-booking-status">{t('स्थिति के अनुसार फ़िल्टर', 'Filter by status')}</label>
+                    <select id="partner-booking-status" className="form-select" value={bookingStatusFilter} onChange={(e) => setBookingStatusFilter(e.target.value)}>
+                      <option value="ALL">{t('सभी बुकिंग', 'All bookings')}</option>
+                      {['CONFIRMED', 'PARTNER_ACCEPTED', 'IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'UNRESPONSIVE_ESCALATED_ADMIN_REVIEW', 'COMPLETED', 'PARTNER_REJECTED', 'CANCELLED_BY_PATIENT', 'CANCELLED_BY_PARTNER', 'CANCELLED_BY_ADMIN', 'DISPUTED'].map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
+                    </select>
+                  </div>
+                </div>
                 {workspace.bookings.length === 0 ? (
                   <p style={{ color: 'var(--nitya-text-secondary)', margin: 0 }}>
                     {t(
@@ -1224,7 +1273,19 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   </p>
                 ) : (
                   <div className="grid-2">
-                    {workspace.bookings.map((b) => {
+                    {workspace.bookings.filter((b) => {
+                      const query = bookingSearch.trim().toLowerCase();
+                      const searchable = [b.id, b.serviceSummary?.serviceNameEn, b.serviceSummary?.serviceNameHi, b.serviceSummary?.title, b.serviceSummary?.titleHindi].filter(Boolean).join(' ').toLowerCase();
+                      return (bookingStatusFilter === 'ALL' || b.bookingStatus === bookingStatusFilter) && (!query || searchable.includes(query));
+                    }).length === 0 ? (
+                      <p style={{ color: 'var(--nitya-text-secondary)', margin: 0 }}>
+                        {t('इस खोज या स्थिति में कोई बुकिंग नहीं मिली।', 'No bookings match this search or status filter.')}
+                      </p>
+                    ) : workspace.bookings.filter((b) => {
+                      const query = bookingSearch.trim().toLowerCase();
+                      const searchable = [b.id, b.serviceSummary?.serviceNameEn, b.serviceSummary?.serviceNameHi, b.serviceSummary?.title, b.serviceSummary?.titleHindi].filter(Boolean).join(' ').toLowerCase();
+                      return (bookingStatusFilter === 'ALL' || b.bookingStatus === bookingStatusFilter) && (!query || searchable.includes(query));
+                    }).map((b) => {
                       const canRespond = b.bookingStatus === 'CONFIRMED';
                       const canStart =
                         b.bookingStatus === 'PARTNER_ACCEPTED' || b.bookingStatus === 'CONFIRMED';
@@ -1271,6 +1332,18 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                               <>
                                 <br />
                                 <strong>{t('सेवा पता:', 'Patient Address:')}</strong> {b.patientAddress}
+                              </>
+                            ) : null}
+                            {b.serviceSummary?.sampleType ? (
+                              <>
+                                <br />
+                                <strong>{t('सैंपल:', 'Sample:')}</strong> {b.serviceSummary.sampleType}
+                              </>
+                            ) : null}
+                            {b.serviceSummary?.turnaroundHours != null ? (
+                              <>
+                                <br />
+                                <strong>{t('अनुमानित रिपोर्ट समय:', 'Estimated report time:')}</strong> {b.serviceSummary.turnaroundHours} {t('घंटे', 'hours')}
                               </>
                             ) : null}
                             {b.clinicalNotes ? (

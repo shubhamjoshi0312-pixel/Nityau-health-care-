@@ -73,6 +73,8 @@ export const partnerApi = {
     homeVisitFeePaise: number;
     durationMinutes: number;
     preparationInstructions?: string;
+    sampleType?: string;
+    turnaroundHours?: number;
   }): Promise<MarketplaceServiceListing> {
     return apiRequest<MarketplaceServiceListing>('/partner/marketplace/services', {
       method: 'POST',
@@ -88,6 +90,8 @@ export const partnerApi = {
     homeVisitFeePaise?: number;
     durationMinutes?: number;
     preparationInstructions?: string | null;
+    sampleType?: string | null;
+    turnaroundHours?: number | null;
     isActive?: boolean;
     priceChangeReason?: string;
   }): Promise<MarketplaceServiceListing> {

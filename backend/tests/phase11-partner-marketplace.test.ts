@@ -163,6 +163,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
 
   async function seedVerifiedPartnerWithServiceAndSlot(options?: {
     role?: UserRole;
+    deliveryMode?: ServiceDeliveryMode;
     basePricePaise?: number;
     homeVisitFeePaise?: number;
     durationMinutes?: number;
@@ -246,7 +247,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         title: 'Specialist Home Consultation',
         titleHindi: 'विशेषज्ञ गृह परामर्श',
         description: 'Comprehensive specialist physician home visit & clinical assessment',
-        deliveryMode: ServiceDeliveryMode.HOME_VISIT,
+        deliveryMode: options?.deliveryMode ?? ServiceDeliveryMode.HOME_VISIT,
         basePricePaise: options?.basePricePaise ?? 100_000,
         homeVisitFeePaise: options?.homeVisitFeePaise ?? 20_000,
         durationMinutes: options?.durationMinutes ?? 60,
@@ -305,6 +306,286 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('Lab partners can track multiple samples independently with immutable status history', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.LAB,
+      deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+    });
+    const patient = await seedPatientWithConsent('LAB-SAMPLE');
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `lab-sample-booking-${crypto.randomUUID()}`,
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingId },
+      data: { bookingStatus: MarketplaceBookingStatus.PARTNER_ACCEPTED },
+    });
+
+    const first = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      {
+        token: setup.partnerActor.token,
+        body: { barcode: 'LAB-2026-0001', sampleType: 'Blood' },
+      }
+    );
+    assert.equal(first.status, 201);
+    assert.equal(first.body.data.status, 'SAMPLE_COLLECTED');
+
+    const second = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      {
+        token: setup.partnerActor.token,
+        body: { barcode: 'LAB-2026-0002', sampleType: 'Urine' },
+      }
+    );
+    assert.equal(second.status, 201);
+    assert.notEqual(first.body.data.id, second.body.data.id);
+
+    const sampleId = first.body.data.id as string;
+    for (const status of ['RECEIVED_AT_LAB', 'PROCESSING', 'REPORT_READY']) {
+      const updated = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/partner/marketplace/lab-samples/${sampleId}/status`,
+        { token: setup.partnerActor.token, body: { status } }
+      );
+      assert.equal(updated.status, 200);
+      assert.equal(updated.body.data.status, status);
+    }
+
+    const events = await prisma.marketplaceLabSampleEvent.findMany({
+      where: { sampleId },
+      orderBy: { createdAt: 'asc' },
+    });
+    assert.equal(events.length, 4);
+    assert.equal(events[0].previousStatus, null);
+    assert.equal(events[3].nextStatus, 'REPORT_READY');
+
+    const invalidBackwardsTransition = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/lab-samples/${sampleId}/status`,
+      { token: setup.partnerActor.token, body: { status: 'SAMPLE_COLLECTED' } }
+    );
+    assert.equal(invalidBackwardsTransition.status, 409);
+  });
+
+  it('Lab partner completes an assigned booking through patient confirmation with sample tracking', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.LAB,
+      deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+    });
+    const patient = await seedPatientWithConsent('LAB-COMPLETE-E2E');
+
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `lab-complete-booking-${crypto.randomUUID()}`,
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+
+    const paymentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `lab-complete-payment-${crypto.randomUUID()}`,
+          amountPaise: bookingRes.body.data.grossTotalAmountPaise,
+          externalReferenceUtr: 'TESTONLY-LAB-PAYMENT',
+        },
+      }
+    );
+    assert.equal(paymentRes.status, 201);
+
+    const verifiedPayment = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${paymentRes.body.data.id}/verify`,
+      {
+        token: setup.financeAdmin.token,
+        body: { decision: 'VERIFY' },
+      }
+    );
+    assert.equal(verifiedPayment.status, 200);
+
+    const accepted = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/respond`,
+      { token: setup.partnerActor.token, body: { decision: 'ACCEPT' } }
+    );
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.body.data.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+
+    const sample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      {
+        token: setup.partnerActor.token,
+        body: { barcode: 'LAB-E2E-0001', sampleType: 'Blood' },
+      }
+    );
+    assert.equal(sample.status, 201);
+    const sampleId = sample.body.data.id as string;
+
+    const started = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/start`,
+      { token: setup.partnerActor.token }
+    );
+    assert.equal(started.status, 200);
+    assert.equal(started.body.data.bookingStatus, MarketplaceBookingStatus.IN_PROGRESS);
+
+    for (const status of ['RECEIVED_AT_LAB', 'PROCESSING', 'REPORT_READY']) {
+      const update = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/partner/marketplace/lab-samples/${sampleId}/status`,
+        { token: setup.partnerActor.token, body: { status } }
+      );
+      assert.equal(update.status, 200);
+      assert.equal(update.body.data.status, status);
+    }
+
+    const completedByPartner = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/complete`,
+      { token: setup.partnerActor.token }
+    );
+    assert.equal(completedByPartner.status, 200);
+    assert.equal(
+      completedByPartner.body.data.bookingStatus,
+      MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION
+    );
+
+    const confirmedByPatient = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/confirm-completion`,
+      {
+        token: patient.token,
+        body: { confirmationChannel: 'PATIENT_APP_DIRECT' },
+      }
+    );
+    assert.equal(confirmedByPatient.status, 200);
+    assert.equal(confirmedByPatient.body.data.bookingStatus, MarketplaceBookingStatus.COMPLETED);
+
+    const persistedSample = await prisma.marketplaceLabSample.findUnique({ where: { id: sampleId } });
+    assert.equal(persistedSample?.status, 'REPORT_READY');
+    assert.equal(persistedSample?.reportReadyAt instanceof Date, true);
+    const settlement = await prisma.partnerSettlementLedger.findUnique({ where: { bookingId } });
+    assert.ok(settlement);
+  });
+
+  it('Lab sample read, registration, and status updates are isolated to the assigned partner', async () => {
+    const owner = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.LAB,
+      deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+    });
+    const other = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.LAB,
+      deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+    });
+    const patient = await seedPatientWithConsent('LAB-SAMPLE-IDOR');
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `lab-sample-owner-booking-${crypto.randomUUID()}`,
+          partnerProfileId: owner.profileId,
+          serviceCatalogId: owner.serviceId,
+          availabilitySlotId: owner.slotId,
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingId },
+      data: { bookingStatus: MarketplaceBookingStatus.PARTNER_ACCEPTED },
+    });
+
+    const created = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      {
+        token: owner.partnerActor.token,
+        body: { barcode: 'LAB-IDOR-0001', sampleType: 'Blood' },
+      }
+    );
+    assert.equal(created.status, 201);
+    const sampleId = created.body.data.id as string;
+
+    const hiddenFromOtherPartner = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      { token: other.partnerActor.token }
+    );
+    assert.equal(hiddenFromOtherPartner.status, 200);
+    assert.deepEqual(hiddenFromOtherPartner.body.data, []);
+
+    const crossPartnerCreate = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      {
+        token: other.partnerActor.token,
+        body: { barcode: 'LAB-IDOR-0002', sampleType: 'Urine' },
+      }
+    );
+    assert.equal(crossPartnerCreate.status, 404);
+
+    const crossPartnerUpdate = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/lab-samples/${sampleId}/status`,
+      {
+        token: other.partnerActor.token,
+        body: { status: 'RECEIVED_AT_LAB' },
+      }
+    );
+    assert.equal(crossPartnerUpdate.status, 403);
+
+    const unchanged = await prisma.marketplaceLabSample.findUnique({ where: { id: sampleId } });
+    assert.equal(unchanged?.status, 'SAMPLE_COLLECTED');
+  });
+
   it('0b. Inactive video consultation and medicine delivery service modes are rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     for (const deliveryMode of [
@@ -332,9 +613,9 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     }
   });
 
-  it('0a. New bank-account payout registration is rejected', async () => {
+  it('0a. New bank-account payout registration and UPI PIN/OTP collection are rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
-    const rejected = await sendRequest(
+    const rejectedBank = await sendRequest(
       baseUrl,
       'POST',
       '/api/v1/partner/marketplace/payout-accounts',
@@ -348,7 +629,24 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         },
       }
     );
-    assert.equal(rejected.status, 400);
+    assert.equal(rejectedBank.status, 400);
+
+    const rejectedPinCollection = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-accounts',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          payoutMethod: PayoutMethodType.UPI_VPA,
+          beneficiaryName: 'Partner Test',
+          upiId: 'partner.test@upi',
+          upiPin: '1234',
+          otp: '123456',
+        },
+      }
+    );
+    assert.equal(rejectedPinCollection.status, 400);
   });
 
   it('0. Legacy bank payout destinations cannot be used for new payout requests', async () => {
@@ -1504,6 +1802,18 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const payout1Id = payout1Req.body.data.payoutRequest.id as string;
     assert.equal(payout1Req.body.data.payoutRequest.totalNetPayablePaise, 114_000);
 
+    // A positive-net payout must never be marked settled without a real bank UTR.
+    const settle1WithoutUtrRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payout-requests/${payout1Id}/settle`,
+      {
+        token: setup.financeAdmin.token,
+        body: { decision: 'SETTLE' },
+      }
+    );
+    assert.equal(settle1WithoutUtrRes.status, 400);
+
     const settle1Res = await sendRequest(
       baseUrl,
       'POST',
@@ -1784,6 +2094,49 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(reserveAfter?.availableReservePaise, 14_997_000);
     assert.equal(reserveAfter?.totalDisbursedRefundPaise, 60_000);
     assert.equal(reserveAfter?.totalRecoveredFromPartnersPaise, 57_000);
+  });
+
+  it('7e. Fully offset zero-net payout settles without a bank UTR or synthetic reference', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      basePricePaise: 100_000,
+      homeVisitFeePaise: 0,
+    });
+
+    // Isolate the admin settlement rule: a fully recovery-offset request has no bank transfer.
+    const zeroNetPayout = await prisma.partnerPayoutRequest.create({
+      data: {
+        partnerProfileId: setup.profileId,
+        payoutAccountId: setup.payoutAccountId,
+        idempotencyKey: 'zero-net-payout-no-bank-transfer',
+        grossEligiblePayablePaise: 114_000,
+        recoveryDeductedPaise: 114_000,
+        totalNetPayablePaise: 0,
+        payoutStatus: PayoutRequestStatus.REQUESTED,
+        requestedByUserId: setup.partnerActor.userId,
+      },
+    });
+
+    const settleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payout-requests/${zeroNetPayout.id}/settle`,
+      {
+        token: setup.financeAdmin.token,
+        body: { decision: 'SETTLE' },
+      }
+    );
+
+    assert.equal(settleRes.status, 200);
+    assert.equal(settleRes.body.data.payoutStatus, PayoutRequestStatus.SETTLED);
+    assert.equal(settleRes.body.data.totalNetPayablePaise, 0);
+    assert.equal(settleRes.body.data.bankReferenceUtr, null);
+
+    const persisted = await prisma.partnerPayoutRequest.findUnique({
+      where: { id: zeroNetPayout.id },
+    });
+    assert.equal(persisted?.payoutStatus, PayoutRequestStatus.SETTLED);
+    assert.equal(persisted?.bankReferenceUtr, null);
   });
 
   it('8. Unpaid Payout Batch Auto-Supersede When Refund or Dispute Freezes a Queued Settlement, Plus Security & Privacy Controls (FINANCE_ADMIN Clinical Firewall, IDOR, Continuity Flag, ON DELETE RESTRICT, Audit Sanitization)', async () => {
