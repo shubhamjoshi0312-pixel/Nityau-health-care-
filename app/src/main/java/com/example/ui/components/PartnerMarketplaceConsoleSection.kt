@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,19 @@ fun PartnerMarketplaceConsoleSection(
   onSessionExpired: () -> Unit = {}
 ) {
   val coroutineScope = rememberCoroutineScope()
+  val context = LocalContext.current
+  val labMasterCatalog = remember(context) {
+    runCatching {
+      context.assets.open("lab-test-master-catalog.json").bufferedReader().use { reader ->
+        LabTestMasterCatalogParser.parse(reader.readText())
+      }
+    }.getOrDefault(emptyList())
+  }
+  val isLabPartner = staffRole.uppercase().let {
+    it.contains("LAB") || it.contains("PHLEBOTOMIST")
+  }
+  var isLabCatalogExpanded by remember { mutableStateOf(false) }
+  var selectedLabMasterTest by remember { mutableStateOf<LabTestMasterCatalogItem?>(null) }
   val isServerSessionActive = backendClient.isBackendConfigured && backendClient.hasActiveSessionToken()
 
   var workspaceState by remember(isServerSessionActive) {
@@ -637,6 +651,82 @@ fun PartnerMarketplaceConsoleSection(
                         Text(if (svc.isActive) (if (isHindi) "बंद करें" else "Deactivate") else (if (isHindi) "चालू करें" else "Reactivate"))
                       }
                     }
+                  }
+                }
+                if (isLabPartner) {
+                  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                      text = if (isHindi) "लैब जाँच मास्टर सूची (संदर्भ)" else "Lab Test Master List (Reference)",
+                      fontWeight = FontWeight.SemiBold,
+                      fontSize = 13.sp,
+                      color = StaffNavy
+                    )
+                    ExposedDropdownMenuBox(
+                      expanded = isLabCatalogExpanded,
+                      onExpandedChange = { isLabCatalogExpanded = it },
+                      modifier = Modifier.fillMaxWidth()
+                    ) {
+                      OutlinedTextField(
+                        value = selectedLabMasterTest?.let {
+                          if (isHindi) it.titleHindi else it.title
+                        }.orEmpty(),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(if (isHindi) "सूची से जाँच चुनें" else "Choose a test from the master list") },
+                        trailingIcon = {
+                          ExposedDropdownMenuDefaults.TrailingIcon(expanded = isLabCatalogExpanded)
+                        },
+                        modifier = Modifier
+                          .menuAnchor()
+                          .fillMaxWidth()
+                          .testTag("partner_lab_master_catalog_picker")
+                      )
+                      ExposedDropdownMenu(
+                        expanded = isLabCatalogExpanded,
+                        onDismissRequest = { isLabCatalogExpanded = false }
+                      ) {
+                        labMasterCatalog.forEach { item ->
+                          DropdownMenuItem(
+                            text = {
+                              Column {
+                                Text(if (isHindi) item.titleHindi else item.title, fontSize = 13.sp)
+                                Text(
+                                  text = "${item.category} • ${item.serviceCode} • ${item.specimenReference}",
+                                  fontSize = 10.sp,
+                                  color = TextMuted
+                                )
+                              }
+                            },
+                            onClick = {
+                              selectedLabMasterTest = item
+                              serviceCodeInput = item.serviceCode
+                              serviceNameEnInput = item.title
+                              serviceNameHiInput = item.titleHindi
+                              serviceDescriptionInput =
+                                "Reference specimen: ${item.specimenReference.ifBlank { "confirm with laboratory" }}. Verify test method and specimen before publishing."
+                              preparationInstructionsInput =
+                                if (item.fastingReference) {
+                                  "Master reference flags fasting as potentially required. Confirm exact preparation instructions with your laboratory before publishing."
+                                } else {
+                                  "Confirm preparation requirements with your laboratory before publishing."
+                                }
+                              deliveryModeInput = "SAMPLE_PICKUP"
+                              if (durationMinutesInput.isBlank()) durationMinutesInput = "30"
+                              isLabCatalogExpanded = false
+                            }
+                          )
+                        }
+                      }
+                    }
+                    Text(
+                      text = if (isHindi)
+                        "यह केवल संदर्भ सूची है। लैब हर जाँच, सैंपल और तैयारी की पुष्टि करे। मरीजों को दिखाने से पहले लैब अपना मूल्य स्वयं भरेगी। कोई जाँच अपने-आप प्रकाशित नहीं होगी।"
+                      else
+                        "Reference only: the laboratory must verify each test, specimen and preparation requirement, then enter its own price before publishing. Nothing is auto-listed.",
+                      fontSize = 11.sp,
+                      color = TextMuted,
+                      modifier = Modifier.testTag("partner_lab_catalog_disclaimer")
+                    )
                   }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

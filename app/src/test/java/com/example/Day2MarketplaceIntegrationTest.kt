@@ -88,6 +88,55 @@ class Day2MarketplaceIntegrationTest {
   }
 
   @Test
+  fun labMasterCatalogParserLoadsBilingualReferenceTestsWithoutInventingPrices() {
+    val parsed = LabTestMasterCatalogParser.parse(
+      """
+      {
+        "tests": [
+          {
+            "serviceCode": "LAB_CBC",
+            "category": "Haematology",
+            "title": "Complete Blood Count",
+            "titleHindi": "कम्प्लीट ब्लड काउंट",
+            "specimen": "EDTA blood",
+            "fastingRequired": false
+          },
+          {
+            "serviceCode": "LAB_FBS",
+            "category": "Diabetes",
+            "title": "Fasting Blood Glucose",
+            "titleHindi": "फास्टिंग ब्लड शुगर",
+            "specimen": "Fluoride plasma",
+            "fastingRequired": true
+          },
+          {
+            "serviceCode": "LAB_CBC",
+            "category": "Duplicate",
+            "title": "Duplicate CBC",
+            "titleHindi": "डुप्लीकेट",
+            "specimen": "Blood",
+            "fastingRequired": false
+          },
+          {
+            "serviceCode": "X",
+            "category": "Invalid",
+            "title": "X",
+            "titleHindi": "X"
+          }
+        ]
+      }
+      """.trimIndent()
+    )
+
+    assertEquals(2, parsed.size)
+    assertEquals("LAB_CBC", parsed[0].serviceCode)
+    assertEquals("कम्प्लीट ब्लड काउंट", parsed[0].titleHindi)
+    assertEquals("EDTA blood", parsed[0].specimenReference)
+    assertTrue(parsed[1].fastingReference)
+    assertFalse(parsed[0].fastingReference)
+  }
+
+  @Test
   fun testPartnerServiceParserSupportsBackendSchemaNamesAndPreparationInstructions() {
     val service = BackendMarketplaceRepository.parseServiceCatalogJson(
       JSONObject()
