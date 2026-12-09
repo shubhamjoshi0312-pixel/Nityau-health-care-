@@ -1243,7 +1243,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                     <label className="form-label" htmlFor="partner-booking-status">{t('स्थिति के अनुसार फ़िल्टर', 'Filter by status')}</label>
                     <select id="partner-booking-status" className="form-select" value={bookingStatusFilter} onChange={(e) => setBookingStatusFilter(e.target.value)}>
                       <option value="ALL">{t('सभी बुकिंग', 'All bookings')}</option>
-                      {['CONFIRMED', 'PARTNER_ACCEPTED', 'IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'COMPLETED', 'PARTNER_REJECTED', 'CANCELLED'].map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
+                      {['CONFIRMED', 'PARTNER_ACCEPTED', 'IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'UNRESPONSIVE_ESCALATED_ADMIN_REVIEW', 'COMPLETED', 'PARTNER_REJECTED', 'CANCELLED_BY_PATIENT', 'CANCELLED_BY_PARTNER', 'CANCELLED_BY_ADMIN', 'DISPUTED'].map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
                     </select>
                   </div>
                 </div>
@@ -1257,6 +1257,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 ) : (
                   <div className="grid-2">
                     {workspace.bookings.filter((b) => {
+                      const query = bookingSearch.trim().toLowerCase();
+                      const searchable = [b.id, b.serviceSummary?.serviceNameEn, b.serviceSummary?.serviceNameHi, b.serviceSummary?.title, b.serviceSummary?.titleHindi].filter(Boolean).join(' ').toLowerCase();
+                      return (bookingStatusFilter === 'ALL' || b.bookingStatus === bookingStatusFilter) && (!query || searchable.includes(query));
+                    }).length === 0 ? (
+                      <p style={{ color: 'var(--nitya-text-secondary)', margin: 0 }}>
+                        {t('इस खोज या स्थिति में कोई बुकिंग नहीं मिली।', 'No bookings match this search or status filter.')}
+                      </p>
+                    ) : workspace.bookings.filter((b) => {
                       const query = bookingSearch.trim().toLowerCase();
                       const searchable = [b.id, b.serviceSummary?.serviceNameEn, b.serviceSummary?.serviceNameHi, b.serviceSummary?.title, b.serviceSummary?.titleHindi].filter(Boolean).join(' ').toLowerCase();
                       return (bookingStatusFilter === 'ALL' || b.bookingStatus === bookingStatusFilter) && (!query || searchable.includes(query));
