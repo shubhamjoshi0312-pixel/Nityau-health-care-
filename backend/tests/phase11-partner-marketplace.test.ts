@@ -2077,7 +2077,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const dispRes = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/partner/marketplace/bookings/${bookingId}/disputes`,
+      `/api/v1/patient/marketplace/bookings/${bookingId}/disputes`,
       {
         token: patientA.token,
         body: {
@@ -2396,7 +2396,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const partnerDisputeAfterWithdrawal = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/patient/marketplace/bookings/${bookingId}/disputes`,
+      `/api/v1/partner/marketplace/bookings/${bookingId}/disputes`,
       {
         token: setup.partnerActor.token,
         body: {
