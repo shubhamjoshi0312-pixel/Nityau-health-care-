@@ -432,7 +432,7 @@ export const publicCatalogSearchQuerySchema = z
 export const selectLabTestSchema = z.object({ serviceCode: z.string().trim().toUpperCase().regex(/^LAB_[A-Z0-9_]{2,32}$/) }).strict();
 export const priceLabTestSchema = z.object({
   basePricePaise: z.number().int().min(100).max(50_000_000),
-  deliveryMode: z.nativeEnum(ServiceDeliveryMode).refine((mode) => mode === ServiceDeliveryMode.HOME_VISIT || mode === ServiceDeliveryMode.BOTH || mode === ServiceDeliveryMode.IN_CLINIC, 'Choose a supported lab collection mode'),
+  deliveryMode: z.nativeEnum(ServiceDeliveryMode).refine((mode) => mode === ServiceDeliveryMode.HOME_VISIT || mode === ServiceDeliveryMode.CLINIC_OR_FACILITY || mode === ServiceDeliveryMode.SAMPLE_PICKUP, 'Choose a supported lab collection mode'),
   durationMinutes: z.number().int().min(10).max(720),
   homeVisitFeePaise: z.number().int().min(0).max(5_000_000).default(0),
   preparationInstructions: z.string().trim().max(500).optional(),
