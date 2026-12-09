@@ -90,6 +90,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [bookingStatusFilter, setBookingStatusFilter] = useState('ALL');
   const [bookingSearch, setBookingSearch] = useState('');
   const [partnerOtpInputs, setPartnerOtpInputs] = useState<Record<string, string>>({});
+  const [labBarcodeInputs, setLabBarcodeInputs] = useState<Record<string, string>>({});
+  const [labSampleTypeInputs, setLabSampleTypeInputs] = useState<Record<string, string>>({});
+  const [labStatusInputs, setLabStatusInputs] = useState<Record<string, string>>({});
+  const [labReasonInputs, setLabReasonInputs] = useState<Record<string, string>>({});
+  const [busyLabSampleId, setBusyLabSampleId] = useState<string | null>(null);
   const [isSavingAvailability, setIsSavingAvailability] = useState(false);
   const [busyCatalogId, setBusyCatalogId] = useState<string | null>(null);
   const [busySlotId, setBusySlotId] = useState<string | null>(null);
@@ -1365,6 +1370,61 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                                 defaultExpanded={false}
                               />
                             </div>
+                          )}
+
+                          {b.partnerCategorySnapshot === 'LABORATORY' && b.deliveryMode === 'SAMPLE_PICKUP' && (
+                            <section aria-label={t('लैब सैंपल ट्रैकिंग', 'Lab sample tracking')} style={{ margin: '0.75rem 0', padding: '0.85rem', border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)' }}>
+                              <h5 style={{ margin: '0 0 0.5rem' }}>{t('सैंपल ट्रैकिंग', 'Sample tracking')}</h5>
+                              {(workspace.labSamples ?? []).filter((sample) => sample.bookingId === b.id).map((sample) => (
+                                <div key={sample.id} style={{ padding: '0.65rem 0', borderTop: '1px solid var(--nitya-border)' }}>
+                                  <strong>{sample.barcode}</strong> · {sample.sampleType} · <span className="badge badge-gold">{sample.status.replaceAll('_', ' ')}</span>
+                                  <small style={{ display: 'block', color: 'var(--nitya-text-secondary)' }}>
+                                    {t('इतिहास:', 'History:')} {sample.events.map((event) => event.nextStatus.replaceAll('_', ' ')).join(' → ')}
+                                  </small>
+                                  {['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING'].includes(sample.status) && (
+                                    <div className="grid-2" style={{ marginTop: '0.5rem' }}>
+                                      <select className="form-select" aria-label={t('अगली सैंपल स्थिति', 'Next sample status')} value={labStatusInputs[sample.id] ?? ''} onChange={(e) => setLabStatusInputs((prev) => ({ ...prev, [sample.id]: e.target.value }))}>
+                                        <option value="">{t('अगली स्थिति चुनें', 'Choose next status')}</option>
+                                        {(sample.status === 'SAMPLE_COLLECTED' ? ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'] : sample.status === 'RECEIVED_AT_LAB' ? ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'] : ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED']).map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
+                                      </select>
+                                      <input className="form-input" maxLength={300} value={labReasonInputs[sample.id] ?? ''} onChange={(e) => setLabReasonInputs((prev) => ({ ...prev, [sample.id]: e.target.value }))} placeholder={t('कारण (दोबारा सैंपल/अस्वीकृति हेतु)', 'Reason (required for recollection/rejection)')} />
+                                      <button type="button" className="btn btn-outline" disabled={busyLabSampleId === sample.id || !labStatusInputs[sample.id] || (['RECOLLECTION_REQUIRED', 'REJECTED'].includes(labStatusInputs[sample.id]) && (labReasonInputs[sample.id] ?? '').trim().length < 3)} onClick={async () => {
+                                        setBusyLabSampleId(sample.id); setErrorMsg(null); setSuccessMsg(null);
+                                        try {
+                                          await partnerApi.updateLabSampleStatus(sample.id, { status: labStatusInputs[sample.id] as LabSampleRecord['status'], ...(labReasonInputs[sample.id]?.trim() ? { note: labReasonInputs[sample.id].trim() } : {}) });
+                                          setLabStatusInputs((prev) => ({ ...prev, [sample.id]: '' }));
+                                          setLabReasonInputs((prev) => ({ ...prev, [sample.id]: '' }));
+                                          setSuccessMsg(t('सैंपल स्थिति अपडेट हुई।', 'Sample status updated.'));
+                                          await loadWorkspace();
+                                        } catch (err) { if (err instanceof ApiClientError) setErrorMsg(err.message); }
+                                        finally { setBusyLabSampleId(null); }
+                                      }}>{t('स्थिति अपडेट करें', 'Update status')}</button>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                              {['CONFIRMED', 'PARTNER_ACCEPTED', 'IN_PROGRESS'].includes(b.bookingStatus) && (
+                                <div className="grid-2" style={{ marginTop: '0.6rem' }}>
+                                  <input className="form-input" maxLength={80} value={labBarcodeInputs[b.id] ?? ''} onChange={(e) => setLabBarcodeInputs((prev) => ({ ...prev, [b.id]: e.target.value }))} placeholder={t('सैंपल बारकोड / ID', 'Sample barcode / ID')} />
+                                  <input className="form-input" maxLength={100} value={labSampleTypeInputs[b.id] ?? ''} onChange={(e) => setLabSampleTypeInputs((prev) => ({ ...prev, [b.id]: e.target.value }))} placeholder={t('सैंपल का प्रकार', 'Sample type')} />
+                                  <button type="button" className="btn btn-primary" disabled={busyLabSampleId === b.id || (labBarcodeInputs[b.id] ?? '').trim().length < 3 || (labSampleTypeInputs[b.id] ?? '').trim().length < 2} onClick={async () => {
+                                    setBusyLabSampleId(b.id); setErrorMsg(null); setSuccessMsg(null);
+                                    try {
+                                      await partnerApi.registerLabSample(b.id, { barcode: labBarcodeInputs[b.id].trim(), sampleType: labSampleTypeInputs[b.id].trim() });
+                                      setLabBarcodeInputs((prev) => ({ ...prev, [b.id]: '' }));
+                                      setLabSampleTypeInputs((prev) => ({ ...prev, [b.id]: '' }));
+                                      setSuccessMsg(t('सैंपल दर्ज हो गया।', 'Sample registered.'));
+                                      await loadWorkspace();
+                                    } catch (err) { if (err instanceof ApiClientError) setErrorMsg(err.message); }
+                                    finally { setBusyLabSampleId(null); }
+                                  }}>{t('सैंपल दर्ज करें', 'Register sample')}</button>
+                                </div>
+                              )}
+                              {(workspace.labSamples ?? []).filter((sample) => sample.bookingId === b.id).length === 0 && (
+                                <small style={{ color: 'var(--nitya-text-secondary)' }}>{t('अभी कोई सैंपल दर्ज नहीं है।', 'No samples registered yet.')}</small>
+                              )}
+                              <small style={{ display: 'block', marginTop: '0.5rem', color: 'var(--nitya-text-secondary)' }}>{t('“रिपोर्ट तैयार” स्थिति का अर्थ रिपोर्ट फ़ाइल अपलोड होना नहीं है।', '“Report ready” is a workflow status; it does not mean a report file has been uploaded.')}</small>
+                            </section>
                           )}
 
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
