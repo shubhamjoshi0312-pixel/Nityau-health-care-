@@ -1404,14 +1404,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                                   )}
                                 </div>
                               ))}
-                              {['CONFIRMED', 'PARTNER_ACCEPTED', 'IN_PROGRESS'].includes(b.bookingStatus) && (
+                              {['PARTNER_ACCEPTED', 'IN_PROGRESS'].includes(b.bookingStatus) && (
                                 <div className="grid-2" style={{ marginTop: '0.6rem' }}>
                                   <input className="form-input" maxLength={80} value={labBarcodeInputs[b.id] ?? ''} onChange={(e) => setLabBarcodeInputs((prev) => ({ ...prev, [b.id]: e.target.value }))} placeholder={t('सैंपल बारकोड / ID', 'Sample barcode / ID')} />
                                   <input className="form-input" maxLength={100} value={labSampleTypeInputs[b.id] ?? ''} onChange={(e) => setLabSampleTypeInputs((prev) => ({ ...prev, [b.id]: e.target.value }))} placeholder={t('सैंपल का प्रकार', 'Sample type')} />
                                   <button type="button" className="btn btn-primary" disabled={busyLabSampleId === b.id || (labBarcodeInputs[b.id] ?? '').trim().length < 3 || (labSampleTypeInputs[b.id] ?? '').trim().length < 2} onClick={async () => {
                                     setBusyLabSampleId(b.id); setErrorMsg(null); setSuccessMsg(null);
                                     try {
-                                      await partnerApi.registerLabSample(b.id, { barcode: labBarcodeInputs[b.id].trim(), sampleType: labSampleTypeInputs[b.id].trim() });
+                                      await partnerApi.registerLabSample(b.id, { barcode: (labBarcodeInputs[b.id] ?? '').trim(), sampleType: (labSampleTypeInputs[b.id] ?? '').trim() });
                                       setLabBarcodeInputs((prev) => ({ ...prev, [b.id]: '' }));
                                       setLabSampleTypeInputs((prev) => ({ ...prev, [b.id]: '' }));
                                       setSuccessMsg(t('सैंपल दर्ज हो गया।', 'Sample registered.'));
