@@ -137,6 +137,8 @@ export interface MarketplaceServiceListing {
   homeVisitFeePaise: number;
   durationMinutes: number;
   preparationInstructions?: string | null;
+  sampleType?: string | null;
+  turnaroundHours?: number | null;
   approvalStatus: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
   isActive: boolean;
 }
