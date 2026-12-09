@@ -798,10 +798,19 @@ export class MarketplaceService {
       specimen: masterTest.specimen,
       fastingRequired: masterTest.fastingRequired,
     };
-    return prisma.partnerLabTestSelection.upsert({
-      where: { partnerProfileId_serviceCode: { partnerProfileId: profile.id, serviceCode: input.serviceCode } },
-      create: { ...trustedMasterFields, partnerProfileId: profile.id, status: LabTestSelectionStatus.DRAFT },
-      update: { ...trustedMasterFields, status: LabTestSelectionStatus.DRAFT, rejectionReason: null, submittedAt: null },
+    if (existing) {
+      return prisma.partnerLabTestSelection.update({
+        where: { id: existing.id },
+        data: {
+          ...trustedMasterFields,
+          status: LabTestSelectionStatus.DRAFT,
+          rejectionReason: null,
+          submittedAt: null,
+        },
+      });
+    }
+    return prisma.partnerLabTestSelection.create({
+      data: { ...trustedMasterFields, partnerProfileId: profile.id, status: LabTestSelectionStatus.DRAFT },
     });
   }
 
