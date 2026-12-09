@@ -491,7 +491,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const catalogRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/marketplace/services?city=Bhopal&pincode=462001'
+      '/api/v1/patient/marketplace/catalog?city=Bhopal&pincode=462001'
     );
     assert.equal(catalogRes.status, 200);
     assert.equal(catalogRes.body.data.length, 9);
@@ -585,6 +585,17 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       mobile: patientMobile,
       role: UserRole.PATIENT,
     });
+
+    const marketplaceConsentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/consent',
+      {
+        token: patientAndroidToken,
+        body: { isGranted: true, consentVersion: '1.0' },
+      }
+    );
+    assert.equal(marketplaceConsentRes.status, 200);
 
     // Provision real UserRole.LAB account via SUPER_ADMIN
     const createLabRes = await sendRequest(baseUrl, 'POST', '/api/v1/admin/users', {
@@ -702,16 +713,12 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         token: patientAndroidToken,
         headers: { 'X-Client-Platform': 'android' },
         body: {
-          serviceId,
-          slotId,
-          serviceDate: '2026-12-20',
-          addressLine: 'Flat 202, Emerald Heights',
-          landmark: 'Near AIIMS Bhopal',
-          city: 'Bhopal',
-          state: 'Madhya Pradesh',
-          pincode: '462001',
-          patientClinicalNotes: 'Fasting sample for HbA1c check',
-          collectionMode: 'HOME_COLLECTION',
+          idempotencyKey: `phase15-android-${crypto.randomUUID()}`,
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slotId,
+          patientAddress: 'Flat 202, Emerald Heights, Bhopal 462001',
+          clinicalNotes: 'Fasting sample for HbA1c check',
         },
       }
     );
@@ -744,11 +751,10 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       {
         token: labToken,
         body: {
-          serviceId,
-          serviceDate: '2026-12-21',
-          startTime: '09:00',
-          endTime: '10:00',
-          maxCapacity: 2,
+          serviceCatalogId: serviceId,
+          slotStartTime: '2026-12-21T09:00:00+05:30',
+          slotEndTime: '2026-12-21T10:00:00+05:30',
+          maxConcurrentCapacity: 3,
         },
       }
     );
@@ -762,14 +768,12 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         token: patientWebToken,
         headers: { 'X-Client-Platform': 'web' },
         body: {
-          serviceId,
-          slotId: slot2Res.body.data.id,
-          serviceDate: '2026-12-21',
-          addressLine: 'Flat 202, Emerald Heights',
-          city: 'Bhopal',
-          state: 'Madhya Pradesh',
-          pincode: '462001',
-          collectionMode: 'LAB_VISIT',
+          idempotencyKey: `phase15-web-${crypto.randomUUID()}`,
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slot2Res.body.data.id,
+          patientAddress: 'Flat 202, Emerald Heights, Bhopal 462001',
+          clinicalNotes: 'Website booking synchronization test',
         },
       }
     );
