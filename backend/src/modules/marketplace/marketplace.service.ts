@@ -1712,6 +1712,7 @@ export class MarketplaceService {
       where: {
         approvalStatus: ServiceApprovalStatus.APPROVED,
         isActive: true,
+        basePricePaise: { gte: 100 },
         ...(query.deliveryMode ? { deliveryMode: query.deliveryMode } : {}),
       },
     });
@@ -1835,7 +1836,8 @@ export class MarketplaceService {
         }
         if (
           service.approvalStatus !== ServiceApprovalStatus.APPROVED ||
-          !service.isActive
+          !service.isActive ||
+          service.basePricePaise < 100
         ) {
           throw new AppError('Service catalog item is not approved or is inactive', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
         }
