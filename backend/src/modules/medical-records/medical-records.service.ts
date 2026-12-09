@@ -1381,6 +1381,17 @@ export class MedicalRecordsService {
 
     for (const share of shares) {
       if (share.revokedAt) continue;
+
+      const patientConsent = await prisma.patientConsent.findUnique({
+        where: {
+          patientUserId_purpose: {
+            patientUserId: share.patientUserId,
+            purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+          },
+        },
+      });
+      if (!patientConsent?.isGranted) continue;
+
       const expMs =
         share.expiresAt instanceof Date
           ? share.expiresAt.getTime()
@@ -1474,6 +1485,33 @@ export class MedicalRecordsService {
       throw new AppError(
         ErrorCodes.INSUFFICIENT_PERMISSIONS,
         'Access denied: This medical record was not shared with your provider account.',
+        403
+      );
+    }
+
+    const patientConsent = await prisma.patientConsent.findUnique({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: share.patientUserId,
+          purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+        },
+      },
+    });
+    if (!patientConsent?.isGranted) {
+      await auditService.record({
+        actorId: userId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'MedicalDocumentShare',
+        resourceId: shareId,
+        ipAddress: trace?.ipAddress,
+        userAgent: trace?.userAgent,
+        details: {
+          reason: 'Provider access blocked because patient care-record consent is not active',
+        },
+      });
+      throw new AppError(
+        ErrorCodes.INSUFFICIENT_PERMISSIONS,
+        'Access to this shared medical record is unavailable because the patient has withdrawn care-record consent.',
         403
       );
     }
