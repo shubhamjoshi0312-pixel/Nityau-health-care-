@@ -34,6 +34,16 @@ import {
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
 
+const ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES = new Set<PartnerCategory>([
+  PartnerCategory.DOCTOR,
+  PartnerCategory.HOSPITAL_PARTNER,
+  PartnerCategory.PHYSIOTHERAPIST,
+  PartnerCategory.STAFF_NURSE,
+  PartnerCategory.CRITICAL_CARE_NURSE,
+  PartnerCategory.ICU_NURSE,
+  PartnerCategory.LABORATORY,
+]);
+
 const ELIGIBLE_LAB_REPORT_BOOKING_STATUSES = new Set<string>([
   MarketplaceBookingStatus.CONFIRMED,
   MarketplaceBookingStatus.PARTNER_ACCEPTED,
@@ -686,19 +696,9 @@ export class MedicalRecordsService {
       orderBy: { displayName: 'asc' },
     });
 
-    const eligibleCategories = new Set<string>([
-      PartnerCategory.DOCTOR,
-      PartnerCategory.HOSPITAL_PARTNER,
-      PartnerCategory.PHYSIOTHERAPIST,
-      PartnerCategory.STAFF_NURSE,
-      PartnerCategory.CRITICAL_CARE_NURSE,
-      PartnerCategory.ICU_NURSE,
-      PartnerCategory.LABORATORY,
-    ]);
-
     return {
       items: verifiedPartners
-        .filter((p) => eligibleCategories.has(p.partnerCategory))
+        .filter((p) => ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES.has(p.partnerCategory))
         .map((p) => ({
           partnerProfileId: p.id,
           userId: p.userId,
@@ -776,6 +776,14 @@ export class MedicalRecordsService {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
         'Selected recipient must be an active VERIFIED_APPROVED AYUVDWAR healthcare provider.',
+        422
+      );
+    }
+
+    if (!ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES.has(recipientPartner.partnerCategory)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Selected recipient is not an eligible healthcare provider for medical-record sharing.',
         422
       );
     }
