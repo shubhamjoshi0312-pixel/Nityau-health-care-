@@ -80,6 +80,23 @@ export const partnerApi = {
     });
   },
 
+  async updateServiceCatalogItem(serviceId: string, input: {
+    title?: string;
+    titleHindi?: string | null;
+    description?: string;
+    basePricePaise?: number;
+    homeVisitFeePaise?: number;
+    durationMinutes?: number;
+    preparationInstructions?: string | null;
+    isActive?: boolean;
+    priceChangeReason?: string;
+  }): Promise<MarketplaceServiceListing> {
+    return apiRequest<MarketplaceServiceListing>(`/partner/marketplace/services/${serviceId}`, {
+      method: 'PATCH',
+      body: input,
+    });
+  },
+
   async createAvailabilitySlot(input: {
     serviceCatalogId?: string;
     slotStartTime: string;
@@ -87,6 +104,23 @@ export const partnerApi = {
     maxConcurrentCapacity: number;
   }): Promise<MarketplaceAvailabilitySlot> {
     return apiRequest<MarketplaceAvailabilitySlot>('/partner/marketplace/availability-slots', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  async updateAvailabilitySlot(slotId: string, input: {
+    isBlocked?: boolean;
+    maxConcurrentCapacity?: number;
+  }): Promise<MarketplaceAvailabilitySlot> {
+    return apiRequest<MarketplaceAvailabilitySlot>(`/partner/marketplace/availability-slots/${slotId}`, {
+      method: 'PATCH',
+      body: input,
+    });
+  },
+
+  async createPayoutRequest(input: { idempotencyKey: string; payoutAccountId: string; settlementIds?: string[] }): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>('/partner/marketplace/payout-requests', {
       method: 'POST',
       body: input,
     });
