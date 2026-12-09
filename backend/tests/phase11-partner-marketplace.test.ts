@@ -2123,6 +2123,23 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const freshPatient = seedActor(UserRole.PATIENT, 'Day2Fresh');
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
 
+    // Consent must be explicit: missing or string-coerced values must never grant consent.
+    const missingConsentFlagRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/consent',
+      { token: freshPatient.token, body: { consentVersion: '1.0' } }
+    );
+    assert.equal(missingConsentFlagRes.status, 400);
+
+    const stringConsentFlagRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/consent',
+      { token: freshPatient.token, body: { isGranted: 'false', consentVersion: '1.0' } }
+    );
+    assert.equal(stringConsentFlagRes.status, 400);
+
     // 9a. Patient grants MARKETPLACE_SERVICE_DELIVERY consent via POST /api/v1/patient/marketplace/consent
     const consentRes = await sendRequest(
       baseUrl,
