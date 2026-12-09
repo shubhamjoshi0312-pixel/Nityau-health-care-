@@ -2379,13 +2379,44 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(partnerActionAfterWithdrawal.status, 403);
 
-    // Cancellation responses must also honor withdrawn patient consent for partner viewers.
+    // A separate pending booking exercises partner cancellation after consent withdrawal.
+    const cancelSetup = await seedVerifiedPartnerWithServiceAndSlot();
+    const cancelPatient = await seedPatientWithConsent('PartnerCancelConsent');
+    const cancelBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: cancelPatient.token,
+        body: {
+          idempotencyKey: `idem_partner_cancel_${crypto.randomUUID()}`,
+          partnerProfileId: cancelSetup.profileId,
+          serviceCatalogId: cancelSetup.serviceId,
+          availabilitySlotId: cancelSetup.slotId,
+          patientAddress: 'House 18, Todabhim, Rajasthan 321611',
+          clinicalNotes: 'Private notes for cancellation privacy test',
+        },
+      }
+    );
+    assert.equal(cancelBookingRes.status, 201);
+    const cancelBookingId = cancelBookingRes.body.data.id as string;
+    const cancelConsentWithdrawal = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/consent',
+      {
+        token: cancelPatient.token,
+        body: { isGranted: false, consentVersion: '1.0' },
+      }
+    );
+    assert.equal(cancelConsentWithdrawal.status, 200);
+
     const partnerCancelAfterWithdrawal = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/partner/marketplace/bookings/${bookingId}/cancel`,
+      `/api/v1/partner/marketplace/bookings/${cancelBookingId}/cancel`,
       {
-        token: setup.partnerActor.token,
+        token: cancelSetup.partnerActor.token,
         body: { cancellationReason: 'Partner cannot proceed after consent withdrawal' },
       }
     );
