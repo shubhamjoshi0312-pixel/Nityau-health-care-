@@ -1038,7 +1038,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const androidDownloadRes = await sendRequest(
       baseUrl,
       'GET',
-      `/api/v1/patient/medical-records/${reportDocId}/download`,
+      `/api/v1/patient/medical-records/${reportDocId}/download?format=binary`,
       { token: patientAndroidToken }
     );
     assert.equal(androidDownloadRes.status, 200);
