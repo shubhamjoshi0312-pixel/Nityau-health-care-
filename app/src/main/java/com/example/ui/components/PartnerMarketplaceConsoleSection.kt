@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
  * Allows authenticated healthcare partners (Doctors, Labs, Nurses, GDA, Physiotherapists,
  * Phlebotomists, ICU/Critical Care Nurses, Pharmacies, Delivery Partners, and Hospitals) to:
  * 1. Register & inspect Partner Profile and Verification Status (`VERIFIED_APPROVED`).
- * 2. Register masked Payout Accounts (`BANK_IMPS_NEFT` / `UPI_VPA`).
+ * 2. Register only masked UPI VPA payout details; bank account numbers, UPI PINs and OTPs are never collected.
  * 3. Manage Service Catalog & integer-paise service pricing (`basePricePaise`, `homeVisitFeePaise`).
  * 4. Publish Availability Slots (`slotStartTime`, `slotEndTime`, `maxConcurrentCapacity`).
  * 5. Manage assigned Marketplace Bookings (`ACCEPT`/`REJECT`, `START`, `COMPLETE`, and verify
