@@ -28,6 +28,7 @@ import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { assertActivePatientConsent } from '../../common/middleware/consent.middleware.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
+import { findLabMasterTest } from './lab-test-master-catalog.js';
 import {
   decryptFieldAes256Gcm,
   encryptFieldAes256Gcm,
@@ -765,16 +766,28 @@ export class MarketplaceService {
       createLabTestSelectionSchema,
       rawPayload
     );
+    const masterTest = findLabMasterTest(input.serviceCode);
+    if (!masterTest) {
+      throw new AppError('Selected test code is not present in the approved master reference catalog', 400, ErrorCodes.VALIDATION_ERROR);
+    }
     const existing = await prisma.partnerLabTestSelection.findUnique({
       where: { partnerProfileId_serviceCode: { partnerProfileId: profile.id, serviceCode: input.serviceCode } },
     });
     if (existing && ![LabTestSelectionStatus.DRAFT, LabTestSelectionStatus.REJECTED].includes(existing.status)) {
       throw new AppError('A submitted or approved lab test selection cannot be replaced by a draft', 409, ErrorCodes.CONFLICT);
     }
+    const trustedMasterFields = {
+      serviceCode: masterTest.serviceCode,
+      category: masterTest.category,
+      title: masterTest.title,
+      titleHindi: masterTest.titleHindi,
+      specimen: masterTest.specimen,
+      fastingRequired: masterTest.fastingRequired,
+    };
     return prisma.partnerLabTestSelection.upsert({
       where: { partnerProfileId_serviceCode: { partnerProfileId: profile.id, serviceCode: input.serviceCode } },
-      create: { ...input, partnerProfileId: profile.id, status: LabTestSelectionStatus.DRAFT },
-      update: { ...input, status: LabTestSelectionStatus.DRAFT, rejectionReason: null, submittedAt: null },
+      create: { ...trustedMasterFields, partnerProfileId: profile.id, status: LabTestSelectionStatus.DRAFT },
+      update: { ...trustedMasterFields, status: LabTestSelectionStatus.DRAFT, rejectionReason: null, submittedAt: null },
     });
   }
 
