@@ -238,7 +238,8 @@ data class RemotePartnerPayoutAccountDto(
   val maskedAccountDisplay: String,
   val verificationStatus: String,
   val verificationNotes: String?,
-  val isPrimary: Boolean
+  val isPrimary: Boolean,
+  val isActive: Boolean
 )
 
 data class RemotePartnerSettlementLedgerDto(
@@ -590,7 +591,8 @@ class BackendMarketplaceRepository(
         maskedAccountDisplay = json.optString("maskedDestination", json.optString("maskedAccountDisplay", "****")),
         verificationStatus = json.optString("verificationStatus", "PENDING_VERIFICATION"),
         verificationNotes = json.optString("verificationNotes").takeIf { it.isNotBlank() && it != "null" },
-        isPrimary = json.optBoolean("isPrimary", true)
+        isPrimary = json.optBoolean("isPrimary", true),
+        isActive = json.optBoolean("isActive", false)
       )
     }
 
