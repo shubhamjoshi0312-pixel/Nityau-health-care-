@@ -887,7 +887,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(labOverviewRes.status, 200);
     assert.equal(
-      labOverviewRes.body.data.metrics.totalAssignedBookings >= 2,
+      labOverviewRes.body.data.summary.totalBookings >= 2,
       true
     );
 
