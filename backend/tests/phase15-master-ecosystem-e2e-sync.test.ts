@@ -803,10 +803,10 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const acceptRes = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/partner/marketplace/bookings/${androidBookingId}/decision`,
+      `/api/v1/partner/marketplace/bookings/${androidBookingId}/respond`,
       {
         token: labToken,
-        body: { accept: true },
+        body: { decision: 'ACCEPT' },
       }
     );
     assert.equal(acceptRes.status, 200);
@@ -847,7 +847,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       const sampleRes = await sendRequest(
         baseUrl,
         'PATCH',
-        `/api/v1/partner/lab-dashboard/bookings/${androidBookingId}/sample-status`,
+        `/api/v1/partner/lab-bookings/${androidBookingId}/sample-status`,
         {
           token: labToken,
           body: {
@@ -866,10 +866,10 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const accept2Res = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/partner/marketplace/bookings/${webBookingId}/decision`,
+      `/api/v1/partner/marketplace/bookings/${webBookingId}/respond`,
       {
         token: labToken,
-        body: { accept: true },
+        body: { decision: 'ACCEPT' },
       }
     );
     assert.equal(accept2Res.status, 200);
@@ -877,7 +877,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const recolRes = await sendRequest(
       baseUrl,
       'PATCH',
-      `/api/v1/partner/lab-dashboard/bookings/${webBookingId}/sample-status`,
+      `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
       {
         token: labToken,
         body: {
@@ -892,7 +892,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const rejectSampleRes = await sendRequest(
       baseUrl,
       'PATCH',
-      `/api/v1/partner/lab-dashboard/bookings/${webBookingId}/sample-status`,
+      `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
       {
         token: labToken,
         body: {
@@ -995,7 +995,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const updateProfileWebRes = await sendRequest(
       baseUrl,
       'PATCH',
-      '/api/v1/patients/me',
+      '/api/v1/patient/profile',
       {
         token: patientWebToken,
         body: {
@@ -1011,7 +1011,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const getProfileAndroidRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/patients/me',
+      '/api/v1/patient/profile',
       { token: patientAndroidToken }
     );
     assert.equal(getProfileAndroidRes.status, 200);
@@ -1032,7 +1032,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const afterLogoutRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/patients/me',
+      '/api/v1/patient/profile',
       { token: patientWebToken }
     );
     assert.equal(afterLogoutRes.status, 401);
@@ -1044,7 +1044,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const finMedRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/medical-records/overview',
+      '/api/v1/admin/medical-records/audit-overview',
       { token: financeAdmin.token }
     );
     assert.equal(finMedRes.status, 403);
@@ -1053,7 +1053,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const supMedRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/medical-records/overview',
+      '/api/v1/admin/medical-records/audit-overview',
       { token: supportAdmin.token }
     );
     assert.equal(supMedRes.status, 403);
@@ -1062,7 +1062,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const opsMedRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/medical-records/overview',
+      '/api/v1/admin/medical-records/audit-overview',
       { token: opsAdmin.token }
     );
     assert.equal(opsMedRes.status, 200);
@@ -1070,7 +1070,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const clinMedRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/medical-records/overview',
+      '/api/v1/admin/medical-records/audit-overview',
       { token: clinicalAdmin.token }
     );
     assert.equal(clinMedRes.status, 200);
@@ -1078,7 +1078,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const supAdminMedRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/medical-records/overview',
+      '/api/v1/admin/medical-records/audit-overview',
       { token: superAdmin.token }
     );
     assert.equal(supAdminMedRes.status, 200);
@@ -1087,7 +1087,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const finRecRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/marketplace/reconciliation',
+      '/api/v1/admin/marketplace/overview',
       { token: financeAdmin.token }
     );
     assert.equal(finRecRes.status, 200);
@@ -1095,7 +1095,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const clinRecRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/marketplace/reconciliation',
+      '/api/v1/admin/marketplace/overview',
       { token: clinicalAdmin.token }
     );
     assert.equal(clinRecRes.status, 403);
