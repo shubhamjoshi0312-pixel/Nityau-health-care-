@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.EmergencyContactEntity
@@ -236,8 +237,14 @@ class Phase1HBDemoReleaseSeparationTest {
     )
 
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
+    composeRule.onNodeWithTag("auth_tab_staff").performScrollTo()
     composeRule.onNodeWithTag("auth_tab_staff").performClick()
-    composeRule.waitForIdle()
+    composeRule.waitUntil(5_000) {
+      composeRule.onAllNodesWithText(
+        "Select Clinical Role:",
+        substring = false
+      ).fetchSemanticsNodes().isNotEmpty()
+    }
 
     assertEquals(
       "Misleading 'Staff Portal (Local Demo)' heading must not appear in Release mode",
