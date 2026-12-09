@@ -1285,8 +1285,11 @@ fun PartnerMarketplaceConsoleSection(
                     modifier = Modifier.testTag("partner_payout_request_row_${pr.id}")
                   )
                 }
-                val verifiedPayoutAccount = overview.payoutAccounts.firstOrNull { it.verificationStatus == "VERIFIED" }
-                  ?: overview.payoutAccounts.firstOrNull()
+                // Only a verified UPI VPA can be used for partner payout requests.
+                // Never fall back to an unverified or legacy bank destination.
+                val verifiedPayoutAccount = overview.payoutAccounts.firstOrNull {
+                  it.verificationStatus == "VERIFIED" && it.payoutMethod == "UPI_VPA"
+                }
                 if (verifiedPayoutAccount != null && eligibleSumPaise > 0L) {
                   Button(
                     onClick = {
@@ -1322,6 +1325,18 @@ fun PartnerMarketplaceConsoleSection(
                       fontSize = 12.sp
                     )
                   }
+                }
+
+                if (eligibleSumPaise > 0L && verifiedPayoutAccount == null) {
+                  Text(
+                    text = if (isHindi)
+                      "पेआउट अनुरोध से पहले सत्यापित UPI ID (VPA) जोड़ें। बैंक खाता, UPI PIN या OTP की जरूरत नहीं है।"
+                    else
+                      "Add a verified UPI ID (VPA) before requesting payout. Bank account details, UPI PIN, and OTP are not needed.",
+                    fontSize = 12.sp,
+                    color = TextDark,
+                    modifier = Modifier.testTag("partner_payout_verified_upi_required")
+                  )
                 }
 
                 PartnerMedicalRecordsSection(
