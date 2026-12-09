@@ -339,37 +339,9 @@ class FallbackPrismaClient {
 }
 
 export const PrismaClient = realPrismaModule?.PrismaClient ?? FallbackPrismaClient;
-export const MedicalDocumentCategory = realPrismaModule?.MedicalDocumentCategory ?? {
-  PRESCRIPTION: 'PRESCRIPTION',
-  DISCHARGE_SUMMARY: 'DISCHARGE_SUMMARY',
-  DIAGNOSTIC_REPORT: 'DIAGNOSTIC_REPORT',
-  LAB_REPORT: 'LAB_REPORT',
-  IMAGING_SCAN: 'IMAGING_SCAN',
-  VACCINATION_RECORD: 'VACCINATION_RECORD',
-  OTHER: 'OTHER',
-};
-
-export const MedicalDocumentSourceType = realPrismaModule?.MedicalDocumentSourceType ?? {
-  PATIENT_UPLOADED: 'PATIENT_UPLOADED',
-  LAB_PARTNER_UPLOADED: 'LAB_PARTNER_UPLOADED',
-};
-
-export const MedicalDocumentStatus = realPrismaModule?.MedicalDocumentStatus ?? {
-  ACTIVE: 'ACTIVE',
-  DELETED: 'DELETED',
-};
 
 export const StorageProviderType = realPrismaModule?.StorageProviderType ?? {
   GOOGLE_DRIVE: 'GOOGLE_DRIVE',
 };
 
-export const StorageConnectionStatus = realPrismaModule?.StorageConnectionStatus ?? {
-  DISCONNECTED: 'DISCONNECTED',
-  CONNECTED: 'CONNECTED',
-  ERROR: 'ERROR',
-  REVOKED: 'REVOKED',
-};
-
 export const Prisma = realPrismaModule?.Prisma ?? {};
-
-
