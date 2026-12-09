@@ -1544,6 +1544,19 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(confirm1.status, 200);
 
+    // A terminal booking must still enforce ownership before returning patient data.
+    const terminalBookingAttacker = await seedPatientWithConsent('TerminalBookingAttacker');
+    const unauthorizedTerminalCancel = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${booking1Id}/cancel`,
+      {
+        token: terminalBookingAttacker.token,
+        body: { cancellationReason: 'Unauthorized access attempt' },
+      }
+    );
+    assert.equal(unauthorizedTerminalCancel.status, 403);
+
     // Fast-forward 24h dispute window and release mature settlements
     await prisma.marketplaceBooking.update({
       where: { id: booking1Id },
