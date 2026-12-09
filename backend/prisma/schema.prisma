@@ -189,6 +189,7 @@ enum ServiceApprovalStatus {
 enum LabTestSelectionStatus {
   DRAFT
   READY_FOR_REVIEW
+  APPROVED
   REJECTED
 }
 
