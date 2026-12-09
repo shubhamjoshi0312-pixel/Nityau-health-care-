@@ -2260,6 +2260,56 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(partnerWsRes.body.data.profile.id, setup.profileId);
     assert.equal(partnerWsRes.body.data.bookings.length, 1);
     assert.equal(partnerWsRes.body.data.bookings[0].completionOtpForPatient, undefined);
+    assert.equal(
+      partnerWsRes.body.data.bookings[0].patientAddress,
+      'House 42, Todabhim, Rajasthan 321611'
+    );
+    assert.equal(
+      partnerWsRes.body.data.bookings[0].clinicalNotes,
+      'Confidential diabetes & hypertension follow-up notes'
+    );
+
+    // Patient withdraws marketplace consent: partner workspace and direct booking views
+    // must immediately redact address/clinical notes, and service actions must be blocked.
+    const consentWithdrawalRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/consent',
+      {
+        token: freshPatient.token,
+        body: { isGranted: false, consentVersion: '1.0' },
+      }
+    );
+    assert.equal(consentWithdrawalRes.status, 200);
+    assert.equal(consentWithdrawalRes.body.data.isGranted, false);
+
+    const partnerWsAfterWithdrawal = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/marketplace/workspace',
+      { token: setup.partnerActor.token }
+    );
+    assert.equal(partnerWsAfterWithdrawal.status, 200);
+    assert.equal(partnerWsAfterWithdrawal.body.data.bookings[0].patientAddress, undefined);
+    assert.equal(partnerWsAfterWithdrawal.body.data.bookings[0].clinicalNotes, undefined);
+
+    const partnerBookingAfterWithdrawal = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/patient/marketplace/bookings/${bookingId}`,
+      { token: setup.partnerActor.token }
+    );
+    assert.equal(partnerBookingAfterWithdrawal.status, 200);
+    assert.equal(partnerBookingAfterWithdrawal.body.data.patientAddress, undefined);
+    assert.equal(partnerBookingAfterWithdrawal.body.data.clinicalNotes, undefined);
+
+    const partnerActionAfterWithdrawal = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/start`,
+      { token: setup.partnerActor.token }
+    );
+    assert.equal(partnerActionAfterWithdrawal.status, 403);
 
     // 9e. Admin Overview (GET /api/v1/admin/marketplace/overview) enforces FINANCE_ADMIN clinical firewall
     const financeOverviewRes = await sendRequest(
