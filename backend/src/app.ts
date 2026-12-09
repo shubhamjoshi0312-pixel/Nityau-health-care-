@@ -73,6 +73,12 @@ export function createApp(): Express {
     next();
   });
 
+  // Allow bounded base64 payloads for medical documents and lab reports only.
+  app.use(
+    ['/api/v1/patient/medical-records', '/api/v1/partner/medical-records/lab-reports'],
+    express.json({ limit: '16mb' })
+  );
+
   app.use(
     express.json({
       // Keep an explicit request-size ceiling before any route/schema validation runs.
