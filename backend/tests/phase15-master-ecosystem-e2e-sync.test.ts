@@ -155,12 +155,42 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
           url.startsWith('https://www.googleapis.com/upload/drive/v3/files') &&
           init.method === 'POST'
         ) {
+          const multipartBody = Buffer.isBuffer(init.body)
+            ? Buffer.from(init.body)
+            : Buffer.from(init.body as Uint8Array);
+          const contentTypeHeader =
+            (init.headers as Record<string, string>)['Content-Type'] ?? '';
+          const boundary = contentTypeHeader.match(/boundary=([^;]+)/)?.[1];
+          const headerSeparator = Buffer.from('\\r\\n\\r\\n');
+          const firstHeaderEnd = multipartBody.indexOf(headerSeparator);
+          const secondHeaderEnd =
+            firstHeaderEnd >= 0
+              ? multipartBody.indexOf(headerSeparator, firstHeaderEnd + headerSeparator.length)
+              : -1;
+          const payloadStart = secondHeaderEnd + headerSeparator.length;
+          const payloadEnd = boundary
+            ? multipartBody.lastIndexOf(Buffer.from(`\\r\\n--${boundary}--`))
+            : -1;
+          if (
+            !boundary ||
+            firstHeaderEnd < 0 ||
+            secondHeaderEnd < 0 ||
+            payloadEnd < payloadStart
+          ) {
+            return {
+              status: 400,
+              json: async () => ({ error: { message: 'Invalid multipart upload in test transport' } }),
+            };
+          }
+          const uploadedContent = Buffer.from(
+            multipartBody.subarray(payloadStart, payloadEnd)
+          );
           const fileId = `gdrive_file_${crypto.randomUUID()}`;
           driveFilesById.set(fileId, {
             name: 'lab-report.pdf',
             mimeType: 'application/pdf',
             parents: ['root_folder'],
-            content: VALID_SAMPLE_PDF_BUFFER,
+            content: uploadedContent,
           });
           return {
             status: 200,
