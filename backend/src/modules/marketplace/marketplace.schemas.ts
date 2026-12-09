@@ -122,6 +122,7 @@ export const createPartnerServiceCatalogSchema = z
     homeVisitFeePaise: z.number().int().min(0).max(5_000_000).default(0),
     durationMinutes: z.number().int().min(10).max(720),
     preparationInstructions: z.string().trim().max(500).optional(),
+    // Lab metadata is optional so legacy and non-laboratory partner services remain compatible.
     sampleType: z.string().trim().min(2).max(100).optional(),
     turnaroundHours: z.number().int().min(1).max(720).optional(),
   })
