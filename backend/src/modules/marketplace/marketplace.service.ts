@@ -1142,6 +1142,8 @@ export class MarketplaceService {
             homeVisitFeePaise: input.homeVisitFeePaise,
             durationMinutes: input.durationMinutes,
             preparationInstructions: input.preparationInstructions ?? null,
+            sampleType: input.sampleType ?? null,
+            turnaroundHours: input.turnaroundHours ?? null,
             approvalStatus: ServiceApprovalStatus.PENDING_APPROVAL,
             isActive: true,
           },
@@ -1232,6 +1234,8 @@ export class MarketplaceService {
           ...(input.preparationInstructions !== undefined
             ? { preparationInstructions: input.preparationInstructions }
             : {}),
+          ...(input.sampleType !== undefined ? { sampleType: input.sampleType } : {}),
+          ...(input.turnaroundHours !== undefined ? { turnaroundHours: input.turnaroundHours } : {}),
           ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         },
       });
