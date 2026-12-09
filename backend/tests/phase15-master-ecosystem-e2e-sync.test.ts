@@ -1132,14 +1132,14 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(supMedRes.status, 403);
 
-    // OPERATIONS_ADMIN, CLINICAL_ADMIN, and SUPER_ADMIN can view medical records governance overview
+    // Sensitive medical-record governance audit overview is SUPER_ADMIN-only.
     const opsMedRes = await sendRequest(
       baseUrl,
       'GET',
       '/api/v1/admin/medical-records/audit-overview',
       { token: opsAdmin.token }
     );
-    assert.equal(opsMedRes.status, 200);
+    assert.equal(opsMedRes.status, 403);
 
     const clinMedRes = await sendRequest(
       baseUrl,
@@ -1147,7 +1147,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       '/api/v1/admin/medical-records/audit-overview',
       { token: clinicalAdmin.token }
     );
-    assert.equal(clinMedRes.status, 200);
+    assert.equal(clinMedRes.status, 403);
 
     const supAdminMedRes = await sendRequest(
       baseUrl,
