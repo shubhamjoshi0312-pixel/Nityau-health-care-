@@ -72,6 +72,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [homeVisitFeeRupees, setHomeVisitFeeRupees] = useState('0');
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [preparationInstructions, setPreparationInstructions] = useState('');
+  const [sampleType, setSampleType] = useState('');
+  const [turnaroundHours, setTurnaroundHours] = useState('24');
   const [slotServiceCatalogId, setSlotServiceCatalogId] = useState('');
 
   // Availability Slot Form
@@ -249,6 +251,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
         homeVisitFeePaise: homePaise,
         durationMinutes: Number(durationMinutes),
         preparationInstructions: preparationInstructions.trim() || undefined,
+        sampleType: sampleType.trim() || undefined,
+        turnaroundHours: turnaroundHours ? Number(turnaroundHours) : undefined,
       });
       setSuccessMsg(
         t(
@@ -962,6 +966,17 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
 
                     <div className="grid-2">
                       <div className="form-group">
+                        <label htmlFor="svc-sample-type" className="form-label">{t('सैंपल का प्रकार', 'Sample Type')}</label>
+                        <input id="svc-sample-type" type="text" className="form-input" value={sampleType} onChange={(e) => setSampleType(e.target.value)} placeholder={t('जैसे रक्त, मूत्र, स्वाब', 'e.g. Blood, Urine, Swab')} maxLength={100} />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="svc-turnaround" className="form-label">{t('रिपोर्ट का अनुमानित समय (घंटे)', 'Estimated Report Turnaround (hours)')}</label>
+                        <input id="svc-turnaround" type="number" min={1} max={720} className="form-input" value={turnaroundHours} onChange={(e) => setTurnaroundHours(e.target.value)} />
+                        <small className="form-help">{t('यह अनुमान है, गारंटी नहीं।', 'This is an estimate, not a guarantee.')}</small>
+                      </div>
+                    </div>
+                    <div className="grid-2">
+                      <div className="form-group">
                         <label htmlFor="svc-base" className="form-label">
                           {t('मूल शुल्क (₹ INR) *', 'Base Fee (₹ INR) *')}
                         </label>
@@ -1111,7 +1126,9 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                           <span><strong>{svc.title || svc.serviceNameEn || svc.serviceCode}</strong> — {formatPaiseToInr(svc.basePricePaise)} ({svc.approvalStatus}) • {svc.isActive ? t('सक्रिय', 'Active') : t('निष्क्रिय', 'Inactive')}</span>
                           <button type="button" className="btn btn-outline" disabled={busyCatalogId === svc.id || svc.approvalStatus !== 'APPROVED'} onClick={() => void handleToggleServiceActive(svc.id, svc.isActive)}>{busyCatalogId === svc.id ? t('अपडेट…', 'Updating…') : svc.isActive ? t('सेवा बंद करें', 'Deactivate') : t('सेवा चालू करें', 'Reactivate')}</button>
                         </div>
-                        {svc.preparationInstructions && <small>{t('तैयारी:', 'Preparation:')} {svc.preparationInstructions}</small>}
+                        {svc.sampleType && <small style={{ display: 'block' }}>{t('सैंपल प्रकार:', 'Sample type:')} {svc.sampleType}</small>}
+                        {svc.turnaroundHours != null && <small style={{ display: 'block' }}>{t('रिपोर्ट का अनुमानित समय:', 'Estimated report turnaround:')} {svc.turnaroundHours} {t('घंटे', 'hours')}</small>}
+                        {svc.preparationInstructions && <small style={{ display: 'block' }}>{t('तैयारी:', 'Preparation:')} {svc.preparationInstructions}</small>}
                       </div>
                     ))}
                     <h4 style={{ fontSize: '0.98rem', margin: '1rem 0 0.5rem' }}>{t(`उपलब्धता स्लॉट (${workspace.availabilitySlots.length})`, `Availability Slots (${workspace.availabilitySlots.length})`)}</h4>
