@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.click
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.NityaAyuDatabase
@@ -240,7 +241,8 @@ class Phase1HBDemoReleaseSeparationTest {
     )
 
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
-    composeRule.onNodeWithTag("auth_tab_staff").performTouchInput { click() }
+    composeRule.onNodeWithTag("auth_tab_staff").performScrollTo()
+    composeRule.onNodeWithTag("auth_tab_staff").performClick()
     composeRule.waitUntil(5_000) {
       composeRule.onAllNodesWithText(
         "Staff Portal (Server Connection Required)",
