@@ -93,6 +93,16 @@ fun PartnerMarketplaceConsoleSection(
   var isSubmitting by remember { mutableStateOf(false) }
   var isUpdatingDoctorAvailability by remember { mutableStateOf(false) }
 
+  fun labSampleStatusLabel(status: String): String = when (status) {
+    "SAMPLE_COLLECTED" -> if (isHindi) "सैंपल एकत्रित" else "Sample collected"
+    "RECEIVED_AT_LAB" -> if (isHindi) "लैब में प्राप्त" else "Received at lab"
+    "PROCESSING" -> if (isHindi) "जाँच प्रक्रिया में" else "Processing"
+    "REPORT_READY" -> if (isHindi) "रिपोर्ट तैयार" else "Report ready"
+    "RECOLLECTION_REQUIRED" -> if (isHindi) "दोबारा सैंपल चाहिए" else "Recollection required"
+    "REJECTED" -> if (isHindi) "सैंपल अस्वीकृत" else "Sample rejected"
+    else -> status
+  }
+
   fun refreshPartnerWorkspace() {
     if (!backendClient.isBackendConfigured || !backendClient.hasActiveSessionToken()) {
       workspaceState = RemoteResourceState.OfflineLocalOnly(
@@ -947,13 +957,13 @@ fun PartnerMarketplaceConsoleSection(
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                               Text("${sample.barcode} • ${sample.sampleType}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                               Text(
-                                text = if (isHindi) "स्थिति: ${sample.status}" else "Status: ${sample.status}",
+                                text = if (isHindi) "स्थिति: ${labSampleStatusLabel(sample.status)}" else "Status: ${labSampleStatusLabel(sample.status)}",
                                 fontSize = 12.sp,
                                 color = TextDark
                               )
                               sample.events.forEach { event ->
                                 Text(
-                                  text = "${event.previousStatus ?: "NEW"} → ${event.nextStatus} • ${event.createdAt}",
+                                  text = "${labSampleStatusLabel(event.previousStatus ?: "NEW")} → ${labSampleStatusLabel(event.nextStatus)} • ${event.createdAt}",
                                   fontSize = 10.sp,
                                   color = TextMuted
                                 )
