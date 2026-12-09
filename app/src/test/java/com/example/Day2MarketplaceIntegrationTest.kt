@@ -88,6 +88,32 @@ class Day2MarketplaceIntegrationTest {
   }
 
   @Test
+  fun testPartnerServiceParserSupportsBackendSchemaNamesAndPreparationInstructions() {
+    val service = BackendMarketplaceRepository.parseServiceCatalogJson(
+      JSONObject()
+        .put("id", "svc-schema-1")
+        .put("partnerProfileId", "partner-schema-1")
+        .put("serviceCode", "CBC_TEST")
+        .put("title", "Complete Blood Count")
+        .put("titleHindi", "पूर्ण रक्त गणना")
+        .put("description", "A standard blood count test")
+        .put("preparationInstructions", "No fasting required")
+        .put("deliveryMode", "SAMPLE_PICKUP")
+        .put("durationMinutes", 30)
+        .put("basePricePaise", 45000)
+        .put("homeVisitFeePaise", 5000)
+        .put("approvalStatus", "APPROVED")
+        .put("isActive", true)
+    )
+    assertEquals("Complete Blood Count", service.serviceNameEn)
+    assertEquals("पूर्ण रक्त गणना", service.serviceNameHi)
+    assertEquals("A standard blood count test", service.descriptionEn)
+    assertEquals("No fasting required", service.preparationInstructionsEn)
+    assertEquals("SAMPLE_PICKUP", service.deliveryMode)
+    assertTrue(service.isActive)
+  }
+
+  @Test
   fun testAll11PartnerCategoriesAndIntegerPaiseFormatting() {
     val categories = MarketplacePartnerCategory.entries
     assertEquals(11, categories.size)
