@@ -386,6 +386,128 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(invalidBackwardsTransition.status, 409);
   });
 
+  it('Lab partner completes an assigned booking through patient confirmation with sample tracking', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.LAB,
+      deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+    });
+    const patient = await seedPatientWithConsent('LAB-COMPLETE-E2E');
+
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `lab-complete-booking-${crypto.randomUUID()}`,
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+
+    const paymentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `lab-complete-payment-${crypto.randomUUID()}`,
+          amountPaise: bookingRes.body.data.grossTotalAmountPaise,
+          externalReferenceUtr: 'TESTONLY-LAB-PAYMENT',
+        },
+      }
+    );
+    assert.equal(paymentRes.status, 201);
+
+    const verifiedPayment = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${paymentRes.body.data.id}/verify`,
+      {
+        token: setup.financeAdmin.token,
+        body: { decision: 'VERIFY' },
+      }
+    );
+    assert.equal(verifiedPayment.status, 200);
+
+    const accepted = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/respond`,
+      { token: setup.partnerActor.token, body: { decision: 'ACCEPT' } }
+    );
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.body.data.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+
+    const sample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      {
+        token: setup.partnerActor.token,
+        body: { barcode: 'LAB-E2E-0001', sampleType: 'Blood' },
+      }
+    );
+    assert.equal(sample.status, 201);
+    const sampleId = sample.body.data.id as string;
+
+    const started = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/start`,
+      { token: setup.partnerActor.token }
+    );
+    assert.equal(started.status, 200);
+    assert.equal(started.body.data.bookingStatus, MarketplaceBookingStatus.IN_PROGRESS);
+
+    for (const status of ['RECEIVED_AT_LAB', 'PROCESSING', 'REPORT_READY']) {
+      const update = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/partner/marketplace/lab-samples/${sampleId}/status`,
+        { token: setup.partnerActor.token, body: { status } }
+      );
+      assert.equal(update.status, 200);
+      assert.equal(update.body.data.status, status);
+    }
+
+    const completedByPartner = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/complete`,
+      { token: setup.partnerActor.token }
+    );
+    assert.equal(completedByPartner.status, 200);
+    assert.equal(
+      completedByPartner.body.data.bookingStatus,
+      MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION
+    );
+
+    const confirmedByPatient = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/confirm-completion`,
+      {
+        token: patient.token,
+        body: { confirmationChannel: 'PATIENT_APP_DIRECT' },
+      }
+    );
+    assert.equal(confirmedByPatient.status, 200);
+    assert.equal(confirmedByPatient.body.data.bookingStatus, MarketplaceBookingStatus.COMPLETED);
+
+    const persistedSample = await prisma.marketplaceLabSample.findUnique({ where: { id: sampleId } });
+    assert.equal(persistedSample?.status, 'REPORT_READY');
+    assert.equal(persistedSample?.reportReadyAt instanceof Date, true);
+    const settlement = await prisma.partnerSettlementLedger.findUnique({ where: { bookingId } });
+    assert.ok(settlement);
+  });
+
   it('Lab sample read, registration, and status updates are isolated to the assigned partner', async () => {
     const owner = await seedVerifiedPartnerWithServiceAndSlot({
       role: UserRole.LAB,
