@@ -163,6 +163,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
 
   async function seedVerifiedPartnerWithServiceAndSlot(options?: {
     role?: UserRole;
+    deliveryMode?: ServiceDeliveryMode;
     basePricePaise?: number;
     homeVisitFeePaise?: number;
     durationMinutes?: number;
@@ -246,7 +247,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         title: 'Specialist Home Consultation',
         titleHindi: 'विशेषज्ञ गृह परामर्श',
         description: 'Comprehensive specialist physician home visit & clinical assessment',
-        deliveryMode: ServiceDeliveryMode.HOME_VISIT,
+        deliveryMode: options?.deliveryMode ?? ServiceDeliveryMode.HOME_VISIT,
         basePricePaise: options?.basePricePaise ?? 100_000,
         homeVisitFeePaise: options?.homeVisitFeePaise ?? 20_000,
         durationMinutes: options?.durationMinutes ?? 60,
@@ -304,6 +305,86 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       slotEnd,
     };
   }
+
+  it('Lab partners can track multiple samples independently with immutable status history', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.LAB,
+      deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+    });
+    const patient = await seedPatientWithConsent('LAB-SAMPLE');
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `lab-sample-booking-${crypto.randomUUID()}`,
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingId },
+      data: { bookingStatus: MarketplaceBookingStatus.PARTNER_ACCEPTED },
+    });
+
+    const first = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      {
+        token: setup.partnerActor.token,
+        body: { barcode: 'LAB-2026-0001', sampleType: 'Blood' },
+      }
+    );
+    assert.equal(first.status, 201);
+    assert.equal(first.body.data.status, 'SAMPLE_COLLECTED');
+
+    const second = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/lab-samples`,
+      {
+        token: setup.partnerActor.token,
+        body: { barcode: 'LAB-2026-0002', sampleType: 'Urine' },
+      }
+    );
+    assert.equal(second.status, 201);
+    assert.notEqual(first.body.data.id, second.body.data.id);
+
+    const sampleId = first.body.data.id as string;
+    for (const status of ['RECEIVED_AT_LAB', 'PROCESSING', 'REPORT_READY']) {
+      const updated = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/partner/marketplace/lab-samples/${sampleId}/status`,
+        { token: setup.partnerActor.token, body: { status } }
+      );
+      assert.equal(updated.status, 200);
+      assert.equal(updated.body.data.status, status);
+    }
+
+    const events = await prisma.marketplaceLabSampleEvent.findMany({
+      where: { sampleId },
+      orderBy: { createdAt: 'asc' },
+    });
+    assert.equal(events.length, 4);
+    assert.equal(events[0].previousStatus, null);
+    assert.equal(events[3].nextStatus, 'REPORT_READY');
+
+    const invalidBackwardsTransition = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/lab-samples/${sampleId}/status`,
+      { token: setup.partnerActor.token, body: { status: 'SAMPLE_COLLECTED' } }
+    );
+    assert.equal(invalidBackwardsTransition.status, 409);
+  });
 
   it('0b. Inactive video consultation and medicine delivery service modes are rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
