@@ -416,16 +416,20 @@ class BackendMarketplaceRepository(
         id = json.optString("id", ""),
         partnerProfileId = json.optString("partnerProfileId", ""),
         serviceCode = json.optString("serviceCode", ""),
-        serviceNameEn = json.optString("serviceNameEn", ""),
-        serviceNameHi = json.optString("serviceNameHi", ""),
-        descriptionEn = json.optString("descriptionEn").takeIf { it.isNotBlank() && it != "null" },
+        serviceNameEn = json.optString("serviceNameEn").takeIf { it.isNotBlank() && it != "null" }
+          ?: json.optString("title", ""),
+        serviceNameHi = json.optString("serviceNameHi").takeIf { it.isNotBlank() && it != "null" }
+          ?: json.optString("titleHindi", ""),
+        descriptionEn = json.optString("descriptionEn").takeIf { it.isNotBlank() && it != "null" }
+          ?: json.optString("description").takeIf { it.isNotBlank() && it != "null" },
         descriptionHi = json.optString("descriptionHi").takeIf { it.isNotBlank() && it != "null" },
         deliveryMode = json.optString("deliveryMode", "HOME_VISIT"),
         durationMinutes = json.optInt("durationMinutes", 30),
         basePricePaise = json.optLong("basePricePaise", 0L),
         homeVisitFeePaise = json.optLong("homeVisitFeePaise", 0L),
         maxConcurrentCapacity = json.optInt("maxConcurrentCapacity", 1),
-        preparationInstructionsEn = json.optString("preparationInstructionsEn").takeIf { it.isNotBlank() && it != "null" },
+        preparationInstructionsEn = json.optString("preparationInstructionsEn").takeIf { it.isNotBlank() && it != "null" }
+          ?: json.optString("preparationInstructions").takeIf { it.isNotBlank() && it != "null" },
         preparationInstructionsHi = json.optString("preparationInstructionsHi").takeIf { it.isNotBlank() && it != "null" },
         approvalStatus = json.optString("approvalStatus", "PENDING_APPROVAL"),
         approvalNotes = json.optString("approvalNotes").takeIf { it.isNotBlank() && it != "null" },
