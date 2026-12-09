@@ -118,7 +118,7 @@ export const createPartnerServiceCatalogSchema = z
           mode !== ServiceDeliveryMode.MEDICINE_DELIVERY,
         'Video consultation and online medicine delivery are not enabled yet'
       ),
-    basePricePaise: z.number().int().min(100).max(50_000_000),
+    basePricePaise: z.number().int().min(0).max(50_000_000).default(0),
     homeVisitFeePaise: z.number().int().min(0).max(5_000_000).default(0),
     durationMinutes: z.number().int().min(10).max(720),
     preparationInstructions: z.string().trim().max(500).optional(),

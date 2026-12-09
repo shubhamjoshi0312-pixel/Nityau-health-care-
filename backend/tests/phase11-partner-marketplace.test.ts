@@ -532,6 +532,101 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(dupRes.status, 409);
   });
 
+  it('1b. Unpriced lab services remain private drafts until priced and approved', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const serviceCode = `LAB_DRAFT_${setup.profileId.slice(0, 8).toUpperCase()}`;
+    const createRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/services',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCode,
+          title: 'Complete Blood Count',
+          titleHindi: 'सीबीसी जांच',
+          description: 'Laboratory test draft; lab will confirm specimen and preparation.',
+          deliveryMode: 'SAMPLE_PICKUP',
+          durationMinutes: 30,
+        },
+      }
+    );
+    assert.equal(createRes.status, 201);
+    const draft = createRes.body.data;
+    assert.equal(draft.basePricePaise, 0);
+    assert.equal(draft.isActive, false);
+    assert.equal(draft.approvalStatus, ServiceApprovalStatus.PENDING_APPROVAL);
+
+    const approveWithoutPrice = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/services/${draft.id}/approve`,
+      {
+        token: setup.opsAdmin.token,
+        body: { approvalStatus: ServiceApprovalStatus.APPROVED },
+      }
+    );
+    assert.equal(approveWithoutPrice.status, 400);
+
+    const draftSlot = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: draft.id,
+          slotStartTime: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString(),
+          slotEndTime: new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(draftSlot.status, 400);
+
+    const priceRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/services/${draft.id}`,
+      {
+        token: setup.partnerActor.token,
+        body: { basePricePaise: 15_000, priceChangeReason: 'Lab entered its own price' },
+      }
+    );
+    assert.equal(priceRes.status, 200);
+    assert.equal(priceRes.body.data.basePricePaise, 15_000);
+    assert.equal(priceRes.body.data.isActive, true);
+    assert.equal(priceRes.body.data.approvalStatus, ServiceApprovalStatus.PENDING_APPROVAL);
+
+    const approvePriced = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/services/${draft.id}/approve`,
+      {
+        token: setup.opsAdmin.token,
+        body: { approvalStatus: ServiceApprovalStatus.APPROVED },
+      }
+    );
+    assert.equal(approvePriced.status, 200);
+    assert.equal(approvePriced.body.data.approvalStatus, ServiceApprovalStatus.APPROVED);
+
+    const publishSlot = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: draft.id,
+          slotStartTime: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
+          slotEndTime: new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(publishSlot.status, 201);
+  });
+
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot({
       role: UserRole.DOCTOR,

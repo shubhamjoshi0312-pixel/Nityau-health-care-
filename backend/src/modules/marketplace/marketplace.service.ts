@@ -1171,7 +1171,7 @@ export class MarketplaceService {
             durationMinutes: input.durationMinutes,
             preparationInstructions: input.preparationInstructions ?? null,
             approvalStatus: ServiceApprovalStatus.PENDING_APPROVAL,
-            isActive: true,
+            isActive: input.basePricePaise >= 100,
           },
         });
         tracker.acquire(LockLevel.L6_PARTNER_SERVICE_CATALOG, 'PartnerServiceCatalog', catalog.id);
@@ -1260,7 +1260,9 @@ export class MarketplaceService {
           ...(input.preparationInstructions !== undefined
             ? { preparationInstructions: input.preparationInstructions }
             : {}),
-          ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+          ...(input.isActive !== undefined
+            ? { isActive: input.isActive }
+            : (existing.basePricePaise < 100 && nextBasePrice >= 100 ? { isActive: true } : {})),
         },
       });
 
@@ -1353,6 +1355,10 @@ export class MarketplaceService {
         serviceCatalogId
       );
 
+      if (input.approvalStatus === ServiceApprovalStatus.APPROVED && existing.basePricePaise < 100) {
+        throw new AppError('A service must have a valid price of at least ₹1 before it can be approved', 400, ErrorCodes.VALIDATION_ERROR);
+      }
+
       const record = await tx.partnerServiceCatalog.update({
         where: { id: serviceCatalogId },
         data: {
@@ -1430,6 +1436,9 @@ export class MarketplaceService {
           });
           if (!svc || svc.partnerProfileId !== profile.id) {
             throw new AppError('Service catalog item does not belong to this partner', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+          }
+          if (svc.basePricePaise < 100 || !svc.isActive || svc.approvalStatus !== ServiceApprovalStatus.APPROVED) {
+            throw new AppError('Availability can only be created for an active, approved service with a valid price', 400, ErrorCodes.VALIDATION_ERROR);
           }
         }
 
