@@ -147,6 +147,12 @@ export const AuditAction = realPrismaModule?.AuditAction ?? {
   MARKETPLACE_DISPUTE_OPENED: 'MARKETPLACE_DISPUTE_OPENED',
 };
 
+export const StorageConnectionStatus = realPrismaModule?.StorageConnectionStatus ?? {
+  DISCONNECTED: 'DISCONNECTED',
+  CONNECTED: 'CONNECTED',
+  ERROR: 'ERROR',
+};
+
 export const PartnerCategory = realPrismaModule?.PartnerCategory ?? {
   DOCTOR: 'DOCTOR',
   LABORATORY: 'LABORATORY',
