@@ -1736,9 +1736,41 @@ export class MarketplaceService {
       );
 
       catalogItems.push({
-        service: svc,
-        partner: this.sanitizePartnerProfile(partner),
-        availableSlots,
+        service: {
+          id: svc.id,
+          serviceCode: svc.serviceCode,
+          title: svc.title,
+          titleHindi: svc.titleHindi,
+          description: svc.description,
+          deliveryMode: svc.deliveryMode,
+          basePricePaise: svc.basePricePaise,
+          homeVisitFeePaise: svc.homeVisitFeePaise,
+          durationMinutes: svc.durationMinutes,
+          preparationInstructions: svc.preparationInstructions,
+          createdAt: svc.createdAt,
+          updatedAt: svc.updatedAt,
+        },
+        partner: {
+          id: partner.id,
+          partnerCategory: partner.partnerCategory,
+          displayName: partner.displayName,
+          legalBusinessName: partner.legalBusinessName,
+          qualificationSummary: partner.qualificationSummary,
+          yearsOfExperience: partner.yearsOfExperience,
+          serviceCity: partner.serviceCity,
+          servicePincode: partner.servicePincode,
+          serviceRadiusKm: partner.serviceRadiusKm,
+          verifiedAt: partner.verifiedAt,
+          isAcceptingBookings: partner.isAcceptingBookings,
+        },
+        availableSlots: availableSlots.map((slot) => ({
+          id: slot.id,
+          serviceCatalogId: slot.serviceCatalogId,
+          slotStartTime: slot.slotStartTime,
+          slotEndTime: slot.slotEndTime,
+          maxConcurrentCapacity: slot.maxConcurrentCapacity,
+          bookedCount: slot.bookedCount,
+        })),
       });
     }
     return catalogItems;
