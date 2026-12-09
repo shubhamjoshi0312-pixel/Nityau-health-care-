@@ -241,8 +241,8 @@ class Phase1HBDemoReleaseSeparationTest {
     composeRule.onNodeWithTag("auth_tab_staff").performClick()
     composeRule.waitUntil(5_000) {
       composeRule.onAllNodesWithText(
-        "Staff Portal (Server Connection Required)",
-        substring = true
+        "Select Clinical Role:",
+        substring = false
       ).fetchSemanticsNodes().isNotEmpty()
     }
 
