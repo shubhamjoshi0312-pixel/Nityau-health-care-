@@ -1004,5 +1004,51 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       { token: doctorUser.token }
     );
     assert.equal(downloadAfterExpiry.status, 403);
+
+    // A patient withdrawing care-record consent must revoke every existing provider share.
+    const consentBoundShareRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/medical-records/${docId}/shares`,
+      {
+        token: patient.token,
+        body: {
+          recipientPartnerProfileId: doctorProfile.id,
+          purpose: 'Consent withdrawal enforcement check',
+          expiresInHours: 48,
+          explicitConsentConfirmed: true,
+        },
+      }
+    );
+    assert.equal(consentBoundShareRes.status, 201);
+    const consentBoundShareId = consentBoundShareRes.body.data.id;
+
+    const consentRevokeRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/privacy/consents',
+      {
+        token: patient.token,
+        body: {
+          purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+          isGranted: false,
+          consentVersion: '1.0',
+        },
+      }
+    );
+    assert.equal(consentRevokeRes.status, 200);
+
+    const revokedByConsent = await prisma.medicalDocumentShare.findUnique({
+      where: { id: consentBoundShareId },
+    });
+    assert.ok(revokedByConsent?.revokedAt);
+
+    const downloadAfterConsentWithdrawal = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${consentBoundShareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadAfterConsentWithdrawal.status, 403);
   });
 });
