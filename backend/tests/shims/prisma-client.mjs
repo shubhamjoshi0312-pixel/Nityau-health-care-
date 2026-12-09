@@ -153,6 +153,21 @@ export const StorageConnectionStatus = realPrismaModule?.StorageConnectionStatus
   ERROR: 'ERROR',
 };
 
+export const MedicalDocumentCategory = realPrismaModule?.MedicalDocumentCategory ?? {
+  PRESCRIPTION: 'PRESCRIPTION',
+  DISCHARGE_SUMMARY: 'DISCHARGE_SUMMARY',
+  DIAGNOSTIC_REPORT: 'DIAGNOSTIC_REPORT',
+  LAB_REPORT: 'LAB_REPORT',
+  IMAGING_SCAN: 'IMAGING_SCAN',
+  VACCINATION_RECORD: 'VACCINATION_RECORD',
+  OTHER: 'OTHER',
+};
+
+export const MedicalDocumentSourceType = realPrismaModule?.MedicalDocumentSourceType ?? {
+  PATIENT_UPLOADED: 'PATIENT_UPLOADED',
+  LAB_PARTNER_UPLOADED: 'LAB_PARTNER_UPLOADED',
+};
+
 export const PartnerCategory = realPrismaModule?.PartnerCategory ?? {
   DOCTOR: 'DOCTOR',
   LABORATORY: 'LABORATORY',
