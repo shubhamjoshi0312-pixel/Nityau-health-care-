@@ -1157,7 +1157,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(supAdminMedRes.status, 200);
 
-    // FINANCE_ADMIN and SUPER_ADMIN can view financial reconciliation, while CLINICAL_ADMIN cannot
+    // Finance data is role-filtered: FINANCE_ADMIN can manage it; CLINICAL_ADMIN receives no finance records.
     const finRecRes = await sendRequest(
       baseUrl,
       'GET',
@@ -1165,6 +1165,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       { token: financeAdmin.token }
     );
     assert.equal(finRecRes.status, 200);
+    assert.equal(finRecRes.body.data.roleCapabilities.canManageFinance, true);
 
     const clinRecRes = await sendRequest(
       baseUrl,
@@ -1172,6 +1173,9 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       '/api/v1/admin/marketplace/overview',
       { token: clinicalAdmin.token }
     );
-    assert.equal(clinRecRes.status, 403);
+    assert.equal(clinRecRes.status, 200);
+    assert.equal(clinRecRes.body.data.roleCapabilities.canManageFinance, false);
+    assert.equal(clinRecRes.body.data.payments.length, 0);
+    assert.equal(clinRecRes.body.data.settlements.length, 0);
   });
 });
