@@ -99,6 +99,70 @@ partnerMarketplaceRouter.patch(
   }
 );
 
+
+partnerMarketplaceRouter.get(
+  '/lab-test-selections',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const selections = await marketplaceService.listOwnLabTestSelections(getActor(req));
+      sendSuccess(res, selections, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
+  '/lab-test-selections',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const selection = await marketplaceService.saveOwnLabTestSelection(getActor(req), req.body);
+      sendSuccess(res, selection, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.patch(
+  '/lab-test-selections/:selectionId',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const selection = await marketplaceService.updateOwnLabTestSelection(
+        getActor(req),
+        req.params.selectionId as string,
+        req.body
+      );
+      sendSuccess(res, selection, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
+  '/lab-test-selections/:selectionId/submit',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const selection = await marketplaceService.submitOwnLabTestSelectionForReview(
+        getActor(req),
+        req.params.selectionId as string
+      );
+      sendSuccess(res, selection, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 partnerMarketplaceRouter.post(
   '/payout-accounts',
   authenticateToken,
