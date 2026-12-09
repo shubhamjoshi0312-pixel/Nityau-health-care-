@@ -9,7 +9,7 @@ on:
   push:
     branches:
       - main
-      - feature/partner-portal-owner-approval-gate-dec-2026'
+      - feature/partner-portal-owner-approval-gate-dec-2026
     paths:
       - 'website/**'
       - '.github/workflows/website-pr-verification.yml'
