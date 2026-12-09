@@ -1,5 +1,6 @@
 import {
   CommissionScopeType,
+  LabSampleStatus,
   DisputeTicketStatus,
   PartnerCategory,
   PartnerVerificationStatus,
@@ -431,3 +432,14 @@ export const publicCatalogSearchQuerySchema = z
     deliveryMode: z.nativeEnum(ServiceDeliveryMode).optional(),
   })
   .strict();
+
+
+export const createLabSampleSchema = z.object({
+  barcode: z.string().trim().min(3).max(80).regex(/^[A-Za-z0-9._-]+$/, 'Barcode may contain letters, numbers, dot, underscore and hyphen only'),
+  sampleType: z.string().trim().min(2).max(100),
+}).strict();
+
+export const updateLabSampleStatusSchema = z.object({
+  status: z.nativeEnum(LabSampleStatus),
+  note: z.string().trim().min(3).max(300).optional(),
+}).strict();
