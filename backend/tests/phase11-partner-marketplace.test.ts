@@ -352,6 +352,84 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     }
   });
 
+  it('partner can save an unpriced service draft, add its price later, and only then request admin approval', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const serviceCode = `LAB_DRAFT_${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const draftRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/services',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCode,
+          title: 'Complete Blood Count',
+          titleHindi: 'कम्प्लीट ब्लड काउंट',
+          description: 'Laboratory test draft pending partner pricing.',
+          deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+          durationMinutes: 30,
+        },
+      }
+    );
+    assert.equal(draftRes.status, 201);
+    const draftId = draftRes.body.data.id as string;
+    assert.equal(draftRes.body.data.basePricePaise, 0);
+    assert.equal(draftRes.body.data.isActive, false);
+
+    const prematureApproval = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/services/${draftId}/approve`,
+      {
+        token: setup.opsAdmin.token,
+        body: { approvalStatus: ServiceApprovalStatus.APPROVED },
+      }
+    );
+    assert.equal(prematureApproval.status, 400);
+
+    const prematureSlot = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: draftId,
+          slotStartTime: new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
+          slotEndTime: new Date(Date.now() + 5 * 3600 * 1000).toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(prematureSlot.status, 400);
+
+    const priceRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/services/${draftId}`,
+      {
+        token: setup.partnerActor.token,
+        body: { basePricePaise: 25000 },
+      }
+    );
+    assert.equal(priceRes.status, 200);
+    assert.equal(priceRes.body.data.basePricePaise, 25000);
+    assert.equal(priceRes.body.data.isActive, true);
+    assert.equal(priceRes.body.data.approvalStatus, ServiceApprovalStatus.PENDING_APPROVAL);
+
+    const approvalRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/services/${draftId}/approve`,
+      {
+        token: setup.opsAdmin.token,
+        body: { approvalStatus: ServiceApprovalStatus.APPROVED },
+      }
+    );
+    assert.equal(approvalRes.status, 200);
+    assert.equal(approvalRes.body.data.approvalStatus, ServiceApprovalStatus.APPROVED);
+  });
+
   it('0b. Inactive video consultation and medicine delivery service modes are rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     for (const deliveryMode of [
