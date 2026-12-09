@@ -5710,8 +5710,8 @@ export class MarketplaceService {
           ? {
               id: svc.id,
               serviceCode: svc.serviceCode,
-              serviceNameEn: svc.serviceNameEn,
-              serviceNameHi: svc.serviceNameHi,
+              title: svc.title,
+              titleHindi: svc.titleHindi,
               deliveryMode: svc.deliveryMode,
               durationMinutes: svc.durationMinutes,
             }
