@@ -85,6 +85,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
 
   // Partner Booking Action State (F-07)
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
+  const [bookingStatusFilter, setBookingStatusFilter] = useState('ALL');
+  const [bookingSearch, setBookingSearch] = useState('');
   const [partnerOtpInputs, setPartnerOtpInputs] = useState<Record<string, string>>({});
   const [isSavingAvailability, setIsSavingAvailability] = useState(false);
   const [busyCatalogId, setBusyCatalogId] = useState<string | null>(null);
@@ -1201,10 +1203,27 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         {isRequestingPayout ? t('अनुरोध भेज रहे हैं…', 'Submitting…') : t('उपलब्ध कमाई का पेआउट माँगें', 'Request payout for available earnings')}
                       </button>
                     ))}
-                    {workspace.payoutRequests.length > 0 && <div style={{ marginTop: '1rem' }}><h4>{t('पेआउट अनुरोध इतिहास', 'Payout Request History')}</h4>{workspace.payoutRequests.map((request, index) => <div key={String(request.id ?? index)} style={{ padding: '0.5rem', borderBottom: '1px solid var(--nitya-border)', fontSize: '0.84rem' }}>{String(request.status ?? request.payoutStatus ?? 'REQUESTED')} {request.amountPaise != null ? `• ${formatPaiseToInr(Number(request.amountPaise))}` : ''} {request.bankReferenceUtr ? `• UTR: ${String(request.bankReferenceUtr)}` : ''}</div>)}</div>}
+                    {workspace.payoutRequests.length > 0 && <div style={{ marginTop: '1rem' }}><h4>{t('पेआउट अनुरोध इतिहास', 'Payout Request History')}</h4>{workspace.payoutRequests.map((request, index) => <div key={String(request.id ?? index)} style={{ padding: '0.5rem', borderBottom: '1px solid var(--nitya-border)', fontSize: '0.84rem' }}>{String(request.payoutStatus ?? request.status ?? 'REQUESTED')} {(request.totalNetPayablePaise ?? request.amountPaise) != null ? `• ${formatPaiseToInr(Number(request.totalNetPayablePaise ?? request.amountPaise))}` : ''} {request.bankReferenceUtr ? `• UTR: ${String(request.bankReferenceUtr)}` : ''}</div>)}</div>}
                   </div>
                 </div>
               </div>
+
+              {/* Partner operational overview: values are read-only aggregates from this partner's own workspace. */}
+              <section className="grid-3" aria-label="Lab partner operational summary">
+                {[
+                  { label: t('कुल बुकिंग', 'Total bookings'), value: workspace.bookings.length },
+                  { label: t('नई / स्वीकार की गई', 'New / accepted'), value: workspace.bookings.filter((b) => ['CONFIRMED', 'PARTNER_ACCEPTED'].includes(b.bookingStatus)).length },
+                  { label: t('प्रगति में', 'In progress'), value: workspace.bookings.filter((b) => b.bookingStatus === 'IN_PROGRESS').length },
+                  { label: t('रिपोर्ट / पुष्टि लंबित', 'Awaiting patient confirmation'), value: workspace.bookings.filter((b) => b.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION').length },
+                  { label: t('भुगतान योग्य कमाई', 'Eligible earnings'), value: formatPaiseToInr(workspace.settlements.filter((s) => String(s.settlementStatus) === 'ELIGIBLE_FOR_PAYOUT').reduce((sum, s) => sum + Number(s.finalPartnerPayablePaise ?? 0), 0)) },
+                  { label: t('भुगतान हो चुका', 'Paid out'), value: formatPaiseToInr(workspace.settlements.filter((s) => String(s.settlementStatus) === 'SETTLED_PAID').reduce((sum, s) => sum + Number(s.finalPartnerPayablePaise ?? 0), 0)) },
+                ].map((item) => (
+                  <div key={item.label} className="card" style={{ padding: '0.9rem 1rem' }}>
+                    <small style={{ color: 'var(--nitya-text-secondary)' }}>{item.label}</small>
+                    <strong style={{ display: 'block', fontSize: '1.25rem', color: 'var(--nitya-deep-emerald)', marginTop: '0.25rem' }}>{item.value}</strong>
+                  </div>
+                ))}
+              </section>
 
               {/* 4. Partner Assigned Bookings Lifecycle Workspace (F-07) */}
               <section className="card">
@@ -1215,6 +1234,19 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   )}
                 </h3>
 
+                <div className="grid-2" style={{ marginBottom: '1rem' }}>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="partner-booking-search">{t('बुकिंग / सेवा खोजें', 'Search booking / service')}</label>
+                    <input id="partner-booking-search" className="form-input" value={bookingSearch} onChange={(e) => setBookingSearch(e.target.value)} placeholder={t('बुकिंग ID या जाँच का नाम', 'Booking ID or test name')} />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="partner-booking-status">{t('स्थिति के अनुसार फ़िल्टर', 'Filter by status')}</label>
+                    <select id="partner-booking-status" className="form-select" value={bookingStatusFilter} onChange={(e) => setBookingStatusFilter(e.target.value)}>
+                      <option value="ALL">{t('सभी बुकिंग', 'All bookings')}</option>
+                      {['CONFIRMED', 'PARTNER_ACCEPTED', 'IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'COMPLETED', 'PARTNER_REJECTED', 'CANCELLED'].map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
+                    </select>
+                  </div>
+                </div>
                 {workspace.bookings.length === 0 ? (
                   <p style={{ color: 'var(--nitya-text-secondary)', margin: 0 }}>
                     {t(
@@ -1224,7 +1256,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   </p>
                 ) : (
                   <div className="grid-2">
-                    {workspace.bookings.map((b) => {
+                    {workspace.bookings.filter((b) => {
+                      const query = bookingSearch.trim().toLowerCase();
+                      const searchable = [b.id, b.serviceSummary?.serviceNameEn, b.serviceSummary?.serviceNameHi, b.serviceSummary?.title, b.serviceSummary?.titleHindi].filter(Boolean).join(' ').toLowerCase();
+                      return (bookingStatusFilter === 'ALL' || b.bookingStatus === bookingStatusFilter) && (!query || searchable.includes(query));
+                    }).map((b) => {
                       const canRespond = b.bookingStatus === 'CONFIRMED';
                       const canStart =
                         b.bookingStatus === 'PARTNER_ACCEPTED' || b.bookingStatus === 'CONFIRMED';
