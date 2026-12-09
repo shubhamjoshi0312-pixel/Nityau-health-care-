@@ -195,6 +195,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   private attendancesByAssignmentId = new Map<string, HomeCareAttendanceEntity>();
   private tasksById = new Map<string, HomeCareCareTaskEntity>();
   private auditLogs: AuditLogEntity[] = [];
+  private googleDriveOAuthStates = new Map<string, Record<string, any>>();
+  private googleDriveStorageConfigs = new Map<string, Record<string, any>>();
+
   private marketplaceStores: Record<MarketplaceTableKey, Map<string, Record<string, any>>> = {
     partnerProfile: new Map(),
     partnerPayoutAccount: new Map(),
@@ -235,6 +238,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     this.attendancesByAssignmentId.clear();
     this.tasksById.clear();
     this.auditLogs = [];
+    this.googleDriveOAuthStates.clear();
+    this.googleDriveStorageConfigs.clear();
     for (const key of MARKETPLACE_TABLE_KEYS) {
       this.marketplaceStores[key].clear();
     }
@@ -268,6 +273,60 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     this.usersById.set(entity.id, entity);
     return entity;
   }
+
+  // Minimal in-memory delegates for the Google Drive OAuth nonce and config tables.
+  // OAuth nonce deletion is atomic within the synchronous Map operation, matching deleteMany semantics.
+  googleDriveOAuthStateNonce = {
+    create: async ({ data }: { data: Record<string, any> }) => {
+      if (Array.from(this.googleDriveOAuthStates.values()).some((row) => row.nonceHash === data.nonceHash)) {
+        throw createUniqueConstraintError(['nonceHash']);
+      }
+      const row = { id: crypto.randomUUID(), ...data };
+      this.googleDriveOAuthStates.set(row.id, row);
+      return { ...row };
+    },
+    deleteMany: async ({ where }: { where?: Record<string, any> } = {}) => {
+      let count = 0;
+      for (const [id, row] of this.googleDriveOAuthStates.entries()) {
+        if (matchesWhereClause(row, where)) {
+          this.googleDriveOAuthStates.delete(id);
+          count++;
+        }
+      }
+      return { count };
+    },
+  };
+
+  googleDriveStorageConfig = {
+    findUnique: async ({ where }: { where: Record<string, any> }) => {
+      const row = where.id
+        ? this.googleDriveStorageConfigs.get(where.id)
+        : Array.from(this.googleDriveStorageConfigs.values()).find((item) =>
+            Object.entries(where).every(([key, value]) => item[key] === value)
+          );
+      return row ? { ...row } : null;
+    },
+    create: async ({ data }: { data: Record<string, any> }) => {
+      if (Array.from(this.googleDriveStorageConfigs.values()).some((row) => row.configKey === data.configKey)) {
+        throw createUniqueConstraintError(['configKey']);
+      }
+      const now = new Date();
+      const row = { id: crypto.randomUUID(), createdAt: now, updatedAt: now, ...data };
+      this.googleDriveStorageConfigs.set(row.id, row);
+      return { ...row };
+    },
+    update: async ({ where, data }: { where: Record<string, any>; data: Record<string, any> }) => {
+      const existing = where.id
+        ? this.googleDriveStorageConfigs.get(where.id)
+        : Array.from(this.googleDriveStorageConfigs.values()).find((item) =>
+            Object.entries(where).every(([key, value]) => item[key] === value)
+          );
+      if (!existing) throw createNotFoundError('GoogleDriveStorageConfig');
+      const updated = { ...existing, ...data, updatedAt: new Date() };
+      this.googleDriveStorageConfigs.set(updated.id, updated);
+      return { ...updated };
+    },
+  };
 
   user: DatabaseClient['user'] = {
     findUnique: async ({ where }) => {
@@ -1793,6 +1852,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       const snapAttendances = new Map(this.attendancesByAssignmentId);
       const snapTasks = new Map(this.tasksById);
       const snapAudits = [...this.auditLogs];
+      const snapGoogleDriveOAuthStates = new Map(this.googleDriveOAuthStates);
+      const snapGoogleDriveStorageConfigs = new Map(this.googleDriveStorageConfigs);
       const snapMarketplace: Partial<Record<MarketplaceTableKey, Map<string, Record<string, any>>>> =
         {};
       for (const key of MARKETPLACE_TABLE_KEYS) {
@@ -1812,6 +1873,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         this.attendancesByAssignmentId = snapAttendances;
         this.tasksById = snapTasks;
         this.auditLogs = snapAudits;
+        this.googleDriveOAuthStates = snapGoogleDriveOAuthStates;
+        this.googleDriveStorageConfigs = snapGoogleDriveStorageConfigs;
         for (const key of MARKETPLACE_TABLE_KEYS) {
           this.marketplaceStores[key] = snapMarketplace[key]!;
         }
