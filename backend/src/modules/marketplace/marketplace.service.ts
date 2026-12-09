@@ -27,6 +27,7 @@ import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { assertActivePatientConsent } from '../../common/middleware/consent.middleware.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
+import { LAB_TEST_MASTER_CATALOG, LAB_TEST_MASTER_BY_CODE } from './lab-test-master-catalog.js';
 import {
   decryptFieldAes256Gcm,
   encryptFieldAes256Gcm,
@@ -68,6 +69,8 @@ import {
   patientConfirmCompletionSchema,
   paymentWebhookPayloadSchema,
   publicCatalogSearchQuerySchema,
+  selectLabTestSchema,
+  priceLabTestSchema,
   registerPartnerProfileSchema,
   rescheduleMarketplaceBookingSchema,
   submitBookingPaymentSchema,
@@ -1108,6 +1111,86 @@ export class MarketplaceService {
   // ==========================================================================
   // 5. PARTNER SERVICE CATALOG, PRICING & AVAILABILITY SLOTS
   // ==========================================================================
+
+  private async requireLabPartner(actor: { userId: string; role: UserRole }) {
+    if (actor.role !== UserRole.LAB) {
+      throw new AppError('Only LAB partners can manage pathology test selections', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const profile = await prisma.partnerProfile.findUnique({ where: { userId: actor.userId } });
+    if (!profile) throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    if (profile.partnerCategory !== PartnerCategory.LABORATORY) {
+      throw new AppError('LAB role must have a LABORATORY partner profile', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    return profile;
+  }
+
+  getLabTestMasterCatalog(actor: { userId: string; role: UserRole }) {
+    if (actor.role !== UserRole.LAB) {
+      throw new AppError('Only LAB partners can view the lab test master catalog', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    return { catalogVersion: '2026-12-09', tests: LAB_TEST_MASTER_CATALOG };
+  }
+
+  async getOwnLabTestSelections(actor: { userId: string; role: UserRole }) {
+    const profile = await this.requireLabPartner(actor);
+    return prisma.partnerLabTestSelection.findMany({
+      where: { partnerProfileId: profile.id },
+      orderBy: { title: 'asc' },
+    });
+  }
+
+  async selectOwnLabTest(actor: { userId: string; role: UserRole }, rawPayload: unknown) {
+    const input = parseZodOrThrow<ReturnType<typeof selectLabTestSchema.parse>>(selectLabTestSchema, rawPayload);
+    const profile = await this.requireLabPartner(actor);
+    const master = LAB_TEST_MASTER_BY_CODE.get(input.serviceCode);
+    if (!master) throw new AppError('Unknown test code in master catalog', 400, ErrorCodes.VALIDATION_ERROR);
+    try {
+      return await prisma.partnerLabTestSelection.create({ data: {
+        partnerProfileId: profile.id, serviceCode: master.serviceCode, category: master.category,
+        title: master.title, titleHindi: master.titleHindi, specimen: master.specimen,
+        fastingRequired: master.fastingRequired,
+      }});
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err)) throw new AppError('This test is already selected by your laboratory', 409, ErrorCodes.CONFLICT);
+      throw err;
+    }
+  }
+
+  async removeOwnLabTest(actor: { userId: string; role: UserRole }, serviceCode: string) {
+    const profile = await this.requireLabPartner(actor);
+    const selection = await prisma.partnerLabTestSelection.findUnique({
+      where: { partnerProfileId_serviceCode: { partnerProfileId: profile.id, serviceCode } },
+    });
+    if (!selection) throw new AppError('Selected lab test not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    if (selection.serviceCatalogId) throw new AppError('A priced service is linked; deactivate or manage it through the service catalog instead', 409, ErrorCodes.CONFLICT);
+    return prisma.partnerLabTestSelection.delete({ where: { id: selection.id } });
+  }
+
+  async setOwnLabTestPrice(actor: { userId: string; role: UserRole }, serviceCode: string, rawPayload: unknown) {
+    const input = parseZodOrThrow<ReturnType<typeof priceLabTestSchema.parse>>(priceLabTestSchema, rawPayload);
+    const profile = await this.requireLabPartner(actor);
+    const selection = await prisma.partnerLabTestSelection.findUnique({
+      where: { partnerProfileId_serviceCode: { partnerProfileId: profile.id, serviceCode } },
+    });
+    if (!selection) throw new AppError('Select this test before entering its price', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    if (selection.serviceCatalogId) throw new AppError('A priced service is already linked to this test', 409, ErrorCodes.CONFLICT);
+    const created = await runSerializableTransaction(async (tx) => {
+      const catalog = await tx.partnerServiceCatalog.create({ data: {
+        partnerProfileId: profile.id, serviceCode: selection.serviceCode,
+        title: selection.title, titleHindi: selection.titleHindi,
+        description: `Specimen: ${selection.specimen}. Partner-confirmed pathology test.`,
+        deliveryMode: input.deliveryMode, basePricePaise: input.basePricePaise,
+        homeVisitFeePaise: input.homeVisitFeePaise, durationMinutes: input.durationMinutes,
+        preparationInstructions: input.preparationInstructions ?? null,
+        approvalStatus: ServiceApprovalStatus.PENDING_APPROVAL, isActive: true,
+      }});
+      await tx.partnerLabTestSelection.update({ where: { id: selection.id }, data: {
+        pricePaise: input.basePricePaise, serviceCatalogId: catalog.id,
+      }});
+      return catalog;
+    });
+    return created;
+  }
 
   async createPartnerServiceCatalog(
     actor: { userId: string; role: UserRole },
