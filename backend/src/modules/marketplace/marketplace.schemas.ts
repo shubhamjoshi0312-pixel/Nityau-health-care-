@@ -441,4 +441,12 @@ export const createLabSampleSchema = z.object({
 export const updateLabSampleStatusSchema = z.object({
   status: z.enum(['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING', 'REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED']),
   note: z.string().trim().min(3).max(300).optional(),
-}).strict();
+}).strict().superRefine((data, ctx) => {
+  if (['RECOLLECTION_REQUIRED', 'REJECTED'].includes(data.status) && !data.note) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'A reason is required for recollection or rejection',
+      path: ['note'],
+    });
+  }
+});
