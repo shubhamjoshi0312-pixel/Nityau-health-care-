@@ -1,7 +1,6 @@
 import {
   AuditAction,
   CommissionScopeType,
-  LabSampleStatus,
   ConsentPurpose,
   DisputeTicketStatus,
   MarketplaceBookingStatus,
@@ -102,6 +101,14 @@ const BOOKING_PAYMENT_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
 const COMPLETION_OTP_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
 const COMPLETION_OTP_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_OTP_FAILED_ATTEMPTS = 5;
+const LabSampleStatus = {
+  SAMPLE_COLLECTED: 'SAMPLE_COLLECTED',
+  RECEIVED_AT_LAB: 'RECEIVED_AT_LAB',
+  PROCESSING: 'PROCESSING',
+  REPORT_READY: 'REPORT_READY',
+  RECOLLECTION_REQUIRED: 'RECOLLECTION_REQUIRED',
+  REJECTED: 'REJECTED',
+} as const;
 
 function parseZodOrThrow<T>(schema: { safeParse: (data: unknown) => any }, payload: unknown): T {
   const parsed = schema.safeParse(payload);
