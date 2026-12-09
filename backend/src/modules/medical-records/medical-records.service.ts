@@ -1617,22 +1617,6 @@ export class MedicalRecordsService {
     });
   }
 
-  async connectSuperAdminGoogleDriveWithToken(
-    adminUserId: string,
-    role: UserRole,
-    rawBody: unknown
-  ) {
-    this.assertSuperAdminOnly(role);
-    const body = (rawBody && typeof rawBody === 'object' ? rawBody : {}) as Record<string, unknown>;
-    const accessToken = String(body.accessToken || '').trim();
-    const expiresInSeconds = Number(body.expiresInSeconds || 3600);
-    return this.storageProvider.connectWithAuthorizedAccessToken({
-      accessToken,
-      expiresInSeconds: Number.isFinite(expiresInSeconds) ? expiresInSeconds : 3600,
-      adminUserId,
-    });
-  }
-
   async revokeSuperAdminGoogleDriveCredentials(
     adminUserId: string,
     role: UserRole,
