@@ -652,6 +652,20 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       true,
       'Priced, approved service with an available slot should appear in the patient catalog'
     );
+    const publishedItem = catalogAfterApproval.body.data.find(
+      (item: any) => item.service.id === draft.id
+    );
+    assert.ok(publishedItem);
+    assert.equal(publishedItem.partner.userId, undefined);
+    assert.equal(publishedItem.partner.verifiedByAdminUserId, undefined);
+    assert.equal(publishedItem.partner.clinicAddress, undefined);
+    assert.equal(publishedItem.service.partnerProfileId, undefined);
+    assert.equal(publishedItem.service.approvedByAdminUserId, undefined);
+    const publishedSlot = publishedItem.availableSlots.find(
+      (slot: any) => slot.serviceCatalogId === draft.id
+    );
+    assert.ok(publishedSlot);
+    assert.equal(publishedSlot.partnerProfileId, undefined);
   });
 
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {
