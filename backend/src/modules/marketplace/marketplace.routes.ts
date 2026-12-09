@@ -532,7 +532,7 @@ adminMarketplaceRouter.patch(
 adminMarketplaceRouter.patch(
   '/services/:serviceId/approve',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN, UserRole.OPERATIONS_ADMIN),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.adminApproveServiceCatalog(
