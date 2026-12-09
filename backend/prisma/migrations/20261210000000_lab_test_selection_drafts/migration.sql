@@ -2,6 +2,7 @@
 CREATE TYPE "LabTestSelectionStatus" AS ENUM (
   'DRAFT',
   'READY_FOR_REVIEW',
+  'APPROVED',
   'REJECTED'
 );
 
