@@ -1896,6 +1896,49 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(reserveAfter?.totalRecoveredFromPartnersPaise, 57_000);
   });
 
+  it('7e. Fully offset zero-net payout settles without a bank UTR or synthetic reference', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      basePricePaise: 100_000,
+      homeVisitFeePaise: 0,
+    });
+
+    // Isolate the admin settlement rule: a fully recovery-offset request has no bank transfer.
+    const zeroNetPayout = await prisma.partnerPayoutRequest.create({
+      data: {
+        partnerProfileId: setup.profileId,
+        payoutAccountId: setup.payoutAccountId,
+        idempotencyKey: 'zero-net-payout-no-bank-transfer',
+        grossEligiblePayablePaise: 114_000,
+        recoveryDeductedPaise: 114_000,
+        totalNetPayablePaise: 0,
+        payoutStatus: PayoutRequestStatus.REQUESTED,
+        requestedByUserId: setup.partnerActor.userId,
+      },
+    });
+
+    const settleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payout-requests/${zeroNetPayout.id}/settle`,
+      {
+        token: setup.financeAdmin.token,
+        body: { decision: 'SETTLE' },
+      }
+    );
+
+    assert.equal(settleRes.status, 200);
+    assert.equal(settleRes.body.data.payoutStatus, PayoutRequestStatus.SETTLED);
+    assert.equal(settleRes.body.data.totalNetPayablePaise, 0);
+    assert.equal(settleRes.body.data.bankReferenceUtr, null);
+
+    const persisted = await prisma.partnerPayoutRequest.findUnique({
+      where: { id: zeroNetPayout.id },
+    });
+    assert.equal(persisted?.payoutStatus, PayoutRequestStatus.SETTLED);
+    assert.equal(persisted?.bankReferenceUtr, null);
+  });
+
   it('8. Unpaid Payout Batch Auto-Supersede When Refund or Dispute Freezes a Queued Settlement, Plus Security & Privacy Controls (FINANCE_ADMIN Clinical Firewall, IDOR, Continuity Flag, ON DELETE RESTRICT, Audit Sanitization)', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot({
       role: UserRole.DOCTOR,
