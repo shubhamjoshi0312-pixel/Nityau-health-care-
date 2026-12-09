@@ -899,7 +899,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(eligibleRes.status, 200);
     assert.equal(
-      eligibleRes.body.data.some((b: any) => b.bookingId === androidBookingId),
+      eligibleRes.body.data.items.some((b: any) => b.bookingId === androidBookingId),
       true
     );
 
@@ -1010,7 +1010,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(webRecordsRes.status, 200);
     assert.equal(
-      webRecordsRes.body.data.some((d: any) => d.id === reportDocId),
+      webRecordsRes.body.data.items.some((d: any) => d.id === reportDocId),
       true
     );
 
