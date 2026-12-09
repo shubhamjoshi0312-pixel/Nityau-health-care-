@@ -425,7 +425,31 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       assert.equal(verifyRes.status, 200);
       assert.equal(verifyRes.body.data.verificationStatus, 'VERIFIED_APPROVED');
 
-      // 5. Partner creates service catalog item
+      // Medicine ordering/delivery is intentionally blocked by the current API schema.
+      // Do not report those service flows as implemented.
+      if (spec.role === UserRole.PHARMACY || spec.role === UserRole.DELIVERY) {
+        const unsupportedServiceRes = await sendRequest(
+          baseUrl,
+          'POST',
+          '/api/v1/partner/marketplace/services',
+          {
+            token: partnerToken,
+            body: {
+              serviceCode: `${spec.role}_MEDICINE_DELIVERY_2026`,
+              title: spec.serviceTitle,
+              description: `${spec.serviceTitle} by ${spec.businessName}`,
+              deliveryMode: 'MEDICINE_DELIVERY',
+              basePricePaise: 50000,
+              homeVisitFeePaise: 0,
+              durationMinutes: 30,
+            },
+          }
+        );
+        assert.equal(unsupportedServiceRes.status, 400);
+        continue;
+      }
+
+      // Create only a service supported by the current delivery-mode contract.
       const serviceRes = await sendRequest(
         baseUrl,
         'POST',
@@ -450,17 +474,27 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         }
       );
       assert.equal(serviceRes.status, 201);
-      assert.equal(serviceRes.body.data.partnerUserId, partnerUserId);
+      assert.equal(serviceRes.body.data.partnerProfileId, partnerProfileId);
+      const approveServiceRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/admin/marketplace/services/${serviceRes.body.data.id}/approve`,
+        {
+          token: superAdmin.token,
+          body: { approvalStatus: 'APPROVED' },
+        }
+      );
+      assert.equal(approveServiceRes.status, 200);
     }
 
-    // Verify all 11 partner services are discoverable in public marketplace catalog
+    // Verify the 9 currently supported service catalog items are discoverable.
     const catalogRes = await sendRequest(
       baseUrl,
       'GET',
       '/api/v1/marketplace/services?city=Bhopal&pincode=462001'
     );
     assert.equal(catalogRes.status, 200);
-    assert.equal(catalogRes.body.data.length, 11);
+    assert.equal(catalogRes.body.data.length, 9);
   });
 
   it('2. Executes all 7 Cross-Platform Synchronization Workflows (Android <-> Website), Real UserRole.LAB 6-Stage Tracking + Google Drive Report Upload, and 5-Admin RBAC', async () => {
@@ -629,6 +663,17 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(serviceRes.status, 201);
     const serviceId = serviceRes.body.data.id;
 
+    const approveLabServiceRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/services/${serviceId}/approve`,
+      {
+        token: superAdmin.token,
+        body: { approvalStatus: 'APPROVED' },
+      }
+    );
+    assert.equal(approveLabServiceRes.status, 200);
+
     const slotRes = await sendRequest(
       baseUrl,
       'POST',
@@ -695,7 +740,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const slot2Res = await sendRequest(
       baseUrl,
       'POST',
-      '/api/v1/partner/marketplace/slots',
+      '/api/v1/partner/marketplace/availability-slots',
       {
         token: labToken,
         body: {
