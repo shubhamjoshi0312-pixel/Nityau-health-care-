@@ -27,7 +27,7 @@ import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { assertActivePatientConsent } from '../../common/middleware/consent.middleware.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
-import { findLabMasterTest } from './lab-test-master-catalog.js';
+import { LAB_TEST_MASTER_CATALOG, findLabMasterTest } from './lab-test-master-catalog.js';
 
 const LabTestSelectionStatus = {
   DRAFT: 'DRAFT',
@@ -756,6 +756,14 @@ export class MarketplaceService {
       throw new AppError('Laboratory partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
     return profile;
+  }
+
+  async getLabTestMasterCatalog(actor: { userId: string; role: UserRole }) {
+    await this.getOwnLabPartnerProfile(actor);
+    return {
+      version: '2026-12',
+      tests: LAB_TEST_MASTER_CATALOG,
+    };
   }
 
   async listOwnLabTestSelections(actor: { userId: string; role: UserRole }) {
