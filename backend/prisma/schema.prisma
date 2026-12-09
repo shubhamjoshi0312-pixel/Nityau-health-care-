@@ -595,6 +595,7 @@ model PartnerProfile {
   isAcceptingBookings         Boolean                    @default(false)
   payoutAccounts              PartnerPayoutAccount[]
   serviceCatalog              PartnerServiceCatalog[]
+  labTestSelections            PartnerLabTestSelection[]
   availabilitySlots           PartnerAvailabilitySlot[]
   commissionOverrides         PlatformCommissionConfig[]
   bookings                    MarketplaceBooking[]
@@ -659,6 +660,29 @@ model PartnerServiceCatalog {
   @@unique([partnerProfileId, serviceCode])
   @@index([partnerProfileId, approvalStatus, isActive])
   @@index([deliveryMode, approvalStatus])
+}
+
+
+/// Partner-confirmed pathology tests. Selection can exist without a price;
+/// it is not patient-visible until a priced PartnerServiceCatalog is approved.
+model PartnerLabTestSelection {
+  id                String          @id @default(uuid())
+  partnerProfileId  String
+  partnerProfile    PartnerProfile  @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
+  serviceCode       String
+  category          String
+  title             String
+  titleHindi        String
+  specimen          String
+  fastingRequired   Boolean         @default(false)
+  pricePaise        Int?
+  serviceCatalogId  String?         @unique
+  serviceCatalog    PartnerServiceCatalog? @relation(fields: [serviceCatalogId], references: [id], onDelete: Restrict)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@unique([partnerProfileId, serviceCode])
+  @@index([partnerProfileId, updatedAt])
 }
 
 model PartnerServicePriceHistory {
