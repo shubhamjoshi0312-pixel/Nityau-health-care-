@@ -5641,7 +5641,7 @@ export class MarketplaceService {
     if (booking.partnerCategorySnapshot !== PartnerCategory.LABORATORY || booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
       throw new AppError('Samples can only be registered for laboratory sample-pickup bookings', 409, ErrorCodes.CONFLICT);
     }
-    if (![MarketplaceBookingStatus.PARTNER_ACCEPTED, MarketplaceBookingStatus.IN_PROGRESS].includes(booking.bookingStatus)) {
+    if (![MarketplaceBookingStatus.PARTNER_ACCEPTED, MarketplaceBookingStatus.IN_PROGRESS].some((status) => status === booking.bookingStatus)) {
       throw new AppError('Booking must be accepted or in progress before sample registration', 409, ErrorCodes.CONFLICT);
     }
     const now = new Date();
@@ -5728,6 +5728,7 @@ export class MarketplaceService {
         services: [],
         availabilitySlots: [],
         bookings: [],
+        labSamples: [],
         settlements: [],
         payoutRequests: [],
         recoveries: [],
@@ -5739,7 +5740,6 @@ export class MarketplaceService {
       services,
       availabilitySlots,
       rawBookings,
-      labSamples,
       settlements,
       payoutRequests,
       recoveries,
@@ -5760,10 +5760,6 @@ export class MarketplaceService {
         where: { partnerProfileId: profile.id },
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.marketplaceLabSample.findMany({
-        where: { bookingId: { in: rawBookings.map((b: Record<string, any>) => b.id) } },
-        orderBy: { createdAt: 'desc' },
-      }),
       prisma.partnerSettlementLedger.findMany({
         where: { partnerProfileId: profile.id },
         orderBy: { createdAt: 'desc' },
@@ -5777,6 +5773,12 @@ export class MarketplaceService {
         orderBy: { createdAt: 'desc' },
       }),
     ]);
+    const labSamples = rawBookings.length > 0
+      ? await prisma.marketplaceLabSample.findMany({
+          where: { bookingId: { in: rawBookings.map((b: Record<string, any>) => b.id) } },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
 
     const serviceMap = new Map<string, Record<string, any>>(
       services.map((s: Record<string, any>) => [String(s.id), s])
