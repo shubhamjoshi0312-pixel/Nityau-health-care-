@@ -72,12 +72,7 @@ export const uploadPatientMedicalRecordSchema = z.object({
     .trim()
     .min(1, 'File name is required')
     .max(200, 'File name must not exceed 200 characters'),
-  mimeType: z.enum(ALLOWED_MEDICAL_RECORD_MIME_TYPES, {
-    errorMap: () => ({
-      message:
-        'Unsupported file type. Only PDF (application/pdf), PNG (image/png), and JPEG (image/jpeg) medical documents are permitted.',
-    }),
-  }),
+  mimeType: z.enum(ALLOWED_MEDICAL_RECORD_MIME_TYPES, { message: 'Unsupported file type. Only PDF (application/pdf), PNG (image/png), and JPEG (image/jpeg) medical documents are permitted.' }),
   fileContentBase64: z
     .string()
     .trim()
@@ -118,12 +113,7 @@ export const uploadLabPartnerReportSchema = z.object({
     .trim()
     .min(1, 'File name is required')
     .max(200, 'File name must not exceed 200 characters'),
-  mimeType: z.enum(ALLOWED_MEDICAL_RECORD_MIME_TYPES, {
-    errorMap: () => ({
-      message:
-        'Unsupported file type. Only PDF (application/pdf), PNG (image/png), and JPEG (image/jpeg) lab reports are permitted.',
-    }),
-  }),
+  mimeType: z.enum(ALLOWED_MEDICAL_RECORD_MIME_TYPES, { message: 'Unsupported file type. Only PDF (application/pdf), PNG (image/png), and JPEG (image/jpeg) lab reports are permitted.' }),
   fileContentBase64: z
     .string()
     .trim()
@@ -146,12 +136,7 @@ export const createMedicalDocumentShareSchema = z.object({
     .max(720, 'Share expiry cannot exceed 720 hours (30 days)')
     .optional()
     .default(72),
-  explicitConsentConfirmed: z.literal(true, {
-    errorMap: () => ({
-      message:
-        'Explicit patient consent confirmation (explicitConsentConfirmed: true) is required before sharing medical records.',
-    }),
-  }),
+  explicitConsentConfirmed: z.literal(true, { message: 'Explicit patient consent confirmation (explicitConsentConfirmed: true) is required before sharing medical records.' }),
 });
 
 export const listPatientMedicalRecordsQuerySchema = z.object({
