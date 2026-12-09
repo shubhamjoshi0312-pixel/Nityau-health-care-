@@ -203,6 +203,8 @@ export interface MarketplaceBookingRecord {
     serviceNameHi?: string | null;
     title?: string;
     titleHindi?: string | null;
+    sampleType?: string | null;
+    turnaroundHours?: number | null;
     deliveryMode: ServiceDeliveryMode;
     durationMinutes: number;
   } | null;
