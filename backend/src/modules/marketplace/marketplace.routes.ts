@@ -202,6 +202,25 @@ partnerMarketplaceRouter.post(
 );
 
 partnerMarketplaceRouter.post(
+  '/bookings/:bookingId/cancel',
+  authenticateToken,
+  requireRole(...ALL_PARTNER_ROLES),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const booking = await marketplaceService.cancelMarketplaceBooking(
+        getActor(req),
+        req.params.bookingId as string,
+        req.body
+      );
+      sendSuccess(res, booking, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
   '/bookings/:bookingId/start',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
