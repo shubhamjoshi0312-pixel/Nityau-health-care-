@@ -151,8 +151,10 @@ jobs:
           console.log('Preflight URL validation passed (staging environment, direct non-pooled TLS URI, mandatory host and database identity matched).');
           EOF
 
-      - name: Checkout repository
+      - name: Checkout staging backend branch (schema and migrations must match target)
         uses: actions/checkout@v4
+        with:
+          ref: staging/render-free-backend
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -170,7 +172,9 @@ jobs:
           test -f backend/prisma/migrations/20261023000000_phase10e_postgres_concurrency_indexes/migration.sql
           test -f backend/prisma/migrations/20261115000000_cp4_homecare_booking_active_unique_index/migration.sql
           test -f backend/prisma/migrations/20261119000000_cp45_partner_service_marketplace/migration.sql
-          echo "Verified Prisma schema and all 4 migration SQL files."
+          test -f backend/prisma/migrations/20261208020000_cp46_marketplace_audit_columns/migration.sql
+          test -f backend/prisma/migrations/20261209000000_medical_records_google_drive/migration.sql
+          echo "Verified Prisma schema and all 6 migration SQL files."
 
       - name: Install locked backend dependencies (including devDependencies)
         working-directory: backend
@@ -382,7 +386,7 @@ jobs:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
         run: npm run migrate:deploy
 
-      - name: Verify post-migration schema status and 4-migration invariants
+      - name: Verify post-migration schema status and 6-migration invariants
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
@@ -397,7 +401,9 @@ jobs:
             '20261022000000_phase8b_real_backend_foundation',
             '20261023000000_phase10e_postgres_concurrency_indexes',
             '20261115000000_cp4_homecare_booking_active_unique_index',
-            '20261119000000_cp45_partner_service_marketplace'
+            '20261119000000_cp45_partner_service_marketplace',
+            '20261208020000_cp46_marketplace_audit_columns',
+            '20261209000000_medical_records_google_drive'
           ];
 
           try {
@@ -426,7 +432,7 @@ jobs:
             }
 
             if (!process.exitCode) {
-              console.log('Verified all 4 Prisma migrations and btree_gist extension are active in staging.');
+              console.log('Verified all 6 Prisma migrations and btree_gist extension are active in staging.');
             }
           } finally {
             await prisma.$disconnect();
