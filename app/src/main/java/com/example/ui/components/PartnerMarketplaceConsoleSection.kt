@@ -1288,7 +1288,7 @@ fun PartnerMarketplaceConsoleSection(
                 // Only a verified UPI VPA can be used for partner payout requests.
                 // Never fall back to an unverified or legacy bank destination.
                 val verifiedPayoutAccount = overview.payoutAccounts.firstOrNull {
-                  it.verificationStatus == "VERIFIED" && it.payoutMethod == "UPI_VPA"
+                  it.verificationStatus == "VERIFIED" && it.payoutMethod == "UPI_VPA" && it.isActive
                 }
                 if (verifiedPayoutAccount != null && eligibleSumPaise > 0L) {
                   Button(
