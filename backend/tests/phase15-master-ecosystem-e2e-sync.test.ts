@@ -98,7 +98,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     process.env.GOOGLE_DRIVE_CLIENT_ID = 'test-gdrive-client-id.apps.googleusercontent.com';
     process.env.GOOGLE_DRIVE_CLIENT_SECRET = 'test-gdrive-client-secret-value';
     process.env.GOOGLE_DRIVE_REDIRECT_URI =
-      'https://api.nityaayu.co.in/api/v1/admin/storage/google-drive/callback';
+      'https://nityaayu.co.in/api/v1/admin/storage/google-drive/callback';
     process.env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY =
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
