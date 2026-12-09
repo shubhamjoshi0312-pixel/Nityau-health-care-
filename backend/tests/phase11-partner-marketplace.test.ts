@@ -2383,7 +2383,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const partnerCancelAfterWithdrawal = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/patient/marketplace/bookings/${bookingId}/cancel`,
+      `/api/v1/partner/marketplace/bookings/${bookingId}/cancel`,
       {
         token: setup.partnerActor.token,
         body: { cancellationReason: 'Partner cannot proceed after consent withdrawal' },
