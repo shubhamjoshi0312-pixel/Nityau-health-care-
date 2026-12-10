@@ -239,7 +239,10 @@ class Phase1HBDemoReleaseSeparationTest {
     composeRule.onNodeWithTag("auth_tab_staff").performClick()
     composeRule.waitForIdle()
     composeRule.waitUntil(5_000) {
-      composeRule.onAllNodesWithTag("auth_staff_portal_heading").fetchSemanticsNodes().isNotEmpty()
+      composeRule.onAllNodesWithTag(
+        "auth_staff_portal_heading",
+        useUnmergedTree = true
+      ).fetchSemanticsNodes().isNotEmpty()
     }
 
     assertEquals(
@@ -252,7 +255,7 @@ class Phase1HBDemoReleaseSeparationTest {
       0,
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
-    composeRule.onNodeWithTag("auth_staff_portal_heading").assertIsDisplayed()
+    composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).assertIsDisplayed()
     assertTrue(
       "Release mode without backend URL must display the server-connection-required staff heading",
       composeRule.onAllNodesWithText("Server Connection Required", substring = true).fetchSemanticsNodes().isNotEmpty()
