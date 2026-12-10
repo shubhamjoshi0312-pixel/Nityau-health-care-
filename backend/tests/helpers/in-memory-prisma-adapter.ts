@@ -57,6 +57,7 @@ type MarketplaceTableKey =
   | 'partnerProfile'
   | 'partnerPayoutAccount'
   | 'partnerServiceCatalog'
+  | 'partnerLabTestSelection'
   | 'partnerServicePriceHistory'
   | 'partnerAvailabilitySlot'
   | 'platformCommissionConfig'
@@ -82,6 +83,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
   'partnerPayoutAccount',
   'partnerServiceCatalog',
+  'partnerLabTestSelection',
   'partnerServicePriceHistory',
   'partnerAvailabilitySlot',
   'platformCommissionConfig',
@@ -202,6 +204,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     partnerProfile: new Map(),
     partnerPayoutAccount: new Map(),
     partnerServiceCatalog: new Map(),
+    partnerLabTestSelection: new Map(),
     partnerServicePriceHistory: new Map(),
     partnerAvailabilitySlot: new Map(),
     platformCommissionConfig: new Map(),
@@ -1259,6 +1262,10 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         ) {
           throw createUniqueConstraintError(['partnerProfileId', 'accountDestinationHash']);
         }
+      } else if (table === 'partnerLabTestSelection') {
+        if (row.partnerProfileId === candidate.partnerProfileId && row.serviceCode === candidate.serviceCode) {
+          throw createUniqueConstraintError(['partnerProfileId', 'serviceCode']);
+        }
       } else if (table === 'partnerServiceCatalog') {
         if (
           row.partnerProfileId === candidate.partnerProfileId &&
@@ -1816,6 +1823,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   partnerProfile = this.createMarketplaceDelegate('partnerProfile');
   partnerPayoutAccount = this.createMarketplaceDelegate('partnerPayoutAccount');
   partnerServiceCatalog = this.createMarketplaceDelegate('partnerServiceCatalog');
+  partnerLabTestSelection = this.createMarketplaceDelegate('partnerLabTestSelection');
   partnerServicePriceHistory = this.createMarketplaceDelegate('partnerServicePriceHistory');
   partnerAvailabilitySlot = this.createMarketplaceDelegate('partnerAvailabilitySlot');
   platformCommissionConfig = this.createMarketplaceDelegate('platformCommissionConfig');

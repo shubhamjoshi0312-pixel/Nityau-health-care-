@@ -478,6 +478,7 @@ export interface DatabaseClient {
     }): Promise<number>;
   };
   partnerProfile: MarketplaceModelDelegate;
+  partnerLabTestSelection: MarketplaceModelDelegate;
   partnerPayoutAccount: MarketplaceModelDelegate;
   partnerServiceCatalog: MarketplaceModelDelegate;
   partnerServicePriceHistory: MarketplaceModelDelegate;
@@ -695,6 +696,9 @@ export const prisma: DatabaseClient = {
   },
   get partnerProfile() {
     return getActiveClient().partnerProfile;
+  },
+  get partnerLabTestSelection() {
+    return getActiveClient().partnerLabTestSelection;
   },
   get partnerPayoutAccount() {
     return getActiveClient().partnerPayoutAccount;
