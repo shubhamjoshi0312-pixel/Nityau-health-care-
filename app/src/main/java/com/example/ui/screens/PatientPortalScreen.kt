@@ -40,6 +40,7 @@ import com.example.data.local.entity.PatientLocalProfileEntity
 import com.example.data.local.entity.SelfReportedVitalEntity
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.BackendPrivacyRepository
+import com.example.data.remote.BackendApiResult
 import com.example.data.remote.MarketplacePartnerCategory
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.ui.components.HomeCareAndServerSyncSection
@@ -71,7 +72,8 @@ enum class NavigationTab {
   MEDICINE,
   EMERGENCY,
   FAMILY,
-  RECORDS
+  RECORDS,
+  ADMIN
 }
 
 enum class PatientHomeFocusSection {
@@ -538,6 +540,18 @@ fun PatientPortalScreen(
           label = { Text(if (isHindi) "ABHA" else "Records", fontSize = 12.sp) },
           modifier = Modifier.testTag("tab_records")
         )
+        if (
+          isServerAuthenticated &&
+          authenticatedUser?.role in setOf("SUPER_ADMIN", "OPERATIONS_ADMIN", "FINANCE_ADMIN", "CLINICAL_ADMIN", "SUPPORT_ADMIN")
+        ) {
+          NavigationBarItem(
+            selected = activeTab == NavigationTab.ADMIN,
+            onClick = { activeTab = NavigationTab.ADMIN },
+            icon = { Icon(Icons.Filled.AdminPanelSettings, contentDescription = null) },
+            label = { Text(if (isHindi) "Admin" else "Admin", fontSize = 12.sp) },
+            modifier = Modifier.testTag("tab_admin")
+          )
+        }
       }
     },
     containerColor = SurfaceBackground
@@ -738,6 +752,15 @@ fun PatientPortalScreen(
             appSessionState = appSessionState,
             authRepository = authRepository,
             onSessionExpiredOrRevoked = onLogout
+          )
+        }
+        NavigationTab.ADMIN -> {
+          AdminNotificationsScreen(
+            backendClient = backendClient,
+            authenticatedUser = authenticatedUser,
+            appSessionState = appSessionState,
+            isHindi = isHindi,
+            onSessionExpired = onLogout
           )
         }
       }
