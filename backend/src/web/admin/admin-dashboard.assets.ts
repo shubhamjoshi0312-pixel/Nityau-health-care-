@@ -16,17 +16,17 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AYUVDWAR Healthcare — Admin Operations Dashboard | आयुव्द्वार — स्वास्थ्य सेवा, आपके द्वार</title>
+  <title>AYUVDWAR Healthcare — Admin Operations Dashboard</title>
   <link rel="stylesheet" href="/admin/styles.css" />
   <script src="/admin/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-brand">
-      <span class="brand-badge">AYUVDWAR • आयुव्द्वार</span>
+      <span class="brand-badge">AYUVDWAR</span>
       <div>
         <h1 class="topbar-title">Clinical &amp; Home-Care Operations</h1>
-        <p class="topbar-subtitle">स्वास्थ्य सेवा, आपके द्वार · Secure Operations Console · NityaAyu.co.in</p>
+        <p class="topbar-subtitle">Secure Operations Console · Role-based access · Audited actions</p>
       </div>
     </div>
     <div id="session-bar" class="session-bar hidden">
@@ -114,14 +114,10 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <div id="overview-google-drive-storage-card" class="card hidden">
           <h3 class="subsection-title">Google Drive Private Medical Storage &amp; Clinical Records Audit (SUPER_ADMIN Only)</h3>
           <p id="overview-storage-summary" class="section-note">Loading private medical storage connection and audit status…</p>
-          <p id="overview-partner-activity-summary" class="section-note"></p>
           <div id="overview-storage-feedback" class="inline-alert hidden" role="status"></div>
           <div class="action-bar">
             <button type="button" id="btn-connect-google-drive" class="btn btn-primary">
               Connect / Reconnect Google Drive OAuth
-            </button>
-            <button type="button" id="btn-health-check-google-drive" class="btn btn-secondary">
-              Run Storage Health Check
             </button>
             <button type="button" id="btn-revoke-google-drive" class="btn btn-danger">
               Revoke Storage Credentials
@@ -984,77 +980,58 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     }
   }
 
-  const inFlightAdminGets = new Map();
-
   async function apiRequest(path, options = {}) {
     const method = (options.method || 'GET').toUpperCase();
-    if (method === 'GET' && inFlightAdminGets.has(path)) {
-      return inFlightAdminGets.get(path);
+    const headers = Object.assign({ Accept: 'application/json' }, options.headers || {});
+
+    if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
     }
 
-    const runFetch = async () => {
-      const headers = Object.assign({ Accept: 'application/json' }, options.headers || {});
-
-      if (options.body !== undefined) {
-        headers['Content-Type'] = 'application/json';
+    if (method === 'POST' || method === 'PATCH' || method === 'PUT' || method === 'DELETE') {
+      const csrf = getCsrfTokenFromCookie();
+      if (csrf) {
+        headers['X-CSRF-Token'] = csrf;
       }
+    }
 
-      if (method === 'POST' || method === 'PATCH' || method === 'PUT' || method === 'DELETE') {
-        const csrf = getCsrfTokenFromCookie();
-        if (csrf) {
-          headers['X-CSRF-Token'] = csrf;
-        }
-      }
-
-      let response;
-      try {
-        response = await fetch(path, {
-          method,
-          headers,
-          body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-          credentials: 'same-origin',
-          cache: 'no-store',
-        });
-      } catch {
-        const offlineError = new Error('Network error: Unable to reach AYUVDWAR backend server.');
-        offlineError.status = 0;
-        throw offlineError;
-      }
-
-      let payload = null;
-      try {
-        payload = await response.json();
-      } catch {
-        payload = null;
-      }
-
-      if (!response.ok) {
-        const apiMsg =
-          payload && payload.error && payload.error.message
-            ? payload.error.message
-            : 'Request failed with HTTP ' + response.status;
-        const err = new Error(apiMsg);
-        err.status = response.status;
-        err.code = payload && payload.error ? payload.error.code : 'HTTP_ERROR';
-        err.details = payload && payload.error ? payload.error.details : undefined;
-        if (response.status === 401 && !options.skipAuthRedirect) {
-          handleUnauthorizedSession('Your session has expired or was revoked. Please sign in again.');
-        }
-        throw err;
-      }
-
-      return payload ? payload.data : null;
-    };
-
-    if (method === 'GET') {
-      const pending = runFetch().finally(() => {
-        inFlightAdminGets.delete(path);
+    let response;
+    try {
+      response = await fetch(path, {
+        method,
+        headers,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        credentials: 'same-origin',
       });
-      inFlightAdminGets.set(path, pending);
-      return pending;
+    } catch {
+      const offlineError = new Error('Network error: Unable to reach AYUVDWAR backend server.');
+      offlineError.status = 0;
+      throw offlineError;
     }
 
-    return runFetch();
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+
+    if (!response.ok) {
+      const apiMsg =
+        payload && payload.error && payload.error.message
+          ? payload.error.message
+          : 'Request failed with HTTP ' + response.status;
+      const err = new Error(apiMsg);
+      err.status = response.status;
+      err.code = payload && payload.error ? payload.error.code : 'HTTP_ERROR';
+      err.details = payload && payload.error ? payload.error.details : undefined;
+      if (response.status === 401 && !options.skipAuthRedirect) {
+        handleUnauthorizedSession('Your session has expired or was revoked. Please sign in again.');
+      }
+      throw err;
+    }
+
+    return payload ? payload.data : null;
   }
 
   function handleUnauthorizedSession(reason) {
@@ -1181,8 +1158,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         throw new Error('Your account is not authorized for the Admin Dashboard.');
       }
 
-      // Request only datasets explicitly allowed for this role in two bounded waves (<=3 concurrent requests per wave).
-      const [health, bookingsData, usersData] = await Promise.all([
+      // Request only datasets explicitly allowed for this role. Hiding a tab is not
+      // an authorization boundary, and forbidden API calls must not be made at all.
+      const [health, bookingsData, usersData, auditData, marketplaceData] = await Promise.all([
         apiRequest('/api/v1/health'),
         caps.canViewBookings
           ? apiRequest('/api/v1/admin/home-care/bookings?limit=5&offset=0')
@@ -1190,8 +1168,6 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         caps.canViewUsers
           ? apiRequest('/api/v1/admin/users?limit=5&offset=0')
           : Promise.resolve(null),
-      ]);
-      const [auditData, marketplaceData] = await Promise.all([
         caps.canViewAuditLogs
           ? apiRequest('/api/v1/admin/audit-logs?limit=5&offset=0')
           : Promise.resolve(null),
@@ -1277,7 +1253,6 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
       const storageCard = document.getElementById('overview-google-drive-storage-card');
       const storageSummary = document.getElementById('overview-storage-summary');
-      const partnerActivitySummary = document.getElementById('overview-partner-activity-summary');
       if (state.currentUser && state.currentUser.role === 'SUPER_ADMIN') {
         if (storageCard) storageCard.classList.remove('hidden');
         try {
@@ -1287,41 +1262,13 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             const mt = auditOverview.metrics || {};
             storageSummary.textContent =
               'Status: ' + (st.status || 'DISCONNECTED') +
-              ' · Health: ' + (st.lastHealthCheckStatus || 'UNCHECKED') +
-              (st.lastHealthCheckAt ? ' (' + String(st.lastHealthCheckAt).slice(0, 19).replace('T', ' ') + ')' : '') +
               ' · Root Folder: ' + (st.rootFolderName || 'AYUVDWAR Medical Reports') +
               ' · Account: ' + (st.connectedAccountEmail || 'Not linked') +
               ' · Active Records: ' + (mt.totalActiveDocuments || 0) +
               ' (Lab Reports: ' + (mt.totalLabPartnerUploaded || 0) + ')' +
-              ' · Samples Tracked: ' + (mt.totalSamplesTracked || 0) +
-              ' (Processing: ' + (mt.samplesInProcessing || 0) + ', Ready: ' + (mt.samplesReportReady || 0) + ', Recollection/Rejected: ' + (mt.samplesRecollectionOrRejected || 0) + ')' +
               ' · Active Doctor Shares: ' + (mt.activeSharesCount || 0) +
               ' · Upload Failures: ' + (st.uploadFailureCount || 0) +
-              (st.lastErrorMessage ? ' · Last Error [' + (st.lastErrorCode || 'ERR') + ']: ' + st.lastErrorMessage : '');
-          }
-          if (partnerActivitySummary) {
-            const partners = Array.isArray(auditOverview && auditOverview.partnerActivityOverview)
-              ? auditOverview.partnerActivityOverview
-              : [];
-            if (partners.length > 0) {
-              partnerActivitySummary.textContent =
-                'Lab Partner Activity: ' +
-                partners
-                  .map(
-                    (p) =>
-                      p.displayName +
-                      ' [' +
-                      p.verificationStatus +
-                      '] — Reports: ' +
-                      (p.uploadedReportCount || 0) +
-                      ', Samples: ' +
-                      (p.samplesTrackedCount || 0)
-                  )
-                  .join(' | ');
-            } else {
-              partnerActivitySummary.textContent =
-                'Lab Partner Activity: No registered laboratory partners have uploaded reports yet.';
-            }
+              (st.lastErrorMessage ? ' · Last Error: ' + st.lastErrorMessage : '');
           }
         } catch (storageErr) {
           if (storageSummary) {
@@ -1338,43 +1285,25 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     }
   }
 
+  // Use the server-side OAuth authorization-code flow so Google returns an
+  // offline refresh token. A browser-only GIS access token expires quickly and
+  // must never be stored as a refresh token for persistent medical-report access.
   const connectGDriveBtn = document.getElementById('btn-connect-google-drive');
   if (connectGDriveBtn) {
     connectGDriveBtn.addEventListener('click', async () => {
+      connectGDriveBtn.disabled = true;
       try {
         const res = await apiRequest('/api/v1/admin/storage/google-drive/auth-url', {
           method: 'POST',
           body: {},
         });
-        if (res && res.authorizationUrl) {
-          window.location.assign(res.authorizationUrl);
+        if (!res || !res.authorizationUrl) {
+          throw new Error('Google Drive authorization URL was not returned by the backend.');
         }
+        window.location.assign(res.authorizationUrl);
       } catch (err) {
         showInlineAlert('overview-storage-feedback', err.message, 'error');
-      }
-    });
-  }
-
-  const healthCheckGDriveBtn = document.getElementById('btn-health-check-google-drive');
-  if (healthCheckGDriveBtn) {
-    healthCheckGDriveBtn.addEventListener('click', async () => {
-      try {
-        const status = await apiRequest('/api/v1/admin/storage/google-drive/health-check', {
-          method: 'POST',
-          body: {},
-        });
-        showInlineAlert(
-          'overview-storage-feedback',
-          'Storage health check passed (' +
-            (status.lastHealthCheckStatus || 'HEALTHY') +
-            ') · Root Folder: ' +
-            (status.rootFolderName || 'AYUVDWAR Medical Reports'),
-          'success'
-        );
-        await loadOverview();
-      } catch (err) {
-        showInlineAlert('overview-storage-feedback', err.message, 'error');
-        await loadOverview();
+        connectGDriveBtn.disabled = false;
       }
     });
   }
@@ -1422,7 +1351,6 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     table.appendChild(thead);
 
     const tbody = el('tbody');
-    const frag = document.createDocumentFragment();
     items.forEach((b) => {
       const tr = el('tr');
       tr.appendChild(el('td', '', b.serviceDate ? String(b.serviceDate).slice(0, 10) : '-'));
@@ -1458,9 +1386,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       });
       actionTd.appendChild(inspectBtn);
       tr.appendChild(actionTd);
-      frag.appendChild(tr);
+      tbody.appendChild(tr);
     });
-    tbody.appendChild(frag);
     table.appendChild(tbody);
     container.appendChild(table);
   }
