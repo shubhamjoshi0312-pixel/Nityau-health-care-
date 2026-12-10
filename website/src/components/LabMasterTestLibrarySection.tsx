@@ -57,20 +57,16 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         const next = { ...prev };
         for (const item of res.items) {
           const cfg = item.labConfiguration;
-          next[item.testCode] = {
-            basePriceRupees: String(
-              Math.round((cfg ? cfg.basePricePaise : item.suggestedBasePricePaise) / 100)
-            ),
-            homeVisitFeeRupees: String(
-              Math.round(
-                (cfg ? cfg.homeVisitFeePaise : item.suggestedHomeCollectionFeePaise) / 100
-              )
-            ),
-            homeCollectionAvailable: cfg
-              ? cfg.homeCollectionAvailable
-              : item.homeCollectionSupported,
-            turnaroundHours: String(item.defaultTurnaroundHours),
-          };
+          // Never invent or prefill a laboratory's price. Each lab must enter its own quote.
+          // Preserve any in-progress user edits when the list is refreshed.
+          if (!next[item.testCode]) {
+            next[item.testCode] = {
+              basePriceRupees: cfg ? String(Math.round(cfg.basePricePaise / 100)) : '',
+              homeVisitFeeRupees: cfg ? String(Math.round(cfg.homeVisitFeePaise / 100)) : '',
+              homeCollectionAvailable: cfg ? cfg.homeCollectionAvailable : false,
+              turnaroundHours: String(cfg?.turnaroundHours ?? item.defaultTurnaroundHours),
+            };
+          }
         }
         return next;
       });
@@ -315,10 +311,10 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
           {libraryData.items.map((item) => {
             const cfg = item.labConfiguration;
             const draft = draftInputs[item.testCode] || {
-              basePriceRupees: String(Math.round(item.suggestedBasePricePaise / 100)),
-              homeVisitFeeRupees: String(Math.round(item.suggestedHomeCollectionFeePaise / 100)),
-              homeCollectionAvailable: item.homeCollectionSupported,
-              turnaroundHours: String(item.defaultTurnaroundHours),
+              basePriceRupees: cfg ? String(Math.round(cfg.basePricePaise / 100)) : '',
+              homeVisitFeeRupees: cfg ? String(Math.round(cfg.homeVisitFeePaise / 100)) : '',
+              homeCollectionAvailable: cfg ? cfg.homeCollectionAvailable : false,
+              turnaroundHours: String(cfg?.turnaroundHours ?? item.defaultTurnaroundHours),
             };
 
             return (
@@ -379,9 +375,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                         </span>
                       </>
                     ) : (
-                      <span className="badge badge-gold">
-                        {t('सुझाया शुल्क:', 'Suggested:')}{' '}
-                        {formatPaiseToInr(item.suggestedBasePricePaise)}
+                      <span className="badge badge-warning">
+                        {t('अपनी लैब की कीमत दर्ज करें', 'Enter your laboratory price')}
                       </span>
                     )}
                   </div>
