@@ -587,7 +587,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       baseUrl,
       'POST',
       '/api/v1/partner/marketplace/lab-test-selections',
-      { token: setup.partnerActor.token, body: { serviceCode: 'LAB_CBC' } }
+      { token: setup.partnerActor.token, body: { serviceCode: 'LAB_HBA1C' } }
     );
     assert.equal(createSelection.status, 201);
     const selectionId = createSelection.body.data.id as string;
@@ -600,7 +600,19 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       { token: patient.token }
     );
     assert.equal(catalogBeforePricing.status, 200);
-    assert.equal(catalogBeforePricing.body.data.length, 0);
+    assert.ok(
+      catalogBeforePricing.body.data.some(
+        (item: any) => item.service.id === setup.serviceId
+      ),
+      'The fixture-approved CBC service should remain visible'
+    );
+    assert.equal(
+      catalogBeforePricing.body.data.some(
+        (item: any) => item.service.serviceCode === 'LAB_HBA1C'
+      ),
+      false,
+      'The newly created, unpriced HbA1c selection must remain hidden'
+    );
 
     const submitWithoutPrice = await sendRequest(
       baseUrl,
