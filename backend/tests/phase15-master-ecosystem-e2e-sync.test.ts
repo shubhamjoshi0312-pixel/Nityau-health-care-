@@ -362,7 +362,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
           mobile: spec.mobile,
           fullName: spec.businessName,
           role: spec.role,
-          password: 'PartnerPass@2026',
+          initialPassword: 'PartnerPass@2026',
         },
       });
       assert.equal(createUserRes.status, 201);
@@ -372,7 +372,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       const loginRes = await sendRequest(baseUrl, 'POST', '/api/v1/auth/login', {
         body: {
           mobile: spec.mobile,
-          password: 'PartnerPass@2026',
+          initialPassword: 'PartnerPass@2026',
         },
       });
       assert.equal(loginRes.status, 200);
@@ -386,17 +386,17 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         {
           token: partnerToken,
           body: {
-            displayName: spec.businessName,
-            legalBusinessName: spec.businessName,
+            businessName: spec.businessName,
             registrationNumber: `REG-${spec.role}-2026`,
-            licenseAuthority: 'Relevant State Licensing Authority',
-            licenseExpiryDate: '2030-12-31T00:00:00.000Z',
             qualificationSummary: `Certified ${spec.expectedCategory}`,
-            yearsOfExperience: 8,
-            serviceCity: 'Bhopal',
-            servicePincode: '462001',
-            clinicAddress: '101 MP Nagar Zone 1, Bhopal, Madhya Pradesh',
-            submitForVerification: true,
+            experienceYears: 8,
+            bio: `Verified ${spec.businessName} serving Bhopal`,
+            addressLine: '101 MP Nagar Zone 1',
+            city: 'Bhopal',
+            state: 'Madhya Pradesh',
+            pincode: '462001',
+            servicePincodes: ['462001', '462011'],
+            baseHomeVisitFeePaise: 10000,
           },
         }
       );
@@ -404,7 +404,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       assert.equal(profileRes.body.data.partnerCategory, spec.expectedCategory);
       assert.equal(
         profileRes.body.data.verificationStatus,
-        'PENDING_ADMIN_REVIEW'
+        'PENDING_SUPER_ADMIN_APPROVAL'
       );
       const partnerProfileId = profileRes.body.data.id;
 
@@ -557,13 +557,13 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         mobile: '9777711111',
         fullName: 'Ayuvdwar Central Lab Partner',
         role: UserRole.LAB,
-        password: 'LabPartner@2026',
+        initialPassword: 'LabPartner@2026',
       },
     });
     assert.equal(createLabRes.status, 201);
 
     const labLoginRes = await sendRequest(baseUrl, 'POST', '/api/v1/auth/login', {
-      body: { mobile: '9777711111', password: 'LabPartner@2026' },
+      body: { mobile: '9777711111', initialPassword: 'LabPartner@2026' },
     });
     assert.equal(labLoginRes.status, 200);
     const labToken = labLoginRes.body.data.accessToken;
@@ -575,17 +575,16 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       {
         token: labToken,
         body: {
-          displayName: 'Ayuvdwar Central Diagnostics',
-          legalBusinessName: 'Ayuvdwar Central Diagnostics',
+          businessName: 'Ayuvdwar Central Diagnostics',
           registrationNumber: 'NABL-MP-2026-999',
-          licenseAuthority: 'NABL',
-          licenseExpiryDate: '2030-12-31T00:00:00.000Z',
           qualificationSummary: 'NABL Accredited Pathology Laboratory',
-          yearsOfExperience: 12,
-          serviceCity: 'Bhopal',
-          servicePincode: '462001',
-          clinicAddress: 'Arera Colony E-4, Bhopal, Madhya Pradesh',
-          submitForVerification: true,
+          experienceYears: 12,
+          addressLine: 'Arera Colony E-4',
+          city: 'Bhopal',
+          state: 'Madhya Pradesh',
+          pincode: '462001',
+          servicePincodes: ['462001'],
+          baseHomeVisitFeePaise: 5000,
         },
       }
     );
