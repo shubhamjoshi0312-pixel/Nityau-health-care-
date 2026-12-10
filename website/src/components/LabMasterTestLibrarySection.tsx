@@ -64,7 +64,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
               basePriceRupees: cfg ? String(Math.round(cfg.basePricePaise / 100)) : '',
               homeVisitFeeRupees: cfg ? String(Math.round(cfg.homeVisitFeePaise / 100)) : '',
               homeCollectionAvailable: cfg ? cfg.homeCollectionAvailable : false,
-              turnaroundHours: String(cfg?.turnaroundHours ?? item.defaultTurnaroundHours),
+              turnaroundHours: String(item.defaultTurnaroundHours),
             };
           }
         }
@@ -314,7 +314,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
               basePriceRupees: cfg ? String(Math.round(cfg.basePricePaise / 100)) : '',
               homeVisitFeeRupees: cfg ? String(Math.round(cfg.homeVisitFeePaise / 100)) : '',
               homeCollectionAvailable: cfg ? cfg.homeCollectionAvailable : false,
-              turnaroundHours: String(cfg?.turnaroundHours ?? item.defaultTurnaroundHours),
+              turnaroundHours: String(item.defaultTurnaroundHours),
             };
 
             return (
