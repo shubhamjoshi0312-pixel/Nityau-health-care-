@@ -115,6 +115,22 @@ export const updateLabTestSelectionSchema = z
   })
   .strict();
 
+export const adminReviewLabTestSelectionSchema = z
+  .object({
+    decision: z.enum(['APPROVE', 'REJECT']),
+    rejectionReason: z.string().trim().min(3).max(500).optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.decision === 'REJECT' && !data.rejectionReason) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'rejectionReason is required when rejecting a lab test selection',
+        path: ['rejectionReason'],
+      });
+    }
+  });
+
 export const createPartnerServiceCatalogSchema = z
   .object({
     serviceCode: z
