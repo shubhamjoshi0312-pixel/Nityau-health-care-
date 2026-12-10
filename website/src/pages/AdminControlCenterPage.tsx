@@ -8,7 +8,6 @@ type AdminUser = { id: string; mobile: string; role: string; fullName: string | 
 type Booking = { id: string; bookingReference: string; serviceTypeLabel: string; shiftTypeLabel: string; serviceDate: string; statusLabel: string; patientSummary?: { fullName: string | null; mobile: string | null } };
 type Audit = { id: string; action: string; resourceType: string; resourceId: string; createdAt: string; details?: Record<string, unknown> | null };
 const roles = ['OPERATIONS_ADMIN','FINANCE_ADMIN','CLINICAL_ADMIN','SUPPORT_ADMIN','DOCTOR','LAB','PHARMACY','HOSPITAL','STAFF_NURSE','GDA','CRITICAL_CARE_NURSE','ICU_NURSE','PHYSIOTHERAPIST','PHLEBOTOMIST','DELIVERY'] as const;
-const adminRoles = ['SUPER_ADMIN','OPERATIONS_ADMIN','FINANCE_ADMIN','CLINICAL_ADMIN','SUPPORT_ADMIN'];
 const styles: Record<string, React.CSSProperties> = {
   page:{maxWidth:1240,margin:'0 auto',padding:'1.25rem 1rem 3rem',color:'var(--nitya-text-primary,#18352c)'},
   hero:{background:'linear-gradient(120deg,#063f32,#08765b)',color:'#fff',borderRadius:20,padding:'1.4rem',display:'flex',justifyContent:'space-between',gap:16,alignItems:'center',flexWrap:'wrap'},
