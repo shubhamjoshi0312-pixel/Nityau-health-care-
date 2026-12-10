@@ -1581,7 +1581,7 @@ export class MarketplaceService {
       `Sample: ${masterTest.sampleType}`,
       `Estimated Report Turnaround: ${turnaroundHours} hours`,
       `Unit: ${masterTest.unit}`,
-      `Verified Reference Range: ${masterTest.referenceRangeSummary}`,
+      `Reference range summary (laboratory-method dependent; validate locally): ${masterTest.referenceRangeSummary}`,
       masterTest.clinicalDisclaimer,
     ].join(' | ');
 
