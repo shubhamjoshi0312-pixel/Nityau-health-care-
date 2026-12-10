@@ -1,4 +1,4 @@
-// Generated from the reviewed app master reference. This list is not a clinical endorsement or exhaustive national catalog.
+// Shared reference list for laboratory partner selection. Entries are not a clinical endorsement; labs must verify test method, specimen, preparation, scope and regulatory eligibility. Prices and availability are intentionally excluded.
 export const LAB_TEST_MASTER_CATALOG = [
   {
     "serviceCode": "LAB_CBC",
@@ -510,6 +510,494 @@ export const LAB_TEST_MASTER_CATALOG = [
     "title": "Urine Pregnancy Test",
     "titleHindi": "यूरिन प्रेग्नेंसी टेस्ट",
     "specimen": "Urine",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_RBC_INDICES",
+    "category": "Haematology",
+    "title": "Red Blood Cell Indices (MCV, MCH, MCHC)",
+    "titleHindi": "आरबीसी इंडेक्स",
+    "specimen": "EDTA blood",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_ABSOLUTE_EOS",
+    "category": "Haematology",
+    "title": "Absolute Eosinophil Count (AEC)",
+    "titleHindi": "एब्सोल्यूट ईओसिनोफिल काउंट",
+    "specimen": "EDTA blood",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_PLATELET",
+    "category": "Haematology",
+    "title": "Platelet Count",
+    "titleHindi": "प्लेटलेट काउंट",
+    "specimen": "EDTA blood",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_BLEEDING_TIME",
+    "category": "Haematology",
+    "title": "Bleeding Time",
+    "titleHindi": "ब्लीडिंग टाइम",
+    "specimen": "Blood",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_CLOTTING_TIME",
+    "category": "Haematology",
+    "title": "Clotting Time",
+    "titleHindi": "क्लॉटिंग टाइम",
+    "specimen": "Blood",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_G6PD",
+    "category": "Haematology",
+    "title": "G6PD Screening",
+    "titleHindi": "जी6पीडी जाँच",
+    "specimen": "Blood",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_DIRECT_COOMBS",
+    "category": "Haematology",
+    "title": "Direct Coombs Test (DAT)",
+    "titleHindi": "डायरेक्ट कूम्ब्स टेस्ट",
+    "specimen": "Blood",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_INDIRECT_COOMBS",
+    "category": "Haematology",
+    "title": "Indirect Coombs Test (IAT)",
+    "titleHindi": "इनडायरेक्ट कूम्ब्स टेस्ट",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_BILIRUBIN",
+    "category": "Biochemistry",
+    "title": "Serum Bilirubin (Total and Direct)",
+    "titleHindi": "सीरम बिलीरुबिन",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_TOTAL_PROTEIN",
+    "category": "Biochemistry",
+    "title": "Total Protein and Albumin",
+    "titleHindi": "टोटल प्रोटीन और एल्ब्यूमिन",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_GGT",
+    "category": "Biochemistry",
+    "title": "Gamma Glutamyl Transferase (GGT)",
+    "titleHindi": "जीजीटी",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_ALP",
+    "category": "Biochemistry",
+    "title": "Alkaline Phosphatase (ALP)",
+    "titleHindi": "एल्कलाइन फॉस्फेटेज",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_LDH",
+    "category": "Biochemistry",
+    "title": "Lactate Dehydrogenase (LDH)",
+    "titleHindi": "एलडीएच",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_MAGNESIUM",
+    "category": "Biochemistry",
+    "title": "Serum Magnesium",
+    "titleHindi": "सीरम मैग्नीशियम",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_ZINC",
+    "category": "Biochemistry",
+    "title": "Serum Zinc",
+    "titleHindi": "सीरम जिंक",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_FOLATE",
+    "category": "Vitamins",
+    "title": "Folate (Folic Acid)",
+    "titleHindi": "फोलेट",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_PTH",
+    "category": "Hormones",
+    "title": "Parathyroid Hormone (PTH)",
+    "titleHindi": "पैराथायरॉइड हार्मोन",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_INSULIN",
+    "category": "Hormones",
+    "title": "Insulin",
+    "titleHindi": "इंसुलिन",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_ANA",
+    "category": "Immunology",
+    "title": "Antinuclear Antibody (ANA)",
+    "titleHindi": "एएनए",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_RF",
+    "category": "Immunology",
+    "title": "Rheumatoid Factor (RF)",
+    "titleHindi": "रूमेटॉइड फैक्टर",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_ANTI_CCP",
+    "category": "Immunology",
+    "title": "Anti-CCP Antibody",
+    "titleHindi": "एंटी-सीसीपी एंटीबॉडी",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_ASO",
+    "category": "Immunology",
+    "title": "ASO Titre",
+    "titleHindi": "एएसओ टाइटर",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_C3_C4",
+    "category": "Immunology",
+    "title": "Complement C3 and C4",
+    "titleHindi": "कॉम्प्लीमेंट सी3 और सी4",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_TORCH",
+    "category": "Serology",
+    "title": "TORCH Profile",
+    "titleHindi": "टॉर्च प्रोफाइल",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_HAV_IGM",
+    "category": "Serology",
+    "title": "Hepatitis A IgM Antibody",
+    "titleHindi": "हेपेटाइटिस ए आईजीएम",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_HEV_IGM",
+    "category": "Serology",
+    "title": "Hepatitis E IgM Antibody",
+    "titleHindi": "हेपेटाइटिस ई आईजीएम",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_COVID_ANTIGEN",
+    "category": "Serology",
+    "title": "SARS-CoV-2 Antigen",
+    "titleHindi": "कोविड एंटीजन",
+    "specimen": "Nasopharyngeal or nasal swab",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_COVID_PCR",
+    "category": "Molecular Diagnostics",
+    "title": "SARS-CoV-2 RT-PCR",
+    "titleHindi": "कोविड आरटी-पीसीआर",
+    "specimen": "Nasopharyngeal or oropharyngeal swab",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_H_PYLORI",
+    "category": "Microbiology",
+    "title": "Helicobacter pylori Antigen",
+    "titleHindi": "एच. पाइलोरी एंटीजन",
+    "specimen": "Stool",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_SEMEN_ANALYSIS",
+    "category": "Andrology",
+    "title": "Semen Analysis",
+    "titleHindi": "सीमेन एनालिसिस",
+    "specimen": "Semen",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_OCCULT_BLOOD",
+    "category": "Stool",
+    "title": "Faecal Occult Blood (FIT)",
+    "titleHindi": "मल में छिपा रक्त (एफआईटी)",
+    "specimen": "Stool",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_URINE_PROTEIN",
+    "category": "Urine",
+    "title": "Urine Protein",
+    "titleHindi": "यूरिन प्रोटीन",
+    "specimen": "Urine",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_URINE_KETONE",
+    "category": "Urine",
+    "title": "Urine Ketones",
+    "titleHindi": "यूरिन कीटोन",
+    "specimen": "Urine",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_URINE_24H",
+    "category": "Urine",
+    "title": "24-Hour Urine Protein",
+    "titleHindi": "24 घंटे का यूरिन प्रोटीन",
+    "specimen": "24-hour urine",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_CSF_ANALYSIS",
+    "category": "Body Fluids",
+    "title": "CSF Analysis",
+    "titleHindi": "सीएसएफ जाँच",
+    "specimen": "Cerebrospinal fluid",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_PLEURAL_FLUID",
+    "category": "Body Fluids",
+    "title": "Pleural Fluid Analysis",
+    "titleHindi": "प्लूरल फ्लूइड जाँच",
+    "specimen": "Pleural fluid",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_ASCITIC_FLUID",
+    "category": "Body Fluids",
+    "title": "Ascitic Fluid Analysis",
+    "titleHindi": "एसाइटिक फ्लूइड जाँच",
+    "specimen": "Ascitic fluid",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_SYNOVIAL_FLUID",
+    "category": "Body Fluids",
+    "title": "Synovial Fluid Analysis",
+    "titleHindi": "साइनोवियल फ्लूइड जाँच",
+    "specimen": "Synovial fluid",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_GRAM_STAIN",
+    "category": "Microbiology",
+    "title": "Gram Stain",
+    "titleHindi": "ग्राम स्टेन",
+    "specimen": "Specified clinical specimen",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_FUNGAL_CULTURE",
+    "category": "Microbiology",
+    "title": "Fungal Culture",
+    "titleHindi": "फंगल कल्चर",
+    "specimen": "Specified clinical specimen",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_TB_CARTRIDGE",
+    "category": "Microbiology",
+    "title": "TB NAAT (GeneXpert / CBNAAT)",
+    "titleHindi": "टीबी एनएएटी",
+    "specimen": "Specified respiratory or tissue specimen",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_CULTURE_SENSITIVITY",
+    "category": "Microbiology",
+    "title": "Culture and Antibiotic Susceptibility",
+    "titleHindi": "कल्चर और एंटीबायोटिक सेंसिटिविटी",
+    "specimen": "Specified clinical specimen",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_HISTOLOGY_SPECIAL",
+    "category": "Histopathology",
+    "title": "Special Stains (Histopathology)",
+    "titleHindi": "स्पेशल स्टेन्स",
+    "specimen": "Tissue sample",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_CYTOLOGY_FLUID",
+    "category": "Cytology",
+    "title": "Fluid Cytology",
+    "titleHindi": "फ्लूइड साइटोलॉजी",
+    "specimen": "Body fluid",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_PAP_HPV",
+    "category": "Molecular Diagnostics",
+    "title": "High-Risk HPV DNA Test",
+    "titleHindi": "हाई-रिस्क एचपीवी डीएनए",
+    "specimen": "Cervical sample",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_BCR_ABL",
+    "category": "Molecular Diagnostics",
+    "title": "BCR-ABL Molecular Test",
+    "titleHindi": "बीसीआर-एबीएल मॉलिक्यूलर टेस्ट",
+    "specimen": "EDTA blood or bone marrow",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_JAK2",
+    "category": "Molecular Diagnostics",
+    "title": "JAK2 Mutation Test",
+    "titleHindi": "जेएके2 म्यूटेशन टेस्ट",
+    "specimen": "EDTA blood or bone marrow",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_HLA_B27",
+    "category": "Immunology",
+    "title": "HLA-B27",
+    "titleHindi": "एचएलए-बी27",
+    "specimen": "EDTA blood",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_ALLERGY_IGE",
+    "category": "Immunology",
+    "title": "Total IgE",
+    "titleHindi": "टोटल आईजीई",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_CRP_HS",
+    "category": "Inflammation",
+    "title": "High-Sensitivity C-Reactive Protein",
+    "titleHindi": "हाई-सेंसिटिविटी सीआरपी",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_BNP",
+    "category": "Cardiac",
+    "title": "BNP / NT-proBNP",
+    "titleHindi": "बीएनपी / एनटी-प्रोबीएनपी",
+    "specimen": "EDTA plasma or serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_HOMOCYSTEINE",
+    "category": "Cardiac",
+    "title": "Homocysteine",
+    "titleHindi": "होमोसिस्टीन",
+    "specimen": "Plasma",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_APOLIPO_A1_B",
+    "category": "Biochemistry",
+    "title": "Apolipoprotein A1 and B",
+    "titleHindi": "एपोलिपोप्रोटीन ए1 और बी",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_LPA",
+    "category": "Biochemistry",
+    "title": "Lipoprotein(a)",
+    "titleHindi": "लिपोप्रोटीन (ए)",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_AMMONIA",
+    "category": "Biochemistry",
+    "title": "Plasma Ammonia",
+    "titleHindi": "प्लाज्मा अमोनिया",
+    "specimen": "Plasma",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_LACTATE",
+    "category": "Biochemistry",
+    "title": "Lactate",
+    "titleHindi": "लैक्टेट",
+    "specimen": "Blood or plasma",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_OSMOLALITY",
+    "category": "Biochemistry",
+    "title": "Serum Osmolality",
+    "titleHindi": "सीरम ऑस्मोलैलिटी",
+    "specimen": "Serum",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_BLOOD_GAS",
+    "category": "Critical Care",
+    "title": "Arterial Blood Gas (ABG)",
+    "titleHindi": "आर्टेरियल ब्लड गैस",
+    "specimen": "Heparinised arterial blood",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_CROSSMATCH",
+    "category": "Transfusion Medicine",
+    "title": "Blood Crossmatch",
+    "titleHindi": "ब्लड क्रॉसमैच",
+    "specimen": "Patient and donor blood samples",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_ANTIBODY_SCREEN",
+    "category": "Transfusion Medicine",
+    "title": "Red Cell Antibody Screen",
+    "titleHindi": "आरबीसी एंटीबॉडी स्क्रीन",
+    "specimen": "Serum or plasma",
+    "fastingRequired": false
+  },
+  {
+    "serviceCode": "LAB_RETIC_HB",
+    "category": "Haematology",
+    "title": "Reticulocyte Haemoglobin",
+    "titleHindi": "रेटिकुलोसाइट हीमोग्लोबिन",
+    "specimen": "EDTA blood",
     "fastingRequired": false
   }
 ] as const;
