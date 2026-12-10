@@ -386,17 +386,17 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         {
           token: partnerToken,
           body: {
-            businessName: spec.businessName,
+            displayName: spec.businessName,
+            legalBusinessName: spec.businessName,
             registrationNumber: `REG-${spec.role}-2026`,
+            licenseAuthority: 'Relevant State Licensing Authority',
+            licenseExpiryDate: '2030-12-31T00:00:00.000Z',
             qualificationSummary: `Certified ${spec.expectedCategory}`,
-            experienceYears: 8,
-            bio: `Verified ${spec.businessName} serving Bhopal`,
-            addressLine: '101 MP Nagar Zone 1',
-            city: 'Bhopal',
-            state: 'Madhya Pradesh',
-            pincode: '462001',
-            servicePincodes: ['462001', '462011'],
-            baseHomeVisitFeePaise: 10000,
+            yearsOfExperience: 8,
+            serviceCity: 'Bhopal',
+            servicePincode: '462001',
+            clinicAddress: '101 MP Nagar Zone 1, Bhopal, Madhya Pradesh',
+            submitForVerification: true,
           },
         }
       );
@@ -404,7 +404,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       assert.equal(profileRes.body.data.partnerCategory, spec.expectedCategory);
       assert.equal(
         profileRes.body.data.verificationStatus,
-        'PENDING_SUPER_ADMIN_APPROVAL'
+        'PENDING_ADMIN_REVIEW'
       );
       const partnerProfileId = profileRes.body.data.id;
 
