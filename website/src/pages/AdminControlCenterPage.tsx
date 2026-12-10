@@ -37,6 +37,7 @@ export const AdminControlCenterPage: React.FC = () => {
   const canUsers=user?.role==='SUPER_ADMIN'||user?.role==='OPERATIONS_ADMIN';
   const canBookings=['SUPER_ADMIN','OPERATIONS_ADMIN','CLINICAL_ADMIN','SUPPORT_ADMIN'].includes(user?.role||'');
   const canAudit=['SUPER_ADMIN','OPERATIONS_ADMIN','CLINICAL_ADMIN'].includes(user?.role||'');
+  const canMarketplace=['SUPER_ADMIN','OPERATIONS_ADMIN','CLINICAL_ADMIN','FINANCE_ADMIN','SUPPORT_ADMIN'].includes(user?.role||'');
   const load=useCallback(async()=>{
     setLoading(true);setError('');
     try{
