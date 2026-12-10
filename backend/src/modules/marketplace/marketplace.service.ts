@@ -55,6 +55,7 @@ import {
 } from '../../database/prisma.js';
 import {
   adminApproveServiceCatalogSchema,
+  adminReviewLabTestSelectionSchema,
   adminProcessRefundSchema,
   adminResolveDisputeTicketSchema,
   adminResolveRecoverySchema,
@@ -859,6 +860,151 @@ export class MarketplaceService {
         submittedAt: new Date(),
         rejectionReason: null,
       },
+    });
+  }
+
+  async listAdminLabTestSelections(actor: { userId: string; role: UserRole }) {
+    const allowedRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+    ]);
+    if (!allowedRoles.has(actor.role)) {
+      throw new AppError('Only SUPER_ADMIN, CLINICAL_ADMIN, or OPERATIONS_ADMIN can review lab test selections', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    return prisma.partnerLabTestSelection.findMany({
+      where: { status: LabTestSelectionStatus.READY_FOR_REVIEW },
+      include: {
+        partnerProfile: {
+          select: {
+            id: true,
+            displayName: true,
+            partnerCategory: true,
+            verificationStatus: true,
+            serviceCity: true,
+            servicePincode: true,
+          },
+        },
+      },
+      orderBy: [{ submittedAt: 'asc' }, { createdAt: 'asc' }],
+    });
+  }
+
+  async adminReviewLabTestSelection(
+    actor: { userId: string; role: UserRole },
+    selectionId: string,
+    rawPayload: unknown
+  ) {
+    const allowedRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+    ]);
+    if (!allowedRoles.has(actor.role)) {
+      throw new AppError('Only SUPER_ADMIN, CLINICAL_ADMIN, or OPERATIONS_ADMIN can review lab test selections', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const input = parseZodOrThrow<ReturnType<typeof adminReviewLabTestSelectionSchema.parse>>(
+      adminReviewLabTestSelectionSchema,
+      rawPayload
+    );
+
+    return runSerializableTransaction(async (tx) => {
+      const selection = await tx.partnerLabTestSelection.findUnique({
+        where: { id: selectionId },
+      });
+      if (!selection) {
+        throw new AppError('Lab test selection not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (selection.status !== LabTestSelectionStatus.READY_FOR_REVIEW) {
+        throw new AppError('Only submitted lab test selections can be reviewed', 409, ErrorCodes.CONFLICT);
+      }
+
+      const partner = await tx.partnerProfile.findUnique({
+        where: { id: selection.partnerProfileId },
+      });
+      if (!partner || partner.partnerCategory !== PartnerCategory.LABORATORY) {
+        throw new AppError('Laboratory partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+
+      if (input.decision === 'REJECT') {
+        const rejected = await tx.partnerLabTestSelection.update({
+          where: { id: selection.id },
+          data: {
+            status: LabTestSelectionStatus.REJECTED,
+            rejectionReason: input.rejectionReason!,
+            reviewedAt: new Date(),
+            reviewedByUserId: actor.userId,
+          },
+        });
+        await auditService.record({
+          actorId: actor.userId,
+          action: AuditAction.PARTNER_SERVICE_APPROVAL_UPDATED,
+          resourceType: 'PartnerLabTestSelection',
+          resourceId: selection.id,
+          details: { serviceCode: selection.serviceCode, decision: 'REJECT', rejectionReason: input.rejectionReason },
+        }, tx);
+        return { selection: rejected, serviceCatalog: null };
+      }
+
+      if (selection.basePricePaise === null || selection.basePricePaise < 100 ||
+          selection.durationMinutes === null || selection.durationMinutes < 10) {
+        throw new AppError('Lab test must have a valid price and duration before approval', 400, ErrorCodes.VALIDATION_ERROR);
+      }
+      const existingService = await tx.partnerServiceCatalog.findUnique({
+        where: {
+          partnerProfileId_serviceCode: {
+            partnerProfileId: partner.id,
+            serviceCode: selection.serviceCode,
+          },
+        },
+      });
+      if (existingService) {
+        throw new AppError('A service with this test code already exists for this laboratory', 409, ErrorCodes.CONFLICT);
+      }
+
+      const now = new Date();
+      const serviceCatalog = await tx.partnerServiceCatalog.create({
+        data: {
+          partnerProfileId: partner.id,
+          serviceCode: selection.serviceCode,
+          title: selection.title,
+          titleHindi: selection.titleHindi,
+          description: `${selection.category} laboratory test. Specimen: ${selection.specimen}. ${selection.fastingRequired ? 'Fasting required.' : 'Fasting not required.'}`,
+          deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+          basePricePaise: selection.basePricePaise,
+          homeVisitFeePaise: 0,
+          durationMinutes: selection.durationMinutes,
+          preparationInstructions: selection.preparationNotes ??
+            (selection.fastingRequired ? 'Fasting is required. Follow the laboratory instructions.' : 'Follow the laboratory instructions.'),
+          approvalStatus: ServiceApprovalStatus.APPROVED,
+          approvedByAdminUserId: actor.userId,
+          approvedAt: now,
+          isActive: true,
+        },
+      });
+
+      const approved = await tx.partnerLabTestSelection.update({
+        where: { id: selection.id },
+        data: {
+          status: LabTestSelectionStatus.APPROVED,
+          rejectionReason: null,
+          reviewedAt: now,
+          reviewedByUserId: actor.userId,
+        },
+      });
+      await auditService.record({
+        actorId: actor.userId,
+        action: AuditAction.PARTNER_SERVICE_APPROVAL_UPDATED,
+        resourceType: 'PartnerLabTestSelection',
+        resourceId: selection.id,
+        details: {
+          serviceCode: selection.serviceCode,
+          decision: 'APPROVE',
+          serviceCatalogId: serviceCatalog.id,
+          partnerProfileId: partner.id,
+        },
+      }, tx);
+      return { selection: approved, serviceCatalog };
     });
   }
 
