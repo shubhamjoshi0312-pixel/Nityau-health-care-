@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import AdminMarketplacePanel from './AdminMarketplacePanel';
 
-type Tab = 'overview' | 'users' | 'bookings' | 'audit';
+type Tab = 'overview' | 'users' | 'bookings' | 'marketplace' | 'audit';
 type Page<T> = { items: T[]; pagination: { limit: number; offset: number; total: number } };
 type AdminUser = { id: string; mobile: string; role: string; fullName: string | null; isActive: boolean; createdAt: string; lastLoginAt: string | null };
 type Booking = { id: string; bookingReference: string; serviceTypeLabel: string; shiftTypeLabel: string; serviceDate: string; statusLabel: string; patientSummary?: { fullName: string | null; mobile: string | null } };
@@ -60,7 +61,7 @@ export const AdminControlCenterPage: React.FC = () => {
     try{await apiRequest('/admin/users/'+encodeURIComponent(u.id)+'/status',{method:'PATCH',body:{isActive:!u.isActive,reason:reason.trim()}});setNotice('अकाउंट स्थिति अपडेट हो गई।');await load();}
     catch(err){setError(err instanceof Error?err.message:'स्थिति अपडेट नहीं हुई।');}
   };
-  const tabs: {id:Tab;label:string;allowed:boolean}[]=[{id:'overview',label:'डैशबोर्ड',allowed:true},{id:'users',label:'अकाउंट',allowed:canUsers},{id:'bookings',label:'बुकिंग',allowed:canBookings},{id:'audit',label:'सुरक्षा लॉग',allowed:canAudit}];
+  const tabs: {id:Tab;label:string;allowed:boolean}[]=[{id:'overview',label:'डैशबोर्ड',allowed:true},{id:'users',label:'अकाउंट',allowed:canUsers},{id:'bookings',label:'बुकिंग',allowed:canBookings},{id:'marketplace',label:'Partner / Finance',allowed:canMarketplace},{id:'audit',label:'सुरक्षा लॉग',allowed:canAudit}];
   return <div style={styles.page}>
     <section style={styles.hero}><div><div style={{fontSize:'.78rem',letterSpacing:2,opacity:.85}}>AYUVDWAR • OWNER CONTROL</div><h1 style={{margin:'.35rem 0',fontSize:'clamp(1.45rem,4vw,2rem)'}}>Admin Control Center</h1><div style={{opacity:.9}}>नमस्ते, {user?.fullName||'Administrator'} · {user?.role}</div></div><button style={{...styles.button,background:'#fff',color:'#07533f'}} onClick={()=>void load()} disabled={loading}>{loading?'लोड हो रहा है…':'↻ Refresh'}</button></section>
     <div style={styles.nav}>{tabs.filter(t=>t.allowed).map(t=><button key={t.id} onClick={()=>setTab(t.id)} style={{...styles.button,background:tab===t.id?'#08765b':'#e8f2ed',color:tab===t.id?'#fff':'#164c3b'}}>{t.label}</button>)}</div>
@@ -76,6 +77,7 @@ export const AdminControlCenterPage: React.FC = () => {
       <div style={{overflowX:'auto'}}><table style={styles.table}><thead><tr>{['नाम','मोबाइल','Role','स्थिति','बनाया गया','Action'].map(x=><th key={x} style={{textAlign:'left',padding:10,borderBottom:'1px solid #dce9e3'}}>{x}</th>)}</tr></thead><tbody>{users.map(u=><tr key={u.id}>{[u.fullName||'—',maskMobile(u.mobile),u.role,u.isActive?'Active':'Inactive',new Date(u.createdAt).toLocaleDateString('en-IN')].map((v,i)=><td key={i} style={{padding:10,borderBottom:'1px solid #edf2ef'}}>{v}</td>)}<td style={{padding:10}}>{(isSuper||u.role==='PATIENT')&&<button style={{...styles.button,background:u.isActive?'#fff0e9':'#e5f5eb',color:u.isActive?'#9a421f':'#17633f'}} onClick={()=>void toggleUser(u)}>{u.isActive?'Deactivate':'Activate'}</button>}</td></tr>)}</tbody></table></div>
     </section>}
     {tab==='bookings'&&<section style={styles.card}><h2>Home-care Booking Queue</h2><p style={styles.muted}>क्यू में सीमित मरीज सारांश; पूरा पता और clinical notes यहाँ नहीं दिखते।</p><div style={{overflowX:'auto'}}><table style={styles.table}><thead><tr>{['Booking','Patient','Service','Date','Status'].map(x=><th key={x} style={{textAlign:'left',padding:10}}>{x}</th>)}</tr></thead><tbody>{bookings.map(b=><tr key={b.id}>{[b.bookingReference,b.patientSummary?.fullName||'—',b.serviceTypeLabel,b.serviceDate,b.statusLabel].map((v,i)=><td key={i} style={{padding:10,borderTop:'1px solid #edf2ef'}}>{v}</td>)}</tr>)}</tbody></table></div>{!bookings.length&&<p style={styles.muted}>अभी कोई booking record उपलब्ध नहीं है।</p>}</section>}
+    {tab==='marketplace'&&<AdminMarketplacePanel/>}
     {tab==='audit'&&<section style={styles.card}><h2>Security & Audit History</h2><p style={styles.muted}>संवेदनशील विवरण सर्वर द्वारा redact किए जाते हैं।</p>{audit.map(a=><article key={a.id} style={{padding:'12px 0',borderBottom:'1px solid #edf2ef'}}><strong>{a.action}</strong><div>{a.resourceType} · {a.resourceId}</div><small style={styles.muted}>{new Date(a.createdAt).toLocaleString('en-IN')}</small></article>)}{!audit.length&&<p style={styles.muted}>कोई audit record उपलब्ध नहीं है।</p>}</section>}
   </div>;
 };
