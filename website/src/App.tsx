@@ -46,6 +46,7 @@ function isAppPageRoute(value: unknown): value is AppPageRoute {
     case 'PRIVACY':
     case 'PATIENT_PROFILE':
     case 'MEDICAL_RECORDS':
+    case 'ADMIN_CONTROL':
       return true;
     case 'AUTH':
       return route.initialMode === undefined || route.initialMode === 'LOGIN' || route.initialMode === 'REGISTER';
