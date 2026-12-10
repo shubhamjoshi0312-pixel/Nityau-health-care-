@@ -430,6 +430,11 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <h3 class="subsection-title">2. Partner Service Catalog Approval Queue</h3>
           <div id="marketplace-services-container" class="table-responsive"></div>
         </div>
+        <div id="marketplace-lab-tests-card" class="card">
+          <h3 class="subsection-title">3. Lab Test Selection Review Queue</h3>
+          <p class="section-note">Only submitted lab tests appear here. Approval requires a verified lab, a valid partner-entered price and duration. Approval publishes the test to the patient catalog.</p>
+          <div id="marketplace-lab-tests-container" class="table-responsive"></div>
+        </div>
         <div id="marketplace-disputes-card" class="card hidden">
           <h3 class="subsection-title">3. Service Disputes &amp; Support Resolution</h3>
           <p class="section-note">Queue overview only. Case descriptions are encrypted at rest and are not exposed in this list; resolution controls remain unavailable until a dedicated, audited case-detail view is implemented.</p>
@@ -2137,7 +2142,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const disputesBox = document.getElementById('marketplace-disputes-container');
     const recoveriesBox = document.getElementById('marketplace-recoveries-container');
     const payoutAccountsBox = document.getElementById('marketplace-payout-accounts-container');
+    const labTestsBox = document.getElementById('marketplace-lab-tests-container');
 
+    clearNode(labTestsBox);
     clearNode(partnersBox);
     clearNode(servicesBox);
     clearNode(paymentsBox);
@@ -2161,6 +2168,10 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       if (caps && caps.canVerifyMarketplaceServices) {
         renderMarketplaceServicesTable(servicesBox, data ? data.services : []);
       }
+      if (caps && caps.canReviewMarketplacePartners) {
+        const labSelections = await apiRequest('/api/v1/admin/marketplace/lab-test-selections');
+        renderMarketplaceLabTestSelections(labTestsBox, labSelections);
+      }
       if (caps && caps.canResolveDisputes) {
         renderMarketplaceDisputesTable(disputesBox, data ? data.disputes : []);
       }
@@ -2179,6 +2190,76 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     } catch (err) {
       showInlineAlert('marketplace-feedback', err.message, 'error');
     }
+  }
+
+  function renderMarketplaceLabTestSelections(container, selections) {
+    clearNode(container);
+    const items = Array.isArray(selections) ? selections : [];
+    if (!items.length) {
+      container.appendChild(el('div', 'empty-state', 'No lab test selections are awaiting review.'));
+      return;
+    }
+    const table = el('table', 'data-table');
+    const head = el('thead');
+    const header = el('tr');
+    ['Laboratory', 'Test', 'Specimen', 'Partner price', 'Duration', 'Submitted', 'Action'].forEach((label) => header.appendChild(el('th', '', label)));
+    head.appendChild(header);
+    table.appendChild(head);
+    const body = el('tbody');
+    items.forEach((item) => {
+      const row = el('tr');
+      const partner = item.partnerProfile || {};
+      row.appendChild(el('td', '', (partner.displayName || 'Laboratory') + ' · ' + (partner.serviceCity || '-')));
+      row.appendChild(el('td', '', (item.title || item.serviceCode || '-') + (item.titleHindi ? ' / ' + item.titleHindi : '')));
+      row.appendChild(el('td', '', item.specimen || '-'));
+      row.appendChild(el('td', '', item.basePricePaise == null ? 'Not set' : formatPaiseAsInr(item.basePricePaise)));
+      row.appendChild(el('td', '', item.durationMinutes == null ? 'Not set' : String(item.durationMinutes) + ' min'));
+      row.appendChild(el('td', '', item.submittedAt ? new Date(item.submittedAt).toLocaleString() : '-'));
+      const action = el('td');
+      const approve = el('button', 'btn btn-primary', 'Approve');
+      approve.type = 'button';
+      approve.disabled = !(partner.verificationStatus === 'VERIFIED_APPROVED' && Number(item.basePricePaise) >= 100 && Number(item.durationMinutes) >= 10);
+      approve.title = approve.disabled ? 'Verified lab, price >= ₹1 and duration >= 10 minutes are required.' : 'Approve and publish this test';
+      approve.addEventListener('click', async () => {
+        if (!window.confirm('Approve this lab test and publish it in the patient catalog?')) return;
+        approve.disabled = true;
+        try {
+          await apiRequest('/api/v1/admin/marketplace/lab-test-selections/' + encodeURIComponent(item.id) + '/review', {
+            method: 'PATCH',
+            body: JSON.stringify({ decision: 'APPROVE' }),
+          });
+          showInlineAlert('marketplace-feedback', 'Lab test approved and published.', 'success');
+          await loadMarketplaceOperations();
+        } catch (err) {
+          showInlineAlert('marketplace-feedback', err.message, 'error');
+          approve.disabled = false;
+        }
+      });
+      const reject = el('button', 'btn btn-secondary', 'Reject');
+      reject.type = 'button';
+      reject.addEventListener('click', async () => {
+        const reason = window.prompt('Reason for rejection (required):');
+        if (!reason || reason.trim().length < 3) return;
+        reject.disabled = true;
+        try {
+          await apiRequest('/api/v1/admin/marketplace/lab-test-selections/' + encodeURIComponent(item.id) + '/review', {
+            method: 'PATCH',
+            body: JSON.stringify({ decision: 'REJECT', rejectionReason: reason.trim() }),
+          });
+          showInlineAlert('marketplace-feedback', 'Lab test selection rejected.', 'success');
+          await loadMarketplaceOperations();
+        } catch (err) {
+          showInlineAlert('marketplace-feedback', err.message, 'error');
+          reject.disabled = false;
+        }
+      });
+      action.appendChild(approve);
+      action.appendChild(reject);
+      row.appendChild(action);
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    container.appendChild(table);
   }
 
   function renderMarketplaceDisputesTable(container, disputes) {
