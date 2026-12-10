@@ -581,6 +581,90 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(dupRes.status, 409);
   });
 
+  it('1b. Unpriced lab test selections remain private until priced, submitted, and approved', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const createSelection = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/lab-test-selections',
+      { token: setup.partnerActor.token, body: { serviceCode: 'LAB_CBC' } }
+    );
+    assert.equal(createSelection.status, 201);
+    const selectionId = createSelection.body.data.id as string;
+
+    const patient = await seedPatientWithConsent('LAB_DRAFT_VISIBILITY');
+    const catalogBeforePricing = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?city=Jaipur',
+      { token: patient.token }
+    );
+    assert.equal(catalogBeforePricing.status, 200);
+    assert.equal(catalogBeforePricing.body.data.length, 0);
+
+    const submitWithoutPrice = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/lab-test-selections/${selectionId}/submit`,
+      { token: setup.partnerActor.token, body: {} }
+    );
+    assert.equal(submitWithoutPrice.status, 400);
+
+    const priceSelection = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/lab-test-selections/${selectionId}`,
+      {
+        token: setup.partnerActor.token,
+        body: {
+          basePricePaise: 15_000,
+          durationMinutes: 30,
+          preparationNotes: 'Lab confirms specimen handling before collection.',
+        },
+      }
+    );
+    assert.equal(priceSelection.status, 200);
+
+    const submitSelection = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/lab-test-selections/${selectionId}/submit`,
+      { token: setup.partnerActor.token, body: {} }
+    );
+    assert.equal(submitSelection.status, 200);
+
+    const reviewQueue = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/admin/marketplace/lab-test-selections',
+      { token: setup.opsAdmin.token }
+    );
+    assert.equal(reviewQueue.status, 200);
+    assert.ok(reviewQueue.body.data.some((item: any) => item.id === selectionId));
+
+    const approveSelection = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/lab-test-selections/${selectionId}/review`,
+      { token: setup.opsAdmin.token, body: { decision: 'APPROVE' } }
+    );
+    assert.equal(approveSelection.status, 200);
+    assert.ok(approveSelection.body.data.serviceCatalog.id);
+
+    const catalogAfterApproval = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?city=Jaipur',
+      { token: patient.token }
+    );
+    assert.equal(catalogAfterApproval.status, 200);
+    assert.ok(
+      catalogAfterApproval.body.data.some(
+        (item: any) => item.service.id === approveSelection.body.data.serviceCatalog.id
+      )
+    );
+  });
+
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot({
       role: UserRole.DOCTOR,
