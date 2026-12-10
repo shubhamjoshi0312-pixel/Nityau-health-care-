@@ -257,6 +257,7 @@ class Phase1HBDemoReleaseSeparationTest {
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
     composeRule.onNodeWithTag("auth_staff_portal_heading")
+      .performScrollTo()
       .assertIsDisplayed()
       .assertTextContains("Staff Portal (Server Connection Required)", substring = true)
     assertTrue(
