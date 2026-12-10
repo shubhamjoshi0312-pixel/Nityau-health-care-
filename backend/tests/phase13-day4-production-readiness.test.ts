@@ -389,38 +389,50 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       });
     assert.equal(verifyPartnerRes.status, 200);
 
-    const createServiceRes = await request(app)
-      .post('/api/v1/partner/marketplace/services')
+    // Lab partners must use the controlled master-selection workflow, not the generic service API.
+    const createSelectionRes = await request(app)
+      .post('/api/v1/partner/marketplace/lab-test-selections')
+      .set('Authorization', `Bearer ${tokenPartner}`)
+      .send({ serviceCode: 'LAB_CBC' });
+    assert.equal(createSelectionRes.status, 201);
+    const selectionId = createSelectionRes.body.data.id as string;
+
+    const setSelectionPriceRes = await request(app)
+      .patch(`/api/v1/partner/marketplace/lab-test-selections/${selectionId}`)
       .set('Authorization', `Bearer ${tokenPartner}`)
       .send({
-        serviceCode: 'CBC_PANEL_01',
-        title: 'Complete Blood Count (CBC)',
-        titleHindi: 'पूर्ण रक्त गणना (CBC)',
-        description: 'Home sample collection CBC test with NABL certified report',
-        deliveryMode: 'SAMPLE_PICKUP',
         basePricePaise: 45000,
-        homeVisitFeePaise: 5000,
         durationMinutes: 30,
-        preparationInstructions: 'No fasting required',
+        preparationNotes: 'No fasting required',
       });
-    assert.equal(createServiceRes.status, 201);
-    const serviceId = createServiceRes.body.data.id as string;
+    assert.equal(setSelectionPriceRes.status, 200);
 
-    // Unapproved service is still hidden from patient catalog
+    // An unsubmitted lab test draft is private and cannot appear in patient discovery.
     const catalogBeforeServiceApprove = await request(app)
       .get('/api/v1/patient/marketplace/catalog')
       .set('Authorization', `Bearer ${tokenPatientA}`);
     assert.equal(catalogBeforeServiceApprove.status, 200);
     assert.equal(catalogBeforeServiceApprove.body.data.length, 0);
 
-    // Approve service and create availability slot
-    const approveServiceRes = await request(app)
-      .patch(`/api/v1/admin/marketplace/services/${serviceId}/approve`)
+    const submitSelectionRes = await request(app)
+      .post(`/api/v1/partner/marketplace/lab-test-selections/${selectionId}/submit`)
+      .set('Authorization', `Bearer ${tokenPartner}`)
+      .send({});
+    assert.equal(submitSelectionRes.status, 200);
+
+    const reviewQueueRes = await request(app)
+      .get('/api/v1/admin/marketplace/lab-test-selections')
+      .set('Authorization', `Bearer ${tokenOpsAdmin}`);
+    assert.equal(reviewQueueRes.status, 200);
+    assert.ok(reviewQueueRes.body.data.some((item: { id: string }) => item.id === selectionId));
+
+    // Admin approval atomically publishes the priced test into the patient-bookable service catalog.
+    const reviewSelectionRes = await request(app)
+      .patch(`/api/v1/admin/marketplace/lab-test-selections/${selectionId}/review`)
       .set('Authorization', `Bearer ${tokenOpsAdmin}`)
-      .send({
-        approvalStatus: 'APPROVED',
-      });
-    assert.equal(approveServiceRes.status, 200);
+      .send({ decision: 'APPROVE' });
+    assert.equal(reviewSelectionRes.status, 200);
+    const serviceId = reviewSelectionRes.body.data.serviceCatalog.id as string;
 
     const slotStart = new Date(Date.now() + 2 * 3600 * 1000);
     const slotEnd = new Date(slotStart.getTime() + 60 * 60 * 1000);
