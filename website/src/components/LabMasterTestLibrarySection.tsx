@@ -3,7 +3,6 @@ import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
 import { useLanguage } from '../context/LanguageContext';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { formatPaiseToInr } from '../i18n/translations';
 
 interface LabMasterTestLibrarySectionProps {
   isVerifiedApproved: boolean;
