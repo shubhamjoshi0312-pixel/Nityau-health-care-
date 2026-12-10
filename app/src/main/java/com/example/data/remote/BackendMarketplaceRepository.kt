@@ -276,6 +276,22 @@ data class RemotePartnerRecoveryLedgerDto(
   val partnerDisputeReason: String?
 )
 
+data class RemoteLabTestSelectionDto(
+  val id: String,
+  val serviceCode: String,
+  val category: String,
+  val title: String,
+  val titleHindi: String,
+  val specimen: String,
+  val fastingRequired: Boolean,
+  val basePricePaise: Long?,
+  val preparationNotes: String?,
+  val durationMinutes: Int?,
+  val status: String,
+  val rejectionReason: String?,
+  val submittedAt: String?
+)
+
 data class RemotePartnerWorkspaceOverviewDto(
   val profile: RemotePartnerProfileDto?,
   val payoutAccounts: List<RemotePartnerPayoutAccountDto>,
@@ -639,6 +655,24 @@ class BackendMarketplaceRepository(
       )
     }
 
+    fun parseLabTestSelectionJson(json: JSONObject): RemoteLabTestSelectionDto {
+      return RemoteLabTestSelectionDto(
+        id = json.optString("id", ""),
+        serviceCode = json.optString("serviceCode", ""),
+        category = json.optString("category", ""),
+        title = json.optString("title", ""),
+        titleHindi = json.optString("titleHindi", ""),
+        specimen = json.optString("specimen", ""),
+        fastingRequired = json.optBoolean("fastingRequired", false),
+        basePricePaise = if (json.isNull("basePricePaise")) null else json.optLong("basePricePaise"),
+        preparationNotes = json.optString("preparationNotes").takeIf { it.isNotBlank() && it != "null" },
+        durationMinutes = if (json.isNull("durationMinutes")) null else json.optInt("durationMinutes"),
+        status = json.optString("status", "DRAFT"),
+        rejectionReason = json.optString("rejectionReason").takeIf { it.isNotBlank() && it != "null" },
+        submittedAt = json.optString("submittedAt").takeIf { it.isNotBlank() && it != "null" }
+      )
+    }
+
     fun parsePartnerWorkspaceOverviewJson(json: JSONObject): RemotePartnerWorkspaceOverviewDto {
       val profileObj = json.optJSONObject("profile")
       val payoutArr = json.optJSONArray("payoutAccounts") ?: JSONArray()
@@ -956,6 +990,70 @@ class BackendMarketplaceRepository(
       path = "/api/v1/partner/marketplace/workspace",
       requiresAuth = true,
       responseParser = ::parsePartnerWorkspaceOverviewJson
+    )
+  }
+
+  suspend fun getOwnLabTestSelections(): BackendApiResult<List<RemoteLabTestSelectionDto>> {
+    checkProtectedSessionGuard()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/partner/marketplace/lab-test-selections",
+      requiresAuth = true,
+      responseParser = { json ->
+        val items = json.optJSONArray("items") ?: JSONArray()
+        (0 until items.length()).mapNotNull { index ->
+          items.optJSONObject(index)?.let(::parseLabTestSelectionJson)
+        }
+      }
+    )
+  }
+
+  suspend fun createOwnLabTestSelection(serviceCode: String): BackendApiResult<RemoteLabTestSelectionDto> {
+    require(serviceCode.isNotBlank()) { "serviceCode must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().put("serviceCode", serviceCode.trim().uppercase(Locale.ROOT))
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/partner/marketplace/lab-test-selections",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = ::parseLabTestSelectionJson
+    )
+  }
+
+  suspend fun updateOwnLabTestSelection(
+    selectionId: String,
+    basePricePaise: Long?,
+    durationMinutes: Int?,
+    preparationNotes: String?
+  ): BackendApiResult<RemoteLabTestSelectionDto> {
+    require(selectionId.isNotBlank()) { "selectionId must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      if (basePricePaise != null) put("basePricePaise", basePricePaise)
+      if (durationMinutes != null) put("durationMinutes", durationMinutes)
+      if (!preparationNotes.isNullOrBlank()) put("preparationNotes", preparationNotes.trim())
+    }
+    return backendClient.executeJsonRequest(
+      method = "PATCH",
+      path = "/api/v1/partner/marketplace/lab-test-selections/${selectionId.trim()}",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = ::parseLabTestSelectionJson
+    )
+  }
+
+  suspend fun submitOwnLabTestSelectionForReview(
+    selectionId: String
+  ): BackendApiResult<RemoteLabTestSelectionDto> {
+    require(selectionId.isNotBlank()) { "selectionId must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/partner/marketplace/lab-test-selections/${selectionId.trim()}/submit",
+      requiresAuth = true,
+      requestBodyJson = JSONObject(),
+      responseParser = ::parseLabTestSelectionJson
     )
   }
 
