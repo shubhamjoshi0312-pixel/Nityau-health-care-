@@ -173,6 +173,8 @@ export class MedicalRecordsService {
       processingStartedAt: toIso(row.processingStartedAt),
       reportReadyAt: toIso(row.reportReadyAt),
       recollectionRequiredAt: toIso(row.recollectionRequiredAt),
+      // Backward-compatible alias consumed by the Android client model.
+      recollectionRequestedAt: toIso(row.recollectionRequiredAt),
       rejectedAt: toIso(row.rejectedAt),
       eventHistory: this.parseSampleEventHistory(row.eventHistoryJson),
       updatedAt: toIso(row.updatedAt),

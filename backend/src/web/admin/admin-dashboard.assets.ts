@@ -1338,23 +1338,28 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     }
   }
 
+  // Use the server-side OAuth authorization-code flow so Google returns an
+  // offline refresh token. A browser-only GIS access token expires quickly and
+  // must never be stored as a refresh token for persistent medical-report access.
   const connectGDriveBtn = document.getElementById('btn-connect-google-drive');
   if (connectGDriveBtn) {
     connectGDriveBtn.addEventListener('click', async () => {
+      connectGDriveBtn.disabled = true;
       try {
         const res = await apiRequest('/api/v1/admin/storage/google-drive/auth-url', {
           method: 'POST',
           body: {},
         });
-        if (res && res.authorizationUrl) {
-          window.location.assign(res.authorizationUrl);
+        if (!res || !res.authorizationUrl) {
+          throw new Error('Google Drive authorization URL was not returned by the backend.');
         }
+        window.location.assign(res.authorizationUrl);
       } catch (err) {
         showInlineAlert('overview-storage-feedback', err.message, 'error');
+        connectGDriveBtn.disabled = false;
       }
     });
-  }
-
+  }  
   const healthCheckGDriveBtn = document.getElementById('btn-health-check-google-drive');
   if (healthCheckGDriveBtn) {
     healthCheckGDriveBtn.addEventListener('click', async () => {

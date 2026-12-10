@@ -84,7 +84,7 @@ const VALID_SAMPLE_PDF_BUFFER = Buffer.from(
   'utf8'
 );
 
-describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admin Roles & 7 Cross-Platform Sync Flows', () => {
+describe('Phase 15: API Integration Verification — 11 Current Partner Roles, 5 Admin Roles & Simulated Client Sync', () => {
   let server: http.Server;
   let baseUrl = '';
 
@@ -98,7 +98,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     process.env.GOOGLE_DRIVE_CLIENT_ID = 'test-gdrive-client-id.apps.googleusercontent.com';
     process.env.GOOGLE_DRIVE_CLIENT_SECRET = 'test-gdrive-client-secret-value';
     process.env.GOOGLE_DRIVE_REDIRECT_URI =
-      'https://api.nityaayu.co.in/api/v1/admin/storage/google-drive/callback';
+      'https://nityaayu.co.in/api/v1/admin/storage/google-drive/callback';
     process.env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY =
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
@@ -155,12 +155,42 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
           url.startsWith('https://www.googleapis.com/upload/drive/v3/files') &&
           init.method === 'POST'
         ) {
+          const multipartBody = Buffer.isBuffer(init.body)
+            ? Buffer.from(init.body)
+            : Buffer.from(init.body as Uint8Array);
+          const contentTypeHeader =
+            (init.headers as Record<string, string>)['Content-Type'] ?? '';
+          const boundary = contentTypeHeader.match(/boundary=([^;]+)/)?.[1];
+          const headerSeparator = Buffer.from('\r\n\r\n');
+          const firstHeaderEnd = multipartBody.indexOf(headerSeparator);
+          const secondHeaderEnd =
+            firstHeaderEnd >= 0
+              ? multipartBody.indexOf(headerSeparator, firstHeaderEnd + headerSeparator.length)
+              : -1;
+          const payloadStart = secondHeaderEnd + headerSeparator.length;
+          const payloadEnd = boundary
+            ? multipartBody.lastIndexOf(Buffer.from(`\r\n--${boundary}--`))
+            : -1;
+          if (
+            !boundary ||
+            firstHeaderEnd < 0 ||
+            secondHeaderEnd < 0 ||
+            payloadEnd < payloadStart
+          ) {
+            return {
+              status: 400,
+              json: async () => ({ error: { message: 'Invalid multipart upload in test transport' } }),
+            };
+          }
+          const uploadedContent = Buffer.from(
+            multipartBody.subarray(payloadStart, payloadEnd)
+          );
           const fileId = `gdrive_file_${crypto.randomUUID()}`;
           driveFilesById.set(fileId, {
             name: 'lab-report.pdf',
             mimeType: 'application/pdf',
             parents: ['root_folder'],
-            content: VALID_SAMPLE_PDF_BUFFER,
+            content: uploadedContent,
           });
           return {
             status: 200,
@@ -249,7 +279,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     return { userId, mobile, role, token };
   }
 
-  it('1. Owner provisions all 11 Partner roles via /api/v1/admin/users, partners complete KYC onboarding, and Owner verifies all 11 into public discovery', async () => {
+  it('1. Owner provisions the 11 currently defined partner roles; 9 supported services are approved and medicine delivery remains blocked', async () => {
     const superAdmin = seedRoleActor(
       UserRole.SUPER_ADMIN,
       '9999900001',
@@ -362,7 +392,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
           mobile: spec.mobile,
           fullName: spec.businessName,
           role: spec.role,
-          initialPassword: 'PartnerPass@2026',
+          password: 'PartnerPass@2026',
         },
       });
       assert.equal(createUserRes.status, 201);
@@ -386,25 +416,26 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         {
           token: partnerToken,
           body: {
-            businessName: spec.businessName,
+            displayName: spec.businessName,
+            legalBusinessName: spec.businessName,
             registrationNumber: `REG-${spec.role}-2026`,
+            licenseAuthority: 'AYUVDWAR Test Credential Authority',
+            licenseExpiryDate: '2099-12-31T00:00:00.000Z',
             qualificationSummary: `Certified ${spec.expectedCategory}`,
-            experienceYears: 8,
-            bio: `Verified ${spec.businessName} serving Bhopal`,
-            addressLine: '101 MP Nagar Zone 1',
-            city: 'Bhopal',
-            state: 'Madhya Pradesh',
-            pincode: '462001',
-            servicePincodes: ['462001', '462011'],
-            baseHomeVisitFeePaise: 10000,
+            yearsOfExperience: 8,
+            serviceCity: 'Bhopal',
+            servicePincode: '462001',
+            serviceRadiusKm: 15,
+            clinicAddress: '101 MP Nagar Zone 1',
+            submitForVerification: true,
           },
         }
       );
-      assert.equal(profileRes.status, 200);
+      assert.equal(profileRes.status, 201);
       assert.equal(profileRes.body.data.partnerCategory, spec.expectedCategory);
       assert.equal(
         profileRes.body.data.verificationStatus,
-        'PENDING_SUPER_ADMIN_APPROVAL'
+        'PENDING_ADMIN_REVIEW'
       );
       const partnerProfileId = profileRes.body.data.id;
 
@@ -416,15 +447,39 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         {
           token: superAdmin.token,
           body: {
-            decision: 'VERIFIED_APPROVED',
-            notes: `Approved ${spec.role} KYC after credential verification`,
+            verificationStatus: 'VERIFIED_APPROVED',
+            isPubliclyListed: true,
           },
         }
       );
       assert.equal(verifyRes.status, 200);
       assert.equal(verifyRes.body.data.verificationStatus, 'VERIFIED_APPROVED');
 
-      // 5. Partner creates service catalog item
+      // Medicine ordering/delivery is intentionally blocked by the current API schema.
+      // Do not report those service flows as implemented.
+      if (spec.role === UserRole.PHARMACY || spec.role === UserRole.DELIVERY) {
+        const unsupportedServiceRes = await sendRequest(
+          baseUrl,
+          'POST',
+          '/api/v1/partner/marketplace/services',
+          {
+            token: partnerToken,
+            body: {
+              serviceCode: `${spec.role}_MEDICINE_DELIVERY_2026`,
+              title: spec.serviceTitle,
+              description: `${spec.serviceTitle} by ${spec.businessName}`,
+              deliveryMode: 'MEDICINE_DELIVERY',
+              basePricePaise: 50000,
+              homeVisitFeePaise: 0,
+              durationMinutes: 30,
+            },
+          }
+        );
+        assert.equal(unsupportedServiceRes.status, 400);
+        continue;
+      }
+
+      // Create only a service supported by the current delivery-mode contract.
       const serviceRes = await sendRequest(
         baseUrl,
         'POST',
@@ -432,36 +487,61 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         {
           token: partnerToken,
           body: {
-            serviceMode: spec.serviceMode,
+            serviceCode: `${spec.role}_SERVICE_2026`,
             title: spec.serviceTitle,
             description: `${spec.serviceTitle} by ${spec.businessName}`,
+            deliveryMode:
+              spec.role === UserRole.LAB || spec.role === UserRole.PHLEBOTOMIST
+                ? 'SAMPLE_PICKUP'
+                : spec.role === UserRole.HOSPITAL
+                  ? 'CLINIC_OR_FACILITY'
+                  : 'HOME_VISIT',
             basePricePaise: 50000,
             homeVisitFeePaise: 10000,
             durationMinutes: 45,
-            sampleType:
-              spec.role === UserRole.LAB || spec.role === UserRole.PHLEBOTOMIST
-                ? 'Blood EDTA'
-                : null,
             preparationInstructions: 'Keep prior prescriptions ready',
-            turnaroundHours: 12,
           },
         }
       );
       assert.equal(serviceRes.status, 201);
-      assert.equal(serviceRes.body.data.partnerUserId, partnerUserId);
+      assert.equal(serviceRes.body.data.partnerProfileId, partnerProfileId);
+      const approveServiceRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/admin/marketplace/services/${serviceRes.body.data.id}/approve`,
+        {
+          token: superAdmin.token,
+          body: { approvalStatus: 'APPROVED' },
+        }
+      );
+      assert.equal(approveServiceRes.status, 200);
     }
 
-    // Verify all 11 partner services are discoverable in public marketplace catalog
+    // Verify the 9 currently supported service catalog items are discoverable.
+    const catalogPatientUserId = crypto.randomUUID();
+    const catalogPatientMobile = '9888800099';
+    testPrismaAdapter.seedTestUser({
+      id: catalogPatientUserId,
+      mobile: catalogPatientMobile,
+      role: UserRole.PATIENT,
+      fullName: 'Catalog Test Patient',
+    });
+    const catalogPatientToken = cryptoUtil.signAccessToken({
+      userId: catalogPatientUserId,
+      mobile: catalogPatientMobile,
+      role: UserRole.PATIENT,
+    });
     const catalogRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/marketplace/services?city=Bhopal&pincode=462001'
+      '/api/v1/patient/marketplace/catalog?city=Bhopal&pincode=462001',
+      { token: catalogPatientToken }
     );
     assert.equal(catalogRes.status, 200);
-    assert.equal(catalogRes.body.data.length, 11);
+    assert.equal(catalogRes.body.data.length, 9);
   });
 
-  it('2. Executes all 7 Cross-Platform Synchronization Workflows (Android <-> Website), Real UserRole.LAB 6-Stage Tracking + Google Drive Report Upload, and 5-Admin RBAC', async () => {
+  it('2. Exercises API-level Android/Web synchronization with simulated clients, LAB sample tracking, mocked Google Drive transport, and 5-Admin RBAC', async () => {
     const superAdmin = seedRoleActor(
       UserRole.SUPER_ADMIN,
       '9999900001',
@@ -550,6 +630,17 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       role: UserRole.PATIENT,
     });
 
+    const marketplaceConsentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/consent',
+      {
+        token: patientAndroidToken,
+        body: { isGranted: true, consentVersion: '1.0' },
+      }
+    );
+    assert.equal(marketplaceConsentRes.status, 200);
+
     // Provision real UserRole.LAB account via SUPER_ADMIN
     const createLabRes = await sendRequest(baseUrl, 'POST', '/api/v1/admin/users', {
       token: superAdmin.token,
@@ -557,7 +648,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         mobile: '9777711111',
         fullName: 'Ayuvdwar Central Lab Partner',
         role: UserRole.LAB,
-        initialPassword: 'LabPartner@2026',
+        password: 'LabPartner@2026',
       },
     });
     assert.equal(createLabRes.status, 201);
@@ -575,20 +666,22 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       {
         token: labToken,
         body: {
-          businessName: 'Ayuvdwar Central Diagnostics',
+          displayName: 'Ayuvdwar Central Diagnostics',
+          legalBusinessName: 'Ayuvdwar Central Diagnostics',
           registrationNumber: 'NABL-MP-2026-999',
+          licenseAuthority: 'NABL',
+          licenseExpiryDate: '2099-12-31T00:00:00.000Z',
           qualificationSummary: 'NABL Accredited Pathology Laboratory',
-          experienceYears: 12,
-          addressLine: 'Arera Colony E-4',
-          city: 'Bhopal',
-          state: 'Madhya Pradesh',
-          pincode: '462001',
-          servicePincodes: ['462001'],
-          baseHomeVisitFeePaise: 5000,
+          yearsOfExperience: 12,
+          serviceCity: 'Bhopal',
+          servicePincode: '462001',
+          serviceRadiusKm: 20,
+          clinicAddress: 'Arera Colony E-4',
+          submitForVerification: true,
         },
       }
     );
-    assert.equal(labProfileRes.status, 200);
+    assert.equal(labProfileRes.status, 201);
     const labProfileId = labProfileRes.body.data.id;
 
     // Approve Lab KYC
@@ -598,7 +691,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       `/api/v1/admin/marketplace/partners/${labProfileId}/verify`,
       {
         token: superAdmin.token,
-        body: { decision: 'VERIFIED_APPROVED', notes: 'NABL certificate verified' },
+        body: { verificationStatus: 'VERIFIED_APPROVED', isPubliclyListed: true },
       }
     );
     assert.equal(approveLabRes.status, 200);
@@ -611,33 +704,42 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       {
         token: labToken,
         body: {
-          serviceMode: 'HOME_SAMPLE_COLLECTION',
+          serviceCode: 'LAB_TSH_HBA1C_2026',
           title: 'Full Body Thyroid & HbA1c Panel',
           description: 'Fasting home sample collection',
+          deliveryMode: 'SAMPLE_PICKUP',
           basePricePaise: 85000,
           homeVisitFeePaise: 5000,
           durationMinutes: 30,
-          sampleType: 'Blood',
           preparationInstructions: '10-12 hours fasting required',
-          turnaroundHours: 6,
         },
       }
     );
     assert.equal(serviceRes.status, 201);
     const serviceId = serviceRes.body.data.id;
 
+    const approveLabServiceRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/services/${serviceId}/approve`,
+      {
+        token: superAdmin.token,
+        body: { approvalStatus: 'APPROVED' },
+      }
+    );
+    assert.equal(approveLabServiceRes.status, 200);
+
     const slotRes = await sendRequest(
       baseUrl,
       'POST',
-      '/api/v1/partner/marketplace/slots',
+      '/api/v1/partner/marketplace/availability-slots',
       {
         token: labToken,
         body: {
-          serviceId,
-          serviceDate: '2026-12-20',
-          startTime: '08:00',
-          endTime: '09:00',
-          maxCapacity: 3,
+          serviceCatalogId: serviceId,
+          slotStartTime: '2026-12-20T08:00:00+05:30',
+          slotEndTime: '2026-12-20T09:00:00+05:30',
+          maxConcurrentCapacity: 3,
         },
       }
     );
@@ -655,21 +757,43 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         token: patientAndroidToken,
         headers: { 'X-Client-Platform': 'android' },
         body: {
-          serviceId,
-          slotId,
-          serviceDate: '2026-12-20',
-          addressLine: 'Flat 202, Emerald Heights',
-          landmark: 'Near AIIMS Bhopal',
-          city: 'Bhopal',
-          state: 'Madhya Pradesh',
-          pincode: '462001',
-          patientClinicalNotes: 'Fasting sample for HbA1c check',
-          collectionMode: 'HOME_COLLECTION',
+          idempotencyKey: `phase15-android-${crypto.randomUUID()}`,
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slotId,
+          patientAddress: 'Flat 202, Emerald Heights, Bhopal 462001',
+          clinicalNotes: 'Fasting sample for HbA1c check',
         },
       }
     );
     assert.equal(androidBookingRes.status, 201);
     const androidBookingId = androidBookingRes.body.data.id;
+
+    const androidPaymentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${androidBookingId}/payments`,
+      {
+        token: patientAndroidToken,
+        body: {
+          idempotencyKey: `phase15-payment-android-${crypto.randomUUID()}`,
+          amountPaise: androidBookingRes.body.data.grossTotalAmountPaise,
+          channelType: 'MANUAL_UTR_VERIFIED',
+          externalReferenceUtr: 'UTR20261209A1001',
+        },
+      }
+    );
+    assert.equal(androidPaymentRes.status, 201);
+    const androidPaymentVerifyRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${androidPaymentRes.body.data.id}/verify`,
+      {
+        token: superAdmin.token,
+        body: { decision: 'VERIFY' },
+      }
+    );
+    assert.equal(androidPaymentVerifyRes.status, 200);
 
     // Website immediately fetches bookings
     const webBookingsList1 = await sendRequest(
@@ -683,7 +807,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(webBookingsList1.status, 200);
     assert.equal(
-      webBookingsList1.body.data.some((b: any) => b.id === androidBookingId),
+      webBookingsList1.body.data.items.some((b: any) => b.id === androidBookingId),
       true
     );
 
@@ -693,15 +817,14 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const slot2Res = await sendRequest(
       baseUrl,
       'POST',
-      '/api/v1/partner/marketplace/slots',
+      '/api/v1/partner/marketplace/availability-slots',
       {
         token: labToken,
         body: {
-          serviceId,
-          serviceDate: '2026-12-21',
-          startTime: '09:00',
-          endTime: '10:00',
-          maxCapacity: 2,
+          serviceCatalogId: serviceId,
+          slotStartTime: '2026-12-21T09:00:00+05:30',
+          slotEndTime: '2026-12-21T10:00:00+05:30',
+          maxConcurrentCapacity: 3,
         },
       }
     );
@@ -715,19 +838,43 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         token: patientWebToken,
         headers: { 'X-Client-Platform': 'web' },
         body: {
-          serviceId,
-          slotId: slot2Res.body.data.id,
-          serviceDate: '2026-12-21',
-          addressLine: 'Flat 202, Emerald Heights',
-          city: 'Bhopal',
-          state: 'Madhya Pradesh',
-          pincode: '462001',
-          collectionMode: 'LAB_VISIT',
+          idempotencyKey: `phase15-web-${crypto.randomUUID()}`,
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slot2Res.body.data.id,
+          patientAddress: 'Flat 202, Emerald Heights, Bhopal 462001',
+          clinicalNotes: 'Website booking synchronization test',
         },
       }
     );
     assert.equal(webBookingRes.status, 201);
     const webBookingId = webBookingRes.body.data.id;
+
+    const webPaymentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${webBookingId}/payments`,
+      {
+        token: patientWebToken,
+        body: {
+          idempotencyKey: `phase15-payment-web-${crypto.randomUUID()}`,
+          amountPaise: webBookingRes.body.data.grossTotalAmountPaise,
+          channelType: 'MANUAL_UTR_VERIFIED',
+          externalReferenceUtr: 'UTR20261209A1002',
+        },
+      }
+    );
+    assert.equal(webPaymentRes.status, 201);
+    const webPaymentVerifyRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${webPaymentRes.body.data.id}/verify`,
+      {
+        token: superAdmin.token,
+        body: { decision: 'VERIFY' },
+      }
+    );
+    assert.equal(webPaymentVerifyRes.status, 200);
 
     // Android immediately fetches bookings and sees both
     const androidBookingsList = await sendRequest(
@@ -740,9 +887,9 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(androidBookingsList.status, 200);
-    assert.equal(androidBookingsList.body.data.length, 2);
+    assert.equal(androidBookingsList.body.data.items.length, 2);
     assert.equal(
-      androidBookingsList.body.data.some((b: any) => b.id === webBookingId),
+      androidBookingsList.body.data.items.some((b: any) => b.id === webBookingId),
       true
     );
 
@@ -752,14 +899,14 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const acceptRes = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/partner/marketplace/bookings/${androidBookingId}/decision`,
+      `/api/v1/partner/marketplace/bookings/${androidBookingId}/respond`,
       {
         token: labToken,
-        body: { accept: true },
+        body: { decision: 'ACCEPT' },
       }
     );
     assert.equal(acceptRes.status, 200);
-    assert.equal(acceptRes.body.data.status, 'PARTNER_ACCEPTED');
+    assert.equal(acceptRes.body.data.bookingStatus, 'PARTNER_ACCEPTED');
 
     // Verify UserRole.LAB can access Lab Dashboard Overview and Eligible Bookings (RBAC fix verification)
     const labOverviewRes = await sendRequest(
@@ -770,7 +917,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(labOverviewRes.status, 200);
     assert.equal(
-      labOverviewRes.body.data.metrics.totalAssignedBookings >= 2,
+      labOverviewRes.body.data.summary.totalBookings >= 2,
       true
     );
 
@@ -782,76 +929,95 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(eligibleRes.status, 200);
     assert.equal(
-      eligibleRes.body.data.some((b: any) => b.bookingId === androidBookingId),
+      eligibleRes.body.data.items.some((b: any) => b.bookingId === androidBookingId),
       true
     );
 
-    // Progress through sample tracking stages with real UserRole.LAB token
+    // Progress through the first three physical sample stages. REPORT_READY is
+    // applied only after a verified report upload, not by a manual status toggle.
     for (const status of [
       'SAMPLE_COLLECTED',
       'RECEIVED_AT_LAB',
       'PROCESSING',
-      'REPORT_READY',
     ]) {
       const sampleRes = await sendRequest(
         baseUrl,
-        'PATCH',
-        `/api/v1/partner/lab-dashboard/bookings/${androidBookingId}/sample-status`,
+        'POST',
+        `/api/v1/partner/lab-bookings/${androidBookingId}/sample-status`,
         {
           token: labToken,
           body: {
-            sampleStatus: status,
-            sampleId: 'SMP-2026-8881',
-            sampleType: 'Venous Blood',
+            status,
+            sampleBarcode: 'SMP-2026-8881',
+            sampleType: 'BLOOD',
             notes: `Stage ${status} verified`,
           },
         }
       );
       assert.equal(sampleRes.status, 200);
-      assert.equal(sampleRes.body.data.sampleStatus, status);
+      assert.equal(sampleRes.body.data.status, status);
     }
 
     // Also test RECOLLECTION_REQUIRED and REJECTED on second booking to verify all 6 states
     const accept2Res = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/partner/marketplace/bookings/${webBookingId}/decision`,
+      `/api/v1/partner/marketplace/bookings/${webBookingId}/respond`,
       {
         token: labToken,
-        body: { accept: true },
+        body: { decision: 'ACCEPT' },
       }
     );
     assert.equal(accept2Res.status, 200);
 
-    const recolRes = await sendRequest(
+    const secondSampleStartRes = await sendRequest(
       baseUrl,
-      'PATCH',
-      `/api/v1/partner/lab-dashboard/bookings/${webBookingId}/sample-status`,
+      'POST',
+      `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
       {
         token: labToken,
         body: {
-          sampleStatus: 'RECOLLECTION_REQUIRED',
-          recollectionReason: 'Hemolyzed sample requires fresh collection',
+          sampleBarcode: 'SMP-2026-8882',
+          sampleType: 'BLOOD',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(secondSampleStartRes.status, 200);
+
+    const recolRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
+      {
+        token: labToken,
+        body: {
+          sampleBarcode: 'SMP-2026-8882',
+          sampleType: 'BLOOD',
+          status: 'RECOLLECTION_REQUIRED',
+          reason: 'Hemolyzed sample requires fresh collection',
         },
       }
     );
     assert.equal(recolRes.status, 200);
-    assert.equal(recolRes.body.data.sampleStatus, 'RECOLLECTION_REQUIRED');
+    assert.equal(recolRes.body.data.status, 'RECOLLECTION_REQUIRED');
 
     const rejectSampleRes = await sendRequest(
       baseUrl,
-      'PATCH',
-      `/api/v1/partner/lab-dashboard/bookings/${webBookingId}/sample-status`,
+      'POST',
+      `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
       {
         token: labToken,
         body: {
-          sampleStatus: 'REJECTED',
-          rejectionReason: 'Insufficient sample volume',
+          sampleBarcode: 'SMP-2026-8882',
+          sampleType: 'BLOOD',
+          status: 'REJECTED',
+          reason: 'Insufficient sample volume',
         },
       }
     );
     assert.equal(rejectSampleRes.status, 200);
-    assert.equal(rejectSampleRes.body.data.sampleStatus, 'REJECTED');
+    assert.equal(rejectSampleRes.body.data.status, 'REJECTED');
 
     // =========================================================================
     // SYNC FLOW 4: Lab uploads Report -> Immediately visible & downloadable on Android & Website
@@ -870,13 +1036,14 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         body: {
           bookingId: androidBookingId,
           title: 'HbA1c & Thyroid Complete Report',
-          reportCategory: 'BLOOD_TEST',
-          sampleType: 'Venous Blood',
-          sampleId: 'SMP-2026-8881',
+          category: 'LAB_REPORT',
+          reportDate: '2026-12-09',
+          sampleType: 'BLOOD',
+          sampleBarcode: 'SMP-2026-8881',
           notes: 'HbA1c 5.4% - Normal range',
           fileName: 'hba1c-thyroid-report.pdf',
           mimeType: 'application/pdf',
-          fileBase64: VALID_SAMPLE_PDF_BUFFER.toString('base64'),
+          fileContentBase64: VALID_SAMPLE_PDF_BUFFER.toString('base64'),
         },
       }
     );
@@ -893,7 +1060,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(webRecordsRes.status, 200);
     assert.equal(
-      webRecordsRes.body.data.some((d: any) => d.id === reportDocId),
+      webRecordsRes.body.data.items.some((d: any) => d.id === reportDocId),
       true
     );
 
@@ -901,7 +1068,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const androidDownloadRes = await sendRequest(
       baseUrl,
       'GET',
-      `/api/v1/patient/medical-records/${reportDocId}/download`,
+      `/api/v1/patient/medical-records/${reportDocId}/download?format=binary`,
       { token: patientAndroidToken }
     );
     assert.equal(androidDownloadRes.status, 200);
@@ -916,23 +1083,11 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     // =========================================================================
     const pauseProfileRes = await sendRequest(
       baseUrl,
-      'POST',
+      'PATCH',
       '/api/v1/partner/marketplace/profile',
       {
         token: labToken,
-        body: {
-          businessName: 'Ayuvdwar Central Diagnostics',
-          registrationNumber: 'NABL-MP-2026-999',
-          qualificationSummary: 'NABL Accredited Pathology Laboratory',
-          experienceYears: 12,
-          addressLine: 'Arera Colony E-4',
-          city: 'Bhopal',
-          state: 'Madhya Pradesh',
-          pincode: '462001',
-          servicePincodes: ['462001'],
-          baseHomeVisitFeePaise: 5000,
-          isAcceptingBookings: false,
-        },
+        body: { isAcceptingBookings: false },
       }
     );
     assert.equal(pauseProfileRes.status, 200);
@@ -944,7 +1099,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const updateProfileWebRes = await sendRequest(
       baseUrl,
       'PATCH',
-      '/api/v1/patients/me',
+      '/api/v1/patient/profile',
       {
         token: patientWebToken,
         body: {
@@ -960,15 +1115,15 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const getProfileAndroidRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/patients/me',
+      '/api/v1/patient/profile',
       { token: patientAndroidToken }
     );
     assert.equal(getProfileAndroidRes.status, 200);
     assert.equal(
-      getProfileAndroidRes.body.data.addressLine1,
+      getProfileAndroidRes.body.data.address.line1,
       'Villa 42, Shyamla Hills'
     );
-    assert.equal(getProfileAndroidRes.body.data.pincode, '462002');
+    assert.equal(getProfileAndroidRes.body.data.address.pincode, '462002');
 
     // =========================================================================
     // SYNC FLOW 6: Logout revokes JWT jti -> Immediate 401 UNAUTHORIZED
@@ -981,7 +1136,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const afterLogoutRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/patients/me',
+      '/api/v1/patient/profile',
       { token: patientWebToken }
     );
     assert.equal(afterLogoutRes.status, 401);
@@ -993,7 +1148,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const finMedRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/medical-records/overview',
+      '/api/v1/admin/medical-records/audit-overview',
       { token: financeAdmin.token }
     );
     assert.equal(finMedRes.status, 403);
@@ -1002,51 +1157,55 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const supMedRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/medical-records/overview',
+      '/api/v1/admin/medical-records/audit-overview',
       { token: supportAdmin.token }
     );
     assert.equal(supMedRes.status, 403);
 
-    // OPERATIONS_ADMIN, CLINICAL_ADMIN, and SUPER_ADMIN can view medical records governance overview
+    // Sensitive medical-record governance audit overview is SUPER_ADMIN-only.
     const opsMedRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/medical-records/overview',
+      '/api/v1/admin/medical-records/audit-overview',
       { token: opsAdmin.token }
     );
-    assert.equal(opsMedRes.status, 200);
+    assert.equal(opsMedRes.status, 403);
 
     const clinMedRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/medical-records/overview',
+      '/api/v1/admin/medical-records/audit-overview',
       { token: clinicalAdmin.token }
     );
-    assert.equal(clinMedRes.status, 200);
+    assert.equal(clinMedRes.status, 403);
 
     const supAdminMedRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/medical-records/overview',
+      '/api/v1/admin/medical-records/audit-overview',
       { token: superAdmin.token }
     );
     assert.equal(supAdminMedRes.status, 200);
 
-    // FINANCE_ADMIN and SUPER_ADMIN can view financial reconciliation, while CLINICAL_ADMIN cannot
+    // Finance data is role-filtered: FINANCE_ADMIN can manage it; CLINICAL_ADMIN receives no finance records.
     const finRecRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/marketplace/reconciliation',
+      '/api/v1/admin/marketplace/overview',
       { token: financeAdmin.token }
     );
     assert.equal(finRecRes.status, 200);
+    assert.equal(finRecRes.body.data.roleCapabilities.canManageFinance, true);
 
     const clinRecRes = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/admin/marketplace/reconciliation',
+      '/api/v1/admin/marketplace/overview',
       { token: clinicalAdmin.token }
     );
-    assert.equal(clinRecRes.status, 403);
+    assert.equal(clinRecRes.status, 200);
+    assert.equal(clinRecRes.body.data.roleCapabilities.canManageFinance, false);
+    assert.equal(clinRecRes.body.data.payments.length, 0);
+    assert.equal(clinRecRes.body.data.settlements.length, 0);
   });
 });
