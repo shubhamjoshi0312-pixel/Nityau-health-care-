@@ -9,6 +9,7 @@ type Page<T> = { items: T[]; pagination: { limit: number; offset: number; total:
 type AdminUser = { id: string; mobile: string; role: string; fullName: string | null; isActive: boolean; createdAt: string; lastLoginAt: string | null };
 type Booking = { id: string; bookingReference: string; serviceTypeLabel: string; shiftTypeLabel: string; serviceDate: string; statusLabel: string; patientSummary?: { fullName: string | null; mobile: string | null } };
 type Audit = { id: string; action: string; resourceType: string; resourceId: string; createdAt: string; details?: Record<string, unknown> | null };
+type AdminNotification = { id:string; category:string; severity:string; title:string; message:string; targetScreen:string; targetSection:string; createdAt:string; isRead:boolean };
 const maskMobile = (mobile: string): string => mobile.length === 10 ? '••••••' + mobile.slice(-4) : '••••';
 const roles = ['OPERATIONS_ADMIN','FINANCE_ADMIN','CLINICAL_ADMIN','SUPPORT_ADMIN','DOCTOR','LAB','PHARMACY','HOSPITAL','STAFF_NURSE','GDA','CRITICAL_CARE_NURSE','ICU_NURSE','PHYSIOTHERAPIST','PHLEBOTOMIST','DELIVERY'] as const;
 const styles: Record<string, React.CSSProperties> = {
@@ -32,6 +33,10 @@ export const AdminControlCenterPage: React.FC = () => {
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [notifications,setNotifications]=useState<AdminNotification[]>([]);
+  const [unreadCount,setUnreadCount]=useState(0);
+  const [notificationError,setNotificationError]=useState('');
+  const [unreadOnly,setUnreadOnly]=useState(false);
   const [showCreate,setShowCreate]=useState(false);
   const [form,setForm]=useState({fullName:'',mobile:'',password:'',role:'OPERATIONS_ADMIN'});
   const isSuper=user?.role==='SUPER_ADMIN';
@@ -50,7 +55,30 @@ export const AdminControlCenterPage: React.FC = () => {
     }catch(e){setError(e instanceof Error?e.message:'डेटा लोड नहीं हो सका।');}
     finally{setLoading(false);}
   },[canUsers,canBookings,canAudit]);
+  const loadNotifications=useCallback(async()=>{
+    if(!['SUPER_ADMIN','OPERATIONS_ADMIN','FINANCE_ADMIN','CLINICAL_ADMIN','SUPPORT_ADMIN'].includes(user?.role||''))return;
+    setNotificationError('');
+    try{
+      const result=await apiRequest<{items:AdminNotification[];unreadCount:number}>('/admin/notifications'+(unreadOnly?'?unreadOnly=true':''));
+      setNotifications(Array.isArray(result.items)?result.items:[]);
+      setUnreadCount(typeof result.unreadCount==='number'?result.unreadCount:0);
+    }catch(e){setNotificationError(e instanceof Error?e.message:'सूचनाएँ लोड नहीं हो सकीं।');}
+  },[user?.role,unreadOnly]);
+  const markNotificationRead=async(id:string)=>{
+    try{await apiRequest('/admin/notifications/'+encodeURIComponent(id)+'/read',{method:'POST',body:{}});await loadNotifications();}
+    catch(e){setNotificationError(e instanceof Error?e.message:'सूचना अपडेट नहीं हुई।');}
+  };
+  const openNotification=async(n:AdminNotification)=>{
+    if(!n.isRead)await markNotificationRead(n.id);
+    const target=(n.targetSection||n.targetScreen||'').toLowerCase();
+    if(target.includes('partner')||target.includes('service')||target.includes('marketplace')||target.includes('lab')||target.includes('payout')||target.includes('refund')||target.includes('dispute'))setTab('marketplace');
+    else if(target.includes('audit'))setTab('audit');
+    else if(target.includes('booking'))setTab('bookings');
+    else if(target.includes('user'))setTab('users');
+    else setTab('overview');
+  };
   useEffect(()=>{void load();},[load]);
+  useEffect(()=>{void loadNotifications();},[loadNotifications]);
   const createUser=async(e:React.FormEvent)=>{
     e.preventDefault();setError('');setNotice('');
     try{await apiRequest('/admin/users',{method:'POST',body:form});setNotice('नया अकाउंट सफलतापूर्वक बनाया गया।');setForm({fullName:'',mobile:'',password:'',role:'OPERATIONS_ADMIN'});setShowCreate(false);await load();}
@@ -73,7 +101,7 @@ export const AdminControlCenterPage: React.FC = () => {
       {canUsers&&<div style={styles.card}><div style={styles.muted}>कुल अकाउंट</div><strong style={{fontSize:30}}>{totals.users}</strong></div>}
       {canBookings&&<div style={styles.card}><div style={styles.muted}>Home-care बुकिंग</div><strong style={{fontSize:30}}>{totals.bookings}</strong></div>}
       {canAudit&&<div style={styles.card}><div style={styles.muted}>Audit records</div><strong style={{fontSize:30}}>{totals.audit}</strong></div>}
-    </div><div style={{...styles.card,marginTop:14}}><h3>त्वरित नियंत्रण</h3><p style={styles.muted}>यह पैनल लाइव Backend API से उपलब्ध डेटा दिखाता है। जो मॉड्यूल अभी Backend में उपलब्ध नहीं हैं, उन्हें नकली संख्या या नकली कार्रवाई के रूप में नहीं दिखाया जाएगा।</p><ul><li>केवल अधिकृत Admin role को प्रवेश।</li><li>हर अकाउंट स्थिति बदलाव में कारण आवश्यक।</li><li>रोगी के निजी मेडिकल रिकॉर्ड इस सामान्य Admin स्क्रीन में नहीं दिखते।</li><li>Partner approvals, UPI verification, payout UTR, payment review, refund और dispute controls Partner / Finance tab में role के अनुसार उपलब्ध हैं।</li></ul></div></>}
+    </div><div style={{...styles.card,marginTop:14}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}><div><h3 style={{marginBottom:4}}>Admin Notifications</h3><p style={styles.muted}>लंबित प्रशासनिक कार्य और उनकी स्थिति · {unreadCount} unread</p></div><div><button style={{...styles.button,background:'#e8f2ed',color:'#164c3b'}} onClick={()=>setUnreadOnly(v=>!v)}>{unreadOnly?'सभी सूचनाएँ':'केवल Unread'}</button><button style={{...styles.button,background:'#08765b',color:'#fff'}} onClick={()=>void loadNotifications()}>Refresh</button><button style={{...styles.button,background:'#e8f2ed',color:'#164c3b'}} disabled={unreadCount===0} onClick={async()=>{try{await apiRequest('/admin/notifications/read-all',{method:'POST',body:{}});await loadNotifications();}catch(e){setNotificationError(e instanceof Error?e.message:'सूचनाएँ अपडेट नहीं हुईं।');}}}>सभी पढ़ें</button></div></div>{notificationError&&<p role="alert" style={{color:'#a22'}}>{notificationError}</p>}{notifications.length===0?<p style={styles.muted}>अभी कोई सूचना उपलब्ध नहीं है।</p>:<div style={{display:'grid',gap:8}}>{notifications.map(n=><article key={n.id} style={{border:'1px solid #dce9e3',borderRadius:10,padding:12,background:n.isRead?'#fff':'#f1faf5'}}><div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><strong>{n.title||n.category}</strong><span style={styles.muted}>{n.isRead?'READ':'UNREAD'} · {n.severity}</span></div><p style={{margin:'6px 0'}}>{n.message}</p><small style={styles.muted}>{n.createdAt?new Date(n.createdAt).toLocaleString('en-IN'):'—'}</small><div style={{display:'flex',gap:8,marginTop:8}}><button style={{...styles.button,background:'#08765b',color:'#fff'}} onClick={()=>void openNotification(n)}>Open Section</button>{!n.isRead&&<button style={{...styles.button,background:'#e8f2ed',color:'#164c3b'}} onClick={()=>void markNotificationRead(n.id)}>Mark Read</button>}</div></article>)}</div>}</div><div style={{...styles.card,marginTop:14}}><h3>त्वरित नियंत्रण</h3><p style={styles.muted}>यह पैनल लाइव Backend API से उपलब्ध डेटा दिखाता है। जो मॉड्यूल अभी Backend में उपलब्ध नहीं हैं, उन्हें नकली संख्या या नकली कार्रवाई के रूप में नहीं दिखाया जाएगा।</p><ul><li>केवल अधिकृत Admin role को प्रवेश।</li><li>हर अकाउंट स्थिति बदलाव में कारण आवश्यक।</li><li>रोगी के निजी मेडिकल रिकॉर्ड इस सामान्य Admin स्क्रीन में नहीं दिखते।</li><li>Partner approvals, UPI verification, payout UTR, payment review, refund और dispute controls Partner / Finance tab में role के अनुसार उपलब्ध हैं।</li></ul></div></>}
     {tab==='users'&&<section style={styles.card}><div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><div><h2 style={{margin:0}}>अकाउंट प्रबंधन</h2><p style={styles.muted}>व्यक्तिगत अकाउंट डेटा सीमित; पासवर्ड कभी वापस नहीं दिखता।</p></div>{isSuper&&<button style={{...styles.button,background:'#08765b',color:'#fff'}} onClick={()=>setShowCreate(v=>!v)}>+ नया अकाउंट</button>}</div>
       {showCreate&&isSuper&&<form onSubmit={createUser} style={{...styles.card,margin:'1rem 0',background:'#f5faf7',display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10}}><label>पूरा नाम<input required minLength={2} style={styles.input} value={form.fullName} onChange={e=>setForm({...form,fullName:e.target.value})}/></label><label>मोबाइल नंबर<input required pattern="[6-9][0-9]{9}" maxLength={10} style={styles.input} value={form.mobile} onChange={e=>setForm({...form,mobile:e.target.value})}/></label><label>अस्थायी पासवर्ड<input required minLength={8} type="password" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,128}" title="कम से कम 8 अक्षर, एक English letter और एक अंक जरूरी है" style={styles.input} value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/></label><label>Role<select style={styles.input} value={form.role} onChange={e=>setForm({...form,role:e.target.value})}>{roles.map(r=><option key={r}>{r}</option>)}</select></label><button style={{...styles.button,background:'#08765b',color:'#fff',alignSelf:'end'}}>Create account</button></form>}
       <div style={{overflowX:'auto'}}><table style={styles.table}><thead><tr>{['नाम','मोबाइल','Role','स्थिति','बनाया गया','Action'].map(x=><th key={x} style={{textAlign:'left',padding:10,borderBottom:'1px solid #dce9e3'}}>{x}</th>)}</tr></thead><tbody>{users.map(u=><tr key={u.id}>{[u.fullName||'—',maskMobile(u.mobile),u.role,u.isActive?'Active':'Inactive',new Date(u.createdAt).toLocaleDateString('en-IN')].map((v,i)=><td key={i} style={{padding:10,borderBottom:'1px solid #edf2ef'}}>{v}</td>)}<td style={{padding:10}}>{(isSuper||u.role==='PATIENT')&&<button style={{...styles.button,background:u.isActive?'#fff0e9':'#e5f5eb',color:u.isActive?'#9a421f':'#17633f'}} onClick={()=>void toggleUser(u)}>{u.isActive?'Deactivate':'Activate'}</button>}</td></tr>)}</tbody></table></div>
