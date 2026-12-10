@@ -69,6 +69,30 @@ export class MedicalRecordsService {
     }
   }
 
+  private verifyDownloadedDocumentIntegrity(
+    fileBuffer: Buffer,
+    expectedChecksumSha256: string
+  ): void {
+    const normalizedExpected = String(expectedChecksumSha256 ?? '').toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(normalizedExpected)) {
+      throw new AppError(
+        ErrorCodes.INTERNAL_ERROR,
+        'Stored medical document checksum is invalid; download blocked.',
+        500
+      );
+    }
+
+    const actual = crypto.createHash('sha256').update(fileBuffer).digest();
+    const expected = Buffer.from(normalizedExpected, 'hex');
+    if (!crypto.timingSafeEqual(actual, expected)) {
+      throw new AppError(
+        ErrorCodes.SERVICE_UNAVAILABLE,
+        'Medical document integrity verification failed; download blocked.',
+        503
+      );
+    }
+  }
+
   private assertSuperAdminOnly(role: UserRole): void {
     if (role !== UserRole.SUPER_ADMIN) {
       throw new AppError(
@@ -602,6 +626,7 @@ export class MedicalRecordsService {
     const downloaded = await this.storageProvider.downloadPatientDocument({
       driveFileId: doc.driveFileId,
     });
+    this.verifyDownloadedDocumentIntegrity(downloaded.fileBuffer, doc.checksumSha256);
 
     await prisma.medicalDocumentAccessLog.create({
       data: {
@@ -2206,6 +2231,7 @@ export class MedicalRecordsService {
     const downloaded = await this.storageProvider.downloadPatientDocument({
       driveFileId: doc.driveFileId,
     });
+    this.verifyDownloadedDocumentIntegrity(downloaded.fileBuffer, doc.checksumSha256);
 
     const now = new Date();
     const updatedShare = await prisma.medicalDocumentShare.update({
