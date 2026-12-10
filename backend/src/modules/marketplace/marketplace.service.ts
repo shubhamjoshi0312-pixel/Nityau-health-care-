@@ -1727,8 +1727,6 @@ export class MarketplaceService {
           if (!svc || svc.partnerProfileId !== profile.id) {
             throw new AppError('Service catalog item does not belong to this partner', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
           }
-        }
-
           if (svc.basePricePaise < 100 || !svc.isActive || svc.approvalStatus !== ServiceApprovalStatus.APPROVED) {
             throw new AppError('Availability can only be created for an active, approved service with a valid price', 400, ErrorCodes.VALIDATION_ERROR);
           }
