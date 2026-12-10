@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -249,10 +250,9 @@ class Phase1HBDemoReleaseSeparationTest {
       0,
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
-    assertTrue(
-      "Release mode without backend URL must display 'Staff Portal (Server Connection Required)'. Actual semantics: " + composeRule.onRoot().printToString(),
-      composeRule.onAllNodesWithText("Staff Portal (Server Connection Required)", substring = true).fetchSemanticsNodes().isNotEmpty()
-    )
+    composeRule.onNodeWithTag("auth_staff_portal_heading")
+      .assertIsDisplayed()
+      .assertTextContains("Staff Portal (Server Connection Required)", substring = true)
     assertTrue(
       "Release mode staff submit button must display 'Server Connection Required'",
       composeRule.onAllNodesWithText("Server Connection Required", substring = true).fetchSemanticsNodes().isNotEmpty()
