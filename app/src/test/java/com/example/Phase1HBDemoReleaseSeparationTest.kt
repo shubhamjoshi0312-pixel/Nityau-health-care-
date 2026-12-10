@@ -250,7 +250,7 @@ class Phase1HBDemoReleaseSeparationTest {
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
     assertTrue(
-      "Release mode without backend URL must display 'Staff Portal (Server Connection Required)'",
+      "Release mode without backend URL must display 'Staff Portal (Server Connection Required)'. Actual semantics: " + composeRule.onRoot().printToString(),
       composeRule.onAllNodesWithText("Staff Portal (Server Connection Required)", substring = true).fetchSemanticsNodes().isNotEmpty()
     )
     assertTrue(
