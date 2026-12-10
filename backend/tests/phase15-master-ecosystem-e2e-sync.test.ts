@@ -575,16 +575,17 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       {
         token: labToken,
         body: {
-          businessName: 'Ayuvdwar Central Diagnostics',
+          displayName: 'Ayuvdwar Central Diagnostics',
+          legalBusinessName: 'Ayuvdwar Central Diagnostics',
           registrationNumber: 'NABL-MP-2026-999',
+          licenseAuthority: 'NABL',
+          licenseExpiryDate: '2030-12-31T00:00:00.000Z',
           qualificationSummary: 'NABL Accredited Pathology Laboratory',
-          experienceYears: 12,
-          addressLine: 'Arera Colony E-4',
-          city: 'Bhopal',
-          state: 'Madhya Pradesh',
-          pincode: '462001',
-          servicePincodes: ['462001'],
-          baseHomeVisitFeePaise: 5000,
+          yearsOfExperience: 12,
+          serviceCity: 'Bhopal',
+          servicePincode: '462001',
+          clinicAddress: 'Arera Colony E-4, Bhopal, Madhya Pradesh',
+          submitForVerification: true,
         },
       }
     );
