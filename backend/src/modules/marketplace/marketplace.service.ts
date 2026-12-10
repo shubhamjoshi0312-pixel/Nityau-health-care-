@@ -63,6 +63,7 @@ import {
   createPayoutAccountSchema,
   createPayoutRequestSchema,
   createRefundRequestSchema,
+  labMasterTestSearchQuerySchema,
   partnerDisputeRecoverySchema,
   partnerRespondBookingSchema,
   patientConfirmCompletionSchema,
@@ -70,13 +71,21 @@ import {
   publicCatalogSearchQuerySchema,
   registerPartnerProfileSchema,
   rescheduleMarketplaceBookingSchema,
+  selectLabMasterTestSchema,
   submitBookingPaymentSchema,
   topUpRefundReserveSchema,
   updateAvailabilitySlotSchema,
+  updateLabMasterTestSchema,
   updatePartnerProfileSchema,
   updatePartnerServiceCatalogSchema,
   upsertCommissionConfigSchema,
 } from './marketplace.schemas.js';
+import {
+  getLabMasterTestByCode,
+  LAB_MASTER_CATEGORIES,
+  LAB_MASTER_TEST_LIBRARY,
+  searchLabMasterTestLibrary,
+} from './lab-master-library.js';
 import {
   ACTIVE_CAPACITY_BOOKING_STATUSES,
   FACILITY_PARTNER_CATEGORIES,
@@ -843,6 +852,13 @@ export class MarketplaceService {
       }
 
       if (input.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED) {
+        if (profile.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED) {
+          throw new AppError(
+            'Partner profile is already VERIFIED_APPROVED. Duplicate approval is not permitted.',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
         if (new Date(profile.licenseExpiryDate).getTime() <= Date.now()) {
           throw new AppError('Cannot approve partner profile with an expired professional license', 400, ErrorCodes.VALIDATION_ERROR);
         }
@@ -1325,6 +1341,17 @@ export class MarketplaceService {
         serviceCatalogId
       );
 
+      if (
+        input.approvalStatus === ServiceApprovalStatus.APPROVED &&
+        existing.approvalStatus === ServiceApprovalStatus.APPROVED
+      ) {
+        throw new AppError(
+          'Service catalog item is already APPROVED. Duplicate approval is not permitted.',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+
       const record = await tx.partnerServiceCatalog.update({
         where: { id: serviceCatalogId },
         data: {
@@ -1352,6 +1379,465 @@ export class MarketplaceService {
         tx
       );
       return record;
+    });
+    this.recordLockTrace(tracker);
+    return updated;
+  }
+
+  // ==========================================================================
+  // 5B. CENTRAL DIAGNOSTIC LAB MASTER TEST LIBRARY WORKFLOWS
+  // ==========================================================================
+
+  async listPublicLabMasterTestLibrary(rawQuery: unknown) {
+    const query = parseZodOrThrow<ReturnType<typeof labMasterTestSearchQuerySchema.parse>>(
+      labMasterTestSearchQuerySchema,
+      rawQuery ?? {}
+    );
+    const libraryResult = searchLabMasterTestLibrary(query);
+
+    const now = new Date();
+    const verifiedLabs = await prisma.partnerProfile.findMany({
+      where: {
+        partnerCategory: PartnerCategory.LABORATORY,
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+      },
+    });
+    const activeLabs = verifiedLabs.filter(
+      (p) => new Date(p.licenseExpiryDate).getTime() > now.getTime()
+    );
+    const activeLabMap = new Map(activeLabs.map((p) => [p.id, p]));
+
+    const approvedLabServices =
+      activeLabs.length > 0
+        ? await prisma.partnerServiceCatalog.findMany({
+            where: {
+              partnerProfileId: { in: Array.from(activeLabMap.keys()) },
+              approvalStatus: ServiceApprovalStatus.APPROVED,
+              isActive: true,
+            },
+          })
+        : [];
+
+    const offeringsByTestCode = new Map<string, Array<Record<string, any>>>();
+    for (const svc of approvedLabServices) {
+      const code = String(svc.serviceCode).toUpperCase();
+      const lab = activeLabMap.get(svc.partnerProfileId);
+      if (!lab) continue;
+      const list = offeringsByTestCode.get(code) ?? [];
+      list.push({
+        serviceCatalogId: svc.id,
+        partnerProfileId: lab.id,
+        laboratoryName: lab.displayName,
+        city: lab.serviceCity,
+        pincode: lab.servicePincode,
+        basePricePaise: svc.basePricePaise,
+        homeVisitFeePaise: svc.homeVisitFeePaise,
+        homeCollectionAvailable:
+          svc.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP,
+        deliveryMode: svc.deliveryMode,
+        durationMinutes: svc.durationMinutes,
+        preparationInstructions: svc.preparationInstructions,
+      });
+      offeringsByTestCode.set(code, list);
+    }
+
+    return {
+      categories: libraryResult.categories,
+      totalCount: libraryResult.totalCount,
+      items: libraryResult.items.map((masterTest) => {
+        const verifiedLabOfferings =
+          offeringsByTestCode.get(masterTest.testCode.toUpperCase()) ?? [];
+        return {
+          ...masterTest,
+          availableLabCount: verifiedLabOfferings.length,
+          verifiedLabOfferings,
+        };
+      }),
+    };
+  }
+
+  async getPartnerLabMasterTestLibrary(
+    actor: { userId: string; role: UserRole },
+    rawQuery: unknown
+  ) {
+    const allowedLabRoles = new Set<UserRole>([
+      UserRole.LAB,
+      UserRole.PHLEBOTOMIST,
+      UserRole.HOSPITAL,
+      UserRole.SUPER_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+    ]);
+    if (!allowedLabRoles.has(actor.role)) {
+      throw new AppError(
+        'Only laboratory, diagnostic, hospital, or clinical admin accounts can access the Partner Lab Master Test Library',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const query = parseZodOrThrow<ReturnType<typeof labMasterTestSearchQuerySchema.parse>>(
+      labMasterTestSearchQuerySchema,
+      rawQuery ?? {}
+    );
+    const libraryResult = searchLabMasterTestLibrary(query);
+
+    const profile = await prisma.partnerProfile.findUnique({
+      where: { userId: actor.userId },
+    });
+
+    const ownServices = profile
+      ? await prisma.partnerServiceCatalog.findMany({
+          where: { partnerProfileId: profile.id },
+        })
+      : [];
+
+    const ownServiceByCode = new Map<string, Record<string, any>>(
+      ownServices.map((s) => [String(s.serviceCode).toUpperCase(), s])
+    );
+
+    return {
+      partnerProfileId: profile?.id ?? null,
+      partnerVerificationStatus: profile?.verificationStatus ?? 'NOT_REGISTERED',
+      categories: libraryResult.categories,
+      totalMasterTestsCount: libraryResult.totalCount,
+      selectedByLabCount: ownServices.filter((s) =>
+        getLabMasterTestByCode(String(s.serviceCode))
+      ).length,
+      items: libraryResult.items.map((masterTest) => {
+        const configured = ownServiceByCode.get(masterTest.testCode.toUpperCase()) ?? null;
+        return {
+          ...masterTest,
+          labConfiguration: configured
+            ? {
+                serviceCatalogId: configured.id,
+                isSelectedByLab: true,
+                isEnabled: Boolean(configured.isActive),
+                basePricePaise: configured.basePricePaise,
+                homeVisitFeePaise: configured.homeVisitFeePaise,
+                homeCollectionAvailable:
+                  configured.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP,
+                deliveryMode: configured.deliveryMode,
+                durationMinutes: configured.durationMinutes,
+                preparationInstructions: configured.preparationInstructions,
+                approvalStatus: configured.approvalStatus,
+                rejectionReason: configured.rejectionReason ?? null,
+                updatedAt: configured.updatedAt,
+              }
+            : null,
+        };
+      }),
+    };
+  }
+
+  async selectLabMasterTestForPartner(
+    actor: { userId: string; role: UserRole },
+    rawPayload: unknown
+  ) {
+    if (actor.role !== UserRole.LAB && actor.role !== UserRole.HOSPITAL) {
+      throw new AppError(
+        'Only LABORATORY or HOSPITAL partners can configure diagnostic tests from the Master Test Library',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const input = parseZodOrThrow<ReturnType<typeof selectLabMasterTestSchema.parse>>(
+      selectLabMasterTestSchema,
+      rawPayload
+    );
+
+    const masterTest = getLabMasterTestByCode(input.testCode);
+    if (!masterTest) {
+      throw new AppError(
+        `Diagnostic test code ${input.testCode} was not found in the Central Lab Master Test Library`,
+        404,
+        ErrorCodes.RESOURCE_NOT_FOUND
+      );
+    }
+
+    if (input.homeCollectionAvailable && !masterTest.homeCollectionSupported) {
+      throw new AppError(
+        `Test ${masterTest.testCode} (${masterTest.englishName}) requires clinical facility collection and cannot be configured for home sample collection`,
+        400,
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
+
+    const deliveryMode = input.homeCollectionAvailable
+      ? ServiceDeliveryMode.SAMPLE_PICKUP
+      : ServiceDeliveryMode.CLINIC_OR_FACILITY;
+
+    const effectiveHomeVisitFeePaise = input.homeCollectionAvailable
+      ? input.homeVisitFeePaise
+      : 0;
+    const turnaroundHours = input.turnaroundHours ?? masterTest.defaultTurnaroundHours;
+    const durationMinutes = input.durationMinutes ?? masterTest.defaultDurationMinutes;
+
+    const descriptionText = [
+      `${masterTest.standardName} (${masterTest.category})`,
+      `Sample: ${masterTest.sampleType}`,
+      `Estimated Report Turnaround: ${turnaroundHours} hours`,
+      `Unit: ${masterTest.unit}`,
+      `Verified Reference Range: ${masterTest.referenceRangeSummary}`,
+      masterTest.clinicalDisclaimer,
+    ].join(' | ');
+
+    const preparationText =
+      input.customPreparationInstructions ??
+      `${masterTest.preparationInstructions} (${masterTest.preparationInstructionsHindi})`;
+
+    const tracker = new LockOrderTracker();
+    try {
+      const created = await runSerializableTransaction(async (tx) => {
+        tracker.acquire(LockLevel.L1_USER, 'User', actor.userId);
+        const profile = await tx.partnerProfile.findUnique({
+          where: { userId: actor.userId },
+        });
+        if (!profile) {
+          throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+        tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
+
+        const existingForCode = await tx.partnerServiceCatalog.findFirst({
+          where: {
+            partnerProfileId: profile.id,
+            serviceCode: masterTest.testCode,
+          },
+        });
+        if (existingForCode) {
+          throw new AppError(
+            `Test ${masterTest.testCode} is already configured in your laboratory catalogue. Duplicate test entries are not permitted.`,
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
+
+        const catalog = await tx.partnerServiceCatalog.create({
+          data: {
+            partnerProfileId: profile.id,
+            serviceCode: masterTest.testCode,
+            title: masterTest.englishName,
+            titleHindi: masterTest.hindiName,
+            description: descriptionText,
+            deliveryMode,
+            basePricePaise: input.basePricePaise,
+            homeVisitFeePaise: effectiveHomeVisitFeePaise,
+            durationMinutes,
+            preparationInstructions: preparationText.slice(0, 500),
+            approvalStatus: ServiceApprovalStatus.PENDING_APPROVAL,
+            isActive: input.isEnabled,
+          },
+        });
+        tracker.acquire(LockLevel.L6_PARTNER_SERVICE_CATALOG, 'PartnerServiceCatalog', catalog.id);
+
+        await auditService.record(
+          {
+            actorId: actor.userId,
+            action: AuditAction.PARTNER_SERVICE_CREATED,
+            resourceType: 'PartnerServiceCatalog',
+            resourceId: catalog.id,
+            details: {
+              partnerProfileId: profile.id,
+              masterTestCode: masterTest.testCode,
+              category: masterTest.category,
+              basePricePaise: catalog.basePricePaise,
+              homeVisitFeePaise: catalog.homeVisitFeePaise,
+              turnaroundHours,
+              isEnabled: catalog.isActive,
+              approvalStatus: catalog.approvalStatus,
+            },
+          },
+          tx
+        );
+
+        return {
+          ...catalog,
+          turnaroundHours,
+          masterTestMetadata: masterTest,
+        };
+      });
+      this.recordLockTrace(tracker);
+      return created;
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err)) {
+        throw new AppError(
+          `Test ${masterTest.testCode} is already configured in your laboratory catalogue. Duplicate test entries are not permitted.`,
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      throw err;
+    }
+  }
+
+  async updateLabMasterTestForPartner(
+    actor: { userId: string; role: UserRole },
+    testCodeParam: string,
+    rawPayload: unknown
+  ) {
+    if (actor.role !== UserRole.LAB && actor.role !== UserRole.HOSPITAL) {
+      throw new AppError(
+        'Only LABORATORY or HOSPITAL partners can update configured diagnostic tests',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const input = parseZodOrThrow<ReturnType<typeof updateLabMasterTestSchema.parse>>(
+      updateLabMasterTestSchema,
+      rawPayload
+    );
+
+    const normalizedCode = testCodeParam.trim().toUpperCase();
+    const masterTest = getLabMasterTestByCode(normalizedCode);
+    if (!masterTest) {
+      throw new AppError(
+        `Diagnostic test code ${normalizedCode} was not found in the Central Lab Master Test Library`,
+        404,
+        ErrorCodes.RESOURCE_NOT_FOUND
+      );
+    }
+
+    if (input.homeCollectionAvailable === true && !masterTest.homeCollectionSupported) {
+      throw new AppError(
+        `Test ${masterTest.testCode} requires clinical facility collection and cannot be configured for home sample collection`,
+        400,
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
+
+    const tracker = new LockOrderTracker();
+    const updated = await runSerializableTransaction(async (tx) => {
+      tracker.acquire(LockLevel.L1_USER, 'User', actor.userId);
+      const profile = await tx.partnerProfile.findUnique({
+        where: { userId: actor.userId },
+      });
+      if (!profile) {
+        throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
+
+      const existing = await tx.partnerServiceCatalog.findFirst({
+        where: {
+          partnerProfileId: profile.id,
+          serviceCode: masterTest.testCode,
+        },
+      });
+      if (!existing) {
+        throw new AppError(
+          `Test ${masterTest.testCode} is not yet selected in your laboratory catalogue`,
+          404,
+          ErrorCodes.RESOURCE_NOT_FOUND
+        );
+      }
+      tracker.acquire(
+        LockLevel.L6_PARTNER_SERVICE_CATALOG,
+        'PartnerServiceCatalog',
+        existing.id
+      );
+
+      const nextDeliveryMode =
+        input.homeCollectionAvailable !== undefined
+          ? input.homeCollectionAvailable
+            ? ServiceDeliveryMode.SAMPLE_PICKUP
+            : ServiceDeliveryMode.CLINIC_OR_FACILITY
+          : existing.deliveryMode;
+
+      const nextBasePrice = input.basePricePaise ?? existing.basePricePaise;
+      const nextHomeVisitFee =
+        nextDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP
+          ? (input.homeVisitFeePaise ?? existing.homeVisitFeePaise)
+          : 0;
+      const priceChanged =
+        nextBasePrice !== existing.basePricePaise ||
+        nextHomeVisitFee !== existing.homeVisitFeePaise;
+
+      const turnaroundHours = input.turnaroundHours ?? masterTest.defaultTurnaroundHours;
+      const nextDescription =
+        input.turnaroundHours !== undefined
+          ? [
+              `${masterTest.standardName} (${masterTest.category})`,
+              `Sample: ${masterTest.sampleType}`,
+              `Estimated Report Turnaround: ${turnaroundHours} hours`,
+              `Unit: ${masterTest.unit}`,
+              `Verified Reference Range: ${masterTest.referenceRangeSummary}`,
+              masterTest.clinicalDisclaimer,
+            ].join(' | ')
+          : existing.description;
+
+      const nextApprovalStatus =
+        input.submitForApproval === true || priceChanged
+          ? ServiceApprovalStatus.PENDING_APPROVAL
+          : existing.approvalStatus;
+
+      const record = await tx.partnerServiceCatalog.update({
+        where: { id: existing.id },
+        data: {
+          deliveryMode: nextDeliveryMode,
+          basePricePaise: nextBasePrice,
+          homeVisitFeePaise: nextHomeVisitFee,
+          description: nextDescription,
+          ...(input.durationMinutes !== undefined
+            ? { durationMinutes: input.durationMinutes }
+            : {}),
+          ...(input.customPreparationInstructions !== undefined
+            ? {
+                preparationInstructions:
+                  input.customPreparationInstructions ??
+                  `${masterTest.preparationInstructions} (${masterTest.preparationInstructionsHindi})`,
+              }
+            : {}),
+          ...(input.isEnabled !== undefined ? { isActive: input.isEnabled } : {}),
+          approvalStatus: nextApprovalStatus,
+        },
+      });
+
+      if (priceChanged) {
+        const priceHistory = await tx.partnerServicePriceHistory.create({
+          data: {
+            serviceCatalogId: existing.id,
+            previousBasePricePaise: existing.basePricePaise,
+            newBasePricePaise: nextBasePrice,
+            previousHomeVisitFeePaise: existing.homeVisitFeePaise,
+            newHomeVisitFeePaise: nextHomeVisitFee,
+            changedByUserId: actor.userId,
+            changeReason: input.priceChangeReason ?? 'Laboratory updated diagnostic test pricing',
+          },
+        });
+        tracker.acquire(
+          LockLevel.L7_PARTNER_SERVICE_PRICE_HISTORY,
+          'PartnerServicePriceHistory',
+          priceHistory.id
+        );
+      }
+
+      await auditService.record(
+        {
+          actorId: actor.userId,
+          action: priceChanged
+            ? AuditAction.PARTNER_SERVICE_PRICE_CHANGED
+            : AuditAction.PARTNER_SERVICE_UPDATED,
+          resourceType: 'PartnerServiceCatalog',
+          resourceId: existing.id,
+          details: {
+            masterTestCode: masterTest.testCode,
+            basePricePaise: record.basePricePaise,
+            homeVisitFeePaise: record.homeVisitFeePaise,
+            isEnabled: record.isActive,
+            approvalStatus: record.approvalStatus,
+          },
+        },
+        tx
+      );
+
+      return {
+        ...record,
+        turnaroundHours,
+        masterTestMetadata: masterTest,
+      };
     });
     this.recordLockTrace(tracker);
     return updated;
@@ -1652,12 +2138,13 @@ export class MarketplaceService {
     );
 
     const now = new Date();
+    const effectiveCategory = query.partnerCategory ?? query.category;
     const verifiedPartners = await prisma.partnerProfile.findMany({
       where: {
         verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
         isPubliclyListed: true,
         isAcceptingBookings: true,
-        ...(query.category ? { partnerCategory: query.category } : {}),
+        ...(effectiveCategory ? { partnerCategory: effectiveCategory } : {}),
         ...(query.city ? { serviceCity: query.city } : {}),
         ...(query.pincode ? { servicePincode: query.pincode } : {}),
       },
@@ -1702,8 +2189,29 @@ export class MarketplaceService {
     }
 
     const nowMs = now.getTime();
+    const searchLower = query.search ? query.search.trim().toLowerCase() : null;
+    const testCodeUpper = query.testCode ? query.testCode.trim().toUpperCase() : null;
+
     const catalogItems: Array<Record<string, any>> = [];
     for (const svc of approvedServices) {
+      if (testCodeUpper && String(svc.serviceCode).toUpperCase() !== testCodeUpper) {
+        continue;
+      }
+
+      const masterTest = getLabMasterTestByCode(String(svc.serviceCode));
+      if (searchLower) {
+        const matchesService =
+          String(svc.serviceCode || '').toLowerCase().includes(searchLower) ||
+          String(svc.title || '').toLowerCase().includes(searchLower) ||
+          String(svc.titleHindi || '').toLowerCase().includes(searchLower) ||
+          String(svc.description || '').toLowerCase().includes(searchLower) ||
+          (masterTest &&
+            (masterTest.standardName.toLowerCase().includes(searchLower) ||
+              masterTest.category.toLowerCase().includes(searchLower) ||
+              masterTest.aliases.some((a) => a.toLowerCase().includes(searchLower))));
+        if (!matchesService) continue;
+      }
+
       const sanitizedPartner = sanitizedPartnerMap.get(svc.partnerProfileId);
       if (!sanitizedPartner) continue;
 
@@ -1716,7 +2224,12 @@ export class MarketplaceService {
       );
 
       catalogItems.push({
-        service: svc,
+        service: masterTest
+          ? {
+              ...svc,
+              masterTestMetadata: masterTest,
+            }
+          : svc,
         partner: sanitizedPartner,
         availableSlots,
       });

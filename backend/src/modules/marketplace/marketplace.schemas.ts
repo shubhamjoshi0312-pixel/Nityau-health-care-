@@ -424,5 +424,52 @@ export const publicCatalogSearchQuerySchema = z
     city: z.string().trim().min(1).max(80).optional(),
     pincode: z.string().trim().regex(PINCODE_REGEX).optional(),
     deliveryMode: z.nativeEnum(ServiceDeliveryMode).optional(),
+    search: z.string().trim().max(120).optional(),
+    testCode: z.string().trim().max(40).optional(),
   })
   .strict();
+
+export const labMasterTestSearchQuerySchema = z
+  .object({
+    category: z.string().trim().max(60).optional(),
+    itemType: z.string().trim().max(40).optional(),
+    search: z.string().trim().max(120).optional(),
+    homeCollectionOnly: z
+      .union([z.boolean(), z.string()])
+      .optional()
+      .transform((val) => val === true || val === 'true'),
+  })
+  .strict();
+
+export const selectLabMasterTestSchema = z
+  .object({
+    testCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9_\-]{3,40}$/, 'Invalid master test code format'),
+    basePricePaise: z.number().int().min(100).max(50_000_000),
+    homeCollectionAvailable: z.boolean().default(true),
+    homeVisitFeePaise: z.number().int().min(0).max(5_000_000).default(0),
+    turnaroundHours: z.number().int().min(1).max(720).optional(),
+    durationMinutes: z.number().int().min(10).max(720).optional(),
+    customPreparationInstructions: z.string().trim().max(500).optional(),
+    isEnabled: z.boolean().default(true),
+    submitForApproval: z.boolean().default(true),
+  })
+  .strict();
+
+export const updateLabMasterTestSchema = z
+  .object({
+    basePricePaise: z.number().int().min(100).max(50_000_000).optional(),
+    homeCollectionAvailable: z.boolean().optional(),
+    homeVisitFeePaise: z.number().int().min(0).max(5_000_000).optional(),
+    turnaroundHours: z.number().int().min(1).max(720).optional(),
+    durationMinutes: z.number().int().min(10).max(720).optional(),
+    customPreparationInstructions: z.string().trim().max(500).nullable().optional(),
+    isEnabled: z.boolean().optional(),
+    submitForApproval: z.boolean().optional(),
+    priceChangeReason: z.string().trim().min(3).max(300).optional(),
+  })
+  .strict();
+

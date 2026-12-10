@@ -210,3 +210,89 @@ adminRouter.get(
     }
   }
 );
+
+/**
+ * GET /api/v1/admin/notifications
+ * Role-filtered real pending notifications with persistent read/unread state and unread count.
+ */
+adminRouter.get(
+  '/notifications',
+  authenticateToken,
+  requireRole(
+    UserRole.SUPER_ADMIN,
+    UserRole.OPERATIONS_ADMIN,
+    UserRole.FINANCE_ADMIN,
+    UserRole.CLINICAL_ADMIN,
+    UserRole.SUPPORT_ADMIN
+  ),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.listAdminLoginNotifications(
+        req.user!,
+        req.query as Record<string, unknown>
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/admin/notifications/read-all
+ * Marks all current unread notifications as read for the authenticated admin user.
+ */
+adminRouter.post(
+  '/notifications/read-all',
+  authenticateToken,
+  requireRole(
+    UserRole.SUPER_ADMIN,
+    UserRole.OPERATIONS_ADMIN,
+    UserRole.FINANCE_ADMIN,
+    UserRole.CLINICAL_ADMIN,
+    UserRole.SUPPORT_ADMIN
+  ),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.markAllAdminNotificationsRead(req.user!, {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/admin/notifications/:notificationId/read
+ * Marks a specific notification as read idempotently and records an audit receipt.
+ */
+adminRouter.post(
+  '/notifications/:notificationId/read',
+  authenticateToken,
+  requireRole(
+    UserRole.SUPER_ADMIN,
+    UserRole.OPERATIONS_ADMIN,
+    UserRole.FINANCE_ADMIN,
+    UserRole.CLINICAL_ADMIN,
+    UserRole.SUPPORT_ADMIN
+  ),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.markAdminNotificationRead(
+        req.user!,
+        req.params.notificationId as string,
+        {
+          ip: req.ip || req.socket?.remoteAddress,
+          userAgent: req.get('user-agent'),
+        }
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+

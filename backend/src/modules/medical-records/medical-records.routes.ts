@@ -13,11 +13,17 @@ export const medicalRecordsRouter = Router();
 const PARTNER_LAB_AND_PROVIDER_ROLES: UserRole[] = [
   UserRole.PATIENT,
   UserRole.DOCTOR,
+  UserRole.LAB,
+  UserRole.PHLEBOTOMIST,
+  UserRole.HOSPITAL,
+  UserRole.PHARMACY,
+  UserRole.DELIVERY,
   UserRole.STAFF_NURSE,
   UserRole.GDA,
   UserRole.CRITICAL_CARE_NURSE,
   UserRole.ICU_NURSE,
   UserRole.PHYSIOTHERAPIST,
+  UserRole.CLINICAL_ADMIN,
   UserRole.OPERATIONS_ADMIN,
   UserRole.SUPER_ADMIN,
 ];

@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { AuditAction } from '@prisma/client';
+import { AuditAction, HomeCareBookingStatus } from '@prisma/client';
 import {
   isPrismaSerializationError,
   isPrismaUniqueConstraintError,
@@ -962,7 +962,527 @@ export class AdminService {
       recoveredAt: now.toISOString(),
     };
   }
+
+  private assertAdminActor(
+    actor: { id: string; role: UserRole },
+    allowedRoles: UserRole[]
+  ): void {
+    if (!actor || !actor.id || !allowedRoles.includes(actor.role)) {
+      throw AppError.forbidden(
+        'Insufficient administrative permissions',
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+  }
+
+  /**
+   * Lists real, role-filtered pending admin notifications derived from live database entities
+   * with persistent read/unread state backed by AuditLog receipts (zero duplicates on repeated logins).
+   */
+  async listAdminLoginNotifications(
+    actor: { id: string; role: UserRole },
+    query?: Record<string, unknown>
+  ): Promise<{
+    unreadCount: number;
+    totalCount: number;
+    generatedAt: string;
+    items: Array<{
+      id: string;
+      category:
+        | 'PARTNER_KYC_VERIFICATION'
+        | 'SERVICE_APPROVAL'
+        | 'LAB_CATALOG_APPROVAL'
+        | 'BOOKING_INTERVENTION'
+        | 'DISPUTE_COMPLAINT'
+        | 'PAYMENT_VERIFICATION'
+        | 'REFUND_REQUEST'
+        | 'PAYOUT_REQUEST'
+        | 'FAILED_TRANSACTION'
+        | 'SYSTEM_ALERT';
+      severity: 'HIGH' | 'MEDIUM' | 'INFO';
+      title: string;
+      message: string;
+      resourceType: string;
+      resourceId: string;
+      targetScreen: 'overview' | 'bookings' | 'booking-detail' | 'users' | 'audit-logs' | 'marketplace';
+      targetSection: string;
+      createdAt: string;
+      isRead: boolean;
+      readAt: string | null;
+    }>;
+  }> {
+    this.assertAdminActor(actor, [
+      UserRole.SUPER_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+      UserRole.FINANCE_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.SUPPORT_ADMIN,
+    ]);
+
+    const canSeePartnerAndServiceApprovals =
+      actor.role === UserRole.SUPER_ADMIN ||
+      actor.role === UserRole.OPERATIONS_ADMIN ||
+      actor.role === UserRole.CLINICAL_ADMIN;
+
+    const canSeeBookingsAndDisputes =
+      actor.role === UserRole.SUPER_ADMIN ||
+      actor.role === UserRole.OPERATIONS_ADMIN ||
+      actor.role === UserRole.CLINICAL_ADMIN ||
+      actor.role === UserRole.SUPPORT_ADMIN;
+
+    const canSeeFinance =
+      actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.FINANCE_ADMIN;
+
+    const isSuperAdmin = actor.role === UserRole.SUPER_ADMIN;
+
+    // Wave 1: Fetch read receipts and partner/service queues (max 4 concurrent queries)
+    const [readReceipts, rawPartners, rawServices, pendingHomeCareBookings] = await Promise.all([
+      prisma.auditLog.findMany({
+        where: {
+          actorId: actor.id,
+          resourceType: 'AdminNotificationReadReceipt',
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+      }),
+      canSeePartnerAndServiceApprovals
+        ? prisma.partnerProfile.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canSeePartnerAndServiceApprovals
+        ? prisma.partnerServiceCatalog.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canSeeBookingsAndDisputes
+        ? prisma.homeCareBooking.findMany({
+            where: { status: HomeCareBookingStatus.PENDING_ASSIGNMENT },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    // Wave 2: Fetch marketplace bookings, disputes, payments, and refunds
+    const [rawMarketplaceBookings, rawDisputes, rawPayments, rawRefunds] = await Promise.all([
+      canSeeBookingsAndDisputes
+        ? prisma.marketplaceBooking.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canSeeBookingsAndDisputes
+        ? prisma.serviceDisputeTicket.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canSeeFinance
+        ? prisma.paymentLedgerEntry.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canSeeFinance
+        ? prisma.refundRequest.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+    ]);
+
+    // Wave 3: Fetch payout requests, payout accounts, recoveries, and Google Drive storage status
+    const [rawPayoutRequests, rawPayoutAccounts, rawRecoveries, rawDriveConfigs] =
+      await Promise.all([
+        canSeeFinance
+          ? prisma.partnerPayoutRequest.findMany({ orderBy: { createdAt: 'desc' } })
+          : Promise.resolve([]),
+        canSeeFinance
+          ? prisma.partnerPayoutAccount.findMany({ orderBy: { createdAt: 'desc' } })
+          : Promise.resolve([]),
+        canSeeFinance
+          ? prisma.partnerRecoveryLedger.findMany({ orderBy: { createdAt: 'desc' } })
+          : Promise.resolve([]),
+        isSuperAdmin
+          ? prisma.googleDriveStorageConfig.findMany({ orderBy: { updatedAt: 'desc' } })
+          : Promise.resolve([]),
+      ]);
+
+    const readAtByNotifId = new Map<string, string>();
+    for (const receipt of readReceipts) {
+      if (!readAtByNotifId.has(receipt.resourceId)) {
+        readAtByNotifId.set(receipt.resourceId, receipt.createdAt.toISOString());
+      }
+    }
+
+    const items: Array<{
+      id: string;
+      category:
+        | 'PARTNER_KYC_VERIFICATION'
+        | 'SERVICE_APPROVAL'
+        | 'LAB_CATALOG_APPROVAL'
+        | 'BOOKING_INTERVENTION'
+        | 'DISPUTE_COMPLAINT'
+        | 'PAYMENT_VERIFICATION'
+        | 'REFUND_REQUEST'
+        | 'PAYOUT_REQUEST'
+        | 'FAILED_TRANSACTION'
+        | 'SYSTEM_ALERT';
+      severity: 'HIGH' | 'MEDIUM' | 'INFO';
+      title: string;
+      message: string;
+      resourceType: string;
+      resourceId: string;
+      targetScreen: 'overview' | 'bookings' | 'booking-detail' | 'users' | 'audit-logs' | 'marketplace';
+      targetSection: string;
+      createdAt: string;
+      isRead: boolean;
+      readAt: string | null;
+    }> = [];
+
+    const pushNotif = (notif: Omit<(typeof items)[number], 'isRead' | 'readAt'>) => {
+      const readAt = readAtByNotifId.get(notif.id) ?? null;
+      items.push({
+        ...notif,
+        isRead: readAt !== null,
+        readAt,
+      });
+    };
+
+    // 1. Partner Registrations & KYC Verification Pending
+    for (const p of rawPartners) {
+      if (
+        p.verificationStatus === 'PENDING_ADMIN_REVIEW' ||
+        p.verificationStatus === 'DRAFT'
+      ) {
+        pushNotif({
+          id: `notif_partner_kyc_${p.id}`,
+          category: 'PARTNER_KYC_VERIFICATION',
+          severity: 'HIGH',
+          title: `Partner KYC Verification Pending: ${p.displayName}`,
+          message: `${p.partnerCategory} partner in ${p.serviceCity} (${p.servicePincode}) is awaiting Owner KYC review (${p.verificationStatus}).`,
+          resourceType: 'PartnerProfile',
+          resourceId: String(p.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-partners-table',
+          createdAt: (p.updatedAt instanceof Date ? p.updatedAt : new Date(p.createdAt || Date.now())).toISOString(),
+        });
+      }
+    }
+
+    // 2. Service & Lab Test Catalogue Approvals Pending
+    for (const s of rawServices) {
+      if (s.approvalStatus === 'PENDING_APPROVAL') {
+        const code = String(s.serviceCode || '');
+        const isLabTest = code.startsWith('LAB-');
+        const priceInr = ((Number(s.basePricePaise) || 0) / 100).toFixed(2);
+        pushNotif({
+          id: isLabTest ? `notif_lab_catalog_${s.id}` : `notif_service_approval_${s.id}`,
+          category: isLabTest ? 'LAB_CATALOG_APPROVAL' : 'SERVICE_APPROVAL',
+          severity: 'MEDIUM',
+          title: isLabTest
+            ? `Lab Test Catalogue Approval: ${s.title || code}`
+            : `Partner Service Approval: ${s.title || code}`,
+          message: `Code ${code} submitted at ₹${priceInr} (${s.deliveryMode}) is awaiting clinical/admin approval.`,
+          resourceType: 'PartnerServiceCatalog',
+          resourceId: String(s.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-services-table',
+          createdAt: (s.updatedAt instanceof Date ? s.updatedAt : new Date(s.createdAt || Date.now())).toISOString(),
+        });
+      }
+    }
+
+    // 3. Bookings Requiring Admin Intervention (Home-Care Dispatch & Unresponsive Marketplace Bookings)
+    for (const b of pendingHomeCareBookings) {
+      pushNotif({
+        id: `notif_hc_booking_${b.id}`,
+        category: 'BOOKING_INTERVENTION',
+        severity: 'HIGH',
+        title: `Home-Care Staff Dispatch Required: ${b.bookingReference}`,
+        message: `${b.serviceType} (${b.shiftType}) on ${b.serviceDate} in ${b.city} (${b.pincode}) requires staff assignment.`,
+        resourceType: 'HomeCareBooking',
+        resourceId: String(b.id),
+        targetScreen: 'bookings',
+        targetSection: 'bookings-list-container',
+        createdAt: b.createdAt.toISOString(),
+      });
+    }
+
+    for (const mb of rawMarketplaceBookings) {
+      if (
+        mb.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION' ||
+        mb.continuityHandoverRequired === true
+      ) {
+        pushNotif({
+          id: `notif_mp_booking_${mb.id}_${mb.bookingStatus}`,
+          category: 'BOOKING_INTERVENTION',
+          severity: mb.continuityHandoverRequired ? 'HIGH' : 'MEDIUM',
+          title: mb.continuityHandoverRequired
+            ? `Clinical Handover Required: ${mb.bookingReference}`
+            : `Booking Awaiting Completion Confirmation: ${mb.bookingReference}`,
+          message: mb.continuityHandoverRequired
+            ? `Active booking ${mb.bookingReference} requires continuity-of-care handover review.`
+            : `Booking ${mb.bookingReference} is in ${mb.bookingStatus} and may require admin review.`,
+          resourceType: 'MarketplaceBooking',
+          resourceId: String(mb.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-unresponsive-table',
+          createdAt: (mb.updatedAt instanceof Date ? mb.updatedAt : new Date(mb.createdAt || Date.now())).toISOString(),
+        });
+      }
+    }
+
+    // 4. Complaints & Disputes
+    for (const d of rawDisputes) {
+      if (d.status === 'OPEN' || d.status === 'UNDER_REVIEW') {
+        pushNotif({
+          id: `notif_dispute_${d.id}`,
+          category: 'DISPUTE_COMPLAINT',
+          severity: 'HIGH',
+          title: `Open Service Dispute (${d.category})`,
+          message: `Dispute ticket ${d.id} for booking ${d.bookingId} is ${d.status} and requires resolution.`,
+          resourceType: 'ServiceDisputeTicket',
+          resourceId: String(d.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-disputes-table',
+          createdAt: (d.createdAt instanceof Date ? d.createdAt : new Date(d.createdAt || Date.now())).toISOString(),
+        });
+      }
+    }
+
+    // 5. Payment Verifications & Failed Payment Transactions
+    for (const pay of rawPayments) {
+      const amountInr = ((Number(pay.amountPaise) || 0) / 100).toFixed(2);
+      if (pay.verificationStatus === 'PENDING_ADMIN_VERIFICATION') {
+        pushNotif({
+          id: `notif_payment_verify_${pay.id}`,
+          category: 'PAYMENT_VERIFICATION',
+          severity: 'HIGH',
+          title: `Payment Verification Pending (₹${amountInr})`,
+          message: `Booking payment ${pay.id} (${pay.paymentChannel}) is awaiting manual UTR/receipt verification.`,
+          resourceType: 'PaymentLedgerEntry',
+          resourceId: String(pay.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-payments-table',
+          createdAt: (pay.createdAt instanceof Date ? pay.createdAt : new Date(pay.createdAt || Date.now())).toISOString(),
+        });
+      } else if (pay.verificationStatus === 'REJECTED_INVALID_UTR') {
+        pushNotif({
+          id: `notif_payment_failed_${pay.id}`,
+          category: 'FAILED_TRANSACTION',
+          severity: 'MEDIUM',
+          title: `Rejected/Failed Payment Transaction (₹${amountInr})`,
+          message: `Payment entry ${pay.id} for booking ${pay.bookingId} was marked REJECTED_INVALID_UTR.`,
+          resourceType: 'PaymentLedgerEntry',
+          resourceId: String(pay.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-payments-table',
+          createdAt: (pay.updatedAt instanceof Date ? pay.updatedAt : new Date(pay.createdAt || Date.now())).toISOString(),
+        });
+      }
+    }
+
+    // 6. Refund Requests
+    for (const r of rawRefunds) {
+      if (r.refundStatus === 'PENDING_APPROVAL') {
+        const amountInr = ((Number(r.requestedAmountPaise) || 0) / 100).toFixed(2);
+        pushNotif({
+          id: `notif_refund_${r.id}`,
+          category: 'REFUND_REQUEST',
+          severity: 'HIGH',
+          title: `Refund Request Pending Approval (₹${amountInr})`,
+          message: `Refund request ${r.id} for booking ${r.bookingId} requires finance/admin review.`,
+          resourceType: 'RefundRequest',
+          resourceId: String(r.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-refunds-table',
+          createdAt: (r.createdAt instanceof Date ? r.createdAt : new Date(r.createdAt || Date.now())).toISOString(),
+        });
+      }
+    }
+
+    // 7. Partner Payout Requests, Payout Account Verifications & Failed Payouts
+    for (const po of rawPayoutRequests) {
+      const amountInr = ((Number(po.netPayoutAmountPaise ?? po.requestedAmountPaise) || 0) / 100).toFixed(2);
+      if (po.status === 'REQUESTED' || po.payoutStatus === 'REQUESTED') {
+        pushNotif({
+          id: `notif_payout_req_${po.id}`,
+          category: 'PAYOUT_REQUEST',
+          severity: 'HIGH',
+          title: `Partner Payout Request Pending (₹${amountInr})`,
+          message: `Payout request ${po.id} for partner profile ${po.partnerProfileId} awaits manual UPI transfer and UTR settlement.`,
+          resourceType: 'PartnerPayoutRequest',
+          resourceId: String(po.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-payouts-table',
+          createdAt: (po.createdAt instanceof Date ? po.createdAt : new Date(po.createdAt || Date.now())).toISOString(),
+        });
+      } else if (po.status === 'FAILED' || po.payoutStatus === 'FAILED') {
+        pushNotif({
+          id: `notif_payout_failed_${po.id}`,
+          category: 'FAILED_TRANSACTION',
+          severity: 'HIGH',
+          title: `Failed Partner Payout Transaction (₹${amountInr})`,
+          message: `Payout request ${po.id} failed (${po.failureReason || 'transfer error'}) and requires finance review.`,
+          resourceType: 'PartnerPayoutRequest',
+          resourceId: String(po.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-payouts-table',
+          createdAt: (po.updatedAt instanceof Date ? po.updatedAt : new Date(po.createdAt || Date.now())).toISOString(),
+        });
+      }
+    }
+
+    for (const pa of rawPayoutAccounts) {
+      if (pa.verificationStatus === 'PENDING_VERIFICATION') {
+        pushNotif({
+          id: `notif_payout_account_${pa.id}`,
+          category: 'PAYOUT_REQUEST',
+          severity: 'MEDIUM',
+          title: `Partner UPI Payout Account Verification: ${pa.beneficiaryName}`,
+          message: `Payout account (${pa.accountDestinationMasked || 'UPI VPA'}) awaits verification before payouts can be settled.`,
+          resourceType: 'PartnerPayoutAccount',
+          resourceId: String(pa.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-payout-accounts-table',
+          createdAt: (pa.createdAt instanceof Date ? pa.createdAt : new Date(pa.createdAt || Date.now())).toISOString(),
+        });
+      }
+    }
+
+    for (const rec of rawRecoveries) {
+      if (rec.recoveryStatus === 'DISPUTED_BY_PARTNER') {
+        const remInr = ((Number(rec.remainingAmountPaise) || 0) / 100).toFixed(2);
+        pushNotif({
+          id: `notif_recovery_dispute_${rec.id}`,
+          category: 'FAILED_TRANSACTION',
+          severity: 'HIGH',
+          title: `Partner Disputed Recovery Balance (₹${remInr})`,
+          message: `Recovery ledger ${rec.id} was disputed by partner ${rec.partnerProfileId} and awaits resolution.`,
+          resourceType: 'PartnerRecoveryLedger',
+          resourceId: String(rec.id),
+          targetScreen: 'marketplace',
+          targetSection: 'marketplace-recoveries-table',
+          createdAt: (rec.updatedAt instanceof Date ? rec.updatedAt : new Date(rec.createdAt || Date.now())).toISOString(),
+        });
+      }
+    }
+
+    // 8. System Alerts (SUPER_ADMIN Google Drive Private Storage connection status)
+    if (isSuperAdmin) {
+      const connectedDrive = rawDriveConfigs.find((c) => c.status === 'CONNECTED');
+      if (!connectedDrive) {
+        pushNotif({
+          id: 'notif_system_google_drive_disconnected',
+          category: 'SYSTEM_ALERT',
+          severity: 'INFO',
+          title: 'Google Drive Private Medical Storage Not Connected',
+          message: 'Connect Google Drive OAuth in Overview to enable live cloud storage for patient medical records and lab reports.',
+          resourceType: 'GoogleDriveStorageConfig',
+          resourceId: 'PRIMARY_DRIVE_VAULT',
+          targetScreen: 'overview',
+          targetSection: 'overview-google-drive-storage-card',
+          createdAt: new Date().toISOString(),
+        });
+      }
+    }
+
+    items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    const unreadOnly = query?.unreadOnly === 'true' || query?.unreadOnly === true;
+    const filteredItems = unreadOnly ? items.filter((i) => !i.isRead) : items;
+    const unreadCount = items.filter((i) => !i.isRead).length;
+
+    return {
+      unreadCount,
+      totalCount: items.length,
+      generatedAt: new Date().toISOString(),
+      items: filteredItems,
+    };
+  }
+
+  /**
+   * Marks a single admin notification as read idempotently and records an AuditLog receipt.
+   */
+  async markAdminNotificationRead(
+    actor: { id: string; role: UserRole },
+    notificationId: string,
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<{ notificationId: string; isRead: true; readAt: string }> {
+    this.assertAdminActor(actor, [
+      UserRole.SUPER_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+      UserRole.FINANCE_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.SUPPORT_ADMIN,
+    ]);
+
+    const cleanId = String(notificationId || '').trim();
+    if (!cleanId || cleanId.length > 160) {
+      throw AppError.validation('Valid notificationId is required');
+    }
+
+    const existingReceipts = await prisma.auditLog.findMany({
+      where: {
+        actorId: actor.id,
+        resourceType: 'AdminNotificationReadReceipt',
+        resourceId: cleanId,
+      },
+      take: 1,
+    });
+
+    if (existingReceipts.length > 0) {
+      return {
+        notificationId: cleanId,
+        isRead: true,
+        readAt: existingReceipts[0].createdAt.toISOString(),
+      };
+    }
+
+    const now = new Date();
+    await auditService.record({
+      actorId: actor.id,
+      action: AuditAction.USER_LOGIN_SUCCESS,
+      resourceType: 'AdminNotificationReadReceipt',
+      resourceId: cleanId,
+      ipAddress: clientContext?.ip,
+      userAgent: clientContext?.userAgent,
+      details: {
+        operation: 'ADMIN_NOTIFICATION_MARKED_READ',
+        notificationId: cleanId,
+        markedReadAt: now.toISOString(),
+      },
+    });
+
+    return {
+      notificationId: cleanId,
+      isRead: true,
+      readAt: now.toISOString(),
+    };
+  }
+
+  /**
+   * Marks all current unread notifications for the authenticated admin as read idempotently.
+   */
+  async markAllAdminNotificationsRead(
+    actor: { id: string; role: UserRole },
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<{ markedReadCount: number; unreadCount: 0; readAt: string }> {
+    const current = await this.listAdminLoginNotifications(actor);
+    const unreadItems = current.items.filter((item) => !item.isRead);
+    const now = new Date();
+
+    for (const item of unreadItems) {
+      await auditService.record({
+        actorId: actor.id,
+        action: AuditAction.USER_LOGIN_SUCCESS,
+        resourceType: 'AdminNotificationReadReceipt',
+        resourceId: item.id,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+        details: {
+          operation: 'ADMIN_NOTIFICATION_MARKED_READ_BATCH',
+          notificationId: item.id,
+          category: item.category,
+          markedReadAt: now.toISOString(),
+        },
+      });
+    }
+
+    return {
+      markedReadCount: unreadItems.length,
+      unreadCount: 0,
+      readAt: now.toISOString(),
+    };
+  }
 }
 
 export const adminService = new AdminService();
+
 

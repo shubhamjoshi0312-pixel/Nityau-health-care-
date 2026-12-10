@@ -148,6 +148,68 @@ partnerMarketplaceRouter.patch(
   }
 );
 
+partnerMarketplaceRouter.get(
+  '/lab-master-tests',
+  authenticateToken,
+  requireRole(
+    UserRole.LAB,
+    UserRole.PHLEBOTOMIST,
+    UserRole.HOSPITAL,
+    UserRole.SUPER_ADMIN,
+    UserRole.CLINICAL_ADMIN,
+    UserRole.OPERATIONS_ADMIN
+  ),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.getPartnerLabMasterTestLibrary(
+        getActor(req),
+        req.query
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
+  '/lab-master-tests',
+  authenticateToken,
+  requireRole(UserRole.LAB, UserRole.HOSPITAL),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.selectLabMasterTestForPartner(
+        getActor(req),
+        req.body
+      );
+      sendSuccess(res, result, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.patch(
+  '/lab-master-tests/:testCode',
+  authenticateToken,
+  requireRole(UserRole.LAB, UserRole.HOSPITAL),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.updateLabMasterTestForPartner(
+        getActor(req),
+        req.params.testCode as string,
+        req.body
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+
 partnerMarketplaceRouter.post(
   '/availability-slots',
   authenticateToken,
@@ -322,6 +384,20 @@ patientMarketplaceRouter.get(
     }
   }
 );
+
+patientMarketplaceRouter.get(
+  '/lab-master-tests',
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const library = await marketplaceService.listPublicLabMasterTestLibrary(req.query);
+      sendSuccess(res, library, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 
 patientMarketplaceRouter.post(
   '/consent',

@@ -104,6 +104,29 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           </div>
         </div>
         <div id="overview-metrics" class="metrics-grid"></div>
+        <div id="overview-notifications-card" class="card">
+          <div class="section-header">
+            <div>
+              <h3 class="subsection-title">
+                Pending Admin Login Notifications
+                <span id="overview-notifications-unread-badge" class="status-pill">0 Unread</span>
+              </h3>
+              <p id="overview-notifications-summary" class="section-note">
+                Real-time pending partner KYC approvals, service/lab catalogue reviews, booking alerts, disputes, payments, refunds, and payouts.
+              </p>
+            </div>
+            <div class="action-bar">
+              <button type="button" id="btn-toggle-unread-notifications" class="btn btn-secondary">
+                Show Unread Only
+              </button>
+              <button type="button" id="btn-mark-all-notifications-read" class="btn btn-primary">
+                Mark All Read
+              </button>
+            </div>
+          </div>
+          <div id="overview-notifications-feedback" class="inline-alert hidden" role="status"></div>
+          <div id="overview-notifications-list" class="table-responsive"></div>
+        </div>
         <div id="overview-partner-kyc-card" class="card hidden">
           <h3 class="subsection-title">Pending Partner KYC Verification</h3>
           <p id="overview-partner-kyc-summary" class="section-note">Loading partner verification requests…</p>
@@ -1331,11 +1354,152 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       } else if (storageCard) {
         storageCard.classList.add('hidden');
       }
+
+      await loadAdminLoginNotifications();
     } catch (err) {
       clearNode(metricsNode);
       clearNode(recentNode);
       showBanner(err.message, err.status === 0 ? 'warning' : 'error');
     }
+  }
+
+  let showUnreadNotificationsOnly = false;
+
+  async function loadAdminLoginNotifications() {
+    const listContainer = document.getElementById('overview-notifications-list');
+    const unreadBadge = document.getElementById('overview-notifications-unread-badge');
+    const summaryNode = document.getElementById('overview-notifications-summary');
+    if (!listContainer) return;
+
+    try {
+      const query = showUnreadNotificationsOnly ? '?unreadOnly=true' : '';
+      const notifData = await apiRequest('/api/v1/admin/notifications' + query);
+      const unreadCount = (notifData && typeof notifData.unreadCount === 'number') ? notifData.unreadCount : 0;
+      const totalCount = (notifData && typeof notifData.totalCount === 'number') ? notifData.totalCount : 0;
+      const items = (notifData && Array.isArray(notifData.items)) ? notifData.items : [];
+
+      if (unreadBadge) {
+        unreadBadge.textContent = unreadCount + ' Unread / ' + totalCount + ' Total';
+      }
+      if (summaryNode) {
+        summaryNode.textContent = unreadCount > 0
+          ? 'You have ' + unreadCount + ' unread pending notification(s) requiring administrative action.'
+          : 'All current pending notifications have been reviewed.';
+      }
+
+      clearNode(listContainer);
+      if (items.length === 0) {
+        listContainer.appendChild(
+          el('div', 'empty-state', showUnreadNotificationsOnly ? 'No unread notifications pending.' : 'No active notifications pending.')
+        );
+        return;
+      }
+
+      const table = el('table', 'data-table');
+      const thead = el('thead');
+      const trHead = el('tr');
+      ['Category', 'Notification & Details', 'Timestamp', 'State', 'Actions'].forEach((h) =>
+        trHead.appendChild(el('th', '', h))
+      );
+      thead.appendChild(trHead);
+      table.appendChild(thead);
+
+      const tbody = el('tbody');
+      items.forEach((n) => {
+        const tr = el('tr');
+        const catTd = el('td');
+        catTd.appendChild(el('span', 'status-pill', n.category || 'INFO'));
+        tr.appendChild(catTd);
+
+        const detailTd = el('td');
+        detailTd.appendChild(el('strong', '', n.title || '-'));
+        detailTd.appendChild(el('p', 'section-note', n.message || ''));
+        tr.appendChild(detailTd);
+
+        const timeText = n.createdAt ? String(n.createdAt).slice(0, 19).replace('T', ' ') : '-';
+        tr.appendChild(el('td', '', timeText));
+
+        const stateTd = el('td');
+        stateTd.appendChild(el('span', 'status-pill', n.isRead ? 'READ' : 'UNREAD'));
+        tr.appendChild(stateTd);
+
+        const actionTd = el('td');
+        const bar = el('div', 'lookup-bar');
+        const openBtn = el('button', 'btn btn-primary', 'Open Section');
+        openBtn.type = 'button';
+        openBtn.addEventListener('click', async () => {
+          if (!n.isRead) {
+            try {
+              await apiRequest('/api/v1/admin/notifications/' + encodeURIComponent(n.id) + '/read', {
+                method: 'POST',
+                body: {},
+              });
+            } catch (_e) {
+              // ignore read-receipt error during navigation
+            }
+          }
+          await switchScreen(n.targetScreen || 'marketplace');
+          if (n.targetSection) {
+            const targetEl = document.getElementById(n.targetSection);
+            if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+              targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }
+        });
+        bar.appendChild(openBtn);
+
+        if (!n.isRead) {
+          const readBtn = el('button', 'btn btn-secondary', 'Mark Read');
+          readBtn.type = 'button';
+          readBtn.addEventListener('click', async () => {
+            try {
+              await apiRequest('/api/v1/admin/notifications/' + encodeURIComponent(n.id) + '/read', {
+                method: 'POST',
+                body: {},
+              });
+              await loadAdminLoginNotifications();
+            } catch (err) {
+              showInlineAlert('overview-notifications-feedback', err.message, 'error');
+            }
+          });
+          bar.appendChild(readBtn);
+        }
+
+        actionTd.appendChild(bar);
+        tr.appendChild(actionTd);
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      listContainer.appendChild(table);
+    } catch (err) {
+      clearNode(listContainer);
+      listContainer.appendChild(el('div', 'empty-state', 'Unable to load notifications: ' + err.message));
+    }
+  }
+
+  const toggleUnreadNotifBtn = document.getElementById('btn-toggle-unread-notifications');
+  if (toggleUnreadNotifBtn) {
+    toggleUnreadNotifBtn.addEventListener('click', async () => {
+      showUnreadNotificationsOnly = !showUnreadNotificationsOnly;
+      toggleUnreadNotifBtn.textContent = showUnreadNotificationsOnly ? 'Show All Notifications' : 'Show Unread Only';
+      await loadAdminLoginNotifications();
+    });
+  }
+
+  const markAllNotifReadBtn = document.getElementById('btn-mark-all-notifications-read');
+  if (markAllNotifReadBtn) {
+    markAllNotifReadBtn.addEventListener('click', async () => {
+      try {
+        await apiRequest('/api/v1/admin/notifications/read-all', {
+          method: 'POST',
+          body: {},
+        });
+        showInlineAlert('overview-notifications-feedback', 'All pending notifications marked as read.', 'success');
+        await loadAdminLoginNotifications();
+      } catch (err) {
+        showInlineAlert('overview-notifications-feedback', err.message, 'error');
+      }
+    });
   }
 
   const connectGDriveBtn = document.getElementById('btn-connect-google-drive');
@@ -2308,57 +2472,136 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       tr.appendChild(el('td', '', (p.licenseNumberMasked || p.registrationNumberMasked || '-') + ' (' + (p.licenseAuthority || '-') + ')'));
       tr.appendChild(el('td', '', (p.serviceCity || '-') + ' - ' + (p.servicePincode || '-')));
       const statusTd = el('td');
-      statusTd.appendChild(el('span', 'status-pill', p.verificationStatus || '-'));
+      const statusLabel =
+        p.verificationStatus === 'VERIFIED_APPROVED'
+          ? 'Approved (VERIFIED_APPROVED)'
+          : p.verificationStatus === 'SUSPENDED'
+            ? 'Suspended (SUSPENDED)'
+            : p.verificationStatus || '-';
+      statusTd.appendChild(el('span', 'status-pill', statusLabel));
       tr.appendChild(statusTd);
 
       const actionTd = el('td');
       const bar = el('div', 'lookup-bar');
-      const approveBtn = el('button', 'btn btn-primary', 'Verify & Approve');
-      approveBtn.type = 'button';
-      approveBtn.addEventListener('click', async () => {
-        try {
-          await apiRequest('/api/v1/admin/marketplace/partners/' + encodeURIComponent(p.id) + '/verify', {
-            method: 'PATCH',
-            body: { verificationStatus: 'VERIFIED_APPROVED', isPubliclyListed: true },
-          });
-          showInlineAlert('marketplace-feedback', 'Partner verified and approved: ' + p.displayName, 'success');
-          await loadMarketplaceOperations();
-        } catch (err) {
-          showInlineAlert('marketplace-feedback', err.message, 'error');
-        }
-      });
 
-      const suspendBtn = el('button', 'btn btn-danger', 'Suspend Partner');
-      suspendBtn.type = 'button';
-      suspendBtn.addEventListener('click', async () => {
-        const reason = window.prompt('Enter the reason for suspending this partner (minimum 3 characters).');
-        if (!reason || reason.trim().length < 3) return;
-        if (!window.confirm('Suspend this partner and remove public listing?')) return;
-        try {
-          await apiRequest('/api/v1/admin/marketplace/partners/' + encodeURIComponent(p.id) + '/verify', {
-            method: 'PATCH',
-            body: {
-              verificationStatus: 'SUSPENDED',
-              rejectionReason: reason.trim(),
-              isPubliclyListed: false,
-            },
-          });
-          showInlineAlert('marketplace-feedback', 'Partner suspended: ' + p.displayName, 'warning');
-          await loadMarketplaceOperations();
-        } catch (err) {
-          showInlineAlert('marketplace-feedback', err.message, 'error');
-        }
-      });
-
-      if (canApprovePartners) {
-        bar.appendChild(approveBtn);
-        bar.appendChild(suspendBtn);
-      } else {
+      if (!canApprovePartners) {
         actionTd.appendChild(
           el('span', 'status-pill', 'Owner approval required')
         );
+      } else if (p.verificationStatus === 'VERIFIED_APPROVED') {
+        // Already approved: do NOT show Verify & Approve; show Approved state + Suspend action
+        bar.appendChild(el('span', 'status-pill', 'Approved'));
+        const suspendBtn = el('button', 'btn btn-danger', 'Suspend Partner');
+        suspendBtn.type = 'button';
+        suspendBtn.addEventListener('click', async () => {
+          const reason = window.prompt('Enter the reason for suspending this partner (minimum 3 characters).');
+          if (!reason || reason.trim().length < 3) return;
+          if (!window.confirm('Suspend this partner and remove public listing?')) return;
+          try {
+            await apiRequest('/api/v1/admin/marketplace/partners/' + encodeURIComponent(p.id) + '/verify', {
+              method: 'PATCH',
+              body: {
+                verificationStatus: 'SUSPENDED',
+                rejectionReason: reason.trim(),
+                isPubliclyListed: false,
+              },
+            });
+            showInlineAlert('marketplace-feedback', 'Partner suspended: ' + p.displayName, 'warning');
+            await loadMarketplaceOperations();
+          } catch (err) {
+            showInlineAlert('marketplace-feedback', err.message, 'error');
+          }
+        });
+        bar.appendChild(suspendBtn);
+        actionTd.appendChild(bar);
+      } else if (p.verificationStatus === 'SUSPENDED') {
+        // Suspended: show Suspended state + authorized Reactivate Partner action
+        bar.appendChild(el('span', 'status-pill', 'Suspended'));
+        const reactivateBtn = el('button', 'btn btn-primary', 'Reactivate Partner');
+        reactivateBtn.type = 'button';
+        reactivateBtn.addEventListener('click', async () => {
+          if (!window.confirm('Reactivate this suspended partner and restore public listing?')) return;
+          try {
+            await apiRequest('/api/v1/admin/marketplace/partners/' + encodeURIComponent(p.id) + '/verify', {
+              method: 'PATCH',
+              body: {
+                verificationStatus: 'VERIFIED_APPROVED',
+                isPubliclyListed: true,
+              },
+            });
+            showInlineAlert('marketplace-feedback', 'Partner reactivated: ' + p.displayName, 'success');
+            await loadMarketplaceOperations();
+          } catch (err) {
+            showInlineAlert('marketplace-feedback', err.message, 'error');
+          }
+        });
+        bar.appendChild(reactivateBtn);
+        actionTd.appendChild(bar);
+      } else {
+        // Pending / Changes Requested / Draft / Rejected: show review actions
+        const approveBtn = el('button', 'btn btn-primary', 'Verify & Approve');
+        approveBtn.type = 'button';
+        approveBtn.addEventListener('click', async () => {
+          try {
+            await apiRequest('/api/v1/admin/marketplace/partners/' + encodeURIComponent(p.id) + '/verify', {
+              method: 'PATCH',
+              body: { verificationStatus: 'VERIFIED_APPROVED', isPubliclyListed: true },
+            });
+            showInlineAlert('marketplace-feedback', 'Partner verified and approved: ' + p.displayName, 'success');
+            await loadMarketplaceOperations();
+          } catch (err) {
+            showInlineAlert('marketplace-feedback', err.message, 'error');
+          }
+        });
+        bar.appendChild(approveBtn);
+
+        const changesBtn = el('button', 'btn btn-secondary', 'Request Changes');
+        changesBtn.type = 'button';
+        changesBtn.addEventListener('click', async () => {
+          const reason = window.prompt('Enter the changes required from this partner (minimum 3 characters).');
+          if (!reason || reason.trim().length < 3) return;
+          try {
+            await apiRequest('/api/v1/admin/marketplace/partners/' + encodeURIComponent(p.id) + '/verify', {
+              method: 'PATCH',
+              body: {
+                verificationStatus: 'CHANGES_REQUESTED',
+                rejectionReason: reason.trim(),
+                isPubliclyListed: false,
+              },
+            });
+            showInlineAlert('marketplace-feedback', 'Requested KYC changes from: ' + p.displayName, 'warning');
+            await loadMarketplaceOperations();
+          } catch (err) {
+            showInlineAlert('marketplace-feedback', err.message, 'error');
+          }
+        });
+        bar.appendChild(changesBtn);
+
+        const rejectBtn = el('button', 'btn btn-danger', 'Reject Partner');
+        rejectBtn.type = 'button';
+        rejectBtn.addEventListener('click', async () => {
+          const reason = window.prompt('Enter the reason for rejecting this partner (minimum 3 characters).');
+          if (!reason || reason.trim().length < 3) return;
+          if (!window.confirm('Reject this partner profile?')) return;
+          try {
+            await apiRequest('/api/v1/admin/marketplace/partners/' + encodeURIComponent(p.id) + '/verify', {
+              method: 'PATCH',
+              body: {
+                verificationStatus: 'REJECTED',
+                rejectionReason: reason.trim(),
+                isPubliclyListed: false,
+              },
+            });
+            showInlineAlert('marketplace-feedback', 'Partner rejected: ' + p.displayName, 'warning');
+            await loadMarketplaceOperations();
+          } catch (err) {
+            showInlineAlert('marketplace-feedback', err.message, 'error');
+          }
+        });
+        bar.appendChild(rejectBtn);
+        actionTd.appendChild(bar);
       }
-      if (canApprovePartners) actionTd.appendChild(bar);
+
       tr.appendChild(actionTd);
       tbody.appendChild(tr);
     });
@@ -2385,7 +2628,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     services.forEach((s) => {
       const tr = el('tr');
       tr.appendChild(el('td', '', s.serviceCode || '-'));
-      tr.appendChild(el('td', '', (s.serviceNameEn || '-') + ' / ' + (s.serviceNameHi || '-')));
+      tr.appendChild(el('td', '', (s.title || s.serviceNameEn || '-') + ' / ' + (s.titleHindi || s.serviceNameHi || '-')));
       tr.appendChild(el('td', '', s.deliveryMode || '-'));
       tr.appendChild(el('td', '', formatPaiseAsInr(s.basePricePaise)));
       tr.appendChild(el('td', '', formatPaiseAsInr(s.homeVisitFeePaise)));

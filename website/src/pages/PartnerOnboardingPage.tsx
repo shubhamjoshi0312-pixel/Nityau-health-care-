@@ -21,6 +21,12 @@ const PartnerMedicalRecordsSection = lazy(() =>
   }))
 );
 
+const LabMasterTestLibrarySection = lazy(() =>
+  import('../components/LabMasterTestLibrarySection').then((m) => ({
+    default: m.LabMasterTestLibrarySection,
+  }))
+);
+
 interface PartnerOnboardingPageProps {
   onNavigate: (route: AppPageRoute) => void;
 }
@@ -831,6 +837,25 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                     )}
                 </div>
               </div>
+
+              {(user.role === 'LAB' ||
+                workspace.profile.partnerCategory === 'LABORATORY' ||
+                workspace.profile.partnerCategory === 'HOSPITAL_PARTNER') && (
+                <Suspense
+                  fallback={
+                    <div className="card" style={{ padding: '1rem' }}>
+                      {t('केंद्रीय लैब मास्टर टेस्ट लाइब्रेरी लोड हो रही है…', 'Loading Central Lab Master Test Library…')}
+                    </div>
+                  }
+                >
+                  <LabMasterTestLibrarySection
+                    isVerifiedApproved={
+                      workspace.profile.verificationStatus === 'VERIFIED_APPROVED'
+                    }
+                    onCatalogChanged={() => void loadWorkspace()}
+                  />
+                </Suspense>
+              )}
 
               {workspace.profile.verificationStatus !== 'VERIFIED_APPROVED' ? (
                 <div className="card" role="status" aria-live="polite">
