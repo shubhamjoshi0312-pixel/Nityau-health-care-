@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.EmergencyContactEntity
@@ -238,6 +239,11 @@ class Phase1HBDemoReleaseSeparationTest {
 
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
     composeRule.onNodeWithTag("auth_tab_staff").performClick()
+    composeRule.waitForIdle()
+
+    // The staff form is below the fold on smaller CI/Robolectric viewports.
+    // Scroll to a stable staff-field anchor before asserting its heading and controls.
+    composeRule.onNodeWithTag("auth_staff_password").performScrollTo()
     composeRule.waitForIdle()
 
     assertEquals(
