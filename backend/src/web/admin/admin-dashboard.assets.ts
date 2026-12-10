@@ -1359,6 +1359,29 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         connectGDriveBtn.disabled = false;
       }
     });
+  }  
+  const healthCheckGDriveBtn = document.getElementById('btn-health-check-google-drive');
+  if (healthCheckGDriveBtn) {
+    healthCheckGDriveBtn.addEventListener('click', async () => {
+      try {
+        const status = await apiRequest('/api/v1/admin/storage/google-drive/health-check', {
+          method: 'POST',
+          body: {},
+        });
+        showInlineAlert(
+          'overview-storage-feedback',
+          'Storage health check passed (' +
+            (status.lastHealthCheckStatus || 'HEALTHY') +
+            ') · Root Folder: ' +
+            (status.rootFolderName || 'AYUVDWAR Medical Reports'),
+          'success'
+        );
+        await loadOverview();
+      } catch (err) {
+        showInlineAlert('overview-storage-feedback', err.message, 'error');
+        await loadOverview();
+      }
+    });
   }
 
   const revokeGDriveBtn = document.getElementById('btn-revoke-google-drive');
