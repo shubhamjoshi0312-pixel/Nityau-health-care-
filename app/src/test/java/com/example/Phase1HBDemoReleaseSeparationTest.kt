@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.EmergencyContactEntity
@@ -252,10 +253,8 @@ class Phase1HBDemoReleaseSeparationTest {
       0,
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
-    assertTrue(
-      "Release mode must retain a staff portal heading without exposing demo access",
-      composeRule.onAllNodesWithTag("auth_staff_portal_heading").fetchSemanticsNodes().isNotEmpty()
-    )
+    composeRule.onNodeWithTag("auth_staff_portal_heading").performScrollTo()
+    composeRule.onNodeWithTag("auth_staff_portal_heading").assertIsDisplayed()
     assertTrue(
       "Release mode staff submit button must display 'Server Connection Required'",
       composeRule.onAllNodesWithText("Server Connection Required", substring = true).fetchSemanticsNodes().isNotEmpty()
