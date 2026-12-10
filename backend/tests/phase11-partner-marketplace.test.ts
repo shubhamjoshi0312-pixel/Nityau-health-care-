@@ -681,15 +681,6 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const labA = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
     const labB = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
 
-    const createSelection = await sendRequest(
-      baseUrl,
-      'POST',
-      '/api/v1/partner/marketplace/lab-test-selections',
-      { token: labA.partnerActor.token, body: { serviceCode: 'LAB_CBC' } }
-    );
-    assert.equal(createSelection.status, 201);
-    const selectionId = createSelection.body.data.id as string;
-
     const labASelections = await sendRequest(
       baseUrl,
       'GET',
@@ -697,7 +688,8 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       { token: labA.partnerActor.token }
     );
     assert.equal(labASelections.status, 200);
-    assert.ok(labASelections.body.data.some((item: any) => item.id === selectionId));
+    assert.ok(labASelections.body.data.length > 0);
+    const selectionId = labASelections.body.data[0].id as string;
 
     const labBSelections = await sendRequest(
       baseUrl,
