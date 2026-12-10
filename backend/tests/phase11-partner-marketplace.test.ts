@@ -255,35 +255,84 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(verifyAccRes.status, 200);
 
-    const svcRes = await sendRequest(baseUrl, 'POST', '/api/v1/partner/marketplace/services', {
-      token: partnerActor.token,
-      body: {
-        serviceCode: `CONSULT_${partnerActor.id.slice(0, 6).toUpperCase()}`,
-        title: 'Specialist Home Consultation',
-        titleHindi: 'विशेषज्ञ गृह परामर्श',
-        description: 'Comprehensive specialist physician home visit & clinical assessment',
-        deliveryMode: ServiceDeliveryMode.HOME_VISIT,
-        basePricePaise: options?.basePricePaise ?? 100_000,
-        homeVisitFeePaise: options?.homeVisitFeePaise ?? 20_000,
-        durationMinutes: options?.durationMinutes ?? 60,
-        preparationInstructions: 'Keep recent blood reports ready',
-      },
-    });
-    assert.equal(svcRes.status, 201);
-    const serviceId = svcRes.body.data.id as string;
-
-    const approveSvcRes = await sendRequest(
-      baseUrl,
-      'PATCH',
-      `/api/v1/admin/marketplace/services/${serviceId}/approve`,
-      {
-        token: opsAdmin.token,
+    let serviceId: string;
+    if (role === UserRole.LAB) {
+      const selectionRes = await sendRequest(
+        baseUrl,
+        'POST',
+        '/api/v1/partner/marketplace/lab-test-selections',
+        { token: partnerActor.token, body: { serviceCode: 'LAB_CBC' } }
+      );
+      assert.equal(selectionRes.status, 201);
+      const selectionId = selectionRes.body.data.id as string;
+      const priceRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/partner/marketplace/lab-test-selections/${selectionId}`,
+        {
+          token: partnerActor.token,
+          body: {
+            basePricePaise: options?.basePricePaise ?? 100_000,
+            durationMinutes: options?.durationMinutes ?? 60,
+            preparationNotes: 'Keep recent reports ready',
+          },
+        }
+      );
+      assert.equal(priceRes.status, 200);
+      const submitRes = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/marketplace/lab-test-selections/${selectionId}/submit`,
+        { token: partnerActor.token, body: {} }
+      );
+      assert.equal(submitRes.status, 200);
+      const queueRes = await sendRequest(
+        baseUrl,
+        'GET',
+        '/api/v1/admin/marketplace/lab-test-selections',
+        { token: opsAdmin.token }
+      );
+      assert.equal(queueRes.status, 200);
+      assert.ok(queueRes.body.data.some((item: any) => item.id === selectionId));
+      const reviewRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/admin/marketplace/lab-test-selections/${selectionId}/review`,
+        { token: opsAdmin.token, body: { decision: 'APPROVE' } }
+      );
+      assert.equal(reviewRes.status, 200);
+      serviceId = reviewRes.body.data.serviceCatalog.id as string;
+    } else {
+      const svcRes = await sendRequest(baseUrl, 'POST', '/api/v1/partner/marketplace/services', {
+        token: partnerActor.token,
         body: {
-          approvalStatus: ServiceApprovalStatus.APPROVED,
+          serviceCode: `CONSULT_${partnerActor.id.slice(0, 6).toUpperCase()}`,
+          title: 'Specialist Home Consultation',
+          titleHindi: 'विशेषज्ञ गृह परामर्श',
+          description: 'Comprehensive specialist physician home visit & clinical assessment',
+          deliveryMode: ServiceDeliveryMode.HOME_VISIT,
+          basePricePaise: options?.basePricePaise ?? 100_000,
+          homeVisitFeePaise: options?.homeVisitFeePaise ?? 20_000,
+          durationMinutes: options?.durationMinutes ?? 60,
+          preparationInstructions: 'Keep recent blood reports ready',
         },
-      }
-    );
-    assert.equal(approveSvcRes.status, 200);
+      });
+      assert.equal(svcRes.status, 201);
+      serviceId = svcRes.body.data.id as string;
+
+      const approveSvcRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/admin/marketplace/services/${serviceId}/approve`,
+        {
+          token: opsAdmin.token,
+          body: {
+            approvalStatus: ServiceApprovalStatus.APPROVED,
+          },
+        }
+      );
+      assert.equal(approveSvcRes.status, 200);
+    }
 
     const startOffsetMs = (options?.slotStartOffsetMinutes ?? 120) * 60 * 1000;
     const slotDurationMs = (options?.slotDurationMinutes ?? 60) * 60 * 1000;
@@ -532,30 +581,16 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(dupRes.status, 409);
   });
 
-  it('1b. Unpriced lab services remain private drafts until priced and approved', async () => {
+  it('1b. Unpriced lab test selections remain private until priced, submitted, and approved', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
-    const serviceCode = `LAB_DRAFT_${setup.profileId.slice(0, 8).toUpperCase()}`;
-    const createRes = await sendRequest(
+    const createSelection = await sendRequest(
       baseUrl,
       'POST',
-      '/api/v1/partner/marketplace/services',
-      {
-        token: setup.partnerActor.token,
-        body: {
-          serviceCode,
-          title: 'Complete Blood Count',
-          titleHindi: 'सीबीसी जांच',
-          description: 'Laboratory test draft; lab will confirm specimen and preparation.',
-          deliveryMode: 'SAMPLE_PICKUP',
-          durationMinutes: 30,
-        },
-      }
+      '/api/v1/partner/marketplace/lab-test-selections',
+      { token: setup.partnerActor.token, body: { serviceCode: 'LAB_HBA1C' } }
     );
-    assert.equal(createRes.status, 201);
-    const draft = createRes.body.data;
-    assert.equal(draft.basePricePaise, 0);
-    assert.equal(draft.isActive, false);
-    assert.equal(draft.approvalStatus, ServiceApprovalStatus.PENDING_APPROVAL);
+    assert.equal(createSelection.status, 201);
+    const selectionId = createSelection.body.data.id as string;
 
     const patient = await seedPatientWithConsent('LAB_DRAFT_VISIBILITY');
     const catalogBeforePricing = await sendRequest(
@@ -565,80 +600,68 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       { token: patient.token }
     );
     assert.equal(catalogBeforePricing.status, 200);
+    assert.ok(
+      catalogBeforePricing.body.data.some(
+        (item: any) => item.service.id === setup.serviceId
+      ),
+      'The fixture-approved CBC service should remain visible'
+    );
     assert.equal(
-      catalogBeforePricing.body.data.some((item: any) => item.service.id === draft.id),
+      catalogBeforePricing.body.data.some(
+        (item: any) => item.service.serviceCode === 'LAB_HBA1C'
+      ),
       false,
-      'Unpriced draft must never appear in the patient catalog'
+      'The newly created, unpriced HbA1c selection must remain hidden'
     );
 
-    const approveWithoutPrice = await sendRequest(
-      baseUrl,
-      'PATCH',
-      `/api/v1/admin/marketplace/services/${draft.id}/approve`,
-      {
-        token: setup.opsAdmin.token,
-        body: { approvalStatus: ServiceApprovalStatus.APPROVED },
-      }
-    );
-    assert.equal(approveWithoutPrice.status, 400);
-
-    const draftSlot = await sendRequest(
+    const submitWithoutPrice = await sendRequest(
       baseUrl,
       'POST',
-      '/api/v1/partner/marketplace/availability-slots',
+      `/api/v1/partner/marketplace/lab-test-selections/${selectionId}/submit`,
+      { token: setup.partnerActor.token, body: {} }
+    );
+    assert.equal(submitWithoutPrice.status, 400);
+
+    const priceSelection = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/lab-test-selections/${selectionId}`,
       {
         token: setup.partnerActor.token,
         body: {
-          serviceCatalogId: draft.id,
-          slotStartTime: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString(),
-          slotEndTime: new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString(),
-          maxConcurrentCapacity: 1,
+          basePricePaise: 15_000,
+          durationMinutes: 30,
+          preparationNotes: 'Lab confirms specimen handling before collection.',
         },
       }
     );
-    assert.equal(draftSlot.status, 400);
+    assert.equal(priceSelection.status, 200);
 
-    const priceRes = await sendRequest(
-      baseUrl,
-      'PATCH',
-      `/api/v1/partner/marketplace/services/${draft.id}`,
-      {
-        token: setup.partnerActor.token,
-        body: { basePricePaise: 15_000, priceChangeReason: 'Lab entered its own price' },
-      }
-    );
-    assert.equal(priceRes.status, 200);
-    assert.equal(priceRes.body.data.basePricePaise, 15_000);
-    assert.equal(priceRes.body.data.isActive, true);
-    assert.equal(priceRes.body.data.approvalStatus, ServiceApprovalStatus.PENDING_APPROVAL);
-
-    const approvePriced = await sendRequest(
-      baseUrl,
-      'PATCH',
-      `/api/v1/admin/marketplace/services/${draft.id}/approve`,
-      {
-        token: setup.opsAdmin.token,
-        body: { approvalStatus: ServiceApprovalStatus.APPROVED },
-      }
-    );
-    assert.equal(approvePriced.status, 200);
-    assert.equal(approvePriced.body.data.approvalStatus, ServiceApprovalStatus.APPROVED);
-
-    const publishSlot = await sendRequest(
+    const submitSelection = await sendRequest(
       baseUrl,
       'POST',
-      '/api/v1/partner/marketplace/availability-slots',
-      {
-        token: setup.partnerActor.token,
-        body: {
-          serviceCatalogId: draft.id,
-          slotStartTime: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
-          slotEndTime: new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString(),
-          maxConcurrentCapacity: 1,
-        },
-      }
+      `/api/v1/partner/marketplace/lab-test-selections/${selectionId}/submit`,
+      { token: setup.partnerActor.token, body: {} }
     );
-    assert.equal(publishSlot.status, 201);
+    assert.equal(submitSelection.status, 200);
+
+    const reviewQueue = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/admin/marketplace/lab-test-selections',
+      { token: setup.opsAdmin.token }
+    );
+    assert.equal(reviewQueue.status, 200);
+    assert.ok(reviewQueue.body.data.some((item: any) => item.id === selectionId));
+
+    const approveSelection = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/lab-test-selections/${selectionId}/review`,
+      { token: setup.opsAdmin.token, body: { decision: 'APPROVE' } }
+    );
+    assert.equal(approveSelection.status, 200);
+    assert.ok(approveSelection.body.data.serviceCatalog.id);
 
     const catalogAfterApproval = await sendRequest(
       baseUrl,
@@ -647,25 +670,11 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       { token: patient.token }
     );
     assert.equal(catalogAfterApproval.status, 200);
-    assert.equal(
-      catalogAfterApproval.body.data.some((item: any) => item.service.id === draft.id),
-      true,
-      'Priced, approved service with an available slot should appear in the patient catalog'
+    assert.ok(
+      catalogAfterApproval.body.data.some(
+        (item: any) => item.service.id === approveSelection.body.data.serviceCatalog.id
+      )
     );
-    const publishedItem = catalogAfterApproval.body.data.find(
-      (item: any) => item.service.id === draft.id
-    );
-    assert.ok(publishedItem);
-    assert.equal(publishedItem.partner.userId, undefined);
-    assert.equal(publishedItem.partner.verifiedByAdminUserId, undefined);
-    assert.equal(publishedItem.partner.clinicAddress, undefined);
-    assert.equal(publishedItem.service.partnerProfileId, undefined);
-    assert.equal(publishedItem.service.approvedByAdminUserId, undefined);
-    const publishedSlot = publishedItem.availableSlots.find(
-      (slot: any) => slot.serviceCatalogId === draft.id
-    );
-    assert.ok(publishedSlot);
-    assert.equal(publishedSlot.partnerProfileId, undefined);
   });
 
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {

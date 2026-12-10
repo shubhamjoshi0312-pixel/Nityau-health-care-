@@ -27,6 +27,14 @@ import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { assertActivePatientConsent } from '../../common/middleware/consent.middleware.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
+import { LAB_TEST_MASTER_CATALOG, findLabMasterTest } from './lab-test-master-catalog.js';
+
+const LabTestSelectionStatus = {
+  DRAFT: 'DRAFT',
+  READY_FOR_REVIEW: 'READY_FOR_REVIEW',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+} as const;
 import {
   decryptFieldAes256Gcm,
   encryptFieldAes256Gcm,
@@ -47,6 +55,7 @@ import {
 } from '../../database/prisma.js';
 import {
   adminApproveServiceCatalogSchema,
+  adminReviewLabTestSelectionSchema,
   adminProcessRefundSchema,
   adminResolveDisputeTicketSchema,
   adminResolveRecoverySchema,
@@ -60,6 +69,8 @@ import {
   createDisputeTicketSchema,
   createMarketplaceBookingSchema,
   createPartnerServiceCatalogSchema,
+  createLabTestSelectionSchema,
+  updateLabTestSelectionSchema,
   createPayoutAccountSchema,
   createPayoutRequestSchema,
   createRefundRequestSchema,
@@ -736,6 +747,280 @@ export class MarketplaceService {
     return this.sanitizePartnerProfile(profile, actor.role);
   }
 
+
+  private async getOwnLabPartnerProfile(actor: { userId: string; role: UserRole }) {
+    if (actor.role !== UserRole.LAB) {
+      throw new AppError('Only laboratory partner accounts can manage lab test selections', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const profile = await prisma.partnerProfile.findUnique({ where: { userId: actor.userId } });
+    if (!profile || profile.partnerCategory !== PartnerCategory.LABORATORY) {
+      throw new AppError('Laboratory partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    return profile;
+  }
+
+  async getLabTestMasterCatalog(actor: { userId: string; role: UserRole }) {
+    await this.getOwnLabPartnerProfile(actor);
+    return {
+      version: '2026-12',
+      tests: LAB_TEST_MASTER_CATALOG,
+    };
+  }
+
+  async listOwnLabTestSelections(actor: { userId: string; role: UserRole }) {
+    const profile = await this.getOwnLabPartnerProfile(actor);
+    return prisma.partnerLabTestSelection.findMany({
+      where: { partnerProfileId: profile.id },
+      orderBy: [{ category: 'asc' }, { title: 'asc' }],
+    });
+  }
+
+  async saveOwnLabTestSelection(actor: { userId: string; role: UserRole }, rawPayload: unknown) {
+    const profile = await this.getOwnLabPartnerProfile(actor);
+    const input = parseZodOrThrow<ReturnType<typeof createLabTestSelectionSchema.parse>>(
+      createLabTestSelectionSchema,
+      rawPayload
+    );
+    const masterTest = findLabMasterTest(input.serviceCode);
+    if (!masterTest) {
+      throw new AppError('Selected test code is not present in the approved master reference catalog', 400, ErrorCodes.VALIDATION_ERROR);
+    }
+    const existing = await prisma.partnerLabTestSelection.findUnique({
+      where: { partnerProfileId_serviceCode: { partnerProfileId: profile.id, serviceCode: input.serviceCode } },
+    });
+    if (existing && ![LabTestSelectionStatus.DRAFT, LabTestSelectionStatus.REJECTED].includes(existing.status)) {
+      throw new AppError('A submitted or approved lab test selection cannot be replaced by a draft', 409, ErrorCodes.CONFLICT);
+    }
+    const trustedMasterFields = {
+      serviceCode: masterTest.serviceCode,
+      category: masterTest.category,
+      title: masterTest.title,
+      titleHindi: masterTest.titleHindi,
+      specimen: masterTest.specimen,
+      fastingRequired: masterTest.fastingRequired,
+    };
+    if (existing) {
+      return prisma.partnerLabTestSelection.update({
+        where: { id: existing.id },
+        data: {
+          ...trustedMasterFields,
+          status: LabTestSelectionStatus.DRAFT,
+          rejectionReason: null,
+          submittedAt: null,
+        },
+      });
+    }
+    return prisma.partnerLabTestSelection.create({
+      data: { ...trustedMasterFields, partnerProfileId: profile.id, status: LabTestSelectionStatus.DRAFT },
+    });
+  }
+
+  async updateOwnLabTestSelection(
+    actor: { userId: string; role: UserRole },
+    selectionId: string,
+    rawPayload: unknown
+  ) {
+    const profile = await this.getOwnLabPartnerProfile(actor);
+    const input = parseZodOrThrow<ReturnType<typeof updateLabTestSelectionSchema.parse>>(
+      updateLabTestSelectionSchema,
+      rawPayload
+    );
+    const existing = await prisma.partnerLabTestSelection.findFirst({
+      where: { id: selectionId, partnerProfileId: profile.id },
+    });
+    if (!existing) throw new AppError('Lab test selection not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    if (![LabTestSelectionStatus.DRAFT, LabTestSelectionStatus.REJECTED].includes(existing.status)) {
+      throw new AppError('Only draft or rejected lab test selections can be edited', 409, ErrorCodes.CONFLICT);
+    }
+    return prisma.partnerLabTestSelection.update({
+      where: { id: existing.id },
+      data: { ...input, status: LabTestSelectionStatus.DRAFT, rejectionReason: null },
+    });
+  }
+
+  async submitOwnLabTestSelectionForReview(
+    actor: { userId: string; role: UserRole },
+    selectionId: string
+  ) {
+    const profile = await this.getOwnLabPartnerProfile(actor);
+    const existing = await prisma.partnerLabTestSelection.findFirst({
+      where: { id: selectionId, partnerProfileId: profile.id },
+    });
+    if (!existing) throw new AppError('Lab test selection not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    if (![LabTestSelectionStatus.DRAFT, LabTestSelectionStatus.REJECTED].includes(existing.status)) {
+      throw new AppError('This lab test selection is not eligible for submission', 409, ErrorCodes.CONFLICT);
+    }
+    if (
+      typeof existing.basePricePaise !== 'number' ||
+      existing.basePricePaise < 100 ||
+      typeof existing.durationMinutes !== 'number' ||
+      existing.durationMinutes < 10
+    ) {
+      throw new AppError('Enter a valid price and service duration before submitting this test for review', 400, ErrorCodes.VALIDATION_ERROR);
+    }
+    return prisma.partnerLabTestSelection.update({
+      where: { id: existing.id },
+      data: {
+        status: LabTestSelectionStatus.READY_FOR_REVIEW,
+        submittedAt: new Date(),
+        rejectionReason: null,
+      },
+    });
+  }
+
+  async listAdminLabTestSelections(actor: { userId: string; role: UserRole }) {
+    const allowedRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+    ]);
+    if (!allowedRoles.has(actor.role)) {
+      throw new AppError('Only SUPER_ADMIN, CLINICAL_ADMIN, or OPERATIONS_ADMIN can review lab test selections', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const selections = await prisma.partnerLabTestSelection.findMany({
+      where: { status: LabTestSelectionStatus.READY_FOR_REVIEW },
+      orderBy: [{ submittedAt: 'asc' }, { createdAt: 'asc' }],
+    });
+    return Promise.all(selections.map(async (selection) => {
+      const profile = await prisma.partnerProfile.findUnique({
+        where: { id: selection.partnerProfileId },
+      });
+      return {
+        ...selection,
+        partnerProfile: profile ? {
+          id: profile.id,
+          displayName: profile.displayName,
+          partnerCategory: profile.partnerCategory,
+          verificationStatus: profile.verificationStatus,
+          serviceCity: profile.serviceCity,
+          servicePincode: profile.servicePincode,
+        } : null,
+      };
+    }));
+  }
+
+  async adminReviewLabTestSelection(
+    actor: { userId: string; role: UserRole },
+    selectionId: string,
+    rawPayload: unknown
+  ) {
+    const allowedRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+    ]);
+    if (!allowedRoles.has(actor.role)) {
+      throw new AppError('Only SUPER_ADMIN, CLINICAL_ADMIN, or OPERATIONS_ADMIN can review lab test selections', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const input = parseZodOrThrow<ReturnType<typeof adminReviewLabTestSelectionSchema.parse>>(
+      adminReviewLabTestSelectionSchema,
+      rawPayload
+    );
+
+    return runSerializableTransaction(async (tx) => {
+      const selection = await tx.partnerLabTestSelection.findUnique({
+        where: { id: selectionId },
+      });
+      if (!selection) {
+        throw new AppError('Lab test selection not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (selection.status !== LabTestSelectionStatus.READY_FOR_REVIEW) {
+        throw new AppError('Only submitted lab test selections can be reviewed', 409, ErrorCodes.CONFLICT);
+      }
+
+      const partner = await tx.partnerProfile.findUnique({
+        where: { id: selection.partnerProfileId },
+      });
+      if (!partner || partner.partnerCategory !== PartnerCategory.LABORATORY) {
+        throw new AppError('Laboratory partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+
+      if (input.decision === 'REJECT') {
+        const rejected = await tx.partnerLabTestSelection.update({
+          where: { id: selection.id },
+          data: {
+            status: LabTestSelectionStatus.REJECTED,
+            rejectionReason: input.rejectionReason!,
+            reviewedAt: new Date(),
+            reviewedByUserId: actor.userId,
+          },
+        });
+        await auditService.record({
+          actorId: actor.userId,
+          action: AuditAction.PARTNER_SERVICE_APPROVAL_UPDATED,
+          resourceType: 'PartnerLabTestSelection',
+          resourceId: selection.id,
+          details: { serviceCode: selection.serviceCode, decision: 'REJECT', rejectionReason: input.rejectionReason },
+        }, tx);
+        return { selection: rejected, serviceCatalog: null };
+      }
+
+      if (
+        typeof selection.basePricePaise !== 'number' ||
+        selection.basePricePaise < 100 ||
+        typeof selection.durationMinutes !== 'number' ||
+        selection.durationMinutes < 10
+      ) {
+        throw new AppError('Lab test must have a valid price and duration before approval', 400, ErrorCodes.VALIDATION_ERROR);
+      }
+      const existingService = await tx.partnerServiceCatalog.findUnique({
+        where: {
+          partnerProfileId_serviceCode: {
+            partnerProfileId: partner.id,
+            serviceCode: selection.serviceCode,
+          },
+        },
+      });
+      if (existingService) {
+        throw new AppError('A service with this test code already exists for this laboratory', 409, ErrorCodes.CONFLICT);
+      }
+
+      const now = new Date();
+      const serviceCatalog = await tx.partnerServiceCatalog.create({
+        data: {
+          partnerProfileId: partner.id,
+          serviceCode: selection.serviceCode,
+          title: selection.title,
+          titleHindi: selection.titleHindi,
+          description: `${selection.category} laboratory test. Specimen: ${selection.specimen}. ${selection.fastingRequired ? 'Fasting required.' : 'Fasting not required.'}`,
+          deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+          basePricePaise: selection.basePricePaise,
+          homeVisitFeePaise: 0,
+          durationMinutes: selection.durationMinutes,
+          preparationInstructions: selection.preparationNotes ??
+            (selection.fastingRequired ? 'Fasting is required. Follow the laboratory instructions.' : 'Follow the laboratory instructions.'),
+          approvalStatus: ServiceApprovalStatus.APPROVED,
+          approvedByAdminUserId: actor.userId,
+          approvedAt: now,
+          isActive: true,
+        },
+      });
+
+      const approved = await tx.partnerLabTestSelection.update({
+        where: { id: selection.id },
+        data: {
+          status: LabTestSelectionStatus.APPROVED,
+          rejectionReason: null,
+          reviewedAt: now,
+          reviewedByUserId: actor.userId,
+        },
+      });
+      await auditService.record({
+        actorId: actor.userId,
+        action: AuditAction.PARTNER_SERVICE_APPROVAL_UPDATED,
+        resourceType: 'PartnerLabTestSelection',
+        resourceId: selection.id,
+        details: {
+          serviceCode: selection.serviceCode,
+          decision: 'APPROVE',
+          serviceCatalogId: serviceCatalog.id,
+          partnerProfileId: partner.id,
+        },
+      }, tx);
+      return { selection: approved, serviceCatalog };
+    });
+  }
+
   async updateOwnPartnerProfile(
     actor: { userId: string; role: UserRole },
     rawPayload: unknown
@@ -1141,6 +1426,13 @@ export class MarketplaceService {
     actor: { userId: string; role: UserRole },
     rawPayload: unknown
   ) {
+    if (actor.role === UserRole.LAB) {
+      throw new AppError(
+        'Laboratory partners must use the lab test master selection and review workflow',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
     const input = parseZodOrThrow<ReturnType<typeof createPartnerServiceCatalogSchema.parse>>(
       createPartnerServiceCatalogSchema,
       rawPayload
@@ -1209,6 +1501,13 @@ export class MarketplaceService {
     serviceCatalogId: string,
     rawPayload: unknown
   ) {
+    if (actor.role === UserRole.LAB) {
+      throw new AppError(
+        'Laboratory partners must use the lab test master selection and review workflow',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
     const input = parseZodOrThrow<ReturnType<typeof updatePartnerServiceCatalogSchema.parse>>(
       updatePartnerServiceCatalogSchema,
       rawPayload
@@ -1770,7 +2069,7 @@ export class MarketplaceService {
           slotEndTime: slot.slotEndTime,
           maxConcurrentCapacity: slot.maxConcurrentCapacity,
           bookedCount: slot.bookedCount,
-        })),
+        })), 
       });
     }
     return catalogItems;
