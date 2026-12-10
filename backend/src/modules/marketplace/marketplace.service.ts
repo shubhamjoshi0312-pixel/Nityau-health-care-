@@ -850,7 +850,12 @@ export class MarketplaceService {
     if (![LabTestSelectionStatus.DRAFT, LabTestSelectionStatus.REJECTED].includes(existing.status)) {
       throw new AppError('This lab test selection is not eligible for submission', 409, ErrorCodes.CONFLICT);
     }
-    if (existing.basePricePaise === null || existing.basePricePaise < 100 || existing.durationMinutes === null) {
+    if (
+      typeof existing.basePricePaise !== 'number' ||
+      existing.basePricePaise < 100 ||
+      typeof existing.durationMinutes !== 'number' ||
+      existing.durationMinutes < 10
+    ) {
       throw new AppError('Enter a valid price and service duration before submitting this test for review', 400, ErrorCodes.VALIDATION_ERROR);
     }
     return prisma.partnerLabTestSelection.update({
@@ -950,8 +955,12 @@ export class MarketplaceService {
         return { selection: rejected, serviceCatalog: null };
       }
 
-      if (selection.basePricePaise === null || selection.basePricePaise < 100 ||
-          selection.durationMinutes === null || selection.durationMinutes < 10) {
+      if (
+        typeof selection.basePricePaise !== 'number' ||
+        selection.basePricePaise < 100 ||
+        typeof selection.durationMinutes !== 'number' ||
+        selection.durationMinutes < 10
+      ) {
         throw new AppError('Lab test must have a valid price and duration before approval', 400, ErrorCodes.VALIDATION_ERROR);
       }
       const existingService = await tx.partnerServiceCatalog.findUnique({
