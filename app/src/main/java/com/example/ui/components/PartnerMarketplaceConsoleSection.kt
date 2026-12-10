@@ -58,6 +58,8 @@ fun PartnerMarketplaceConsoleSection(
   }
   var isLabCatalogExpanded by remember { mutableStateOf(false) }
   var selectedLabMasterTest by remember { mutableStateOf<LabTestMasterCatalogItem?>(null) }
+  var labSelections by remember { mutableStateOf<List<RemoteLabTestSelectionDto>>(emptyList()) }
+  val usesLabSelectionApi = staffRole.uppercase() == "LAB"
   val isServerSessionActive = backendClient.isBackendConfigured && backendClient.hasActiveSessionToken()
 
   var workspaceState by remember(isServerSessionActive) {
@@ -152,6 +154,21 @@ fun PartnerMarketplaceConsoleSection(
       refreshPartnerWorkspace()
     } else {
       marketplaceRepository.clearMarketplaceState()
+    }
+  }
+
+  LaunchedEffect(isServerSessionActive, usesLabSelectionApi) {
+    if (isServerSessionActive && usesLabSelectionApi) {
+      when (val result = marketplaceRepository.getOwnLabTestSelections()) {
+        is BackendApiResult.Success -> labSelections = result.data
+        is BackendApiResult.Unauthorized -> {
+          marketplaceRepository.clearMarketplaceState()
+          onSessionExpired()
+        }
+        else -> Unit
+      }
+    } else if (!isServerSessionActive) {
+      labSelections = emptyList()
     }
   }
 
@@ -843,38 +860,78 @@ fun PartnerMarketplaceConsoleSection(
                     val resolvedNameEn = serviceNameEnInput.trim().ifBlank { cleanCode }
                     val resolvedNameHi = serviceNameHiInput.trim().ifBlank { resolvedNameEn }
                     isSubmitting = true
-                    coroutineScope.launch {
-                      val res = marketplaceRepository.createServiceCatalogItem(
-                        CreatePartnerServiceCatalogInput(
-                          serviceCode = cleanCode,
-                          serviceNameEn = resolvedNameEn,
-                          serviceNameHi = resolvedNameHi,
-                          descriptionEn = serviceDescriptionInput.trim(),
-                          preparationInstructions = preparationInstructionsInput.trim().takeIf { it.isNotBlank() },
-                          deliveryMode = deliveryModeInput,
-                          durationMinutes = durMins,
-                          basePricePaise = basePaise,
-                          homeVisitFeePaise = visitPaise
+                    if (usesLabSelectionApi) {
+                      val selected = selectedLabMasterTest
+                      if (selected == null) {
+                        feedbackBanner = false to (if (isHindi) "पहले मास्टर सूची से जाँच चुनें।" else "Choose a test from the master list first.")
+                        return@OutlinedButton
+                      }
+                      val existing = labSelections.firstOrNull { it.serviceCode == selected.serviceCode }
+                      if (existing != null && existing.status !in setOf("DRAFT", "REJECTED")) {
+                        feedbackBanner = false to (if (isHindi) "यह जाँच पहले ही समीक्षा के लिए भेजी जा चुकी है या स्वीकृत है।" else "This test is already submitted or approved and cannot be replaced.")
+                        return@OutlinedButton
+                      }
+                      if (basePaise != 0L && basePaise !in 100L..50_000_000L) {
+                        feedbackBanner = false to (if (isHindi) "मूल्य ₹1 या उससे अधिक दर्ज करें, या ड्राफ्ट के लिए खाली छोड़ें।" else "Enter a price of at least ₹1, or leave it blank for a draft.")
+                        return@OutlinedButton
+                      }
+                      isSubmitting = true
+                      coroutineScope.launch {
+                        when (val created = marketplaceRepository.createOwnLabTestSelection(selected.serviceCode)) {
+                          is BackendApiResult.Success -> {
+                            val duration = durationMinutesInput.trim().toIntOrNull() ?: 30
+                            when (val updated = marketplaceRepository.updateOwnLabTestSelection(
+                              created.data.id,
+                              basePaise.takeIf { basePricePaiseInput.isNotBlank() },
+                              duration,
+                              preparationInstructionsInput.trim().takeIf { it.isNotBlank() }
+                            )) {
+                              is BackendApiResult.Success -> {
+                                val refreshed = marketplaceRepository.getOwnLabTestSelections()
+                                if (refreshed is BackendApiResult.Success) labSelections = refreshed.data
+                                feedbackBanner = true to (if (isHindi) "जाँच का ड्राफ्ट सुरक्षित हुआ। कीमत और विवरण लैब ने स्वयं दर्ज किए हैं।" else "Lab test draft saved. The laboratory-entered price and details are stored for review.")
+                              }
+                              is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) updated.messageHi else updated.messageEn)
+                              is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) updated.messageHi else updated.messageEn)
+                              else -> feedbackBanner = false to (if (isHindi) "ड्राफ्ट अपडेट नहीं हो सका।" else "Could not update the lab test draft.")
+                            }
+                          }
+                          is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) created.messageHi else created.messageEn)
+                          is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) created.messageHi else created.messageEn)
+                          else -> feedbackBanner = false to (if (isHindi) "जाँच का ड्राफ्ट नहीं बन सका।" else "Could not create the lab test draft.")
+                        }
+                        isSubmitting = false
+                      }
+                    } else {
+                      coroutineScope.launch {
+                        val res = marketplaceRepository.createServiceCatalogItem(
+                          CreatePartnerServiceCatalogInput(
+                            serviceCode = cleanCode,
+                            serviceNameEn = resolvedNameEn,
+                            serviceNameHi = resolvedNameHi,
+                            descriptionEn = serviceDescriptionInput.trim(),
+                            preparationInstructions = preparationInstructionsInput.trim().takeIf { it.isNotBlank() },
+                            deliveryMode = deliveryModeInput,
+                            durationMinutes = durMins,
+                            basePricePaise = basePaise,
+                            homeVisitFeePaise = visitPaise
+                          )
                         )
-                      )
-                      isSubmitting = false
-                      when (res) {
-                        is BackendApiResult.Success -> {
-                          feedbackBanner = true to (
-                            if (isHindi)
-                              "सेवा '${res.data.serviceCode}' ${if (res.data.basePricePaise < 100L) "ड्राफ्ट में सेव हुई — कीमत बाकी है" else "मंज़ूरी के लिए भेजी गई"}।"
-                            else
-                              "Service '${res.data.serviceCode}' ${if (res.data.basePricePaise < 100L) "saved as draft — price not set" else "created and sent for approval"}."
-                            )
-                          refreshPartnerWorkspace()
+                        isSubmitting = false
+                        when (res) {
+                          is BackendApiResult.Success -> {
+                            feedbackBanner = true to (
+                              if (isHindi)
+                                "सेवा '${res.data.serviceCode}' ${if (res.data.basePricePaise < 100L) "ड्राफ्ट में सेव हुई — कीमत बाकी है" else "मंज़ूरी के लिए भेजी गई"}।"
+                              else
+                                "Service '${res.data.serviceCode}' ${if (res.data.basePricePaise < 100L) "saved as draft — price not set" else "created and sent for approval"}."
+                              )
+                            refreshPartnerWorkspace()
+                          }
+                          is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                          is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                          else -> Unit
                         }
-                        is BackendApiResult.ValidationError -> {
-                          feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
-                        }
-                        is BackendApiResult.ApiError -> {
-                          feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
-                        }
-                        else -> Unit
                       }
                     }
                   },
@@ -885,6 +942,48 @@ fun PartnerMarketplaceConsoleSection(
                     .testTag("partner_add_service_btn")
                 ) {
                   Text(if (basePricePaiseInput.isBlank()) (if (isHindi) "ड्राफ्ट सेव करें" else "Save Draft") else (if (isHindi) "नई सेवा जोड़ें (Add Service)" else "Add Service to Catalog"), fontSize = 12.sp)
+                }
+
+                if (usesLabSelectionApi) {
+                  val currentLabSelection = labSelections.firstOrNull { it.serviceCode == selectedLabMasterTest?.serviceCode }
+                  currentLabSelection?.let { selection ->
+                    Text(
+                      text = "${selection.status}${selection.rejectionReason?.let { " • $it" } ?: ""}",
+                      fontSize = 11.sp,
+                      color = if (selection.status == "REJECTED") WarningAmber else TextMuted,
+                      modifier = Modifier.testTag("partner_lab_selection_status")
+                    )
+                    OutlinedButton(
+                      onClick = {
+                        if (selection.status !in setOf("DRAFT", "REJECTED")) {
+                          feedbackBanner = false to (if (isHindi) "यह जाँच समीक्षा के लिए जमा है या स्वीकृत है।" else "This test is already submitted or approved.")
+                          return@OutlinedButton
+                        }
+                        if (selection.basePricePaise == null || selection.basePricePaise < 100L || (selection.durationMinutes ?: 0) < 10) {
+                          feedbackBanner = false to (if (isHindi) "समीक्षा से पहले सही मूल्य और कम-से-कम 10 मिनट की अवधि दर्ज करें।" else "Enter a valid price and at least 10 minutes duration before submitting.")
+                          return@OutlinedButton
+                        }
+                        isSubmitting = true
+                        coroutineScope.launch {
+                          when (val submitted = marketplaceRepository.submitOwnLabTestSelectionForReview(selection.id)) {
+                            is BackendApiResult.Success -> {
+                              val refreshed = marketplaceRepository.getOwnLabTestSelections()
+                              if (refreshed is BackendApiResult.Success) labSelections = refreshed.data
+                              feedbackBanner = true to (if (isHindi) "जाँच Admin समीक्षा के लिए भेज दी गई।" else "Lab test submitted for Admin review.")
+                            }
+                            is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) submitted.messageHi else submitted.messageEn)
+                            is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) submitted.messageHi else submitted.messageEn)
+                            else -> feedbackBanner = false to (if (isHindi) "जाँच जमा नहीं हो सकी।" else "Could not submit the lab test.")
+                          }
+                          isSubmitting = false
+                        }
+                      },
+                      enabled = !isSubmitting && selection.status in setOf("DRAFT", "REJECTED"),
+                      modifier = Modifier.fillMaxWidth().testTag("partner_lab_submit_for_review_btn")
+                    ) {
+                      Text(if (isHindi) "Admin समीक्षा के लिए भेजें" else "Submit for Admin Review", fontSize = 12.sp)
+                    }
+                  }
                 }
 
                 // 4. Availability Slot Management
