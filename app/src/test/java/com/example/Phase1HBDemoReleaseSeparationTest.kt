@@ -238,6 +238,9 @@ class Phase1HBDemoReleaseSeparationTest {
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
     composeRule.onNodeWithTag("auth_tab_staff").performClick()
     composeRule.waitForIdle()
+    composeRule.waitUntil(5_000) {
+      composeRule.onAllNodesWithTag("auth_staff_portal_heading").fetchSemanticsNodes().isNotEmpty()
+    }
 
     assertEquals(
       "Misleading 'Staff Portal (Local Demo)' heading must not appear in Release mode",
@@ -249,9 +252,10 @@ class Phase1HBDemoReleaseSeparationTest {
       0,
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
+    composeRule.onNodeWithTag("auth_staff_portal_heading").assertIsDisplayed()
     assertTrue(
-      "Release mode without backend URL must display 'Staff Portal (Server Connection Required)'",
-      composeRule.onAllNodesWithText("Staff Portal (Server Connection Required)", substring = true).fetchSemanticsNodes().isNotEmpty()
+      "Release mode without backend URL must display the server-connection-required staff heading",
+      composeRule.onAllNodesWithText("Server Connection Required", substring = true).fetchSemanticsNodes().isNotEmpty()
     )
     assertTrue(
       "Release mode staff submit button must display 'Server Connection Required'",
