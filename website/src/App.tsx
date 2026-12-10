@@ -9,6 +9,7 @@ import { useLanguage } from './context/LanguageContext';
 const HomePage = lazy(() =>
   import('./pages/HomePage').then((m) => ({ default: m.HomePage }))
 );
+const AdminControlCenterPage = lazy(() => import('./pages/AdminControlCenterPage').then((m) => ({ default: m.AdminControlCenterPage })));
 const AuthPage = lazy(() =>
   import('./pages/AuthPage').then((m) => ({ default: m.AuthPage }))
 );
@@ -219,6 +220,7 @@ const AppContent: React.FC = () => {
           }
         >
           {activeRoute.page === 'HOME' && <HomePage onNavigate={handleNavigate} />}
+          {activeRoute.page === 'ADMIN_CONTROL' && user && ['SUPER_ADMIN','OPERATIONS_ADMIN','FINANCE_ADMIN','CLINICAL_ADMIN','SUPPORT_ADMIN'].includes(user.role) && <AdminControlCenterPage />}
           {activeRoute.page === 'SERVICE_BOOKING' && (
             <DedicatedBookingPage serviceKey={activeRoute.serviceKey} onNavigate={handleNavigate} />
           )}
