@@ -609,6 +609,38 @@ patientMarketplaceRouter.post(
 // ============================================================================
 export const adminMarketplaceRouter = Router();
 
+adminMarketplaceRouter.get(
+  '/lab-test-selections',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN, UserRole.OPERATIONS_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.listAdminLabTestSelections(getActor(req));
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminMarketplaceRouter.patch(
+  '/lab-test-selections/:selectionId/review',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN, UserRole.OPERATIONS_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.adminReviewLabTestSelection(
+        getActor(req),
+        req.params.selectionId as string,
+        req.body
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 adminMarketplaceRouter.patch(
   '/partners/:partnerId/verify',
   authenticateToken,
