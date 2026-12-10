@@ -677,6 +677,45 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
   });
 
+  it('1c. Lab test selections are isolated to the owning laboratory', async () => {
+    const labA = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const labB = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+
+    const labASelections = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/marketplace/lab-test-selections',
+      { token: labA.partnerActor.token }
+    );
+    assert.equal(labASelections.status, 200);
+    assert.ok(labASelections.body.data.length > 0);
+    const selectionId = labASelections.body.data[0].id as string;
+
+    const labBSelections = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/marketplace/lab-test-selections',
+      { token: labB.partnerActor.token }
+    );
+    assert.equal(labBSelections.status, 200);
+    assert.equal(
+      labBSelections.body.data.some((item: any) => item.id === selectionId),
+      false,
+      'A different laboratory must not see another laboratory selection'
+    );
+
+    const crossLabEdit = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/lab-test-selections/${selectionId}`,
+      {
+        token: labB.partnerActor.token,
+        body: { basePricePaise: 50000, durationMinutes: 30 },
+      }
+    );
+    assert.equal(crossLabEdit.status, 404);
+  });
+
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot({
       role: UserRole.DOCTOR,
