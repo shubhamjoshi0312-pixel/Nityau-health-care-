@@ -372,7 +372,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       const loginRes = await sendRequest(baseUrl, 'POST', '/api/v1/auth/login', {
         body: {
           mobile: spec.mobile,
-          initialPassword: 'PartnerPass@2026',
+          password: 'PartnerPass@2026',
         },
       });
       assert.equal(loginRes.status, 200);
@@ -563,7 +563,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(createLabRes.status, 201);
 
     const labLoginRes = await sendRequest(baseUrl, 'POST', '/api/v1/auth/login', {
-      body: { mobile: '9777711111', initialPassword: 'LabPartner@2026' },
+      body: { mobile: '9777711111', password: 'LabPartner@2026' },
     });
     assert.equal(labLoginRes.status, 200);
     const labToken = labLoginRes.body.data.accessToken;
