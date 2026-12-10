@@ -255,35 +255,84 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(verifyAccRes.status, 200);
 
-    const svcRes = await sendRequest(baseUrl, 'POST', '/api/v1/partner/marketplace/services', {
-      token: partnerActor.token,
-      body: {
-        serviceCode: `CONSULT_${partnerActor.id.slice(0, 6).toUpperCase()}`,
-        title: 'Specialist Home Consultation',
-        titleHindi: 'विशेषज्ञ गृह परामर्श',
-        description: 'Comprehensive specialist physician home visit & clinical assessment',
-        deliveryMode: ServiceDeliveryMode.HOME_VISIT,
-        basePricePaise: options?.basePricePaise ?? 100_000,
-        homeVisitFeePaise: options?.homeVisitFeePaise ?? 20_000,
-        durationMinutes: options?.durationMinutes ?? 60,
-        preparationInstructions: 'Keep recent blood reports ready',
-      },
-    });
-    assert.equal(svcRes.status, 201);
-    const serviceId = svcRes.body.data.id as string;
-
-    const approveSvcRes = await sendRequest(
-      baseUrl,
-      'PATCH',
-      `/api/v1/admin/marketplace/services/${serviceId}/approve`,
-      {
-        token: opsAdmin.token,
+    let serviceId: string;
+    if (role === UserRole.LAB) {
+      const selectionRes = await sendRequest(
+        baseUrl,
+        'POST',
+        '/api/v1/partner/marketplace/lab-test-selections',
+        { token: partnerActor.token, body: { serviceCode: 'LAB_CBC' } }
+      );
+      assert.equal(selectionRes.status, 201);
+      const selectionId = selectionRes.body.data.id as string;
+      const priceRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/partner/marketplace/lab-test-selections/${selectionId}`,
+        {
+          token: partnerActor.token,
+          body: {
+            basePricePaise: options?.basePricePaise ?? 100_000,
+            durationMinutes: options?.durationMinutes ?? 60,
+            preparationNotes: 'Keep recent reports ready',
+          },
+        }
+      );
+      assert.equal(priceRes.status, 200);
+      const submitRes = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/marketplace/lab-test-selections/${selectionId}/submit`,
+        { token: partnerActor.token, body: {} }
+      );
+      assert.equal(submitRes.status, 200);
+      const queueRes = await sendRequest(
+        baseUrl,
+        'GET',
+        '/api/v1/admin/marketplace/lab-test-selections',
+        { token: opsAdmin.token }
+      );
+      assert.equal(queueRes.status, 200);
+      assert.ok(queueRes.body.data.some((item: any) => item.id === selectionId));
+      const reviewRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/admin/marketplace/lab-test-selections/${selectionId}/review`,
+        { token: opsAdmin.token, body: { decision: 'APPROVE' } }
+      );
+      assert.equal(reviewRes.status, 200);
+      serviceId = reviewRes.body.data.serviceCatalog.id as string;
+    } else {
+      const svcRes = await sendRequest(baseUrl, 'POST', '/api/v1/partner/marketplace/services', {
+        token: partnerActor.token,
         body: {
-          approvalStatus: ServiceApprovalStatus.APPROVED,
+          serviceCode: `CONSULT_${partnerActor.id.slice(0, 6).toUpperCase()}`,
+          title: 'Specialist Home Consultation',
+          titleHindi: 'विशेषज्ञ गृह परामर्श',
+          description: 'Comprehensive specialist physician home visit & clinical assessment',
+          deliveryMode: ServiceDeliveryMode.HOME_VISIT,
+          basePricePaise: options?.basePricePaise ?? 100_000,
+          homeVisitFeePaise: options?.homeVisitFeePaise ?? 20_000,
+          durationMinutes: options?.durationMinutes ?? 60,
+          preparationInstructions: 'Keep recent blood reports ready',
         },
-      }
-    );
-    assert.equal(approveSvcRes.status, 200);
+      });
+      assert.equal(svcRes.status, 201);
+      serviceId = svcRes.body.data.id as string;
+
+      const approveSvcRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/admin/marketplace/services/${serviceId}/approve`,
+        {
+          token: opsAdmin.token,
+          body: {
+            approvalStatus: ServiceApprovalStatus.APPROVED,
+          },
+        }
+      );
+      assert.equal(approveSvcRes.status, 200);
+    }
 
     const startOffsetMs = (options?.slotStartOffsetMinutes ?? 120) * 60 * 1000;
     const slotDurationMs = (options?.slotDurationMinutes ?? 60) * 60 * 1000;
