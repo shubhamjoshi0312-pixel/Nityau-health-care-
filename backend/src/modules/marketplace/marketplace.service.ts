@@ -872,22 +872,26 @@ export class MarketplaceService {
     if (!allowedRoles.has(actor.role)) {
       throw new AppError('Only SUPER_ADMIN, CLINICAL_ADMIN, or OPERATIONS_ADMIN can review lab test selections', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
     }
-    return prisma.partnerLabTestSelection.findMany({
+    const selections = await prisma.partnerLabTestSelection.findMany({
       where: { status: LabTestSelectionStatus.READY_FOR_REVIEW },
-      include: {
-        partnerProfile: {
-          select: {
-            id: true,
-            displayName: true,
-            partnerCategory: true,
-            verificationStatus: true,
-            serviceCity: true,
-            servicePincode: true,
-          },
-        },
-      },
       orderBy: [{ submittedAt: 'asc' }, { createdAt: 'asc' }],
     });
+    return Promise.all(selections.map(async (selection) => {
+      const profile = await prisma.partnerProfile.findUnique({
+        where: { id: selection.partnerProfileId },
+      });
+      return {
+        ...selection,
+        partnerProfile: profile ? {
+          id: profile.id,
+          displayName: profile.displayName,
+          partnerCategory: profile.partnerCategory,
+          verificationStatus: profile.verificationStatus,
+          serviceCity: profile.serviceCity,
+          servicePincode: profile.servicePincode,
+        } : null,
+      };
+    }));
   }
 
   async adminReviewLabTestSelection(
