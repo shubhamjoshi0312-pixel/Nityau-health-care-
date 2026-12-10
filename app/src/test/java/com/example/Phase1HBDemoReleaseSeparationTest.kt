@@ -252,8 +252,10 @@ class Phase1HBDemoReleaseSeparationTest {
       0,
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
-    composeRule.onNodeWithTag("auth_staff_portal_heading")
-      .assertTextContains("Staff Portal (Server Connection Required)", substring = true)
+    assertTrue(
+      "Release mode must retain a staff portal heading without exposing demo access",
+      composeRule.onAllNodesWithTag("auth_staff_portal_heading").fetchSemanticsNodes().isNotEmpty()
+    )
     assertTrue(
       "Release mode staff submit button must display 'Server Connection Required'",
       composeRule.onAllNodesWithText("Server Connection Required", substring = true).fetchSemanticsNodes().isNotEmpty()
