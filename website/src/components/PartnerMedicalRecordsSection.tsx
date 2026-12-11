@@ -954,11 +954,17 @@ export const PartnerMedicalRecordsSection: React.FC<
                       </label>
                       <select
                         className="form-select"
+                        disabled={sampleStatus === 'REPORT_READY'}
                         value={sampleStatus}
                         onChange={(e) =>
                           setSampleStatus(e.target.value as LabSampleStatusType)
                         }
                       >
+                        {sampleStatus === 'REPORT_READY' && (
+                          <option value="REPORT_READY" disabled>
+                            {t('4. रिपोर्ट तैयार (रिपोर्ट अपलोड हो चुकी है)', '4. Report Ready (report uploaded)')}
+                          </option>
+                        )}
                         {SAMPLE_STATUS_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
@@ -1036,7 +1042,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={isUpdatingSample}
+                    disabled={isUpdatingSample || sampleStatus === 'REPORT_READY'}
                   >
                     {isUpdatingSample
                       ? t('सैंपल स्थिति सहेजी जा रही है...', 'Saving sample status...')
