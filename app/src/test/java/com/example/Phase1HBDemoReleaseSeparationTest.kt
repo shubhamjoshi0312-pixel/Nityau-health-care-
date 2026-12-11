@@ -255,6 +255,7 @@ class Phase1HBDemoReleaseSeparationTest {
       0,
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
+    composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).performScrollTo()
     composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).assertIsDisplayed()
     assertTrue(
       "Release mode without backend URL must display the server-connection-required staff heading",
