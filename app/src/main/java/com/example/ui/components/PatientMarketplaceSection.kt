@@ -1217,7 +1217,7 @@ fun PatientMarketplaceSection(
                      )
                      OutlinedTextField(
                        value = cancellationReasonByBookingId[booking.id] ?: "",
-                       onValueChange = { cancellationReasonByBookingId = cancellationReasonByBookingId + (booking.id to it) },
+                       onValueChange = { cancellationReasonByBookingId = cancellationReasonByBookingId + (booking.id to it.take(400)) },
                        label = { Text(if (isHindi) "रद्द करने का कारण *" else "Cancellation reason *", fontSize = 11.sp) },
                        singleLine = true, modifier = Modifier.fillMaxWidth().testTag("marketplace_cancel_reason_${booking.id}")
                      )
@@ -1262,7 +1262,7 @@ fun PatientMarketplaceSection(
                        }
                        OutlinedTextField(
                          value = rescheduleReasonByBookingId[booking.id] ?: "",
-                         onValueChange = { rescheduleReasonByBookingId = rescheduleReasonByBookingId + (booking.id to it) },
+                         onValueChange = { rescheduleReasonByBookingId = rescheduleReasonByBookingId + (booking.id to it.take(400)) },
                          label = { Text(if (isHindi) "समय बदलने का कारण *" else "Reschedule reason *", fontSize = 11.sp) },
                          singleLine = true, modifier = Modifier.fillMaxWidth().testTag("marketplace_reschedule_reason_${booking.id}")
                        )
@@ -1310,7 +1310,7 @@ fun PatientMarketplaceSection(
                      )
                      OutlinedTextField(
                        value = refundReasonByBookingId[booking.id] ?: "",
-                       onValueChange = { refundReasonByBookingId = refundReasonByBookingId + (booking.id to it) },
+                       onValueChange = { refundReasonByBookingId = refundReasonByBookingId + (booking.id to it.take(500)) },
                        label = { Text(if (isHindi) "रिफंड का कारण *" else "Refund reason *", fontSize = 11.sp) },
                        singleLine = true, modifier = Modifier.fillMaxWidth().testTag("marketplace_refund_reason_${booking.id}")
                      )
