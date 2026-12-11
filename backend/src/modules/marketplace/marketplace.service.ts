@@ -128,6 +128,62 @@ export class MarketplaceService {
     this.lastLockTrace = tracker.getTrace();
   }
 
+  private isAutomaticPartnerCancellationRefundEligible(booking: Record<string, any>): boolean {
+    return (
+      (booking.paymentStatus === MarketplacePaymentStatus.PAID_VERIFIED ||
+        booking.paymentStatus === MarketplacePaymentStatus.PARTIALLY_REFUNDED) &&
+      booking.refundStatus === MarketplaceRefundStatus.NONE &&
+      Number(booking.grossTotalAmountPaise) > Number(booking.refundedGrossAmountPaise)
+    );
+  }
+
+  private async createAutomaticPartnerCancellationRefund(
+    tx: DatabaseClient,
+    tracker: LockOrderTracker,
+    booking: Record<string, any>,
+    actorUserId: string,
+    reason: string
+  ) {
+    const remainingAmountPaise =
+      Number(booking.grossTotalAmountPaise) - Number(booking.refundedGrossAmountPaise);
+    const idempotencyKey = 'partner-cancel-refund-' + booking.id;
+    this.computeRefundSplit({
+      booking,
+      approvedAmountPaise: remainingAmountPaise,
+      allocationMode: RefundAllocationMode.PROPORTIONAL,
+    });
+    tracker.acquire(LockLevel.L16_REFUND_REQUEST, 'RefundRequest', idempotencyKey);
+    const refundRequest = await tx.refundRequest.upsert({
+      where: { idempotencyKey },
+      create: {
+        bookingId: booking.id,
+        idempotencyKey,
+        requestedByUserId: booking.bookedByUserId,
+        allocationMode: RefundAllocationMode.PROPORTIONAL,
+        requestedAmountPaise: remainingAmountPaise,
+        reason,
+        refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED,
+      },
+      update: {},
+    });
+    await auditService.record(
+      {
+        actorId: actorUserId,
+        action: AuditAction.MARKETPLACE_REFUND_REQUESTED,
+        resourceType: 'RefundRequest',
+        resourceId: refundRequest.id,
+        details: {
+          bookingId: booking.id,
+          requestedAmountPaise: remainingAmountPaise,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          automaticReason: reason,
+        },
+      },
+      tx
+    );
+    return refundRequest;
+  }
+
   // ==========================================================================
   // 1. PURE INTEGER-PAISE COMMISSION & REFUND MATHEMATICS (FLOOR BIGINT)
   // ==========================================================================
@@ -2519,6 +2575,13 @@ export class MarketplaceService {
       where: { rescheduleIdempotencyKey: input.rescheduleIdempotencyKey },
     });
     if (existingReceipt) {
+      if (existingReceipt.bookingId !== bookingId) {
+        throw new AppError(
+          'Reschedule idempotency key has already been used for a different booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       const b = await prisma.marketplaceBooking.findUnique({
         where: { id: existingReceipt.bookingId },
       });
@@ -2786,6 +2849,21 @@ export class MarketplaceService {
         throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
+      // Authorize before the terminal-state idempotency return. Otherwise any
+      // authenticated account could probe an unrelated booking's terminal state.
+      const partner = await tx.partnerProfile.findUnique({
+        where: { id: booking.partnerProfileId },
+      });
+      const isPatientOwner = booking.bookedByUserId === actor.userId;
+      const isPartnerOwner = partner?.userId === actor.userId;
+      const isAuthorizedAdmin =
+        actor.role === UserRole.SUPER_ADMIN ||
+        actor.role === UserRole.OPERATIONS_ADMIN ||
+        actor.role === UserRole.CLINICAL_ADMIN;
+      if (!isPatientOwner && !isPartnerOwner && !isAuthorizedAdmin) {
+        throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+
       if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
         return booking;
       }
@@ -2801,22 +2879,13 @@ export class MarketplaceService {
         throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
       }
 
-      const partner = await tx.partnerProfile.findUnique({
-        where: { id: booking.partnerProfileId },
-      });
       let targetStatus: MarketplaceBookingStatus;
-      if (booking.bookedByUserId === actor.userId) {
+      if (isPatientOwner) {
         targetStatus = MarketplaceBookingStatus.CANCELLED_BY_PATIENT;
-      } else if (partner && partner.userId === actor.userId) {
+      } else if (isPartnerOwner) {
         targetStatus = MarketplaceBookingStatus.CANCELLED_BY_PARTNER;
-      } else if (
-        actor.role === UserRole.SUPER_ADMIN ||
-        actor.role === UserRole.OPERATIONS_ADMIN ||
-        actor.role === UserRole.CLINICAL_ADMIN
-      ) {
-        targetStatus = MarketplaceBookingStatus.CANCELLED_BY_ADMIN;
       } else {
-        throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        targetStatus = MarketplaceBookingStatus.CANCELLED_BY_ADMIN;
       }
 
       const slot = await tx.partnerAvailabilitySlot.findUnique({
@@ -2829,6 +2898,9 @@ export class MarketplaceService {
         });
       }
 
+      const shouldRequestRefund =
+        targetStatus !== MarketplaceBookingStatus.CANCELLED_BY_PATIENT &&
+        this.isAutomaticPartnerCancellationRefundEligible(booking);
       const record = await tx.marketplaceBooking.update({
         where: { id: bookingId },
         data: {
@@ -2836,8 +2908,20 @@ export class MarketplaceService {
           cancelledAt: new Date(),
           cancelledByUserId: actor.userId,
           cancellationReason: input.cancellationReason,
+          ...(shouldRequestRefund
+            ? { refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED }
+            : {}),
         },
       });
+      if (shouldRequestRefund) {
+        await this.createAutomaticPartnerCancellationRefund(
+          tx,
+          tracker,
+          booking,
+          actor.userId,
+          'Booking cancelled by partner/admin: ' + input.cancellationReason
+        );
+      }
 
       await auditService.record(
         {
@@ -3564,15 +3648,29 @@ export class MarketplaceService {
         });
       }
 
+      const rejectionReason = input.rejectionReason ?? input.reason ?? 'Rejected by partner';
+      const shouldRequestRefund = this.isAutomaticPartnerCancellationRefundEligible(booking);
       const record = await tx.marketplaceBooking.update({
         where: { id: bookingId },
         data: {
           bookingStatus: MarketplaceBookingStatus.PARTNER_REJECTED,
           cancelledAt: new Date(),
           cancelledByUserId: partnerActor.userId,
-          cancellationReason: input.reason ?? 'Rejected by partner',
+          cancellationReason: rejectionReason,
+          ...(shouldRequestRefund
+            ? { refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED }
+            : {}),
         },
       });
+      if (shouldRequestRefund) {
+        await this.createAutomaticPartnerCancellationRefund(
+          tx,
+          tracker,
+          booking,
+          partnerActor.userId,
+          'Partner rejected confirmed booking: ' + rejectionReason
+        );
+      }
       await auditService.record(
         {
           actorId: partnerActor.userId,
@@ -6301,7 +6399,6 @@ export class MarketplaceService {
 
     return {
       profile: this.sanitizePartnerProfile(profile, partnerActor.role),
-      weeklySchedule: profile.weeklyScheduleJson ? JSON.parse(profile.weeklyScheduleJson) : null,
       payoutAccounts: rawPayoutAccounts.map((acc: Record<string, any>) =>
         this.sanitizePayoutAccount(acc)
       ),
