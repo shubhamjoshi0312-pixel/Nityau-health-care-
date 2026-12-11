@@ -48,6 +48,19 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --include=dev
 
+      - name: Report dependency audit details
+        run: |
+          npm audit --json > npm-audit.json || true
+          node - <<'NODE'
+          const audit = require('./npm-audit.json');
+          const vulnerabilities = audit.vulnerabilities || {};
+          for (const [name, item] of Object.entries(vulnerabilities)) {
+            const via = (item.via || []).map((entry) => typeof entry === 'string' ? entry : entry.title).join(' | ');
+            console.log(`AUDIT_PACKAGE ${name} severity=${item.severity} direct=${item.isDirect} range=${item.range} fixAvailable=${JSON.stringify(item.fixAvailable)} via=${via}`);
+          }
+          console.log(`AUDIT_TOTAL ${JSON.stringify(audit.metadata?.vulnerabilities || {})}`);
+          NODE
+
       - name: Validate Prisma schema
         run: npx --no-install prisma validate --schema ./prisma/schema.prisma
 
