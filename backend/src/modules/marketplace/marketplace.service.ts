@@ -5256,6 +5256,26 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      const requestingPartner = await prisma.partnerProfile.findUnique({
+        where: { userId: partnerActor.userId },
+      });
+      if (!requestingPartner) {
+        throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (existingByIdempotency.partnerProfileId !== requestingPartner.id) {
+        throw new AppError(
+          'Not authorized to access this partner payout request',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      if (existingByIdempotency.payoutAccountId !== input.payoutAccountId) {
+        throw new AppError(
+          'Payout idempotency key cannot be reused with a different payout account',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       return existingByIdempotency;
     }
 
