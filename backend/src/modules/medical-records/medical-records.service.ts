@@ -164,7 +164,6 @@ export class MedicalRecordsService {
       sampleBarcode: row.sampleBarcode,
       collectionMode: row.collectionMode ?? 'HOME_COLLECTION',
       collectorName: row.collectorName ?? null,
-      collectorMobile: row.collectorMobile ?? null,
       collectionAddress: row.collectionAddress ?? null,
       collectionNotes: row.collectionNotes ?? null,
       status: row.status,
@@ -1189,20 +1188,21 @@ export class MedicalRecordsService {
     );
 
     // Wave 2: Batch-fetch linked patients & service catalog items (zero N+1 inside loop)
-    const patientsList: Array<Record<string, any>> = [];
-    for (let offset = 0; offset < uniquePatientIds.length; offset += 25) {
-      const batch = uniquePatientIds.slice(offset, offset + 25);
-      const batchPatients = await Promise.all(batch.map((patientId) =>
-        prisma.patient.findUnique({ where: { id: patientId }, include: { user: true } })
-      ));
-      patientsList.push(...batchPatients.filter(Boolean) as Array<Record<string, any>>);
-    }
-    const servicesList = uniqueServiceIds.length > 0
-      ? await prisma.partnerServiceCatalog.findMany({ where: { id: { in: uniqueServiceIds } } })
-      : [];
+    const [patientsList, servicesList] = await Promise.all([
+      uniquePatientIds.length > 0
+        ? prisma.patient.findMany({
+            where: { id: { in: uniquePatientIds } },
+          })
+        : Promise.resolve([]),
+      uniqueServiceIds.length > 0
+        ? prisma.partnerServiceCatalog.findMany({
+            where: { id: { in: uniqueServiceIds } },
+          })
+        : Promise.resolve([]),
+    ]);
 
     const patientById = new Map<string, Record<string, any>>(
-      patientsList.filter(Boolean).map((p: Record<string, any>) => [String(p.id), p])
+      patientsList.map((p: Record<string, any>) => [String(p.id), p])
     );
     const serviceById = new Map<string, Record<string, any>>(
       servicesList.map((s: Record<string, any>) => [String(s.id), s])
@@ -1248,7 +1248,6 @@ export class MedicalRecordsService {
         patientInternalId: booking.patientId,
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
-        patientMobile: patient?.user?.mobile ?? null,
         patientCity: booking.serviceCity ?? patient?.city ?? labProfile.serviceCity,
         patientPincode: booking.servicePincode ?? patient?.pincode ?? labProfile.servicePincode,
         serviceAddressLine: booking.serviceAddressLine ?? patient?.addressLine1 ?? null,
@@ -1533,7 +1532,28 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
 
+    // Enforce legal sample lifecycle transitions and prevent status regression.
+    const allowedSampleTransitions: Record<string, readonly string[]> = {
+      SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      PROCESSING: ['RECOLLECTION_REQUIRED', 'REJECTED'],
+      RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
+      REJECTED: [],
+      REPORT_READY: [],
+    };
+    if (existingSample && existingSample.status !== input.status &&
+        !allowedSampleTransitions[existingSample.status]?.includes(input.status)) {
+      throw new AppError(ErrorCodes.CONFLICT,
+        'Invalid sample status transition from ' + existingSample.status + ' to ' + input.status + '.', 409);
+    }
+    if (existingSample?.status === 'RECOLLECTION_REQUIRED' &&
+        input.status === 'SAMPLE_COLLECTED' && normalizedBarcode === existingSample.sampleBarcode) {
+      throw new AppError(ErrorCodes.CONFLICT,
+        'A recollected sample must be assigned a new unique barcode.', 409);
+    }
+
     const now = new Date();
+    const isNewCollectionAfterRecollection = existingSample?.status === 'RECOLLECTION_REQUIRED' && input.status === 'SAMPLE_COLLECTED';
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
     );
@@ -1545,7 +1565,6 @@ export class MedicalRecordsService {
       reason: input.reason ?? null,
       notes: input.notes ?? null,
       collectorName: input.collectorName ?? existingSample?.collectorName ?? null,
-      collectorMobile: input.collectorMobile ?? existingSample?.collectorMobile ?? null,
       actorUserId: userId,
       actorName: labProfile.displayName,
       timestamp: now.toISOString(),
@@ -1553,30 +1572,12 @@ export class MedicalRecordsService {
     const updatedEvents = [...currentEvents, newEvent];
 
     const statusTimestamps: Record<string, Date | null> = {
-      collectedAt:
-        input.status === 'SAMPLE_COLLECTED'
-          ? now
-          : existingSample?.collectedAt ?? now,
-      receivedAtLabAt:
-        input.status === 'RECEIVED_AT_LAB'
-          ? now
-          : existingSample?.receivedAtLabAt ?? null,
-      processingStartedAt:
-        input.status === 'PROCESSING'
-          ? now
-          : existingSample?.processingStartedAt ?? null,
-      reportReadyAt:
-        input.status === 'REPORT_READY'
-          ? now
-          : existingSample?.reportReadyAt ?? null,
-      recollectionRequiredAt:
-        input.status === 'RECOLLECTION_REQUIRED'
-          ? now
-          : existingSample?.recollectionRequiredAt ?? null,
-      rejectedAt:
-        input.status === 'REJECTED'
-          ? now
-          : existingSample?.rejectedAt ?? null,
+      collectedAt: input.status === 'SAMPLE_COLLECTED' ? now : existingSample?.collectedAt ?? now,
+      receivedAtLabAt: input.status === 'RECEIVED_AT_LAB' ? now : isNewCollectionAfterRecollection ? null : existingSample?.receivedAtLabAt ?? null,
+      processingStartedAt: input.status === 'PROCESSING' ? now : isNewCollectionAfterRecollection ? null : existingSample?.processingStartedAt ?? null,
+      reportReadyAt: input.status === 'REPORT_READY' ? now : isNewCollectionAfterRecollection ? null : existingSample?.reportReadyAt ?? null,
+      recollectionRequiredAt: input.status === 'RECOLLECTION_REQUIRED' ? now : isNewCollectionAfterRecollection ? null : existingSample?.recollectionRequiredAt ?? null,
+      rejectedAt: input.status === 'REJECTED' ? now : isNewCollectionAfterRecollection ? null : existingSample?.rejectedAt ?? null,
     };
 
     const savedRow = existingSample
@@ -1591,8 +1592,6 @@ export class MedicalRecordsService {
               'HOME_COLLECTION',
             collectorName:
               input.collectorName ?? existingSample.collectorName ?? null,
-            collectorMobile:
-              input.collectorMobile ?? existingSample.collectorMobile ?? null,
             collectionAddress:
               input.collectionAddress ??
               existingSample.collectionAddress ??
@@ -1621,7 +1620,6 @@ export class MedicalRecordsService {
             sampleBarcode: normalizedBarcode,
             collectionMode: input.collectionMode ?? 'HOME_COLLECTION',
             collectorName: input.collectorName ?? null,
-            collectorMobile: input.collectorMobile ?? null,
             collectionAddress:
               input.collectionAddress ?? booking.serviceAddressLine ?? null,
             collectionNotes: input.notes ?? null,
@@ -1710,6 +1708,20 @@ export class MedicalRecordsService {
         ErrorCodes.VALIDATION_ERROR,
         `Booking status ${booking.bookingStatus} is not eligible for lab report upload. Booking must be confirmed, accepted, in-progress, or completed.`,
         422
+      );
+    }
+
+    const currentSampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    if (
+      currentSampleTracking &&
+      !['PROCESSING', 'REPORT_READY'].includes(currentSampleTracking.status)
+    ) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'Lab report upload is allowed only after the sample reaches PROCESSING. Resolve recollection or rejection before uploading a report.',
+        409
       );
     }
 
