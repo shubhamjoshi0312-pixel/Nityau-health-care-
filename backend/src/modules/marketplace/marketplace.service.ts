@@ -128,6 +128,62 @@ export class MarketplaceService {
     this.lastLockTrace = tracker.getTrace();
   }
 
+  private isAutomaticPartnerCancellationRefundEligible(booking: Record<string, any>): boolean {
+    return (
+      (booking.paymentStatus === MarketplacePaymentStatus.PAID_VERIFIED ||
+        booking.paymentStatus === MarketplacePaymentStatus.PARTIALLY_REFUNDED) &&
+      booking.refundStatus === MarketplaceRefundStatus.NONE &&
+      Number(booking.grossTotalAmountPaise) > Number(booking.refundedGrossAmountPaise)
+    );
+  }
+
+  private async createAutomaticPartnerCancellationRefund(
+    tx: DatabaseClient,
+    tracker: LockOrderTracker,
+    booking: Record<string, any>,
+    actorUserId: string,
+    reason: string
+  ) {
+    const remainingAmountPaise =
+      Number(booking.grossTotalAmountPaise) - Number(booking.refundedGrossAmountPaise);
+    const idempotencyKey = 'partner-cancel-refund-' + booking.id;
+    this.computeRefundSplit({
+      booking,
+      approvedAmountPaise: remainingAmountPaise,
+      allocationMode: RefundAllocationMode.PROPORTIONAL,
+    });
+    tracker.acquire(LockLevel.L16_REFUND_REQUEST, 'RefundRequest', idempotencyKey);
+    const refundRequest = await tx.refundRequest.upsert({
+      where: { idempotencyKey },
+      create: {
+        bookingId: booking.id,
+        idempotencyKey,
+        requestedByUserId: booking.bookedByUserId,
+        allocationMode: RefundAllocationMode.PROPORTIONAL,
+        requestedAmountPaise: remainingAmountPaise,
+        reason,
+        refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED,
+      },
+      update: {},
+    });
+    await auditService.record(
+      {
+        actorId: actorUserId,
+        action: AuditAction.MARKETPLACE_REFUND_REQUESTED,
+        resourceType: 'RefundRequest',
+        resourceId: refundRequest.id,
+        details: {
+          bookingId: booking.id,
+          requestedAmountPaise: remainingAmountPaise,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          automaticReason: reason,
+        },
+      },
+      tx
+    );
+    return refundRequest;
+  }
+
   // ==========================================================================
   // 1. PURE INTEGER-PAISE COMMISSION & REFUND MATHEMATICS (FLOOR BIGINT)
   // ==========================================================================
