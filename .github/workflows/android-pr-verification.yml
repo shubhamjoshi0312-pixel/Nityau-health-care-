@@ -62,12 +62,26 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Verify Gradle wrapper
+        id: verify_wrapper
         run: ./gradlew --version
 
       - name: Run Android unit and Robolectric tests
+        id: unit_tests
         run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
 
+      - name: Upload Android test reports for diagnosis
+        if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AYUVDWAR-android-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Create ephemeral CI-only Android debug keystore
+        if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
         run: |
           mkdir -p "$HOME/.android"
           keytool -genkeypair -v \
@@ -81,4 +95,15 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Assemble debug APK with offline-safe API configuration
+        id: assemble_debug
+        if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Upload installable debug APK
+        if: ${{ always() && steps.verify_wrapper.outcome == 'success' && steps.assemble_debug.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AYUVDWAR-debug-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
