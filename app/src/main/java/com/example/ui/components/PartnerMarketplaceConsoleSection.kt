@@ -837,7 +837,7 @@ fun PartnerMarketplaceConsoleSection(
                               homeVisitFeePaise = if (homeEnabled) feePaise else 0L,
                               turnaroundHours = test.defaultTurnaroundHours,
                               durationMinutes = test.defaultDurationMinutes,
-                              customPreparationInstructions = if (isHindi) test.preparationInstructionsHindi else test.preparationInstructions
+                              // Omit custom instructions here: preserve partner-edited instructions on updates; backend supplies master defaults on first selection.
                             )
                             isSubmitting = true
                             coroutineScope.launch {
