@@ -1378,6 +1378,78 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       assert.equal(payVerifyRes.status, 200);
     }
 
+    // A partner rejection after verified payment must create an auditable full-refund request.
+    const rejectSlotRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: labToken,
+        body: {
+          serviceCatalogId: serviceId,
+          slotStartTime: '2027-07-14T08:00:00.000Z',
+          slotEndTime: '2027-07-14T09:00:00.000Z',
+          maxConcurrentCapacity: 2,
+        },
+      }
+    );
+    assert.equal(rejectSlotRes.status, 201);
+    const rejectBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patientAndroidToken,
+        body: {
+          idempotencyKey: 'partner-reject-booking-004',
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: rejectSlotRes.body.data.id,
+          patientAddress: 'House 14, Ward 5, Todabhim, Rajasthan 321611',
+        },
+      }
+    );
+    assert.equal(rejectBookingRes.status, 201);
+    const rejectBookingId = rejectBookingRes.body.data.id;
+    const rejectPaymentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rejectBookingId}/payments`,
+      {
+        token: patientAndroidToken,
+        body: {
+          idempotencyKey: 'partner-reject-payment-004',
+          amountPaise: rejectBookingRes.body.data.grossTotalAmountPaise,
+          externalReferenceUtr: 'UTR2026PARTNER004',
+        },
+      }
+    );
+    assert.equal(rejectPaymentRes.status, 201);
+    const rejectPaymentVerifyRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${rejectPaymentRes.body.data.id}/verify`,
+      { token: financeAdmin.token, body: { decision: 'VERIFY' } }
+    );
+    assert.equal(rejectPaymentVerifyRes.status, 200);
+    const partnerRejectRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${rejectBookingId}/respond`,
+      {
+        token: labToken,
+        body: { decision: 'REJECT', rejectionReason: 'Laboratory cannot fulfill the confirmed appointment' },
+      }
+    );
+    assert.equal(partnerRejectRes.status, 200);
+    assert.equal(partnerRejectRes.body.data.bookingStatus, 'PARTNER_REJECTED');
+    assert.equal(partnerRejectRes.body.data.refundStatus, 'REFUND_REQUESTED');
+    const automaticRefund = await prisma.refundRequest.findUnique({
+      where: { idempotencyKey: `partner-cancel-refund-${rejectBookingId}` },
+    });
+    assert.ok(automaticRefund);
+    assert.equal(automaticRefund?.requestedAmountPaise, rejectBookingRes.body.data.grossTotalAmountPaise);
+
     // =========================================================================
     // SYNC FLOW 3: Partner accepts booking -> Both Android and Website see PARTNER_ACCEPTED
     // =========================================================================
