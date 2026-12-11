@@ -27,14 +27,17 @@ interface Props {
 }
 
 const money = (paise?: number) => formatPaiseToInr(Number(paise || 0));
-const statusLabel = (value: string) => ({
-  PENDING_VERIFICATION: 'Verification pending',
-  VERIFIED: 'Verified',
-  REQUESTED: 'Requested',
-  APPROVED_PROCESSING: 'Processing',
-  SETTLED: 'Paid',
-  FAILED: 'Failed',
-}[value] || value.replaceAll('_', ' '));
+const statusLabel = (value: string) => {
+  const labels: Record<string, string> = {
+    PENDING_VERIFICATION: 'Verification pending',
+    VERIFIED: 'Verified',
+    REQUESTED: 'Requested',
+    APPROVED_PROCESSING: 'Processing',
+    SETTLED: 'Paid',
+    FAILED: 'Failed',
+  };
+  return labels[value] || value.replaceAll('_', ' ');
+};
 
 export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRefresh }) => {
   const { t } = useLanguage();
@@ -47,10 +50,10 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
   const [notice, setNotice] = useState('');
   const [beneficiaryName, setBeneficiaryName] = useState(profile.displayName);
   const [upiId, setUpiId] = useState('');
-  const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
-  const [startTime, setStartTime] = useState('08:00');
-  const [endTime, setEndTime] = useState('18:00');
-  const [capacity, setCapacity] = useState(1);
+  const [days, setDays] = useState<number[]>(workspace.weeklySchedule?.daysOfWeek || [1, 2, 3, 4, 5, 6]);
+  const [startTime, setStartTime] = useState(workspace.weeklySchedule?.startTime || '08:00');
+  const [endTime, setEndTime] = useState(workspace.weeklySchedule?.endTime || '18:00');
+  const [capacity, setCapacity] = useState(workspace.weeklySchedule?.capacity || 1);
   const [payoutSummary, setPayoutSummary] = useState<Awaited<ReturnType<typeof medicalRecordsApi.listLabEligibleBookings>>['payoutSummary']>();
   const [labBookings, setLabBookings] = useState<LabPartnerDashboardOverviewResponse['items']>([]);
   const [respondingBookingId, setRespondingBookingId] = useState<string | null>(null);
