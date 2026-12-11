@@ -56,7 +56,8 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
   const [capacity, setCapacity] = useState(workspace.weeklySchedule?.capacity || 1);
   const [payoutSummary, setPayoutSummary] = useState<Awaited<ReturnType<typeof medicalRecordsApi.listLabEligibleBookings>>['payoutSummary']>();
   const [labBookings, setLabBookings] = useState<LabPartnerDashboardOverviewResponse['items']>([]);
-  const [respondingBookingId, setRespondingBookingId] = useState<string | null>(null);\n  const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
+  const [respondingBookingId, setRespondingBookingId] = useState<string | null>(null);
+  const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
