@@ -708,7 +708,7 @@ fun PartnerMarketplaceConsoleSection(
                     text = if (isHindi)
                       "Reference range केवल जानकारी के लिए है; यह लैब की विधि और Clinical Review के अनुसार सत्यापित होना चाहिए।"
                     else
-                      "Reference ranges are informational only and must be validated for your laboratory method and clinical review.",
+                      "Reference ranges are informational only and must be validated for your facility method and clinical review.",
                     fontSize = 11.sp,
                     color = WarningAmber
                   )
@@ -777,7 +777,7 @@ fun PartnerMarketplaceConsoleSection(
                           color = TextMuted
                         )
                         Text(
-                          text = if (isHindi) "संदर्भ जानकारी (लैब विधि से सत्यापित करें): ${test.referenceRangeSummary}" else "Reference information (validate for lab method): ${test.referenceRangeSummary}",
+                          text = if (isHindi) "संदर्भ जानकारी (जाँच विधि से सत्यापित करें): ${test.referenceRangeSummary}" else "Reference information (validate for your testing method): ${test.referenceRangeSummary}",
                           fontSize = 10.sp,
                           color = TextMuted
                         )
@@ -871,7 +871,7 @@ fun PartnerMarketplaceConsoleSection(
                             text = if (config?.isSelectedByLab == true) {
                               if (isHindi) "अपडेट करें और Review भेजें" else "Update & Submit for Review"
                             } else {
-                              if (isHindi) "लैब में जोड़ें और Review भेजें" else "Add to Lab & Submit for Review"
+                              if (isHindi) "केंद्र में जोड़ें और Review भेजें" else "Add to Facility & Submit for Review"
                             },
                             fontSize = 11.sp
                           )
@@ -879,7 +879,9 @@ fun PartnerMarketplaceConsoleSection(
                       }
                     }
                   }
-                } else {
+                }
+
+                if (profile.partnerCategory != "LABORATORY") {
                   // 3. Service Catalog & Integer-Paise Pricing Management
                   HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
