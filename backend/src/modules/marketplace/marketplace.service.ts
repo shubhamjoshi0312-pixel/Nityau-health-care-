@@ -4378,7 +4378,6 @@ export class MarketplaceService {
       }
       const existingBooking = await prisma.marketplaceBooking.findUnique({
         where: { id: bookingId },
-        select: { bookedByUserId: true },
       });
       if (!existingBooking) {
         throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
