@@ -496,7 +496,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
     }
   };
 
-  if (workspace?.profile && workspace.profile.partnerCategory === 'LABORATORY' && workspace.profile.verificationStatus === 'VERIFIED_APPROVED') {
+  if (workspace?.profile && (workspace.profile.partnerCategory === 'LABORATORY' || user?.role === 'LAB') && workspace.profile.verificationStatus === 'VERIFIED_APPROVED') {
     return (
       <Suspense fallback={<div className="card">Laboratory portal loading…</div>}>
         <LabPartnerDashboard profile={workspace.profile} workspace={workspace} onRefresh={loadWorkspace} />
