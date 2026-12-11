@@ -66,7 +66,19 @@ jobs:
         run: ./gradlew --version
 
       - name: Run Android unit and Robolectric tests
+        id: unit_tests
         run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Upload Android test reports for diagnosis
+        if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AYUVDWAR-android-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Create ephemeral CI-only Android debug keystore
         if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
