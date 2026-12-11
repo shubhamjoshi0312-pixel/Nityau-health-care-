@@ -2519,6 +2519,13 @@ export class MarketplaceService {
       where: { rescheduleIdempotencyKey: input.rescheduleIdempotencyKey },
     });
     if (existingReceipt) {
+      if (existingReceipt.bookingId !== bookingId) {
+        throw new AppError(
+          'Reschedule idempotency key has already been used for a different booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       const b = await prisma.marketplaceBooking.findUnique({
         where: { id: existingReceipt.bookingId },
       });
