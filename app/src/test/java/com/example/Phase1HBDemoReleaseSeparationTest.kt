@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.EmergencyContactEntity
@@ -239,7 +238,7 @@ class Phase1HBDemoReleaseSeparationTest {
 
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
     val staffTab = composeRule.onNodeWithTag("auth_tab_staff")
-    staffTab.performTouchInput { click() }
+    staffTab.performClick()
     composeRule.waitForIdle()
     staffTab.assertIsSelected()
     composeRule.waitUntil(5_000) {
