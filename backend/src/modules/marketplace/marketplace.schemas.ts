@@ -449,7 +449,7 @@ export const selectLabMasterTestSchema = z
       .toUpperCase()
       .regex(/^[A-Z0-9_\-]{3,40}$/, 'Invalid master test code format'),
     basePricePaise: z.number().int().min(100).max(50_000_000),
-    homeCollectionAvailable: z.boolean().default(true),
+    homeCollectionAvailable: z.boolean().default(false),
     homeVisitFeePaise: z.number().int().min(0).max(5_000_000).default(0),
     turnaroundHours: z.number().int().min(1).max(720).optional(),
     durationMinutes: z.number().int().min(10).max(720).optional(),
