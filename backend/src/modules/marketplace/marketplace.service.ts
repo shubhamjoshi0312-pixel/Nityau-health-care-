@@ -3648,7 +3648,7 @@ export class MarketplaceService {
         });
       }
 
-      const rejectionReason = input.reason ?? 'Rejected by partner';
+      const rejectionReason = input.rejectionReason ?? input.reason ?? 'Rejected by partner';
       const shouldRequestRefund = this.isAutomaticPartnerCancellationRefundEligible(booking);
       const record = await tx.marketplaceBooking.update({
         where: { id: bookingId },
