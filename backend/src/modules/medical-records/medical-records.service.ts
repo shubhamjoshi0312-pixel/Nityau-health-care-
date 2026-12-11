@@ -164,6 +164,7 @@ export class MedicalRecordsService {
       sampleBarcode: row.sampleBarcode,
       collectionMode: row.collectionMode ?? 'HOME_COLLECTION',
       collectorName: row.collectorName ?? null,
+      collectorMobile: row.collectorMobile ?? null,
       collectionAddress: row.collectionAddress ?? null,
       collectionNotes: row.collectionNotes ?? null,
       status: row.status,
@@ -1188,21 +1189,20 @@ export class MedicalRecordsService {
     );
 
     // Wave 2: Batch-fetch linked patients & service catalog items (zero N+1 inside loop)
-    const [patientsList, servicesList] = await Promise.all([
-      uniquePatientIds.length > 0
-        ? prisma.patient.findMany({
-            where: { id: { in: uniquePatientIds } },
-          })
-        : Promise.resolve([]),
-      uniqueServiceIds.length > 0
-        ? prisma.partnerServiceCatalog.findMany({
-            where: { id: { in: uniqueServiceIds } },
-          })
-        : Promise.resolve([]),
-    ]);
+    const patientsList: Array<Record<string, any>> = [];
+    for (let offset = 0; offset < uniquePatientIds.length; offset += 25) {
+      const batch = uniquePatientIds.slice(offset, offset + 25);
+      const batchPatients = await Promise.all(batch.map((patientId) =>
+        prisma.patient.findUnique({ where: { id: patientId }, include: { user: true } })
+      ));
+      patientsList.push(...batchPatients.filter(Boolean) as Array<Record<string, any>>);
+    }
+    const servicesList = uniqueServiceIds.length > 0
+      ? await prisma.partnerServiceCatalog.findMany({ where: { id: { in: uniqueServiceIds } } })
+      : [];
 
     const patientById = new Map<string, Record<string, any>>(
-      patientsList.map((p: Record<string, any>) => [String(p.id), p])
+      patientsList.filter(Boolean).map((p: Record<string, any>) => [String(p.id), p])
     );
     const serviceById = new Map<string, Record<string, any>>(
       servicesList.map((s: Record<string, any>) => [String(s.id), s])
@@ -1248,6 +1248,7 @@ export class MedicalRecordsService {
         patientInternalId: booking.patientId,
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
+        patientMobile: patient?.user?.mobile ?? null,
         patientCity: booking.serviceCity ?? patient?.city ?? labProfile.serviceCity,
         patientPincode: booking.servicePincode ?? patient?.pincode ?? labProfile.servicePincode,
         serviceAddressLine: booking.serviceAddressLine ?? patient?.addressLine1 ?? null,
@@ -1544,6 +1545,7 @@ export class MedicalRecordsService {
       reason: input.reason ?? null,
       notes: input.notes ?? null,
       collectorName: input.collectorName ?? existingSample?.collectorName ?? null,
+      collectorMobile: input.collectorMobile ?? existingSample?.collectorMobile ?? null,
       actorUserId: userId,
       actorName: labProfile.displayName,
       timestamp: now.toISOString(),
@@ -1589,6 +1591,8 @@ export class MedicalRecordsService {
               'HOME_COLLECTION',
             collectorName:
               input.collectorName ?? existingSample.collectorName ?? null,
+            collectorMobile:
+              input.collectorMobile ?? existingSample.collectorMobile ?? null,
             collectionAddress:
               input.collectionAddress ??
               existingSample.collectionAddress ??
@@ -1617,6 +1621,7 @@ export class MedicalRecordsService {
             sampleBarcode: normalizedBarcode,
             collectionMode: input.collectionMode ?? 'HOME_COLLECTION',
             collectorName: input.collectorName ?? null,
+            collectorMobile: input.collectorMobile ?? null,
             collectionAddress:
               input.collectionAddress ?? booking.serviceAddressLine ?? null,
             collectionNotes: input.notes ?? null,

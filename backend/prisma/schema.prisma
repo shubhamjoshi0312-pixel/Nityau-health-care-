@@ -593,6 +593,7 @@ model PartnerProfile {
   rejectionReason             String?
   isPubliclyListed            Boolean                    @default(false)
   isAcceptingBookings         Boolean                    @default(false)
+  weeklyScheduleJson          String?
   payoutAccounts              PartnerPayoutAccount[]
   serviceCatalog              PartnerServiceCatalog[]
   availabilitySlots           PartnerAvailabilitySlot[]
@@ -1242,6 +1243,7 @@ model LabSampleTracking {
   sampleBarcode          String          @unique
   collectionMode         String          @default("HOME_COLLECTION")
   collectorName          String?
+  collectorMobile        String?
   collectionAddress      String?
   collectionNotes        String?
   status                 LabSampleStatus @default(SAMPLE_COLLECTED)

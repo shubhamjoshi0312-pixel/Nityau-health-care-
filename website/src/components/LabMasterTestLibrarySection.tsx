@@ -125,8 +125,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         });
         setSuccessMsg(
           t(
-            `टेस्ट ${testCode} आपकी लैब सूची में चुना गया और Admin अनुमोदन (PENDING_APPROVAL) हेतु भेजा गया।`,
-            `Test ${testCode} selected for your laboratory and submitted for Admin approval (PENDING_APPROVAL).`
+            `टेस्ट ${testCode} आपकी लैब सूची में चुना गया और Admin की मंज़ूरी के लिए भेजा गया।`,
+            `Test ${testCode} selected for your laboratory and submitted for Admin approval.`
           )
         );
       } else {
@@ -215,8 +215,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
       {!isVerifiedApproved && (
         <div className="alert alert-warning" role="status" style={{ marginBottom: '1rem' }}>
           {t(
-            'आप अभी केंद्रीय मास्टर टेस्ट लाइब्रेरी और संदर्भ श्रेणियाँ देख सकते हैं। आपकी लैब प्रोफ़ाइल Owner द्वारा VERIFIED_APPROVED होने के तुरंत बाद आप टेस्ट चुनकर मूल्य सबमिट कर सकेंगे।',
-            'You can browse the full Central Master Test Library and reference ranges now. Once your Lab KYC profile is VERIFIED_APPROVED by the Owner, you can select tests and submit your lab-specific pricing.'
+            'आप अभी केंद्रीय मास्टर टेस्ट लाइब्रेरी और संदर्भ श्रेणियाँ देख सकते हैं। आपकी लैब प्रोफ़ाइल Owner द्वारा KYC Verified होने के तुरंत बाद आप टेस्ट चुनकर मूल्य सबमिट कर सकेंगे।',
+            'You can browse the full Central Master Test Library and reference ranges now. Once your Lab KYC profile is KYC verification by the Owner, you can select tests and submit your lab-specific pricing.'
           )}
         </div>
       )}
@@ -344,10 +344,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                   }}
                 >
                   <div>
-                    <strong>
-                      {item.englishName} ({item.hindiName})
-                    </strong>{' '}
-                    <code style={{ fontSize: '0.82rem' }}>[{item.testCode}]</code>
+                    <strong>{item.englishName}</strong>
                     <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
                       {t('श्रेणी:', 'Category:')} <strong>{item.category}</strong> •{' '}
                       {t('प्रकार:', 'Type:')} {item.itemType} • {t('सैंपल:', 'Sample:')}{' '}
@@ -366,7 +363,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                               : 'badge-warning'
                           }`}
                         >
-                          {cfg.approvalStatus}
+                          {cfg.approvalStatus === 'APPROVED' ? t('स्वीकृत', 'Approved') : t('मंज़ूरी लंबित', 'Approval pending')}
                         </span>
                         <span
                           className={`badge ${
@@ -502,7 +499,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                         {busyTestCode === item.testCode
                           ? t('सहेज रहे हैं…', 'Saving…')
                           : cfg?.isSelectedByLab
-                            ? t('मूल्य अपडेट करें', 'Update Lab Price')
+                            ? t('रेट बदलें', 'Edit Rate')
                             : t('टेस्ट चुनें व सबमिट करें', 'Select & Submit for Approval')}
                       </button>
 
@@ -520,8 +517,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                           }
                         >
                           {cfg.isEnabled
-                            ? t('निष्क्रिय करें (Disable)', 'Disable Test')
-                            : t('सक्रिय करें (Enable)', 'Enable Test')}
+                            ? t('रोकें', 'Pause')
+                            : t('चालू करें', 'Activate')}
                         </button>
                       )}
                     </div>

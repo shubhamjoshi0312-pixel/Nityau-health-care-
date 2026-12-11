@@ -6301,6 +6301,7 @@ export class MarketplaceService {
 
     return {
       profile: this.sanitizePartnerProfile(profile, partnerActor.role),
+      weeklySchedule: profile.weeklyScheduleJson ? JSON.parse(profile.weeklyScheduleJson) : null,
       payoutAccounts: rawPayoutAccounts.map((acc: Record<string, any>) =>
         this.sanitizePayoutAccount(acc)
       ),

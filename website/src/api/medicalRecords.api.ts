@@ -53,6 +53,7 @@ export interface LabSampleTrackingRecord {
   sampleBarcode: string;
   collectionMode: 'HOME_COLLECTION' | 'LAB_WALK_IN' | string;
   collectorName: string | null;
+  collectorMobile?: string | null;
   collectionAddress: string | null;
   collectionNotes: string | null;
   status: LabSampleStatusType;
@@ -166,6 +167,7 @@ export interface LabPartnerEligibleBooking {
   patientInternalId: string;
   patientCode: string;
   patientFullName: string;
+  patientMobile?: string | null;
   patientCity?: string;
   patientPincode?: string;
   serviceAddressLine?: string | null;
@@ -386,6 +388,7 @@ export const medicalRecordsApi = {
       reason?: string;
       collectionMode?: 'HOME_COLLECTION' | 'LAB_WALK_IN';
       collectorName?: string;
+      collectorMobile?: string;
       collectionAddress?: string;
       notes?: string;
     }

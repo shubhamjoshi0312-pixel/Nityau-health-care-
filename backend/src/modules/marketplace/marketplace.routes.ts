@@ -7,6 +7,7 @@ import { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { marketplaceService } from './marketplace.service.js';
+import { ensureLabWeeklyScheduleHorizon, saveLabWeeklySchedule } from './lab-weekly-schedule.js';
 import { PARTNER_USER_ROLES } from './marketplace.types.js';
 
 const ALL_PARTNER_ROLES = Array.from(PARTNER_USER_ROLES);
@@ -211,6 +212,21 @@ partnerMarketplaceRouter.patch(
 
 
 partnerMarketplaceRouter.post(
+  '/weekly-schedule',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await saveLabWeeklySchedule(getActor(req), req.body);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
   '/availability-slots',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
@@ -359,6 +375,7 @@ partnerMarketplaceRouter.get(
   requireApprovedPartner,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
+      await ensureLabWeeklyScheduleHorizon(getActor(req));
       const overview = await marketplaceService.getPartnerWorkspaceOverview(getActor(req));
       sendSuccess(res, overview, 200);
     } catch (err) {
