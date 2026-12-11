@@ -448,7 +448,7 @@ class Day2MarketplaceIntegrationTest {
     )
     assertTrue(rescheduleRes is BackendApiResult.Success)
     assertEquals("slot-new", (rescheduleRes as BackendApiResult.Success).data.availabilitySlotId)
-    val rescheduleBody = JSONObject(lastReceivedBody)
+    val rescheduleBody = JSONObject(lastReceivedBody!!)
     assertEquals("android-reschedule-life-1", rescheduleBody.getString("rescheduleIdempotencyKey"))
     assertEquals("slot-new", rescheduleBody.getString("newAvailabilitySlotId"))
 
@@ -494,7 +494,7 @@ class Day2MarketplaceIntegrationTest {
       refundIdempotencyKey = "android-refund-life-1"
     )
     assertTrue(refundRes is BackendApiResult.Success)
-    val refundBody = JSONObject(lastReceivedBody)
+    val refundBody = JSONObject(lastReceivedBody!!)
     assertEquals("android-refund-life-1", refundBody.getString("idempotencyKey"))
     assertFalse(refundBody.has("refundIdempotencyKey"))
     assertEquals(60000L, refundBody.getLong("requestedAmountPaise"))
