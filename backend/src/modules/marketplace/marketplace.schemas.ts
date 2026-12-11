@@ -371,7 +371,6 @@ export const createPayoutRequestSchema = z
   .object({
     idempotencyKey: z.string().trim().min(6).max(128),
     payoutAccountId: z.string().uuid(),
-    settlementIds: z.array(z.string().uuid()).min(1).max(200).optional(),
   })
   .strict();
 
