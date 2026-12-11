@@ -123,6 +123,10 @@ fun PatientMarketplaceSection(
   var bookingClinicalNotesInput by remember { mutableStateOf("") }
 
   var utrInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var cancellationReasonByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var refundReasonByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var rescheduleReasonByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var rescheduleSlotByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmittingAction by remember { mutableStateOf(false) }
 
@@ -1193,6 +1197,150 @@ fun PatientMarketplaceSection(
                        color = WarningAmber,
                        modifier = Modifier.testTag("marketplace_utr_pending_notice_${booking.id}")
                      )
+                   }
+
+                   val canManageBooking = booking.bookingStatus in setOf(
+                     "PENDING_PAYMENT", "CONFIRMED", "PARTNER_ACCEPTED", "PAYMENT_SUBMITTED_AWAITING_VERIFICATION"
+                   )
+                   val rescheduleOptions = when (val currentCatalog = catalogState) {
+                     is RemoteResourceState.Success -> currentCatalog.data
+                       .filter { it.partner.id == booking.partnerProfileId && it.service.id == booking.serviceCatalogId }
+                       .flatMap { it.availableSlots }
+                       .filter { it.id != booking.availabilitySlotId && !it.isBlocked && it.remainingCapacity > 0 }
+                     else -> emptyList()
+                   }
+                   if (canManageBooking) {
+                     Divider(color = BorderSoft)
+                     Text(
+                       text = if (isHindi) "बुकिंग बदलें या रद्द करें" else "Manage this booking",
+                       fontWeight = FontWeight.Bold, fontSize = 12.sp, color = TextDark
+                     )
+                     OutlinedTextField(
+                       value = cancellationReasonByBookingId[booking.id] ?: "",
+                       onValueChange = { cancellationReasonByBookingId = cancellationReasonByBookingId + (booking.id to it) },
+                       label = { Text(if (isHindi) "रद्द करने का कारण *" else "Cancellation reason *", fontSize = 11.sp) },
+                       singleLine = true, modifier = Modifier.fillMaxWidth().testTag("marketplace_cancel_reason_${booking.id}")
+                     )
+                     Button(
+                       onClick = {
+                         isSubmittingAction = true
+                         coroutineScope.launch {
+                           val cancelRes = resolvedRepository.cancelBooking(
+                             booking.id, cancellationReasonByBookingId[booking.id].orEmpty()
+                           )
+                           isSubmittingAction = false
+                           when (cancelRes) {
+                             is BackendApiResult.Success -> {
+                               actionFeedbackBanner = true to (if (isHindi) "बुकिंग रद्द कर दी गई।" else "Booking cancelled.")
+                               loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                             }
+                             is BackendApiResult.Unauthorized -> {
+                               resolvedRepository.clearMarketplaceState()
+                               onSessionExpiredOrRevoked()
+                             }
+                             is BackendApiResult.ValidationError -> actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                             is BackendApiResult.ApiError -> actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                             else -> Unit
+                           }
+                         }
+                       },
+                       enabled = !isSubmittingAction && cancellationReasonByBookingId[booking.id].orEmpty().trim().length >= 3,
+                       colors = ButtonDefaults.buttonColors(containerColor = WarningAmber),
+                       modifier = Modifier.fillMaxWidth().testTag("marketplace_cancel_booking_btn_${booking.id}")
+                     ) { Text(if (isHindi) "बुकिंग रद्द करें" else "Cancel Booking", fontSize = 12.sp) }
+
+                     if (rescheduleOptions.isNotEmpty()) {
+                       Text(if (isHindi) "नई उपलब्ध समय-स्लॉट चुनें:" else "Choose a new available slot:", fontSize = 11.sp, color = TextDark)
+                       rescheduleOptions.take(5).forEach { slot ->
+                         Row(verticalAlignment = Alignment.CenterVertically) {
+                           RadioButton(
+                             selected = (rescheduleSlotByBookingId[booking.id] ?: rescheduleOptions.first().id) == slot.id,
+                             onClick = { rescheduleSlotByBookingId = rescheduleSlotByBookingId + (booking.id to slot.id) }
+                           )
+                           Text("${slot.slotStartTime} – ${slot.slotEndTime}", fontSize = 10.sp, color = TextDark)
+                         }
+                       }
+                       OutlinedTextField(
+                         value = rescheduleReasonByBookingId[booking.id] ?: "",
+                         onValueChange = { rescheduleReasonByBookingId = rescheduleReasonByBookingId + (booking.id to it) },
+                         label = { Text(if (isHindi) "समय बदलने का कारण *" else "Reschedule reason *", fontSize = 11.sp) },
+                         singleLine = true, modifier = Modifier.fillMaxWidth().testTag("marketplace_reschedule_reason_${booking.id}")
+                       )
+                       Button(
+                         onClick = {
+                           isSubmittingAction = true
+                           coroutineScope.launch {
+                             val selectedSlotId = rescheduleSlotByBookingId[booking.id] ?: rescheduleOptions.first().id
+                             val rescheduleRes = resolvedRepository.rescheduleBooking(
+                               booking.id, selectedSlotId, rescheduleReasonByBookingId[booking.id].orEmpty()
+                             )
+                             isSubmittingAction = false
+                             when (rescheduleRes) {
+                               is BackendApiResult.Success -> {
+                                 actionFeedbackBanner = true to (if (isHindi) "बुकिंग का समय बदल दिया गया।" else "Booking rescheduled.")
+                                 rescheduleSlotByBookingId = rescheduleSlotByBookingId - booking.id
+                                 loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                               }
+                               is BackendApiResult.Unauthorized -> {
+                                 resolvedRepository.clearMarketplaceState()
+                                 onSessionExpiredOrRevoked()
+                               }
+                               is BackendApiResult.ValidationError -> actionFeedbackBanner = false to (if (isHindi) rescheduleRes.messageHi else rescheduleRes.messageEn)
+                               is BackendApiResult.ApiError -> actionFeedbackBanner = false to (if (isHindi) rescheduleRes.messageHi else rescheduleRes.messageEn)
+                               else -> Unit
+                             }
+                           }
+                         },
+                         enabled = !isSubmittingAction && rescheduleReasonByBookingId[booking.id].orEmpty().trim().length >= 3,
+                         colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                         modifier = Modifier.fillMaxWidth().testTag("marketplace_reschedule_booking_btn_${booking.id}")
+                       ) { Text(if (isHindi) "नई स्लॉट पर बुकिंग करें" else "Reschedule Booking", fontSize = 12.sp) }
+                     }
+                   }
+
+                   val refundableBookingStatuses = setOf("CANCELLED_BY_PATIENT", "CANCELLED_BY_PARTNER", "CANCELLED_BY_ADMIN", "PARTNER_REJECTED")
+                   val remainingRefundablePaise = (booking.grossTotalAmountPaise - booking.refundedGrossAmountPaise).coerceAtLeast(0L)
+                   if (booking.bookingStatus in refundableBookingStatuses &&
+                     booking.paymentStatus in setOf("PAID_VERIFIED", "PARTIALLY_REFUNDED") &&
+                     booking.refundStatus == "NONE" && remainingRefundablePaise > 0L
+                   ) {
+                     Text(
+                       text = if (isHindi) "शेष रिफंड अनुरोध: ${BackendMarketplaceRepository.formatPaiseToInr(remainingRefundablePaise, true)} (एडमिन सत्यापन के बाद ही भुगतान होगा)।" else "Refund request: ${BackendMarketplaceRepository.formatPaiseToInr(remainingRefundablePaise, true)} remaining (admin review required).",
+                       fontSize = 11.sp, color = TextDark
+                     )
+                     OutlinedTextField(
+                       value = refundReasonByBookingId[booking.id] ?: "",
+                       onValueChange = { refundReasonByBookingId = refundReasonByBookingId + (booking.id to it) },
+                       label = { Text(if (isHindi) "रिफंड का कारण *" else "Refund reason *", fontSize = 11.sp) },
+                       singleLine = true, modifier = Modifier.fillMaxWidth().testTag("marketplace_refund_reason_${booking.id}")
+                     )
+                     Button(
+                       onClick = {
+                         isSubmittingAction = true
+                         coroutineScope.launch {
+                           val refundRes = resolvedRepository.requestRefund(
+                             booking.id, remainingRefundablePaise, refundReasonByBookingId[booking.id].orEmpty()
+                           )
+                           isSubmittingAction = false
+                           when (refundRes) {
+                             is BackendApiResult.Success -> {
+                               actionFeedbackBanner = true to (if (isHindi) "रिफंड अनुरोध एडमिन समीक्षा के लिए भेज दिया गया।" else "Refund request sent for admin review.")
+                               loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                             }
+                             is BackendApiResult.Unauthorized -> {
+                               resolvedRepository.clearMarketplaceState()
+                               onSessionExpiredOrRevoked()
+                             }
+                             is BackendApiResult.ValidationError -> actionFeedbackBanner = false to (if (isHindi) refundRes.messageHi else refundRes.messageEn)
+                             is BackendApiResult.ApiError -> actionFeedbackBanner = false to (if (isHindi) refundRes.messageHi else refundRes.messageEn)
+                             else -> Unit
+                           }
+                         }
+                       },
+                       enabled = !isSubmittingAction && refundReasonByBookingId[booking.id].orEmpty().trim().length >= 5,
+                       colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                       modifier = Modifier.fillMaxWidth().testTag("marketplace_request_refund_btn_${booking.id}")
+                     ) { Text(if (isHindi) "रिफंड अनुरोध भेजें" else "Request Refund", fontSize = 12.sp) }
                    }
 
                    // Patient-only Completion OTP Display & Direct Completion Confirmation
