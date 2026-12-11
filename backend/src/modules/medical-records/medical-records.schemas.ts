@@ -178,7 +178,7 @@ export const updateLabSampleStatusSchema = z
         /^[A-Za-z0-9._-]+$/,
         'Sample barcode may only contain letters, digits, dots, underscores, and hyphens'
       ),
-    status: z.enum(LAB_SAMPLE_STATUSES),
+    status: z.enum(['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED']),
     reason: z
       .string()
       .trim()
