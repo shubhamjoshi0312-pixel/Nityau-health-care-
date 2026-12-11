@@ -3633,15 +3633,29 @@ export class MarketplaceService {
         });
       }
 
+      const rejectionReason = input.reason ?? 'Rejected by partner';
+      const shouldRequestRefund = this.isAutomaticPartnerCancellationRefundEligible(booking);
       const record = await tx.marketplaceBooking.update({
         where: { id: bookingId },
         data: {
           bookingStatus: MarketplaceBookingStatus.PARTNER_REJECTED,
           cancelledAt: new Date(),
           cancelledByUserId: partnerActor.userId,
-          cancellationReason: input.reason ?? 'Rejected by partner',
+          cancellationReason: rejectionReason,
+          ...(shouldRequestRefund
+            ? { refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED }
+            : {}),
         },
       });
+      if (shouldRequestRefund) {
+        await this.createAutomaticPartnerCancellationRefund(
+          tx,
+          tracker,
+          booking,
+          partnerActor.userId,
+          'Partner rejected confirmed booking: ' + rejectionReason
+        );
+      }
       await auditService.record(
         {
           actorId: partnerActor.userId,
