@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
-import { medicalRecordsApi } from '../api/medicalRecords.api';
+import { medicalRecordsApi, type LabPartnerDashboardOverviewResponse } from '../api/medicalRecords.api';
 import type { MarketplacePartnerSummary, PartnerWorkspaceOverview } from '../api/types';
 import { useLanguage } from '../context/LanguageContext';
 import { formatPaiseToInr } from '../i18n/translations';
@@ -52,11 +52,13 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
   const [endTime, setEndTime] = useState('18:00');
   const [capacity, setCapacity] = useState(1);
   const [payoutSummary, setPayoutSummary] = useState<Awaited<ReturnType<typeof medicalRecordsApi.listLabEligibleBookings>>['payoutSummary']>();
+  const [labBookings, setLabBookings] = useState<LabPartnerDashboardOverviewResponse['items']>([]);
+  const [respondingBookingId, setRespondingBookingId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     void medicalRecordsApi.listLabEligibleBookings().then((data) => {
-      if (active) setPayoutSummary(data.payoutSummary);
+      if (active) { setPayoutSummary(data.payoutSummary); setLabBookings(data.items); }
     }).catch(() => {
       if (active) setPayoutSummary(undefined);
     });
@@ -115,6 +117,22 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
     }
   };
 
+  const respondToBooking = async (bookingId: string, decision: 'ACCEPT' | 'REJECT') => {
+    setRespondingBookingId(bookingId); setError(''); setNotice('');
+    try {
+      await partnerApi.respondToBooking(bookingId, {
+        decision,
+        ...(decision === 'REJECT' ? { rejectionReason: 'Lab capacity unavailable' } : {}),
+      });
+      setNotice(decision === 'ACCEPT' ? t('बुकिंग स्वीकार हो गई।', 'Booking accepted.') : t('बुकिंग अस्वीकार कर दी गई।', 'Booking rejected.'));
+      await onRefresh();
+      const refreshed = await medicalRecordsApi.listLabEligibleBookings();
+      setLabBookings(refreshed.items);
+    } catch (e) {
+      setError(e instanceof ApiClientError ? e.message : t('बुकिंग अपडेट नहीं हुई।', 'Could not update booking.'));
+    } finally { setRespondingBookingId(null); }
+  };
+
   const requestPayout = async (accountId: string) => {
     setRequestingPayout(true); setError(''); setNotice('');
     try {
@@ -157,6 +175,15 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
       {tab === 'bookings' && (
         <section className="lab-tab-panel">
           <div className="lab-panel-heading"><div><h2>{t('मरीजों की बुकिंग', 'Patient Bookings')}</h2><p>{t('बुकिंग स्वीकार करें, सैंपल कलेक्टर और रिपोर्ट की स्थिति अपडेट करें।', 'Accept bookings, assign a sample collector, and update sample/report progress.')}</p></div><span className="lab-count">{workspace.bookings.length} {t('बुकिंग', 'bookings')}</span></div>
+          <div className="lab-booking-queue">
+            <h3>{t('आने वाली बुकिंग्स','Incoming Bookings')}</h3>
+            {labBookings.length === 0 ? <p>{t('अभी कोई पात्र लैब बुकिंग नहीं है।','No eligible lab bookings yet.')}</p> : labBookings.map((b) => <article className="lab-booking-card" key={b.bookingId}>
+              <div><strong>{b.patientFullName}</strong><small>{b.patientMobile || t('फोन नंबर उपलब्ध नहीं','Phone number unavailable')} · {b.patientCode}</small></div>
+              <div><strong>{b.serviceTitle}</strong><small>{new Date(b.startDateTime).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</small></div>
+              {b.serviceAddressLine && <p>{t('होम कलेक्शन पता:','Home collection address:')} {b.serviceAddressLine}</p>}
+              <div className="lab-booking-actions"><span>{b.bookingStatus.replaceAll('_',' ')}</span>{b.bookingStatus === 'CONFIRMED' && <><button type="button" className="btn btn-primary" disabled={respondingBookingId === b.bookingId} onClick={() => void respondToBooking(b.bookingId,'ACCEPT')}>{t('स्वीकार करें','Accept')}</button><button type="button" className="btn btn-outline" disabled={respondingBookingId === b.bookingId} onClick={() => void respondToBooking(b.bookingId,'REJECT')}>{t('अस्वीकार करें','Reject')}</button></>}</div>
+            </article>)}
+          </div>
           <Suspense fallback={<div className="card">{t('बुकिंग और रिपोर्ट पैनल लोड हो रहा है…','Loading bookings and reports…')}</div>}>
             <PartnerMedicalRecordsSection partnerCategory={profile.partnerCategory} isVerifiedApproved={profile.verificationStatus === 'VERIFIED_APPROVED'} />
           </Suspense>
