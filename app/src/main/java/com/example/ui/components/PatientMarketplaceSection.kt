@@ -1210,7 +1210,7 @@ fun PatientMarketplaceSection(
                      else -> emptyList()
                    }
                    if (canManageBooking) {
-                     Divider(color = BorderSoft)
+                     Divider(color = Color.LightGray)
                      Text(
                        text = if (isHindi) "बुकिंग बदलें या रद्द करें" else "Manage this booking",
                        fontWeight = FontWeight.Bold, fontSize = 12.sp, color = TextDark
