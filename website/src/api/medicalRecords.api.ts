@@ -166,6 +166,7 @@ export interface LabPartnerEligibleBooking {
   patientInternalId: string;
   patientCode: string;
   patientFullName: string;
+  patientMobile?: string | null;
   patientCity?: string;
   patientPincode?: string;
   serviceAddressLine?: string | null;
