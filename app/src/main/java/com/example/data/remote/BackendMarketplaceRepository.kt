@@ -1015,6 +1015,33 @@ class BackendMarketplaceRepository(
     )
   }
 
+  suspend fun rescheduleBooking(
+    bookingId: String,
+    newAvailabilitySlotId: String,
+    reason: String,
+    rescheduleIdempotencyKey: String = "mp_reschedule_${UUID.randomUUID()}"
+  ): BackendApiResult<RemoteMarketplaceBookingDto> {
+    require(bookingId.isNotBlank()) { "bookingId must not be blank" }
+    require(newAvailabilitySlotId.isNotBlank()) { "newAvailabilitySlotId must not be blank" }
+    require(reason.trim().length >= 3) { "reason must contain at least 3 characters" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      put("rescheduleIdempotencyKey", rescheduleIdempotencyKey)
+      put("newAvailabilitySlotId", newAvailabilitySlotId.trim())
+      put("reason", reason.trim())
+    }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/patient/marketplace/bookings/${bookingId.trim()}/reschedule",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = { json ->
+        val bookingObj = json.optJSONObject("booking") ?: json
+        parseMarketplaceBookingJson(bookingObj)
+      }
+    )
+  }
+
   suspend fun cancelBooking(
     bookingId: String,
     cancellationReason: String
@@ -1042,7 +1069,7 @@ class BackendMarketplaceRepository(
     require(bookingId.isNotBlank()) { "bookingId must not be blank" }
     checkProtectedSessionGuard()?.let { return it }
     val body = JSONObject().apply {
-      put("refundIdempotencyKey", refundIdempotencyKey)
+      put("idempotencyKey", refundIdempotencyKey)
       put("requestedAmountPaise", requestedAmountPaise)
       put("reason", reason.trim())
     }
