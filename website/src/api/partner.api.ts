@@ -97,6 +97,10 @@ export const partnerApi = {
     });
   },
 
+  async saveWeeklySchedule(input: { daysOfWeek: number[]; startTime: string; endTime: string; slotMinutes: 30; capacity: number; timezone: 'Asia/Kolkata' }): Promise<{ generatedSlots: number; horizonDays: number }> {
+    return apiRequest('/partner/marketplace/weekly-schedule', { method: 'POST', body: input });
+  },
+
   async createAvailabilitySlot(input: {
     serviceCatalogId?: string;
     slotStartTime: string;
