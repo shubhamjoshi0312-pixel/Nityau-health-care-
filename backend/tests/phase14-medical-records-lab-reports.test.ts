@@ -556,6 +556,26 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(downloadBinRes.headers['x-content-type-options'], 'nosniff');
     assert.ok(downloadBinRes.rawBuffer.equals(VALID_SAMPLE_PDF_BUFFER));
 
+    // A corrupted private-storage object must never be delivered as a medical record.
+    const storedDocForIntegrity = await prisma.medicalDocument.findUnique({
+      where: { id: docId },
+    });
+    assert.ok(storedDocForIntegrity);
+    const storedDriveFile = driveFilesById.get(storedDocForIntegrity.driveFileId);
+    assert.ok(storedDriveFile);
+    driveFilesById.set(storedDocForIntegrity.driveFileId, {
+      ...storedDriveFile,
+      content: Buffer.from('tampered medical report bytes', 'utf8'),
+    });
+    const corruptedDownloadRes = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/patient/medical-records/${docId}/download`,
+      { token: patientA.token }
+    );
+    assert.equal(corruptedDownloadRes.status, 503);
+    driveFilesById.set(storedDocForIntegrity.driveFileId, storedDriveFile);
+
     // Patient B CANNOT view detail, download, share, or delete Patient A's record
     const crossDetail = await sendRequest(
       baseUrl,
