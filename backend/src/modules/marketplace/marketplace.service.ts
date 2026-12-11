@@ -4457,8 +4457,8 @@ export class MarketplaceService {
       if (
         existingByIdempotency.requestedAmountPaise !== input.requestedAmountPaise ||
         existingByIdempotency.allocationMode !== input.allocationMode ||
-        existingByIdempotency.explicitServiceGrossRefundPaise !== (input.explicitServiceGrossRefundPaise ?? null) ||
-        existingByIdempotency.explicitHomeVisitGrossRefundPaise !== (input.explicitHomeVisitGrossRefundPaise ?? null) ||
+        (existingByIdempotency.explicitServiceGrossRefundPaise ?? null) !== (input.explicitServiceGrossRefundPaise ?? null) ||
+        (existingByIdempotency.explicitHomeVisitGrossRefundPaise ?? null) !== (input.explicitHomeVisitGrossRefundPaise ?? null) ||
         existingByIdempotency.reason !== input.reason
       ) {
         throw new AppError(
