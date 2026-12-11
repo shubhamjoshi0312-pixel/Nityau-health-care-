@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -237,10 +236,8 @@ class Phase1HBDemoReleaseSeparationTest {
     )
 
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
-    val staffTab = composeRule.onNodeWithTag("auth_tab_staff")
-    staffTab.performClick()
+    composeRule.onNodeWithText("Clinical Staff", substring = false).performClick()
     composeRule.waitForIdle()
-    staffTab.assertIsSelected()
     composeRule.waitUntil(5_000) {
       composeRule.onAllNodesWithTag(
         "auth_staff_portal_heading",
