@@ -1184,18 +1184,16 @@ export class MedicalRecordsService {
     const uniquePatientIds = Array.from(
       new Set(eligibleBookings.map((b) => String(b.patientId)).filter(Boolean))
     );
-    const uniquePatientUserIds = Array.from(
-      new Set(eligibleBookings.map((b) => String(b.bookedByUserId)).filter(Boolean))
-    );
     const uniqueServiceIds = Array.from(
       new Set(eligibleBookings.map((b) => String(b.serviceCatalogId)).filter(Boolean))
     );
 
     // Wave 2: Batch-fetch linked patients & service catalog items (zero N+1 inside loop)
-    const [patientsList, servicesList, patientUsers] = await Promise.all([
+    const [patientsList, servicesList] = await Promise.all([
       uniquePatientIds.length > 0
         ? prisma.patient.findMany({
             where: { id: { in: uniquePatientIds } },
+            include: { user: { select: { mobile: true } } },
           })
         : Promise.resolve([]),
       uniqueServiceIds.length > 0
@@ -1203,16 +1201,11 @@ export class MedicalRecordsService {
             where: { id: { in: uniqueServiceIds } },
           })
         : Promise.resolve([]),
-      uniquePatientUserIds.length > 0
-        ? prisma.user.findMany({ where: { id: { in: uniquePatientUserIds } }, select: { id: true, mobile: true } })
-        : Promise.resolve([]),
+
     ]);
 
     const patientById = new Map<string, Record<string, any>>(
       patientsList.map((p: Record<string, any>) => [String(p.id), p])
-    );
-    const patientMobileByUserId = new Map<string, string>(
-      patientUsers.map((u: Record<string, any>) => [String(u.id), String(u.mobile)])
     );
     const serviceById = new Map<string, Record<string, any>>(
       servicesList.map((s: Record<string, any>) => [String(s.id), s])
@@ -1258,7 +1251,7 @@ export class MedicalRecordsService {
         patientInternalId: booking.patientId,
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
-        patientMobile: patientMobileByUserId.get(String(booking.bookedByUserId)) ?? null,
+        patientMobile: patient?.user?.mobile ?? null,
         patientCity: booking.serviceCity ?? patient?.city ?? labProfile.serviceCity,
         patientPincode: booking.servicePincode ?? patient?.pincode ?? labProfile.servicePincode,
         serviceAddressLine: booking.serviceAddressLine ?? patient?.addressLine1 ?? null,
