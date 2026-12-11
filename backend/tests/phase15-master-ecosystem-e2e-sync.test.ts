@@ -1398,6 +1398,24 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(rejectSampleRes.status, 200);
     assert.equal(rejectSampleRes.body.data.status, 'REJECTED');
 
+    const rejectedSampleReportRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labToken,
+        body: {
+          bookingId: webBookingId,
+          title: 'Report must be blocked for rejected sample',
+          reportDate: '2026-12-10',
+          fileName: 'rejected-sample-report.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BUFFER.toString('base64'),
+        },
+      }
+    );
+    assert.equal(rejectedSampleReportRes.status, 409);
+
     // =========================================================================
     // SYNC FLOW 4: Lab uploads Report -> Immediately visible & downloadable on Android & Website
     // =========================================================================
