@@ -53,6 +53,7 @@ export interface LabSampleTrackingRecord {
   sampleBarcode: string;
   collectionMode: 'HOME_COLLECTION' | 'LAB_WALK_IN' | string;
   collectorName: string | null;
+  collectorMobile?: string | null;
   collectionAddress: string | null;
   collectionNotes: string | null;
   status: LabSampleStatusType;
