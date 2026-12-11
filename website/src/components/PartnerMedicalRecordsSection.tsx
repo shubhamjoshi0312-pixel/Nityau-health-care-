@@ -115,6 +115,7 @@ export const PartnerMedicalRecordsSection: React.FC<
     'HOME_COLLECTION' | 'LAB_WALK_IN'
   >('HOME_COLLECTION');
   const [collectorName, setCollectorName] = useState('');
+  const [collectorMobile, setCollectorMobile] = useState('');
   const [collectionAddress, setCollectionAddress] = useState('');
   const [sampleReason, setSampleReason] = useState('');
   const [sampleNotes, setSampleNotes] = useState('');
@@ -270,6 +271,7 @@ export const PartnerMedicalRecordsSection: React.FC<
         reason: sampleReason.trim() || undefined,
         collectionMode,
         collectorName: collectorName.trim() || undefined,
+        collectorMobile: collectorMobile.trim() || undefined,
         collectionAddress: collectionAddress.trim() || undefined,
         notes: sampleNotes.trim() || undefined,
       });
