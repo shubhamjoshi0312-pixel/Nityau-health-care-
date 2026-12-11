@@ -1575,7 +1575,7 @@ export class MedicalRecordsService {
       collectedAt: input.status === 'SAMPLE_COLLECTED' ? now : existingSample?.collectedAt ?? now,
       receivedAtLabAt: input.status === 'RECEIVED_AT_LAB' ? now : isNewCollectionAfterRecollection ? null : existingSample?.receivedAtLabAt ?? null,
       processingStartedAt: input.status === 'PROCESSING' ? now : isNewCollectionAfterRecollection ? null : existingSample?.processingStartedAt ?? null,
-      reportReadyAt: input.status === 'REPORT_READY' ? now : isNewCollectionAfterRecollection ? null : existingSample?.reportReadyAt ?? null,
+      reportReadyAt: isNewCollectionAfterRecollection ? null : existingSample?.reportReadyAt ?? null,
       recollectionRequiredAt: input.status === 'RECOLLECTION_REQUIRED' ? now : isNewCollectionAfterRecollection ? null : existingSample?.recollectionRequiredAt ?? null,
       rejectedAt: input.status === 'REJECTED' ? now : isNewCollectionAfterRecollection ? null : existingSample?.rejectedAt ?? null,
     };
