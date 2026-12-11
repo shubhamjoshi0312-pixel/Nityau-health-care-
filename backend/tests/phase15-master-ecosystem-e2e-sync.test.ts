@@ -1118,6 +1118,21 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(selectTestRes.status, 201);
     const serviceId = selectTestRes.body.data.id;
 
+    // The Admin Marketplace Operations queue must expose a newly submitted
+    // Lab Master Test for review before it can appear in patient discovery.
+    const pendingLabReviewRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/admin/marketplace/overview',
+      { token: superAdmin.token }
+    );
+    assert.equal(pendingLabReviewRes.status, 200);
+    const pendingLabService = pendingLabReviewRes.body.data.services.find(
+      (service: any) => service.id === serviceId
+    );
+    assert.equal(pendingLabService?.serviceCode, 'LAB-DIA-HBA1C');
+    assert.equal(pendingLabService?.approvalStatus, 'PENDING_APPROVAL');
+
     const approveSvcRes = await sendRequest(
       baseUrl,
       'PATCH',
@@ -1128,6 +1143,18 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(approveSvcRes.status, 200);
+
+    const approvedLabReviewRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/admin/marketplace/overview',
+      { token: superAdmin.token }
+    );
+    assert.equal(approvedLabReviewRes.status, 200);
+    const approvedLabService = approvedLabReviewRes.body.data.services.find(
+      (service: any) => service.id === serviceId
+    );
+    assert.equal(approvedLabService?.approvalStatus, 'APPROVED');
 
     const slotRes = await sendRequest(
       baseUrl,
