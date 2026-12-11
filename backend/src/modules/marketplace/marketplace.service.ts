@@ -4404,15 +4404,8 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
-      if (existingByIdempotency.bookingId !== bookingId) {
-        throw new AppError(
-          'Refund idempotency key has already been used for a different booking',
-          409,
-          ErrorCodes.CONFLICT
-        );
-      }
       const existingBooking = await prisma.marketplaceBooking.findUnique({
-        where: { id: bookingId },
+        where: { id: existingByIdempotency.bookingId },
       });
       if (!existingBooking) {
         throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
@@ -4427,6 +4420,26 @@ export class MarketplaceService {
           'Only the booking patient or an authorized admin can retrieve a refund request',
           403,
           ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      if (existingByIdempotency.bookingId !== bookingId) {
+        throw new AppError(
+          'Refund idempotency key has already been used for a different booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      if (
+        existingByIdempotency.requestedAmountPaise !== input.requestedAmountPaise ||
+        existingByIdempotency.allocationMode !== input.allocationMode ||
+        existingByIdempotency.explicitServiceGrossRefundPaise !== (input.explicitServiceGrossRefundPaise ?? null) ||
+        existingByIdempotency.explicitHomeVisitGrossRefundPaise !== (input.explicitHomeVisitGrossRefundPaise ?? null) ||
+        existingByIdempotency.reason !== input.reason
+      ) {
+        throw new AppError(
+          'Refund idempotency key cannot be reused with a different refund payload',
+          409,
+          ErrorCodes.CONFLICT
         );
       }
       return existingByIdempotency;
