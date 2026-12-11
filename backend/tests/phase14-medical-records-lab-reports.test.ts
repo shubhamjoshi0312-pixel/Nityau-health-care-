@@ -1360,6 +1360,54 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(freshRecollectionRes.body.data.status, 'SAMPLE_COLLECTED');
     assert.equal(freshRecollectionRes.body.data.sampleBarcode, 'NA-BC-90003');
     assert.equal(freshRecollectionRes.body.data.eventHistory.length, 2);
+
+    const rejectFreshSampleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'REJECTED',
+          reason: 'Insufficient sample volume after recollection',
+        },
+      }
+    );
+    assert.equal(rejectFreshSampleRes.status, 200);
+    assert.equal(rejectFreshSampleRes.body.data.status, 'REJECTED');
+
+    const rejectedBarcodeReuseRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(rejectedBarcodeReuseRes.status, 409);
+
+    const afterRejectionCollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90004',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(afterRejectionCollectionRes.status, 200);
+    assert.equal(afterRejectionCollectionRes.body.data.sampleBarcode, 'NA-BC-90004');
   });
 
   it('7. Duplicate Lab Report Upload Protection, Explicit Replacement & Automatic REPORT_READY Transition', async () => {
