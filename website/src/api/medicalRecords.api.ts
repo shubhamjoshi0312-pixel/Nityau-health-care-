@@ -386,6 +386,7 @@ export const medicalRecordsApi = {
       reason?: string;
       collectionMode?: 'HOME_COLLECTION' | 'LAB_WALK_IN';
       collectorName?: string;
+      collectorMobile?: string;
       collectionAddress?: string;
       notes?: string;
     }
