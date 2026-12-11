@@ -992,6 +992,19 @@ export const PartnerMedicalRecordsSection: React.FC<
                           'e.g. Rajesh Sharma (Phlebotomist)'
                         )}
                       />
+                      <label className="form-label" style={{ display: 'block', marginTop: '0.6rem' }}>
+                        {t('कलेक्टर का मोबाइल नंबर', 'Collector Mobile Number')}
+                      </label>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        className="form-input"
+                        maxLength={10}
+                        value={collectorMobile}
+                        onChange={(e) => setCollectorMobile(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
+                        placeholder="10-digit mobile number"
+                        pattern="[6-9][0-9]{9}"
+                      />
                     </div>
                   </div>
 
