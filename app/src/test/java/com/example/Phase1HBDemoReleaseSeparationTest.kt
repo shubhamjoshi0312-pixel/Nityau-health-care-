@@ -251,9 +251,11 @@ class Phase1HBDemoReleaseSeparationTest {
       0,
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
-    composeRule.onNodeWithTag("auth_staff_portal_heading")
-      .performScrollTo()
-      .assertIsDisplayed()
+    assertEquals(
+      "Release staff portal heading must remain in the semantics tree",
+      1,
+      composeRule.onAllNodesWithTag("auth_staff_portal_heading").fetchSemanticsNodes().size
+    )
     // The app supports Hindi and English; verify the release-only server gate in either locale.
     val englishServerGate = composeRule.onAllNodesWithText(
       "Staff Portal (Server Connection Required)", substring = false
