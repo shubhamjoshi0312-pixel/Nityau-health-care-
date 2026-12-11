@@ -824,19 +824,28 @@ fun PartnerMarketplaceConsoleSection(
                           color = if (config?.approvalStatus == "APPROVED") SuccessGreen else WarningAmber
                         )
                         val pricePaise = baseText.toLongOrNull()
-                        val feePaise = feeText.toLongOrNull() ?: 0L
+                        val feePaise = feeText.toLongOrNull()
+                        val isBasePriceValid = pricePaise != null && pricePaise in 100L..50_000_000L
+                        val isHomeFeeValid = !homeEnabled ||
+                          (feePaise != null && feePaise in 0L..5_000_000L && test.homeCollectionSupported)
+                        if (pricePaise != null && pricePaise > 50_000_000L) {
+                          Text(if (isHindi) "अधिकतम टेस्ट मूल्य ₹5,00,000 है।" else "Maximum diagnostic test price is ₹5,00,000.", fontSize = 10.sp, color = EmergencyRed)
+                        }
+                        if (homeEnabled && feePaise != null && feePaise > 5_000_000L) {
+                          Text(if (isHindi) "अधिकतम होम कलेक्शन शुल्क ₹50,000 है।" else "Maximum home collection fee is ₹50,000.", fontSize = 10.sp, color = EmergencyRed)
+                        }
                         val canSubmit = profile.verificationStatus == "VERIFIED_APPROVED" &&
-                          !isSubmitting && pricePaise != null && pricePaise >= 100L &&
-                          (!homeEnabled || test.homeCollectionSupported)
+                          !isSubmitting && isBasePriceValid && isHomeFeeValid
                         OutlinedButton(
                           onClick = {
                             val input = LabMasterTestSelectionInput(
                               testCode = test.testCode,
                               basePricePaise = pricePaise ?: 0L,
                               homeCollectionAvailable = homeEnabled,
-                              homeVisitFeePaise = if (homeEnabled) feePaise else 0L,
+                              homeVisitFeePaise = if (homeEnabled) feePaise ?: 0L else 0L,
                               turnaroundHours = test.defaultTurnaroundHours,
                               durationMinutes = test.defaultDurationMinutes,
+                              isEnabled = config?.isEnabled ?: true,
                               // Omit custom instructions here: preserve partner-edited instructions on updates; backend supplies master defaults on first selection.
                             )
                             isSubmitting = true
