@@ -1541,6 +1541,13 @@ export class MedicalRecordsService {
       REJECTED: ['SAMPLE_COLLECTED'],
       REPORT_READY: [],
     };
+    if (!existingSample && input.status !== 'SAMPLE_COLLECTED') {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'A new laboratory sample must start at SAMPLE_COLLECTED before any later processing state.',
+        409
+      );
+    }
     if (existingSample && existingSample.status !== input.status &&
         !allowedSampleTransitions[existingSample.status]?.includes(input.status)) {
       throw new AppError(ErrorCodes.CONFLICT,
@@ -1715,7 +1722,7 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
     if (
-      currentSampleTracking &&
+      !currentSampleTracking ||
       !['PROCESSING', 'REPORT_READY'].includes(currentSampleTracking.status)
     ) {
       throw new AppError(
