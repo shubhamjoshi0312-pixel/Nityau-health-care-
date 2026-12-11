@@ -3024,6 +3024,23 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      const existingBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingByIdempotency.bookingId },
+      });
+      if (!existingBooking) {
+        throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (
+        existingBooking.bookedByUserId !== actor.userId &&
+        actor.role !== UserRole.SUPER_ADMIN &&
+        actor.role !== UserRole.FINANCE_ADMIN
+      ) {
+        throw new AppError(
+          'Only the booking patient or FINANCE_ADMIN can access the submitted payment',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
       if (existingByIdempotency.bookingId !== bookingId) {
         throw new AppError(
           'Payment idempotency key has already been used for a different booking',
@@ -3040,23 +3057,6 @@ export class MarketplaceService {
           'Payment idempotency key cannot be reused with a different payment payload',
           409,
           ErrorCodes.CONFLICT
-        );
-      }
-      const existingBooking = await prisma.marketplaceBooking.findUnique({
-        where: { id: existingByIdempotency.bookingId },
-      });
-      if (!existingBooking) {
-        throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
-      }
-      if (
-        existingBooking.bookedByUserId !== actor.userId &&
-        actor.role !== UserRole.SUPER_ADMIN &&
-        actor.role !== UserRole.FINANCE_ADMIN
-      ) {
-        throw new AppError(
-          'Only the booking patient or FINANCE_ADMIN can access the submitted payment',
-          403,
-          ErrorCodes.INSUFFICIENT_PERMISSIONS
         );
       }
       return existingByIdempotency;
