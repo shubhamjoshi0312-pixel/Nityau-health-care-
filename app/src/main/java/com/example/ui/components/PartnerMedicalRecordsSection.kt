@@ -405,7 +405,6 @@ fun PartnerMedicalRecordsSection(
               "SAMPLE_COLLECTED" to (if (isHindi) "1. सैंपल लिया गया" else "1. Collected"),
               "RECEIVED_AT_LAB" to (if (isHindi) "2. लैब में प्राप्त" else "2. Received at Lab"),
               "PROCESSING" to (if (isHindi) "3. जांच प्रक्रिया में" else "3. Processing"),
-              "REPORT_READY" to (if (isHindi) "4. रिपोर्ट तैयार" else "4. Report Ready"),
               "RECOLLECTION_REQUIRED" to (if (isHindi) "5. पुनः सैंपल आवश्यक" else "5. Recollection"),
               "REJECTED" to (if (isHindi) "6. सैंपल अस्वीकृत" else "6. Rejected")
             )
