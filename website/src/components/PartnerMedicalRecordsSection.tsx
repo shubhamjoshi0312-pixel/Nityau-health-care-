@@ -18,6 +18,31 @@ interface PartnerMedicalRecordsSectionProps {
   isVerifiedApproved: boolean;
 }
 
+const bookingStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    CONFIRMED: ['नई बुकिंग', 'New booking'],
+    PARTNER_ACCEPTED: ['स्वीकृत', 'Accepted'],
+    IN_PROGRESS: ['काम जारी', 'In progress'],
+    SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['मरीज की पुष्टि बाकी', 'Awaiting patient confirmation'],
+    COMPLETED: ['पूर्ण', 'Completed'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('अपडेट आवश्यक', 'Update required');
+};
+const sampleStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    PENDING_COLLECTION: ['सैंपल कलेक्शन बाकी', 'Awaiting sample collection'],
+    SAMPLE_COLLECTED: ['सैंपल एकत्र', 'Sample collected'],
+    RECEIVED_AT_LAB: ['लैब में प्राप्त', 'Received at lab'],
+    PROCESSING: ['जाँच जारी', 'Processing'],
+    REPORT_READY: ['रिपोर्ट तैयार', 'Report ready'],
+    RECOLLECTION_REQUIRED: ['दोबारा सैंपल चाहिए', 'Recollection required'],
+    REJECTED: ['अस्वीकृत', 'Rejected'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('अपडेट आवश्यक', 'Update required');
+};
+
 const SAMPLE_STATUS_OPTIONS: Array<{
   value: LabSampleStatusType;
   hi: string;
@@ -35,8 +60,8 @@ const SAMPLE_STATUS_OPTIONS: Array<{
   },
   {
     value: 'PROCESSING',
-    hi: '3. जांच प्रक्रिया में (PROCESSING)',
-    en: '3. Processing in Lab (PROCESSING)',
+    hi: '3. जाँच प्रक्रिया में',
+    en: '3. Processing in Lab',
   },
   {
     value: 'REPORT_READY',
@@ -50,8 +75,8 @@ const SAMPLE_STATUS_OPTIONS: Array<{
   },
   {
     value: 'REJECTED',
-    hi: '6. सैंपल अस्वीकृत (REJECTED)',
-    en: '6. Sample Rejected (REJECTED)',
+    hi: '6. सैंपल अस्वीकृत',
+    en: '6. Sample Rejected',
   },
 ];
 
@@ -212,6 +237,7 @@ export const PartnerMedicalRecordsSection: React.FC<
           : 'HOME_COLLECTION'
       );
       setCollectorName(tracking.collectorName || '');
+     setCollectorMobile(tracking.collectorMobile || '');
       setCollectionAddress(
         tracking.collectionAddress || selectedBooking.serviceAddressLine || ''
       );
