@@ -1292,6 +1292,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(invalidRegressionRes.status, 409);
 
+    // A new booking must begin with a collected sample before it can require recollection.
+    const initialBooking2SampleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90002',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(initialBooking2SampleRes.status, 200);
+
     // Mandatory reason enforcement: RECOLLECTION_REQUIRED or REJECTED without reason -> 422
     const missingReasonRes = await sendRequest(
       baseUrl,
