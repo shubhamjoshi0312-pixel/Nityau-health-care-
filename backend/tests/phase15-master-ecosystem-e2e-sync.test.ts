@@ -1434,6 +1434,20 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(rescheduleReplayRes.status, 200);
     assert.equal(rescheduleReplayRes.body.data.receipt.id, rescheduleRes.body.data.receipt.id);
+    const reschedulePayloadMismatchRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rescheduleBookingId}/reschedule`,
+      {
+        token: patientAndroidToken,
+        body: {
+          ...rescheduleBody,
+          reason: 'A different reason must not replay the prior reschedule',
+        },
+      }
+    );
+    assert.equal(reschedulePayloadMismatchRes.status, 409);
+
     const wrongBookingReplayRes = await sendRequest(
       baseUrl,
       'POST',
