@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
-import { prisma } from '../../database/prisma.js';
+import { isPrismaUniqueConstraintError, prisma } from '../../database/prisma.js';
 
 const weeklyScheduleSchema = z.object({
   daysOfWeek: z.array(z.number().int().min(0).max(6)).min(1).max(7),
@@ -70,7 +70,6 @@ async function generateNextSixtyDays(profileId: string, schedule: Schedule) {
   const horizonEnd = new Date(now.getTime() + 61 * 24 * 60 * 60 * 1000);
   const existing = await prisma.partnerAvailabilitySlot.findMany({
     where: { partnerProfileId: profileId, slotStartTime: { gte: now, lte: horizonEnd } },
-    select: { id: true, slotStartTime: true, slotEndTime: true, bookedCount: true, isBlocked: true, maxConcurrentCapacity: true },
   });
   const byKey = new Map(existing.map((slot) => [`${slot.slotStartTime.toISOString()}|${slot.slotEndTime.toISOString()}`, slot]));
   const createRows: Array<{ partnerProfileId: string; serviceCatalogId: null; slotStartTime: Date; slotEndTime: Date; maxConcurrentCapacity: number; bookedCount: number; isBlocked: boolean }> = [];
@@ -97,8 +96,15 @@ async function generateNextSixtyDays(profileId: string, schedule: Schedule) {
   if (reopenIds.length) {
     await prisma.partnerAvailabilitySlot.updateMany({ where: { id: { in: reopenIds }, bookedCount: 0 }, data: { isBlocked: false, maxConcurrentCapacity: schedule.capacity } });
   }
-  if (createRows.length) {
-    await prisma.partnerAvailabilitySlot.createMany({ data: createRows, skipDuplicates: true });
+  for (let offset = 0; offset < createRows.length; offset += 25) {
+    const batch = createRows.slice(offset, offset + 25);
+    await Promise.all(batch.map(async (row) => {
+      try {
+        await prisma.partnerAvailabilitySlot.create({ data: row });
+      } catch (error) {
+        if (!isPrismaUniqueConstraintError(error)) throw error;
+      }
+    }));
   }
   return { generatedSlots: createRows.length + reopenIds.length, horizonDays: 60 };
 }
