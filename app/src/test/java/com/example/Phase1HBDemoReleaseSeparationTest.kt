@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -239,12 +240,8 @@ class Phase1HBDemoReleaseSeparationTest {
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
     composeRule.onNodeWithTag("auth_tab_staff").performClick()
     composeRule.waitForIdle()
-    composeRule.waitUntil(5_000) {
-      composeRule.onAllNodesWithTag(
-        "auth_staff_portal_heading",
-        useUnmergedTree = true
-      ).fetchSemanticsNodes().isNotEmpty()
-    }
+    composeRule.onNodeWithTag("auth_tab_staff").assertIsSelected()
+    composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).assertExists()
 
     assertEquals(
       "Misleading 'Staff Portal (Local Demo)' heading must not appear in Release mode",
