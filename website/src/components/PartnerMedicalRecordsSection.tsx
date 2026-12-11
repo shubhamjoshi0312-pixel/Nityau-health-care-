@@ -39,10 +39,6 @@ const SAMPLE_STATUS_OPTIONS: Array<{
     en: '3. Processing in Lab (PROCESSING)',
   },
   {
-    value: 'REPORT_READY',
-    hi: '4. रिपोर्ट तैयार (REPORT_READY)',
-    en: '4. Report Ready (REPORT_READY)',
-  },
   {
     value: 'RECOLLECTION_REQUIRED',
     hi: '5. पुनः सैंपल आवश्यक (RECOLLECTION_REQUIRED)',
