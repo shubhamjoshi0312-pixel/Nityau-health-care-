@@ -1191,10 +1191,9 @@ export class MedicalRecordsService {
     // Wave 2: Batch-fetch linked patients & service catalog items (zero N+1 inside loop)
     const [patientsList, servicesList] = await Promise.all([
       uniquePatientIds.length > 0
-        ? prisma.patient.findMany({
-            where: { id: { in: uniquePatientIds } },
-            include: { user: { select: { mobile: true } } },
-          })
+        ? Promise.all(uniquePatientIds.map((patientId) =>
+            prisma.patient.findUnique({ where: { id: patientId }, include: { user: true } })
+          ))
         : Promise.resolve([]),
       uniqueServiceIds.length > 0
         ? prisma.partnerServiceCatalog.findMany({
@@ -1205,7 +1204,7 @@ export class MedicalRecordsService {
     ]);
 
     const patientById = new Map<string, Record<string, any>>(
-      patientsList.map((p: Record<string, any>) => [String(p.id), p])
+      patientsList.filter(Boolean).map((p: Record<string, any>) => [String(p.id), p])
     );
     const serviceById = new Map<string, Record<string, any>>(
       servicesList.map((s: Record<string, any>) => [String(s.id), s])
