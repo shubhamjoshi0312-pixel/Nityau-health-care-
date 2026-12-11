@@ -2312,9 +2312,23 @@ export class MarketplaceService {
     const existingByIdempotency = await prisma.marketplaceBooking.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
+    const bookingReplayMatchesPayload = (booking: Record<string, any>) =>
+      booking.partnerProfileId === input.partnerProfileId &&
+      booking.serviceCatalogId === input.serviceCatalogId &&
+      booking.availabilitySlotId === input.availabilitySlotId &&
+      (decryptFieldAes256Gcm(booking.patientAddressEncrypted) ?? undefined) === input.patientAddress &&
+      (decryptFieldAes256Gcm(booking.clinicalNotesEncrypted) ?? undefined) === input.clinicalNotes;
+
     if (existingByIdempotency) {
       if (existingByIdempotency.bookedByUserId !== patientActor.userId) {
         throw new AppError('Idempotency key already used by another actor', 409, ErrorCodes.CONFLICT);
+      }
+      if (!bookingReplayMatchesPayload(existingByIdempotency)) {
+        throw new AppError(
+          'Booking idempotency key cannot be reused with a different booking payload',
+          409,
+          ErrorCodes.CONFLICT
+        );
       }
       return this.sanitizeBooking(existingByIdempotency, {
         viewerRole: patientActor.role,
@@ -2543,6 +2557,13 @@ export class MarketplaceService {
           where: { idempotencyKey: input.idempotencyKey },
         });
         if (replay && replay.bookedByUserId === patientActor.userId) {
+          if (!bookingReplayMatchesPayload(replay)) {
+            throw new AppError(
+              'Booking idempotency key cannot be reused with a different booking payload',
+              409,
+              ErrorCodes.CONFLICT
+            );
+          }
           return this.sanitizeBooking(replay, {
             viewerRole: patientActor.role,
             isPatientOwner: true,
