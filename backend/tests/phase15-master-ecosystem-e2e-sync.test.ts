@@ -1631,6 +1631,21 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(accept2Res.status, 200);
 
+    const secondBookingCollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
+      {
+        token: labToken,
+        body: {
+          status: 'SAMPLE_COLLECTED',
+          sampleBarcode: 'SMP-2026-8882',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(secondBookingCollectionRes.status, 200);
+
     const recolRes = await sendRequest(
       baseUrl,
       'POST',
