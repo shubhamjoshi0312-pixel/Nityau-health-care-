@@ -921,6 +921,26 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(configuredCbc?.labConfiguration?.isSelectedByLab, true);
     assert.equal(configuredCbc?.labConfiguration?.basePricePaise, 30000);
+
+    // Omitted home-collection preference must remain safely disabled by default.
+    const selectEsrWithoutHomeCollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      {
+        token: hospitalToken,
+        body: {
+          testCode: 'LAB-HEM-ESR',
+          basePricePaise: 15000,
+        },
+      }
+    );
+    assert.equal(selectEsrWithoutHomeCollectionRes.status, 201);
+    assert.equal(
+      selectEsrWithoutHomeCollectionRes.body.data.deliveryMode,
+      'CLINIC_OR_FACILITY'
+    );
+    assert.equal(selectEsrWithoutHomeCollectionRes.body.data.homeVisitFeePaise, 0);
   });
 
   it('3. Executes all 7 Cross-Platform Synchronization Workflows (Android <-> Website), Real UserRole.LAB 6-Stage Tracking + Google Drive Report Upload, and 5-Admin RBAC', async () => {
