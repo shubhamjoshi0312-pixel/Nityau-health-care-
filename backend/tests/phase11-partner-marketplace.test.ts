@@ -1504,6 +1504,52 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const payout1Id = payout1Req.body.data.payoutRequest.id as string;
     assert.equal(payout1Req.body.data.payoutRequest.totalNetPayablePaise, 114_000);
 
+    const payoutReplayRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-requests',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          idempotencyKey: 'payout-req-1',
+          payoutAccountId: setup.payoutAccountId,
+        },
+      }
+    );
+    assert.equal(payoutReplayRes.status, 201);
+    assert.equal(payoutReplayRes.body.data.payoutRequest.id, payout1Id);
+
+    const payoutPayloadMismatchRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-requests',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          idempotencyKey: 'payout-req-1',
+          payoutAccountId: crypto.randomUUID(),
+        },
+      }
+    );
+    assert.equal(payoutPayloadMismatchRes.status, 409);
+
+    const otherPartner = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+    });
+    const unauthorizedPayoutReplayRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-requests',
+      {
+        token: otherPartner.partnerActor.token,
+        body: {
+          idempotencyKey: 'payout-req-1',
+          payoutAccountId: otherPartner.payoutAccountId,
+        },
+      }
+    );
+    assert.equal(unauthorizedPayoutReplayRes.status, 403);
+
     const settle1Res = await sendRequest(
       baseUrl,
       'POST',
