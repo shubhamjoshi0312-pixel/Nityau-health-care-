@@ -268,7 +268,8 @@ export interface PartnerPayoutAccount {
   createdAt: string;
 }
 
-export interface PartnerWorkspaceOverview {\n  weeklySchedule?: { daysOfWeek: number[]; startTime: string; endTime: string; slotMinutes: 30; capacity: number; timezone: 'Asia/Kolkata' } | null;
+export interface PartnerWorkspaceOverview {
+  weeklySchedule?: { daysOfWeek: number[]; startTime: string; endTime: string; slotMinutes: 30; capacity: number; timezone: 'Asia/Kolkata' } | null;
   profile: MarketplacePartnerSummary | null;
   payoutAccounts: PartnerPayoutAccount[];
   services: MarketplaceServiceListing[];
