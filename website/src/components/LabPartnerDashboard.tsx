@@ -56,7 +56,7 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
   const [capacity, setCapacity] = useState(workspace.weeklySchedule?.capacity || 1);
   const [payoutSummary, setPayoutSummary] = useState<Awaited<ReturnType<typeof medicalRecordsApi.listLabEligibleBookings>>['payoutSummary']>();
   const [labBookings, setLabBookings] = useState<LabPartnerDashboardOverviewResponse['items']>([]);
-  const [respondingBookingId, setRespondingBookingId] = useState<string | null>(null);
+  const [respondingBookingId, setRespondingBookingId] = useState<string | null>(null);\n  const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
@@ -136,6 +136,46 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
     } finally { setRespondingBookingId(null); }
   };
 
+  const refreshLabBookings = async () => {
+    const refreshed = await medicalRecordsApi.listLabEligibleBookings();
+    setPayoutSummary(refreshed.payoutSummary);
+    setLabBookings(refreshed.items);
+    await onRefresh();
+  };
+
+  const startLabService = async (bookingId: string) => {
+    setRespondingBookingId(bookingId); setError(''); setNotice('');
+    try {
+      await partnerApi.startService(bookingId);
+      setNotice(t('सैंपल कलेक्शन कार्य शुरू हो गया।', 'Sample collection workflow started.'));
+      await refreshLabBookings();
+    } catch (e) { setError(e instanceof ApiClientError ? e.message : t('बुकिंग शुरू नहीं हुई।','Could not start booking.')); }
+    finally { setRespondingBookingId(null); }
+  };
+
+  const completeLabService = async (bookingId: string) => {
+    setRespondingBookingId(bookingId); setError(''); setNotice('');
+    try {
+      await partnerApi.completeService(bookingId);
+      setNotice(t('रिपोर्ट तैयार है। अब मरीज से 6-अंकीय पुष्टि कोड लेकर बुकिंग पूरी करें।','Report is ready. Enter the patient’s 6-digit confirmation code to complete the booking.'));
+      await refreshLabBookings();
+    } catch (e) { setError(e instanceof ApiClientError ? e.message : t('बुकिंग पूर्णता अपडेट नहीं हुई।','Could not update booking completion.')); }
+    finally { setRespondingBookingId(null); }
+  };
+
+  const confirmLabCompletion = async (bookingId: string) => {
+    const otp = (otpInputs[bookingId] || '').trim();
+    if (!/^[0-9]{6}$/.test(otp)) { setError(t('मरीज का 6-अंकीय कोड दर्ज करें।','Enter the patient’s 6-digit code.')); return; }
+    setRespondingBookingId(bookingId); setError(''); setNotice('');
+    try {
+      await partnerApi.confirmCompletionWithOtp(bookingId, otp);
+      setNotice(t('बुकिंग सफलतापूर्वक पूर्ण हो गई।','Booking completed successfully.'));
+      setOtpInputs((old) => ({ ...old, [bookingId]: '' }));
+      await refreshLabBookings();
+    } catch (e) { setError(e instanceof ApiClientError ? e.message : t('पुष्टि कोड स्वीकार नहीं हुआ।','The confirmation code was not accepted.')); }
+    finally { setRespondingBookingId(null); }
+  };
+
   const requestPayout = async (accountId: string) => {
     setRequestingPayout(true); setError(''); setNotice('');
     try {
@@ -179,12 +219,18 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
         <section className="lab-tab-panel">
           <div className="lab-panel-heading"><div><h2>{t('मरीजों की बुकिंग', 'Patient Bookings')}</h2><p>{t('बुकिंग स्वीकार करें, सैंपल कलेक्टर और रिपोर्ट की स्थिति अपडेट करें।', 'Accept bookings, assign a sample collector, and update sample/report progress.')}</p></div><span className="lab-count">{workspace.bookings.length} {t('बुकिंग', 'bookings')}</span></div>
           <div className="lab-booking-queue">
-            <h3>{t('आने वाली बुकिंग्स','Incoming Bookings')}</h3>
+            <div className="lab-booking-heading"><h3>{t('आने वाली बुकिंग्स','Incoming Bookings')}</h3><button type="button" className="btn btn-outline" onClick={() => void refreshLabBookings()}>{t('रीफ्रेश','Refresh')}</button></div>
             {labBookings.length === 0 ? <p>{t('अभी कोई पात्र लैब बुकिंग नहीं है।','No eligible lab bookings yet.')}</p> : labBookings.map((b) => <article className="lab-booking-card" key={b.bookingId}>
               <div><strong>{b.patientFullName}</strong><small>{b.patientMobile || t('फोन नंबर उपलब्ध नहीं','Phone number unavailable')} · {b.patientCode}</small></div>
               <div><strong>{b.serviceTitle}</strong><small>{new Date(b.startDateTime).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</small></div>
               {b.serviceAddressLine && <p>{t('होम कलेक्शन पता:','Home collection address:')} {b.serviceAddressLine}</p>}
-              <div className="lab-booking-actions"><span>{b.bookingStatus === 'CONFIRMED' ? t('नई बुकिंग','New booking') : b.bookingStatus === 'PARTNER_ACCEPTED' ? t('स्वीकृत','Accepted') : t('काम जारी','In progress')}</span>{b.bookingStatus === 'CONFIRMED' && <><button type="button" className="btn btn-primary" disabled={respondingBookingId === b.bookingId} onClick={() => void respondToBooking(b.bookingId,'ACCEPT')}>{t('स्वीकार करें','Accept')}</button><button type="button" className="btn btn-outline" disabled={respondingBookingId === b.bookingId} onClick={() => void respondToBooking(b.bookingId,'REJECT')}>{t('अस्वीकार करें','Reject')}</button></>}</div>
+              <div className="lab-booking-actions">
+                <span>{b.bookingStatus === 'CONFIRMED' ? t('नई बुकिंग','New booking') : b.bookingStatus === 'PARTNER_ACCEPTED' ? t('स्वीकृत','Accepted') : b.bookingStatus === 'IN_PROGRESS' ? t('काम जारी','In progress') : b.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION' ? t('मरीज की पुष्टि बाकी','Awaiting patient confirmation') : t('पूर्ण','Completed')}</span>
+                {b.bookingStatus === 'CONFIRMED' && <><button type="button" className="btn btn-primary" disabled={respondingBookingId === b.bookingId} onClick={() => void respondToBooking(b.bookingId,'ACCEPT')}>{t('स्वीकार करें','Accept')}</button><button type="button" className="btn btn-outline" disabled={respondingBookingId === b.bookingId} onClick={() => void respondToBooking(b.bookingId,'REJECT')}>{t('अस्वीकार करें','Reject')}</button></>}
+                {b.bookingStatus === 'PARTNER_ACCEPTED' && <button type="button" className="btn btn-primary" disabled={respondingBookingId === b.bookingId} onClick={() => void startLabService(b.bookingId)}>{t('सैंपल कलेक्शन शुरू करें','Start Sample Collection')}</button>}
+                {b.bookingStatus === 'IN_PROGRESS' && b.uploadedReportCount > 0 && <button type="button" className="btn btn-primary" disabled={respondingBookingId === b.bookingId} onClick={() => void completeLabService(b.bookingId)}>{t('पूर्ण करें','Mark Completed')}</button>}
+              </div>
+              {b.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION' && <div className="lab-otp-row"><input type="text" inputMode="numeric" maxLength={6} value={otpInputs[b.bookingId] || ''} onChange={(e) => setOtpInputs((old) => ({ ...old, [b.bookingId]: e.target.value.replace(/[^0-9]/g, '').slice(0,6) }))} placeholder={t('मरीज का 6-अंकीय कोड','Patient 6-digit code')} /><button type="button" className="btn btn-primary" disabled={respondingBookingId === b.bookingId} onClick={() => void confirmLabCompletion(b.bookingId)}>{t('बुकिंग पूरी करें','Confirm Completion')}</button></div>}
             </article>)}
           </div>
           <Suspense fallback={<div className="card">{t('बुकिंग और रिपोर्ट पैनल लोड हो रहा है…','Loading bookings and reports…')}</div>}>
