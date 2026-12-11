@@ -1410,7 +1410,6 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(afterRejectionCollectionRes.body.data.sampleBarcode, 'NA-BC-90004');
     assert.equal(afterRejectionCollectionRes.body.data.reportReadyAt, null);
   });
-  });
 
   it('7. Duplicate Lab Report Upload Protection, Explicit Replacement & Automatic REPORT_READY Transition', async () => {
     await connectGoogleDriveAsSuperAdmin();
