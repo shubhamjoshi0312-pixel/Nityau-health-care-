@@ -1241,6 +1241,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage3.status, 200);
     assert.equal(stage3.body.data.eventHistory.length, 3);
 
+    // REPORT_READY cannot be asserted manually; a report document must be uploaded.
+    const manualReportReadyRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'REPORT_READY',
+        },
+      }
+    );
+    assert.equal(manualReportReadyRes.status, 422);
+
     // A sample already in PROCESSING cannot move backwards to SAMPLE_COLLECTED.
     const invalidRegressionRes = await sendRequest(
       baseUrl,
