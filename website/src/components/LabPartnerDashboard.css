@@ -37,3 +37,10 @@
 .lab-upi-form{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;margin-bottom:16px}
 .lab-payout-history{display:grid;grid-template-columns:1fr 1fr 1fr}
 @media(max-width:680px){.lab-portal{padding:10px}.lab-portal-header{align-items:stretch}.lab-portal-brand{align-items:flex-start}.lab-accept-card{width:100%}.lab-tab-nav{display:none;grid-template-columns:1fr 1fr}.lab-tab-nav.is-open{display:grid}.lab-tab-nav button{justify-content:flex-start}.lab-schedule-fields,.lab-earnings-grid{grid-template-columns:1fr}.lab-upi-form{grid-template-columns:1fr}.lab-weekdays{gap:4px}.lab-weekdays label{font-size:.72rem;padding:9px 1px;gap:2px;flex-direction:column}.lab-payout-history{grid-template-columns:1fr 1fr}.lab-payout-history span:last-child{grid-column:1/-1}}
+
+.lab-booking-queue{display:grid;gap:10px}.lab-booking-queue h3{margin:0;color:var(--nitya-deep-emerald)}
+.lab-booking-card{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px;border:1px solid var(--nitya-border);border-radius:12px;background:#fff}
+.lab-booking-card strong,.lab-booking-card small{display:block}.lab-booking-card small{margin-top:4px;color:var(--nitya-text-secondary)}
+.lab-booking-card p{grid-column:1/-1;margin:0;color:var(--nitya-text-secondary);font-size:.9rem}
+.lab-booking-actions{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.lab-booking-actions span{margin-right:auto;color:var(--nitya-text-secondary);font-size:.82rem}
+@media(max-width:560px){.lab-booking-card{grid-template-columns:1fr}.lab-booking-card p,.lab-booking-actions{grid-column:1}}
