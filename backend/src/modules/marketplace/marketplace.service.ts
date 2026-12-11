@@ -2898,6 +2898,9 @@ export class MarketplaceService {
         });
       }
 
+      const shouldRequestRefund =
+        targetStatus !== MarketplaceBookingStatus.CANCELLED_BY_PATIENT &&
+        this.isAutomaticPartnerCancellationRefundEligible(booking);
       const record = await tx.marketplaceBooking.update({
         where: { id: bookingId },
         data: {
@@ -2905,8 +2908,20 @@ export class MarketplaceService {
           cancelledAt: new Date(),
           cancelledByUserId: actor.userId,
           cancellationReason: input.cancellationReason,
+          ...(shouldRequestRefund
+            ? { refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED }
+            : {}),
         },
       });
+      if (shouldRequestRefund) {
+        await this.createAutomaticPartnerCancellationRefund(
+          tx,
+          tracker,
+          booking,
+          actor.userId,
+          'Booking cancelled by partner/admin: ' + input.cancellationReason
+        );
+      }
 
       await auditService.record(
         {
