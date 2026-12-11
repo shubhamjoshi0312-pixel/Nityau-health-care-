@@ -11,15 +11,6 @@ const PartnerMedicalRecordsSection = lazy(() => import('../components/PartnerMed
 const LabMasterTestLibrarySection = lazy(() => import('../components/LabMasterTestLibrarySection').then((m) => ({ default: m.LabMasterTestLibrarySection })));
 
 type LabTab = 'bookings' | 'services' | 'slots' | 'earnings';
-type WeeklySchedule = {
-  daysOfWeek: number[];
-  startTime: string;
-  endTime: string;
-  slotMinutes: 30;
-  capacity: number;
-  timezone: 'Asia/Kolkata';
-};
-
 interface Props {
   profile: MarketplacePartnerSummary;
   workspace: PartnerWorkspaceOverview;
