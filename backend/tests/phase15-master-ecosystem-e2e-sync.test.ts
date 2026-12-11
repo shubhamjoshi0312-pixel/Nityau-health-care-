@@ -1268,6 +1268,84 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       true
     );
 
+    // Rescheduling is patient-owned, idempotent, and its replay key cannot
+    // be reused to retrieve or mutate a different booking.
+    const slot3Res = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: labToken,
+        body: {
+          serviceCatalogId: serviceId,
+          slotStartTime: '2027-07-12T08:00:00.000Z',
+          slotEndTime: '2027-07-12T09:00:00.000Z',
+          maxConcurrentCapacity: 2,
+        },
+      }
+    );
+    assert.equal(slot3Res.status, 201);
+    const slot4Res = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: labToken,
+        body: {
+          serviceCatalogId: serviceId,
+          slotStartTime: '2027-07-13T08:00:00.000Z',
+          slotEndTime: '2027-07-13T09:00:00.000Z',
+          maxConcurrentCapacity: 2,
+        },
+      }
+    );
+    assert.equal(slot4Res.status, 201);
+    const rescheduleBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patientAndroidToken,
+        body: {
+          idempotencyKey: 'reschedule-booking-idem-003',
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slot3Res.body.data.id,
+          patientAddress: 'House 14, Ward 5, Todabhim, Rajasthan 321611',
+        },
+      }
+    );
+    assert.equal(rescheduleBookingRes.status, 201);
+    const rescheduleBookingId = rescheduleBookingRes.body.data.id;
+    const rescheduleBody = {
+      rescheduleIdempotencyKey: 'reschedule-idem-0003',
+      newAvailabilitySlotId: slot4Res.body.data.id,
+      reason: 'Patient requested a different appointment time',
+    };
+    const rescheduleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rescheduleBookingId}/reschedule`,
+      { token: patientAndroidToken, body: rescheduleBody }
+    );
+    assert.equal(rescheduleRes.status, 200);
+    assert.equal(rescheduleRes.body.data.booking.availabilitySlotId, slot4Res.body.data.id);
+    const rescheduleReplayRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rescheduleBookingId}/reschedule`,
+      { token: patientAndroidToken, body: rescheduleBody }
+    );
+    assert.equal(rescheduleReplayRes.status, 200);
+    assert.equal(rescheduleReplayRes.body.data.receipt.id, rescheduleRes.body.data.receipt.id);
+    const wrongBookingReplayRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${webBookingId}/reschedule`,
+      { token: patientAndroidToken, body: rescheduleBody }
+    );
+    assert.equal(wrongBookingReplayRes.status, 409);
+
     // Submit & verify payment for both bookings so they transition to CONFIRMED
     for (const [idx, bRes] of [androidBookingRes, webBookingRes].entries()) {
       const bId = bRes.body.data.id;
