@@ -44,3 +44,7 @@
 .lab-booking-card p{grid-column:1/-1;margin:0;color:var(--nitya-text-secondary);font-size:.9rem}
 .lab-booking-actions{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.lab-booking-actions span{margin-right:auto;color:var(--nitya-text-secondary);font-size:.82rem}
 @media(max-width:560px){.lab-booking-card{grid-template-columns:1fr}.lab-booking-card p,.lab-booking-actions{grid-column:1}}
+
+.lab-booking-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.lab-otp-row{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}
+.lab-otp-row input{flex:1;min-width:160px;min-height:42px;border:1px solid var(--nitya-border);border-radius:9px;padding:8px 10px}
