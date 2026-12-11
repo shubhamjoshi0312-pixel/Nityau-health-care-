@@ -1292,6 +1292,61 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(webBookingRes.status, 201);
     const webBookingId = webBookingRes.body.data.id;
 
+    const bookingReplayRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patientAndroidToken,
+        body: {
+          idempotencyKey: 'web-booking-idem-002',
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slot2Res.body.data.id,
+          patientAddress: 'House 14, Ward 5, Todabhim, Rajasthan 321611',
+          clinicalNotes: 'Repeat follow-up sample',
+        },
+      }
+    );
+    assert.equal(bookingReplayRes.status, 201);
+    assert.equal(bookingReplayRes.body.data.id, webBookingId);
+
+    const bookingPayloadMismatchRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patientAndroidToken,
+        body: {
+          idempotencyKey: 'web-booking-idem-002',
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slot2Res.body.data.id,
+          patientAddress: 'House 14, Ward 5, Todabhim, Rajasthan 321611',
+          clinicalNotes: 'Different clinical notes must not replay the old booking',
+        },
+      }
+    );
+    assert.equal(bookingPayloadMismatchRes.status, 409);
+
+    const unauthorizedBookingReplayRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: labToken,
+        body: {
+          idempotencyKey: 'web-booking-idem-002',
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slot2Res.body.data.id,
+          patientAddress: 'House 14, Ward 5, Todabhim, Rajasthan 321611',
+          clinicalNotes: 'Repeat follow-up sample',
+        },
+      }
+    );
+    assert.equal(unauthorizedBookingReplayRes.status, 409);
+
     // Android immediately fetches bookings and sees both
     const androidBookingsList = await sendRequest(
       baseUrl,
