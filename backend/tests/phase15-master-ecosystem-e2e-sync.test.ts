@@ -1461,6 +1461,31 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       .digest('hex');
     assert.equal(downloadedHash, expectedSha256);
 
+    // Cancellation must remain owner/admin-only even after a booking reaches
+    // a terminal state; terminal idempotency must never bypass authorization.
+    const patientCancelRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${androidBookingId}/cancel`,
+      {
+        token: patientAndroidToken,
+        body: { cancellationReason: 'Patient requested cancellation' },
+      }
+    );
+    assert.equal(patientCancelRes.status, 200);
+    assert.equal(patientCancelRes.body.data.bookingStatus, 'CANCELLED_BY_PATIENT');
+
+    const financeCancelProbeRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${androidBookingId}/cancel`,
+      {
+        token: financeAdmin.token,
+        body: { cancellationReason: 'Unauthorized terminal booking probe' },
+      }
+    );
+    assert.equal(financeCancelProbeRes.status, 403);
+
     // =========================================================================
     // SYNC FLOW 5: Partner updates availability -> Reflected on both Android & Website
     // =========================================================================
