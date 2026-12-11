@@ -817,6 +817,112 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
   });
 
+  it('2b. Hospital partners can access and configure the Central Diagnostic Master Test Library', async () => {
+    const superAdmin = seedRoleActor(
+      UserRole.SUPER_ADMIN,
+      '9999900001',
+      'Owner Super Admin'
+    );
+
+    const createHospitalRes = await sendRequest(baseUrl, 'POST', '/api/v1/admin/users', {
+      token: superAdmin.token,
+      body: {
+        mobile: '9777722224',
+        fullName: 'Todabhim Community Hospital',
+        role: UserRole.HOSPITAL,
+        password: 'HospitalUser1234',
+      },
+    });
+    assert.equal(createHospitalRes.status, 201);
+
+    const hospitalLoginRes = await sendRequest(baseUrl, 'POST', '/api/v1/auth/login', {
+      body: { mobile: '9777722224', password: 'HospitalUser1234' },
+    });
+    assert.equal(hospitalLoginRes.status, 200);
+    const hospitalToken = hospitalLoginRes.body.data.accessToken;
+
+    const libraryBeforeKyc = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      { token: hospitalToken }
+    );
+    assert.equal(libraryBeforeKyc.status, 200);
+    assert.equal(libraryBeforeKyc.body.data.categories.length, 20);
+    assert.equal(libraryBeforeKyc.body.data.selectedByLabCount, 0);
+
+    const hospitalProfileRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/profile',
+      {
+        token: hospitalToken,
+        body: {
+          displayName: 'Todabhim Community Hospital',
+          legalBusinessName: 'Todabhim Community Hospital Test Entity',
+          registrationNumber: 'RJ-HOSP-TEST-2026-01',
+          licenseAuthority: 'Rajasthan Health Department',
+          licenseExpiryDate: '2029-12-31T00:00:00.000Z',
+          qualificationSummary: 'Registered multi-speciality healthcare facility',
+          yearsOfExperience: 5,
+          serviceCity: 'Todabhim',
+          servicePincode: '321611',
+          serviceRadiusKm: 20,
+          clinicAddress: 'Test Road, Todabhim 321611',
+          submitForVerification: true,
+        },
+      }
+    );
+    assert.equal(hospitalProfileRes.status, 201);
+    const hospitalProfileId = hospitalProfileRes.body.data.id;
+    assert.equal(hospitalProfileRes.body.data.partnerCategory, 'HOSPITAL_PARTNER');
+
+    const approveHospitalRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${hospitalProfileId}/verify`,
+      {
+        token: superAdmin.token,
+        body: { verificationStatus: 'VERIFIED_APPROVED', isPubliclyListed: true },
+      }
+    );
+    assert.equal(approveHospitalRes.status, 200);
+
+    const selectHospitalTestRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      {
+        token: hospitalToken,
+        body: {
+          testCode: 'LAB-HEM-CBC',
+          basePricePaise: 30000,
+          homeCollectionAvailable: false,
+          homeVisitFeePaise: 0,
+          turnaroundHours: 12,
+          isEnabled: true,
+          submitForApproval: true,
+        },
+      }
+    );
+    assert.equal(selectHospitalTestRes.status, 201);
+    assert.equal(selectHospitalTestRes.body.data.serviceCode, 'LAB-HEM-CBC');
+
+    const libraryAfterSelection = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      { token: hospitalToken }
+    );
+    assert.equal(libraryAfterSelection.status, 200);
+    assert.equal(libraryAfterSelection.body.data.selectedByLabCount, 1);
+    const configuredCbc = libraryAfterSelection.body.data.items.find(
+      (item: any) => item.testCode === 'LAB-HEM-CBC'
+    );
+    assert.equal(configuredCbc?.labConfiguration?.isSelectedByLab, true);
+    assert.equal(configuredCbc?.labConfiguration?.basePricePaise, 30000);
+  });
+
   it('3. Executes all 7 Cross-Platform Synchronization Workflows (Android <-> Website), Real UserRole.LAB 6-Stage Tracking + Google Drive Report Upload, and 5-Admin RBAC', async () => {
     const superAdmin = seedRoleActor(
       UserRole.SUPER_ADMIN,
