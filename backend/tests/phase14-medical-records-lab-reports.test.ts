@@ -1531,6 +1531,43 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       },
     });
 
+    // A brand-new sample cannot jump directly to PROCESSING.
+    const skippedCollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking.id}/sample-status`,
+      {
+        token: labUser.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-HBA1C-7701',
+          status: 'PROCESSING',
+        },
+      }
+    );
+    assert.equal(skippedCollectionRes.status, 409);
+
+    // A report cannot be uploaded when no sample-tracking lifecycle exists.
+    const skippedLifecycleUploadRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: booking.id,
+          title: 'Premature HbA1c Report',
+          reportDate: '2026-11-23',
+          fileName: 'premature_hba1c.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+          sampleBarcode: 'NA-HBA1C-7701',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(skippedLifecycleUploadRes.status, 409);
+
     // Report upload must follow an explicit collection, receipt, and processing lifecycle.
     for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
       const stageRes = await sendRequest(
