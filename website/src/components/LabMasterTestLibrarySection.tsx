@@ -91,11 +91,24 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
     const homeVisitFeePaise = Math.round(Number(draft.homeVisitFeeRupees || '0') * 100);
     const turnaroundHours = Math.max(1, Number(draft.turnaroundHours || '12'));
 
-    if (!Number.isInteger(basePricePaise) || basePricePaise < 100) {
+    if (!Number.isInteger(basePricePaise) || basePricePaise < 100 || basePricePaise > 50_000_000) {
       setErrorMsg(
         t(
-          'टेस्ट शुल्क कम से कम ₹1 होना चाहिए।',
-          'Test price must be at least ₹1.'
+          'टेस्ट मूल्य ₹1 से ₹5,00,000 के बीच होना चाहिए।',
+          'Test price must be between ₹1 and ₹5,00,000.'
+        )
+      );
+      return;
+    }
+
+    if (
+      draft.homeCollectionAvailable &&
+      (!Number.isInteger(homeVisitFeePaise) || homeVisitFeePaise < 0 || homeVisitFeePaise > 5_000_000)
+    ) {
+      setErrorMsg(
+        t(
+          'होम कलेक्शन शुल्क ₹0 से ₹50,000 के बीच होना चाहिए।',
+          'Home collection fee must be between ₹0 and ₹50,000.'
         )
       );
       return;
@@ -129,7 +142,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
           turnaroundHours,
           ...(isEnabled !== undefined ? { isEnabled } : {}),
           submitForApproval: true,
-          priceChangeReason: 'Updated by Lab Partner from Central Master Test Library',
+          priceChangeReason: 'Updated by Partner from Central Diagnostic Test Master Library',
         });
         setSuccessMsg(
           t(
@@ -166,14 +179,14 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         <div>
           <span className="badge badge-verified">
             {t(
-              'केंद्रीय लैब मास्टर टेस्ट लाइब्रेरी (20 नैदानिक श्रेणियाँ)',
+              'केंद्रीय डायग्नोस्टिक टेस्ट मास्टर लाइब्रेरी (20 नैदानिक श्रेणियाँ)',
               'CENTRAL DIAGNOSTIC TEST MASTER LIBRARY (20 CLINICAL CATEGORIES)'
             )}
           </span>
           <h3 style={{ margin: '0.45rem 0 0.25rem', fontSize: '1.2rem' }}>
             {t(
-              'केंद्रीय लैब मास्टर टेस्ट लाइब्रेरी — टेस्ट चयन, लैब-विशिष्ट मूल्य व होम कलेक्शन',
-              'Central Lab Master Test Library — Select Tests, Set Lab Price & Home Collection'
+              'केंद्रीय डायग्नोस्टिक टेस्ट मास्टर लाइब्रेरी — टेस्ट चयन, केंद्र-विशिष्ट मूल्य व होम कलेक्शन',
+              'Central Diagnostic Test Master Library — Select Tests, Set Facility Price & Home Collection'
             )}
           </h3>
           <p
@@ -494,7 +507,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                         {busyTestCode === item.testCode
                           ? t('सहेज रहे हैं…', 'Saving…')
                           : cfg?.isSelectedByLab
-                            ? t('मूल्य अपडेट करें', 'Update Lab Price')
+                            ? t('मूल्य अपडेट करें', 'Update Price')
                             : t('टेस्ट चुनें व सबमिट करें', 'Select & Submit for Approval')}
                       </button>
 
