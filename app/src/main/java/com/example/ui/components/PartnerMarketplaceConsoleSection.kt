@@ -698,7 +698,7 @@ fun PartnerMarketplaceConsoleSection(
                   )
                   Text(
                     text = if (isHindi)
-                      "केवल वही जाँच चुनें जो आपकी लैब वास्तव में करती है। अपनी वास्तविक कीमत Paise में भरें। कोई सुझाई हुई कीमत स्वतः नहीं भरी जाती।"
+                      "केवल वही जाँच चुनें जो आपका केंद्र वास्तव में करता है। अपनी वास्तविक कीमत Paise में भरें। कोई सुझाई हुई कीमत स्वतः नहीं भरी जाती।"
                     else
                       "Select only tests your facility actually performs. Enter your actual price in paise. No suggested price is pre-filled.",
                     fontSize = 11.sp,
