@@ -1539,8 +1539,9 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
 
     const refundReplayBody = {
       idempotencyKey: `partner-cancel-refund-${rejectBookingId}`,
-      requestedAmountPaise: rejectBookingRes.body.data.grossTotalAmountPaise,
-      reason: 'Patient replay of automatically created refund request',
+      requestedAmountPaise: automaticRefund!.requestedAmountPaise,
+      allocationMode: automaticRefund!.allocationMode,
+      reason: automaticRefund!.reason,
     };
     const patientRefundReplayRes = await sendRequest(
       baseUrl,
