@@ -1538,7 +1538,7 @@ export class MedicalRecordsService {
       RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
       PROCESSING: ['RECOLLECTION_REQUIRED', 'REJECTED'],
       RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
-      REJECTED: [],
+      REJECTED: ['SAMPLE_COLLECTED'],
       REPORT_READY: [],
     };
     if (existingSample && existingSample.status !== input.status &&
@@ -1546,14 +1546,14 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.CONFLICT,
         'Invalid sample status transition from ' + existingSample.status + ' to ' + input.status + '.', 409);
     }
-    if (existingSample?.status === 'RECOLLECTION_REQUIRED' &&
-        input.status === 'SAMPLE_COLLECTED' && normalizedBarcode === existingSample.sampleBarcode) {
+    if (['RECOLLECTION_REQUIRED', 'REJECTED'].includes(existingSample?.status ?? '') &&
+        input.status === 'SAMPLE_COLLECTED' && normalizedBarcode === existingSample?.sampleBarcode) {
       throw new AppError(ErrorCodes.CONFLICT,
         'A recollected sample must be assigned a new unique barcode.', 409);
     }
 
     const now = new Date();
-    const isNewCollectionAfterRecollection = existingSample?.status === 'RECOLLECTION_REQUIRED' && input.status === 'SAMPLE_COLLECTED';
+    const isNewCollectionAfterRecollection = ['RECOLLECTION_REQUIRED', 'REJECTED'].includes(existingSample?.status ?? '') && input.status === 'SAMPLE_COLLECTED';
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
     );
