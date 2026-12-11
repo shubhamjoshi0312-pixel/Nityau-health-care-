@@ -1492,6 +1492,36 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.ok(automaticRefund);
     assert.equal(automaticRefund?.requestedAmountPaise, rejectBookingRes.body.data.grossTotalAmountPaise);
 
+    const refundReplayBody = {
+      idempotencyKey: `partner-cancel-refund-${rejectBookingId}`,
+      requestedAmountPaise: rejectBookingRes.body.data.grossTotalAmountPaise,
+      reason: 'Patient replay of automatically created refund request',
+    };
+    const patientRefundReplayRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rejectBookingId}/refunds`,
+      { token: patientAndroidToken, body: refundReplayBody }
+    );
+    assert.equal(patientRefundReplayRes.status, 201);
+    assert.equal(patientRefundReplayRes.body.data.id, automaticRefund?.id);
+
+    const partnerRefundProbeRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rejectBookingId}/refunds`,
+      { token: labToken, body: refundReplayBody }
+    );
+    assert.equal(partnerRefundProbeRes.status, 403);
+
+    const wrongBookingRefundReplayRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${androidBookingId}/refunds`,
+      { token: patientAndroidToken, body: refundReplayBody }
+    );
+    assert.equal(wrongBookingRefundReplayRes.status, 409);
+
     // =========================================================================
     // SYNC FLOW 3: Partner accepts booking -> Both Android and Website see PARTNER_ACCEPTED
     // =========================================================================
