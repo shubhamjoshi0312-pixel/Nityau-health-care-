@@ -21,6 +21,10 @@ const PartnerMedicalRecordsSection = lazy(() =>
   }))
 );
 
+const LabPartnerDashboard = lazy(() =>
+  import('../components/LabPartnerDashboard').then((m) => ({ default: m.LabPartnerDashboard }))
+);
+
 const LabMasterTestLibrarySection = lazy(() =>
   import('../components/LabMasterTestLibrarySection').then((m) => ({
     default: m.LabMasterTestLibrarySection,
