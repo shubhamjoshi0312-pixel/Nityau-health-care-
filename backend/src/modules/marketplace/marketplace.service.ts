@@ -153,9 +153,8 @@ export class MarketplaceService {
       allocationMode: RefundAllocationMode.PROPORTIONAL,
     });
     tracker.acquire(LockLevel.L16_REFUND_REQUEST, 'RefundRequest', idempotencyKey);
-    const refundRequest = await tx.refundRequest.upsert({
-      where: { idempotencyKey },
-      create: {
+    const refundRequest = await tx.refundRequest.create({
+      data: {
         bookingId: booking.id,
         idempotencyKey,
         requestedByUserId: booking.bookedByUserId,
@@ -164,7 +163,6 @@ export class MarketplaceService {
         reason,
         refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED,
       },
-      update: {},
     });
     await auditService.record(
       {
