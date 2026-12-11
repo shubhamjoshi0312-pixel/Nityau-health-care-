@@ -36,6 +36,30 @@ import {
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
 
+function verifyStoredMedicalDocumentIntegrity(
+  doc: { fileSizeBytes: unknown; checksumSha256: string },
+  fileBuffer: Buffer
+): void {
+  const actualSize = fileBuffer.byteLength;
+  const expectedSize = Number(doc.fileSizeBytes);
+  const actualChecksum = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+  const expectedChecksum = String(doc.checksumSha256).toLowerCase();
+
+  if (
+    !Number.isSafeInteger(expectedSize) ||
+    expectedSize <= 0 ||
+    actualSize !== expectedSize ||
+    !/^[a-f0-9]{64}$/.test(expectedChecksum) ||
+    actualChecksum !== expectedChecksum
+  ) {
+    throw new AppError(
+      ErrorCodes.SERVICE_UNAVAILABLE,
+      'Stored medical document failed its integrity check. The file was not delivered; contact support to restore it safely.',
+      503
+    );
+  }
+}
+
 const ELIGIBLE_LAB_REPORT_BOOKING_STATUSES = new Set<string>([
   MarketplaceBookingStatus.CONFIRMED,
   MarketplaceBookingStatus.PARTNER_ACCEPTED,
@@ -602,6 +626,7 @@ export class MedicalRecordsService {
     const downloaded = await this.storageProvider.downloadPatientDocument({
       driveFileId: doc.driveFileId,
     });
+    verifyStoredMedicalDocumentIntegrity(doc, downloaded.fileBuffer);
 
     await prisma.medicalDocumentAccessLog.create({
       data: {
@@ -2230,6 +2255,7 @@ export class MedicalRecordsService {
     const downloaded = await this.storageProvider.downloadPatientDocument({
       driveFileId: doc.driveFileId,
     });
+    verifyStoredMedicalDocumentIntegrity(doc, downloaded.fileBuffer);
 
     const now = new Date();
     const updatedShare = await prisma.medicalDocumentShare.update({
