@@ -6,11 +6,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.EmergencyContactEntity
@@ -236,8 +238,10 @@ class Phase1HBDemoReleaseSeparationTest {
     )
 
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
-    composeRule.onNodeWithTag("auth_tab_staff").performClick()
+    val staffTab = composeRule.onNodeWithTag("auth_tab_staff")
+    staffTab.performTouchInput { click() }
     composeRule.waitForIdle()
+    staffTab.assertIsSelected()
     composeRule.waitUntil(5_000) {
       composeRule.onAllNodesWithTag(
         "auth_staff_portal_heading",
