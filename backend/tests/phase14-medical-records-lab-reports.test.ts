@@ -1531,6 +1531,25 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       },
     });
 
+    // Report upload must follow an explicit collection, receipt, and processing lifecycle.
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const stageRes = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${booking.id}/sample-status`,
+        {
+          token: labUser.token,
+          body: {
+            sampleType: 'BLOOD',
+            sampleBarcode: 'NA-HBA1C-7701',
+            status,
+          },
+        }
+      );
+      assert.equal(stageRes.status, 200);
+      assert.equal(stageRes.body.data.status, status);
+    }
+
     // First upload succeeds and automatically transitions sample status to REPORT_READY
     const firstUpload = await sendRequest(
       baseUrl,
