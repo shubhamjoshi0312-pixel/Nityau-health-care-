@@ -1345,7 +1345,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         },
       }
     );
-    assert.equal(unauthorizedBookingReplayRes.status, 409);
+    assert.equal(unauthorizedBookingReplayRes.status, 403);
 
     // Android immediately fetches bookings and sees both
     const androidBookingsList = await sendRequest(
