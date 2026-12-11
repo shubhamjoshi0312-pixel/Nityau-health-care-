@@ -344,10 +344,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                   }}
                 >
                   <div>
-                    <strong>
-                      {item.englishName} ({item.hindiName})
-                    </strong>{' '}
-                    <code style={{ fontSize: '0.82rem' }}>[{item.testCode}]</code>
+                    <strong>{item.englishName}</strong>
                     <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
                       {t('श्रेणी:', 'Category:')} <strong>{item.category}</strong> •{' '}
                       {t('प्रकार:', 'Type:')} {item.itemType} • {t('सैंपल:', 'Sample:')}{' '}
@@ -366,7 +363,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                               : 'badge-warning'
                           }`}
                         >
-                          {cfg.approvalStatus}
+                          {cfg.approvalStatus === 'APPROVED' ? t('स्वीकृत', 'Approved') : t('मंज़ूरी लंबित', 'Approval pending')}
                         </span>
                         <span
                           className={`badge ${
@@ -502,7 +499,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                         {busyTestCode === item.testCode
                           ? t('सहेज रहे हैं…', 'Saving…')
                           : cfg?.isSelectedByLab
-                            ? t('मूल्य अपडेट करें', 'Update Lab Price')
+                            ? t('रेट बदलें', 'Edit Rate')
                             : t('टेस्ट चुनें व सबमिट करें', 'Select & Submit for Approval')}
                       </button>
 
@@ -520,8 +517,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                           }
                         >
                           {cfg.isEnabled
-                            ? t('निष्क्रिय करें (Disable)', 'Disable Test')
-                            : t('सक्रिय करें (Enable)', 'Enable Test')}
+                            ? t('रोकें', 'Pause')
+                            : t('चालू करें', 'Activate')}
                         </button>
                       )}
                     </div>
