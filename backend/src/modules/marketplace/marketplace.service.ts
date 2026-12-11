@@ -5276,7 +5276,13 @@ export class MarketplaceService {
           ErrorCodes.CONFLICT
         );
       }
-      return existingByIdempotency;
+      const existingDeductions = await prisma.partnerRecoveryDeduction.findMany({
+        where: { payoutRequestId: existingByIdempotency.id },
+      });
+      return {
+        payoutRequest: existingByIdempotency,
+        deductions: existingDeductions,
+      };
     }
 
     const tracker = new LockOrderTracker();
