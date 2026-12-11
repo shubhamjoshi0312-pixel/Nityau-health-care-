@@ -1562,7 +1562,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const patientCancelRes = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/patient/marketplace/bookings/${androidBookingId}/cancel`,
+      `/api/v1/patient/marketplace/bookings/${rescheduleBookingId}/cancel`,
       {
         token: patientAndroidToken,
         body: { cancellationReason: 'Patient requested cancellation' },
@@ -1574,7 +1574,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const financeCancelProbeRes = await sendRequest(
       baseUrl,
       'POST',
-      `/api/v1/patient/marketplace/bookings/${androidBookingId}/cancel`,
+      `/api/v1/patient/marketplace/bookings/${rescheduleBookingId}/cancel`,
       {
         token: financeAdmin.token,
         body: { cancellationReason: 'Unauthorized terminal booking probe' },
