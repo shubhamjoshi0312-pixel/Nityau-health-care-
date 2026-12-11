@@ -58,17 +58,9 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         for (const item of res.items) {
           const cfg = item.labConfiguration;
           next[item.testCode] = {
-            basePriceRupees: String(
-              Math.round((cfg ? cfg.basePricePaise : item.suggestedBasePricePaise) / 100)
-            ),
-            homeVisitFeeRupees: String(
-              Math.round(
-                (cfg ? cfg.homeVisitFeePaise : item.suggestedHomeCollectionFeePaise) / 100
-              )
-            ),
-            homeCollectionAvailable: cfg
-              ? cfg.homeCollectionAvailable
-              : item.homeCollectionSupported,
+            basePriceRupees: cfg ? String(Math.round(cfg.basePricePaise / 100)) : '',
+            homeVisitFeeRupees: cfg ? String(Math.round(cfg.homeVisitFeePaise / 100)) : '',
+            homeCollectionAvailable: cfg ? cfg.homeCollectionAvailable : false,
             turnaroundHours: String(item.defaultTurnaroundHours),
           };
         }
@@ -125,8 +117,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         });
         setSuccessMsg(
           t(
-            `टेस्ट ${testCode} आपकी लैब सूची में चुना गया और Admin अनुमोदन (PENDING_APPROVAL) हेतु भेजा गया।`,
-            `Test ${testCode} selected for your laboratory and submitted for Admin approval (PENDING_APPROVAL).`
+            `टेस्ट ${testCode} आपके केंद्र की सूची में चुना गया और Admin अनुमोदन (PENDING_APPROVAL) हेतु भेजा गया।`,
+            `Test ${testCode} selected for your facility and submitted for Admin approval (PENDING_APPROVAL).`
           )
         );
       } else {
@@ -193,8 +185,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
             }}
           >
             {t(
-              'प्रत्येक नई लैब को यह केंद्रीय मास्टर लाइब्रेरी स्वतः उपलब्ध होती है। केवल वही टेस्ट चुनें जो आपकी लैब वास्तव में करती है, अपना शुल्क व होम-कलेक्शन निर्धारित करें, और Admin अनुमोदन हेतु सबमिट करें।',
-              'Every laboratory account automatically receives access to the central master test library. Select only the tests your lab performs, set your own price & home collection availability, and submit for Admin approval.'
+              'पात्र डायग्नोस्टिक केंद्रों को यह केंद्रीय मास्टर लाइब्रेरी उपलब्ध होती है। केवल वही टेस्ट चुनें जो आपका केंद्र वास्तव में करता है, अपना शुल्क व होम-कलेक्शन निर्धारित करें, और Admin अनुमोदन हेतु सबमिट करें।',
+              'Eligible diagnostic facilities receive access to the central master test library. Select only the tests your facility performs, enter your own price & home collection availability, and submit for Admin approval.'
             )}
           </p>
         </div>
@@ -205,7 +197,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
               {t('मास्टर टेस्ट:', 'Master Library:')} {libraryData.totalMasterTestsCount}
             </span>
             <span className="badge badge-verified">
-              {t('आपकी लैब द्वारा चयनित:', 'Selected by Lab:')}{' '}
+              {t('आपके केंद्र द्वारा चयनित:', 'Selected by Facility:')}{' '}
               {libraryData.selectedByLabCount}
             </span>
           </div>
@@ -215,8 +207,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
       {!isVerifiedApproved && (
         <div className="alert alert-warning" role="status" style={{ marginBottom: '1rem' }}>
           {t(
-            'आप अभी केंद्रीय मास्टर टेस्ट लाइब्रेरी और संदर्भ श्रेणियाँ देख सकते हैं। आपकी लैब प्रोफ़ाइल Owner द्वारा VERIFIED_APPROVED होने के तुरंत बाद आप टेस्ट चुनकर मूल्य सबमिट कर सकेंगे।',
-            'You can browse the full Central Master Test Library and reference ranges now. Once your Lab KYC profile is VERIFIED_APPROVED by the Owner, you can select tests and submit your lab-specific pricing.'
+            'आप अभी केंद्रीय मास्टर टेस्ट लाइब्रेरी और संदर्भ श्रेणियाँ देख सकते हैं। आपकी पार्टनर प्रोफ़ाइल Owner द्वारा VERIFIED_APPROVED होने के बाद आप टेस्ट चुनकर अपना मूल्य सबमिट कर सकेंगे।',
+            'You can browse the full Central Master Test Library and reference ranges now. Once your partner profile is VERIFIED_APPROVED by the Owner, you can select tests and submit facility-specific pricing.'
           )}
         </div>
       )}
@@ -315,9 +307,9 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
           {libraryData.items.map((item) => {
             const cfg = item.labConfiguration;
             const draft = draftInputs[item.testCode] || {
-              basePriceRupees: String(Math.round(item.suggestedBasePricePaise / 100)),
-              homeVisitFeeRupees: String(Math.round(item.suggestedHomeCollectionFeePaise / 100)),
-              homeCollectionAvailable: item.homeCollectionSupported,
+              basePriceRupees: '',
+              homeVisitFeeRupees: '',
+              homeCollectionAvailable: false,
               turnaroundHours: String(item.defaultTurnaroundHours),
             };
 
@@ -418,7 +410,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                   >
                     <div>
                       <label className="form-label" style={{ fontSize: '0.78rem' }}>
-                        {t('आपकी लैब का मूल्य (₹ INR)', 'Lab Test Price (₹ INR)')}
+                        {t('आपके केंद्र का मूल्य (₹ INR)', 'Diagnostic Test Price (₹ INR)')}
                       </label>
                       <input
                         type="number"
