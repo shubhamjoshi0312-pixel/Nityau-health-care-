@@ -341,7 +341,8 @@ data class LabMasterTestSelectionInput(
   val homeVisitFeePaise: Long,
   val turnaroundHours: Int,
   val durationMinutes: Int,
-  val customPreparationInstructions: String? = null
+  val customPreparationInstructions: String? = null,
+  val isEnabled: Boolean = true
 )
 
 data class CreateMarketplaceBookingInput(
@@ -1154,7 +1155,7 @@ class BackendMarketplaceRepository(
       put("homeVisitFeePaise", input.homeVisitFeePaise)
       put("turnaroundHours", input.turnaroundHours)
       put("durationMinutes", input.durationMinutes)
-      put("isEnabled", true)
+      put("isEnabled", input.isEnabled)
       put("submitForApproval", true)
       if (!input.customPreparationInstructions.isNullOrBlank()) {
         put("customPreparationInstructions", input.customPreparationInstructions.trim())
@@ -1179,7 +1180,7 @@ class BackendMarketplaceRepository(
       put("homeVisitFeePaise", input.homeVisitFeePaise)
       put("turnaroundHours", input.turnaroundHours)
       put("durationMinutes", input.durationMinutes)
-      put("isEnabled", true)
+      put("isEnabled", input.isEnabled)
       put("submitForApproval", true)
       if (!input.customPreparationInstructions.isNullOrBlank()) {
         put("customPreparationInstructions", input.customPreparationInstructions.trim())
