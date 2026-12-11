@@ -254,7 +254,7 @@ class Phase1HBDemoReleaseSeparationTest {
     assertEquals(
       "Release staff portal heading must remain in the semantics tree",
       1,
-      composeRule.onAllNodesWithTag("auth_staff_portal_heading").fetchSemanticsNodes().size
+      composeRule.onAllNodesWithTag("auth_staff_portal_heading", useUnmergedTree = true).fetchSemanticsNodes().size
     )
     // The app supports Hindi and English; verify the release-only server gate in either locale.
     val englishServerGate = composeRule.onAllNodesWithText(
