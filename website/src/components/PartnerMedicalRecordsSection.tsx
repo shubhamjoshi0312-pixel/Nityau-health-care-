@@ -237,7 +237,7 @@ export const PartnerMedicalRecordsSection: React.FC<
           : 'HOME_COLLECTION'
       );
       setCollectorName(tracking.collectorName || '');
-     setCollectorMobile(tracking.collectorMobile || '');
+      setCollectorMobile(tracking.collectorMobile || '');
       setCollectionAddress(
         tracking.collectionAddress || selectedBooking.serviceAddressLine || ''
       );
