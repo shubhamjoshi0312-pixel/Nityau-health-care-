@@ -415,5 +415,89 @@ class Day2MarketplaceIntegrationTest {
     assertTrue(repo.catalogState.value is RemoteResourceState.Idle)
     assertTrue(repo.patientBookingsState.value is RemoteResourceState.Idle)
     assertTrue(repo.partnerWorkspaceState.value is RemoteResourceState.Idle)
+
+  @Test
+  fun testPatientBookingLifecycle_rescheduleCancelAndRefundPayloadContracts() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    client.setSessionAccessToken("jwt-patient-token-lifecycle")
+    val repo = BackendMarketplaceRepository(client)
+
+    customHandler = { exchange ->
+      assertEquals("POST", exchange.requestMethod)
+      assertEquals("/api/v1/patient/marketplace/bookings/bk-life-1/reschedule", exchange.requestURI.path)
+      sendJson(
+        exchange,
+        200,
+        JSONObject().put(
+          "success", true
+        ).put(
+          "data", JSONObject().put(
+            "booking", JSONObject()
+              .put("id", "bk-life-1")
+              .put("availabilitySlotId", "slot-new")
+              .put("bookingStatus", "PENDING_PAYMENT")
+          )
+        )
+      )
+    }
+    val rescheduleRes = repo.rescheduleBooking(
+      bookingId = "bk-life-1",
+      newAvailabilitySlotId = "slot-new",
+      reason = "Patient requested a new time",
+      rescheduleIdempotencyKey = "android-reschedule-life-1"
+    )
+    assertTrue(rescheduleRes is BackendApiResult.Success)
+    assertEquals("slot-new", (rescheduleRes as BackendApiResult.Success).data.availabilitySlotId)
+    val rescheduleBody = JSONObject(lastReceivedBody)
+    assertEquals("android-reschedule-life-1", rescheduleBody.getString("rescheduleIdempotencyKey"))
+    assertEquals("slot-new", rescheduleBody.getString("newAvailabilitySlotId"))
+
+    customHandler = { exchange ->
+      assertEquals("/api/v1/patient/marketplace/bookings/bk-life-1/cancel", exchange.requestURI.path)
+      sendJson(
+        exchange,
+        200,
+        JSONObject().put(
+          "success", true
+        ).put(
+          "data", JSONObject()
+            .put("id", "bk-life-1")
+            .put("bookingStatus", "CANCELLED_BY_PATIENT")
+        )
+      )
+    }
+    val cancelRes = repo.cancelBooking("bk-life-1", "Patient requested cancellation")
+    assertTrue(cancelRes is BackendApiResult.Success)
+    assertEquals("CANCELLED_BY_PATIENT", (cancelRes as BackendApiResult.Success).data.bookingStatus)
+
+    customHandler = { exchange ->
+      assertEquals("/api/v1/patient/marketplace/bookings/bk-life-1/refunds", exchange.requestURI.path)
+      sendJson(
+        exchange,
+        201,
+        JSONObject().put(
+          "success", true
+        ).put(
+          "data", JSONObject()
+            .put("id", "refund-life-1")
+            .put("bookingId", "bk-life-1")
+            .put("requestedAmountPaise", 60000L)
+            .put("refundStatus", "REFUND_REQUESTED")
+            .put("reason", "Eligible cancellation refund")
+        )
+      )
+    }
+    val refundRes = repo.requestRefund(
+      bookingId = "bk-life-1",
+      requestedAmountPaise = 60000L,
+      reason = "Eligible cancellation refund",
+      refundIdempotencyKey = "android-refund-life-1"
+    )
+    assertTrue(refundRes is BackendApiResult.Success)
+    val refundBody = JSONObject(lastReceivedBody)
+    assertEquals("android-refund-life-1", refundBody.getString("idempotencyKey"))
+    assertFalse(refundBody.has("refundIdempotencyKey"))
+    assertEquals(60000L, refundBody.getLong("requestedAmountPaise"))
+  }
   }
 }
