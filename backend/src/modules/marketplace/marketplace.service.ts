@@ -2316,8 +2316,12 @@ export class MarketplaceService {
       booking.partnerProfileId === input.partnerProfileId &&
       booking.serviceCatalogId === input.serviceCatalogId &&
       booking.availabilitySlotId === input.availabilitySlotId &&
-      (decryptFieldAes256Gcm(booking.patientAddressEncrypted) ?? undefined) === input.patientAddress &&
-      (decryptFieldAes256Gcm(booking.clinicalNotesEncrypted) ?? undefined) === input.clinicalNotes;
+      (booking.patientAddressEncrypted
+        ? decryptFieldAes256Gcm(booking.patientAddressEncrypted)
+        : undefined) === input.patientAddress &&
+      (booking.clinicalNotesEncrypted
+        ? decryptFieldAes256Gcm(booking.clinicalNotesEncrypted)
+        : undefined) === input.clinicalNotes;
 
     if (existingByIdempotency) {
       if (existingByIdempotency.bookedByUserId !== patientActor.userId) {
