@@ -125,7 +125,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         });
         setSuccessMsg(
           t(
-            `टेस्ट ${testCode} आपकी लैब सूची में चुना गया और Admin की मंज़ूरी के लिए हेतु भेजा गया।`,
+            `टेस्ट ${testCode} आपकी लैब सूची में चुना गया और Admin की मंज़ूरी के लिए भेजा गया।`,
             `Test ${testCode} selected for your laboratory and submitted for Admin approval.`
           )
         );
