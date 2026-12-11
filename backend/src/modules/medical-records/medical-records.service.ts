@@ -1719,6 +1719,20 @@ export class MedicalRecordsService {
       );
     }
 
+    const currentSampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    if (
+      currentSampleTracking &&
+      !['PROCESSING', 'REPORT_READY'].includes(currentSampleTracking.status)
+    ) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'Lab report upload is allowed only after the sample reaches PROCESSING. Resolve recollection or rejection before uploading a report.',
+        409
+      );
+    }
+
     const patient = await prisma.patient.findUnique({
       where: { id: booking.patientId },
     });
