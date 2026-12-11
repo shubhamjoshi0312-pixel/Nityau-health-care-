@@ -1511,6 +1511,14 @@ export class MedicalRecordsService {
       );
     }
 
+    if (input.status === 'REPORT_READY') {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'REPORT_READY is set only after a lab report is successfully uploaded. Use the lab report upload workflow.',
+        409
+      );
+    }
+
     const normalizedBarcode = input.sampleBarcode.trim().toUpperCase();
 
     // Ensure barcode is not already assigned to a different booking
@@ -1536,7 +1544,7 @@ export class MedicalRecordsService {
     const allowedSampleTransitions: Record<string, readonly string[]> = {
       SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
       RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
-      PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      PROCESSING: ['RECOLLECTION_REQUIRED', 'REJECTED'],
       RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
       REJECTED: [],
       REPORT_READY: [],
