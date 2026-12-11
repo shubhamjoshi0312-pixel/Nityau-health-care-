@@ -1443,6 +1443,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(partnerRejectRes.status, 200);
     assert.equal(partnerRejectRes.body.data.bookingStatus, 'PARTNER_REJECTED');
+    assert.equal(partnerRejectRes.body.data.cancellationReason, 'Laboratory cannot fulfill the confirmed appointment');
     assert.equal(partnerRejectRes.body.data.refundStatus, 'REFUND_REQUESTED');
     const automaticRefund = await prisma.refundRequest.findUnique({
       where: { idempotencyKey: `partner-cancel-refund-${rejectBookingId}` },
