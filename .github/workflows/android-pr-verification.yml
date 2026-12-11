@@ -62,12 +62,14 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Verify Gradle wrapper
+        id: verify_wrapper
         run: ./gradlew --version
 
       - name: Run Android unit and Robolectric tests
         run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
 
       - name: Create ephemeral CI-only Android debug keystore
+        if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
         run: |
           mkdir -p "$HOME/.android"
           keytool -genkeypair -v \
@@ -81,9 +83,12 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Assemble debug APK with offline-safe API configuration
+        id: assemble_debug
+        if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
       - name: Upload installable debug APK
+        if: ${{ always() && steps.verify_wrapper.outcome == 'success' && steps.assemble_debug.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: AYUVDWAR-debug-APK
