@@ -241,10 +241,8 @@ export const createMedicalDocumentShareSchema = z.object({
     .optional()
     .default(72),
   explicitConsentConfirmed: z.literal(true, {
-    errorMap: () => ({
-      message:
-        'Explicit patient consent confirmation (explicitConsentConfirmed: true) is required before sharing medical records.',
-    }),
+    error:
+      'Explicit patient consent confirmation (explicitConsentConfirmed: true) is required before sharing medical records.',
   }),
 });
 
