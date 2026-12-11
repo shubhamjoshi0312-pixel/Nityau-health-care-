@@ -39,15 +39,14 @@ const SAMPLE_STATUS_OPTIONS: Array<{
     en: '3. Processing in Lab (PROCESSING)',
   },
   {
-  {
     value: 'RECOLLECTION_REQUIRED',
-    hi: '5. पुनः सैंपल आवश्यक (RECOLLECTION_REQUIRED)',
-    en: '5. Recollection Required (RECOLLECTION_REQUIRED)',
+    hi: '4. पुनः सैंपल आवश्यक (RECOLLECTION_REQUIRED)',
+    en: '4. Recollection Required (RECOLLECTION_REQUIRED)',
   },
   {
     value: 'REJECTED',
-    hi: '6. सैंपल अस्वीकृत (REJECTED)',
-    en: '6. Sample Rejected (REJECTED)',
+    hi: '5. सैंपल अस्वीकृत (REJECTED)',
+    en: '5. Sample Rejected (REJECTED)',
   },
 ];
 
