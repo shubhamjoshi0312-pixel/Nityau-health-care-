@@ -140,7 +140,7 @@ fun PartnerMarketplaceConsoleSection(
   }
 
   fun refreshLabMasterLibrary() {
-    if (!isServerSessionActive || !staffRole.uppercase().contains("LAB")) return
+    if (!isServerSessionActive || (!staffRole.uppercase().contains("LAB") && !staffRole.uppercase().contains("HOSPITAL"))) return
     coroutineScope.launch {
       isLabMasterLoading = true
       labMasterError = null
@@ -688,10 +688,10 @@ fun PartnerMarketplaceConsoleSection(
                   }
                 }
 
-                if (profile.partnerCategory == "LABORATORY") {
+                if (profile.partnerCategory == "LABORATORY" || profile.partnerCategory == "HOSPITAL_PARTNER") {
                   HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                   Text(
-                    text = if (isHindi) "3. साझा लैब टेस्ट मास्टर कैटलॉग" else "3. Shared Lab Test Master Catalogue",
+                    text = if (isHindi) if (profile.partnerCategory == "HOSPITAL_PARTNER") "3. साझा डायग्नोस्टिक टेस्ट मास्टर कैटलॉग" else "3. साझा लैब टेस्ट मास्टर कैटलॉग" else if (profile.partnerCategory == "HOSPITAL_PARTNER") "3. Shared Diagnostic Test Master Catalogue" else "3. Shared Lab Test Master Catalogue",
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     color = TextDark
@@ -700,7 +700,7 @@ fun PartnerMarketplaceConsoleSection(
                     text = if (isHindi)
                       "केवल वही जाँच चुनें जो आपकी लैब वास्तव में करती है। अपनी वास्तविक कीमत Paise में भरें। कोई सुझाई हुई कीमत स्वतः नहीं भरी जाती।"
                     else
-                      "Select only tests your laboratory actually performs. Enter your actual price in paise. No suggested price is pre-filled.",
+                      "Select only tests your facility actually performs. Enter your actual price in paise. No suggested price is pre-filled.",
                     fontSize = 11.sp,
                     color = TextMuted
                   )
@@ -727,9 +727,9 @@ fun PartnerMarketplaceConsoleSection(
                   }
                   Text(
                     text = if (isHindi)
-                      "कुल जाँच: ${labMasterLibrary?.totalMasterTestsCount ?: 0} • आपकी चुनी हुई: ${labMasterLibrary?.selectedByLabCount ?: 0}"
+                      "कुल जाँच: ${labMasterLibrary?.totalMasterTestsCount ?: 0} • आपके केंद्र द्वारा चुनी गई: ${labMasterLibrary?.selectedByLabCount ?: 0}"
                     else
-                      "Total tests: ${labMasterLibrary?.totalMasterTestsCount ?: 0} • Selected by your lab: ${labMasterLibrary?.selectedByLabCount ?: 0}",
+                      "Total tests: ${labMasterLibrary?.totalMasterTestsCount ?: 0} • Selected by your facility: ${labMasterLibrary?.selectedByLabCount ?: 0}",
                     fontSize = 11.sp,
                     color = TextMuted
                   )
