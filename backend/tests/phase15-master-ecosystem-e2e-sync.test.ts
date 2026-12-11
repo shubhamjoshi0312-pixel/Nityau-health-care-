@@ -1407,6 +1407,51 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       assert.equal(paySubmitRes.status, 201);
       const paymentId = paySubmitRes.body.data.id;
 
+      const paymentReplayBody = {
+        idempotencyKey: `pay-idem-sync-${idx + 1}`,
+        amountPaise: grossPaise,
+        externalReferenceUtr: `UTR2026SYNC00${idx + 1}`,
+      };
+      const paymentReplayRes = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/patient/marketplace/bookings/${bId}/payments`,
+        { token: patientAndroidToken, body: paymentReplayBody }
+      );
+      assert.equal(paymentReplayRes.status, 201);
+      assert.equal(paymentReplayRes.body.data.id, paymentId);
+
+      const paymentPayloadMismatchRes = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/patient/marketplace/bookings/${bId}/payments`,
+        {
+          token: patientAndroidToken,
+          body: {
+            ...paymentReplayBody,
+            externalReferenceUtr: `DIFFERENT-UTR-${idx + 1}`,
+          },
+        }
+      );
+      assert.equal(paymentPayloadMismatchRes.status, 409);
+
+      const otherBookingId = idx === 0 ? webBookingId : androidBookingId;
+      const crossBookingPaymentReplayRes = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/patient/marketplace/bookings/${otherBookingId}/payments`,
+        { token: patientAndroidToken, body: paymentReplayBody }
+      );
+      assert.equal(crossBookingPaymentReplayRes.status, 409);
+
+      const unauthorizedPaymentReplayRes = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/patient/marketplace/bookings/${bId}/payments`,
+        { token: labToken, body: paymentReplayBody }
+      );
+      assert.equal(unauthorizedPaymentReplayRes.status, 403);
+
       const payVerifyRes = await sendRequest(
         baseUrl,
         'POST',
