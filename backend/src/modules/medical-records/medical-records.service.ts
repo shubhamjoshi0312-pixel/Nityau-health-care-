@@ -1532,7 +1532,28 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
 
+    // Enforce legal sample lifecycle transitions and prevent status regression.
+    const allowedSampleTransitions: Record<string, readonly string[]> = {
+      SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
+      REJECTED: [],
+      REPORT_READY: [],
+    };
+    if (existingSample && existingSample.status !== input.status &&
+        !allowedSampleTransitions[existingSample.status]?.includes(input.status)) {
+      throw new AppError(ErrorCodes.CONFLICT,
+        'Invalid sample status transition from ' + existingSample.status + ' to ' + input.status + '.', 409);
+    }
+    if (existingSample?.status === 'RECOLLECTION_REQUIRED' &&
+        input.status === 'SAMPLE_COLLECTED' && normalizedBarcode === existingSample.sampleBarcode) {
+      throw new AppError(ErrorCodes.CONFLICT,
+        'A recollected sample must be assigned a new unique barcode.', 409);
+    }
+
     const now = new Date();
+    const isNewCollectionAfterRecollection = existingSample?.status === 'RECOLLECTION_REQUIRED' && input.status === 'SAMPLE_COLLECTED';
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
     );
@@ -1551,30 +1572,12 @@ export class MedicalRecordsService {
     const updatedEvents = [...currentEvents, newEvent];
 
     const statusTimestamps: Record<string, Date | null> = {
-      collectedAt:
-        input.status === 'SAMPLE_COLLECTED'
-          ? now
-          : existingSample?.collectedAt ?? now,
-      receivedAtLabAt:
-        input.status === 'RECEIVED_AT_LAB'
-          ? now
-          : existingSample?.receivedAtLabAt ?? null,
-      processingStartedAt:
-        input.status === 'PROCESSING'
-          ? now
-          : existingSample?.processingStartedAt ?? null,
-      reportReadyAt:
-        input.status === 'REPORT_READY'
-          ? now
-          : existingSample?.reportReadyAt ?? null,
-      recollectionRequiredAt:
-        input.status === 'RECOLLECTION_REQUIRED'
-          ? now
-          : existingSample?.recollectionRequiredAt ?? null,
-      rejectedAt:
-        input.status === 'REJECTED'
-          ? now
-          : existingSample?.rejectedAt ?? null,
+      collectedAt: input.status === 'SAMPLE_COLLECTED' ? now : existingSample?.collectedAt ?? now,
+      receivedAtLabAt: input.status === 'RECEIVED_AT_LAB' ? now : isNewCollectionAfterRecollection ? null : existingSample?.receivedAtLabAt ?? null,
+      processingStartedAt: input.status === 'PROCESSING' ? now : isNewCollectionAfterRecollection ? null : existingSample?.processingStartedAt ?? null,
+      reportReadyAt: input.status === 'REPORT_READY' ? now : isNewCollectionAfterRecollection ? null : existingSample?.reportReadyAt ?? null,
+      recollectionRequiredAt: input.status === 'RECOLLECTION_REQUIRED' ? now : isNewCollectionAfterRecollection ? null : existingSample?.recollectionRequiredAt ?? null,
+      rejectedAt: input.status === 'REJECTED' ? now : isNewCollectionAfterRecollection ? null : existingSample?.rejectedAt ?? null,
     };
 
     const savedRow = existingSample
