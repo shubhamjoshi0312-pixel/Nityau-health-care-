@@ -1394,7 +1394,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(freshRecollectionRes.status, 200);
     assert.equal(freshRecollectionRes.body.data.status, 'SAMPLE_COLLECTED');
     assert.equal(freshRecollectionRes.body.data.sampleBarcode, 'NA-BC-90003');
-    assert.equal(freshRecollectionRes.body.data.eventHistory.length, 2);
+    assert.equal(freshRecollectionRes.body.data.eventHistory.length, 3);
 
     const rejectFreshSampleRes = await sendRequest(
       baseUrl,
