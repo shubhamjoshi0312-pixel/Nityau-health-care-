@@ -164,6 +164,7 @@ export class MedicalRecordsService {
       sampleBarcode: row.sampleBarcode,
       collectionMode: row.collectionMode ?? 'HOME_COLLECTION',
       collectorName: row.collectorName ?? null,
+      collectorMobile: row.collectorMobile ?? null,
       collectionAddress: row.collectionAddress ?? null,
       collectionNotes: row.collectionNotes ?? null,
       status: row.status,
@@ -1544,6 +1545,7 @@ export class MedicalRecordsService {
       reason: input.reason ?? null,
       notes: input.notes ?? null,
       collectorName: input.collectorName ?? existingSample?.collectorName ?? null,
+      collectorMobile: input.collectorMobile ?? existingSample?.collectorMobile ?? null,
       actorUserId: userId,
       actorName: labProfile.displayName,
       timestamp: now.toISOString(),
@@ -1589,6 +1591,8 @@ export class MedicalRecordsService {
               'HOME_COLLECTION',
             collectorName:
               input.collectorName ?? existingSample.collectorName ?? null,
+            collectorMobile:
+              input.collectorMobile ?? existingSample.collectorMobile ?? null,
             collectionAddress:
               input.collectionAddress ??
               existingSample.collectionAddress ??
@@ -1617,6 +1621,7 @@ export class MedicalRecordsService {
             sampleBarcode: normalizedBarcode,
             collectionMode: input.collectionMode ?? 'HOME_COLLECTION',
             collectorName: input.collectorName ?? null,
+            collectorMobile: input.collectorMobile ?? null,
             collectionAddress:
               input.collectionAddress ?? booking.serviceAddressLine ?? null,
             collectionNotes: input.notes ?? null,
