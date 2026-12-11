@@ -2605,6 +2605,16 @@ export class MarketplaceService {
           ErrorCodes.CONFLICT
         );
       }
+      if (
+        existingReceipt.newAvailabilitySlotId !== input.newAvailabilitySlotId ||
+        existingReceipt.reason !== input.reason
+      ) {
+        throw new AppError(
+          'Reschedule idempotency key cannot be reused with a different reschedule payload',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       const b = await prisma.marketplaceBooking.findUnique({
         where: { id: existingReceipt.bookingId },
       });
