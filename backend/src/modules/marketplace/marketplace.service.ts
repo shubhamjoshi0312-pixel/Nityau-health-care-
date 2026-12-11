@@ -2598,23 +2598,6 @@ export class MarketplaceService {
       where: { rescheduleIdempotencyKey: input.rescheduleIdempotencyKey },
     });
     if (existingReceipt) {
-      if (existingReceipt.bookingId !== bookingId) {
-        throw new AppError(
-          'Reschedule idempotency key has already been used for a different booking',
-          409,
-          ErrorCodes.CONFLICT
-        );
-      }
-      if (
-        existingReceipt.newAvailabilitySlotId !== input.newAvailabilitySlotId ||
-        existingReceipt.reason !== input.reason
-      ) {
-        throw new AppError(
-          'Reschedule idempotency key cannot be reused with a different reschedule payload',
-          409,
-          ErrorCodes.CONFLICT
-        );
-      }
       const b = await prisma.marketplaceBooking.findUnique({
         where: { id: existingReceipt.bookingId },
       });
@@ -2633,6 +2616,23 @@ export class MarketplaceService {
           'Not authorized to reschedule this marketplace booking',
           403,
           ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      if (existingReceipt.bookingId !== bookingId) {
+        throw new AppError(
+          'Reschedule idempotency key has already been used for a different booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      if (
+        existingReceipt.newAvailabilitySlotId !== input.newAvailabilitySlotId ||
+        existingReceipt.reason !== input.reason
+      ) {
+        throw new AppError(
+          'Reschedule idempotency key cannot be reused with a different reschedule payload',
+          409,
+          ErrorCodes.CONFLICT
         );
       }
       await assertActivePatientConsent(
