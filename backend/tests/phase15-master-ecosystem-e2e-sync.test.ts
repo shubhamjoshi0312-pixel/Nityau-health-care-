@@ -1156,6 +1156,47 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(approvedLabService?.approvalStatus, 'APPROVED');
 
+    const rejectedLabSelectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      {
+        token: labToken,
+        body: {
+          testCode: 'LAB-HEM-ESR',
+          basePricePaise: 18000,
+          homeCollectionAvailable: false,
+          isEnabled: true,
+          submitForApproval: true,
+        },
+      }
+    );
+    assert.equal(rejectedLabSelectionRes.status, 201);
+    const rejectedLabServiceId = rejectedLabSelectionRes.body.data.id;
+    const rejectLabServiceRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/services/${rejectedLabServiceId}/approve`,
+      {
+        token: superAdmin.token,
+        body: {
+          approvalStatus: 'REJECTED',
+          rejectionReason: 'Clinical documentation requires correction',
+        },
+      }
+    );
+    assert.equal(rejectLabServiceRes.status, 200);
+    assert.equal(rejectLabServiceRes.body.data.approvalStatus, 'REJECTED');
+    assert.equal(rejectLabServiceRes.body.data.rejectionReason, 'Clinical documentation requires correction');
+    const publicRejectedCatalogRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?testCode=LAB-HEM-ESR',
+      { token: patientAndroidToken }
+    );
+    assert.equal(publicRejectedCatalogRes.status, 200);
+    assert.equal(publicRejectedCatalogRes.body.data.length, 0);
+
     const slotRes = await sendRequest(
       baseUrl,
       'POST',
