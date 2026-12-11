@@ -817,6 +817,132 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
   });
 
+  it('2b. Hospital partners can access and configure the Central Diagnostic Master Test Library', async () => {
+    const superAdmin = seedRoleActor(
+      UserRole.SUPER_ADMIN,
+      '9999900001',
+      'Owner Super Admin'
+    );
+
+    const createHospitalRes = await sendRequest(baseUrl, 'POST', '/api/v1/admin/users', {
+      token: superAdmin.token,
+      body: {
+        mobile: '9777722224',
+        fullName: 'Todabhim Community Hospital',
+        role: UserRole.HOSPITAL,
+        password: 'HospitalUser1234',
+      },
+    });
+    assert.equal(createHospitalRes.status, 201);
+
+    const hospitalLoginRes = await sendRequest(baseUrl, 'POST', '/api/v1/auth/login', {
+      body: { mobile: '9777722224', password: 'HospitalUser1234' },
+    });
+    assert.equal(hospitalLoginRes.status, 200);
+    const hospitalToken = hospitalLoginRes.body.data.accessToken;
+
+    const libraryBeforeKyc = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      { token: hospitalToken }
+    );
+    assert.equal(libraryBeforeKyc.status, 200);
+    assert.equal(libraryBeforeKyc.body.data.categories.length, 20);
+    assert.equal(libraryBeforeKyc.body.data.selectedByLabCount, 0);
+
+    const hospitalProfileRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/profile',
+      {
+        token: hospitalToken,
+        body: {
+          displayName: 'Todabhim Community Hospital',
+          legalBusinessName: 'Todabhim Community Hospital Test Entity',
+          registrationNumber: 'RJ-HOSP-TEST-2026-01',
+          licenseAuthority: 'Rajasthan Health Department',
+          licenseExpiryDate: '2029-12-31T00:00:00.000Z',
+          qualificationSummary: 'Registered multi-speciality healthcare facility',
+          yearsOfExperience: 5,
+          serviceCity: 'Todabhim',
+          servicePincode: '321611',
+          serviceRadiusKm: 20,
+          clinicAddress: 'Test Road, Todabhim 321611',
+          submitForVerification: true,
+        },
+      }
+    );
+    assert.equal(hospitalProfileRes.status, 201);
+    const hospitalProfileId = hospitalProfileRes.body.data.id;
+    assert.equal(hospitalProfileRes.body.data.partnerCategory, 'HOSPITAL_PARTNER');
+
+    const approveHospitalRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${hospitalProfileId}/verify`,
+      {
+        token: superAdmin.token,
+        body: { verificationStatus: 'VERIFIED_APPROVED', isPubliclyListed: true },
+      }
+    );
+    assert.equal(approveHospitalRes.status, 200);
+
+    const selectHospitalTestRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      {
+        token: hospitalToken,
+        body: {
+          testCode: 'LAB-HEM-CBC',
+          basePricePaise: 30000,
+          homeCollectionAvailable: false,
+          homeVisitFeePaise: 0,
+          turnaroundHours: 12,
+          isEnabled: true,
+          submitForApproval: true,
+        },
+      }
+    );
+    assert.equal(selectHospitalTestRes.status, 201);
+    assert.equal(selectHospitalTestRes.body.data.serviceCode, 'LAB-HEM-CBC');
+
+    const libraryAfterSelection = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      { token: hospitalToken }
+    );
+    assert.equal(libraryAfterSelection.status, 200);
+    assert.equal(libraryAfterSelection.body.data.selectedByLabCount, 1);
+    const configuredCbc = libraryAfterSelection.body.data.items.find(
+      (item: any) => item.testCode === 'LAB-HEM-CBC'
+    );
+    assert.equal(configuredCbc?.labConfiguration?.isSelectedByLab, true);
+    assert.equal(configuredCbc?.labConfiguration?.basePricePaise, 30000);
+
+    // Omitted home-collection preference must remain safely disabled by default.
+    const selectEsrWithoutHomeCollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      {
+        token: hospitalToken,
+        body: {
+          testCode: 'LAB-HEM-ESR',
+          basePricePaise: 15000,
+        },
+      }
+    );
+    assert.equal(selectEsrWithoutHomeCollectionRes.status, 201);
+    assert.equal(
+      selectEsrWithoutHomeCollectionRes.body.data.deliveryMode,
+      'CLINIC_OR_FACILITY'
+    );
+    assert.equal(selectEsrWithoutHomeCollectionRes.body.data.homeVisitFeePaise, 0);
+  });
+
   it('3. Executes all 7 Cross-Platform Synchronization Workflows (Android <-> Website), Real UserRole.LAB 6-Stage Tracking + Google Drive Report Upload, and 5-Admin RBAC', async () => {
     const superAdmin = seedRoleActor(
       UserRole.SUPER_ADMIN,
@@ -992,6 +1118,21 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(selectTestRes.status, 201);
     const serviceId = selectTestRes.body.data.id;
 
+    // The Admin Marketplace Operations queue must expose a newly submitted
+    // Lab Master Test for review before it can appear in patient discovery.
+    const pendingLabReviewRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/admin/marketplace/overview',
+      { token: superAdmin.token }
+    );
+    assert.equal(pendingLabReviewRes.status, 200);
+    const pendingLabService = pendingLabReviewRes.body.data.services.find(
+      (service: any) => service.id === serviceId
+    );
+    assert.equal(pendingLabService?.serviceCode, 'LAB-DIA-HBA1C');
+    assert.equal(pendingLabService?.approvalStatus, 'PENDING_APPROVAL');
+
     const approveSvcRes = await sendRequest(
       baseUrl,
       'PATCH',
@@ -1002,6 +1143,59 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(approveSvcRes.status, 200);
+
+    const approvedLabReviewRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/admin/marketplace/overview',
+      { token: superAdmin.token }
+    );
+    assert.equal(approvedLabReviewRes.status, 200);
+    const approvedLabService = approvedLabReviewRes.body.data.services.find(
+      (service: any) => service.id === serviceId
+    );
+    assert.equal(approvedLabService?.approvalStatus, 'APPROVED');
+
+    const rejectedLabSelectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      {
+        token: labToken,
+        body: {
+          testCode: 'LAB-HEM-ESR',
+          basePricePaise: 18000,
+          homeCollectionAvailable: false,
+          isEnabled: true,
+          submitForApproval: true,
+        },
+      }
+    );
+    assert.equal(rejectedLabSelectionRes.status, 201);
+    const rejectedLabServiceId = rejectedLabSelectionRes.body.data.id;
+    const rejectLabServiceRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/services/${rejectedLabServiceId}/approve`,
+      {
+        token: superAdmin.token,
+        body: {
+          approvalStatus: 'REJECTED',
+          rejectionReason: 'Clinical documentation requires correction',
+        },
+      }
+    );
+    assert.equal(rejectLabServiceRes.status, 200);
+    assert.equal(rejectLabServiceRes.body.data.approvalStatus, 'REJECTED');
+    assert.equal(rejectLabServiceRes.body.data.rejectionReason, 'Clinical documentation requires correction');
+    const publicRejectedCatalogRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?testCode=LAB-HEM-ESR',
+      { token: patientAndroidToken }
+    );
+    assert.equal(publicRejectedCatalogRes.status, 200);
+    assert.equal(publicRejectedCatalogRes.body.data.length, 0);
 
     const slotRes = await sendRequest(
       baseUrl,
@@ -1115,6 +1309,84 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       true
     );
 
+    // Rescheduling is patient-owned, idempotent, and its replay key cannot
+    // be reused to retrieve or mutate a different booking.
+    const slot3Res = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: labToken,
+        body: {
+          serviceCatalogId: serviceId,
+          slotStartTime: '2027-07-12T08:00:00.000Z',
+          slotEndTime: '2027-07-12T09:00:00.000Z',
+          maxConcurrentCapacity: 2,
+        },
+      }
+    );
+    assert.equal(slot3Res.status, 201);
+    const slot4Res = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: labToken,
+        body: {
+          serviceCatalogId: serviceId,
+          slotStartTime: '2027-07-13T08:00:00.000Z',
+          slotEndTime: '2027-07-13T09:00:00.000Z',
+          maxConcurrentCapacity: 2,
+        },
+      }
+    );
+    assert.equal(slot4Res.status, 201);
+    const rescheduleBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patientAndroidToken,
+        body: {
+          idempotencyKey: 'reschedule-booking-idem-003',
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slot3Res.body.data.id,
+          patientAddress: 'House 14, Ward 5, Todabhim, Rajasthan 321611',
+        },
+      }
+    );
+    assert.equal(rescheduleBookingRes.status, 201);
+    const rescheduleBookingId = rescheduleBookingRes.body.data.id;
+    const rescheduleBody = {
+      rescheduleIdempotencyKey: 'reschedule-idem-0003',
+      newAvailabilitySlotId: slot4Res.body.data.id,
+      reason: 'Patient requested a different appointment time',
+    };
+    const rescheduleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rescheduleBookingId}/reschedule`,
+      { token: patientAndroidToken, body: rescheduleBody }
+    );
+    assert.equal(rescheduleRes.status, 200);
+    assert.equal(rescheduleRes.body.data.booking.availabilitySlotId, slot4Res.body.data.id);
+    const rescheduleReplayRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rescheduleBookingId}/reschedule`,
+      { token: patientAndroidToken, body: rescheduleBody }
+    );
+    assert.equal(rescheduleReplayRes.status, 200);
+    assert.equal(rescheduleReplayRes.body.data.receipt.id, rescheduleRes.body.data.receipt.id);
+    const wrongBookingReplayRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${webBookingId}/reschedule`,
+      { token: patientAndroidToken, body: rescheduleBody }
+    );
+    assert.equal(wrongBookingReplayRes.status, 409);
+
     // Submit & verify payment for both bookings so they transition to CONFIRMED
     for (const [idx, bRes] of [androidBookingRes, webBookingRes].entries()) {
       const bId = bRes.body.data.id;
@@ -1146,6 +1418,79 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       );
       assert.equal(payVerifyRes.status, 200);
     }
+
+    // A partner rejection after verified payment must create an auditable full-refund request.
+    const rejectSlotRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: labToken,
+        body: {
+          serviceCatalogId: serviceId,
+          slotStartTime: '2027-07-14T08:00:00.000Z',
+          slotEndTime: '2027-07-14T09:00:00.000Z',
+          maxConcurrentCapacity: 2,
+        },
+      }
+    );
+    assert.equal(rejectSlotRes.status, 201);
+    const rejectBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patientAndroidToken,
+        body: {
+          idempotencyKey: 'partner-reject-booking-004',
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: rejectSlotRes.body.data.id,
+          patientAddress: 'House 14, Ward 5, Todabhim, Rajasthan 321611',
+        },
+      }
+    );
+    assert.equal(rejectBookingRes.status, 201);
+    const rejectBookingId = rejectBookingRes.body.data.id;
+    const rejectPaymentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rejectBookingId}/payments`,
+      {
+        token: patientAndroidToken,
+        body: {
+          idempotencyKey: 'partner-reject-payment-004',
+          amountPaise: rejectBookingRes.body.data.grossTotalAmountPaise,
+          externalReferenceUtr: 'UTR2026PARTNER004',
+        },
+      }
+    );
+    assert.equal(rejectPaymentRes.status, 201);
+    const rejectPaymentVerifyRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${rejectPaymentRes.body.data.id}/verify`,
+      { token: financeAdmin.token, body: { decision: 'VERIFY' } }
+    );
+    assert.equal(rejectPaymentVerifyRes.status, 200);
+    const partnerRejectRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${rejectBookingId}/respond`,
+      {
+        token: labToken,
+        body: { decision: 'REJECT', rejectionReason: 'Laboratory cannot fulfill the confirmed appointment' },
+      }
+    );
+    assert.equal(partnerRejectRes.status, 200);
+    assert.equal(partnerRejectRes.body.data.bookingStatus, 'PARTNER_REJECTED');
+    assert.equal(partnerRejectRes.body.data.cancellationReason, 'Laboratory cannot fulfill the confirmed appointment');
+    assert.equal(partnerRejectRes.body.data.refundStatus, 'REFUND_REQUESTED');
+    const automaticRefund = await prisma.refundRequest.findUnique({
+      where: { idempotencyKey: `partner-cancel-refund-${rejectBookingId}` },
+    });
+    assert.ok(automaticRefund);
+    assert.equal(automaticRefund?.requestedAmountPaise, rejectBookingRes.body.data.grossTotalAmountPaise);
 
     // =========================================================================
     // SYNC FLOW 3: Partner accepts booking -> Both Android and Website see PARTNER_ACCEPTED
@@ -1180,7 +1525,6 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       'SAMPLE_COLLECTED',
       'RECEIVED_AT_LAB',
       'PROCESSING',
-      'REPORT_READY',
     ]) {
       const sampleRes = await sendRequest(
         baseUrl,
@@ -1246,6 +1590,24 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(rejectSampleRes.status, 200);
     assert.equal(rejectSampleRes.body.data.status, 'REJECTED');
 
+    const rejectedSampleReportRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labToken,
+        body: {
+          bookingId: webBookingId,
+          title: 'Report must be blocked for rejected sample',
+          reportDate: '2026-12-10',
+          fileName: 'rejected-sample-report.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BUFFER.toString('base64'),
+        },
+      }
+    );
+    assert.equal(rejectedSampleReportRes.status, 409);
+
     // =========================================================================
     // SYNC FLOW 4: Lab uploads Report -> Immediately visible & downloadable on Android & Website
     // =========================================================================
@@ -1274,6 +1636,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(uploadReportRes.status, 201);
+    assert.equal(uploadReportRes.body.data.sampleStatus, 'REPORT_READY');
     const reportDocId = uploadReportRes.body.data.id;
     assert.equal(uploadReportRes.body.data.checksumSha256, expectedSha256);
 
@@ -1307,6 +1670,31 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       .update(downloadedBuffer)
       .digest('hex');
     assert.equal(downloadedHash, expectedSha256);
+
+    // Cancellation must remain owner/admin-only even after a booking reaches
+    // a terminal state; terminal idempotency must never bypass authorization.
+    const patientCancelRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rescheduleBookingId}/cancel`,
+      {
+        token: patientAndroidToken,
+        body: { cancellationReason: 'Patient requested cancellation' },
+      }
+    );
+    assert.equal(patientCancelRes.status, 200);
+    assert.equal(patientCancelRes.body.data.bookingStatus, 'CANCELLED_BY_PATIENT');
+
+    const financeCancelProbeRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rescheduleBookingId}/cancel`,
+      {
+        token: financeAdmin.token,
+        body: { cancellationReason: 'Unauthorized terminal booking probe' },
+      }
+    );
+    assert.equal(financeCancelProbeRes.status, 403);
 
     // =========================================================================
     // SYNC FLOW 5: Partner updates availability -> Reflected on both Android & Website
