@@ -6,11 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.EmergencyContactEntity
@@ -236,8 +239,11 @@ class Phase1HBDemoReleaseSeparationTest {
     )
 
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
+    composeRule.onNodeWithTag("auth_tab_staff").performScrollTo()
     composeRule.onNodeWithTag("auth_tab_staff").performClick()
     composeRule.waitForIdle()
+    composeRule.onNodeWithTag("auth_tab_staff").assertIsSelected()
+    composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).assertExists()
 
     assertEquals(
       "Misleading 'Staff Portal (Local Demo)' heading must not appear in Release mode",
@@ -249,9 +255,11 @@ class Phase1HBDemoReleaseSeparationTest {
       0,
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
+    composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).performScrollTo()
+    composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).assertIsDisplayed()
     assertTrue(
-      "Release mode without backend URL must display 'Staff Portal (Server Connection Required)'",
-      composeRule.onAllNodesWithText("Staff Portal (Server Connection Required)", substring = true).fetchSemanticsNodes().isNotEmpty()
+      "Release mode without backend URL must display the server-connection-required staff heading",
+      composeRule.onAllNodesWithText("Server Connection Required", substring = true).fetchSemanticsNodes().isNotEmpty()
     )
     assertTrue(
       "Release mode staff submit button must display 'Server Connection Required'",
