@@ -1551,6 +1551,20 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(patientRefundReplayRes.status, 201);
     assert.equal(patientRefundReplayRes.body.data.id, automaticRefund?.id);
 
+    const refundPayloadMismatchRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${rejectBookingId}/refunds`,
+      {
+        token: patientAndroidToken,
+        body: {
+          ...refundReplayBody,
+          requestedAmountPaise: refundReplayBody.requestedAmountPaise - 1,
+        },
+      }
+    );
+    assert.equal(refundPayloadMismatchRes.status, 409);
+
     const partnerRefundProbeRes = await sendRequest(
       baseUrl,
       'POST',
