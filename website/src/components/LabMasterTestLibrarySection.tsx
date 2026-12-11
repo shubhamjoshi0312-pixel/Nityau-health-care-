@@ -125,8 +125,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         });
         setSuccessMsg(
           t(
-            `टेस्ट ${testCode} आपकी लैब सूची में चुना गया और Admin अनुमोदन (PENDING_APPROVAL) हेतु भेजा गया।`,
-            `Test ${testCode} selected for your laboratory and submitted for Admin approval (PENDING_APPROVAL).`
+            `टेस्ट ${testCode} आपकी लैब सूची में चुना गया और Admin की मंज़ूरी के लिए हेतु भेजा गया।`,
+            `Test ${testCode} selected for your laboratory and submitted for Admin approval.`
           )
         );
       } else {
@@ -215,8 +215,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
       {!isVerifiedApproved && (
         <div className="alert alert-warning" role="status" style={{ marginBottom: '1rem' }}>
           {t(
-            'आप अभी केंद्रीय मास्टर टेस्ट लाइब्रेरी और संदर्भ श्रेणियाँ देख सकते हैं। आपकी लैब प्रोफ़ाइल Owner द्वारा VERIFIED_APPROVED होने के तुरंत बाद आप टेस्ट चुनकर मूल्य सबमिट कर सकेंगे।',
-            'You can browse the full Central Master Test Library and reference ranges now. Once your Lab KYC profile is VERIFIED_APPROVED by the Owner, you can select tests and submit your lab-specific pricing.'
+            'आप अभी केंद्रीय मास्टर टेस्ट लाइब्रेरी और संदर्भ श्रेणियाँ देख सकते हैं। आपकी लैब प्रोफ़ाइल Owner द्वारा KYC Verified होने के तुरंत बाद आप टेस्ट चुनकर मूल्य सबमिट कर सकेंगे।',
+            'You can browse the full Central Master Test Library and reference ranges now. Once your Lab KYC profile is KYC verification by the Owner, you can select tests and submit your lab-specific pricing.'
           )}
         </div>
       )}
