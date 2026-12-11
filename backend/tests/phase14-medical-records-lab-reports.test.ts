@@ -1241,6 +1241,38 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage3.status, 200);
     assert.equal(stage3.body.data.eventHistory.length, 3);
 
+    // REPORT_READY cannot be asserted manually; a report document must be uploaded.
+    const manualReportReadyRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'REPORT_READY',
+        },
+      }
+    );
+    assert.equal(manualReportReadyRes.status, 422);
+
+    // A sample already in PROCESSING cannot move backwards to SAMPLE_COLLECTED.
+    const invalidRegressionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(invalidRegressionRes.status, 409);
+
     // Mandatory reason enforcement: RECOLLECTION_REQUIRED or REJECTED without reason -> 422
     const missingReasonRes = await sendRequest(
       baseUrl,
@@ -1294,6 +1326,40 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       dashboardRes.body.data.items[0].sampleTracking.sampleBarcode,
       'NA-BC-90001'
     );
+
+    // Recollection starts a fresh sample lifecycle and requires a new barcode.
+    const sameBarcodeRecollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90002',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(sameBarcodeRecollectionRes.status, 409);
+
+    const freshRecollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(freshRecollectionRes.status, 200);
+    assert.equal(freshRecollectionRes.body.data.status, 'SAMPLE_COLLECTED');
+    assert.equal(freshRecollectionRes.body.data.sampleBarcode, 'NA-BC-90003');
+    assert.equal(freshRecollectionRes.body.data.eventHistory.length, 2);
   });
 
   it('7. Duplicate Lab Report Upload Protection, Explicit Replacement & Automatic REPORT_READY Transition', async () => {
