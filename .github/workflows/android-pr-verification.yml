@@ -38,6 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
+      # Keep unit tests deterministic and offline by default.
       NITYAAYU_API_BASE_URL: ''
     steps:
       - name: Checkout
@@ -52,7 +53,6 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # Avoid the obsolete SDK 'tools' package; use supported platform-tools only.
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
       - name: Set up Gradle
@@ -66,7 +66,19 @@ jobs:
         run: ./gradlew --version
 
       - name: Run Android unit and Robolectric tests
+        id: unit_tests
         run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Upload Android test reports for diagnosis
+        if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AYUVDWAR-android-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Create ephemeral CI-only Android debug keystore
         if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
@@ -82,16 +94,19 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Assemble debug APK with offline-safe API configuration
+      - name: Assemble staging-connected debug APK
         id: assemble_debug
         if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
+        env:
+          # This is the verified staging API only; production remains unconfigured.
+          NITYAAYU_API_BASE_URL: 'https://nityaayu-backend-staging.onrender.com'
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
       - name: Upload installable debug APK
         if: ${{ always() && steps.verify_wrapper.outcome == 'success' && steps.assemble_debug.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: AYUVDWAR-debug-APK
+          name: AYUVDWAR-staging-connected-debug-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
