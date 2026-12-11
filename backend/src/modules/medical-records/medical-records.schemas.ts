@@ -140,10 +140,8 @@ export const uploadLabPartnerReportSchema = z.object({
     .min(1, 'File name is required')
     .max(200, 'File name must not exceed 200 characters'),
   mimeType: z.enum(ALLOWED_MEDICAL_RECORD_MIME_TYPES, {
-    errorMap: () => ({
-      message:
-        'Unsupported file type. Only PDF (application/pdf), PNG (image/png), and JPEG (image/jpeg) lab reports are permitted.',
-    }),
+    error:
+      'Unsupported file type. Only PDF (application/pdf), PNG (image/png), and JPEG (image/jpeg) lab reports are permitted.',
   }),
   fileContentBase64: z
     .string()
