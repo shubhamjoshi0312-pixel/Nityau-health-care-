@@ -69,7 +69,7 @@ async function generateNextSixtyDays(profileId: string, schedule: Schedule) {
 
   const horizonEnd = new Date(now.getTime() + 61 * 24 * 60 * 60 * 1000);
   const existing = await prisma.partnerAvailabilitySlot.findMany({
-    where: { partnerProfileId: profileId, slotStartTime: { gte: now, lte: horizonEnd } },
+    where: { partnerProfileId: profileId, serviceCatalogId: null, slotStartTime: { gte: now, lte: horizonEnd } },
   });
   const byKey = new Map(existing.map((slot) => [`${slot.slotStartTime.toISOString()}|${slot.slotEndTime.toISOString()}`, slot]));
   const createRows: Array<{ partnerProfileId: string; serviceCatalogId: null; slotStartTime: Date; slotEndTime: Date; maxConcurrentCapacity: number; bookedCount: number; isBlocked: boolean }> = [];
@@ -78,7 +78,7 @@ async function generateNextSixtyDays(profileId: string, schedule: Schedule) {
     const prior = byKey.get(key);
     if (!prior) {
       createRows.push({ partnerProfileId: profileId, serviceCatalogId: null, slotStartTime: slot.start, slotEndTime: slot.end, maxConcurrentCapacity: schedule.capacity, bookedCount: 0, isBlocked: false });
-    } else if (prior.bookedCount === 0 && (prior.isBlocked || prior.maxConcurrentCapacity !== schedule.capacity)) {
+    } else if (prior.bookedCount === 0 && !prior.isBlocked && prior.maxConcurrentCapacity !== schedule.capacity) {
       reopenIds.push(prior.id);
     }
   }
