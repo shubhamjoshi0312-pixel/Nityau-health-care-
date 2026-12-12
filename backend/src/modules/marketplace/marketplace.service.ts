@@ -2218,6 +2218,14 @@ export class MarketplaceService {
       rawQuery ?? {}
     );
 
+    // A national catalogue must never be exposed as locally serviceable when
+    // the patient has not supplied a destination PIN code. The current partner
+    // coverage model is single-PIN based; radius/geospatial coverage is not yet
+    // authoritative, so fail closed until a PIN is provided.
+    if (!query.pincode) {
+      return [];
+    }
+
     const now = new Date();
     const effectiveCategory = query.partnerCategory ?? query.category;
     const verifiedPartners = await prisma.partnerProfile.findMany({

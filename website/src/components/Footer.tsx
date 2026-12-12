@@ -27,8 +27,8 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
           </div>
           <p style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.85)' }}>
             {t(
-              'टोडाभीम और करौली क्षेत्र के परिवारों के लिए सत्यापित डॉक्टर, पैथोलॉजी लैब, घर से सैंपल कलेक्शन, फार्मेसी और होम-केयर नर्सिंग सेवा।',
-              'Connecting families in Todabhim and Karauli district with verified doctors, pathology labs, home sample collection, pharmacies, and clinical home-care nursing.'
+              'भारतभर के परिवारों को सत्यापित डॉक्टर, डायग्नोस्टिक लैब, घर से सैंपल कलेक्शन, फार्मेसी और होम-केयर सेवाओं से जोड़ना—सेवा उपलब्धता PIN code और पार्टनर सत्यापन पर निर्भर है।',
+              'Connecting families across India with verified doctors, diagnostic labs, home sample collection, pharmacies, and home-care services—availability depends on PIN code and partner verification.'
             )}
           </p>
         </div>

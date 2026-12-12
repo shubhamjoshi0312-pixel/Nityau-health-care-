@@ -34,7 +34,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const { t, tb } = useLanguage();
   const meta = DEDICATED_SERVICES[serviceKey];
 
-  const [pincodeFilter, setPincodeFilter] = useState('321611');
+  const [pincodeFilter, setPincodeFilter] = useState('');
   const [deliveryModeFilter, setDeliveryModeFilter] = useState<ServiceDeliveryMode | ''>('');
   const [keywordFilter, setKeywordFilter] = useState('');
   const debouncedPincodeFilter = useDebouncedValue(pincodeFilter, 300);
@@ -47,7 +47,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   // Active booking modal/form state
   const [selectedItem, setSelectedItem] = useState<PublicCatalogItem | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
-  const [patientAddress, setPatientAddress] = useState('Todabhim, District Karauli, Rajasthan - 321611');
+  const [patientAddress, setPatientAddress] = useState('');
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
   const [isBookingSubmitting, setIsBookingSubmitting] = useState(false);
@@ -63,11 +63,22 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     setErrorMsg(null);
     try {
       const cleanPin = debouncedPincodeFilter.trim();
-      if (cleanPin && !/^[1-9][0-9]{5}$/.test(cleanPin)) {
+      if (!cleanPin) {
+        setCatalogItems([]);
         setErrorMsg(
           t(
-            'कृपया वैध 6-अंकीय भारतीय पिनकोड दर्ज करें (जैसे 321611) या सभी देखने के लिए खाली छोड़ें।',
-            'Please enter a valid 6-digit Indian pincode (e.g., 321611) or leave blank to view all.'
+            'सत्यापित पार्टनर खोजने के लिए अपना 6-अंकीय PIN code दर्ज करें।',
+            'Enter your 6-digit PIN code to find verified partners in your area.'
+          )
+        );
+        setIsLoading(false);
+        return;
+      }
+      if (!/^[1-9][0-9]{5}$/.test(cleanPin)) {
+        setErrorMsg(
+          t(
+            'कृपया वैध 6-अंकीय भारतीय PIN code दर्ज करें।',
+            'Please enter a valid 6-digit Indian PIN code.'
           )
         );
         setIsLoading(false);
@@ -270,7 +281,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   className="form-input"
                   value={pincodeFilter}
                   onChange={(e) => setPincodeFilter(e.target.value.replace(/[^0-9]/g, ''))}
-                  placeholder={t('321611 (सभी के लिए खाली छोड़ें)', '321611 (Leave empty for all)')}
+                  placeholder={t('अपना 6-अंकीय PIN code', 'Enter 6-digit PIN code')}
                 />
                 <GpsLocationDetectorButton
                   buttonLabelHi="GPS से पिनकोड व पता पहचानें"

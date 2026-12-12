@@ -36,9 +36,9 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
   const [serviceDate, setServiceDate] = useState<string>(tomorrowDate);
   const [address, setAddress] = useState<string>('');
   const [landmark, setLandmark] = useState<string>('');
-  const [city, setCity] = useState<string>('Todabhim');
-  const [stateName, setStateName] = useState<string>('Rajasthan');
-  const [pincode, setPincode] = useState<string>('321611');
+  const [city, setCity] = useState<string>('');
+  const [stateName, setStateName] = useState<string>('');
+  const [pincode, setPincode] = useState<string>('');
   const [patientNotes, setPatientNotes] = useState<string>('');
   const [careRequirements, setCareRequirements] = useState<string>('');
   const [consentChecked, setConsentChecked] = useState<boolean>(true);

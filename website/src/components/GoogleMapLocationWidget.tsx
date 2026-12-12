@@ -12,17 +12,17 @@ export interface ResolvedGpsLocation {
 }
 
 export function buildGoogleMapsSearchUrl(query: string): string {
-  const clean = query.trim() || 'Todabhim, Karauli, Rajasthan 321611';
+  const clean = query.trim() || 'India';
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(clean)}`;
 }
 
 export function buildGoogleMapsDirectionsUrl(destination: string): string {
-  const clean = destination.trim() || 'Todabhim, Karauli, Rajasthan 321611';
+  const clean = destination.trim() || 'India';
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(clean)}`;
 }
 
 export function buildGoogleMapsEmbedUrl(query: string, zoom = 14): string {
-  const clean = query.trim() || 'Todabhim, Karauli, Rajasthan 321611';
+  const clean = query.trim() || 'India';
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
   if (apiKey) {
     return `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(

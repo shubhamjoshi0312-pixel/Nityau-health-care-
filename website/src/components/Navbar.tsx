@@ -34,8 +34,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
         <div className="emergency-strip-inner">
           <span>
             {t(
-              'आपातकालीन चिकित्सा सहायता (टोडाभीम / राजस्थान): तुरंत 108 एम्बुलेंस या 112 पर कॉल करें',
-              'Medical Emergency (Todabhim / Rajasthan): Call 108 Ambulance or 112 Immediately'
+              'भारत में आपातकालीन सहायता के लिए 112 पर कॉल करें; एम्बुलेंस सहायता के लिए अपने राज्य की उपलब्ध सेवा या 108 पर संपर्क करें।',
+              'For emergency assistance in India, call 112; for ambulance support, contact your state service or 108 where available.'
             )}
           </span>
           <div style={{ display: 'flex', gap: '1rem' }}>

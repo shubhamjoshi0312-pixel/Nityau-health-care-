@@ -533,6 +533,26 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(catalogRes.status, 200);
     assert.equal(catalogRes.body.data.length, 11);
+
+    // National discovery must fail closed without a patient destination PIN.
+    // A valid but unrelated PIN must never reveal another region's partners.
+    const catalogWithoutPin = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog',
+      { token: patient.token }
+    );
+    assert.equal(catalogWithoutPin.status, 200);
+    assert.equal(catalogWithoutPin.body.data.length, 0);
+
+    const catalogOtherRegion = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?pincode=110001',
+      { token: patient.token }
+    );
+    assert.equal(catalogOtherRegion.status, 200);
+    assert.equal(catalogOtherRegion.body.data.length, 0);
   });
 
   it('2. Central Lab Master Test Library (20 Categories) & Admin Login Notification System E2E', async () => {
@@ -805,7 +825,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const patientCatalogSearch = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/patient/marketplace/catalog?testCode=LAB-HEM-CBC',
+      '/api/v1/patient/marketplace/catalog?pincode=321611&testCode=LAB-HEM-CBC',
       { token: patient.token }
     );
     assert.equal(patientCatalogSearch.status, 200);
