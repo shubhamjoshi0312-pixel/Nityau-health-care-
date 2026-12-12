@@ -115,6 +115,17 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
     assert.strictEqual(availRes.status, 201);
     const availabilityId = availRes.body.data.id;
 
+    const wrongAreaAvailRes = await request(app)
+      .post('/api/v1/staff/home-care/availability')
+      .set('Authorization', `Bearer ${nurseBToken}`)
+      .send({ servicePincode: '302001', serviceType: 'STAFF_NURSE', shiftType: 'MORNING', serviceDate: '2027-08-20' });
+    assert.strictEqual(wrongAreaAvailRes.status, 201);
+    const wrongAreaAssignment = await request(app)
+      .post('/api/v1/staff/home-care/assignments')
+      .set('Authorization', `Bearer ${opsToken}`)
+      .send({ bookingId, staffUserId: nurseBId, availabilityId: wrongAreaAvailRes.body.data.id });
+    assert.strictEqual(wrongAreaAssignment.status, 403);
+
     // Staff Nurse A can list her published availability
     const listAvailRes = await request(app)
       .get('/api/v1/staff/home-care/availability')
