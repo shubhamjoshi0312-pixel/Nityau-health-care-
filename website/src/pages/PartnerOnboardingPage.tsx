@@ -754,7 +754,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       required
                     />
                     <small className="form-hint">
-                      {t('ध्यान दें: अभी मरीज की बुकिंग केवल आपके सत्यापित 6-अंकीय PIN code से मिलाई जाती है। यह radius अभी अतिरिक्त PIN क्षेत्रों में सेवा की गारंटी नहीं देता।', 'Note: Patient bookings currently match only your verified 6-digit service PIN. This radius does not yet guarantee service in additional PIN-code areas.')}
+                      {t('ध्यान दें: अभी मरीज की बुकिंग केवल आपके घोषित 6-अंकीय सेवा PIN code से मिलाई जाती है। यह PIN अपने-आप सत्यापित नहीं होता और radius दूसरे PIN क्षेत्रों में सेवा की गारंटी नहीं देता।', 'Note: Patient bookings currently match only your declared 6-digit service PIN. This PIN is not independently verified, and the radius does not guarantee service in additional PIN-code areas.')}
                     </small>
                   </div>
                 </div>
