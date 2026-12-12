@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/all-india-readiness
+      - fix/booking-pincode-enforcement
     paths:
       - 'backend/**'
       - '.github/workflows/backend-pr-verification.yml'
