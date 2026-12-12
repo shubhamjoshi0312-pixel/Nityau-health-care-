@@ -150,7 +150,7 @@ const AppContent: React.FC = () => {
           <div className="public-header-inner">
             <div className="public-brand"><NityaAyuCrest size={52} /><span><strong>AYUVDWAR • आयुव्द्वार</strong><small>स्वास्थ्य सेवा, आपके द्वार • NITYAAYU.CO.IN</small></span></div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <span className="public-location">{t('टोडाभीम, राजस्थान','Todabhim, Rajasthan')}</span>
+              <span className="public-location">{t('भारतभर • PIN code के अनुसार सेवा उपलब्धता','Pan-India • Service availability by PIN code')}</span>
               <button type="button" className="lang-toggle-btn" onClick={() => setLanguage(language === 'HI' ? 'EN' : 'HI')} aria-label={t('भाषा बदलें','Change language')}>
                 {language === 'HI' ? 'English' : 'हिन्दी'}
               </button>
