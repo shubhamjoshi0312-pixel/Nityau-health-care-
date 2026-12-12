@@ -513,7 +513,7 @@ fun PartnerMedicalRecordsSection(
                   }
                 }
               },
-              enabled = !isSubmitting,
+              enabled = !isSubmitting && currentSampleStatus !in setOf("REPORT_READY", "REJECTED"),
               colors = ButtonDefaults.buttonColors(containerColor = StaffNavy),
               modifier = Modifier
                 .fillMaxWidth()
@@ -615,6 +615,18 @@ fun PartnerMedicalRecordsSection(
           )
         }
 
+        if (currentSampleStatus != "PROCESSING" && !(currentSampleStatus == "REPORT_READY" && replaceExistingReport)) {
+          Text(
+            if (currentSampleStatus == "REPORT_READY") {
+              if (isHindi) "रिपोर्ट पहले से तैयार है। संशोधन के लिए Replace Existing चुनें।" else "Report is already ready. Select Replace Existing to upload a revision."
+            } else {
+              if (isHindi) "रिपोर्ट अपलोड करने से पहले सैंपल को Processing तक अपडेट करें।" else "Complete sample tracking through Processing before uploading the report."
+            },
+            color = TextDark,
+            fontSize = 11.sp
+          )
+        }
+
         Button(
           onClick = {
             if (selectedBookingId.isBlank() || reportTitle.isBlank() || pickedFileBase64.isBlank()) {
@@ -666,7 +678,7 @@ fun PartnerMedicalRecordsSection(
               }
             }
           },
-          enabled = !isSubmitting,
+          enabled = !isSubmitting && (currentSampleStatus == "PROCESSING" || (currentSampleStatus == "REPORT_READY" && replaceExistingReport)),
           colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
           modifier = Modifier
             .fillMaxWidth()
