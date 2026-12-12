@@ -14,6 +14,11 @@ on:
         description: 'Exact staging PostgreSQL database name in URI (e.g. neondb)'
         required: true
         type: string
+      migration_ref:
+        description: 'Exact reviewed branch containing the schema and migration files'
+        required: true
+        default: 'fix/integrated-pan-india-readiness'
+        type: string
       confirm_action:
         description: 'Type APPLY_STAGING_MIGRATIONS to confirm'
         required: true
@@ -151,10 +156,10 @@ jobs:
           console.log('Preflight URL validation passed (staging environment, direct non-pooled TLS URI, mandatory host and database identity matched).');
           EOF
 
-      - name: Checkout staging backend branch (schema and migrations must match target)
+      - name: Checkout explicitly selected reviewed migration source
         uses: actions/checkout@v4
         with:
-          ref: staging/render-free-backend
+          ref: ${{ inputs.migration_ref }}
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -174,7 +179,9 @@ jobs:
           test -f backend/prisma/migrations/20261119000000_cp45_partner_service_marketplace/migration.sql
           test -f backend/prisma/migrations/20261208020000_cp46_marketplace_audit_columns/migration.sql
           test -f backend/prisma/migrations/20261209000000_medical_records_google_drive/migration.sql
-          echo "Verified Prisma schema and all 6 migration SQL files."
+          test -f backend/prisma/migrations/20261210000000_lab_test_selection_drafts/migration.sql
+          test -f backend/prisma/migrations/20261212000000_staff_availability_service_pincode/migration.sql
+          echo "Verified Prisma schema and all 8 required migration SQL files."
 
       - name: Install locked backend dependencies (including devDependencies)
         working-directory: backend
@@ -403,7 +410,9 @@ jobs:
             '20261115000000_cp4_homecare_booking_active_unique_index',
             '20261119000000_cp45_partner_service_marketplace',
             '20261208020000_cp46_marketplace_audit_columns',
-            '20261209000000_medical_records_google_drive'
+            '20261209000000_medical_records_google_drive',
+            '20261210000000_lab_test_selection_drafts',
+            '20261212000000_staff_availability_service_pincode'
           ];
 
           try {
@@ -456,6 +465,22 @@ jobs:
                 console.error(`Post-migration check failed: expected column ${tableName}.${columnName} with correct type/nullability is missing.`);
                 process.exitCode = 1;
               }
+            }
+
+            const staffPincodeColumn = await prisma.$queryRaw`
+              SELECT data_type, is_nullable
+              FROM information_schema.columns
+              WHERE table_schema = current_schema()
+                AND table_name = 'StaffAvailability'
+                AND column_name = 'servicePincode'
+            `;
+            if (
+              staffPincodeColumn.length !== 1 ||
+              staffPincodeColumn[0].data_type !== 'text' ||
+              staffPincodeColumn[0].is_nullable !== 'YES'
+            ) {
+              console.error('Post-migration check failed: StaffAvailability.servicePincode is missing or has an unexpected type/nullability.');
+              process.exitCode = 1;
             }
 
             const requiredMedicalTables = [
