@@ -392,6 +392,7 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${gdaToken}`)
       .send({
+         servicePincode: '321611',
         serviceDate: '2027-11-15',
         shiftType: 'MORNING',
         serviceType: 'GDA',
