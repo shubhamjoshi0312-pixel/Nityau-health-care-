@@ -1558,6 +1558,31 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
 
+    // Report-ready is a protected state: only a successful private report upload may set it.
+    // Sample collection states must progress in order; terminal states cannot be reopened here.
+    const allowedTransitions: Record<string, Set<string>> = {
+      SAMPLE_COLLECTED: new Set(['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED']),
+      RECEIVED_AT_LAB: new Set(['RECEIVED_AT_LAB', 'PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED']),
+      PROCESSING: new Set(['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED']),
+      RECOLLECTION_REQUIRED: new Set(['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED', 'REJECTED']),
+      REPORT_READY: new Set(),
+      REJECTED: new Set(),
+    };
+    if (!existingSample && !['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED', 'REJECTED'].includes(input.status)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A new sample must begin as collected, recollection required, or rejected.',
+        422
+      );
+    }
+    if (existingSample && !allowedTransitions[existingSample.status]?.has(input.status)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        `Invalid sample status transition from ${existingSample.status} to ${input.status}.`,
+        422
+      );
+    }
+
     const now = new Date();
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
@@ -1580,27 +1605,24 @@ export class MedicalRecordsService {
     const statusTimestamps: Record<string, Date | null> = {
       collectedAt:
         input.status === 'SAMPLE_COLLECTED'
-          ? now
-          : existingSample?.collectedAt ?? now,
+          ? existingSample?.collectedAt ?? now
+          : existingSample?.collectedAt ?? null,
       receivedAtLabAt:
         input.status === 'RECEIVED_AT_LAB'
-          ? now
+          ? existingSample?.receivedAtLabAt ?? now
           : existingSample?.receivedAtLabAt ?? null,
       processingStartedAt:
         input.status === 'PROCESSING'
-          ? now
+          ? existingSample?.processingStartedAt ?? now
           : existingSample?.processingStartedAt ?? null,
-      reportReadyAt:
-        input.status === 'REPORT_READY'
-          ? now
-          : existingSample?.reportReadyAt ?? null,
+      reportReadyAt: existingSample?.reportReadyAt ?? null,
       recollectionRequiredAt:
         input.status === 'RECOLLECTION_REQUIRED'
-          ? now
+          ? existingSample?.recollectionRequiredAt ?? now
           : existingSample?.recollectionRequiredAt ?? null,
       rejectedAt:
         input.status === 'REJECTED'
-          ? now
+          ? existingSample?.rejectedAt ?? now
           : existingSample?.rejectedAt ?? null,
     };
 
