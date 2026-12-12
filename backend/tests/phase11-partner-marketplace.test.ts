@@ -1120,6 +1120,22 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       },
     });
 
+    // Finance and Support roles must not trigger operational/clinical escalation.
+    const financeEscalationAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/bookings/${bookingId}/escalate-unresponsive`,
+      { token: setup.financeAdmin.token }
+    );
+    assert.equal(financeEscalationAttempt.status, 403);
+    const supportEscalationAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/bookings/${bookingId}/escalate-unresponsive`,
+      { token: setup.supportAdmin.token }
+    );
+    assert.equal(supportEscalationAttempt.status, 403);
+
     const escRes = await sendRequest(
       baseUrl,
       'POST',
