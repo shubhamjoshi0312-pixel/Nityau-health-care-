@@ -32,6 +32,7 @@ const createAvailabilityZodSchema = z
       .string()
       .trim()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'serviceDate must be in YYYY-MM-DD format'),
+    servicePincode: z.string().trim().regex(/^[1-9][0-9]{5}$/, 'Invalid 6-digit Indian service PIN'),
     shiftType: z.nativeEnum(HomeCareShiftType),
     serviceType: z.nativeEnum(HomeCareServiceType),
   })
