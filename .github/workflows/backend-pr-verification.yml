@@ -14,6 +14,7 @@ on:
     branches:
       - main
       - 'feature/owner-gated-partner-activation-dec-2026'
+      - fix/integrated-pan-india-readiness
     paths:
       - 'backend/**'
       - '.github/workflows/backend-pr-verification.yml'
