@@ -2341,6 +2341,15 @@ export class MarketplaceService {
         if (!partner) {
           throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
         }
+        // Fail closed: only the partner's explicitly registered service PIN is accepted.
+        // serviceRadiusKm is not used as a coverage promise until authoritative PIN/geospatial data exists.
+        if (partner.servicePincode !== input.servicePincode) {
+          throw new AppError(
+            'This partner does not serve the patient PIN code. Please choose a partner listed for your PIN code.',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
         if (
           partner.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED ||
           !partner.isPubliclyListed ||
