@@ -206,6 +206,7 @@
           partnerProfileId: item.partner.id,
           serviceCatalogId: item.service.id,
           availabilitySlotId: slot.id,
+          servicePincode: $("bookingPincode").value.trim(),
           ...( $("bookingAddress").value.trim()
             ? { patientAddress: $("bookingAddress").value.trim() }
             : {})
