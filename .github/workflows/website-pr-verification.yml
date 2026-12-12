@@ -2,17 +2,15 @@ name: Website Pull Request Verification
 
 on:
   pull_request:
-    branches: [main, feature/all-india-readiness, fix/booking-pincode-enforcement]
+    branches: [main, feature/all-india-readiness]
     paths:
       - 'website/**'
       - '.github/workflows/website-pr-verification.yml'
   push:
     branches:
       - main
-      - fix/booking-pincode-enforcement
       - feature/partner-portal-owner-approval-gate-dec-2026
       - feature/all-india-readiness
-      - fix/booking-pincode-enforcement
     paths:
       - 'website/**'
       - '.github/workflows/website-pr-verification.yml'
