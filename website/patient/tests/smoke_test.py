@@ -201,11 +201,13 @@ else:
                      '"/api/v1/patient/marketplace/consent"',
                      '"/api/v1/patient/marketplace/bookings"',
                      'idempotencyKey: crypto.randomUUID()',
+                     'servicePincode: $("bookingPincode").value.trim()',
                      'marketplaceConsent', 'availableSlots', 'renderBookings'):
         if required not in portal_script and required not in portal:
             errors.append(f"Patient marketplace integration check missing: {required}")
     for required in ('id="marketplacePanel"', 'id="marketplaceConsent"',
-                     'id="catalogGrid"', 'id="bookingsList"', 'id="bookingAddress"'):
+                     'id="catalogGrid"', 'id="bookingsList"', 'id="bookingAddress"',
+                     'id="bookingPincode"'):
         if required not in portal:
             errors.append(f"Patient booking UI control missing: {required}")
 
