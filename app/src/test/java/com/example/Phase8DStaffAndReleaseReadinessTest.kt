@@ -137,6 +137,7 @@ class Phase8DStaffAndReleaseReadinessTest {
     assertTrue(pubRes is BackendApiResult.Success)
     assertEquals("POST", lastReceivedMethod)
     assertEquals("/api/v1/staff/home-care/availability", lastReceivedPath)
+    assertEquals("321611", JSONObject(lastReceivedBody!!).getString("servicePincode"))
     val availData = (pubRes as BackendApiResult.Success).data
     assertEquals("avail-101", availData.id)
     assertEquals("AVAILABLE", availData.status)
