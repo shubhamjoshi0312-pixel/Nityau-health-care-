@@ -41,7 +41,7 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
   const [pincode, setPincode] = useState<string>('');
   const [patientNotes, setPatientNotes] = useState<string>('');
   const [careRequirements, setCareRequirements] = useState<string>('');
-  const [consentChecked, setConsentChecked] = useState<boolean>(true);
+  const [consentChecked, setConsentChecked] = useState<boolean>(false);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
