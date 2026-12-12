@@ -5930,7 +5930,6 @@ export class MarketplaceService {
       UserRole.SUPER_ADMIN,
       UserRole.OPERATIONS_ADMIN,
       UserRole.CLINICAL_ADMIN,
-      UserRole.SUPPORT_ADMIN,
     ]);
     if (!allowedRoles.has(adminActor.role)) {
       throw new AppError('Not authorized to resolve service dispute tickets', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
