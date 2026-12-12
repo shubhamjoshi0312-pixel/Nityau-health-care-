@@ -2066,7 +2066,7 @@ export class MedicalRecordsService {
     });
 
     const nowMs = Date.now();
-    const validShares = shares.filter((share) => {
+    const timeValidShares = shares.filter((share) => {
       if (share.revokedAt) return false;
       const expMs =
         share.expiresAt instanceof Date
@@ -2074,6 +2074,22 @@ export class MedicalRecordsService {
           : new Date(share.expiresAt).getTime();
       return expMs > nowMs;
     });
+    // Consent withdrawal must immediately end provider access, even if the
+    // share's own expiry timestamp has not elapsed.
+    const activeConsentIds = new Set(
+      timeValidShares.length > 0
+        ? (await prisma.patientConsent.findMany({
+            where: {
+              id: { in: Array.from(new Set(timeValidShares.map((share) => share.consentId))) },
+              isGranted: true,
+              purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+            },
+          })).map((consent) => consent.id)
+        : []
+    );
+    const validShares = timeValidShares.filter((share) =>
+      activeConsentIds.has(share.consentId)
+    );
 
     if (validShares.length === 0) {
       return {
@@ -2240,11 +2256,43 @@ export class MedicalRecordsService {
       );
     }
 
+    const consent = await prisma.patientConsent.findUnique({
+      where: { id: share.consentId },
+    });
+    if (
+      !consent ||
+      !consent.isGranted ||
+      consent.patientUserId !== share.patientUserId ||
+      consent.purpose !== ConsentPurpose.CARE_RECORD_PROCESSING
+    ) {
+      await auditService.record({
+        actorId: userId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'MedicalDocumentShare',
+        resourceId: shareId,
+        ipAddress: trace?.ipAddress,
+        userAgent: trace?.userAgent,
+        details: {
+          reason: 'Provider access blocked because patient care-record consent is no longer active',
+        },
+      });
+      throw new AppError(
+        ErrorCodes.INSUFFICIENT_PERMISSIONS,
+        'Patient care-record consent has been withdrawn or is no longer valid. Access is blocked.',
+        403
+      );
+    }
+
     const doc = await prisma.medicalDocument.findUnique({
       where: { id: share.documentId },
     });
 
-    if (!doc || doc.status !== MedicalDocumentStatus.ACTIVE) {
+    if (
+      !doc ||
+      doc.status !== MedicalDocumentStatus.ACTIVE ||
+      doc.patientUserId !== share.patientUserId ||
+      doc.patientId !== share.patientId
+    ) {
       throw new AppError(
         ErrorCodes.RESOURCE_NOT_FOUND,
         'The underlying medical document is no longer available.',
