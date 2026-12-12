@@ -132,7 +132,10 @@ export class MarketplaceService {
     return (
       (booking.paymentStatus === MarketplacePaymentStatus.PAID_VERIFIED ||
         booking.paymentStatus === MarketplacePaymentStatus.PARTIALLY_REFUNDED) &&
-      booking.refundStatus === MarketplaceRefundStatus.NONE &&
+      (booking.refundStatus === MarketplaceRefundStatus.NONE ||
+        booking.refundStatus === MarketplaceRefundStatus.REFUND_COMPLETED ||
+        booking.refundStatus === MarketplaceRefundStatus.REFUND_REJECTED ||
+        booking.refundStatus === MarketplaceRefundStatus.REFUND_FAILED) &&
       Number(booking.grossTotalAmountPaise) > Number(booking.refundedGrossAmountPaise)
     );
   }
