@@ -149,6 +149,16 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     if (!selectedItem) return;
     setBookingError(null);
 
+    if (!/^[1-9][0-9]{5}$/.test(pincodeFilter.trim())) {
+      setBookingError(
+        t(
+          'बुकिंग के लिए वैध 6-अंकीय PIN code आवश्यक है।',
+          'A valid 6-digit Indian PIN code is required to book.'
+        )
+      );
+      return;
+    }
+
     if (!selectedSlotId) {
       setBookingError(
         t(
@@ -191,6 +201,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         partnerProfileId: selectedItem.partner.id,
         serviceCatalogId: selectedItem.service.id,
         availabilitySlotId: selectedSlotId,
+        servicePincode: pincodeFilter.trim(),
         patientAddress: patientAddress.trim() || undefined,
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
