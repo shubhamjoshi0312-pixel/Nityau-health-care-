@@ -80,6 +80,14 @@ fun PartnerMarketplaceConsoleSection(
   var basePricePaiseInput by remember { mutableStateOf("") }
   var homeVisitFeePaiseInput by remember { mutableStateOf("") }
 
+  // Central Lab Master state; prices are blank until the laboratory enters its own values.
+  var labMasterLibrary by remember { mutableStateOf<RemotePartnerLabMasterLibraryDto?>(null) }
+  var isLabMasterLoading by remember { mutableStateOf(false) }
+  var labMasterError by remember { mutableStateOf<String?>(null) }
+  var labBasePricePaiseByCode by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var labHomeFeePaiseByCode by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var labHomeCollectionByCode by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+
   // Availability Slot Form State (strictly empty initial values)
   var slotStartInput by remember { mutableStateOf("") }
   var slotEndInput by remember { mutableStateOf("") }
@@ -131,6 +139,46 @@ fun PartnerMarketplaceConsoleSection(
     }
   }
 
+  fun refreshLabMasterLibrary() {
+    if (!isServerSessionActive || (!staffRole.uppercase().contains("LAB") && !staffRole.uppercase().contains("HOSPITAL"))) return
+    coroutineScope.launch {
+      isLabMasterLoading = true
+      labMasterError = null
+      when (val result = marketplaceRepository.getPartnerLabMasterTestLibrary()) {
+        is BackendApiResult.Success -> {
+          labMasterLibrary = result.data
+          val base = labBasePricePaiseByCode.toMutableMap()
+          val fees = labHomeFeePaiseByCode.toMutableMap()
+          val home = labHomeCollectionByCode.toMutableMap()
+          result.data.items.forEach { item ->
+            val config = item.labConfiguration
+            if (!base.containsKey(item.testCode)) {
+              base[item.testCode] = config?.basePricePaise?.takeIf { it >= 100L }?.toString() ?: ""
+            }
+            if (!fees.containsKey(item.testCode)) {
+              fees[item.testCode] = config?.homeVisitFeePaise?.toString() ?: ""
+            }
+            if (!home.containsKey(item.testCode)) {
+              home[item.testCode] = config?.homeCollectionAvailable ?: false
+            }
+          }
+          labBasePricePaiseByCode = base
+          labHomeFeePaiseByCode = fees
+          labHomeCollectionByCode = home
+        }
+        is BackendApiResult.Unauthorized -> {
+          labMasterError = if (isHindi) result.messageHi else result.messageEn
+          onSessionExpired()
+        }
+        is BackendApiResult.ValidationError -> labMasterError = if (isHindi) result.messageHi else result.messageEn
+        is BackendApiResult.ApiError -> labMasterError = if (isHindi) result.messageHi else result.messageEn
+        is BackendApiResult.NetworkError -> labMasterError = if (isHindi) result.messageHi else result.messageEn
+        is BackendApiResult.OfflineMode -> labMasterError = if (isHindi) result.messageHi else result.messageEn
+      }
+      isLabMasterLoading = false
+    }
+  }
+
   fun updateDoctorAvailability(nextAcceptingBookings: Boolean) {
     if (isUpdatingDoctorAvailability) return
     isUpdatingDoctorAvailability = true
@@ -170,8 +218,11 @@ fun PartnerMarketplaceConsoleSection(
   LaunchedEffect(isServerSessionActive) {
     if (isServerSessionActive) {
       refreshPartnerWorkspace()
+      refreshLabMasterLibrary()
     } else {
       marketplaceRepository.clearMarketplaceState()
+      labMasterLibrary = null
+      labMasterError = null
     }
   }
 
@@ -637,8 +688,211 @@ fun PartnerMarketplaceConsoleSection(
                   }
                 }
 
-                // 3. Service Catalog & Integer-Paise Pricing Management
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                if (profile.partnerCategory == "LABORATORY" || profile.partnerCategory == "HOSPITAL_PARTNER") {
+                  HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                  Text(
+                    text = if (isHindi) if (profile.partnerCategory == "HOSPITAL_PARTNER") "3. साझा डायग्नोस्टिक टेस्ट मास्टर कैटलॉग" else "3. साझा लैब टेस्ट मास्टर कैटलॉग" else if (profile.partnerCategory == "HOSPITAL_PARTNER") "3. Shared Diagnostic Test Master Catalogue" else "3. Shared Lab Test Master Catalogue",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = TextDark
+                  )
+                  Text(
+                    text = if (isHindi)
+                      "केवल वही जाँच चुनें जो आपका केंद्र वास्तव में करता है। अपनी वास्तविक कीमत Paise में भरें। कोई सुझाई हुई कीमत स्वतः नहीं भरी जाती।"
+                    else
+                      "Select only tests your facility actually performs. Enter your actual price in paise. No suggested price is pre-filled.",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                  )
+                  Text(
+                    text = if (isHindi)
+                      "Reference range केवल जानकारी के लिए है; यह लैब की विधि और Clinical Review के अनुसार सत्यापित होना चाहिए।"
+                    else
+                      "Reference ranges are informational only and must be validated for your facility method and clinical review.",
+                    fontSize = 11.sp,
+                    color = WarningAmber
+                  )
+                  if (profile.verificationStatus != "VERIFIED_APPROVED") {
+                    Text(
+                      text = if (isHindi) "टेस्ट चुनने और कीमत जमा करने से पहले Owner Verification आवश्यक है।" else "Owner verification is required before you can submit test selections and prices.",
+                      fontSize = 11.sp,
+                      color = WarningAmber
+                    )
+                  }
+                  if (isLabMasterLoading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                  }
+                  labMasterError?.let { error ->
+                    Text(error, color = EmergencyRed, fontSize = 11.sp)
+                  }
+                  Text(
+                    text = if (isHindi)
+                      "कुल जाँच: ${labMasterLibrary?.totalMasterTestsCount ?: 0} • आपके केंद्र द्वारा चुनी गई: ${labMasterLibrary?.selectedByLabCount ?: 0}"
+                    else
+                      "Total tests: ${labMasterLibrary?.totalMasterTestsCount ?: 0} • Selected by your facility: ${labMasterLibrary?.selectedByLabCount ?: 0}",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                  )
+                  OutlinedButton(
+                    onClick = { refreshLabMasterLibrary() },
+                    enabled = !isLabMasterLoading,
+                    modifier = Modifier.fillMaxWidth().testTag("lab_master_refresh")
+                  ) {
+                    Text(if (isHindi) "टेस्ट सूची Refresh करें" else "Refresh Test Library")
+                  }
+                  labMasterLibrary?.items?.forEach { test ->
+                    val config = test.labConfiguration
+                    val baseText = labBasePricePaiseByCode[test.testCode] ?: ""
+                    val feeText = labHomeFeePaiseByCode[test.testCode] ?: ""
+                    val homeEnabled = labHomeCollectionByCode[test.testCode] ?: false
+                    Card(
+                      modifier = Modifier.fillMaxWidth().testTag("lab_master_test_${test.testCode}"),
+                      colors = CardDefaults.cardColors(containerColor = SurfaceBackground),
+                      border = BorderStroke(1.dp, BorderMuted),
+                      shape = RoundedCornerShape(10.dp)
+                    ) {
+                      Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                      ) {
+                        Text(
+                          text = if (isHindi) test.hindiName.ifBlank { test.englishName } else test.englishName,
+                          fontWeight = FontWeight.Bold,
+                          fontSize = 12.sp,
+                          color = TextDark
+                        )
+                        Text(
+                          text = "${test.testCode} • ${test.category} • ${test.itemType}",
+                          fontSize = 10.sp,
+                          color = TextMuted
+                        )
+                        Text(
+                          text = if (isHindi) "नमूना: ${test.sampleType}" else "Specimen: ${test.sampleType}",
+                          fontSize = 10.sp,
+                          color = TextDark
+                        )
+                        Text(
+                          text = if (isHindi) test.preparationInstructionsHindi else test.preparationInstructions,
+                          fontSize = 10.sp,
+                          color = TextMuted
+                        )
+                        Text(
+                          text = if (isHindi) "संदर्भ जानकारी (जाँच विधि से सत्यापित करें): ${test.referenceRangeSummary}" else "Reference information (validate for your testing method): ${test.referenceRangeSummary}",
+                          fontSize = 10.sp,
+                          color = TextMuted
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                          OutlinedTextField(
+                            value = baseText,
+                            onValueChange = { value ->
+                              labBasePricePaiseByCode = labBasePricePaiseByCode + (test.testCode to value.filter(Char::isDigit).take(9))
+                            },
+                            label = { Text(if (isHindi) "मूल्य (Paise) *" else "Base Price (Paise) *", fontSize = 10.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("lab_master_price_${test.testCode}")
+                          )
+                          OutlinedTextField(
+                            value = feeText,
+                            onValueChange = { value ->
+                              labHomeFeePaiseByCode = labHomeFeePaiseByCode + (test.testCode to value.filter(Char::isDigit).take(9))
+                            },
+                            label = { Text(if (isHindi) "होम कलेक्शन शुल्क (Paise)" else "Home Collection Fee (Paise)", fontSize = 10.sp) },
+                            singleLine = true,
+                            enabled = test.homeCollectionSupported && homeEnabled,
+                            modifier = Modifier.weight(1f).testTag("lab_master_home_fee_${test.testCode}")
+                          )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                          Text(
+                            text = if (isHindi) "घर से सैंपल कलेक्शन" else "Home sample collection",
+                            modifier = Modifier.weight(1f),
+                            fontSize = 11.sp,
+                            color = TextDark
+                          )
+                          Switch(
+                            checked = homeEnabled,
+                            onCheckedChange = { checked ->
+                              labHomeCollectionByCode = labHomeCollectionByCode + (test.testCode to checked)
+                              if (!checked) labHomeFeePaiseByCode = labHomeFeePaiseByCode + (test.testCode to "0")
+                            },
+                            enabled = test.homeCollectionSupported && profile.verificationStatus == "VERIFIED_APPROVED"
+                          )
+                        }
+                        Text(
+                          text = config?.approvalStatus ?: if (isHindi) "अभी चयनित नहीं" else "Not selected",
+                          fontSize = 10.sp,
+                          color = if (config?.approvalStatus == "APPROVED") SuccessGreen else WarningAmber
+                        )
+                        val pricePaise = baseText.toLongOrNull()
+                        val feePaise = feeText.toLongOrNull()
+                        val isBasePriceValid = pricePaise != null && pricePaise in 100L..50_000_000L
+                        val isHomeFeeValid = !homeEnabled ||
+                          (feePaise != null && feePaise in 0L..5_000_000L && test.homeCollectionSupported)
+                        if (pricePaise != null && pricePaise > 50_000_000L) {
+                          Text(if (isHindi) "अधिकतम टेस्ट मूल्य ₹5,00,000 है।" else "Maximum diagnostic test price is ₹5,00,000.", fontSize = 10.sp, color = EmergencyRed)
+                        }
+                        if (homeEnabled && feePaise != null && feePaise > 5_000_000L) {
+                          Text(if (isHindi) "अधिकतम होम कलेक्शन शुल्क ₹50,000 है।" else "Maximum home collection fee is ₹50,000.", fontSize = 10.sp, color = EmergencyRed)
+                        }
+                        val canSubmit = profile.verificationStatus == "VERIFIED_APPROVED" &&
+                          !isSubmitting && isBasePriceValid && isHomeFeeValid
+                        OutlinedButton(
+                          onClick = {
+                            val input = LabMasterTestSelectionInput(
+                              testCode = test.testCode,
+                              basePricePaise = pricePaise ?: 0L,
+                              homeCollectionAvailable = homeEnabled,
+                              homeVisitFeePaise = if (homeEnabled) feePaise ?: 0L else 0L,
+                              turnaroundHours = test.defaultTurnaroundHours,
+                              durationMinutes = test.defaultDurationMinutes,
+                              isEnabled = config?.isEnabled ?: true,
+                              // Omit custom instructions here: preserve partner-edited instructions on updates; backend supplies master defaults on first selection.
+                            )
+                            isSubmitting = true
+                            coroutineScope.launch {
+                              val result = if (config?.isSelectedByLab == true) {
+                                marketplaceRepository.updateLabMasterTest(input)
+                              } else {
+                                marketplaceRepository.selectLabMasterTest(input)
+                              }
+                              isSubmitting = false
+                              when (result) {
+                                is BackendApiResult.Success -> {
+                                  feedbackBanner = true to if (isHindi) "जाँच Admin/Clinical Review के लिए भेजी गई।" else "Test submitted for Admin/Clinical review."
+                                  refreshLabMasterLibrary()
+                                  refreshPartnerWorkspace()
+                                }
+                                is BackendApiResult.Unauthorized -> {
+                                  feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                  onSessionExpired()
+                                }
+                                is BackendApiResult.ValidationError -> feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                is BackendApiResult.ApiError -> feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                is BackendApiResult.NetworkError -> feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                                is BackendApiResult.OfflineMode -> feedbackBanner = false to if (isHindi) result.messageHi else result.messageEn
+                              }
+                            }
+                          },
+                          enabled = canSubmit,
+                          modifier = Modifier.fillMaxWidth().testTag("lab_master_submit_${test.testCode}")
+                        ) {
+                          Text(
+                            text = if (config?.isSelectedByLab == true) {
+                              if (isHindi) "अपडेट करें और Review भेजें" else "Update & Submit for Review"
+                            } else {
+                              if (isHindi) "केंद्र में जोड़ें और Review भेजें" else "Add to Facility & Submit for Review"
+                            },
+                            fontSize = 11.sp
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
+
+                if (profile.partnerCategory != "LABORATORY") {
+                  // 3. Service Catalog & Integer-Paise Pricing Management
+                  HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
                   text = if (isHindi)
                     "3. सेवा कैटलॉग और मूल्य प्रबंधन (Integer Paise)"
@@ -753,6 +1007,8 @@ fun PartnerMarketplaceConsoleSection(
                     .testTag("partner_add_service_btn")
                 ) {
                   Text(if (isHindi) "नई सेवा जोड़ें (Add Service)" else "Add Service to Catalog", fontSize = 12.sp)
+                }
+
                 }
 
                 // 4. Availability Slot Management
