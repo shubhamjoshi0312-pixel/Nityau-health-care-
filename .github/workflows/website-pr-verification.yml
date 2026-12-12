@@ -2,7 +2,7 @@ name: Website Pull Request Verification
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/booking-pincode-enforcement]
     paths:
       - 'website/**'
       - '.github/workflows/website-pr-verification.yml'
