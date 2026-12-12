@@ -283,6 +283,16 @@ export interface DatabaseClient {
         revokedAt?: Date | null;
       };
     }): Promise<PatientConsentEntity>;
+    update(args: {
+      where: { patientUserId_purpose: { patientUserId: string; purpose: ConsentPurpose } };
+      data: {
+        patientProfileId?: string | null;
+        isGranted?: boolean;
+        consentVersion?: string;
+        grantedAt?: Date | null;
+        revokedAt?: Date | null;
+      };
+    }): Promise<PatientConsentEntity>;
     upsert(args: {
       where: { patientUserId_purpose: { patientUserId: string; purpose: ConsentPurpose } };
       create: {
