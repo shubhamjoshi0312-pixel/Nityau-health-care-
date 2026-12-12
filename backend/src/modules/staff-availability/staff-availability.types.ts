@@ -6,6 +6,7 @@ import {
 
 export interface CreateStaffAvailabilityInput {
   serviceDate: string; // YYYY-MM-DD
+  servicePincode: string;
   shiftType: HomeCareShiftType;
   serviceType: HomeCareServiceType;
 }
@@ -25,6 +26,7 @@ export interface StaffAvailabilityResponse {
   shiftType: HomeCareShiftType;
   shiftTypeLabel: string;
   serviceDate: string;
+  servicePincode: string | null;
   startDateTime: string;
   endDateTime: string;
   shiftDisplay: {
