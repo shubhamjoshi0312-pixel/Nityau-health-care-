@@ -1486,6 +1486,14 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       data: { eligibleForPayoutAt: new Date(Date.now() - 1000) },
     });
 
+    const supportReleaseAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/marketplace/settlements/release-mature',
+      { token: seedActor(UserRole.SUPPORT_ADMIN).token }
+    );
+    assert.equal(supportReleaseAttempt.status, 403);
+
     const relRes = await sendRequest(
       baseUrl,
       'POST',
