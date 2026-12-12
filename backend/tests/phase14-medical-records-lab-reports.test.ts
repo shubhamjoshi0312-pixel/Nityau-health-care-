@@ -807,6 +807,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(crossLabUpload.status, 403);
 
     // A report cannot be uploaded before the linked sample has been tracked and processed.
+    // REPORT_READY is reserved for the successful report-upload operation, never manual status entry.
     const missingSampleUpload = await sendRequest(
       baseUrl,
       'POST',
