@@ -801,13 +801,19 @@ export class MedicalRecordsService {
     const verifiedPartners = await prisma.partnerProfile.findMany({
       where: {
         verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        user: { isActive: true },
       },
+      include: { user: { select: { role: true, isActive: true } } },
       orderBy: { displayName: 'asc' },
     });
 
     return {
       items: verifiedPartners
-        .filter((p) => ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES.has(p.partnerCategory))
+        .filter((p) =>
+          ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES.has(p.partnerCategory) &&
+          p.user.isActive &&
+          p.user.role === this.expectedUserRoleForMedicalShareCategory(p.partnerCategory)
+        )
         .map((p) => ({
           partnerProfileId: p.id,
           userId: p.userId,
@@ -819,6 +825,19 @@ export class MedicalRecordsService {
           licenseNumberMasked: p.licenseNumberMasked,
         })),
     };
+  }
+
+  private expectedUserRoleForMedicalShareCategory(category: PartnerCategory): UserRole | null {
+    const roleByCategory: Partial<Record<PartnerCategory, UserRole>> = {
+      [PartnerCategory.DOCTOR]: UserRole.DOCTOR,
+      [PartnerCategory.HOSPITAL_PARTNER]: UserRole.HOSPITAL,
+      [PartnerCategory.PHYSIOTHERAPIST]: UserRole.PHYSIOTHERAPIST,
+      [PartnerCategory.STAFF_NURSE]: UserRole.STAFF_NURSE,
+      [PartnerCategory.CRITICAL_CARE_NURSE]: UserRole.CRITICAL_CARE_NURSE,
+      [PartnerCategory.ICU_NURSE]: UserRole.ICU_NURSE,
+      [PartnerCategory.LABORATORY]: UserRole.LAB,
+    };
+    return roleByCategory[category] ?? null;
   }
 
   async shareMedicalDocumentWithProvider(
@@ -875,13 +894,17 @@ export class MedicalRecordsService {
 
     const recipientPartner = await prisma.partnerProfile.findUnique({
       where: { id: input.recipientPartnerProfileId },
+      include: { user: { select: { role: true, isActive: true } } },
     });
 
     if (
       !recipientPartner ||
       recipientPartner.verificationStatus !==
         PartnerVerificationStatus.VERIFIED_APPROVED ||
-      !ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES.has(recipientPartner.partnerCategory)
+      !ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES.has(recipientPartner.partnerCategory) ||
+      !recipientPartner.user.isActive ||
+      recipientPartner.user.role !==
+        this.expectedUserRoleForMedicalShareCategory(recipientPartner.partnerCategory)
     ) {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
@@ -2103,7 +2126,7 @@ export class MedicalRecordsService {
     const consentPatientUserIds = Array.from(
       new Set(timeValidShares.map((share) => share.patientUserId))
     );
-    const activeConsentIds = new Set(
+    const consentByPatientUserId = new Map(
       (await Promise.all(
         consentPatientUserIds.map(async (consentPatientUserId) => {
           const consent = await prisma.patientConsent.findUnique({
@@ -2114,13 +2137,19 @@ export class MedicalRecordsService {
               },
             },
           });
-          return consent?.isGranted ? consent.id : null;
+          return [consentPatientUserId, consent] as const;
         })
-      )).filter((consentId): consentId is string => Boolean(consentId))
+      ))
     );
-    const validShares = timeValidShares.filter((share) =>
-      activeConsentIds.has(share.consentId)
-    );
+    const validShares = timeValidShares.filter((share) => {
+      const consent = consentByPatientUserId.get(share.patientUserId);
+      return Boolean(
+        consent?.isGranted &&
+        consent.id === share.consentId &&
+        consent.patientUserId === share.patientUserId &&
+        consent.purpose === ConsentPurpose.CARE_RECORD_PROCESSING
+      );
+    });
 
     if (validShares.length === 0) {
       return {
@@ -2158,7 +2187,12 @@ export class MedicalRecordsService {
     const activeItems = [];
     for (const share of validShares) {
       const doc = docById.get(String(share.documentId));
-      if (!doc || doc.status !== MedicalDocumentStatus.ACTIVE) continue;
+      if (
+        !doc ||
+        doc.status !== MedicalDocumentStatus.ACTIVE ||
+        String(doc.patientUserId) !== share.patientUserId ||
+        String(doc.patientId) !== share.patientId
+      ) continue;
 
       const patient = patientById.get(String(share.patientId));
 
