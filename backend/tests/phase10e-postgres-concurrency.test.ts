@@ -257,6 +257,7 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurse1Token}`)
       .send({
+         servicePincode: '321611',
         serviceDate: '2027-12-15',
         shiftType: 'MORNING',
         serviceType: 'STAFF_NURSE',
@@ -267,6 +268,7 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurse2Token}`)
       .send({
+         servicePincode: '321611',
         serviceDate: '2027-12-15',
         shiftType: 'MORNING',
         serviceType: 'STAFF_NURSE',
