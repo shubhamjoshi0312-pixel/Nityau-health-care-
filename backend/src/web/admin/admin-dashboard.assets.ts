@@ -1848,6 +1848,13 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       );
       return;
     }
+    container.appendChild(
+      el(
+        'div',
+        'empty-state',
+        'Before dispatch, independently verify the staff member’s professional credentials and service PIN. The PIN shown here is declared by the staff member and is not automatically proof of coverage.'
+      )
+    );
     const list = el('div', '');
     candidates.forEach((cand) => {
       const row = el('div', 'pagination-bar');
