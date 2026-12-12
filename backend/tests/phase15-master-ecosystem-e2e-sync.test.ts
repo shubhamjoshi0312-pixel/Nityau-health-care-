@@ -1678,6 +1678,14 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       eligibleRes.body.data.items.some((b: any) => b.bookingId === androidBookingId),
       true
     );
+    const eligibleLabBooking = eligibleRes.body.data.items.find(
+      (b: any) => b.bookingId === androidBookingId
+    );
+    assert.equal(
+      eligibleLabBooking?.patientMobile,
+      patientMobile,
+      'The in-memory Prisma adapter must honor the explicit patient.user.mobile include used by the lab dashboard'
+    );
 
     // Progress through sample tracking stages with real UserRole.LAB token
     for (const status of [
