@@ -753,6 +753,9 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       onChange={(e) => setServiceRadiusKm(Number(e.target.value))}
                       required
                     />
+                    <small className="form-hint">
+                      {t('ध्यान दें: अभी मरीज की बुकिंग केवल आपके दर्ज किए गए 6-अंकीय सेवा PIN से मिलाई जाती है। यह radius अभी दूसरे PIN क्षेत्रों में सेवा की गारंटी नहीं देता।', 'Note: Patient bookings currently match only your declared 6-digit service PIN. This radius does not guarantee service in additional PIN-code areas yet.')}
+                    </small>
                   </div>
                 </div>
 
