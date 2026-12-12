@@ -242,8 +242,23 @@ export interface DatabaseClient {
   patient: {
     findUnique(args: {
       where: { userId?: string; patientId?: string; id?: string };
-      include?: { user?: boolean };
+      select: { id: true };
+    }): Promise<Pick<PatientEntity, 'id'> | null>;
+    findUnique(args: {
+      where: { userId?: string; patientId?: string; id?: string };
+      include: { user: true };
     }): Promise<(PatientEntity & { user: UserEntity }) | null>;
+    findUnique(args: {
+      where: { userId?: string; patientId?: string; id?: string };
+    }): Promise<PatientEntity | null>;
+    findMany(args: {
+      where?: {
+        id?: string | { in?: string[] };
+        userId?: string | { in?: string[] };
+        patientId?: string | { in?: string[] };
+      };
+      include: { user: { select: { mobile: true } } };
+    }): Promise<Array<PatientEntity & { user: Pick<UserEntity, 'mobile'> }>>;
     findMany(args?: {
       where?: {
         id?: string | { in?: string[] };
