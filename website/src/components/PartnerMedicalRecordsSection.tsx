@@ -64,11 +64,6 @@ const SAMPLE_STATUS_OPTIONS: Array<{
     en: '3. Processing in Lab',
   },
   {
-    value: 'REPORT_READY',
-    hi: '4. रिपोर्ट तैयार',
-    en: '4. Report Ready',
-  },
-  {
     value: 'RECOLLECTION_REQUIRED',
     hi: '5. पुनः सैंपल आवश्यक',
     en: '5. Recollection Required',
@@ -922,6 +917,13 @@ export const PartnerMedicalRecordsSection: React.FC<
                 </div>
 
                 {/* Sample Type, Barcode & Lifecycle Status Update Form */}
+                {(selectedBooking.sampleStatus === 'REPORT_READY' || selectedBooking.sampleStatus === 'REJECTED') && (
+                  <div className="alert alert-info" role="status">
+                    {selectedBooking.sampleStatus === 'REPORT_READY'
+                      ? t('रिपोर्ट अपलोड होने के बाद सैंपल स्थिति लॉक है। सुधार के लिए अधिकृत रिपोर्ट-संशोधन प्रक्रिया का उपयोग करें।', 'Sample status is locked after report upload. Use the authorized report replacement workflow for corrections.')
+                      : t('अस्वीकृत सैंपल बंद है; नया सैंपल/बुकिंग प्रक्रिया से आगे बढ़ाएँ।', 'This rejected sample is closed; proceed through a new sample or booking workflow.')}
+                  </div>
+                )}
                 <form
                   onSubmit={(e) => void handleUpdateSampleStatus(e)}
                   style={{
@@ -988,10 +990,16 @@ export const PartnerMedicalRecordsSection: React.FC<
                       <select
                         className="form-select"
                         value={sampleStatus}
+                        disabled={selectedBooking.sampleStatus === 'REPORT_READY' || selectedBooking.sampleStatus === 'REJECTED'}
                         onChange={(e) =>
                           setSampleStatus(e.target.value as LabSampleStatusType)
                         }
                       >
+                        {sampleStatus === 'REPORT_READY' && (
+                          <option value="REPORT_READY" disabled>
+                            {t('4. रिपोर्ट तैयार (रिपोर्ट अपलोड के बाद स्वतः)', '4. Report Ready (set after report upload)')}
+                          </option>
+                        )}
                         {SAMPLE_STATUS_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
@@ -1082,7 +1090,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={isUpdatingSample}
+                    disabled={isUpdatingSample || selectedBooking.sampleStatus === 'REPORT_READY' || selectedBooking.sampleStatus === 'REJECTED'}
                   >
                     {isUpdatingSample
                       ? t('सैंपल स्थिति सहेजी जा रही है...', 'Saving sample status...')
