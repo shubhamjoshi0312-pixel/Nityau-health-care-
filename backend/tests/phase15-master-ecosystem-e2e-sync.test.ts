@@ -1043,6 +1043,25 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     // =========================================================================
     // SYNC FLOW 1: Patient creates booking on Android -> Immediately visible on Website
     // =========================================================================
+    const outOfCoverageBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patientAndroidToken,
+        headers: { 'X-Client-Platform': 'android' },
+        body: {
+          idempotencyKey: 'android-booking-out-of-coverage-001',
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slotId,
+          servicePincode: '302001',
+          patientAddress: 'Jaipur Rajasthan 302001',
+        },
+      }
+    );
+    assert.equal(outOfCoverageBookingRes.status, 403);
+
     const androidBookingRes = await sendRequest(
       baseUrl,
       'POST',
