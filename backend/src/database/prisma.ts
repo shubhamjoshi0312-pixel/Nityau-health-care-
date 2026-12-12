@@ -242,29 +242,16 @@ export interface DatabaseClient {
   patient: {
     findUnique(args: {
       where: { userId?: string; patientId?: string; id?: string };
-      select: { id: true };
-    }): Promise<Pick<PatientEntity, 'id'> | null>;
-    findUnique(args: {
-      where: { userId?: string; patientId?: string; id?: string };
-      include: { user: true };
+      select?: { id?: boolean };
+      include?: { user?: boolean };
     }): Promise<(PatientEntity & { user: UserEntity }) | null>;
-    findUnique(args: {
-      where: { userId?: string; patientId?: string; id?: string };
-    }): Promise<PatientEntity | null>;
-    findMany(args: {
-      where?: {
-        id?: string | { in?: string[] };
-        userId?: string | { in?: string[] };
-        patientId?: string | { in?: string[] };
-      };
-      include: { user: { select: { mobile: true } } };
-    }): Promise<Array<PatientEntity & { user: Pick<UserEntity, 'mobile'> }>>;
     findMany(args?: {
       where?: {
         id?: string | { in?: string[] };
         userId?: string | { in?: string[] };
         patientId?: string | { in?: string[] };
       };
+      include?: { user?: boolean | { select?: { mobile?: boolean } } };
     }): Promise<PatientEntity[]>;
     create(args: {
       data: Partial<PatientEntity> & { userId: string; patientId: string; fullName: string };
