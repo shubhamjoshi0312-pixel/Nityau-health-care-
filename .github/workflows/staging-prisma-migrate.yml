@@ -44,6 +44,7 @@ jobs:
           INPUT_ENV: ${{ inputs.target_environment }}
           EXPECTED_DB_NAME: ${{ inputs.expected_db_name }}
           INPUT_CONFIRM: ${{ inputs.confirm_action }}
+          INPUT_MIGRATION_REF: ${{ inputs.migration_ref }}
           EXPECTED_DB_HOST: ${{ vars.STAGING_EXPECTED_DB_HOST }}
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
         run: |
@@ -62,6 +63,11 @@ jobs:
 
           if (inputConfirm !== 'APPLY_STAGING_MIGRATIONS') {
             console.error('Blocked: confirm_action must match "APPLY_STAGING_MIGRATIONS".');
+            process.exit(1);
+          }
+
+          if ((process.env.INPUT_MIGRATION_REF || '').trim() !== 'fix/integrated-pan-india-readiness') {
+            console.error('Blocked: migration_ref must be the reviewed fix/integrated-pan-india-readiness branch.');
             process.exit(1);
           }
 
