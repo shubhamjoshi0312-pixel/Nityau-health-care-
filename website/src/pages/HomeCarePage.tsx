@@ -303,7 +303,7 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
                   className="form-input"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder={t('मकान/गली/वार्ड, टोडाभीम', 'House No., Ward/Village, Todabhim')}
+                  placeholder={t('मकान नंबर, गली, गाँव/शहर, जिला', 'House number, street, village/town and district')}
                   required
                 />
                 <GpsLocationDetectorButton
@@ -469,7 +469,7 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
                 query={
                   address.trim()
                     ? `${address.trim()}, ${city.trim()}, ${stateName.trim()} ${pincode.trim()}`
-                    : `${city.trim() || 'Todabhim'}, ${stateName.trim() || 'Rajasthan'} ${pincode.trim() || '321611'}`
+                    : 'India'
                 }
                 titleHi="होम-केयर सेवा पते का Google Map प्रिव्यू"
                 titleEn="Home-Care Service Location Map Preview"
