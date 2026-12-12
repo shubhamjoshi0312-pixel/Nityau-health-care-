@@ -128,6 +128,60 @@ export class MarketplaceService {
     this.lastLockTrace = tracker.getTrace();
   }
 
+  private isAutomaticPartnerCancellationRefundEligible(booking: Record<string, any>): boolean {
+    return (
+      (booking.paymentStatus === MarketplacePaymentStatus.PAID_VERIFIED ||
+        booking.paymentStatus === MarketplacePaymentStatus.PARTIALLY_REFUNDED) &&
+      booking.refundStatus === MarketplaceRefundStatus.NONE &&
+      Number(booking.grossTotalAmountPaise) > Number(booking.refundedGrossAmountPaise)
+    );
+  }
+
+  private async createAutomaticPartnerCancellationRefund(
+    tx: DatabaseClient,
+    tracker: LockOrderTracker,
+    booking: Record<string, any>,
+    actorUserId: string,
+    reason: string
+  ) {
+    const remainingAmountPaise =
+      Number(booking.grossTotalAmountPaise) - Number(booking.refundedGrossAmountPaise);
+    const idempotencyKey = 'partner-cancel-refund-' + booking.id;
+    this.computeRefundSplit({
+      booking,
+      approvedAmountPaise: remainingAmountPaise,
+      allocationMode: RefundAllocationMode.PROPORTIONAL,
+    });
+    tracker.acquire(LockLevel.L16_REFUND_REQUEST, 'RefundRequest', idempotencyKey);
+    const refundRequest = await tx.refundRequest.create({
+      data: {
+        bookingId: booking.id,
+        idempotencyKey,
+        requestedByUserId: booking.bookedByUserId,
+        allocationMode: RefundAllocationMode.PROPORTIONAL,
+        requestedAmountPaise: remainingAmountPaise,
+        reason,
+        refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED,
+      },
+    });
+    await auditService.record(
+      {
+        actorId: actorUserId,
+        action: AuditAction.MARKETPLACE_REFUND_REQUESTED,
+        resourceType: 'RefundRequest',
+        resourceId: refundRequest.id,
+        details: {
+          bookingId: booking.id,
+          requestedAmountPaise: remainingAmountPaise,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          automaticReason: reason,
+        },
+      },
+      tx
+    );
+    return refundRequest;
+  }
+
   // ==========================================================================
   // 1. PURE INTEGER-PAISE COMMISSION & REFUND MATHEMATICS (FLOOR BIGINT)
   // ==========================================================================
@@ -2258,9 +2312,27 @@ export class MarketplaceService {
     const existingByIdempotency = await prisma.marketplaceBooking.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
+    const bookingReplayMatchesPayload = (booking: Record<string, any>) =>
+      booking.partnerProfileId === input.partnerProfileId &&
+      booking.serviceCatalogId === input.serviceCatalogId &&
+      booking.availabilitySlotId === input.availabilitySlotId &&
+      (booking.patientAddressEncrypted
+        ? decryptFieldAes256Gcm(booking.patientAddressEncrypted)
+        : undefined) === input.patientAddress &&
+      (booking.clinicalNotesEncrypted
+        ? decryptFieldAes256Gcm(booking.clinicalNotesEncrypted)
+        : undefined) === input.clinicalNotes;
+
     if (existingByIdempotency) {
       if (existingByIdempotency.bookedByUserId !== patientActor.userId) {
         throw new AppError('Idempotency key already used by another actor', 409, ErrorCodes.CONFLICT);
+      }
+      if (!bookingReplayMatchesPayload(existingByIdempotency)) {
+        throw new AppError(
+          'Booking idempotency key cannot be reused with a different booking payload',
+          409,
+          ErrorCodes.CONFLICT
+        );
       }
       return this.sanitizeBooking(existingByIdempotency, {
         viewerRole: patientActor.role,
@@ -2489,6 +2561,13 @@ export class MarketplaceService {
           where: { idempotencyKey: input.idempotencyKey },
         });
         if (replay && replay.bookedByUserId === patientActor.userId) {
+          if (!bookingReplayMatchesPayload(replay)) {
+            throw new AppError(
+              'Booking idempotency key cannot be reused with a different booking payload',
+              409,
+              ErrorCodes.CONFLICT
+            );
+          }
           return this.sanitizeBooking(replay, {
             viewerRole: patientActor.role,
             isPatientOwner: true,
@@ -2537,6 +2616,23 @@ export class MarketplaceService {
           'Not authorized to reschedule this marketplace booking',
           403,
           ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      if (existingReceipt.bookingId !== bookingId) {
+        throw new AppError(
+          'Reschedule idempotency key has already been used for a different booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      if (
+        existingReceipt.newAvailabilitySlotId !== input.newAvailabilitySlotId ||
+        existingReceipt.reason !== input.reason
+      ) {
+        throw new AppError(
+          'Reschedule idempotency key cannot be reused with a different reschedule payload',
+          409,
+          ErrorCodes.CONFLICT
         );
       }
       await assertActivePatientConsent(
@@ -2786,6 +2882,21 @@ export class MarketplaceService {
         throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
+      // Authorize before the terminal-state idempotency return. Otherwise any
+      // authenticated account could probe an unrelated booking's terminal state.
+      const partner = await tx.partnerProfile.findUnique({
+        where: { id: booking.partnerProfileId },
+      });
+      const isPatientOwner = booking.bookedByUserId === actor.userId;
+      const isPartnerOwner = partner?.userId === actor.userId;
+      const isAuthorizedAdmin =
+        actor.role === UserRole.SUPER_ADMIN ||
+        actor.role === UserRole.OPERATIONS_ADMIN ||
+        actor.role === UserRole.CLINICAL_ADMIN;
+      if (!isPatientOwner && !isPartnerOwner && !isAuthorizedAdmin) {
+        throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+
       if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
         return booking;
       }
@@ -2801,22 +2912,13 @@ export class MarketplaceService {
         throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
       }
 
-      const partner = await tx.partnerProfile.findUnique({
-        where: { id: booking.partnerProfileId },
-      });
       let targetStatus: MarketplaceBookingStatus;
-      if (booking.bookedByUserId === actor.userId) {
+      if (isPatientOwner) {
         targetStatus = MarketplaceBookingStatus.CANCELLED_BY_PATIENT;
-      } else if (partner && partner.userId === actor.userId) {
+      } else if (isPartnerOwner) {
         targetStatus = MarketplaceBookingStatus.CANCELLED_BY_PARTNER;
-      } else if (
-        actor.role === UserRole.SUPER_ADMIN ||
-        actor.role === UserRole.OPERATIONS_ADMIN ||
-        actor.role === UserRole.CLINICAL_ADMIN
-      ) {
-        targetStatus = MarketplaceBookingStatus.CANCELLED_BY_ADMIN;
       } else {
-        throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        targetStatus = MarketplaceBookingStatus.CANCELLED_BY_ADMIN;
       }
 
       const slot = await tx.partnerAvailabilitySlot.findUnique({
@@ -2829,6 +2931,9 @@ export class MarketplaceService {
         });
       }
 
+      const shouldRequestRefund =
+        targetStatus !== MarketplaceBookingStatus.CANCELLED_BY_PATIENT &&
+        this.isAutomaticPartnerCancellationRefundEligible(booking);
       const record = await tx.marketplaceBooking.update({
         where: { id: bookingId },
         data: {
@@ -2836,8 +2941,20 @@ export class MarketplaceService {
           cancelledAt: new Date(),
           cancelledByUserId: actor.userId,
           cancellationReason: input.cancellationReason,
+          ...(shouldRequestRefund
+            ? { refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED }
+            : {}),
         },
       });
+      if (shouldRequestRefund) {
+        await this.createAutomaticPartnerCancellationRefund(
+          tx,
+          tracker,
+          booking,
+          actor.userId,
+          'Booking cancelled by partner/admin: ' + input.cancellationReason
+        );
+      }
 
       await auditService.record(
         {
@@ -2942,6 +3059,41 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      const existingBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingByIdempotency.bookingId },
+      });
+      if (!existingBooking) {
+        throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (
+        existingBooking.bookedByUserId !== actor.userId &&
+        actor.role !== UserRole.SUPER_ADMIN &&
+        actor.role !== UserRole.FINANCE_ADMIN
+      ) {
+        throw new AppError(
+          'Only the booking patient or FINANCE_ADMIN can access the submitted payment',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      if (existingByIdempotency.bookingId !== bookingId) {
+        throw new AppError(
+          'Payment idempotency key has already been used for a different booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      if (
+        existingByIdempotency.amountPaise !== input.amountPaise ||
+        existingByIdempotency.channelType !== input.channelType ||
+        existingByIdempotency.externalReferenceUtr !== input.externalReferenceUtr
+      ) {
+        throw new AppError(
+          'Payment idempotency key cannot be reused with a different payment payload',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       return existingByIdempotency;
     }
 
@@ -3564,15 +3716,29 @@ export class MarketplaceService {
         });
       }
 
+      const rejectionReason = input.rejectionReason ?? input.reason ?? 'Rejected by partner';
+      const shouldRequestRefund = this.isAutomaticPartnerCancellationRefundEligible(booking);
       const record = await tx.marketplaceBooking.update({
         where: { id: bookingId },
         data: {
           bookingStatus: MarketplaceBookingStatus.PARTNER_REJECTED,
           cancelledAt: new Date(),
           cancelledByUserId: partnerActor.userId,
-          cancellationReason: input.reason ?? 'Rejected by partner',
+          cancellationReason: rejectionReason,
+          ...(shouldRequestRefund
+            ? { refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED }
+            : {}),
         },
       });
+      if (shouldRequestRefund) {
+        await this.createAutomaticPartnerCancellationRefund(
+          tx,
+          tracker,
+          booking,
+          partnerActor.userId,
+          'Partner rejected confirmed booking: ' + rejectionReason
+        );
+      }
       await auditService.record(
         {
           actorId: partnerActor.userId,
@@ -4273,6 +4439,44 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      const existingBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingByIdempotency.bookingId },
+      });
+      if (!existingBooking) {
+        throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      const isExistingPatientOwner = existingBooking.bookedByUserId === actor.userId;
+      const isExistingAdmin =
+        actor.role === UserRole.SUPER_ADMIN ||
+        actor.role === UserRole.FINANCE_ADMIN ||
+        actor.role === UserRole.OPERATIONS_ADMIN;
+      if (!isExistingPatientOwner && !isExistingAdmin) {
+        throw new AppError(
+          'Only the booking patient or an authorized admin can retrieve a refund request',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      if (existingByIdempotency.bookingId !== bookingId) {
+        throw new AppError(
+          'Refund idempotency key has already been used for a different booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      if (
+        existingByIdempotency.requestedAmountPaise !== input.requestedAmountPaise ||
+        existingByIdempotency.allocationMode !== input.allocationMode ||
+        (existingByIdempotency.explicitServiceGrossRefundPaise ?? null) !== (input.explicitServiceGrossRefundPaise ?? null) ||
+        (existingByIdempotency.explicitHomeVisitGrossRefundPaise ?? null) !== (input.explicitHomeVisitGrossRefundPaise ?? null) ||
+        existingByIdempotency.reason !== input.reason
+      ) {
+        throw new AppError(
+          'Refund idempotency key cannot be reused with a different refund payload',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       return existingByIdempotency;
     }
 
@@ -5100,7 +5304,33 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
-      return existingByIdempotency;
+      const requestingPartner = await prisma.partnerProfile.findUnique({
+        where: { userId: partnerActor.userId },
+      });
+      if (!requestingPartner) {
+        throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (existingByIdempotency.partnerProfileId !== requestingPartner.id) {
+        throw new AppError(
+          'Not authorized to access this partner payout request',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      if (existingByIdempotency.payoutAccountId !== input.payoutAccountId) {
+        throw new AppError(
+          'Payout idempotency key cannot be reused with a different payout account',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      const existingDeductions = await prisma.partnerRecoveryDeduction.findMany({
+        where: { payoutRequestId: existingByIdempotency.id },
+      });
+      return {
+        payoutRequest: existingByIdempotency,
+        deductions: existingDeductions,
+      };
     }
 
     const tracker = new LockOrderTracker();
