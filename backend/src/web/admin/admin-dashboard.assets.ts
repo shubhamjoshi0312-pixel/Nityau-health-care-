@@ -2460,10 +2460,17 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       container.appendChild(el('div', 'empty-state', 'No partner profiles registered yet.'));
       return;
     }
+    container.appendChild(
+      el(
+        'div',
+        'empty-state',
+        'Before approval, independently verify the partner’s declared service PIN and full service address against current address proof. The PIN is self-declared and is not verified automatically.'
+      )
+    );
     const table = el('table', 'data-table');
     const thead = el('thead');
     const trHead = el('tr');
-    ['Display Name', 'Category', 'Registration / Authority', 'Location', 'Verification Status', 'Actions'].forEach(
+    ['Display Name', 'Category', 'Registration / Authority', 'Service Address / PIN', 'Verification Status', 'Actions'].forEach(
       (h) => trHead.appendChild(el('th', '', h))
     );
     thead.appendChild(trHead);
@@ -2480,7 +2487,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       tr.appendChild(el('td', '', p.displayName || '-'));
       tr.appendChild(el('td', '', p.partnerCategory || '-'));
       tr.appendChild(el('td', '', (p.licenseNumberMasked || p.registrationNumberMasked || '-') + ' (' + (p.licenseAuthority || '-') + ')'));
-      tr.appendChild(el('td', '', (p.serviceCity || '-') + ' - ' + (p.servicePincode || '-')));
+      const locationTd = el('td');
+      locationTd.appendChild(
+        el('div', '', (p.serviceCity || '-') + ' - PIN ' + (p.servicePincode || '-'))
+      );
+      locationTd.appendChild(
+        el('small', '', p.clinicAddress || 'Service address not provided')
+      );
+      tr.appendChild(locationTd);
       const statusTd = el('td');
       const statusLabel =
         p.verificationStatus === 'VERIFIED_APPROVED'
