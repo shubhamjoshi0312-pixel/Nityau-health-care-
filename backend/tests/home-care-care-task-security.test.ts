@@ -81,6 +81,7 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseToken}`)
       .send({
+         servicePincode: '201014',
         serviceType: 'STAFF_NURSE',
         shiftType: 'MORNING',
         serviceDate: testDate,
