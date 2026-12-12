@@ -13,7 +13,8 @@ export type AppPageRoute =
   | { page: 'PARTNER_ONBOARDING' }
   | { page: 'PRIVACY' }
   | { page: 'PATIENT_PROFILE' }
-  | { page: 'MEDICAL_RECORDS' };
+  | { page: 'MEDICAL_RECORDS' }
+  | { page: 'ADMIN_CONTROL' };
 
 interface NavbarProps {
   currentRoute: AppPageRoute;
@@ -157,6 +158,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             >
               {t('गोपनीयता', 'Privacy')}
             </button>
+
+            {user && ['SUPER_ADMIN','OPERATIONS_ADMIN','FINANCE_ADMIN','CLINICAL_ADMIN','SUPPORT_ADMIN'].includes(user.role) && (
+              <button
+                type="button"
+                className={`nav-link-btn ${currentRoute.page === 'ADMIN_CONTROL' ? 'active' : ''}`}
+                onClick={() => onNavigate({ page: 'ADMIN_CONTROL' })}
+                style={{ background: '#08765b', color: '#fff', borderColor: '#08765b', fontWeight: 700 }}
+              >
+                Admin Control
+              </button>
+            )}
 
             <button
               type="button"

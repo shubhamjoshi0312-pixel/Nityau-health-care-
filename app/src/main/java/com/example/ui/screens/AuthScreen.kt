@@ -1435,6 +1435,7 @@ fun AuthScreen(
                 else ->
                   if (isHindi) "स्टाफ पोर्टल (सर्वर कनेक्शन आवश्यक)" else "Staff Portal (Server Connection Required)"
               },
+              modifier = Modifier.testTag("auth_staff_portal_heading"),
               fontWeight = FontWeight.Bold,
               fontSize = 18.sp,
               color = TextDark

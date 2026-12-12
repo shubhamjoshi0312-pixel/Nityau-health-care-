@@ -71,7 +71,8 @@ enum class NavigationTab {
   MEDICINE,
   EMERGENCY,
   FAMILY,
-  RECORDS
+  RECORDS,
+  ADMIN
 }
 
 enum class PatientHomeFocusSection {
@@ -538,6 +539,19 @@ fun PatientPortalScreen(
           label = { Text(if (isHindi) "ABHA" else "Records", fontSize = 12.sp) },
           modifier = Modifier.testTag("tab_records")
         )
+        if (
+          isServerAuthenticated &&
+          authenticatedUser != null &&
+          authenticatedUser.role in setOf("SUPER_ADMIN", "OPERATIONS_ADMIN", "FINANCE_ADMIN", "CLINICAL_ADMIN", "SUPPORT_ADMIN")
+        ) {
+          NavigationBarItem(
+            selected = activeTab == NavigationTab.ADMIN,
+            onClick = { activeTab = NavigationTab.ADMIN },
+            icon = { Icon(Icons.Filled.AdminPanelSettings, contentDescription = null) },
+            label = { Text(if (isHindi) "Admin" else "Admin", fontSize = 12.sp) },
+            modifier = Modifier.testTag("tab_admin")
+          )
+        }
       }
     },
     containerColor = SurfaceBackground
@@ -738,6 +752,15 @@ fun PatientPortalScreen(
             appSessionState = appSessionState,
             authRepository = authRepository,
             onSessionExpiredOrRevoked = onLogout
+          )
+        }
+        NavigationTab.ADMIN -> {
+          AdminNotificationsScreen(
+            backendClient = backendClient,
+            authenticatedUser = authenticatedUser,
+            appSessionState = appSessionState,
+            isHindi = isHindi,
+            onSessionExpired = onLogout
           )
         }
       }

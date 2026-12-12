@@ -462,8 +462,8 @@ export class MarketplaceService {
     return out;
   }
 
-  private sanitizePayoutAccount(account: Record<string, any>) {
-    return {
+  private sanitizePayoutAccount(account: Record<string, any>, viewerRole?: UserRole) {
+    const out: Record<string, any> = {
       id: account.id,
       partnerProfileId: account.partnerProfileId,
       payoutMethod: account.payoutMethod,
@@ -479,6 +479,15 @@ export class MarketplaceService {
       updatedAt:
         account.updatedAt instanceof Date ? account.updatedAt.toISOString() : account.updatedAt,
     };
+    if (viewerRole === UserRole.SUPER_ADMIN || viewerRole === UserRole.FINANCE_ADMIN) {
+      try {
+        const details = JSON.parse(decryptFieldAes256Gcm(account.accountDetailsEncrypted));
+        out.upiId = typeof details.upiId === 'string' ? details.upiId : null;
+      } catch {
+        out.upiId = null;
+      }
+    }
+    return out;
   }
 
   private sanitizeBooking(
@@ -6396,7 +6405,7 @@ export class MarketplaceService {
         this.sanitizePartnerProfile(p, adminActor.role)
       ),
       payoutAccounts: canManageFinance
-        ? rawPayoutAccounts.map((acc: Record<string, any>) => this.sanitizePayoutAccount(acc))
+        ? rawPayoutAccounts.map((acc: Record<string, any>) => this.sanitizePayoutAccount(acc, adminActor.role))
         : [],
       services: canVerifyPartnersAndServices ? rawServices : [],
       bookings: rawBookings.map((b: Record<string, any>) =>
