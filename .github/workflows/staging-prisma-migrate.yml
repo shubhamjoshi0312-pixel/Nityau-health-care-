@@ -183,11 +183,15 @@ jobs:
           test -f backend/prisma/migrations/20261023000000_phase10e_postgres_concurrency_indexes/migration.sql
           test -f backend/prisma/migrations/20261115000000_cp4_homecare_booking_active_unique_index/migration.sql
           test -f backend/prisma/migrations/20261119000000_cp45_partner_service_marketplace/migration.sql
+          test -f backend/prisma/migrations/20261208000000_medical_records_and_google_drive_storage/migration.sql
+          test -f backend/prisma/migrations/20261208010000_google_drive_oauth_one_time_state/migration.sql
           test -f backend/prisma/migrations/20261208020000_cp46_marketplace_audit_columns/migration.sql
           test -f backend/prisma/migrations/20261209000000_medical_records_google_drive/migration.sql
           test -f backend/prisma/migrations/20261210000000_lab_test_selection_drafts/migration.sql
+          test -f backend/prisma/migrations/20261210010000_lab_sample_tracking_and_storage_health/migration.sql
+          test -f backend/prisma/migrations/20261211000000_lab_weekly_schedule_collector_contact/migration.sql
           test -f backend/prisma/migrations/20261212000000_staff_availability_service_pincode/migration.sql
-          echo "Verified Prisma schema and all 8 required migration SQL files."
+          echo "Verified Prisma schema and all 12 required migration SQL files."
 
       - name: Install locked backend dependencies (including devDependencies)
         working-directory: backend
@@ -399,7 +403,7 @@ jobs:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
         run: npm run migrate:deploy
 
-      - name: Verify post-migration schema status and 8-migration invariants
+      - name: Verify post-migration schema status and 12-migration invariants
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
@@ -415,9 +419,13 @@ jobs:
             '20261023000000_phase10e_postgres_concurrency_indexes',
             '20261115000000_cp4_homecare_booking_active_unique_index',
             '20261119000000_cp45_partner_service_marketplace',
+            '20261208000000_medical_records_and_google_drive_storage',
+            '20261208010000_google_drive_oauth_one_time_state',
             '20261208020000_cp46_marketplace_audit_columns',
             '20261209000000_medical_records_google_drive',
             '20261210000000_lab_test_selection_drafts',
+            '20261210010000_lab_sample_tracking_and_storage_health',
+            '20261211000000_lab_weekly_schedule_collector_contact',
             '20261212000000_staff_availability_service_pincode'
           ];
 
@@ -449,7 +457,9 @@ jobs:
             const requiredColumns = [
               ['PartnerServicePriceHistory', 'changeReason', 'text', 'YES'],
               ['PaymentWebhookEventReceipt', 'rawTimestampHeader', 'text', 'NO'],
-              ['PaymentWebhookEventReceipt', 'eventTimestamp', 'timestamp with time zone', 'NO']
+              ['PaymentWebhookEventReceipt', 'eventTimestamp', 'timestamp with time zone', 'NO'],
+              ['PartnerProfile', 'weeklyScheduleJson', 'text', 'YES'],
+              ['LabSampleTracking', 'collectorMobile', 'text', 'YES']
             ];
             const columnRows = await prisma.$queryRaw`
               SELECT table_name, column_name, data_type, is_nullable
@@ -457,7 +467,9 @@ jobs:
               WHERE table_schema = current_schema()
                 AND (
                   (table_name = 'PartnerServicePriceHistory' AND column_name = 'changeReason') OR
-                  (table_name = 'PaymentWebhookEventReceipt' AND column_name IN ('rawTimestampHeader', 'eventTimestamp'))
+                  (table_name = 'PaymentWebhookEventReceipt' AND column_name IN ('rawTimestampHeader', 'eventTimestamp')) OR
+                  (table_name = 'PartnerProfile' AND column_name = 'weeklyScheduleJson') OR
+                  (table_name = 'LabSampleTracking' AND column_name = 'collectorMobile')
                 )
             `;
             for (const [tableName, columnName, dataType, nullable] of requiredColumns) {
@@ -511,8 +523,24 @@ jobs:
               }
             }
 
+            const labTables = ['PartnerLabTestSelection', 'LabSampleTracking'];
+            const labTableRows = await prisma.$queryRaw`
+              SELECT table_name
+              FROM information_schema.tables
+              WHERE table_schema = current_schema()
+                AND table_type = 'BASE TABLE'
+                AND table_name = ANY(${labTables})
+            `;
+            const existingLabTables = new Set(labTableRows.map((row) => String(row.table_name)));
+            for (const tableName of labTables) {
+              if (!existingLabTables.has(tableName)) {
+                console.error(`Post-migration check failed: required lab workflow table ${tableName} is missing.`);
+                process.exitCode = 1;
+              }
+            }
+
             if (!process.exitCode) {
-              console.log('Verified all 8 Prisma migrations, CP46 columns, 5 Medical Records tables, and btree_gist extension in staging.');
+              console.log('Verified all 12 Prisma migrations, CP46 columns, medical records, lab workflow tables, staff pincode, and btree_gist extension in staging.');
             }
           } finally {
             await prisma.$disconnect();
