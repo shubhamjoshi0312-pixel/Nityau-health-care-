@@ -1591,11 +1591,16 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       }
       const { user: userWhere, ...profileWhere } = where;
       const user = this.usersById.get(String(item.userId));
+      const userRelationFilter = userWhere as Record<string, unknown>;
+      const normalizedUserWhere =
+        userRelationFilter.is && typeof userRelationFilter.is === 'object'
+          ? (userRelationFilter.is as Record<string, unknown>)
+          : userRelationFilter;
       return Boolean(
         user &&
           matchesWhereClause(
             user as unknown as Record<string, any>,
-            userWhere as Record<string, unknown>
+            normalizedUserWhere
           ) &&
           matchesWhereClause(item, profileWhere)
       );
