@@ -165,7 +165,8 @@ export class GoogleDrivePrivateStorageProvider
 
   private hasEncryptionKeyConfigured(): boolean {
     if (!isStagingOrProductionEnv(env.NODE_ENV)) {
-      return Boolean(env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY) || true;
+      // Development and test use a derived fallback key; staging/production require an explicit key.
+      return true;
     }
     const key = env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY;
     return (
