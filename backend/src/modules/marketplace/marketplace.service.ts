@@ -29,6 +29,7 @@ import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import {
   decryptFieldAes256Gcm,
+  deriveTeleconsultSession,
   encryptFieldAes256Gcm,
   generateSixDigitOtp,
   hashCompletionOtpHmac,
@@ -610,6 +611,34 @@ export class MarketplaceService {
       }
     }
 
+    // Secure per-booking Video Consultation room URL (only for active TELECONSULTATION bookings
+    // viewed by the booking patient or assigned healthcare partner — never Finance Admin).
+    const activeTeleconsultStatuses = new Set<string>([
+      MarketplaceBookingStatus.CONFIRMED,
+      MarketplaceBookingStatus.PARTNER_ACCEPTED,
+      MarketplaceBookingStatus.IN_PROGRESS,
+    ]);
+    const canJoinTeleconsult =
+      !isFinanceAdmin &&
+      booking.deliveryMode === ServiceDeliveryMode.TELECONSULTATION &&
+      activeTeleconsultStatuses.has(String(booking.bookingStatus)) &&
+      (Boolean(options.isPatientOwner) || PARTNER_USER_ROLES.has(options.viewerRole));
+
+    if (canJoinTeleconsult) {
+      const session = deriveTeleconsultSession({
+        bookingId: String(booking.id),
+        patientId: String(booking.patientId),
+        partnerProfileId: String(booking.partnerProfileId),
+      });
+      out.teleconsultRoomCode = session.roomCode;
+      out.teleconsultJoinUrl = session.joinUrl;
+      out.teleconsultProvider = session.provider;
+    } else {
+      out.teleconsultRoomCode = null;
+      out.teleconsultJoinUrl = null;
+      out.teleconsultProvider = null;
+    }
+
     return out;
   }
 
@@ -1147,6 +1176,30 @@ export class MarketplaceService {
         if (profile.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
           throw new AppError(
             'Partner account is SUSPENDED and cannot create or modify marketplace services',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
+        if (
+          input.deliveryMode === ServiceDeliveryMode.TELECONSULTATION &&
+          profile.partnerCategory !== PartnerCategory.DOCTOR &&
+          profile.partnerCategory !== PartnerCategory.PHYSIOTHERAPIST &&
+          profile.partnerCategory !== PartnerCategory.HOSPITAL_PARTNER
+        ) {
+          throw new AppError(
+            'Video teleconsultation services can only be published by verified Doctors, Physiotherapists, or Hospitals.',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
+        if (
+          input.deliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY &&
+          profile.partnerCategory !== PartnerCategory.PHARMACY &&
+          profile.partnerCategory !== PartnerCategory.DELIVERY_PARTNER &&
+          profile.partnerCategory !== PartnerCategory.HOSPITAL_PARTNER
+        ) {
+          throw new AppError(
+            'Medicine delivery services can only be published by verified Pharmacies, Delivery Partners, or Hospitals.',
             403,
             ErrorCodes.INSUFFICIENT_PERMISSIONS
           );

@@ -136,13 +136,23 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <strong>{t('भूमिका / Role:', 'Role:')}</strong> {user.role}
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginTop: '1rem' }}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
-          >
-            {t('मेरी बुकिंग देखें', 'View My Bookings')}
-          </button>
+          {user.role !== 'PATIENT' ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
+            >
+              {t('पार्टनर डैशबोर्ड खोलें', 'Open Partner Dashboard')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
+            >
+              {t('मेरी बुकिंग देखें', 'View My Bookings')}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-outline"
@@ -331,6 +341,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 ? t('सुरक्षित लॉगिन करें', 'Sign In Securely')
                 : t('खाता पंजीकृत करें', 'Create Account')}
           </button>
+
+          {mode === 'LOGIN' && (
+            <details style={{ marginTop: '0.85rem', fontSize: '0.85rem', color: 'var(--nitya-text-secondary)' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--nitya-deep-emerald)' }}>
+                {t('पासवर्ड भूल गए? (Forgot Password?)', 'Forgot Password?')}
+              </summary>
+              <p style={{ marginTop: '0.45rem', marginBottom: 0 }}>
+                {t(
+                  'खाते की सुरक्षा के लिए पासवर्ड रीसेट केवल AYUVDWAR एडमिन सत्यापन के बाद किया जाता है। अपने पंजीकृत 10-अंकीय मोबाइल नंबर के साथ AYUVDWAR सहायता टीम से संपर्क करें; नया अस्थायी पासवर्ड मिलने के बाद आप अपनी प्रोफ़ाइल से पासवर्ड बदल सकते हैं।',
+                  'For account security, password resets are performed via audited AYUVDWAR Admin verification. Contact AYUVDWAR Support with your registered 10-digit mobile number; once reset, sign in and update your password in your profile.'
+                )}
+              </p>
+            </details>
+          )}
         </form>
       </div>
     </div>

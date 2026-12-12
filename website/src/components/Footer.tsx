@@ -83,6 +83,24 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 {t('होम-केयर नर्सिंग एवं GDA', 'Home-Care Nursing & GDA')}
               </button>
             </li>
+            <li>
+              <button
+                type="button"
+                className="footer-link-btn"
+                onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'PHYSIOTHERAPIST' })}
+              >
+                {t('फिजियोथेरेपी सेवा', 'Physiotherapy')}
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className="footer-link-btn"
+                onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'HOSPITAL' })}
+              >
+                {t('अस्पताल एवं नर्सिंग होम', 'Hospitals & Nursing Homes')}
+              </button>
+            </li>
           </ul>
         </div>
 

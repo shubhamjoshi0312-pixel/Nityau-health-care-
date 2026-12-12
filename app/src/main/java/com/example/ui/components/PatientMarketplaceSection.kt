@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -1270,14 +1272,64 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "भुगतान स्थिति: ${booking.paymentStatus} • रिफंड स्थिति: ${booking.refundStatus}"
+                      "भुगतान स्थिति: ${booking.paymentStatus} • रिफंड स्थिति: ${booking.refundStatus} • मोड: ${booking.deliveryMode}"
                     else
-                      "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
+                      "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus} • Mode: ${booking.deliveryMode}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
                     modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
                   )
+
+                  val safeTeleconsultUrl = booking.teleconsultJoinUrl?.takeIf { it.startsWith("https://") }
+                  if (booking.deliveryMode == "TELECONSULTATION" && safeTeleconsultUrl != null) {
+                    Card(
+                      shape = RoundedCornerShape(8.dp),
+                      colors = CardDefaults.cardColors(containerColor = SuccessLight),
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_video_consult_card_${booking.id}")
+                    ) {
+                      Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                      ) {
+                        Text(
+                          text = if (isHindi)
+                            "वीडियो परामर्श सत्र तैयार है (सुरक्षित एन्क्रिप्टेड कक्ष)"
+                          else
+                            "Video Consultation Room Ready (Encrypted Session)",
+                          fontWeight = FontWeight.Bold,
+                          fontSize = 12.sp,
+                          color = SuccessGreen
+                        )
+                        Button(
+                          onClick = {
+                            try {
+                              val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeTeleconsultUrl))
+                              context.startActivity(intent)
+                            } catch (_: Exception) {
+                              actionFeedbackBanner = false to (
+                                if (isHindi) "वीडियो कॉल लिंक खोलने के लिए ब्राउज़र नहीं मिला।"
+                                else "No browser app found to open the video consultation link."
+                              )
+                            }
+                          },
+                          colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                          modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("marketplace_join_video_btn_${booking.id}")
+                        ) {
+                          Icon(Icons.Filled.VideoCall, contentDescription = "Join Video Consultation", modifier = Modifier.size(18.dp))
+                          Spacer(modifier = Modifier.width(6.dp))
+                          Text(
+                            text = if (isHindi) "वीडियो कॉल से जुड़ें (Join Video Consultation)" else "Join Video Consultation",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                          )
+                        }
+                      }
+                    }
+                  }
 
                   // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
                   if (

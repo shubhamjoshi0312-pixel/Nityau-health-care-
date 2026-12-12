@@ -185,6 +185,9 @@ export interface MarketplaceBookingRecord {
   completionOtpPlaintext?: string | null;
   patientAddress?: string | null;
   clinicalNotes?: string | null;
+  teleconsultRoomCode?: string | null;
+  teleconsultJoinUrl?: string | null;
+  teleconsultProvider?: string | null;
   createdAt: string;
   partnerSummary?: {
     id: string;

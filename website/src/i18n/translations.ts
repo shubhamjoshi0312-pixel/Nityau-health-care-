@@ -10,7 +10,10 @@ export type ServiceRouteKey =
   | 'LABORATORY'
   | 'PHLEBOTOMIST'
   | 'PHARMACY'
-  | 'HOME_CARE';
+  | 'HOME_CARE'
+  | 'PHYSIOTHERAPIST'
+  | 'HOSPITAL'
+  | 'DELIVERY';
 
 export interface DedicatedServiceMeta {
   key: ServiceRouteKey;
@@ -26,16 +29,16 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
     key: 'DOCTOR',
     partnerCategory: 'DOCTOR',
     title: {
-      hi: 'डॉक्टर परामर्श',
-      en: 'Doctor Consultation',
+      hi: 'डॉक्टर परामर्श (क्लिनिक, घर व वीडियो कॉल)',
+      en: 'Doctor Consultation (Clinic, Home & Video)',
     },
     subtitle: {
-      hi: 'टोडाभीम और आसपास के पंजीकृत चिकित्सकों से क्लिनिक या घर पर परामर्श बुक करें',
-      en: 'Book verified registered medical practitioners for clinic or home visits in Todabhim',
+      hi: 'सत्यापित डॉक्टरों से क्लिनिक विज़िट, होम विज़िट या सुरक्षित वीडियो कॉल परामर्श बुक करें',
+      en: 'Book verified registered doctors for clinic visits, home visits, or secure video teleconsultation',
     },
     badge: {
-      hi: 'लाइसेंस सत्यापन के बाद ही डॉक्टर सूची में दिखेंगे',
-      en: 'Registered Medical Practitioners',
+      hi: 'लाइसेंस सत्यापन • वीडियो व क्लिनिक परामर्श',
+      en: 'Verified Doctors • Clinic, Home & Video',
     },
     clinicalNotePrompt: {
       hi: 'मुख्य लक्षण या समस्या लिखें (जैसे बुखार, रक्तचाप, पेट दर्द)',
@@ -51,7 +54,7 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
     },
     subtitle: {
       hi: 'सत्यापित डायग्नोस्टिक लैब में रक्त, मूत्र एवं स्वास्थ्य जांच स्लॉट बुक करें',
-      en: 'Reserve diagnostic test slots with verified pathology laboratories in Todabhim',
+      en: 'Reserve diagnostic test slots with verified pathology laboratories',
     },
     badge: {
       hi: 'सत्यापित पैथोलॉजी लैब',
@@ -87,11 +90,11 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
     partnerCategory: 'PHARMACY',
     title: {
       hi: 'दवा एवं फार्मेसी ऑर्डर',
-      en: 'Pharmacy & Medicine Ordering',
+      en: 'Pharmacy & Medicine Delivery',
     },
     subtitle: {
-      hi: 'लाइसेंस प्राप्त फार्मेसी पार्टनर की जानकारी देखें। ऑनलाइन दवा ऑर्डर और डिलीवरी अभी सक्रिय नहीं है।',
-      en: 'View licensed pharmacy partner information. Online medicine ordering and delivery are not enabled yet.',
+      hi: 'लाइसेंस प्राप्त फार्मेसी से स्टोर पिकअप या घर पर दवा डिलीवरी के लिए ऑर्डर बुक करें',
+      en: 'Book prescription pickup or home medicine delivery with verified licensed pharmacies',
     },
     badge: {
       hi: 'लाइसेंस प्राप्त फार्मेसी (Licensed Pharmacy)',
@@ -120,6 +123,66 @@ export const DEDICATED_SERVICES: Record<ServiceRouteKey, DedicatedServiceMeta> =
     clinicalNotePrompt: {
       hi: 'रोगी की स्थिति और आवश्यक नर्सिंग देखभाल (जैसे IV ड्रिप, ड्रेसिंग, बुजुर्ग देखभाल) लिखें',
       en: 'Describe patient condition and nursing care requirements (e.g., wound dressing, vitals monitoring, mobility support)',
+    },
+  },
+  PHYSIOTHERAPIST: {
+    key: 'PHYSIOTHERAPIST',
+    partnerCategory: 'PHYSIOTHERAPIST',
+    title: {
+      hi: 'फिजियोथेरेपी सेवा (घर, क्लिनिक व वीडियो)',
+      en: 'Physiotherapy (Home, Clinic & Video)',
+    },
+    subtitle: {
+      hi: 'सत्यापित फिजियोथेरेपिस्ट से जोड़ों के दर्द, सर्जरी के बाद रिकवरी और रिहैबिलिटेशन सत्र बुक करें',
+      en: 'Book certified physiotherapists for post-surgery rehab, mobility recovery, and home or video sessions',
+    },
+    badge: {
+      hi: 'सत्यापित फिजियोथेरेपिस्ट',
+      en: 'Certified Physiotherapists',
+    },
+    clinicalNotePrompt: {
+      hi: 'दर्द का स्थान, चोट या सर्जरी का विवरण लिखें',
+      en: 'Describe pain area, mobility concern, or post-surgery recovery details',
+    },
+  },
+  HOSPITAL: {
+    key: 'HOSPITAL',
+    partnerCategory: 'HOSPITAL_PARTNER',
+    title: {
+      hi: 'अस्पताल एवं नर्सिंग होम सेवाएँ',
+      en: 'Hospitals & Nursing Homes',
+    },
+    subtitle: {
+      hi: 'सत्यापित अस्पतालों और नर्सिंग होम में OPD, जांच या विशेषज्ञ परामर्श स्लॉट बुक करें',
+      en: 'Book OPD, diagnostic, or specialist appointments at verified partner hospitals and nursing homes',
+    },
+    badge: {
+      hi: 'सत्यापित अस्पताल नेटवर्क',
+      en: 'Verified Hospital Partners',
+    },
+    clinicalNotePrompt: {
+      hi: 'विभाग, डॉक्टर या आवश्यक अस्पताल सेवा का विवरण लिखें',
+      en: 'Specify department, specialist, or hospital appointment details',
+    },
+  },
+  DELIVERY: {
+    key: 'DELIVERY',
+    partnerCategory: 'DELIVERY_PARTNER',
+    title: {
+      hi: 'मेडिकल एवं दवा डिलीवरी सेवा',
+      en: 'Medical & Medicine Delivery',
+    },
+    subtitle: {
+      hi: 'सत्यापित मेडिकल डिलीवरी पार्टनर से सुरक्षित और OTP-सत्यापित होम डिलीवरी बुक करें',
+      en: 'Book OTP-verified doorstep medical and medicine delivery with verified delivery partners',
+    },
+    badge: {
+      hi: 'OTP सत्यापित मेडिकल डिलीवरी',
+      en: 'OTP-Verified Medical Delivery',
+    },
+    clinicalNotePrompt: {
+      hi: 'डिलीवरी निर्देश, फार्मेसी नाम या आवश्यक दवा विवरण लिखें',
+      en: 'Add delivery instructions, pickup pharmacy details, or package notes',
     },
   },
 };

@@ -64,6 +64,7 @@ fun PartnerMedicalRecordsSection(
   var sampleStatus by remember { mutableStateOf("SAMPLE_COLLECTED") }
   var sampleReason by remember { mutableStateOf("") }
   var collectorName by remember { mutableStateOf("") }
+  var collectorPhone by remember { mutableStateOf("") }
   var sampleNotes by remember { mutableStateOf("") }
 
   // Lab Report Upload State
@@ -91,6 +92,7 @@ fun PartnerMedicalRecordsSection(
       sampleBarcode = tr.sampleBarcode
       sampleStatus = tr.status.ifBlank { "SAMPLE_COLLECTED" }
       collectorName = tr.collectorName.orEmpty()
+      collectorPhone = tr.collectorPhone.orEmpty()
       sampleReason = tr.statusReason.orEmpty()
       sampleNotes = tr.notes.orEmpty()
     } ?: run {
@@ -376,6 +378,14 @@ fun PartnerMedicalRecordsSection(
               )
             }
 
+            OutlinedTextField(
+              value = collectorPhone,
+              onValueChange = { collectorPhone = it.filter(Char::isDigit).take(10) },
+              label = { Text(if (isHindi) "कलेक्टर मोबाइल नंबर (10 अंक)" else "Collector Mobile (10 digits)", fontSize = 11.sp) },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth().testTag("partner_lab_collector_phone_input")
+            )
+
             // Sample Type Selection
             Text(
               text = if (isHindi) "सैंपल का प्रकार:" else "Sample Type:",
@@ -470,6 +480,7 @@ fun PartnerMedicalRecordsSection(
                     status = sampleStatus,
                     reason = sampleReason.takeIf { it.isNotBlank() },
                     collectorName = collectorName.takeIf { it.isNotBlank() },
+                    collectorPhone = collectorPhone.takeIf { it.length == 10 },
                     notes = sampleNotes.takeIf { it.isNotBlank() }
                   )
                   isSubmitting = false

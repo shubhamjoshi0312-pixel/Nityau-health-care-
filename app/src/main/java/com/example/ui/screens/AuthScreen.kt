@@ -1335,6 +1335,20 @@ fun AuthScreen(
               }
             }
 
+            if (!isRegistering && !isOtpMode) {
+              Text(
+                text = if (isHindi) {
+                  "पासवर्ड भूल गए? ऊपर 'OTP से लॉगिन करें' चुनें या सत्यापित पासवर्ड रीसेट के लिए AYUVDWAR सहायता से संपर्क करें।"
+                } else {
+                  "Forgot password? Use 'Login via OTP' above or contact AYUVDWAR support for an audited password reset."
+                },
+                fontSize = 11.sp,
+                color = TextMuted,
+                lineHeight = 15.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+              )
+            }
+
             // Explicit Separate Debug-Only Offline Demo Sandbox Option
             if (patientFlowController.isDebugSandboxEnabled) {
               HorizontalDivider(
@@ -1431,11 +1445,11 @@ fun AuthScreen(
               }
             }
           } else {
-            // Clinical Staff Flow (Preserved intact)
+            // Partner & Clinical Staff Portal Flow (All 11 Partner Categories + Admin RBAC Roles)
             Text(
               text = when {
                 isRemoteBackendConfigured ->
-                  if (isHindi) "स्टाफ पोर्टल (सर्वर प्रमाणीकरण)" else "Staff Portal (Server Auth)"
+                  if (isHindi) "पार्टनर व स्टाफ पोर्टल (सर्वर प्रमाणीकरण)" else "Partner & Staff Portal (Server Auth)"
                 patientFlowController.isDebugSandboxEnabled ->
                   if (isHindi) "स्टाफ पोर्टल (लोकल डेमो)" else "Staff Portal (Local Demo)"
                 else ->
@@ -1450,9 +1464,9 @@ fun AuthScreen(
               text = when {
                 isRemoteBackendConfigured ->
                   if (isHindi)
-                    "आयुव्द्वार बैकएंड सर्वर RBAC प्रमाणीकरण सक्रिय"
+                    "डॉक्टर, लैब, नर्स, GDA, फिजियो, फ्लेबोटोमिस्ट, फार्मेसी, डिलीवरी, अस्पताल व एडमिन — आपका रोल सर्वर से स्वतः सत्यापित होता है"
                   else
-                    "Verified against AYUVDWAR backend RBAC (/api/v1/auth/login)"
+                    "Doctor, Lab, Nurse, GDA, Physio, Phlebotomist, Pharmacy, Delivery, Hospital & Admin — role verified automatically via server RBAC"
                 patientFlowController.isDebugSandboxEnabled ->
                   if (isHindi)
                     "लोकल डेमो सैंडबॉक्स • वास्तविक अस्पताल RBAC सर्वर आवश्यक है"
@@ -1469,31 +1483,33 @@ fun AuthScreen(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            Text(
-              text = if (isHindi) "क्लिनिकल पद चुनें (Staff Role):" else "Select Clinical Role:",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = TextDark
-            )
-            Spacer(modifier = Modifier.height(6.dp))
+            if (!isRemoteBackendConfigured) {
+              Text(
+                text = if (isHindi) "क्लिनिकल पद चुनें (Demo Role):" else "Select Demo Clinical Role:",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextDark
+              )
+              Spacer(modifier = Modifier.height(6.dp))
 
-            staffRoles.forEach { role ->
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                RadioButton(
-                  selected = selectedStaffRole == role,
-                  onClick = { selectedStaffRole = role },
-                  enabled = !isSubmitting
-                )
-                Text(text = role, fontSize = 13.sp, color = TextDark)
+              staffRoles.forEach { role ->
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  RadioButton(
+                    selected = selectedStaffRole == role,
+                    onClick = { selectedStaffRole = role },
+                    enabled = !isSubmitting
+                  )
+                  Text(text = role, fontSize = 13.sp, color = TextDark)
+                }
               }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
+              Spacer(modifier = Modifier.height(12.dp))
+            }
 
             OutlinedTextField(
               value = mobileNumber,
@@ -1664,7 +1680,7 @@ fun AuthScreen(
               Text(
                 text = when {
                   isRemoteBackendConfigured ->
-                    if (isHindi) "सर्वर स्टाफ कंसोल में प्रवेश करें" else "Sign In to Staff Console"
+                    if (isHindi) "पार्टनर / स्टाफ कंसोल में प्रवेश करें" else "Sign In to Partner / Staff Console"
                   patientFlowController.isDebugSandboxEnabled ->
                     if (isHindi) "डेमो स्टाफ कंसोल में प्रवेश करें" else "Enter Demo Staff Console"
                   else ->
@@ -1673,6 +1689,17 @@ fun AuthScreen(
                 fontWeight = FontWeight.Bold
               )
             }
+            Text(
+              text = if (isHindi) {
+                "पासवर्ड भूल गए? सत्यापित पासवर्ड रीसेट के लिए AYUVDWAR एडमिन सहायता से संपर्क करें।"
+              } else {
+                "Forgot password? Contact AYUVDWAR Super Admin support for an audited password reset."
+              },
+              fontSize = 11.sp,
+              color = TextMuted,
+              lineHeight = 15.sp,
+              modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            )
           }
         }
       }

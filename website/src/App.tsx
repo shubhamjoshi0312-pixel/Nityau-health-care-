@@ -49,10 +49,40 @@ function isAppPageRoute(value: unknown): value is AppPageRoute {
     case 'AUTH':
       return route.initialMode === undefined || route.initialMode === 'LOGIN' || route.initialMode === 'REGISTER';
     case 'SERVICE_BOOKING':
-      return ['DOCTOR', 'LABORATORY', 'PHLEBOTOMIST', 'PHARMACY', 'HOME_CARE'].includes(String(route.serviceKey));
+      return [
+        'DOCTOR',
+        'LABORATORY',
+        'PHLEBOTOMIST',
+        'PHARMACY',
+        'HOME_CARE',
+        'PHYSIOTHERAPIST',
+        'HOSPITAL',
+        'DELIVERY',
+      ].includes(String(route.serviceKey));
     default:
       return false;
   }
+}
+
+const PARTNER_PORTAL_ROLES = new Set([
+  'DOCTOR',
+  'LAB',
+  'STAFF_NURSE',
+  'CRITICAL_CARE_NURSE',
+  'ICU_NURSE',
+  'GDA',
+  'PHYSIOTHERAPIST',
+  'PHLEBOTOMIST',
+  'PHARMACY',
+  'DELIVERY',
+  'HOSPITAL',
+]);
+
+function defaultLandingRouteForRole(role?: string): Exclude<AppPageRoute, { page: 'AUTH' }> {
+  if (role && PARTNER_PORTAL_ROLES.has(role)) {
+    return { page: 'PARTNER_ONBOARDING' };
+  }
+  return { page: 'HOME' };
 }
 
 function readHistoryRoute(): AppPageRoute | null {
@@ -88,9 +118,9 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     if (user && route.page === 'AUTH') {
-      const homeRoute: AppPageRoute = { page: 'HOME' };
-      setRoute(homeRoute);
-      writeHistoryRoute(homeRoute, true);
+      const landingRoute = defaultLandingRouteForRole(user.role);
+      setRoute(landingRoute);
+      writeHistoryRoute(landingRoute, true);
     }
     if (!user && !isInitializing) {
       const authRoute: AppPageRoute = { page: 'AUTH', initialMode: 'LOGIN' };
@@ -109,10 +139,11 @@ const AppContent: React.FC = () => {
         return;
       }
 
+      const fallbackRoute = defaultLandingRouteForRole(user.role);
       const nextRoute =
         historyRoute && historyRoute.page !== 'AUTH'
           ? historyRoute
-          : ({ page: 'HOME' } as const);
+          : fallbackRoute;
       setRoute(nextRoute);
       if (!historyRoute || historyRoute.page === 'AUTH') {
         writeHistoryRoute(nextRoute, true);
@@ -183,12 +214,12 @@ const AppContent: React.FC = () => {
           <section className="public-services">
             <div className="public-section-heading"><span>{t('हमारी सेवाएँ','OUR SERVICES')}</span><h2>{t('देखभाल की ज़रूरतों के लिए एक जगह','One place for your care needs')}</h2></div>
             <div className="public-service-grid">
-              <article><b>🩺</b><h3>{t('डॉक्टर परामर्श','Doctor consultation')}</h3><p>{t('सत्यापित डॉक्टरों से क्लिनिक या घर पर परामर्श, उपलब्धता के अनुसार।','Doctor consultation at clinics or homes, subject to verified provider availability.')}</p></article>
+              <article><b>🩺</b><h3>{t('डॉक्टर परामर्श','Doctor consultation')}</h3><p>{t('सत्यापित डॉक्टरों से क्लिनिक, घर पर या सुरक्षित वीडियो कॉल परामर्श।','Verified doctors for clinic visits, home visits, or secure video teleconsultation.')}</p></article>
               <article><b>🧪</b><h3>{t('लैब टेस्ट','Lab tests')}</h3><p>{t('जाँच की जानकारी और उपलब्धता के अनुसार सैंपल कलेक्शन।','Test information and sample collection subject to availability.')}</p></article>
-              <article><b>💊</b><h3>{t('दवाइयाँ','Medicines')}</h3><p>{t('लाइसेंस प्राप्त फार्मेसी की जानकारी; ऑनलाइन दवा ऑर्डर और डिलीवरी अभी सक्रिय नहीं है।','Licensed pharmacy information; online medicine ordering and delivery are not enabled yet.')}</p></article>
+              <article><b>💊</b><h3>{t('दवाइयाँ व फार्मेसी','Medicines & Pharmacy')}</h3><p>{t('लाइसेंस प्राप्त फार्मेसी से स्टोर पिकअप या घर पर दवा डिलीवरी बुकिंग।','Book prescription pickup or home medicine delivery from verified licensed pharmacies.')}</p></article>
               <article><b>🧑‍⚕️</b><h3>{t('होम नर्सिंग','Home nursing')}</h3><p>{t('उपलब्धता के अनुसार घर पर नर्सिंग सहायता।','Home nursing support subject to availability.')}</p></article>
-              <article><b>🏥</b><h3>{t('अस्पताल सहायता','Hospital support')}</h3><p>{t('सत्यापित अस्पताल और नर्सिंग होम की जानकारी, उपलब्धता के अनुसार।','Verified hospital and nursing-home information, subject to availability.')}</p></article>
-              <article><b>🫁</b><h3>{t('मेडिकल उपकरण','Medical equipment')}</h3><p>{t('मेडिकल उपकरणों की ऑनलाइन बुकिंग अभी सक्रिय नहीं है।','Online medical-equipment booking is not enabled yet.')}</p></article>
+              <article><b>🏥</b><h3>{t('अस्पताल सहायता','Hospital support')}</h3><p>{t('सत्यापित अस्पताल और नर्सिंग होम में OPD व विशेषज्ञ बुकिंग।','Verified hospital and nursing-home appointments subject to availability.')}</p></article>
+              <article><b>🦴</b><h3>{t('फिजियोथेरेपी','Physiotherapy')}</h3><p>{t('घर, क्लिनिक या वीडियो पर सत्यापित फिजियोथेरेपी सत्र।','Certified home, clinic, and video physiotherapy sessions.')}</p></article>
             </div>
           </section>
           <div className="public-emergency">{t('आपातकाल में बुकिंग का इंतज़ार न करें। भारत में 112 या उपलब्ध एम्बुलेंस सहायता 108 पर कॉल करें।','In an emergency, do not wait for a booking. Call 112 or ambulance assistance 108 where available in India.')}</div>
@@ -198,7 +229,7 @@ const AppContent: React.FC = () => {
     );
   }
 
-  const activeRoute = (route.page === 'AUTH' ? { page: 'HOME' } : route) as Exclude<AppPageRoute, { page: 'AUTH' }>;
+  const activeRoute = (route.page === 'AUTH' ? defaultLandingRouteForRole(user.role) : route) as Exclude<AppPageRoute, { page: 'AUTH' }>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>

@@ -80,7 +80,8 @@ data class RemoteLabSampleTracking(
   val collectorName: String?,
   val notes: String?,
   val eventHistory: List<RemoteLabSampleEvent>,
-  val updatedAt: String
+  val updatedAt: String,
+  val collectorPhone: String? = null
 )
 
 data class RemoteLabDashboardSummary(
@@ -269,7 +270,8 @@ class BackendMedicalRecordsRepository(
         collectorName = json.optString("collectorName").takeIf { it.isNotBlank() && it != "null" },
         notes = json.optString("notes").takeIf { it.isNotBlank() && it != "null" },
         eventHistory = events,
-        updatedAt = json.optString("updatedAt")
+        updatedAt = json.optString("updatedAt"),
+        collectorPhone = json.optString("collectorPhone").takeIf { it.isNotBlank() && it != "null" }
       )
     }
 
@@ -666,7 +668,8 @@ class BackendMedicalRecordsRepository(
     status: String,
     reason: String? = null,
     collectorName: String? = null,
-    notes: String? = null
+    notes: String? = null,
+    collectorPhone: String? = null
   ): BackendApiResult<RemoteLabSampleTracking> {
     val payload = JSONObject().apply {
       put("sampleType", sampleType.trim().uppercase())
@@ -674,6 +677,7 @@ class BackendMedicalRecordsRepository(
       put("status", status.trim().uppercase())
       if (!reason.isNullOrBlank()) put("reason", reason.trim())
       if (!collectorName.isNullOrBlank()) put("collectorName", collectorName.trim())
+      if (!collectorPhone.isNullOrBlank()) put("collectorPhone", collectorPhone.trim())
       if (!notes.isNullOrBlank()) put("notes", notes.trim())
     }
     return backendClient.executeJsonRequest(

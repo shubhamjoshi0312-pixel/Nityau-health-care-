@@ -30,7 +30,7 @@ enum class MarketplacePartnerCategory(
     apiCode = "LABORATORY",
     labelEn = "Lab",
     labelHi = "पैथोलॉजी लैब (Lab)",
-    matchingStaffRoles = setOf("LAB_PARTNER", "LABORATORY")
+    matchingStaffRoles = setOf("LAB", "LAB_PARTNER", "LABORATORY")
   ),
   STAFF_NURSE(
     apiCode = "STAFF_NURSE",
@@ -72,19 +72,19 @@ enum class MarketplacePartnerCategory(
     apiCode = "PHARMACY",
     labelEn = "Pharmacy",
     labelHi = "फार्मेसी (Pharmacy)",
-    matchingStaffRoles = setOf("PHARMACY_PARTNER", "PHARMACY")
+    matchingStaffRoles = setOf("PHARMACY", "PHARMACY_PARTNER")
   ),
   DELIVERY_PARTNER(
     apiCode = "DELIVERY_PARTNER",
     labelEn = "Delivery",
     labelHi = "दवा डिलीवरी (Delivery)",
-    matchingStaffRoles = setOf("DELIVERY_PARTNER")
+    matchingStaffRoles = setOf("DELIVERY", "DELIVERY_PARTNER")
   ),
   HOSPITAL_PARTNER(
     apiCode = "HOSPITAL_PARTNER",
     labelEn = "Hospital",
     labelHi = "अस्पताल (Hospital)",
-    matchingStaffRoles = setOf("HOSPITAL_PARTNER")
+    matchingStaffRoles = setOf("HOSPITAL", "HOSPITAL_PARTNER")
   );
 
   companion object {
@@ -255,7 +255,10 @@ data class RemoteMarketplaceBookingDto(
   val durationMinutes: Int?,
   val latestPayment: RemoteMarketplacePaymentDto?,
   val latestRefund: RemoteMarketplaceRefundDto?,
-  val createdAt: String
+  val createdAt: String,
+  val teleconsultRoomCode: String? = null,
+  val teleconsultJoinUrl: String? = null,
+  val teleconsultProvider: String? = null
 )
 
 data class RemotePartnerPayoutAccountDto(
@@ -592,7 +595,10 @@ class BackendMarketplaceRepository(
         durationMinutes = serviceSummary?.optInt("durationMinutes")?.takeIf { it > 0 },
         latestPayment = latestPayObj?.let(::parsePaymentJson),
         latestRefund = latestRefObj?.let(::parseRefundJson),
-        createdAt = json.optString("createdAt", "")
+        createdAt = json.optString("createdAt", ""),
+        teleconsultRoomCode = json.optString("teleconsultRoomCode").takeIf { it.isNotBlank() && it != "null" },
+        teleconsultJoinUrl = json.optString("teleconsultJoinUrl").takeIf { it.isNotBlank() && it != "null" },
+        teleconsultProvider = json.optString("teleconsultProvider").takeIf { it.isNotBlank() && it != "null" }
       )
     }
 
@@ -1106,21 +1112,20 @@ class BackendMarketplaceRepository(
     input: CreatePartnerServiceCatalogInput
   ): BackendApiResult<RemotePartnerServiceCatalogDto> {
     checkProtectedSessionGuard()?.let { return it }
+    val resolvedTitle = input.serviceNameEn.trim().ifBlank { input.serviceCode.trim() }
+    val resolvedDescription = (input.descriptionEn?.trim()?.takeIf { it.length >= 5 }
+      ?: "$resolvedTitle (${input.deliveryMode.replace('_', ' ').lowercase(Locale.ROOT)})")
     val body = JSONObject().apply {
       put("serviceCode", input.serviceCode.trim().uppercase(Locale.ROOT))
-      put("serviceNameEn", input.serviceNameEn.trim())
-      put("serviceNameHi", input.serviceNameHi.trim())
-      if (!input.descriptionEn.isNullOrBlank()) {
-        put("descriptionEn", input.descriptionEn.trim())
+      put("title", resolvedTitle)
+      if (input.serviceNameHi.trim().length >= 2) {
+        put("titleHindi", input.serviceNameHi.trim())
       }
-      if (!input.descriptionHi.isNullOrBlank()) {
-        put("descriptionHi", input.descriptionHi.trim())
-      }
+      put("description", resolvedDescription)
       put("deliveryMode", input.deliveryMode)
-      put("durationMinutes", input.durationMinutes)
+      put("durationMinutes", input.durationMinutes.coerceIn(10, 720))
       put("basePricePaise", input.basePricePaise)
       put("homeVisitFeePaise", input.homeVisitFeePaise)
-      put("maxConcurrentCapacity", input.maxConcurrentCapacity)
     }
     return backendClient.executeJsonRequest(
       method = "POST",
@@ -1171,6 +1176,94 @@ class BackendMarketplaceRepository(
       requiresAuth = true,
       requestBodyJson = body,
       responseParser = ::parseAvailabilitySlotJson
+    )
+  }
+
+  suspend fun updateAvailabilitySlot(
+    slotId: String,
+    isBlocked: Boolean? = null,
+    maxConcurrentCapacity: Int? = null
+  ): BackendApiResult<RemotePartnerAvailabilitySlotDto> {
+    require(slotId.isNotBlank()) { "slotId must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      if (isBlocked != null) put("isBlocked", isBlocked)
+      if (maxConcurrentCapacity != null) put("maxConcurrentCapacity", maxConcurrentCapacity)
+    }
+    return backendClient.executeJsonRequest(
+      method = "PATCH",
+      path = "/api/v1/partner/marketplace/availability-slots/${slotId.trim()}",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = ::parseAvailabilitySlotJson
+    )
+  }
+
+  suspend fun saveLabWeeklySchedule(
+    daysOfWeek: List<Int>,
+    startTime: String,
+    endTime: String,
+    capacity: Int
+  ): BackendApiResult<Pair<Int, Int>> {
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      put("daysOfWeek", JSONArray(daysOfWeek))
+      put("startTime", startTime.trim())
+      put("endTime", endTime.trim())
+      put("slotMinutes", 30)
+      put("capacity", capacity.coerceIn(1, 50))
+      put("timezone", "Asia/Kolkata")
+    }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/partner/marketplace/weekly-schedule",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = { json ->
+        json.optInt("generatedSlots", 0) to json.optInt("horizonDays", 60)
+      }
+    )
+  }
+
+  suspend fun getPartnerLabMasterTests(
+    searchQuery: String? = null
+  ): BackendApiResult<RemoteLabMasterLibraryDto> {
+    checkProtectedSessionGuard()?.let { return it }
+    val querySuffix = if (searchQuery.isNullOrBlank()) {
+      ""
+    } else {
+      "?search=${URLEncoder.encode(searchQuery.trim(), StandardCharsets.UTF_8.name())}"
+    }
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/partner/marketplace/lab-master-tests$querySuffix",
+      requiresAuth = true,
+      responseParser = ::parseLabMasterLibraryJson
+    )
+  }
+
+  suspend fun selectPartnerLabMasterTest(
+    testCode: String,
+    basePricePaise: Long,
+    homeCollectionAvailable: Boolean,
+    homeVisitFeePaise: Long
+  ): BackendApiResult<Boolean> {
+    require(testCode.isNotBlank()) { "testCode must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      put("testCode", testCode.trim().uppercase(Locale.ROOT))
+      put("basePricePaise", basePricePaise)
+      put("homeCollectionAvailable", homeCollectionAvailable)
+      put("homeVisitFeePaise", if (homeCollectionAvailable) homeVisitFeePaise else 0L)
+      put("isEnabled", true)
+      put("submitForApproval", true)
+    }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/partner/marketplace/lab-master-tests",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = { true }
     )
   }
 

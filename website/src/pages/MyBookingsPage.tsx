@@ -428,6 +428,43 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           </div>
                         )}
 
+                        {b.deliveryMode === 'TELECONSULTATION' &&
+                          typeof b.teleconsultJoinUrl === 'string' &&
+                          b.teleconsultJoinUrl.startsWith('https://') && (
+                            <div
+                              className="alert alert-success"
+                              style={{
+                                padding: '0.85rem 1rem',
+                                marginBottom: '0.75rem',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                gap: '0.75rem',
+                              }}
+                            >
+                              <div>
+                                <strong>
+                                  📹 {t('सुरक्षित वीडियो कॉल परामर्श तैयार है', 'Secure Video Consultation Room Ready')}
+                                </strong>
+                                <div style={{ fontSize: '0.82rem', marginTop: '0.2rem' }}>
+                                  {t(
+                                    'अपने तय समय पर डॉक्टर के साथ एन्क्रिप्टेड वीडियो कॉल से जुड़ें।',
+                                    'Join your private encrypted video consultation room with your verified doctor.'
+                                  )}
+                                </div>
+                              </div>
+                              <a
+                                href={b.teleconsultJoinUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn btn-primary"
+                              >
+                                📹 {t('वीडियो कॉल से जुड़ें (Join Video Call)', 'Join Video Consultation')}
+                              </a>
+                            </div>
+                          )}
+
                         {isServiceInProgress && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
                             {t(

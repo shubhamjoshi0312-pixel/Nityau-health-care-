@@ -104,8 +104,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   }, [serviceKey, loadCatalog]);
 
   const filteredItems = catalogItems.filter((item) => {
-    // Do not expose workflows that are not yet implemented end-to-end.
-    if (item.service.deliveryMode === 'TELECONSULTATION' || item.service.deliveryMode === 'MEDICINE_DELIVERY') return false;
     if (!debouncedKeywordFilter.trim()) return true;
     const q = debouncedKeywordFilter.trim().toLowerCase();
     const titleEn = (item.service.title || item.service.serviceNameEn || '').toLowerCase();
@@ -299,9 +297,11 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   onChange={(e) => setDeliveryModeFilter(e.target.value as ServiceDeliveryMode | '')}
                 >
                   <option value="">{t('सभी माध्यम (सभी तरह की सेवाएँ देखें)', 'All modes (show every service)')}</option>
-                  <option value="CLINIC_OR_FACILITY">{t('क्लिनिक में परामर्श (आपको डॉक्टर के क्लिनिक जाना होगा)', 'Clinic visit (you go to the doctor’s clinic)')}</option>
-                  <option value="HOME_VISIT">{t('घर पर परामर्श (डॉक्टर आपके घर आएँगे)', 'Home visit (the doctor comes to your home)')}</option>
-                  <option value="SAMPLE_PICKUP">{t('घर से नमूना संग्रह (लैब कर्मचारी घर से सैंपल लेगा)', 'Home sample collection (a lab worker collects the sample at home)')}</option>
+                  <option value="CLINIC_OR_FACILITY">{t('क्लिनिक में परामर्श (आपको डॉक्टर के क्लिनिक जाना होगा)', 'Clinic visit (you go to the clinic/facility)')}</option>
+                  <option value="HOME_VISIT">{t('घर पर परामर्श (डॉक्टर या विशेषज्ञ आपके घर आएँगे)', 'Home visit (provider visits your home)')}</option>
+                  <option value="TELECONSULTATION">{t('वीडियो कॉल परामर्श (ऑनलाइन सुरक्षित वीडियो कॉल)', 'Video Consultation (secure online video call)')}</option>
+                  <option value="SAMPLE_PICKUP">{t('घर से नमूना संग्रह (लैब कर्मचारी घर से सैंपल लेगा)', 'Home sample collection (lab worker visits home)')}</option>
+                  <option value="MEDICINE_DELIVERY">{t('दवा की होम डिलीवरी (फार्मेसी द्वारा घर पर दवा)', 'Medicine delivery (doorstep pharmacy delivery)')}</option>
                 </select>
               </div>
 

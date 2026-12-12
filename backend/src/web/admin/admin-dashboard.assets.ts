@@ -1990,6 +1990,39 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         });
         wrapper.appendChild(reasonInput);
         wrapper.appendChild(toggleBtn);
+        if (state.currentUser && state.currentUser.role === 'SUPER_ADMIN') {
+          const resetPwBtn = el('button', 'btn btn-secondary', 'Reset Password');
+          resetPwBtn.type = 'button';
+          resetPwBtn.addEventListener('click', async () => {
+            const reason = reasonInput.value.trim();
+            if (reason.length < 5) {
+              showInlineAlert(
+                'users-status-feedback',
+                'Please enter an audit reason of at least 5 characters before resetting a user password.',
+                'error'
+              );
+              return;
+            }
+            const newPassword = window.prompt(
+              'Enter new strong password (min 8 chars with letter + number) for ' + (u.fullName || u.mobile) + ':'
+            );
+            if (!newPassword) return;
+            try {
+              await apiRequest('/api/v1/admin/users/' + encodeURIComponent(u.id) + '/reset-password', {
+                method: 'POST',
+                body: { newPassword: newPassword.trim(), reason },
+              });
+              showInlineAlert(
+                'users-status-feedback',
+                'Password reset completed and audited for ' + (u.fullName || u.mobile) + '. Share the temporary password securely and advise them to change it after sign-in.',
+                'success'
+              );
+            } catch (err) {
+              showInlineAlert('users-status-feedback', err.message, 'error');
+            }
+          });
+          wrapper.appendChild(resetPwBtn);
+        }
         actionTd.appendChild(wrapper);
       }
       tr.appendChild(actionTd);

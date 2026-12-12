@@ -25,6 +25,9 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     'PHLEBOTOMIST',
     'PHARMACY',
     'HOME_CARE',
+    'PHYSIOTHERAPIST',
+    'HOSPITAL',
+    'DELIVERY',
   ];
 
   const handleOpenService = (key: ServiceRouteKey) => {
@@ -57,8 +60,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <p className="hero-subtitle">
           {t(
-            'डॉक्टर परामर्श, लैब जांच, घर से सैंपल संग्रह और होम-केयर सेवाओं के विकल्प देखें। फार्मेसी पार्टनर की जानकारी उपलब्ध है; ऑनलाइन दवा ऑर्डर और डिलीवरी अभी सक्रिय नहीं है। वास्तविक बुकिंग सत्यापित पार्टनर की उपलब्धता और पुष्टि के बाद ही सुनिश्चित होगी.',
-            'Explore doctor consultations, lab tests, home sample collection, and home-care options. Pharmacy information is available, but online medicine ordering and delivery are not enabled yet. A booking is confirmed only after an approved partner accepts it and availability is verified.'
+            'डॉक्टर परामर्श (क्लिनिक, घर व वीडियो कॉल), लैब जांच, घर से सैंपल संग्रह, फार्मेसी दवा डिलीवरी, फिजियोथेरेपी, अस्पताल और होम-केयर सेवाएँ बुक करें। वास्तविक बुकिंग सत्यापित पार्टनर की उपलब्धता और पुष्टि के बाद सुनिश्चित होती है।',
+            'Book verified doctors (clinic, home & video consultation), diagnostic labs, home sample collection, pharmacy medicine delivery, physiotherapy, hospitals, and home-care services. Bookings are confirmed once an approved partner accepts.'
           )}
         </p>
 

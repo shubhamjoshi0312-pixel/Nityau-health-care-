@@ -305,31 +305,84 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
-  it('0b. Inactive video consultation and medicine delivery service modes are rejected', async () => {
-    const setup = await seedVerifiedPartnerWithServiceAndSlot();
-    for (const deliveryMode of [
-      ServiceDeliveryMode.TELECONSULTATION,
-      ServiceDeliveryMode.MEDICINE_DELIVERY,
-    ]) {
-      const rejected = await sendRequest(
-        baseUrl,
-        'POST',
-        '/api/v1/partner/marketplace/services',
-        {
-          token: setup.partnerActor.token,
-          body: {
-            serviceCode: `INACTIVE_${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
-            title: 'Inactive service mode test',
-            description: 'Test-only inactive service mode.',
-            deliveryMode,
-            basePricePaise: 10000,
-            homeVisitFeePaise: 0,
-            durationMinutes: 30,
-          },
-        }
-      );
-      assert.equal(rejected.status, 400);
-    }
+  it('0b. Video consultation and medicine delivery modes enforce partner-category eligibility', async () => {
+    const doctorSetup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.DOCTOR });
+    const allowedVideo = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/services',
+      {
+        token: doctorSetup.partnerActor.token,
+        body: {
+          serviceCode: `VID_${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+          title: 'Doctor Video Consultation',
+          description: 'Encrypted video teleconsultation with verified doctor.',
+          deliveryMode: ServiceDeliveryMode.TELECONSULTATION,
+          basePricePaise: 40000,
+          homeVisitFeePaise: 0,
+          durationMinutes: 20,
+        },
+      }
+    );
+    assert.equal(allowedVideo.status, 201);
+
+    const rejectedMedForDoctor = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/services',
+      {
+        token: doctorSetup.partnerActor.token,
+        body: {
+          serviceCode: `MED_${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+          title: 'Medicine Delivery by Doctor',
+          description: 'Doctors cannot register pharmacy medicine delivery.',
+          deliveryMode: ServiceDeliveryMode.MEDICINE_DELIVERY,
+          basePricePaise: 10000,
+          homeVisitFeePaise: 0,
+          durationMinutes: 30,
+        },
+      }
+    );
+    assert.equal(rejectedMedForDoctor.status, 403);
+
+    const pharmacySetup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.PHARMACY });
+    const allowedMedDelivery = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/services',
+      {
+        token: pharmacySetup.partnerActor.token,
+        body: {
+          serviceCode: `RX_${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+          title: 'Prescription Medicine Delivery',
+          description: 'Verified pharmacy doorstep medicine delivery.',
+          deliveryMode: ServiceDeliveryMode.MEDICINE_DELIVERY,
+          basePricePaise: 25000,
+          homeVisitFeePaise: 5000,
+          durationMinutes: 45,
+        },
+      }
+    );
+    assert.equal(allowedMedDelivery.status, 201);
+
+    const rejectedVideoForPharmacy = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/services',
+      {
+        token: pharmacySetup.partnerActor.token,
+        body: {
+          serviceCode: `PVID_${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+          title: 'Pharmacy Video Consult',
+          description: 'Pharmacies cannot offer doctor video teleconsultation.',
+          deliveryMode: ServiceDeliveryMode.TELECONSULTATION,
+          basePricePaise: 10000,
+          homeVisitFeePaise: 0,
+          durationMinutes: 20,
+        },
+      }
+    );
+    assert.equal(rejectedVideoForPharmacy.status, 403);
   });
 
   it('0a. New bank-account payout registration is rejected', async () => {

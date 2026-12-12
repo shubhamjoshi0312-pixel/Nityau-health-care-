@@ -936,9 +936,19 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         value={deliveryMode}
                         onChange={(e) => setDeliveryMode(e.target.value as ServiceDeliveryMode)}
                       >
-                        <option value="CLINIC_OR_FACILITY">CLINIC_OR_FACILITY</option>
-                        <option value="HOME_VISIT">HOME_VISIT</option>
-                        <option value="SAMPLE_PICKUP">SAMPLE_PICKUP</option>
+                        <option value="CLINIC_OR_FACILITY">CLINIC_OR_FACILITY ({t('क्लिनिक / केंद्र', 'Clinic / Facility')})</option>
+                        <option value="HOME_VISIT">HOME_VISIT ({t('घर पर विज़िट', 'Home Visit')})</option>
+                        <option value="SAMPLE_PICKUP">SAMPLE_PICKUP ({t('घर से सैंपल संग्रह', 'Home Sample Pickup')})</option>
+                        {(workspace.profile.partnerCategory === 'DOCTOR' ||
+                          workspace.profile.partnerCategory === 'PHYSIOTHERAPIST' ||
+                          workspace.profile.partnerCategory === 'HOSPITAL_PARTNER') && (
+                          <option value="TELECONSULTATION">TELECONSULTATION ({t('वीडियो कॉल परामर्श', 'Video Consultation')})</option>
+                        )}
+                        {(workspace.profile.partnerCategory === 'PHARMACY' ||
+                          workspace.profile.partnerCategory === 'DELIVERY_PARTNER' ||
+                          workspace.profile.partnerCategory === 'HOSPITAL_PARTNER') && (
+                          <option value="MEDICINE_DELIVERY">MEDICINE_DELIVERY ({t('दवा होम डिलीवरी', 'Medicine Delivery')})</option>
+                        )}
                       </select>
                     </div>
 
@@ -1363,6 +1373,33 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                               />
                             </div>
                           )}
+
+                          {b.deliveryMode === 'TELECONSULTATION' &&
+                            typeof b.teleconsultJoinUrl === 'string' &&
+                            b.teleconsultJoinUrl.startsWith('https://') && (
+                              <div
+                                className="alert alert-success"
+                                style={{
+                                  padding: '0.75rem 0.9rem',
+                                  marginBottom: '0.75rem',
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  flexWrap: 'wrap',
+                                  gap: '0.5rem',
+                                }}
+                              >
+                                <strong>📹 {t('वीडियो कॉल परामर्श रूम तैयार है', 'Video Consultation Room Ready')}</strong>
+                                <a
+                                  href={b.teleconsultJoinUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="btn btn-primary"
+                                >
+                                  📹 {t('वीडियो कॉल शुरू करें (Join Video Call)', 'Join Video Consultation')}
+                                </a>
+                              </div>
+                            )}
 
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                             {canRespond && (

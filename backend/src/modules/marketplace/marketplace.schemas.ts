@@ -110,14 +110,7 @@ export const createPartnerServiceCatalogSchema = z
     title: z.string().trim().min(3).max(140),
     titleHindi: z.string().trim().min(2).max(140).optional(),
     description: z.string().trim().min(5).max(1000),
-    deliveryMode: z
-      .nativeEnum(ServiceDeliveryMode)
-      .refine(
-        (mode) =>
-          mode !== ServiceDeliveryMode.TELECONSULTATION &&
-          mode !== ServiceDeliveryMode.MEDICINE_DELIVERY,
-        'Video consultation and online medicine delivery are not enabled yet'
-      ),
+    deliveryMode: z.nativeEnum(ServiceDeliveryMode),
     basePricePaise: z.number().int().min(100).max(50_000_000),
     homeVisitFeePaise: z.number().int().min(0).max(5_000_000).default(0),
     durationMinutes: z.number().int().min(10).max(720),

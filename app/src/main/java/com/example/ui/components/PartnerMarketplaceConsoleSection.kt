@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,7 +35,7 @@ import kotlinx.coroutines.launch
  *    patient medical records to the partner.
  * 6. Create Payout Requests and inspect Settlement & Recovery Ledgers.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PartnerMarketplaceConsoleSection(
   staffRole: String,
@@ -43,6 +46,7 @@ fun PartnerMarketplaceConsoleSection(
   },
   onSessionExpired: () -> Unit = {}
 ) {
+  val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
   val isServerSessionActive = backendClient.isBackendConfigured && backendClient.hasActiveSessionToken()
 
@@ -75,15 +79,29 @@ fun PartnerMarketplaceConsoleSection(
   var serviceCodeInput by remember { mutableStateOf("") }
   var serviceNameEnInput by remember { mutableStateOf("") }
   var serviceNameHiInput by remember { mutableStateOf("") }
-  var deliveryModeInput by remember { mutableStateOf("HOME_VISIT") }
-  var durationMinutesInput by remember { mutableStateOf("") }
-  var basePricePaiseInput by remember { mutableStateOf("") }
-  var homeVisitFeePaiseInput by remember { mutableStateOf("") }
+  var serviceDescriptionInput by remember { mutableStateOf("") }
+  var deliveryModeInput by remember { mutableStateOf("CLINIC_OR_FACILITY") }
+  var durationMinutesInput by remember { mutableStateOf("30") }
+  var basePriceRupeesInput by remember { mutableStateOf("") }
+  var homeVisitFeeRupeesInput by remember { mutableStateOf("") }
 
   // Availability Slot Form State (strictly empty initial values)
   var slotStartInput by remember { mutableStateOf("") }
   var slotEndInput by remember { mutableStateOf("") }
   var slotCapacityInput by remember { mutableStateOf("") }
+
+  // Lab Weekly Recurring Schedule State
+  var labScheduleDays by remember { mutableStateOf(setOf(1, 2, 3, 4, 5, 6)) }
+  var labStartTimeInput by remember { mutableStateOf("08:00") }
+  var labEndTimeInput by remember { mutableStateOf("20:00") }
+  var labCapacityInput by remember { mutableStateOf("4") }
+
+  // Lab Master Test Library Quick-Add State
+  var labTestSearchInput by remember { mutableStateOf("") }
+  var labMasterTests by remember { mutableStateOf<List<RemoteLabMasterTestDto>>(emptyList()) }
+  var labTestPriceRupeesByCode by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var labTestHomeCollectByCode by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+  var isLoadingLabTests by remember { mutableStateOf(false) }
 
   // Booking OTP Input Map
   var otpInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -492,7 +510,7 @@ fun PartnerMarketplaceConsoleSection(
                   )
                 }
 
-                if (profile.partnerCategory == "DOCTOR" && profile.verificationStatus == "VERIFIED_APPROVED") {
+                if (profile.verificationStatus == "VERIFIED_APPROVED") {
                   Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -510,9 +528,9 @@ fun PartnerMarketplaceConsoleSection(
                       )
                       Text(
                         text = if (isHindi)
-                          "ऑनलाइन रहने पर नई कंसल्टेशन बुकिंग आ सकती हैं। पहले से तय अपॉइंटमेंट प्रभावित नहीं होंगी।"
+                          "ऑनलाइन रहने पर मरीज नई बुकिंग कर सकते हैं। पहले से तय अपॉइंटमेंट प्रभावित नहीं होंगी।"
                         else
-                          "Online accepts new consultation bookings. Existing confirmed appointments are not cancelled.",
+                          "Online accepts new patient bookings. Existing confirmed appointments are not cancelled.",
                         fontSize = 11.sp,
                         color = TextMuted
                       )
@@ -637,42 +655,148 @@ fun PartnerMarketplaceConsoleSection(
                   }
                 }
 
-                // 3. Service Catalog & Integer-Paise Pricing Management
+                // 3. Service Catalog & Pricing Management
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
                   text = if (isHindi)
-                    "3. सेवा कैटलॉग और मूल्य प्रबंधन (Integer Paise)"
+                    "3. सेवा कैटलॉग और मूल्य प्रबंधन (₹ INR)"
                   else
-                    "3. Service Catalog & Integer-Paise Pricing",
+                    "3. Service Catalog & Pricing (₹ INR)",
                   fontWeight = FontWeight.Bold,
                   fontSize = 13.sp,
                   color = TextDark
                 )
                 overview.services.forEach { svc ->
-                  Text(
-                    text = if (isHindi)
-                      "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क (Base): ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट (Visit): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]"
-                    else
-                      "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
-                    fontSize = 12.sp,
-                    color = TextDark,
-                    modifier = Modifier.testTag("partner_service_row_${svc.id}")
-                  )
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .testTag("partner_service_row_${svc.id}"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = if (isHindi)
+                          "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} (${svc.deliveryMode})"
+                        else
+                          "${svc.serviceCode}: ${svc.serviceNameEn} (${svc.deliveryMode})",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextDark
+                      )
+                      Text(
+                        text = if (isHindi)
+                          "मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • ${svc.approvalStatus} • ${if (svc.isActive) "सक्रिय" else "रुका हुआ"}"
+                        else
+                          "Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • ${svc.approvalStatus} • ${if (svc.isActive) "Active" else "Paused"}",
+                        fontSize = 11.sp,
+                        color = if (svc.isActive) TextMuted else WarningAmber
+                      )
+                    }
+                    TextButton(
+                      onClick = {
+                        isSubmitting = true
+                        coroutineScope.launch {
+                          val nextActive = !svc.isActive
+                          val res = marketplaceRepository.updateServiceCatalogItem(
+                            serviceId = svc.id,
+                            isActive = nextActive
+                          )
+                          isSubmitting = false
+                          when (res) {
+                            is BackendApiResult.Success -> {
+                              feedbackBanner = true to (
+                                if (isHindi) {
+                                  if (nextActive) "सेवा सक्रिय कर दी गई।" else "सेवा अस्थायी रूप से रोक दी गई।"
+                                } else {
+                                  if (nextActive) "Service activated." else "Service paused."
+                                }
+                              )
+                              refreshPartnerWorkspace()
+                            }
+                            is BackendApiResult.ValidationError -> {
+                              feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                            }
+                            is BackendApiResult.ApiError -> {
+                              feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                            }
+                            else -> Unit
+                          }
+                        }
+                      },
+                      enabled = !isSubmitting,
+                      modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("partner_service_toggle_btn_${svc.id}")
+                    ) {
+                      Text(
+                        text = if (svc.isActive) {
+                          if (isHindi) "रोकें" else "Pause"
+                        } else {
+                          if (isHindi) "चालू करें" else "Activate"
+                        },
+                        fontSize = 11.sp,
+                        color = if (svc.isActive) WarningAmber else SuccessGreen
+                      )
+                    }
+                  }
                 }
+
+                // Delivery Mode Selector (category-aware)
+                val allowedDeliveryModes = remember(profile.partnerCategory) {
+                  buildList {
+                    add("CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक / केंद्र" else "Clinic / Center"))
+                    add("HOME_VISIT" to (if (isHindi) "होम विज़िट" else "Home Visit"))
+                    if (profile.partnerCategory in setOf("DOCTOR", "PHYSIOTHERAPIST", "HOSPITAL_PARTNER")) {
+                      add("TELECONSULTATION" to (if (isHindi) "वीडियो परामर्श" else "Video Consult"))
+                    }
+                    if (profile.partnerCategory in setOf("LABORATORY", "PHLEBOTOMIST", "HOSPITAL_PARTNER")) {
+                      add("SAMPLE_PICKUP" to (if (isHindi) "होम सैंपल पिकअप" else "Sample Pickup"))
+                    }
+                    if (profile.partnerCategory in setOf("PHARMACY", "DELIVERY_PARTNER", "HOSPITAL_PARTNER")) {
+                      add("MEDICINE_DELIVERY" to (if (isHindi) "दवा डिलीवरी" else "Medicine Delivery"))
+                    }
+                  }
+                }
+                LaunchedEffect(allowedDeliveryModes) {
+                  if (allowedDeliveryModes.none { it.first == deliveryModeInput }) {
+                    deliveryModeInput = allowedDeliveryModes.first().first
+                  }
+                }
+                Text(
+                  text = if (isHindi) "सेवा मोड चुनें (Delivery Mode):" else "Select Delivery Mode:",
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = TextMuted
+                )
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  allowedDeliveryModes.forEach { (modeCode, modeLabel) ->
+                    FilterChip(
+                      selected = deliveryModeInput == modeCode,
+                      onClick = { deliveryModeInput = modeCode },
+                      label = { Text(modeLabel, fontSize = 11.sp) },
+                      modifier = Modifier.testTag("partner_delivery_mode_$modeCode")
+                    )
+                  }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   OutlinedTextField(
                     value = serviceCodeInput,
                     onValueChange = { serviceCodeInput = it },
                     label = { Text(if (isHindi) "सेवा कोड" else "Service Code", fontSize = 12.sp) },
-                    placeholder = { Text(if (isHindi) "उदा. CONSULT_01" else "e.g. CONSULT_01", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "उदा. VIDEO_CONSULT" else "e.g. VIDEO_CONSULT", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_service_code_input")
                   )
                   OutlinedTextField(
-                    value = basePricePaiseInput,
-                    onValueChange = { basePricePaiseInput = it.filter(Char::isDigit) },
-                    label = { Text(if (isHindi) "मूल्य (Paise)" else "Base Price (Paise)", fontSize = 12.sp) },
-                    placeholder = { Text(if (isHindi) "उदा. 50000" else "e.g. 50000", fontSize = 12.sp) },
+                    value = basePriceRupeesInput,
+                    onValueChange = { basePriceRupeesInput = it.filter(Char::isDigit).take(6) },
+                    label = { Text(if (isHindi) "शुल्क (₹ रुपये)" else "Base Fee (₹ INR)", fontSize = 12.sp) },
+                    placeholder = { Text(if (isHindi) "उदा. 500" else "e.g. 500", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_service_price_paise_input")
                   )
@@ -695,22 +819,49 @@ fun PartnerMarketplaceConsoleSection(
                     modifier = Modifier.weight(1f).testTag("partner_service_name_hi_input")
                   )
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  OutlinedTextField(
+                    value = homeVisitFeeRupeesInput,
+                    onValueChange = { homeVisitFeeRupeesInput = it.filter(Char::isDigit).take(5) },
+                    label = { Text(if (isHindi) "होम विज़िट / डिलीवरी (₹)" else "Home / Delivery Fee (₹)", fontSize = 11.sp) },
+                    placeholder = { Text("0", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("partner_home_visit_fee_input")
+                  )
+                  OutlinedTextField(
+                    value = durationMinutesInput,
+                    onValueChange = { durationMinutesInput = it.filter(Char::isDigit).take(3) },
+                    label = { Text(if (isHindi) "अवधि (मिनट)" else "Duration (mins)", fontSize = 11.sp) },
+                    placeholder = { Text("30", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.75f).testTag("partner_service_duration_input")
+                  )
+                }
+                OutlinedTextField(
+                  value = serviceDescriptionInput,
+                  onValueChange = { serviceDescriptionInput = it },
+                  label = { Text(if (isHindi) "सेवा विवरण (वैकल्पिक)" else "Service Description (optional)", fontSize = 12.sp) },
+                  placeholder = { Text(if (isHindi) "परामर्श या सेवा का संक्षिप्त विवरण" else "Brief clinical or delivery details", fontSize = 12.sp) },
+                  singleLine = true,
+                  modifier = Modifier.fillMaxWidth().testTag("partner_service_description_input")
+                )
                 OutlinedButton(
                   onClick = {
                     val cleanCode = serviceCodeInput.trim()
-                    val basePaise = basePricePaiseInput.trim().toLongOrNull()
-                    if (cleanCode.isBlank() || basePaise == null || basePaise <= 0L) {
+                    val baseRupees = basePriceRupeesInput.trim().toLongOrNull()
+                    if (cleanCode.isBlank() || baseRupees == null || baseRupees <= 0L) {
                       feedbackBanner = false to (
                         if (isHindi)
-                          "कृपया सेवा कोड और वैध धनात्मक मूल्य (Paise में) दर्ज करें।"
+                          "कृपया सेवा कोड और वैध शुल्क (₹ रुपये में) दर्ज करें।"
                         else
-                          "Please enter a service code and a valid positive base price in integer paise."
+                          "Please enter a service code and a valid positive base fee in ₹ INR."
                         )
                       return@OutlinedButton
                     }
                     val resolvedNameEn = serviceNameEnInput.trim().ifBlank { cleanCode }
                     val resolvedNameHi = serviceNameHiInput.trim().ifBlank { resolvedNameEn }
-                    val visitPaise = homeVisitFeePaiseInput.trim().toLongOrNull() ?: 0L
+                    val basePaise = baseRupees * 100L
+                    val visitPaise = (homeVisitFeeRupeesInput.trim().toLongOrNull() ?: 0L) * 100L
                     val durMins = durationMinutesInput.trim().toIntOrNull() ?: 30
                     isSubmitting = true
                     coroutineScope.launch {
@@ -719,6 +870,7 @@ fun PartnerMarketplaceConsoleSection(
                           serviceCode = cleanCode,
                           serviceNameEn = resolvedNameEn,
                           serviceNameHi = resolvedNameHi,
+                          descriptionEn = serviceDescriptionInput.trim().takeIf { it.isNotBlank() },
                           deliveryMode = deliveryModeInput,
                           durationMinutes = durMins,
                           basePricePaise = basePaise,
@@ -728,6 +880,12 @@ fun PartnerMarketplaceConsoleSection(
                       isSubmitting = false
                       when (res) {
                         is BackendApiResult.Success -> {
+                          serviceCodeInput = ""
+                          serviceNameEnInput = ""
+                          serviceNameHiInput = ""
+                          serviceDescriptionInput = ""
+                          basePriceRupeesInput = ""
+                          homeVisitFeeRupeesInput = ""
                           feedbackBanner = true to (
                             if (isHindi)
                               "सेवा '${res.data.serviceCode}' बनाई गई (${BackendMarketplaceRepository.formatPaiseToInr(res.data.basePricePaise, true)})।"
@@ -755,6 +913,135 @@ fun PartnerMarketplaceConsoleSection(
                   Text(if (isHindi) "नई सेवा जोड़ें (Add Service)" else "Add Service to Catalog", fontSize = 12.sp)
                 }
 
+                // 3B. Lab Master Test Library Quick-Add (for verified LABORATORY partners)
+                if (profile.partnerCategory == "LABORATORY" && profile.verificationStatus == "VERIFIED_APPROVED") {
+                  Card(
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    border = BorderStroke(1.dp, BorderMuted),
+                    modifier = Modifier.fillMaxWidth().testTag("partner_lab_master_library_card")
+                  ) {
+                    Column(
+                      modifier = Modifier.padding(10.dp),
+                      verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                      Text(
+                        text = if (isHindi) "लैब मास्टर टेस्ट लाइब्रेरी से तुरंत जोड़ें" else "Quick-Add from Lab Master Test Library",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = StaffNavy
+                      )
+                      Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                      ) {
+                        OutlinedTextField(
+                          value = labTestSearchInput,
+                          onValueChange = { labTestSearchInput = it },
+                          label = { Text(if (isHindi) "टेस्ट खोजें (CBC, Thyroid...)" else "Search test (CBC, Thyroid...)", fontSize = 11.sp) },
+                          singleLine = true,
+                          modifier = Modifier.weight(1f).testTag("partner_lab_master_search_input")
+                        )
+                        OutlinedButton(
+                          onClick = {
+                            isLoadingLabTests = true
+                            coroutineScope.launch {
+                              val res = marketplaceRepository.getPartnerLabMasterTests(labTestSearchInput.trim().ifBlank { null })
+                              isLoadingLabTests = false
+                              if (res is BackendApiResult.Success) {
+                                labMasterTests = res.data.items.take(8)
+                              } else if (res is BackendApiResult.ApiError) {
+                                feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                              }
+                            }
+                          },
+                          enabled = !isLoadingLabTests,
+                          modifier = Modifier.heightIn(min = 48.dp).testTag("partner_lab_master_load_btn")
+                        ) {
+                          Text(if (isLoadingLabTests) "…" else (if (isHindi) "लोड करें" else "Load"), fontSize = 11.sp)
+                        }
+                      }
+                      labMasterTests.forEach { test ->
+                        val defaultRupees = (test.suggestedBasePricePaise / 100L).coerceAtLeast(100L).toString()
+                        val priceText = labTestPriceRupeesByCode[test.testCode] ?: defaultRupees
+                        val homeCollect = labTestHomeCollectByCode[test.testCode] ?: test.homeCollectionSupported
+                        Row(
+                          modifier = Modifier.fillMaxWidth(),
+                          horizontalArrangement = Arrangement.spacedBy(6.dp),
+                          verticalAlignment = Alignment.CenterVertically
+                        ) {
+                          Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                              text = if (isHindi) test.hindiName.ifBlank { test.standardName } else test.englishName.ifBlank { test.standardName },
+                              fontSize = 11.sp,
+                              fontWeight = FontWeight.SemiBold,
+                              color = TextDark
+                            )
+                            Text(
+                              text = "${test.testCode} • ${test.sampleType}",
+                              fontSize = 10.sp,
+                              color = TextMuted
+                            )
+                          }
+                          OutlinedTextField(
+                            value = priceText,
+                            onValueChange = { v ->
+                              labTestPriceRupeesByCode = labTestPriceRupeesByCode + (test.testCode to v.filter(Char::isDigit).take(5))
+                            },
+                            label = { Text("₹", fontSize = 10.sp) },
+                            singleLine = true,
+                            modifier = Modifier.width(74.dp)
+                          )
+                          FilterChip(
+                            selected = homeCollect,
+                            onClick = {
+                              labTestHomeCollectByCode = labTestHomeCollectByCode + (test.testCode to !homeCollect)
+                            },
+                            label = { Text(if (isHindi) "होम" else "Home", fontSize = 10.sp) }
+                          )
+                          Button(
+                            onClick = {
+                              val rupees = priceText.toLongOrNull() ?: return@Button
+                              if (rupees <= 0L) return@Button
+                              isSubmitting = true
+                              coroutineScope.launch {
+                                val res = marketplaceRepository.selectPartnerLabMasterTest(
+                                  testCode = test.testCode,
+                                  basePricePaise = rupees * 100L,
+                                  homeCollectionAvailable = homeCollect,
+                                  homeVisitFeePaise = if (homeCollect) 10000L else 0L
+                                )
+                                isSubmitting = false
+                                when (res) {
+                                  is BackendApiResult.Success -> {
+                                    feedbackBanner = true to (
+                                      if (isHindi) "टेस्ट '${test.testCode}' लैब कैटलॉग में जोड़ा गया।"
+                                      else "Test '${test.testCode}' added to your lab catalog."
+                                    )
+                                    refreshPartnerWorkspace()
+                                  }
+                                  is BackendApiResult.ApiError -> {
+                                    feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                  }
+                                  is BackendApiResult.ValidationError -> {
+                                    feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                  }
+                                  else -> Unit
+                                }
+                              }
+                            },
+                            enabled = !isSubmitting,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                          ) {
+                            Text(if (isHindi) "जोड़ें" else "Add", fontSize = 11.sp)
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+
                 // 4. Availability Slot Management
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -763,15 +1050,165 @@ fun PartnerMarketplaceConsoleSection(
                   fontSize = 13.sp,
                   color = TextDark
                 )
-                overview.availabilitySlots.forEach { slot ->
-                  Text(
-                    text = if (isHindi)
-                      "${slot.slotStartTime.take(16)} ➔ ${slot.slotEndTime.take(16)} • बुक किए गए (Booked): ${slot.bookedCount}/${slot.maxConcurrentCapacity}"
-                    else
-                      "${slot.slotStartTime.take(16)} ➔ ${slot.slotEndTime.take(16)} • Booked: ${slot.bookedCount}/${slot.maxConcurrentCapacity}",
-                    fontSize = 12.sp,
-                    color = TextDark
-                  )
+
+                // Lab Weekly Recurring Schedule Generator
+                if (profile.partnerCategory == "LABORATORY" && profile.verificationStatus == "VERIFIED_APPROVED") {
+                  Card(
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardWhite),
+                    border = BorderStroke(1.dp, BorderMuted),
+                    modifier = Modifier.fillMaxWidth().testTag("partner_lab_weekly_schedule_card")
+                  ) {
+                    Column(
+                      modifier = Modifier.padding(10.dp),
+                      verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                      Text(
+                        text = if (isHindi) "साप्ताहिक लैब समय-सारणी (अगले 60 दिनों के स्लॉट)" else "Weekly Lab Schedule (Auto-generates 60-day slots)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = StaffNavy
+                      )
+                      val dayLabels = listOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 0 to "Sun")
+                      FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        dayLabels.forEach { (dayNum, label) ->
+                          val selected = labScheduleDays.contains(dayNum)
+                          FilterChip(
+                            selected = selected,
+                            onClick = {
+                              labScheduleDays = if (selected) labScheduleDays - dayNum else labScheduleDays + dayNum
+                            },
+                            label = { Text(label, fontSize = 10.sp) }
+                          )
+                        }
+                      }
+                      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                          value = labStartTimeInput,
+                          onValueChange = { labStartTimeInput = it.take(5) },
+                          label = { Text(if (isHindi) "खुलने का समय" else "Open (HH:MM)", fontSize = 10.sp) },
+                          singleLine = true,
+                          modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                          value = labEndTimeInput,
+                          onValueChange = { labEndTimeInput = it.take(5) },
+                          label = { Text(if (isHindi) "बंद समय" else "Close (HH:MM)", fontSize = 10.sp) },
+                          singleLine = true,
+                          modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                          value = labCapacityInput,
+                          onValueChange = { labCapacityInput = it.filter(Char::isDigit).take(2) },
+                          label = { Text(if (isHindi) "क्षमता" else "Cap.", fontSize = 10.sp) },
+                          singleLine = true,
+                          modifier = Modifier.weight(0.7f)
+                        )
+                      }
+                      Button(
+                        onClick = {
+                          if (labScheduleDays.isEmpty()) {
+                            feedbackBanner = false to (if (isHindi) "कम से कम एक कार्यदिवस चुनें।" else "Select at least one working day.")
+                            return@Button
+                          }
+                          isSubmitting = true
+                          coroutineScope.launch {
+                            val res = marketplaceRepository.saveLabWeeklySchedule(
+                              daysOfWeek = labScheduleDays.sorted(),
+                              startTime = labStartTimeInput.trim(),
+                              endTime = labEndTimeInput.trim(),
+                              capacity = labCapacityInput.trim().toIntOrNull() ?: 4
+                            )
+                            isSubmitting = false
+                            when (res) {
+                              is BackendApiResult.Success -> {
+                                feedbackBanner = true to (
+                                  if (isHindi) "साप्ताहिक लैब समय-सारणी सेव हुई (${res.data.first} स्लॉट तैयार)।"
+                                  else "Weekly lab schedule saved (${res.data.first} slots generated)."
+                                )
+                                refreshPartnerWorkspace()
+                              }
+                              is BackendApiResult.ValidationError -> {
+                                feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                              }
+                              is BackendApiResult.ApiError -> {
+                                feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                              }
+                              else -> Unit
+                            }
+                          }
+                        },
+                        enabled = !isSubmitting,
+                        colors = ButtonDefaults.buttonColors(containerColor = StaffNavy),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("partner_save_lab_schedule_btn")
+                      ) {
+                        Text(if (isHindi) "साप्ताहिक स्लॉट सेव करें" else "Save Weekly Lab Schedule", fontSize = 12.sp)
+                      }
+                    }
+                  }
+                }
+
+                overview.availabilitySlots.take(12).forEach { slot ->
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .testTag("partner_slot_row_${slot.id}"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Text(
+                      text = if (isHindi)
+                        "${slot.slotStartTime.take(16)} ➔ ${slot.slotEndTime.take(16)} • बुक: ${slot.bookedCount}/${slot.maxConcurrentCapacity}${if (slot.isBlocked) " [ब्लॉक]" else ""}"
+                      else
+                        "${slot.slotStartTime.take(16)} ➔ ${slot.slotEndTime.take(16)} • Booked: ${slot.bookedCount}/${slot.maxConcurrentCapacity}${if (slot.isBlocked) " [BLOCKED]" else ""}",
+                      fontSize = 11.sp,
+                      color = if (slot.isBlocked) WarningAmber else TextDark,
+                      modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                      onClick = {
+                        isSubmitting = true
+                        coroutineScope.launch {
+                          val nextBlocked = !slot.isBlocked
+                          val res = marketplaceRepository.updateAvailabilitySlot(
+                            slotId = slot.id,
+                            isBlocked = nextBlocked
+                          )
+                          isSubmitting = false
+                          when (res) {
+                            is BackendApiResult.Success -> {
+                              feedbackBanner = true to (
+                                if (isHindi) {
+                                  if (nextBlocked) "स्लॉट ब्लॉक कर दिया गया।" else "स्लॉट अनब्लॉक कर दिया गया।"
+                                } else {
+                                  if (nextBlocked) "Slot blocked." else "Slot unblocked."
+                                }
+                              )
+                              refreshPartnerWorkspace()
+                            }
+                            is BackendApiResult.ApiError -> {
+                              feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                            }
+                            else -> Unit
+                          }
+                        }
+                      },
+                      enabled = !isSubmitting,
+                      modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("partner_slot_toggle_btn_${slot.id}")
+                    ) {
+                      Text(
+                        text = if (slot.isBlocked) {
+                          if (isHindi) "खोलें" else "Unblock"
+                        } else {
+                          if (isHindi) "ब्लॉक" else "Block"
+                        },
+                        fontSize = 11.sp,
+                        color = if (slot.isBlocked) SuccessGreen else WarningAmber
+                      )
+                    }
+                  }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   OutlinedTextField(
@@ -872,9 +1309,9 @@ fun PartnerMarketplaceConsoleSection(
                     ) {
                       Text(
                         text = if (isHindi)
-                          "#${b.id.take(8)} • ${b.bookingStatus} • शुद्ध देय राशि (Net Receivable): ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}"
+                          "#${b.id.take(8)} • ${b.bookingStatus} • ${b.deliveryMode} • शुद्ध देय: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}"
                         else
-                          "#${b.id.take(8)} • ${b.bookingStatus} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
+                          "#${b.id.take(8)} • ${b.bookingStatus} • ${b.deliveryMode} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = TextDark
@@ -885,6 +1322,35 @@ fun PartnerMarketplaceConsoleSection(
                           fontSize = 12.sp,
                           color = TextDark
                         )
+                      }
+                      val safeJoinUrl = b.teleconsultJoinUrl?.takeIf { it.startsWith("https://") }
+                      if (b.deliveryMode == "TELECONSULTATION" && safeJoinUrl != null) {
+                        Button(
+                          onClick = {
+                            try {
+                              val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeJoinUrl))
+                              context.startActivity(intent)
+                            } catch (_: Exception) {
+                              feedbackBanner = false to (
+                                if (isHindi) "वीडियो कॉल खोलने के लिए ब्राउज़र उपलब्ध नहीं है।"
+                                else "No browser available to open video consultation link."
+                              )
+                            }
+                          },
+                          colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                          modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("partner_join_video_btn_${b.id}")
+                        ) {
+                          Icon(Icons.Filled.VideoCall, contentDescription = "Join Video Consultation", modifier = Modifier.size(18.dp))
+                          Spacer(modifier = Modifier.width(6.dp))
+                          Text(
+                            text = if (isHindi) "वीडियो परामर्श शुरू करें (Join Video Call)" else "Join Video Consultation",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                          )
+                        }
                       }
 
                       when (b.bookingStatus) {

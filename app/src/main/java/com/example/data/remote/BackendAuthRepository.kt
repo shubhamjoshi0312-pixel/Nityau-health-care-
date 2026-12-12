@@ -134,8 +134,16 @@ class BackendAuthRepository(
       "ICU_NURSE",
       "DOCTOR",
       "PHYSIOTHERAPIST",
+      "LAB",
+      "PHLEBOTOMIST",
+      "PHARMACY",
+      "DELIVERY",
+      "HOSPITAL",
       "OPERATIONS_ADMIN",
-      "SUPER_ADMIN"
+      "SUPER_ADMIN",
+      "FINANCE_ADMIN",
+      "CLINICAL_ADMIN",
+      "SUPPORT_ADMIN"
     )
 
     fun scopedServerPatientId(userId: String): String {
