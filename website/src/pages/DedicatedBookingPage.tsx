@@ -630,7 +630,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   <GoogleMapEmbedCard
                     query={
                       selectedItem.service.deliveryMode === 'CLINIC_OR_FACILITY'
-                        ? `${selectedItem.partner.displayName}, ${selectedItem.partner.serviceCity}, Rajasthan ${selectedItem.partner.servicePincode}`
+                        ? `${selectedItem.partner.displayName}, ${selectedItem.partner.serviceCity}, PIN ${selectedItem.partner.servicePincode}, India`
                         : patientAddress
                     }
                     titleHi={
