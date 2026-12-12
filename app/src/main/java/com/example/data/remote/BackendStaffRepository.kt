@@ -36,6 +36,7 @@ class BackendStaffRepository(
         shiftType = json.getString("shiftType"),
         shiftTypeLabel = json.optString("shiftTypeLabel", json.getString("shiftType")),
         serviceDate = json.getString("serviceDate"),
+        servicePincode = json.optString("servicePincode").takeIf { it.isNotBlank() && it != "null" },
         startDateTime = json.optString("startDateTime", ""),
         endDateTime = json.optString("endDateTime", ""),
         shiftDisplay = shiftDisplay,
@@ -178,6 +179,7 @@ class BackendStaffRepository(
   ): BackendApiResult<RemoteStaffAvailabilityDto> {
     val body = JSONObject().apply {
       put("serviceDate", request.serviceDate.trim())
+      put("servicePincode", request.servicePincode.trim())
       put("shiftType", request.shiftType.trim())
       put("serviceType", request.serviceType.trim())
     }

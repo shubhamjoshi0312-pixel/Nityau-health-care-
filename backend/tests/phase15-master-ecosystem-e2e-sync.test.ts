@@ -1221,7 +1221,6 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       'SAMPLE_COLLECTED',
       'RECEIVED_AT_LAB',
       'PROCESSING',
-      'REPORT_READY',
     ]) {
       const sampleRes = await sendRequest(
         baseUrl,
@@ -1315,6 +1314,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(uploadReportRes.status, 201);
+    assert.equal(uploadReportRes.body.data.sampleStatus, 'REPORT_READY');
     const reportDocId = uploadReportRes.body.data.id;
     assert.equal(uploadReportRes.body.data.checksumSha256, expectedSha256);
     assert.equal(uploadReportRes.body.data.bookingId, androidBookingId);

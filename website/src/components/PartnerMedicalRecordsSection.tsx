@@ -64,11 +64,6 @@ const SAMPLE_STATUS_OPTIONS: Array<{
     en: '3. Processing in Lab',
   },
   {
-    value: 'REPORT_READY',
-    hi: '4. रिपोर्ट तैयार',
-    en: '4. Report Ready',
-  },
-  {
     value: 'RECOLLECTION_REQUIRED',
     hi: '5. पुनः सैंपल आवश्यक',
     en: '5. Recollection Required',
@@ -78,6 +73,16 @@ const SAMPLE_STATUS_OPTIONS: Array<{
     hi: '6. सैंपल अस्वीकृत',
     en: '6. Sample Rejected',
   },
+];
+
+const SAMPLE_STATUS_FILTER_OPTIONS: Array<{ value: string; hi: string; en: string }> = [
+  { value: 'PENDING_COLLECTION', hi: 'सैंपल कलेक्शन बाकी', en: 'Awaiting sample collection' },
+  { value: 'SAMPLE_COLLECTED', hi: 'सैंपल एकत्र', en: 'Sample collected' },
+  { value: 'RECEIVED_AT_LAB', hi: 'लैब में प्राप्त', en: 'Received at lab' },
+  { value: 'PROCESSING', hi: 'जाँच जारी', en: 'Processing' },
+  { value: 'REPORT_READY', hi: 'रिपोर्ट तैयार', en: 'Report ready' },
+  { value: 'RECOLLECTION_REQUIRED', hi: 'दोबारा सैंपल चाहिए', en: 'Recollection required' },
+  { value: 'REJECTED', hi: 'अस्वीकृत', en: 'Rejected' },
 ];
 
 const SAMPLE_TYPE_OPTIONS: Array<{
@@ -150,7 +155,7 @@ export const PartnerMedicalRecordsSection: React.FC<
   const [reportTitle, setReportTitle] = useState('');
   const [doctorName, setDoctorName] = useState('');
   const [reportDate, setReportDate] = useState(
-    new Date().toISOString().slice(0, 10)
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
   );
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [fileName, setFileName] = useState('');
@@ -222,6 +227,22 @@ export const PartnerMedicalRecordsSection: React.FC<
       eligibleBookings.find((b) => b.bookingId === selectedBookingId) ?? null,
     [eligibleBookings, selectedBookingId]
   );
+  const currentSampleStatus =
+    selectedBooking?.sampleStatus ??
+    selectedBooking?.sampleTracking?.status ??
+    'PENDING_COLLECTION';
+  const allowedNextSampleStatuses: Record<string, string[]> = {
+    PENDING_COLLECTION: ['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    SAMPLE_COLLECTED: ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    RECEIVED_AT_LAB: ['RECEIVED_AT_LAB', 'PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    PROCESSING: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    REPORT_READY: [],
+    REJECTED: [],
+  };
+  const availableSampleStatusOptions = SAMPLE_STATUS_OPTIONS.filter((option) =>
+    (allowedNextSampleStatuses[currentSampleStatus] || []).includes(option.value)
+  );
 
   // Sync sample tracking form fields whenever selected booking changes
   useEffect(() => {
@@ -244,7 +265,7 @@ export const PartnerMedicalRecordsSection: React.FC<
       setSampleReason(tracking.statusReason || '');
       setSampleNotes(tracking.collectionNotes || '');
     } else {
-      const defaultBarcode = `NITYA-LAB-${selectedBooking.bookingId
+      const defaultBarcode = `AYUVDWAR-LAB-${selectedBooking.bookingId
         .slice(0, 8)
         .toUpperCase()}`;
       setSampleType('BLOOD');
@@ -746,7 +767,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                     <option value="">
                       {t('सभी सैंपल स्थितियाँ (All Sample Statuses)', 'All Sample Statuses')}
                     </option>
-                    {SAMPLE_STATUS_OPTIONS.map((opt) => (
+                    {SAMPLE_STATUS_FILTER_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {t(opt.hi, opt.en)}
                       </option>
@@ -922,6 +943,13 @@ export const PartnerMedicalRecordsSection: React.FC<
                 </div>
 
                 {/* Sample Type, Barcode & Lifecycle Status Update Form */}
+                {(selectedBooking.sampleStatus === 'REPORT_READY' || selectedBooking.sampleStatus === 'REJECTED') && (
+                  <div className="alert alert-info" role="status">
+                    {selectedBooking.sampleStatus === 'REPORT_READY'
+                      ? t('रिपोर्ट अपलोड होने के बाद सैंपल स्थिति लॉक है। सुधार के लिए अधिकृत रिपोर्ट-संशोधन प्रक्रिया का उपयोग करें।', 'Sample status is locked after report upload. Use the authorized report replacement workflow for corrections.')
+                      : t('अस्वीकृत सैंपल बंद है; नया सैंपल/बुकिंग प्रक्रिया से आगे बढ़ाएँ।', 'This rejected sample is closed; proceed through a new sample or booking workflow.')}
+                  </div>
+                )}
                 <form
                   onSubmit={(e) => void handleUpdateSampleStatus(e)}
                   style={{
@@ -955,7 +983,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                         maxLength={64}
                         value={sampleBarcode}
                         onChange={(e) => setSampleBarcode(e.target.value)}
-                        placeholder="e.g. NITYA-LAB-89AF12"
+                        placeholder="e.g. AYUVDWAR-LAB-89AF12"
                       />
                     </div>
 
@@ -988,11 +1016,17 @@ export const PartnerMedicalRecordsSection: React.FC<
                       <select
                         className="form-select"
                         value={sampleStatus}
+                        disabled={currentSampleStatus === 'REPORT_READY' || currentSampleStatus === 'REJECTED'}
                         onChange={(e) =>
                           setSampleStatus(e.target.value as LabSampleStatusType)
                         }
                       >
-                        {SAMPLE_STATUS_OPTIONS.map((opt) => (
+                        {sampleStatus === 'REPORT_READY' && (
+                          <option value="REPORT_READY" disabled>
+                            {t('4. रिपोर्ट तैयार (रिपोर्ट अपलोड के बाद स्वतः)', '4. Report Ready (set after report upload)')}
+                          </option>
+                        )}
+                        {availableSampleStatusOptions.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
                           </option>
@@ -1082,7 +1116,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={isUpdatingSample}
+                    disabled={isUpdatingSample || currentSampleStatus === 'REPORT_READY' || currentSampleStatus === 'REJECTED'}
                   >
                     {isUpdatingSample
                       ? t('सैंपल स्थिति सहेजी जा रही है...', 'Saving sample status...')
@@ -1189,6 +1223,13 @@ export const PartnerMedicalRecordsSection: React.FC<
                       'Only PDF, PNG, or JPEG (max 10 MB). Upon upload, sample status automatically changes to Report Ready and the report appears in the patient’s Medical Records.'
                     )}
                   </p>
+                  {!(currentSampleStatus === 'PROCESSING' || (currentSampleStatus === 'REPORT_READY' && replaceExisting)) && (
+                    <div className="alert alert-info" role="status">
+                      {currentSampleStatus === 'REPORT_READY'
+                        ? t('रिपोर्ट पहले से तैयार है। संशोधित रिपोर्ट अपलोड करने के लिए “पुरानी रिपोर्ट बदलें” चुनें।', 'A report is already ready. Select “Replace existing report” to upload a revision.')
+                        : t('रिपोर्ट अपलोड करने से पहले सैंपल स्थिति को “जाँच प्रक्रिया में” तक अपडेट करें।', 'Complete sample tracking through “Processing” before uploading the report.')}
+                    </div>
+                  )}
 
                   <div className="grid-2">
                     <div className="form-group">
@@ -1330,7 +1371,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={isUploading}
+                    disabled={isUploading || !(currentSampleStatus === 'PROCESSING' || (currentSampleStatus === 'REPORT_READY' && replaceExisting))}
                   >
                     {isUploading
                       ? t(

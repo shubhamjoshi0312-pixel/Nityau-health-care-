@@ -12,14 +12,23 @@
   const setText = (id, message) => { const el = $(id); if (el) el.textContent = message; };
   const ready = (() => {
     if (!isSecurePage) return false;
-    if (!apiBaseUrl) return true; // Same-origin /api/v1
+    if (!apiBaseUrl) return false; // Never enable patient login without an explicitly configured API endpoint.
     try {
       const api = new URL(apiBaseUrl, location.origin);
-      return (
-        (api.protocol === "https:" && (api.hostname === "api.nityaayu.co.in" || Boolean(api.hostname))) ||
-        api.hostname === "localhost" ||
-        api.hostname === "127.0.0.1"
-      );
+      const isLocalDevelopment =
+        (api.hostname === "localhost" || api.hostname === "127.0.0.1") &&
+        (api.protocol === "http:" || api.protocol === "https:");
+      const isApprovedHttpsApi =
+        api.protocol === "https:" &&
+        (api.hostname === "api.nityaayu.co.in" ||
+          api.hostname === "nityaayu-backend-staging.onrender.com") &&
+        !api.username &&
+        !api.password &&
+        (api.port === "" || api.port === "443") &&
+        (api.pathname === "/" || api.pathname === "") &&
+        !api.search &&
+        !api.hash;
+      return isLocalDevelopment || isApprovedHttpsApi;
     } catch { return false; }
   })();
 

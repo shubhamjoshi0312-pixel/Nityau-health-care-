@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/nityaayu-patient-website-mvp
+    - fix/integrated-pan-india-readiness
     paths:
       - "website/patient/**"
       - ".github/workflows/patient-website-smoke.yml"

@@ -628,7 +628,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     className="form-input"
                     value={patientAddress}
                     onChange={(e) => setPatientAddress(e.target.value)}
-                    placeholder={t('मकान/वार्ड, टोडाभीम, करौली, राजस्थान - 321611', 'House/Ward, Todabhim, Karauli, Rajasthan - 321611')}
+                    placeholder={t('मकान नंबर, गली, गाँव/शहर, जिला', 'House number, street, village/town and district')}
                     required
                   />
                   <GpsLocationDetectorButton
@@ -641,7 +641,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   <GoogleMapEmbedCard
                     query={
                       selectedItem.service.deliveryMode === 'CLINIC_OR_FACILITY'
-                        ? `${selectedItem.partner.displayName}, ${selectedItem.partner.serviceCity}, Rajasthan ${selectedItem.partner.servicePincode}`
+                        ? `${selectedItem.partner.displayName}, ${selectedItem.partner.serviceCity}, PIN ${selectedItem.partner.servicePincode}, India`
                         : patientAddress
                     }
                     titleHi={

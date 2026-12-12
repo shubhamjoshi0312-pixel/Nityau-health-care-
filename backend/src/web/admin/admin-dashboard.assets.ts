@@ -1710,6 +1710,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         ['Service Type', booking.serviceType],
         ['Shift Type', booking.shiftType],
         ['Service Date', booking.serviceDate ? String(booking.serviceDate).slice(0, 10) : '-'],
+        ['Patient Service PIN', booking.pincode || '-'],
         [
           'Patient',
           booking.patientSummary
@@ -1843,10 +1844,17 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     clearNode(container);
     if (!candidates || candidates.length === 0) {
       container.appendChild(
-        el('div', 'empty-state', 'No eligible available staff candidates found for this shift/date.')
+        el('div', 'empty-state', 'No eligible available staff candidates found for this patient PIN, shift and date.')
       );
       return;
     }
+    container.appendChild(
+      el(
+        'div',
+        'empty-state',
+        'Before dispatch, independently verify the staff member’s professional credentials and service PIN. The PIN shown here is declared by the staff member and is not automatically proof of coverage.'
+      )
+    );
     const list = el('div', '');
     candidates.forEach((cand) => {
       const row = el('div', 'pagination-bar');
@@ -1855,6 +1863,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         (cand.userId || '-') +
         ' — Service: ' +
         (cand.serviceType || '-') +
+        ' — PIN: ' +
+        (cand.servicePincode || '-') +
         ' (' +
         (cand.shiftType || '-') +
         ')';
@@ -2450,10 +2460,17 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       container.appendChild(el('div', 'empty-state', 'No partner profiles registered yet.'));
       return;
     }
+    container.appendChild(
+      el(
+        'div',
+        'empty-state',
+        'Before approval, independently verify the partner’s declared service PIN and full service address against current address proof. The PIN is self-declared and is not verified automatically.'
+      )
+    );
     const table = el('table', 'data-table');
     const thead = el('thead');
     const trHead = el('tr');
-    ['Display Name', 'Category', 'Registration / Authority', 'Location', 'Verification Status', 'Actions'].forEach(
+    ['Display Name', 'Category', 'Registration / Authority', 'Service Address / PIN', 'Verification Status', 'Actions'].forEach(
       (h) => trHead.appendChild(el('th', '', h))
     );
     thead.appendChild(trHead);
@@ -2470,7 +2487,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       tr.appendChild(el('td', '', p.displayName || '-'));
       tr.appendChild(el('td', '', p.partnerCategory || '-'));
       tr.appendChild(el('td', '', (p.licenseNumberMasked || p.registrationNumberMasked || '-') + ' (' + (p.licenseAuthority || '-') + ')'));
-      tr.appendChild(el('td', '', (p.serviceCity || '-') + ' - ' + (p.servicePincode || '-')));
+      const locationTd = el('td');
+      locationTd.appendChild(
+        el('div', '', (p.serviceCity || '-') + ' - PIN ' + (p.servicePincode || '-'))
+      );
+      locationTd.appendChild(
+        el('small', '', p.clinicAddress || 'Service address not provided')
+      );
+      tr.appendChild(locationTd);
       const statusTd = el('td');
       const statusLabel =
         p.verificationStatus === 'VERIFIED_APPROVED'

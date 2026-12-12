@@ -806,6 +806,66 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(crossLabUpload.status, 403);
 
+    // A report cannot be uploaded before the linked sample has been tracked and processed.
+    // REPORT_READY is reserved for the successful report-upload operation, never manual status entry.
+    const missingSampleUpload = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUserA.token,
+        body: {
+          bookingId: bookingForLabA.id,
+          title: 'Premature CBC Report',
+          reportDate: '2026-11-21',
+          fileName: 'premature_cbc.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+        },
+      }
+    );
+    assert.equal(missingSampleUpload.status, 422);
+
+    // Record the sample lifecycle before uploading the verified report.
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const sampleStage = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+        {
+          token: labUserA.token,
+          body: {
+            sampleType: 'BLOOD',
+            sampleBarcode: 'NA-LAB-A-91001',
+            status,
+            collectorName: 'Asha Phlebotomist',
+          },
+        }
+      );
+      assert.equal(sampleStage.status, 200);
+      assert.equal(sampleStage.body.data.status, status);
+    }
+
+    const mismatchedBarcodeUpload = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUserA.token,
+        body: {
+          bookingId: bookingForLabA.id,
+          title: 'Mismatched Barcode Report',
+          reportDate: '2026-11-21',
+          fileName: 'mismatched_barcode.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+          sampleBarcode: 'NA-WRONG-91001',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(mismatchedBarcodeUpload.status, 422);
+
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
       baseUrl,
@@ -1241,6 +1301,38 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage3.status, 200);
     assert.equal(stage3.body.data.eventHistory.length, 3);
 
+    // A lab cannot mark a report ready through the sample-status endpoint without uploading a private report.
+    const prematureReportReady = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'REPORT_READY',
+        },
+      }
+    );
+    assert.equal(prematureReportReady.status, 422);
+
+    // Sample workflow cannot move backwards after processing has started.
+    const backwardsSampleTransition = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(backwardsSampleTransition.status, 422);
+
     // Mandatory reason enforcement: RECOLLECTION_REQUIRED or REJECTED without reason -> 422
     const missingReasonRes = await sendRequest(
       baseUrl,
@@ -1276,6 +1368,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       validRecollectionRes.body.data.status,
       'RECOLLECTION_REQUIRED'
     );
+    assert.equal(validRecollectionRes.body.data.collectedAt, null);
 
     // Verify Lab Dashboard Overview returns summary counts, UPI VPA-only payout mode, and barcode search filter
     const dashboardRes = await sendRequest(
@@ -1397,7 +1490,25 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       },
     });
 
-    // First upload succeeds and automatically transitions sample status to REPORT_READY
+    // Sample must be collected, received and processing before the first report upload.
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const sampleStage = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${booking.id}/sample-status`,
+        {
+          token: labUser.token,
+          body: {
+            sampleType: 'BLOOD',
+            sampleBarcode: 'NA-HBA1C-7701',
+            status,
+          },
+        }
+      );
+      assert.equal(sampleStage.status, 200);
+    }
+
+    // First private report upload succeeds and automatically transitions sample status to REPORT_READY.
     const firstUpload = await sendRequest(
       baseUrl,
       'POST',

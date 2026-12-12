@@ -317,41 +317,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           />
         </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
-          {[
-            {
-              labelHi: 'टोडाभीम मुख्य केंद्र (PIN 321611)',
-              labelEn: 'Todabhim Pilot Hub (321611)',
-              query: 'Todabhim, District Karauli, Rajasthan 321611',
-            },
-            {
-              labelHi: 'CHC सरकारी अस्पताल, टोडाभीम',
-              labelEn: 'CHC Hospital Todabhim',
-              query: 'Community Health Centre Todabhim, Rajasthan 321611',
-            },
-            {
-              labelHi: 'करौली जिला अस्पताल केंद्र',
-              labelEn: 'Karauli District Hospital Hub',
-              query: 'General Hospital Karauli, Rajasthan 322241',
-            },
-            {
-              labelHi: 'हिंडौन सिटी डायग्नोस्टिक कॉरिडोर',
-              labelEn: 'Hindaun City Diagnostic Corridor',
-              query: 'Government Hospital Hindaun City, Rajasthan 322230',
-            },
-          ].map((hub) => (
-            <button
-              key={hub.query}
-              type="button"
-              className={hubMapQuery === hub.query ? 'btn btn-primary' : 'btn btn-outline'}
-              style={{ padding: '0.4rem 0.8rem', minHeight: 36, fontSize: '0.82rem' }}
-              onClick={() => setHubMapQuery(hub.query)}
-            >
-              {t(hub.labelHi, hub.labelEn)}
-            </button>
-          ))}
-        </div>
-
         <GoogleMapEmbedCard
           query={hubMapQuery}
           titleHi="आयुव्द्वार क्षेत्रीय लोकेशन खोज (Google Maps)"
