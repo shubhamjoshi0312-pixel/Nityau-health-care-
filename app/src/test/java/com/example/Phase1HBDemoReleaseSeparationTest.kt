@@ -239,8 +239,7 @@ class Phase1HBDemoReleaseSeparationTest {
     )
 
     // 3. Switch to Staff Portal tab and verify no misleading demo labels appear
-    composeRule.onNodeWithTag("auth_tab_staff").performScrollTo()
-    composeRule.onNodeWithTag("auth_tab_staff").performClick()
+    composeRule.onNodeWithText("Clinical Staff", substring = false).performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("auth_tab_staff").assertIsSelected()
     composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).assertExists()
