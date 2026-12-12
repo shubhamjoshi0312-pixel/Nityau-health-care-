@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertTextContains
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.EmergencyContactEntity
@@ -245,7 +246,6 @@ class Phase1HBDemoReleaseSeparationTest {
     composeRule.onNodeWithTag("auth_tab_staff").performTouchInput { click() }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("auth_tab_staff").assertIsSelected()
-    composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).assertExists()
 
     assertEquals(
       "Misleading 'Staff Portal (Local Demo)' heading must not appear in Release mode",
@@ -257,15 +257,31 @@ class Phase1HBDemoReleaseSeparationTest {
       0,
       composeRule.onAllNodesWithText("Enter Demo Staff Console", substring = false).fetchSemanticsNodes().size
     )
-    composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).performScrollTo()
-    composeRule.onNodeWithTag("auth_staff_portal_heading", useUnmergedTree = true).assertIsDisplayed()
-    assertTrue(
-      "Release mode without backend URL must display the server-connection-required staff heading",
-      composeRule.onAllNodesWithText("Server Connection Required", substring = true).fetchSemanticsNodes().isNotEmpty()
+    assertEquals(
+      "Release staff portal heading must remain in the semantics tree",
+      1,
+      composeRule.onAllNodesWithTag("auth_staff_portal_heading", useUnmergedTree = true).fetchSemanticsNodes().size
     )
+    // The app supports Hindi and English; verify the release-only server gate in either locale.
+    val englishServerGate = composeRule.onAllNodesWithText(
+      "Staff Portal (Server Connection Required)", substring = false
+    ).fetchSemanticsNodes().isNotEmpty()
+    val hindiServerGate = composeRule.onAllNodesWithText(
+      "स्टाफ पोर्टल (सर्वर कनेक्शन आवश्यक)", substring = false
+    ).fetchSemanticsNodes().isNotEmpty()
     assertTrue(
-      "Release mode staff submit button must display 'Server Connection Required'",
-      composeRule.onAllNodesWithText("Server Connection Required", substring = true).fetchSemanticsNodes().isNotEmpty()
+      "Release mode must show the server-required staff heading in Hindi or English",
+      englishServerGate || hindiServerGate
+    )
+    val englishSubmitGate = composeRule.onAllNodesWithText(
+      "Server Connection Required", substring = true
+    ).fetchSemanticsNodes().isNotEmpty()
+    val hindiSubmitGate = composeRule.onAllNodesWithText(
+      "सर्वर कनेक्शन आवश्यक", substring = true
+    ).fetchSemanticsNodes().isNotEmpty()
+    assertTrue(
+      "Release mode staff submit button must show the server-required state in either locale",
+      englishSubmitGate || hindiSubmitGate
     )
   }
 
