@@ -18,6 +18,35 @@ interface PartnerMedicalRecordsSectionProps {
   isVerifiedApproved: boolean;
 }
 
+const bookingStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    CONFIRMED: ['नई बुकिंग', 'New booking'],
+    PARTNER_ACCEPTED: ['पार्टनर ने स्वीकार किया', 'Accepted by partner'],
+    IN_PROGRESS: ['सेवा जारी है', 'In progress'],
+    SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['मरीज की पुष्टि बाकी', 'Awaiting patient confirmation'],
+    COMPLETED: ['पूर्ण', 'Completed'],
+    CANCELLED: ['रद्द', 'Cancelled'],
+    REFUND_PENDING: ['रिफंड लंबित', 'Refund pending'],
+    REFUNDED: ['रिफंड पूरा', 'Refunded'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट हो रही है', 'Status updating');
+};
+
+const sampleStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    PENDING_COLLECTION: ['सैंपल कलेक्शन बाकी', 'Awaiting sample collection'],
+    SAMPLE_COLLECTED: ['सैंपल एकत्र', 'Sample collected'],
+    RECEIVED_AT_LAB: ['लैब में प्राप्त', 'Received at lab'],
+    PROCESSING: ['जाँच जारी', 'Processing'],
+    REPORT_READY: ['रिपोर्ट तैयार', 'Report ready'],
+    RECOLLECTION_REQUIRED: ['दोबारा सैंपल चाहिए', 'Recollection required'],
+    REJECTED: ['अस्वीकृत', 'Rejected'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट हो रही है', 'Status updating');
+};
+
 const SAMPLE_STATUS_OPTIONS: Array<{
   value: LabSampleStatusType;
   hi: string;
@@ -25,28 +54,28 @@ const SAMPLE_STATUS_OPTIONS: Array<{
 }> = [
   {
     value: 'SAMPLE_COLLECTED',
-    hi: '1. सैंपल एकत्र किया गया (SAMPLE_COLLECTED)',
-    en: '1. Sample Collected (SAMPLE_COLLECTED)',
+    hi: '1. सैंपल एकत्र किया गया',
+    en: '1. Sample Collected',
   },
   {
     value: 'RECEIVED_AT_LAB',
-    hi: '2. लैब में प्राप्त हुआ (RECEIVED_AT_LAB)',
-    en: '2. Received at Lab (RECEIVED_AT_LAB)',
+    hi: '2. लैब में प्राप्त हुआ',
+    en: '2. Received at Lab',
   },
   {
     value: 'PROCESSING',
-    hi: '3. जांच प्रक्रिया में (PROCESSING)',
-    en: '3. Processing in Lab (PROCESSING)',
+    hi: '3. जांच प्रक्रिया में',
+    en: '3. Processing in Lab',
   },
   {
     value: 'RECOLLECTION_REQUIRED',
-    hi: '4. पुनः सैंपल आवश्यक (RECOLLECTION_REQUIRED)',
-    en: '4. Recollection Required (RECOLLECTION_REQUIRED)',
+    hi: '4. पुनः सैंपल आवश्यक',
+    en: '4. Recollection Required',
   },
   {
     value: 'REJECTED',
-    hi: '5. सैंपल अस्वीकृत (REJECTED)',
-    en: '5. Sample Rejected (REJECTED)',
+    hi: '5. सैंपल अस्वीकृत',
+    en: '5. Sample Rejected',
   },
 ];
 
@@ -885,7 +914,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                         {t('वर्तमान सैंपल स्थिति:', 'Current Sample Status:')}
                       </strong>{' '}
                       <span className="badge badge-verified">
-                        {selectedBooking.sampleStatus || 'PENDING_COLLECTION'}
+                        {sampleStatusLabel(selectedBooking.sampleStatus || 'PENDING_COLLECTION', t)}
                       </span>
                     </div>
                   </div>
