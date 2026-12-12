@@ -226,6 +226,22 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(payoutAccRes.status, 201);
     const payoutAccountId = payoutAccRes.body.data.id as string;
 
+    // Payout account verification is a finance-control action; operational/support roles are denied.
+    for (const deniedRole of [UserRole.OPERATIONS_ADMIN, UserRole.SUPPORT_ADMIN]) {
+      const deniedVerifyAccRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/admin/marketplace/payout-accounts/${payoutAccountId}/verify`,
+        {
+          token: seedActor(deniedRole).token,
+          body: {
+            verificationStatus: PayoutAccountVerificationStatus.VERIFIED,
+          },
+        }
+      );
+      assert.equal(deniedVerifyAccRes.status, 403);
+    }
+
     const verifyAccRes = await sendRequest(
       baseUrl,
       'PATCH',
