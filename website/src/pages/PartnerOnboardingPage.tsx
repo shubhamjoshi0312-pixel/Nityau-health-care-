@@ -741,7 +741,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
 
                   <div className="form-group">
                     <label htmlFor="p-rad" className="form-label">
-                      {t('सेवा दायरा (Radius km) *', 'Service Radius (km) *')}
+                      {t('घोषित सेवा दायरा (km) *', 'Declared Service Radius (km) *')}
                     </label>
                     <input
                       id="p-rad"
@@ -753,6 +753,9 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       onChange={(e) => setServiceRadiusKm(Number(e.target.value))}
                       required
                     />
+                    <small className="form-hint">
+                      {t('ध्यान दें: अभी मरीज की बुकिंग केवल आपके सत्यापित 6-अंकीय PIN code से मिलाई जाती है। यह radius अभी अतिरिक्त PIN क्षेत्रों में सेवा की गारंटी नहीं देता।', 'Note: Patient bookings currently match only your verified 6-digit service PIN. This radius does not yet guarantee service in additional PIN-code areas.')}
+                    </small>
                   </div>
                 </div>
 
