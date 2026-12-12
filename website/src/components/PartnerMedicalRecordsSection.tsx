@@ -842,10 +842,10 @@ export const PartnerMedicalRecordsSection: React.FC<
                         }}
                       >
                         <span className="badge badge-gold">
-                          {b.bookingStatus}
+                          {bookingStatusLabel(b.bookingStatus, t)}
                         </span>
                         <span className="badge badge-verified">
-                          {b.sampleStatus || 'PENDING_COLLECTION'}
+                          {sampleStatusLabel(b.sampleStatus || 'PENDING_COLLECTION', t)}
                         </span>
                       </div>
                     </div>
