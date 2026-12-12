@@ -1226,6 +1226,7 @@ export class MedicalRecordsService {
       uniquePatientIds.length > 0
         ? prisma.patient.findMany({
             where: { id: { in: uniquePatientIds } },
+            include: { user: { select: { mobile: true } } },
           })
         : Promise.resolve([]),
       uniqueServiceIds.length > 0
@@ -1282,6 +1283,7 @@ export class MedicalRecordsService {
         patientInternalId: booking.patientId,
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
+        patientMobile: patient?.user?.mobile ?? null,
         patientCity: booking.serviceCity ?? patient?.city ?? labProfile.serviceCity,
         patientPincode: booking.servicePincode ?? patient?.pincode ?? labProfile.servicePincode,
         serviceAddressLine: booking.serviceAddressLine ?? patient?.addressLine1 ?? null,
