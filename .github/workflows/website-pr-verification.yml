@@ -2,7 +2,7 @@ name: Website Pull Request Verification
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/all-india-readiness]
     paths:
       - 'website/**'
       - '.github/workflows/website-pr-verification.yml'
