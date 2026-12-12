@@ -1128,11 +1128,12 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       { token: setup.financeAdmin.token }
     );
     assert.equal(financeEscalationAttempt.status, 403);
+    const supportEscalationActor = seedActor(UserRole.SUPPORT_ADMIN);
     const supportEscalationAttempt = await sendRequest(
       baseUrl,
       'POST',
       `/api/v1/admin/marketplace/bookings/${bookingId}/escalate-unresponsive`,
-      { token: setup.supportAdmin.token }
+      { token: supportEscalationActor.token }
     );
     assert.equal(supportEscalationAttempt.status, 403);
 
