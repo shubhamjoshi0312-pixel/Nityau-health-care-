@@ -1213,6 +1213,13 @@ export const PartnerMedicalRecordsSection: React.FC<
                       'Only PDF, PNG, or JPEG (max 10 MB). Upon upload, sample status automatically changes to Report Ready and the report appears in the patient’s Medical Records.'
                     )}
                   </p>
+                  {!(currentSampleStatus === 'PROCESSING' || (currentSampleStatus === 'REPORT_READY' && replaceExisting)) && (
+                    <div className="alert alert-info" role="status">
+                      {currentSampleStatus === 'REPORT_READY'
+                        ? t('रिपोर्ट पहले से तैयार है। संशोधित रिपोर्ट अपलोड करने के लिए “पुरानी रिपोर्ट बदलें” चुनें।', 'A report is already ready. Select “Replace existing report” to upload a revision.')
+                        : t('रिपोर्ट अपलोड करने से पहले सैंपल स्थिति को “जाँच प्रक्रिया में” तक अपडेट करें।', 'Complete sample tracking through “Processing” before uploading the report.')}
+                    </div>
+                  )}
 
                   <div className="grid-2">
                     <div className="form-group">
