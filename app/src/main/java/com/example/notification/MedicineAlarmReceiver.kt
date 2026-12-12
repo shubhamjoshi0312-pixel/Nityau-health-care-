@@ -21,7 +21,8 @@ import kotlinx.coroutines.runBlocking
 class MedicineAlarmReceiver : BroadcastReceiver() {
 
   companion object {
-    const val CHANNEL_ID = "nitya_ayu_med_reminders_v2"
+    const val CHANNEL_ID_AUDIO = "nitya_ayu_med_reminders_audio_v2"
+    const val CHANNEL_ID_SILENT = "nitya_ayu_med_reminders_silent_v2"
     const val ACTION_OPEN_MEDICINE_REMINDER_NOTIFICATION =
       "com.example.ACTION_OPEN_MEDICINE_REMINDER_NOTIFICATION"
     const val EXTRA_NOTIFICATION_EVENT_ID = "EXTRA_NOTIFICATION_EVENT_ID"
@@ -59,12 +60,17 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
         .setUsage(AudioAttributes.USAGE_ALARM)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
+      val channelId = if (audioAlertsEnabled) CHANNEL_ID_AUDIO else CHANNEL_ID_SILENT
       val channel = NotificationChannel(
-        CHANNEL_ID,
-        "Medication Reminders (दवा अनुस्मारक)",
+        channelId,
+        if (audioAlertsEnabled) "Medication Reminders — Sound" else "Medication Reminders — Silent",
         NotificationManager.IMPORTANCE_HIGH
       ).apply {
-        description = "Audible and spoken scheduled medication alerts"
+        description = if (audioAlertsEnabled) {
+          "Audible and spoken scheduled medication alerts"
+        } else {
+          "Silent scheduled medication notifications"
+        }
         enableVibration(true)
         if (audioAlertsEnabled) {
           setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), alarmAudioAttributes)
@@ -96,8 +102,9 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
+    val selectedChannelId = if (audioAlertsEnabled) CHANNEL_ID_AUDIO else CHANNEL_ID_SILENT
     val brandAccentColor = 0xFF087A55.toInt()
-    val publicNotification = NotificationCompat.Builder(context, CHANNEL_ID)
+    val publicNotification = NotificationCompat.Builder(context, selectedChannelId)
       .setSmallIcon(com.example.R.drawable.ic_stat_ayuvdwar_reminder)
       .setColor(brandAccentColor)
       .setContentTitle("AYUVDWAR: Health Reminder")
@@ -105,7 +112,7 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       .setAutoCancel(true)
       .build()
 
-    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+    val notification = NotificationCompat.Builder(context, selectedChannelId)
       .setSmallIcon(com.example.R.drawable.ic_stat_ayuvdwar_reminder)
       .setColor(brandAccentColor)
       .setContentTitle("AYUVDWAR: Scheduled Medication")
@@ -115,7 +122,6 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       .setPublicVersion(publicNotification)
       .setContentIntent(contentPendingIntent)
       .setAutoCancel(true)
-      .setSilent(!audioAlertsEnabled)
       .build()
 
     notificationManager.notify(reminderId, reminderId.hashCode(), notification)
