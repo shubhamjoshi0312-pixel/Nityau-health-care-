@@ -1178,6 +1178,55 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
   });
 
+  it('6. Automatic partner cancellation refunds preserve the remaining balance after a prior partial refund', () => {
+    const isEligible = (marketplaceService as any).isAutomaticPartnerCancellationRefundEligible.bind(marketplaceService);
+    const baseBooking = {
+      paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED,
+      refundStatus: MarketplaceRefundStatus.NONE,
+      grossTotalAmountPaise: 120_000,
+      refundedGrossAmountPaise: 0,
+    };
+
+    assert.equal(isEligible(baseBooking), true);
+    assert.equal(
+      isEligible({
+        ...baseBooking,
+        paymentStatus: MarketplacePaymentStatus.PARTIALLY_REFUNDED,
+        refundStatus: MarketplaceRefundStatus.REFUND_COMPLETED,
+        refundedGrossAmountPaise: 60_000,
+      }),
+      true,
+      'A previous partial refund must not block an automatic refund of the remaining balance after partner cancellation'
+    );
+    assert.equal(
+      isEligible({ ...baseBooking, refundStatus: MarketplaceRefundStatus.REFUND_REJECTED }),
+      true
+    );
+    assert.equal(
+      isEligible({ ...baseBooking, refundStatus: MarketplaceRefundStatus.REFUND_FAILED }),
+      true
+    );
+    assert.equal(
+      isEligible({ ...baseBooking, refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED }),
+      false,
+      'An active refund request must prevent a duplicate automatic request'
+    );
+    assert.equal(
+      isEligible({ ...baseBooking, refundStatus: MarketplaceRefundStatus.REFUND_PROCESSING }),
+      false
+    );
+    assert.equal(
+      isEligible({
+        ...baseBooking,
+        paymentStatus: MarketplacePaymentStatus.PARTIALLY_REFUNDED,
+        refundStatus: MarketplaceRefundStatus.REFUND_COMPLETED,
+        refundedGrossAmountPaise: 120_000,
+      }),
+      false,
+      'A fully refunded booking has no remaining refundable balance'
+    );
+  });
+
   it('6. All 5 Proportional & Component-Specific (SERVICE_ONLY, HOME_VISIT_ONLY, EXPLICIT_SPLIT) Refund Math Examples + Remainder Absorption + Zero-Recovery Boundary', () => {
     // Example 1: Two sequential 50% proportional partial refunds on ₹1,000 (100,000 paise) + ₹200 (20,000 paise) = ₹1,200 (120,000 paise) @ 5%
     const bookingEx1: Record<string, any> = {
