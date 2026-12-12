@@ -1436,6 +1436,28 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(topUpFail.status, 400);
 
+    // An inactive Super Admin must not satisfy the reserve top-up dual-control requirement.
+    const inactiveSecondApprover = seedActor(UserRole.SUPER_ADMIN);
+    await prisma.user.update({
+      where: { id: inactiveSecondApprover.id },
+      data: { isActive: false },
+    });
+    const inactiveApproverTopUp = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/marketplace/refund-reserve/top-up',
+      {
+        token: setup.financeAdmin.token,
+        body: {
+          amountPaise: 15_000_000,
+          bankTreasuryReferenceUtr: 'UTRTREASURYINACTIVE150K',
+          secondApproverAdminUserId: inactiveSecondApprover.id,
+          reason: 'Inactive approver must be rejected',
+        },
+      }
+    );
+    assert.equal(inactiveApproverTopUp.status, 403);
+
     const topUpOk = await sendRequest(
       baseUrl,
       'POST',
