@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,7 @@ fun PartnerMedicalRecordsSection(
   isHindi: Boolean,
   backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance
 ) {
-  if (!isVerifiedApproved) return
+  if (!BuildConfig.ENABLE_MEDICAL_RECORDS || !isVerifiedApproved) return
 
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()

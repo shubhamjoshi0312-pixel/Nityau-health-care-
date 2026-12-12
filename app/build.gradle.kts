@@ -32,6 +32,14 @@ android {
             System.getenv("NITYAAYU_BACKEND_BASE_URL")?.trim()
         ).firstOrNull { it.isNotEmpty() } ?: ""
         buildConfigField("String", "NITYAAYU_API_BASE_URL", "\"${configuredApiBaseUrl.replace("\"", "")}\"")
+        
+        // Central medical-record vault remains disabled until private cloud storage,
+        // partner access controls, and production operational checks are complete.
+        val medicalRecordsEnabled = listOfNotNull(
+            (project.findProperty("ENABLE_MEDICAL_RECORDS") as? String)?.trim(),
+            System.getenv("ENABLE_MEDICAL_RECORDS")?.trim()
+        ).firstOrNull { it.isNotEmpty() }?.toBooleanStrictOrNull() ?: false
+        buildConfigField("boolean", "ENABLE_MEDICAL_RECORDS", medicalRecordsEnabled.toString())
     }
 
     // =========================================================================

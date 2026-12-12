@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +42,8 @@ fun PatientMedicalRecordsSection(
   appSessionState: AppSessionState = AppSessionState.LOCAL_DEBUG_DEMO,
   onSessionExpiredOrRevoked: () -> Unit = {}
 ) {
+  if (!BuildConfig.ENABLE_MEDICAL_RECORDS) return
+
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
   val repository = remember(backendClient) { BackendMedicalRecordsRepository(backendClient) }
