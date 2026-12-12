@@ -15,11 +15,20 @@
     if (!apiBaseUrl) return true; // Same-origin /api/v1
     try {
       const api = new URL(apiBaseUrl, location.origin);
-      return (
-        (api.protocol === "https:" && (api.hostname === "api.nityaayu.co.in" || Boolean(api.hostname))) ||
-        api.hostname === "localhost" ||
-        api.hostname === "127.0.0.1"
-      );
+      const isLocalDevelopment =
+        (api.hostname === "localhost" || api.hostname === "127.0.0.1") &&
+        (api.protocol === "http:" || api.protocol === "https:");
+      const isApprovedHttpsApi =
+        api.protocol === "https:" &&
+        (api.hostname === "api.nityaayu.co.in" ||
+          api.hostname === "nityaayu-backend-staging.onrender.com") &&
+        !api.username &&
+        !api.password &&
+        (api.port === "" || api.port === "443") &&
+        (api.pathname === "/" || api.pathname === "") &&
+        !api.search &&
+        !api.hash;
+      return isLocalDevelopment || isApprovedHttpsApi;
     } catch { return false; }
   })();
 
