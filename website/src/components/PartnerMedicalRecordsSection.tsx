@@ -1006,7 +1006,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                       <select
                         className="form-select"
                         value={sampleStatus}
-                        disabled={selectedBooking.sampleStatus === 'REPORT_READY' || selectedBooking.sampleStatus === 'REJECTED'}
+                        disabled={currentSampleStatus === 'REPORT_READY' || currentSampleStatus === 'REJECTED'}
                         onChange={(e) =>
                           setSampleStatus(e.target.value as LabSampleStatusType)
                         }
@@ -1016,7 +1016,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                             {t('4. रिपोर्ट तैयार (रिपोर्ट अपलोड के बाद स्वतः)', '4. Report Ready (set after report upload)')}
                           </option>
                         )}
-                        {SAMPLE_STATUS_OPTIONS.map((opt) => (
+                        {availableSampleStatusOptions.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
                           </option>
@@ -1106,7 +1106,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={isUpdatingSample || selectedBooking.sampleStatus === 'REPORT_READY' || selectedBooking.sampleStatus === 'REJECTED'}
+                    disabled={isUpdatingSample || currentSampleStatus === 'REPORT_READY' || currentSampleStatus === 'REJECTED'}
                   >
                     {isUpdatingSample
                       ? t('सैंपल स्थिति सहेजी जा रही है...', 'Saving sample status...')
@@ -1354,7 +1354,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={isUploading}
+                    disabled={isUploading || !(currentSampleStatus === 'PROCESSING' || (currentSampleStatus === 'REPORT_READY' && replaceExisting))}
                   >
                     {isUploading
                       ? t(
