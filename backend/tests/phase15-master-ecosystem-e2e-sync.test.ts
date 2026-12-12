@@ -1043,6 +1043,25 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     // =========================================================================
     // SYNC FLOW 1: Patient creates booking on Android -> Immediately visible on Website
     // =========================================================================
+    const outOfCoverageBookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patientAndroidToken,
+        headers: { 'X-Client-Platform': 'android' },
+        body: {
+          idempotencyKey: 'android-booking-out-of-coverage-001',
+          partnerProfileId: labProfileId,
+          serviceCatalogId: serviceId,
+          availabilitySlotId: slotId,
+          servicePincode: '302001',
+          patientAddress: 'Jaipur Rajasthan 302001',
+        },
+      }
+    );
+    assert.equal(outOfCoverageBookingRes.status, 403);
+
     const androidBookingRes = await sendRequest(
       baseUrl,
       'POST',
@@ -1055,6 +1074,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
           partnerProfileId: labProfileId,
           serviceCatalogId: serviceId,
           availabilitySlotId: slotId,
+          servicePincode: '321611',
           patientAddress: 'House 14, Ward 5, Todabhim, Rajasthan 321611',
           clinicalNotes: 'Fasting sample for HbA1c check',
         },
@@ -1110,6 +1130,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
           partnerProfileId: labProfileId,
           serviceCatalogId: serviceId,
           availabilitySlotId: slot2Res.body.data.id,
+          servicePincode: '321611',
           patientAddress: 'House 14, Ward 5, Todabhim, Rajasthan 321611',
           clinicalNotes: 'Repeat follow-up sample',
         },

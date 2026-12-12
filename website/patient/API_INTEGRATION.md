@@ -62,7 +62,7 @@ Do not expose admin privacy routes in the patient website. Before wiring patient
 
 - Registration accepts `mobile` (10-digit Indian mobile), `password` (8–128 characters, at least one letter and one number), and `fullName` (2–120 characters). Optional role may only be `PATIENT`. The schema is strict.
 - Login accepts `mobile` and `password`.
-- Marketplace booking creation requires `idempotencyKey` (6–128 chars), `partnerProfileId` UUID, `serviceCatalogId` UUID, and `availabilitySlotId` UUID. Optional fields: `patientAddress` (5–500 chars) and `clinicalNotes` (up to 1000 chars).
+- Marketplace booking creation requires `idempotencyKey` (6–128 chars), `partnerProfileId` UUID, `serviceCatalogId` UUID, `availabilitySlotId` UUID, and `servicePincode` (valid six-digit Indian PIN). The backend rejects a booking unless the PIN exactly matches the selected partner's registered service PIN. Optional fields: `patientAddress` (5–500 chars) and `clinicalNotes` (up to 1000 chars). `serviceRadiusKm` is not treated as verified geographic coverage.
 - Rescheduling requires `rescheduleIdempotencyKey`, `newAvailabilitySlotId` UUID, and a reason.
 - Cancellation requires `cancellationReason`.
 - A payment-reference submission requires an idempotency key, amount in paise, and a UTR/reference string. It is a ledger submission workflow, **not** confirmation of a payment gateway transaction.

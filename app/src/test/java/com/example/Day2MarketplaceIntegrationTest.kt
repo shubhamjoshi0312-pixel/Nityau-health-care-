@@ -261,11 +261,13 @@ class Day2MarketplaceIntegrationTest {
         partnerProfileId = "partner-verified-1",
         serviceCatalogId = "svc-approved-1",
         availabilitySlotId = "slot-open-1",
+        servicePincode = "321611",
         patientAddress = "Ward 4, Todabhim 321611",
         clinicalNotes = "Fever and blood pressure follow-up"
       )
     )
     assertTrue(createRes is BackendApiResult.Success)
+    assertEquals("321611", JSONObject(lastReceivedBody!!).getString("servicePincode"))
     val createdBooking = (createRes as BackendApiResult.Success).data
     assertEquals(60000L, createdBooking.grossTotalAmountPaise)
     assertEquals(7000L, createdBooking.platformCommissionPaise)

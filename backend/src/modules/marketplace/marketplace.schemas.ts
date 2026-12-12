@@ -232,6 +232,7 @@ export const createMarketplaceBookingSchema = z
     partnerProfileId: z.string().uuid(),
     serviceCatalogId: z.string().uuid(),
     availabilitySlotId: z.string().uuid(),
+    servicePincode: z.string().trim().regex(PINCODE_REGEX, 'Invalid 6-digit Indian pincode'),
     patientAddress: z.string().trim().min(5).max(500).optional(),
     clinicalNotes: z.string().trim().max(1000).optional(),
   })

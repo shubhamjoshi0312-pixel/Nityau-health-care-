@@ -197,15 +197,17 @@ else:
             errors.append(f"Patient portal security or API integration check missing: {required}")
     if "localStorage" in portal_script or "sessionStorage" in portal_script:
         errors.append("Patient access token must not be persisted in browser storage")
-    for required in ('"/api/v1/patient/marketplace/catalog"',
+    for required in ('"/api/v1/patient/marketplace/catalog?pincode="',
                      '"/api/v1/patient/marketplace/consent"',
                      '"/api/v1/patient/marketplace/bookings"',
                      'idempotencyKey: crypto.randomUUID()',
+                     'servicePincode: $("bookingPincode").value.trim()',
                      'marketplaceConsent', 'availableSlots', 'renderBookings'):
         if required not in portal_script and required not in portal:
             errors.append(f"Patient marketplace integration check missing: {required}")
     for required in ('id="marketplacePanel"', 'id="marketplaceConsent"',
-                     'id="catalogGrid"', 'id="bookingsList"', 'id="bookingAddress"'):
+                     'id="catalogGrid"', 'id="bookingsList"', 'id="bookingAddress"',
+                     'id="bookingPincode"'):
         if required not in portal:
             errors.append(f"Patient booking UI control missing: {required}")
 
