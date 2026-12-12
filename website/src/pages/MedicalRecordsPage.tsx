@@ -995,8 +995,8 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
                   value={uploadHospitalOrLab}
                   onChange={(e) => setUploadHospitalOrLab(e.target.value)}
                   placeholder={t(
-                    'उदा. सामुदायिक स्वास्थ्य केंद्र, टोडाभीम',
-                    'e.g. CHC Todabhim / AYUVDWAR Diagnostic Lab'
+                    'उदा. अपने अस्पताल या लैब का नाम',
+                    'e.g. Enter your hospital or laboratory name'
                   )}
                 />
               </div>
