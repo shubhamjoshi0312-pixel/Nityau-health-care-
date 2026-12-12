@@ -1013,7 +1013,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(downloadAfterRevoke.status, 403);
 
-    // Create a second share and expire its timestamp -> immediately blocked with 403
+    // A withdrawn care-record consent immediately hides and blocks an otherwise active share.
     const secondShareRes = await sendRequest(
       baseUrl,
       'POST',
@@ -1031,6 +1031,42 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(secondShareRes.status, 201);
     const expiredShareId = secondShareRes.body.data.id;
 
+    await prisma.patientConsent.update({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: patient.userId,
+          purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+        },
+      },
+      data: { isGranted: false, revokedAt: new Date() },
+    });
+
+    const listAfterConsentWithdrawal = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/medical-records/shared-with-me',
+      { token: doctorUser.token }
+    );
+    assert.equal(listAfterConsentWithdrawal.status, 200);
+    assert.equal(listAfterConsentWithdrawal.body.data.totalActiveCount, 0);
+
+    const downloadAfterConsentWithdrawal = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${expiredShareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadAfterConsentWithdrawal.status, 403);
+
+    await prisma.patientConsent.update({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: patient.userId,
+          purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+        },
+      },
+      data: { isGranted: true, revokedAt: null, grantedAt: new Date() },
+    });
     await prisma.medicalDocumentShare.update({
       where: { id: expiredShareId },
       data: { expiresAt: new Date(Date.now() - 60_000) },
