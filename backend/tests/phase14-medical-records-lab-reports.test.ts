@@ -990,9 +990,13 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(pharmacyShareRes.status, 422);
 
     // A category/role mismatch must not appear in the recipient list or pass direct API validation.
+    const mismatchedRoleUser = await seedRoleActor(
+      UserRole.PHARMACY,
+      'Mismatched Role Pharmacy'
+    );
     const mismatchedRoleProfile = await prisma.partnerProfile.create({
       data: {
-        userId: pharmacyUser.userId,
+        userId: mismatchedRoleUser.userId,
         partnerCategory: PartnerCategory.DOCTOR,
         displayName: 'Mismatched Pharmacy Doctor Profile',
         registrationNumberEncrypted: 'enc_mismatch_1',
