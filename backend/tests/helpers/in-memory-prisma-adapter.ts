@@ -1582,6 +1582,25 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       return result;
     };
 
+    const matchesMarketplaceWhere = (
+      item: Record<string, any>,
+      where?: Record<string, unknown>
+    ): boolean => {
+      if (table !== 'partnerProfile' || !where?.user || typeof where.user !== 'object') {
+        return matchesWhereClause(item, where);
+      }
+      const { user: userWhere, ...profileWhere } = where;
+      const user = this.usersById.get(String(item.userId));
+      return Boolean(
+        user &&
+          matchesWhereClause(
+            user as unknown as Record<string, any>,
+            userWhere as Record<string, unknown>
+          ) &&
+          matchesWhereClause(item, profileWhere)
+      );
+    };
+
     return {
       findUnique: async ({
         where,
@@ -1622,7 +1641,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       }) => {
         const store = this.marketplaceStores[table];
         let items = Array.from(store.values()).filter((item) =>
-          matchesWhereClause(item, args?.where)
+          matchesMarketplaceWhere(item, args?.where)
         );
         items = sortItems(items, args?.orderBy);
         return items.length > 0 ? withIncludes(items[0], args?.include) : null;
