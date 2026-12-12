@@ -1240,8 +1240,7 @@ fun PatientMarketplaceSection(
                              }
                              is BackendApiResult.ValidationError -> actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
                              is BackendApiResult.ApiError -> actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
-                             is BackendApiResult.NetworkError -> actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
-                             is BackendApiResult.OfflineMode -> actionFeedbackBanner = false to (if (isHindi) cancelRes.messageHi else cancelRes.messageEn)
+                             else -> Unit
                            }
                          }
                        },
@@ -1288,8 +1287,7 @@ fun PatientMarketplaceSection(
                                }
                                is BackendApiResult.ValidationError -> actionFeedbackBanner = false to (if (isHindi) rescheduleRes.messageHi else rescheduleRes.messageEn)
                                is BackendApiResult.ApiError -> actionFeedbackBanner = false to (if (isHindi) rescheduleRes.messageHi else rescheduleRes.messageEn)
-                               is BackendApiResult.NetworkError -> actionFeedbackBanner = false to (if (isHindi) rescheduleRes.messageHi else rescheduleRes.messageEn)
-                               is BackendApiResult.OfflineMode -> actionFeedbackBanner = false to (if (isHindi) rescheduleRes.messageHi else rescheduleRes.messageEn)
+                               else -> Unit
                              }
                            }
                          },
@@ -1335,8 +1333,7 @@ fun PatientMarketplaceSection(
                              }
                              is BackendApiResult.ValidationError -> actionFeedbackBanner = false to (if (isHindi) refundRes.messageHi else refundRes.messageEn)
                              is BackendApiResult.ApiError -> actionFeedbackBanner = false to (if (isHindi) refundRes.messageHi else refundRes.messageEn)
-                             is BackendApiResult.NetworkError -> actionFeedbackBanner = false to (if (isHindi) refundRes.messageHi else refundRes.messageEn)
-                             is BackendApiResult.OfflineMode -> actionFeedbackBanner = false to (if (isHindi) refundRes.messageHi else refundRes.messageEn)
+                             else -> Unit
                            }
                          }
                        },
