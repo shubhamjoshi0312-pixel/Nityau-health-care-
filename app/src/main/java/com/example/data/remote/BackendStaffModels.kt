@@ -6,6 +6,7 @@ package com.example.data.remote
  */
 data class CreateStaffAvailabilityRequest(
   val serviceDate: String,
+  val servicePincode: String,
   val shiftType: String,
   val serviceType: String
 )
@@ -19,6 +20,7 @@ data class RemoteStaffAvailabilityDto(
   val shiftType: String,
   val shiftTypeLabel: String,
   val serviceDate: String,
+  val servicePincode: String? = null,
   val startDateTime: String,
   val endDateTime: String,
   val shiftDisplay: RemoteShiftDisplayDto,

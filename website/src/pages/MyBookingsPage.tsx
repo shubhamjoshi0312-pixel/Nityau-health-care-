@@ -367,21 +367,18 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           ) : null}
                         </p>
 
-                        <div style={{ marginBottom: '0.75rem' }}>
-                          <GoogleMapEmbedCard
-                            query={
-                              b.patientAddress ||
-                              `${b.partnerSummary?.displayName || 'Healthcare partner'}, ${
-                                b.partnerSummary?.serviceCity || 'Todabhim'
-                              }, Rajasthan ${b.partnerSummary?.servicePincode || '321611'}`
-                            }
-                            titleHi="सेवा स्थान एवं Google Maps रास्ता"
-                            titleEn="Service Location & Google Maps Directions"
-                            height={180}
-                            collapsible={true}
-                            defaultExpanded={false}
-                          />
-                        </div>
+                        {(b.patientAddress || b.partnerSummary?.serviceCity || b.partnerSummary?.servicePincode) && (
+                          <div style={{ marginBottom: '0.75rem' }}>
+                            <GoogleMapEmbedCard
+                              query={b.patientAddress || [b.partnerSummary?.displayName, b.partnerSummary?.serviceCity, b.partnerSummary?.servicePincode, 'India'].filter(Boolean).join(', ')}
+                              titleHi="सेवा स्थान एवं Google Maps रास्ता"
+                              titleEn="Service Location & Google Maps Directions"
+                              height={180}
+                              collapsible={true}
+                              defaultExpanded={false}
+                            />
+                          </div>
+                        )}
 
                         {b.latestPayment && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>

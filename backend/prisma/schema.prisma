@@ -470,6 +470,7 @@ model StaffAvailability {
   serviceType        HomeCareServiceType
   shiftType          HomeCareShiftType
   serviceDate        String
+  servicePincode     String?
   startDateTime      DateTime
   endDateTime        DateTime
   status             StaffAvailabilityStatus @default(AVAILABLE)
@@ -481,6 +482,7 @@ model StaffAvailability {
 
   @@unique([staffUserId, serviceDate, shiftType])
   @@index([serviceDate, serviceType, shiftType, status])
+  @@index([servicePincode, serviceDate, serviceType, shiftType, status], map: "StaffAvailability_servicePincode_serviceDate_serviceType_idx")
   @@index([staffUserId, status])
 }
 

@@ -58,7 +58,7 @@ export const GoogleMapEmbedCard: React.FC<GoogleMapEmbedCardProps> = ({
   const { t } = useLanguage();
   const [isExpanded, setIsExpanded] = useState(collapsible ? defaultExpanded : true);
 
-  const effectiveQuery = query.trim() || 'Todabhim, District Karauli, Rajasthan 321611';
+  const effectiveQuery = query.trim() || 'India';
   const searchUrl = buildGoogleMapsSearchUrl(effectiveQuery);
   const directionsUrl = buildGoogleMapsDirectionsUrl(effectiveQuery);
   const embedUrl = buildGoogleMapsEmbedUrl(effectiveQuery, zoom);

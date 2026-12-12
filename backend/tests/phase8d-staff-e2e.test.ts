@@ -63,6 +63,18 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
     });
     const nurseAId = nurseA.id;
 
+    const nurseB = testPrismaAdapter.seedTestUser({
+      id: 'staff-nurse-phase8d-b',
+      mobile: '9555522223',
+      role: UserRole.STAFF_NURSE,
+      fullName: 'Nurse Sunita Verma',
+    });
+    const nurseBToken = cryptoUtil.signAccessToken({
+      userId: nurseB.id,
+      mobile: nurseB.mobile,
+      role: UserRole.STAFF_NURSE,
+    });
+    const nurseBId = nurseB.id;
     const opsAdmin = testPrismaAdapter.seedTestUser({
       id: 'ops-admin-phase8d',
       mobile: '9555599999',
@@ -107,12 +119,24 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseAToken}`)
       .send({
+         servicePincode: '321611',
         serviceType: 'STAFF_NURSE',
         shiftType: 'MORNING',
         serviceDate: '2027-08-20',
       });
     assert.strictEqual(availRes.status, 201);
     const availabilityId = availRes.body.data.id;
+
+    const wrongAreaAvailRes = await request(app)
+      .post('/api/v1/staff/home-care/availability')
+      .set('Authorization', `Bearer ${nurseBToken}`)
+      .send({ servicePincode: '302001', serviceType: 'STAFF_NURSE', shiftType: 'MORNING', serviceDate: '2027-08-20' });
+    assert.strictEqual(wrongAreaAvailRes.status, 201);
+    const wrongAreaAssignment = await request(app)
+      .post('/api/v1/staff/home-care/assignments')
+      .set('Authorization', `Bearer ${opsToken}`)
+      .send({ bookingId, staffUserId: nurseBId, availabilityId: wrongAreaAvailRes.body.data.id });
+    assert.strictEqual(wrongAreaAssignment.status, 403);
 
     // Staff Nurse A can list her published availability
     const listAvailRes = await request(app)
@@ -325,6 +349,7 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${patientToken}`)
       .send({
+         servicePincode: '321611',
         serviceType: 'STAFF_NURSE',
         shiftType: 'MORNING',
         serviceDate: '2027-09-01',
@@ -371,6 +396,7 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseAToken}`)
       .send({
+         servicePincode: '321611',
         serviceType: 'STAFF_NURSE',
         shiftType: 'AFTERNOON',
         serviceDate: '2027-09-01',

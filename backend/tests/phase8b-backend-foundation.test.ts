@@ -353,6 +353,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseAToken}`)
       .send({
+         servicePincode: '302006',
         serviceType: 'STAFF_NURSE',
         shiftType: 'MORNING',
         serviceDate: '2027-06-15',
@@ -364,6 +365,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseAToken}`)
       .send({
+         servicePincode: '302006',
         serviceType: 'STAFF_NURSE',
         shiftType: 'MORNING',
         serviceDate: '2027-06-15',
@@ -557,6 +559,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
         .post('/api/v1/staff/home-care/availability')
         .set('Authorization', `Bearer ${nurseToken}`)
         .send({
+         servicePincode: '302001',
           serviceType: 'STAFF_NURSE',
           serviceDate: invalidDate,
           shiftType: 'MORNING',
@@ -585,6 +588,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseToken}`)
       .send({
+         servicePincode: '302001',
         serviceType: 'STAFF_NURSE',
         serviceDate: '2020-01-15',
         shiftType: 'MORNING',
@@ -613,6 +617,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseToken}`)
       .send({
+         servicePincode: '302001',
         serviceType: 'STAFF_NURSE',
         serviceDate: '2027-10-20',
         shiftType: 'MORNING',
@@ -641,6 +646,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseToken}`)
       .send({
+         servicePincode: '302001',
         serviceType: 'STAFF_NURSE',
         serviceDate: '2027-10-20',
         shiftType: 'AFTERNOON',
@@ -670,6 +676,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseToken}`)
       .send({
+         servicePincode: '302001',
         serviceType: 'STAFF_NURSE',
         serviceDate: '2027-10-20',
         shiftType: 'NIGHT',
@@ -705,6 +712,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
         .post('/api/v1/staff/home-care/availability')
         .set('Authorization', `Bearer ${nurseToken}`)
         .send({
+         servicePincode: '302001',
           serviceType: 'STAFF_NURSE',
           serviceDate: dateStr,
           shiftType: 'NIGHT',
