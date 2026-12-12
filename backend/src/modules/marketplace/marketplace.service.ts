@@ -4296,10 +4296,11 @@ export class MarketplaceService {
           });
           if (
             !secondUser ||
+            !secondUser.isActive ||
             (secondUser.role !== UserRole.SUPER_ADMIN &&
               secondUser.role !== UserRole.FINANCE_ADMIN)
           ) {
-            throw new AppError('secondApproverAdminUserId must be a valid SUPER_ADMIN or FINANCE_ADMIN user', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+            throw new AppError('secondApproverAdminUserId must be an active SUPER_ADMIN or FINANCE_ADMIN user', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
           }
         }
 
