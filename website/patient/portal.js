@@ -12,7 +12,7 @@
   const setText = (id, message) => { const el = $(id); if (el) el.textContent = message; };
   const ready = (() => {
     if (!isSecurePage) return false;
-    if (!apiBaseUrl) return true; // Same-origin /api/v1
+    if (!apiBaseUrl) return false; // Never enable patient login without an explicitly configured API endpoint.
     try {
       const api = new URL(apiBaseUrl, location.origin);
       const isLocalDevelopment =
