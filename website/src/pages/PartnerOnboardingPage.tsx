@@ -64,12 +64,12 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [displayName, setDisplayName] = useState('');
   const [legalBusinessName, setLegalBusinessName] = useState('');
   const [registrationNumber, setRegistrationNumber] = useState('');
-  const [licenseAuthority, setLicenseAuthority] = useState('Rajasthan Medical Council');
+  const [licenseAuthority, setLicenseAuthority] = useState('');
   const [licenseExpiryDate, setLicenseExpiryDate] = useState('2029-12-31');
   const [qualificationSummary, setQualificationSummary] = useState('');
   const [yearsOfExperience, setYearsOfExperience] = useState(5);
-  const [serviceCity, setServiceCity] = useState('Todabhim');
-  const [servicePincode, setServicePincode] = useState('321611');
+  const [serviceCity, setServiceCity] = useState('');
+  const [servicePincode, setServicePincode] = useState('');
   const [serviceRadiusKm, setServiceRadiusKm] = useState(15);
   const [clinicAddress, setClinicAddress] = useState('');
 
