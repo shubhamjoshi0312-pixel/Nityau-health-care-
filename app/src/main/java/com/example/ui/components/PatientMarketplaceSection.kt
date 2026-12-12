@@ -1030,6 +1030,7 @@ fun PatientMarketplaceSection(
                   partnerProfileId = partner.id,
                   serviceCatalogId = svc.id,
                   availabilitySlotId = slotId,
+                  servicePincode = pincodeFilterInput.trim(),
                   patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() },
                   clinicalNotes = bookingClinicalNotesInput.trim().takeIf { it.isNotEmpty() }
                 )
