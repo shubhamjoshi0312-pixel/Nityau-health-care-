@@ -149,13 +149,29 @@ export class MarketplaceService {
   ) {
     const remainingAmountPaise =
       Number(booking.grossTotalAmountPaise) - Number(booking.refundedGrossAmountPaise);
-    const idempotencyKey = 'partner-cancel-refund-' + booking.id;
+    const idempotencyKey = 'partner-cancel-refund-' + booking.id + '-' + remainingAmountPaise;
     this.computeRefundSplit({
       booking,
       approvedAmountPaise: remainingAmountPaise,
       allocationMode: RefundAllocationMode.PROPORTIONAL,
     });
     tracker.acquire(LockLevel.L16_REFUND_REQUEST, 'RefundRequest', idempotencyKey);
+    const existingRequest = await tx.refundRequest.findUnique({
+      where: { idempotencyKey },
+    });
+    if (existingRequest) {
+      if (
+        existingRequest.bookingId !== booking.id ||
+        existingRequest.requestedAmountPaise !== remainingAmountPaise
+      ) {
+        throw new AppError(
+          'Automatic cancellation refund idempotency key conflicts with a different refund payload',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      return existingRequest;
+    }
     const refundRequest = await tx.refundRequest.create({
       data: {
         bookingId: booking.id,
