@@ -92,7 +92,29 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <button type="button" id="nav-tab-audit" class="nav-tab" data-screen="audit-logs">5. Audit Logs</button>
         <button type="button" id="nav-tab-marketplace" class="nav-tab" data-screen="marketplace">6. Marketplace Operations</button>
         <button type="button" id="nav-tab-privacy" class="nav-tab" data-screen="privacy">7. Privacy &amp; Data Rights</button>
+        <button type="button" id="nav-tab-storage" class="nav-tab hidden" data-screen="storage">8. Medical File Storage</button>
       </nav>
+
+      <!-- SCREEN 8: SUPER ADMIN PRIVATE MEDICAL STORAGE -->
+      <section id="screen-storage" class="screen-panel hidden" aria-labelledby="storage-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="storage-heading" class="section-title">Private Medical File Storage</h2>
+            <p class="section-note">SUPER_ADMIN only. Connect the owner-controlled Google Drive account used for encrypted private patient reports. Tokens remain server-side.</p>
+          </div>
+        </div>
+        <div id="storage-feedback" class="inline-alert hidden" role="status"></div>
+        <div class="card">
+          <h3 class="subsection-title">Google Drive Connection Status</h3>
+          <p id="storage-status-label" class="section-note">Loading connection status…</p>
+          <div id="storage-status-details" class="detail-grid"></div>
+          <div class="filter-actions">
+            <button type="button" id="storage-refresh-btn" class="btn btn-secondary">Refresh Status</button>
+            <button type="button" id="storage-connect-btn" class="btn btn-primary">Connect Owner Google Drive</button>
+          </div>
+          <p class="section-note">Connection requires Google OAuth credentials configured by the owner in Render. Do not paste Google secrets into this dashboard or chat. Uploads remain unavailable until the status reports READY.</p>
+        </div>
+      </section>
 
       <!-- SCREEN 2: OVERVIEW -->
       <section id="screen-overview" class="screen-panel" aria-labelledby="overview-heading">
@@ -1088,6 +1110,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       'audit-logs': document.getElementById('screen-audit-logs'),
       marketplace: document.getElementById('screen-marketplace'),
       privacy: document.getElementById('screen-privacy'),
+      storage: document.getElementById('screen-storage'),
     };
     Object.keys(panels).forEach((key) => {
       if (panels[key]) {
@@ -1109,6 +1132,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (screenName === 'audit-logs') loadAuditLogs(state.auditOffset);
     if (screenName === 'marketplace') loadMarketplaceOperations();
     if (screenName === 'privacy') loadPrivacyOperations();
+    if (screenName === 'storage') loadMedicalStorageStatus();
   }
 
   function applyRolePermissionsUI(user) {
@@ -1128,6 +1152,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         !caps || (!caps.canReviewMarketplacePartners && !caps.canManageMarketplaceFinance && !caps.canResolveDisputes)
       );
     }
+    const storageTab = document.getElementById('nav-tab-storage');
+    if (storageTab) storageTab.classList.toggle('hidden', !user || user.role !== 'SUPER_ADMIN');
     const privacyTab = document.getElementById('nav-tab-privacy');
     if (privacyTab) {
       privacyTab.classList.toggle('hidden', !caps || !caps.canViewPrivacyRequests);
@@ -1876,6 +1902,28 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       handleUnauthorizedSession('You have been signed out and your session token has been revoked.');
     });
 
+    const storageRefresh = document.getElementById('storage-refresh-btn');
+    if (storageRefresh) storageRefresh.addEventListener('click', () => loadMedicalStorageStatus());
+    const storageConnect = document.getElementById('storage-connect-btn');
+    if (storageConnect) storageConnect.addEventListener('click', async () => {
+      if (!state.currentUser || state.currentUser.role !== 'SUPER_ADMIN') {
+        showInlineAlert('storage-feedback', 'Only the active Super Admin can connect private medical storage.', 'error');
+        return;
+      }
+      storageConnect.disabled = true;
+      try {
+        const result = await apiRequest('/api/v1/admin/storage/google-drive/auth-url', { method: 'POST' });
+        const target = new URL(result && result.authorizationUrl ? result.authorizationUrl : '');
+        if (target.origin !== 'https://accounts.google.com' || target.pathname !== '/o/oauth2/v2/auth') {
+          throw new Error('The server returned an unexpected Google authorization destination.');
+        }
+        window.location.assign(target.toString());
+      } catch (err) {
+        showInlineAlert('storage-feedback', err.message, 'error');
+        storageConnect.disabled = false;
+      }
+    });
+
     const privacyRefresh = document.getElementById('privacy-refresh-btn');
     if (privacyRefresh) privacyRefresh.addEventListener('click', () => loadPrivacyOperations());
 
@@ -1992,6 +2040,60 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           showInlineAlert('marketplace-feedback', err.message, 'error');
         }
       });
+    }
+  }
+
+  async function loadMedicalStorageStatus() {
+    const feedback = document.getElementById('storage-feedback');
+    const label = document.getElementById('storage-status-label');
+    const details = document.getElementById('storage-status-details');
+    const connectButton = document.getElementById('storage-connect-btn');
+    if (!state.currentUser || state.currentUser.role !== 'SUPER_ADMIN') {
+      showInlineAlert('storage-feedback', 'Access denied: private medical storage is restricted to SUPER_ADMIN.', 'error');
+      return;
+    }
+    clearNode(details);
+    if (label) label.textContent = 'Checking private storage configuration…';
+    if (connectButton) connectButton.disabled = true;
+    showInlineAlert('storage-feedback', '', 'info');
+    try {
+      const status = await apiRequest('/api/v1/admin/storage/google-drive/status');
+      const rows = [
+        ['Connection', status.status || 'UNKNOWN'],
+        ['Ready for patient uploads', status.isReadyForUploads ? 'YES' : 'NO'],
+        ['OAuth credentials configured', status.isConfiguredInEnv ? 'YES' : 'NO'],
+        ['Token encryption key configured', status.hasEncryptionKeyConfigured ? 'YES' : 'NO'],
+        ['Connected Google account', status.connectedAccountEmail || 'Not connected'],
+        ['Private folder', status.rootFolderName || 'AYUVDWAR Medical Reports'],
+        ['Last connection time', status.connectedAt ? new Date(status.connectedAt).toLocaleString() : '—'],
+        ['Upload failures recorded', String(status.uploadFailureCount || 0)],
+      ];
+      rows.forEach(([name, value]) => {
+        const item = el('div', 'card');
+        item.appendChild(el('strong', '', name));
+        item.appendChild(el('p', 'section-note', value));
+        details.appendChild(item);
+      });
+      if (label) {
+        label.textContent = status.isReadyForUploads
+          ? 'Private storage is connected and reports can be uploaded.'
+          : 'Private storage is not ready. Patient uploads must remain disabled until every required check passes.';
+      }
+      if (connectButton) {
+        connectButton.disabled = !status.isConfiguredInEnv || !status.hasEncryptionKeyConfigured || status.isReadyForUploads;
+        connectButton.textContent = status.isReadyForUploads ? 'Google Drive Connected' : 'Connect Owner Google Drive';
+      }
+      if (!status.isConfiguredInEnv || !status.hasEncryptionKeyConfigured) {
+        showInlineAlert('storage-feedback', 'Server setup is incomplete. Configure the required Google OAuth credentials and token encryption key in Render before connecting.', 'error');
+      } else if (status.isReadyForUploads) {
+        showInlineAlert('storage-feedback', 'Connection verified by the backend. A real file upload/download smoke test is still required before public launch.', 'success');
+      } else {
+        showInlineAlert('storage-feedback', 'Server configuration is present, but the Super Admin Google Drive authorization is not complete.', 'info');
+      }
+    } catch (err) {
+      if (label) label.textContent = 'Unable to read storage status.';
+      showInlineAlert('storage-feedback', err.message, 'error');
+      if (connectButton) connectButton.disabled = true;
     }
   }
 
