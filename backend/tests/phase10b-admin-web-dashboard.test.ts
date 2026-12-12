@@ -116,6 +116,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     // Verify client JS never stores tokens in localStorage or sessionStorage
     assert.equal(/localStorage\.setItem|sessionStorage\.setItem/.test(jsRes.text), false);
     assert.equal(/innerHTML\s*=/.test(jsRes.text), false);
+    assert.match(jsRes.text, /Patient Service PIN/);
+    assert.match(jsRes.text, /not automatically proof of coverage/);
   });
 
   it('2. issues HttpOnly SameSite=Strict session cookie and CSRF cookie on login and enforces Secure flag in staging/production', async () => {
@@ -392,6 +394,7 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${gdaToken}`)
       .send({
+         servicePincode: '321611',
         serviceDate: '2027-11-15',
         shiftType: 'MORNING',
         serviceType: 'GDA',
