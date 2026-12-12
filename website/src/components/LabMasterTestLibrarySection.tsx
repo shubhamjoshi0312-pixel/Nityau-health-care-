@@ -10,6 +10,19 @@ interface LabMasterTestLibrarySectionProps {
   onCatalogChanged?: () => void;
 }
 
+const approvalStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    NOT_SELECTED: ['अभी चयनित नहीं', 'Not selected'],
+    PENDING_APPROVAL: ['मंज़ूरी लंबित', 'Pending approval'],
+    PENDING: ['मंज़ूरी लंबित', 'Pending approval'],
+    APPROVED: ['स्वीकृत', 'Approved'],
+    REJECTED: ['अस्वीकृत', 'Rejected'],
+    CHANGES_REQUESTED: ['सुधार आवश्यक', 'Changes requested'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट हो रही है', 'Status updating');
+};
+
 export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionProps> = ({
   isVerifiedApproved,
   onCatalogChanged,
@@ -371,7 +384,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                               : 'badge-warning'
                           }`}
                         >
-                          {cfg.approvalStatus}
+                          {approvalStatusLabel(cfg.approvalStatus, t)}
                         </span>
                         <span
                           className={`badge ${
