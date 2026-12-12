@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/all-india-readiness
     paths:
       - 'backend/**'
       - '.github/workflows/backend-pr-verification.yml'
