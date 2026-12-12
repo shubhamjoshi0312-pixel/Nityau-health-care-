@@ -75,6 +75,16 @@ const SAMPLE_STATUS_OPTIONS: Array<{
   },
 ];
 
+const SAMPLE_STATUS_FILTER_OPTIONS: Array<{ value: string; hi: string; en: string }> = [
+  { value: 'PENDING_COLLECTION', hi: 'सैंपल कलेक्शन बाकी', en: 'Awaiting sample collection' },
+  { value: 'SAMPLE_COLLECTED', hi: 'सैंपल एकत्र', en: 'Sample collected' },
+  { value: 'RECEIVED_AT_LAB', hi: 'लैब में प्राप्त', en: 'Received at lab' },
+  { value: 'PROCESSING', hi: 'जाँच जारी', en: 'Processing' },
+  { value: 'REPORT_READY', hi: 'रिपोर्ट तैयार', en: 'Report ready' },
+  { value: 'RECOLLECTION_REQUIRED', hi: 'दोबारा सैंपल चाहिए', en: 'Recollection required' },
+  { value: 'REJECTED', hi: 'अस्वीकृत', en: 'Rejected' },
+];
+
 const SAMPLE_TYPE_OPTIONS: Array<{
   value: LabSampleTypeValue;
   hi: string;
@@ -757,7 +767,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                     <option value="">
                       {t('सभी सैंपल स्थितियाँ (All Sample Statuses)', 'All Sample Statuses')}
                     </option>
-                    {availableSampleStatusOptions.map((opt) => (
+                    {SAMPLE_STATUS_FILTER_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {t(opt.hi, opt.en)}
                       </option>
