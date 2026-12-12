@@ -1601,13 +1601,13 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(partnerRejectRes.body.data.cancellationReason, 'Laboratory cannot fulfill the confirmed appointment');
     assert.equal(partnerRejectRes.body.data.refundStatus, 'REFUND_REQUESTED');
     const automaticRefund = await prisma.refundRequest.findUnique({
-      where: { idempotencyKey: `partner-cancel-refund-${rejectBookingId}` },
+      where: { idempotencyKey: `partner-cancel-refund-${rejectBookingId}-${rejectBookingRes.body.data.grossTotalAmountPaise}` },
     });
     assert.ok(automaticRefund);
     assert.equal(automaticRefund?.requestedAmountPaise, rejectBookingRes.body.data.grossTotalAmountPaise);
 
     const refundReplayBody = {
-      idempotencyKey: `partner-cancel-refund-${rejectBookingId}`,
+      idempotencyKey: `partner-cancel-refund-${rejectBookingId}-${rejectBookingRes.body.data.grossTotalAmountPaise}`,
       requestedAmountPaise: automaticRefund!.requestedAmountPaise,
       allocationMode: automaticRefund!.allocationMode,
       reason: automaticRefund!.reason,
