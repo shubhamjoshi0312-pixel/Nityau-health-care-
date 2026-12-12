@@ -399,7 +399,7 @@ jobs:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
         run: npm run migrate:deploy
 
-      - name: Verify post-migration schema status and 6-migration invariants
+      - name: Verify post-migration schema status and 8-migration invariants
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
@@ -512,7 +512,7 @@ jobs:
             }
 
             if (!process.exitCode) {
-              console.log('Verified all 6 Prisma migrations, CP46 columns, 5 Medical Records tables, and btree_gist extension in staging.');
+              console.log('Verified all 8 Prisma migrations, CP46 columns, 5 Medical Records tables, and btree_gist extension in staging.');
             }
           } finally {
             await prisma.$disconnect();
