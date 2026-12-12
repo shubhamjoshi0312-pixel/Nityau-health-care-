@@ -10,6 +10,19 @@ import { medicalRecordsService } from './medical-records.service.js';
 
 export const medicalRecordsRouter = Router();
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>\"']/g, (character) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '\"': '&quot;',
+      "'": '&#39;',
+    };
+    return entities[character] ?? character;
+  });
+}
+
 const PARTNER_LAB_AND_PROVIDER_ROLES: UserRole[] = [
   UserRole.PATIENT,
   UserRole.DOCTOR,
@@ -417,7 +430,7 @@ medicalRecordsRouter.get(
           .status(200)
           .setHeader('Content-Type', 'text/html; charset=utf-8')
           .send(
-            `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AYUVDWAR Storage Connected</title></head><body style="font-family:sans-serif;padding:32px;background:#f4fbf7;color:#075b49;"><h2>Google Drive Private Storage Connected</h2><p>Root Folder: <strong>${status.rootFolderName}</strong></p><p><a href="/admin" style="color:#0e8b70;font-weight:bold;">Return to AYUVDWAR Admin Console</a></p></body></html>`
+            `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AYUVDWAR Storage Connected</title></head><body style="font-family:sans-serif;padding:32px;background:#f4fbf7;color:#075b49;"><h2>Google Drive Private Storage Connected</h2><p>Root Folder: <strong>${escapeHtml(status.rootFolderName)}</strong></p><p><a href="/admin" style="color:#0e8b70;font-weight:bold;">Return to AYUVDWAR Admin Console</a></p></body></html>`
           );
         return;
       }
