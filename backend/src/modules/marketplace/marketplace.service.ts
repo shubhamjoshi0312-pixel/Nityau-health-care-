@@ -4134,6 +4134,28 @@ export class MarketplaceService {
         }
       }
 
+      if (input.secondApproverAdminUserId) {
+        const secondApprover = await tx.user.findUnique({
+          where: { id: input.secondApproverAdminUserId },
+        });
+        const allowedSecondApproverRoles = new Set<string>([
+          UserRole.SUPER_ADMIN,
+          UserRole.OPERATIONS_ADMIN,
+          UserRole.CLINICAL_ADMIN,
+        ]);
+        if (
+          !secondApprover ||
+          !secondApprover.isActive ||
+          !allowedSecondApproverRoles.has(secondApprover.role)
+        ) {
+          throw new AppError(
+            'secondApproverAdminUserId must belong to an active SUPER_ADMIN, OPERATIONS_ADMIN, or CLINICAL_ADMIN',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
+      }
+
       const now = new Date();
       if (input.decision === 'OPEN_DISPUTE') {
         const updated = await tx.marketplaceBooking.update({
