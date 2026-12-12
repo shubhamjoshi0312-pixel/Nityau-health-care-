@@ -1024,6 +1024,13 @@ fun PatientMarketplaceSection(
             )
 
             suspend fun executeConfirmedMarketplaceBooking(slotId: String) {
+              if (!BackendMarketplaceRepository.isValidIndianPincode(pincodeFilterInput)) {
+                actionFeedbackBanner = false to (
+                  if (isHindi) "बुकिंग के लिए वैध 6-अंकीय PIN code दर्ज करें।"
+                  else "Enter a valid 6-digit Indian PIN code before booking."
+                )
+                return
+              }
               isSubmittingAction = true
               val res = resolvedRepository.createBooking(
                 CreateMarketplaceBookingInput(
