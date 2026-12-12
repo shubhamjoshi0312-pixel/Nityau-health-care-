@@ -32,6 +32,40 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private fun partnerBookingStatusLabel(value: String, isHindi: Boolean): String {
+  val labels = mapOf(
+    "CONFIRMED" to ("नई बुकिंग" to "New booking"),
+    "PARTNER_ACCEPTED" to ("स्वीकृत" to "Accepted"),
+    "IN_PROGRESS" to ("काम जारी" to "In progress"),
+    "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" to ("मरीज की पुष्टि बाकी" to "Awaiting patient confirmation"),
+    "COMPLETED" to ("पूर्ण" to "Completed"),
+    "CANCELLED" to ("रद्द" to "Cancelled"),
+    "REFUND_PENDING" to ("रिफंड लंबित" to "Refund pending"),
+    "REFUNDED" to ("रिफंड पूरा" to "Refunded")
+  )
+  val label = labels[value]
+  return if (label == null) {
+    if (isHindi) "स्थिति अपडेट हो रही है" else "Status updating"
+  } else if (isHindi) label.first else label.second
+}
+
+private fun partnerSampleStatusLabel(value: String, isHindi: Boolean): String {
+  val labels = mapOf(
+    "UNREGISTERED" to ("सैंपल दर्ज नहीं" to "Not registered"),
+    "PENDING_COLLECTION" to ("सैंपल कलेक्शन बाकी" to "Awaiting collection"),
+    "SAMPLE_COLLECTED" to ("सैंपल एकत्र" to "Sample collected"),
+    "RECEIVED_AT_LAB" to ("लैब में प्राप्त" to "Received at lab"),
+    "PROCESSING" to ("जाँच जारी" to "Processing"),
+    "REPORT_READY" to ("रिपोर्ट तैयार" to "Report ready"),
+    "RECOLLECTION_REQUIRED" to ("दोबारा सैंपल चाहिए" to "Recollection required"),
+    "REJECTED" to ("अस्वीकृत" to "Rejected")
+  )
+  val label = labels[value]
+  return if (label == null) {
+    if (isHindi) "स्थिति अपडेट हो रही है" else "Status updating"
+  } else if (isHindi) label.first else label.second
+}
+
 @Composable
 fun PartnerMedicalRecordsSection(
   partnerCategory: String,
@@ -295,10 +329,10 @@ fun PartnerMedicalRecordsSection(
       ) {
         val statusFilters = listOf(
           "" to (if (isHindi) "सभी" else "All"),
-          "CONFIRMED" to "Confirmed",
-          "PARTNER_ACCEPTED" to "Accepted",
-          "IN_PROGRESS" to "In Progress",
-          "COMPLETED" to "Completed"
+          "CONFIRMED" to (if (isHindi) "नई बुकिंग" else "New"),
+          "PARTNER_ACCEPTED" to (if (isHindi) "स्वीकृत" else "Accepted"),
+          "IN_PROGRESS" to (if (isHindi) "काम जारी" else "In Progress"),
+          "COMPLETED" to (if (isHindi) "पूर्ण" else "Completed")
         )
         statusFilters.forEach { (code, label) ->
           FilterChip(
@@ -327,7 +361,7 @@ fun PartnerMedicalRecordsSection(
             label = {
               val sampleBadge = b.latestSampleStatus ?: "UNREGISTERED"
               Text(
-                "${b.patientFullName} (${b.patientCode}) • ${b.serviceTitle} • [$sampleBadge]",
+                "${b.patientFullName} (${b.patientCode}) • ${b.serviceTitle} • [${partnerSampleStatusLabel(sampleBadge, isHindi)}]",
                 fontSize = 11.sp
               )
             },
