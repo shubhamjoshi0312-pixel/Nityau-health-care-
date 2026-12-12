@@ -60,6 +60,16 @@ function verifyStoredMedicalDocumentIntegrity(
   }
 }
 
+const ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES = new Set<string>([
+  PartnerCategory.DOCTOR,
+  PartnerCategory.HOSPITAL_PARTNER,
+  PartnerCategory.PHYSIOTHERAPIST,
+  PartnerCategory.STAFF_NURSE,
+  PartnerCategory.CRITICAL_CARE_NURSE,
+  PartnerCategory.ICU_NURSE,
+  PartnerCategory.LABORATORY,
+]);
+
 const ELIGIBLE_LAB_REPORT_BOOKING_STATUSES = new Set<string>([
   MarketplaceBookingStatus.CONFIRMED,
   MarketplaceBookingStatus.PARTNER_ACCEPTED,
@@ -548,7 +558,10 @@ export class MedicalRecordsService {
       );
     }
 
-    if (doc.patientUserId !== patientUserId) {
+    if (
+      doc.patientUserId !== patientUserId ||
+      doc.patientId !== patient.id
+    ) {
       await auditService.record({
         actorId: patientUserId,
         action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
@@ -789,19 +802,9 @@ export class MedicalRecordsService {
       orderBy: { displayName: 'asc' },
     });
 
-    const eligibleCategories = new Set<string>([
-      PartnerCategory.DOCTOR,
-      PartnerCategory.HOSPITAL_PARTNER,
-      PartnerCategory.PHYSIOTHERAPIST,
-      PartnerCategory.STAFF_NURSE,
-      PartnerCategory.CRITICAL_CARE_NURSE,
-      PartnerCategory.ICU_NURSE,
-      PartnerCategory.LABORATORY,
-    ]);
-
     return {
       items: verifiedPartners
-        .filter((p) => eligibleCategories.has(p.partnerCategory))
+        .filter((p) => ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES.has(p.partnerCategory))
         .map((p) => ({
           partnerProfileId: p.id,
           userId: p.userId,
@@ -874,7 +877,8 @@ export class MedicalRecordsService {
     if (
       !recipientPartner ||
       recipientPartner.verificationStatus !==
-        PartnerVerificationStatus.VERIFIED_APPROVED
+        PartnerVerificationStatus.VERIFIED_APPROVED ||
+      !ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES.has(recipientPartner.partnerCategory)
     ) {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
