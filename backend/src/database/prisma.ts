@@ -242,6 +242,7 @@ export interface DatabaseClient {
   patient: {
     findUnique(args: {
       where: { userId?: string; patientId?: string; id?: string };
+      select?: { id?: boolean };
       include?: { user?: boolean };
     }): Promise<(PatientEntity & { user: UserEntity }) | null>;
     findMany(args?: {
@@ -250,6 +251,7 @@ export interface DatabaseClient {
         userId?: string | { in?: string[] };
         patientId?: string | { in?: string[] };
       };
+      include?: { user?: boolean | { select?: { mobile?: boolean } } };
     }): Promise<PatientEntity[]>;
     create(args: {
       data: Partial<PatientEntity> & { userId: string; patientId: string; fullName: string };
@@ -269,6 +271,10 @@ export interface DatabaseClient {
       where: { patientUserId: string; isGranted?: boolean };
       orderBy?: { updatedAt?: 'asc' | 'desc' };
     }): Promise<PatientConsentEntity[]>;
+    update(args: {
+      where: { patientUserId_purpose: { patientUserId: string; purpose: ConsentPurpose } };
+      data: Partial<Pick<PatientConsentEntity, 'patientProfileId' | 'isGranted' | 'consentVersion' | 'grantedAt' | 'revokedAt'>>;
+    }): Promise<PatientConsentEntity>;
     create?(args: {
       data: {
         id?: string;
@@ -511,13 +517,18 @@ export const DatabaseClient = {};
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface MarketplaceModelDelegate<T = any> {
-  findUnique(args: { where: Record<string, unknown> }): Promise<T | null>;
+  findUnique(args: {
+    where: Record<string, unknown>;
+    include?: Record<string, unknown>;
+  }): Promise<T | null>;
   findFirst(args?: {
     where?: Record<string, unknown>;
+    include?: Record<string, unknown>;
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
   }): Promise<T | null>;
   findMany(args?: {
     where?: Record<string, unknown>;
+    include?: Record<string, unknown>;
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
     take?: number;
     skip?: number;

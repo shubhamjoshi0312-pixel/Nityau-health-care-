@@ -21,14 +21,18 @@ interface PartnerMedicalRecordsSectionProps {
 const bookingStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
   const labels: Record<string, [string, string]> = {
     CONFIRMED: ['नई बुकिंग', 'New booking'],
-    PARTNER_ACCEPTED: ['स्वीकृत', 'Accepted'],
-    IN_PROGRESS: ['काम जारी', 'In progress'],
+    PARTNER_ACCEPTED: ['पार्टनर ने स्वीकार किया', 'Accepted by partner'],
+    IN_PROGRESS: ['सेवा जारी है', 'In progress'],
     SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['मरीज की पुष्टि बाकी', 'Awaiting patient confirmation'],
     COMPLETED: ['पूर्ण', 'Completed'],
+    CANCELLED: ['रद्द', 'Cancelled'],
+    REFUND_PENDING: ['रिफंड लंबित', 'Refund pending'],
+    REFUNDED: ['रिफंड पूरा', 'Refunded'],
   };
   const label = labels[value];
-  return label ? translate(label[0], label[1]) : translate('अपडेट आवश्यक', 'Update required');
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट हो रही है', 'Status updating');
 };
+
 const sampleStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
   const labels: Record<string, [string, string]> = {
     PENDING_COLLECTION: ['सैंपल कलेक्शन बाकी', 'Awaiting sample collection'],
@@ -40,7 +44,7 @@ const sampleStatusLabel = (value: string, translate: (hi: string, en: string) =>
     REJECTED: ['अस्वीकृत', 'Rejected'],
   };
   const label = labels[value];
-  return label ? translate(label[0], label[1]) : translate('अपडेट आवश्यक', 'Update required');
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट हो रही है', 'Status updating');
 };
 
 const SAMPLE_STATUS_OPTIONS: Array<{
@@ -60,23 +64,18 @@ const SAMPLE_STATUS_OPTIONS: Array<{
   },
   {
     value: 'PROCESSING',
-    hi: '3. जाँच प्रक्रिया में',
+    hi: '3. जांच प्रक्रिया में',
     en: '3. Processing in Lab',
   },
   {
-    value: 'REPORT_READY',
-    hi: '4. रिपोर्ट तैयार',
-    en: '4. Report Ready',
-  },
-  {
     value: 'RECOLLECTION_REQUIRED',
-    hi: '5. पुनः सैंपल आवश्यक',
-    en: '5. Recollection Required',
+    hi: '4. पुनः सैंपल आवश्यक',
+    en: '4. Recollection Required',
   },
   {
     value: 'REJECTED',
-    hi: '6. सैंपल अस्वीकृत',
-    en: '6. Sample Rejected',
+    hi: '5. सैंपल अस्वीकृत',
+    en: '5. Sample Rejected',
   },
 ];
 
@@ -281,8 +280,8 @@ export const PartnerMedicalRecordsSection: React.FC<
     ) {
       setErrorMsg(
         t(
-          'पुनः सैंपल या अस्वीकृत स्थिति के लिए न्यूनतम 5 अक्षरों का कारण देना अनिवार्य है।',
-          'A mandatory clinical reason (at least 5 characters) is required when a sample must be recollected or rejected.'
+          'पुनः सैंपल (RECOLLECTION_REQUIRED) या अस्वीकृत (REJECTED) स्थिति के लिए न्यूनतम 5 अक्षरों का कारण देना अनिवार्य है।',
+          'A mandatory clinical reason (at least 5 characters) is required when sample status is RECOLLECTION_REQUIRED or REJECTED.'
         )
       );
       return;
@@ -403,8 +402,8 @@ export const PartnerMedicalRecordsSection: React.FC<
 
       setSuccessMsg(
         t(
-          'लैब रिपोर्ट निजी Google Drive में सुरक्षित रूप से अपलोड हो गई है, रिपोर्ट तैयार हो गई है, और मरीज को रिपोर्ट उपलब्ध करा दी गई है।',
-          'Lab report uploaded to Private Google Drive, sample status updated to Report Ready, and report delivered to the linked patient account.'
+          'लैब रिपोर्ट निजी Google Drive में सुरक्षित रूप से अपलोड हो गई है, सैंपल स्थिति REPORT_READY हो गई है, और मरीज को रिपोर्ट उपलब्ध करा दी गई है।',
+          'Lab report uploaded to Private Google Drive, sample status updated to REPORT_READY, and report delivered to the linked patient account.'
         )
       );
       await loadPartnerClinicalData();
@@ -617,7 +616,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   }}
                 >
                   <small style={{ color: 'var(--nitya-text-secondary)' }}>
-                    {t('रिपोर्ट तैयार', 'Reports Ready')}
+                    {t('रिपोर्ट तैयार (REPORT_READY)', 'Reports Ready')}
                   </small>
                   <div
                     style={{
@@ -681,22 +680,22 @@ export const PartnerMedicalRecordsSection: React.FC<
                   },
                   {
                     key: 'CONFIRMED',
-                    hi: 'नई बुकिंग',
-                    en: 'New',
+                    hi: 'नई बुकिंग (CONFIRMED)',
+                    en: 'New (CONFIRMED)',
                   },
                   {
                     key: 'PARTNER_ACCEPTED',
                     hi: 'स्वीकृत (ACCEPTED)',
-                    en: 'Accepted',
+                    en: 'Accepted (PARTNER_ACCEPTED)',
                   },
                   {
                     key: 'IN_PROGRESS',
-                    hi: 'प्रगति में',
+                    hi: 'प्रगति में (IN_PROGRESS)',
                     en: 'In Progress',
                   },
                   {
                     key: 'COMPLETED_GROUP',
-                    hi: 'पूर्ण बुकिंग',
+                    hi: 'पूर्ण बुकिंग (COMPLETED)',
                     en: 'Completed',
                   },
                 ].map((tab) => (
@@ -915,7 +914,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                         {t('वर्तमान सैंपल स्थिति:', 'Current Sample Status:')}
                       </strong>{' '}
                       <span className="badge badge-verified">
-                        {selectedBooking.sampleStatus || 'PENDING_COLLECTION'}
+                        {sampleStatusLabel(selectedBooking.sampleStatus || 'PENDING_COLLECTION', t)}
                       </span>
                     </div>
                   </div>
@@ -987,17 +986,39 @@ export const PartnerMedicalRecordsSection: React.FC<
                       </label>
                       <select
                         className="form-select"
+                        disabled={sampleStatus === 'REPORT_READY'}
                         value={sampleStatus}
                         onChange={(e) =>
                           setSampleStatus(e.target.value as LabSampleStatusType)
                         }
                       >
+                        {sampleStatus === 'REPORT_READY' && (
+                          <option value="REPORT_READY" disabled>
+                            {t('4. रिपोर्ट तैयार (रिपोर्ट अपलोड हो चुकी है)', '4. Report Ready (report uploaded)')}
+                          </option>
+                        )}
                         {SAMPLE_STATUS_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
                           </option>
                         ))}
                       </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        {t('कलेक्टर का मोबाइल नंबर', 'Collector Mobile Number')}
+                      </label>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        className="form-input"
+                        maxLength={10}
+                        value={collectorMobile}
+                        onChange={(e) => setCollectorMobile(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
+                        placeholder="10-digit mobile number"
+                        pattern="[6-9][0-9]{9}"
+                      />
                     </div>
 
                     <div className="form-group">
@@ -1017,19 +1038,6 @@ export const PartnerMedicalRecordsSection: React.FC<
                           'उदा. राजेश शर्मा (Phlebotomist)',
                           'e.g. Rajesh Sharma (Phlebotomist)'
                         )}
-                      />
-                      <label className="form-label" style={{ display: 'block', marginTop: '0.6rem' }}>
-                        {t('कलेक्टर का मोबाइल नंबर', 'Collector Mobile Number')}
-                      </label>
-                      <input
-                        type="tel"
-                        inputMode="numeric"
-                        className="form-input"
-                        maxLength={10}
-                        value={collectorMobile}
-                        onChange={(e) => setCollectorMobile(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
-                        placeholder="10-digit mobile number"
-                        pattern="[6-9][0-9]{9}"
                       />
                     </div>
                   </div>
@@ -1082,7 +1090,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={isUpdatingSample}
+                    disabled={isUpdatingSample || sampleStatus === 'REPORT_READY'}
                   >
                     {isUpdatingSample
                       ? t('सैंपल स्थिति सहेजी जा रही है...', 'Saving sample status...')
@@ -1185,8 +1193,8 @@ export const PartnerMedicalRecordsSection: React.FC<
                     }}
                   >
                     {t(
-                      'केवल PDF, PNG या JPEG (अधिकतम 10 MB)। अपलोड सफल होते ही सैंपल स्थिति स्वतः रिपोर्ट तैयार हो जाएगी और मरीज को रिपोर्ट दिखने लगेगी।',
-                      'Only PDF, PNG, or JPEG (max 10 MB). Upon upload, sample status automatically changes to Report Ready and the report appears in the patient’s Medical Records.'
+                      'केवल PDF, PNG या JPEG (अधिकतम 10 MB)। अपलोड सफल होते ही सैंपल स्थिति स्वतः REPORT_READY हो जाएगी और मरीज को रिपोर्ट दिखने लगेगी।',
+                      'Only PDF, PNG, or JPEG (max 10 MB). Upon upload, sample status automatically transitions to REPORT_READY and the report appears in the patient’s Medical Records.'
                     )}
                   </p>
 
@@ -1384,7 +1392,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                           : ''}
                       </span>
                       <span className="badge badge-verified">
-                        {t('रिपोर्ट तैयार • मरीज को उपलब्ध', 'Report ready • Delivered')}
+                        {t('REPORT_READY • मरीज को वितरित', 'REPORT_READY • DELIVERED')}
                       </span>
                     </div>
                   ))}

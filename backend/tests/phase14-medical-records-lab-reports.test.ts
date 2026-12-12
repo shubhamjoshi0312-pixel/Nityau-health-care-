@@ -556,6 +556,26 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(downloadBinRes.headers['x-content-type-options'], 'nosniff');
     assert.ok(downloadBinRes.rawBuffer.equals(VALID_SAMPLE_PDF_BUFFER));
 
+    // A corrupted private-storage object must never be delivered as a medical record.
+    const storedDocForIntegrity = await prisma.medicalDocument.findUnique({
+      where: { id: docId },
+    });
+    assert.ok(storedDocForIntegrity);
+    const storedDriveFile = driveFilesById.get(storedDocForIntegrity.driveFileId);
+    assert.ok(storedDriveFile);
+    driveFilesById.set(storedDocForIntegrity.driveFileId, {
+      ...storedDriveFile,
+      content: Buffer.from('tampered medical report bytes', 'utf8'),
+    });
+    const corruptedDownloadRes = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/patient/medical-records/${docId}/download`,
+      { token: patientA.token }
+    );
+    assert.equal(corruptedDownloadRes.status, 503);
+    driveFilesById.set(storedDocForIntegrity.driveFileId, storedDriveFile);
+
     // Patient B CANNOT view detail, download, share, or delete Patient A's record
     const crossDetail = await sendRequest(
       baseUrl,
@@ -806,6 +826,25 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(crossLabUpload.status, 403);
 
+    // A legitimate report requires the full recorded collection -> receipt -> processing path.
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const stageRes = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+        {
+          token: labUserA.token,
+          body: {
+            sampleType: 'BLOOD',
+            sampleBarcode: 'CBC-LABA-2026-01',
+            status,
+          },
+        }
+      );
+      assert.equal(stageRes.status, 200);
+      assert.equal(stageRes.body.data.status, status);
+    }
+
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
       baseUrl,
@@ -892,6 +931,163 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(uploadRes.status, 201);
     const docId = uploadRes.body.data.id;
 
+    // A verified pharmacy is not an eligible clinical-record recipient.
+    const pharmacyUser = await seedRoleActor(UserRole.PHARMACY, 'Verified Pharmacy');
+    const pharmacyProfile = await prisma.partnerProfile.create({
+      data: {
+        userId: pharmacyUser.userId,
+        partnerCategory: PartnerCategory.PHARMACY,
+        displayName: 'Todabhim Medical Store',
+        registrationNumberEncrypted: 'enc_pharmacy_1',
+        licenseNumberHash: `hash_pharmacy_${crypto.randomUUID()}`,
+        licenseNumberMasked: 'RJ-PH-***11',
+        licenseAuthority: 'Rajasthan Pharmacy Council',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+        qualificationSummary: 'Licensed Pharmacy',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+      },
+    });
+    const verifiedProvidersRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/medical-records/providers/verified',
+      { token: patient.token }
+    );
+    assert.equal(verifiedProvidersRes.status, 200);
+    assert.equal(
+      verifiedProvidersRes.body.data.items.some(
+        (provider: any) => provider.partnerProfileId === doctorProfile.id
+      ),
+      true,
+      'An active verified doctor with the matching provider role must be offered for consented sharing'
+    );
+    assert.equal(
+      verifiedProvidersRes.body.data.items.some(
+        (provider: any) => provider.partnerProfileId === pharmacyProfile.id
+      ),
+      false,
+      'A verified pharmacy must not be offered as a clinical-record recipient'
+    );
+
+    const pharmacyShareRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/medical-records/${docId}/shares`,
+      {
+        token: patient.token,
+        body: {
+          recipientPartnerProfileId: pharmacyProfile.id,
+          purpose: 'Medication purchase',
+          expiresInHours: 48,
+          explicitConsentConfirmed: true,
+        },
+      }
+    );
+    assert.equal(pharmacyShareRes.status, 422);
+
+    // A category/role mismatch must not appear in the recipient list or pass direct API validation.
+    const mismatchedRoleUser = await seedRoleActor(
+      UserRole.PHARMACY,
+      'Mismatched Role Pharmacy'
+    );
+    const mismatchedRoleProfile = await prisma.partnerProfile.create({
+      data: {
+        userId: mismatchedRoleUser.userId,
+        partnerCategory: PartnerCategory.DOCTOR,
+        displayName: 'Mismatched Pharmacy Doctor Profile',
+        registrationNumberEncrypted: 'enc_mismatch_1',
+        licenseNumberHash: `hash_mismatch_${crypto.randomUUID()}`,
+        licenseNumberMasked: 'MISMATCH-***01',
+        licenseAuthority: 'Test Authority',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+        qualificationSummary: 'Invalid role/category combination',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+      },
+    });
+    const mismatchedRoleShareRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/medical-records/${docId}/shares`,
+      {
+        token: patient.token,
+        body: {
+          recipientPartnerProfileId: mismatchedRoleProfile.id,
+          purpose: 'Invalid role/category test',
+          expiresInHours: 48,
+          explicitConsentConfirmed: true,
+        },
+      }
+    );
+    assert.equal(mismatchedRoleShareRes.status, 422);
+
+    // A verified but deactivated account must be excluded and rejected by the direct share endpoint.
+    const inactiveDoctor = await seedRoleActor(
+      UserRole.DOCTOR,
+      'Inactive Verified Doctor'
+    );
+    const inactiveDoctorProfile = await prisma.partnerProfile.create({
+      data: {
+        userId: inactiveDoctor.userId,
+        partnerCategory: PartnerCategory.DOCTOR,
+        displayName: 'Inactive Verified Doctor',
+        registrationNumberEncrypted: 'enc_inactive_doc_1',
+        licenseNumberHash: `hash_inactive_doc_${crypto.randomUUID()}`,
+        licenseNumberMasked: 'RMC-***00',
+        licenseAuthority: 'Rajasthan Medical Council',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+        qualificationSummary: 'MBBS',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+      },
+    });
+    await prisma.user.update({
+      where: { id: inactiveDoctor.userId },
+      data: { isActive: false },
+    });
+    const refreshedVerifiedProvidersRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/medical-records/providers/verified',
+      { token: patient.token }
+    );
+    assert.equal(refreshedVerifiedProvidersRes.status, 200);
+    assert.equal(
+      refreshedVerifiedProvidersRes.body.data.items.some(
+        (provider: any) => provider.partnerProfileId === mismatchedRoleProfile.id
+      ),
+      false,
+      'A verified profile whose User.role does not match PartnerCategory must not be listed'
+    );
+    assert.equal(
+      refreshedVerifiedProvidersRes.body.data.items.some(
+        (provider: any) => provider.partnerProfileId === inactiveDoctorProfile.id
+      ),
+      false,
+      'An inactive verified provider must not be listed for sharing'
+    );
+    const inactiveDoctorShareRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/medical-records/${docId}/shares`,
+      {
+        token: patient.token,
+        body: {
+          recipientPartnerProfileId: inactiveDoctorProfile.id,
+          purpose: 'Inactive provider test',
+          expiresInHours: 48,
+          explicitConsentConfirmed: true,
+        },
+      }
+    );
+    assert.equal(inactiveDoctorShareRes.status, 422);
+
     // Patient shares the report with Dr. Priya Meena
     const shareRes = await sendRequest(
       baseUrl,
@@ -974,7 +1170,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(downloadAfterRevoke.status, 403);
 
-    // Create a second share and expire its timestamp -> immediately blocked with 403
+    // A withdrawn care-record consent immediately hides and blocks an otherwise active share.
     const secondShareRes = await sendRequest(
       baseUrl,
       'POST',
@@ -992,6 +1188,42 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(secondShareRes.status, 201);
     const expiredShareId = secondShareRes.body.data.id;
 
+    await prisma.patientConsent.update({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: patient.userId,
+          purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+        },
+      },
+      data: { isGranted: false, revokedAt: new Date() },
+    });
+
+    const listAfterConsentWithdrawal = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/medical-records/shared-with-me',
+      { token: doctorUser.token }
+    );
+    assert.equal(listAfterConsentWithdrawal.status, 200);
+    assert.equal(listAfterConsentWithdrawal.body.data.totalActiveCount, 0);
+
+    const downloadAfterConsentWithdrawal = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${expiredShareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadAfterConsentWithdrawal.status, 403);
+
+    await prisma.patientConsent.update({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: patient.userId,
+          purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+        },
+      },
+      data: { isGranted: true, revokedAt: null, grantedAt: new Date() },
+    });
     await prisma.medicalDocumentShare.update({
       where: { id: expiredShareId },
       data: { expiresAt: new Date(Date.now() - 60_000) },
@@ -1241,6 +1473,54 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage3.status, 200);
     assert.equal(stage3.body.data.eventHistory.length, 3);
 
+    // REPORT_READY cannot be asserted manually; a report document must be uploaded.
+    const manualReportReadyRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'REPORT_READY',
+        },
+      }
+    );
+    assert.equal(manualReportReadyRes.status, 422);
+
+    // A sample already in PROCESSING cannot move backwards to SAMPLE_COLLECTED.
+    const invalidRegressionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(invalidRegressionRes.status, 409);
+
+    // A new booking must begin with a collected sample before it can require recollection.
+    const initialBooking2SampleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90002',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(initialBooking2SampleRes.status, 200);
+
     // Mandatory reason enforcement: RECOLLECTION_REQUIRED or REJECTED without reason -> 422
     const missingReasonRes = await sendRequest(
       baseUrl,
@@ -1294,6 +1574,89 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       dashboardRes.body.data.items[0].sampleTracking.sampleBarcode,
       'NA-BC-90001'
     );
+
+    // Recollection starts a fresh sample lifecycle and requires a new barcode.
+    const sameBarcodeRecollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90002',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(sameBarcodeRecollectionRes.status, 409);
+
+    const freshRecollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(freshRecollectionRes.status, 200);
+    assert.equal(freshRecollectionRes.body.data.status, 'SAMPLE_COLLECTED');
+    assert.equal(freshRecollectionRes.body.data.sampleBarcode, 'NA-BC-90003');
+    assert.equal(freshRecollectionRes.body.data.eventHistory.length, 3);
+
+    const rejectFreshSampleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'REJECTED',
+          reason: 'Insufficient sample volume after recollection',
+        },
+      }
+    );
+    assert.equal(rejectFreshSampleRes.status, 200);
+    assert.equal(rejectFreshSampleRes.body.data.status, 'REJECTED');
+
+    const rejectedBarcodeReuseRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(rejectedBarcodeReuseRes.status, 409);
+
+    const afterRejectionCollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90004',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(afterRejectionCollectionRes.status, 200);
+    assert.equal(afterRejectionCollectionRes.body.data.sampleBarcode, 'NA-BC-90004');
+    assert.equal(afterRejectionCollectionRes.body.data.reportReadyAt, null);
   });
 
   it('7. Duplicate Lab Report Upload Protection, Explicit Replacement & Automatic REPORT_READY Transition', async () => {
@@ -1396,6 +1759,62 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         bookingStatus: MarketplaceBookingStatus.IN_PROGRESS,
       },
     });
+
+    // A brand-new sample cannot jump directly to PROCESSING.
+    const skippedCollectionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking.id}/sample-status`,
+      {
+        token: labUser.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-HBA1C-7701',
+          status: 'PROCESSING',
+        },
+      }
+    );
+    assert.equal(skippedCollectionRes.status, 409);
+
+    // A report cannot be uploaded when no sample-tracking lifecycle exists.
+    const skippedLifecycleUploadRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: booking.id,
+          title: 'Premature HbA1c Report',
+          reportDate: '2026-11-23',
+          fileName: 'premature_hba1c.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+          sampleBarcode: 'NA-HBA1C-7701',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(skippedLifecycleUploadRes.status, 409);
+
+    // Report upload must follow an explicit collection, receipt, and processing lifecycle.
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const stageRes = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${booking.id}/sample-status`,
+        {
+          token: labUser.token,
+          body: {
+            sampleType: 'BLOOD',
+            sampleBarcode: 'NA-HBA1C-7701',
+            status,
+          },
+        }
+      );
+      assert.equal(stageRes.status, 200);
+      assert.equal(stageRes.body.data.status, status);
+    }
 
     // First upload succeeds and automatically transitions sample status to REPORT_READY
     const firstUpload = await sendRequest(
