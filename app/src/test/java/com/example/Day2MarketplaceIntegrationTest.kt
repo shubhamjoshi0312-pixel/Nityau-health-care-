@@ -261,6 +261,7 @@ class Day2MarketplaceIntegrationTest {
         partnerProfileId = "partner-verified-1",
         serviceCatalogId = "svc-approved-1",
         availabilitySlotId = "slot-open-1",
+        servicePincode = "321611",
         patientAddress = "Ward 4, Todabhim 321611",
         clinicalNotes = "Fever and blood pressure follow-up"
       )
