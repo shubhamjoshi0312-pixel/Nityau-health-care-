@@ -825,7 +825,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     const patientCatalogSearch = await sendRequest(
       baseUrl,
       'GET',
-      '/api/v1/patient/marketplace/catalog?testCode=LAB-HEM-CBC',
+      '/api/v1/patient/marketplace/catalog?pincode=321611&testCode=LAB-HEM-CBC',
       { token: patient.token }
     );
     assert.equal(patientCatalogSearch.status, 200);
