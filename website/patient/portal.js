@@ -136,8 +136,14 @@
     if (!accessToken) return;
     setText("bookingStatus", "सेवाएँ लोड हो रही हैं…");
     try {
+      const pin = $("bookingPincode").value.trim();
+      if (!/^[1-9][0-9]{5}$/.test(pin)) {
+        setText("bookingStatus", "सेवाएँ देखने और बुकिंग करने के लिए वैध 6-अंकीय PIN code दर्ज करें।");
+        $("catalogGrid").replaceChildren();
+        return;
+      }
       const [catalog, bookings] = await Promise.all([
-        request("/api/v1/patient/marketplace/catalog"),
+        request("/api/v1/patient/marketplace/catalog?pincode=" + encodeURIComponent(pin)),
         request("/api/v1/patient/marketplace/bookings")
       ]);
       renderCatalog(catalog);
