@@ -437,7 +437,16 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       const filtered = all.filter((item) =>
         matchesWhereClause(item as unknown as Record<string, any>, args?.where as Record<string, any>)
       );
-      return filtered.map((p) => ({ ...p }));
+      return filtered.map((p) => {
+        if (args?.include?.user) {
+          const user = this.usersById.get(p.userId);
+          if (!user) {
+            throw createNotFoundError('User');
+          }
+          return { ...p, user: { mobile: user.mobile } };
+        }
+        return { ...p };
+      });
     },
 
     create: async ({ data }) => {
@@ -556,6 +565,21 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
           (where.isGranted === undefined || c.isGranted === where.isGranted)
       );
       return results.map((r) => ({ ...r }));
+    },
+
+    update: async ({ where, data }) => {
+      const key = `${where.patientUserId_purpose.patientUserId}:${where.patientUserId_purpose.purpose}`;
+      const existing = this.consentsByKey.get(key);
+      if (!existing) {
+        throw createNotFoundError('PatientConsent');
+      }
+      const updated: PatientConsentEntity = {
+        ...existing,
+        ...data,
+        updatedAt: new Date(),
+      };
+      this.consentsByKey.set(key, updated);
+      return { ...updated };
     },
 
     create: async ({ data }) => {
@@ -1526,12 +1550,74 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   }
 
   private createMarketplaceDelegate(table: MarketplaceTableKey) {
+    const withIncludes = (
+      item: Record<string, any>,
+      include?: Record<string, unknown>
+    ): Record<string, any> => {
+      const result = { ...item };
+      const userInclude = include?.user;
+      if (table === 'partnerProfile' && userInclude) {
+        const user = this.usersById.get(String(item.userId));
+        if (!user) {
+          throw createNotFoundError('User');
+        }
+        const select =
+          typeof userInclude === 'object' && userInclude !== null
+            ? (userInclude as Record<string, unknown>).select
+            : undefined;
+        if (select && typeof select === 'object') {
+          const selectedUser = Object.fromEntries(
+            Object.entries(select as Record<string, unknown>)
+              .filter(([, enabled]) => enabled === true)
+              .map(([field]) => [
+                field,
+                (user as unknown as Record<string, unknown>)[field],
+              ])
+          );
+          result.user = selectedUser;
+        } else {
+          result.user = { ...user };
+        }
+      }
+      return result;
+    };
+
+    const matchesMarketplaceWhere = (
+      item: Record<string, any>,
+      where?: Record<string, unknown>
+    ): boolean => {
+      if (table !== 'partnerProfile' || !where?.user || typeof where.user !== 'object') {
+        return matchesWhereClause(item, where);
+      }
+      const { user: userWhere, ...profileWhere } = where;
+      const user = this.usersById.get(String(item.userId));
+      const userRelationFilter = userWhere as Record<string, unknown>;
+      const normalizedUserWhere =
+        userRelationFilter.is && typeof userRelationFilter.is === 'object'
+          ? (userRelationFilter.is as Record<string, unknown>)
+          : userRelationFilter;
+      return Boolean(
+        user &&
+          matchesWhereClause(
+            user as unknown as Record<string, any>,
+            normalizedUserWhere
+          ) &&
+          matchesWhereClause(item, profileWhere)
+      );
+    };
+
     return {
-      findUnique: async ({ where }: { where: Record<string, unknown> }) => {
+      findUnique: async ({
+        where,
+        include,
+      }: {
+        where: Record<string, unknown>;
+        include?: Record<string, unknown>;
+      }) => {
         const store = this.marketplaceStores[table];
         if (typeof where.id === 'string') {
           const found = store.get(where.id);
-          return found ? { ...found } : null;
+          return found ? withIncludes(found, include) : null;
         }
         for (const item of store.values()) {
           let match = true;
@@ -1548,37 +1634,39 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
               break;
             }
           }
-          if (match) return { ...item };
+          if (match) return withIncludes(item, include);
         }
         return null;
       },
 
       findFirst: async (args?: {
         where?: Record<string, unknown>;
+        include?: Record<string, unknown>;
         orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
       }) => {
         const store = this.marketplaceStores[table];
         let items = Array.from(store.values()).filter((item) =>
-          matchesWhereClause(item, args?.where)
+          matchesMarketplaceWhere(item, args?.where)
         );
         items = sortItems(items, args?.orderBy);
-        return items.length > 0 ? { ...items[0] } : null;
+        return items.length > 0 ? withIncludes(items[0], args?.include) : null;
       },
 
       findMany: async (args?: {
         where?: Record<string, unknown>;
+        include?: Record<string, unknown>;
         orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
         take?: number;
         skip?: number;
       }) => {
         const store = this.marketplaceStores[table];
         let items = Array.from(store.values()).filter((item) =>
-          matchesWhereClause(item, args?.where)
+          matchesMarketplaceWhere(item, args?.where)
         );
         items = sortItems(items, args?.orderBy);
         const start = args?.skip ?? 0;
         const end = args?.take !== undefined ? start + args.take : undefined;
-        return items.slice(start, end).map((item) => ({ ...item }));
+        return items.slice(start, end).map((item) => withIncludes(item, args?.include));
       },
 
       create: async ({ data }: { data: Record<string, unknown> }) => {
