@@ -110,6 +110,7 @@ export const PartnerMedicalRecordsSection: React.FC<
     'HOME_COLLECTION' | 'LAB_WALK_IN'
   >('HOME_COLLECTION');
   const [collectorName, setCollectorName] = useState('');
+  const [collectorMobile, setCollectorMobile] = useState('');
   const [collectionAddress, setCollectionAddress] = useState('');
   const [sampleReason, setSampleReason] = useState('');
   const [sampleNotes, setSampleNotes] = useState('');
@@ -206,6 +207,7 @@ export const PartnerMedicalRecordsSection: React.FC<
           : 'HOME_COLLECTION'
       );
       setCollectorName(tracking.collectorName || '');
+      setCollectorMobile(tracking.collectorMobile || '');
       setCollectionAddress(
         tracking.collectionAddress || selectedBooking.serviceAddressLine || ''
       );
@@ -265,6 +267,7 @@ export const PartnerMedicalRecordsSection: React.FC<
         reason: sampleReason.trim() || undefined,
         collectionMode,
         collectorName: collectorName.trim() || undefined,
+        collectorMobile: collectorMobile.trim() || undefined,
         collectionAddress: collectionAddress.trim() || undefined,
         notes: sampleNotes.trim() || undefined,
       });
@@ -971,6 +974,22 @@ export const PartnerMedicalRecordsSection: React.FC<
                           </option>
                         ))}
                       </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        {t('कलेक्टर का मोबाइल नंबर', 'Collector Mobile Number')}
+                      </label>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        className="form-input"
+                        maxLength={10}
+                        value={collectorMobile}
+                        onChange={(e) => setCollectorMobile(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
+                        placeholder="10-digit mobile number"
+                        pattern="[6-9][0-9]{9}"
+                      />
                     </div>
 
                     <div className="form-group">
