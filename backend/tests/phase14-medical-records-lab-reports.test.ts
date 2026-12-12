@@ -806,6 +806,45 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(crossLabUpload.status, 403);
 
+    // A report cannot be uploaded before the linked sample has been tracked and processed.
+    const missingSampleUpload = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUserA.token,
+        body: {
+          bookingId: bookingForLabA.id,
+          title: 'Premature CBC Report',
+          reportDate: '2026-11-21',
+          fileName: 'premature_cbc.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+        },
+      }
+    );
+    assert.equal(missingSampleUpload.status, 422);
+
+    // Record the sample lifecycle before uploading the verified report.
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const sampleStage = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+        {
+          token: labUserA.token,
+          body: {
+            sampleType: 'BLOOD',
+            sampleBarcode: 'NA-LAB-A-91001',
+            status,
+            collectorName: 'Asha Phlebotomist',
+          },
+        }
+      );
+      assert.equal(sampleStage.status, 200);
+      assert.equal(sampleStage.body.data.status, status);
+    }
+
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
       baseUrl,
