@@ -109,6 +109,21 @@ const COMPLETION_OTP_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
 const COMPLETION_OTP_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_OTP_FAILED_ATTEMPTS = 5;
 
+// Price changes are limited by the India calendar day (IST), independent of server timezone.
+function getIndiaCalendarDayWindow(now = new Date()): { start: Date; end: Date } {
+  const IST_OFFSET_MS = 330 * 60 * 1000;
+  const indiaLocal = new Date(now.getTime() + IST_OFFSET_MS);
+  const midnightUtcMs = Date.UTC(
+    indiaLocal.getUTCFullYear(),
+    indiaLocal.getUTCMonth(),
+    indiaLocal.getUTCDate()
+  ) - IST_OFFSET_MS;
+  return {
+    start: new Date(midnightUtcMs),
+    end: new Date(midnightUtcMs + 24 * 60 * 60 * 1000),
+  };
+}
+
 function parseZodOrThrow<T>(schema: { safeParse: (data: unknown) => any }, payload: unknown): T {
   const parsed = schema.safeParse(payload);
   if (!parsed.success) {
@@ -1233,6 +1248,25 @@ export class MarketplaceService {
       const priceChanged =
         nextBasePrice !== existing.basePricePaise ||
         nextHomeVisitFee !== existing.homeVisitFeePaise;
+
+      // A partner may publish one price change per service per IST calendar day.
+      // Existing bookings remain immutable because their quoted amounts are snapshotted at booking creation.
+      if (priceChanged) {
+        const indiaDay = getIndiaCalendarDayWindow();
+        const earlierChangeToday = await tx.partnerServicePriceHistory.findFirst({
+          where: {
+            serviceCatalogId: existing.id,
+            createdAt: { gte: indiaDay.start, lt: indiaDay.end },
+          },
+        });
+        if (earlierChangeToday) {
+          throw new AppError(
+            'This service price has already been changed today. You can update it again after the next India calendar day begins.',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
+      }
 
       const record = await tx.partnerServiceCatalog.update({
         where: { id: serviceCatalogId },
