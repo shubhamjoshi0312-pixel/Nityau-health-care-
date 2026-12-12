@@ -63,6 +63,18 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
     });
     const nurseAId = nurseA.id;
 
+    const nurseB = testPrismaAdapter.seedTestUser({
+      id: 'staff-nurse-phase8d-b',
+      mobile: '9555522223',
+      role: UserRole.STAFF_NURSE,
+      fullName: 'Nurse Sunita Verma',
+    });
+    const nurseBToken = cryptoUtil.signAccessToken({
+      userId: nurseB.id,
+      mobile: nurseB.mobile,
+      role: UserRole.STAFF_NURSE,
+    });
+    const nurseBId = nurseB.id;
     const opsAdmin = testPrismaAdapter.seedTestUser({
       id: 'ops-admin-phase8d',
       mobile: '9555599999',
