@@ -6238,8 +6238,8 @@ export class MarketplaceService {
           ? {
               id: service.id,
               serviceCode: service.serviceCode,
-              serviceNameEn: service.serviceNameEn,
-              serviceNameHi: service.serviceNameHi,
+              serviceNameEn: service.title,
+              serviceNameHi: service.titleHindi,
               deliveryMode: service.deliveryMode,
               durationMinutes: service.durationMinutes,
             }
@@ -6352,8 +6352,8 @@ export class MarketplaceService {
           ? {
               id: svc.id,
               serviceCode: svc.serviceCode,
-              serviceNameEn: svc.serviceNameEn,
-              serviceNameHi: svc.serviceNameHi,
+              serviceNameEn: svc.title,
+              serviceNameHi: svc.titleHindi,
               deliveryMode: svc.deliveryMode,
               durationMinutes: svc.durationMinutes,
             }
