@@ -86,6 +86,7 @@ fun PartnerMedicalRecordsSection(
   }
   val currentSampleStatus =
     selectedBooking?.sampleTracking?.status ?: selectedBooking?.latestSampleStatus ?: "PENDING_COLLECTION"
+  // Keep the partner UI aligned with the backend's allowed sample lifecycle transitions.
   val allowedNextSampleStatuses = mapOf(
     "PENDING_COLLECTION" to setOf("SAMPLE_COLLECTED", "RECOLLECTION_REQUIRED", "REJECTED"),
     "SAMPLE_COLLECTED" to setOf("SAMPLE_COLLECTED", "RECEIVED_AT_LAB", "RECOLLECTION_REQUIRED", "REJECTED"),
