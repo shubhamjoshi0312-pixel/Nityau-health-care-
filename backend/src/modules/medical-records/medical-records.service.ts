@@ -548,7 +548,6 @@ export class MedicalRecordsService {
     this.assertNotFinanceAdmin(role);
     const patient = await prisma.patient.findUnique({
       where: { userId: patientUserId },
-      select: { id: true },
     });
     const doc = await prisma.medicalDocument.findUnique({
       where: { id: documentId },
@@ -1223,12 +1222,22 @@ export class MedicalRecordsService {
 
     // Wave 2: Batch-fetch linked patients & service catalog items (zero N+1 inside loop)
     const [patientsList, servicesList] = await Promise.all([
-      uniquePatientIds.length > 0
-        ? prisma.patient.findMany({
-            where: { id: { in: uniquePatientIds } },
-            include: { user: { select: { mobile: true } } },
-          })
-        : Promise.resolve([]),
+      (async () => {
+        const result: Array<Record<string, any>> = [];
+        for (let offset = 0; offset < uniquePatientIds.length; offset += 25) {
+          const batch = uniquePatientIds.slice(offset, offset + 25);
+          const batchPatients = await Promise.all(
+            batch.map((patientId) =>
+              prisma.patient.findUnique({
+                where: { id: patientId },
+                include: { user: true },
+              })
+            )
+          );
+          result.push(...batchPatients.filter(Boolean) as Array<Record<string, any>>);
+        }
+        return result;
+      })(),
       uniqueServiceIds.length > 0
         ? prisma.partnerServiceCatalog.findMany({
             where: { id: { in: uniqueServiceIds } },
