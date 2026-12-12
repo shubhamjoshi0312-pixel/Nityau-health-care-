@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - fix/booking-pincode-enforcement
       - feature/partner-portal-owner-approval-gate-dec-2026
       - feature/all-india-readiness
     paths:
