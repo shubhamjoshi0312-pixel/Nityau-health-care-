@@ -7,7 +7,11 @@
     location.hostname === "localhost" ||
     location.hostname === "127.0.0.1";
   let accessToken = "";
-  let language = "hi";
+  let language = document.documentElement.lang === "en" ? "en" : "hi";
+  // Keep portal rendering in sync with the language toggle in portal.html.
+  new MutationObserver(() => {
+    language = document.documentElement.lang === "en" ? "en" : "hi";
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
   const $ = (id) => document.getElementById(id);
   const setText = (id, message) => { const el = $(id); if (el) el.textContent = message; };
   const ready = (() => {
@@ -115,14 +119,14 @@
         ? (item.service?.titleHindi || item.service?.title || "स्वास्थ्य सेवा")
         : (item.service?.title || "Healthcare service");
       const provider = document.createElement("span");
-      provider.textContent = item.partner?.displayName || "AYUVDWAR सत्यापित पार्टनर";
+      provider.textContent = item.partner?.displayName || (language === "hi" ? "AYUVDWAR सत्यापित पार्टनर" : "AYUVDWAR verified partner");
       const price = document.createElement("p");
       price.textContent = formatPrice(item.service?.basePricePaise);
       card.append(title, provider, price);
       const slots = Array.isArray(item.availableSlots) ? item.availableSlots : [];
       if (slots.length === 0) {
         const none = document.createElement("p");
-        none.textContent = "अभी कोई उपलब्ध समय नहीं है।";
+        none.textContent = language === "hi" ? "अभी कोई उपलब्ध समय नहीं है।" : "No time slots are currently available.";
         card.append(none);
       } else {
         for (const slot of slots) {
@@ -130,8 +134,8 @@
           button.type = "button";
           const start = new Date(slot.slotStartTime);
           button.textContent = Number.isNaN(start.getTime())
-            ? "इस समय को बुक करें"
-            : "बुक करें • " + start.toLocaleString("hi-IN", { dateStyle: "medium", timeStyle: "short" });
+            ? (language === "hi" ? "इस समय को बुक करें" : "Book this time")
+            : (language === "hi" ? "बुक करें • " : "Book • ") + start.toLocaleString(language === "hi" ? "hi-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" });
           button.addEventListener("click", () => createBooking(item, slot, button));
           card.append(button);
         }
@@ -179,9 +183,11 @@
       const row = document.createElement("article");
       row.className = "service";
       const name = document.createElement("strong");
-      name.textContent = item.serviceSummary?.serviceNameHi || item.serviceSummary?.serviceNameEn || "AYUVDWAR सेवा";
+      name.textContent = language === "hi"
+        ? (item.serviceSummary?.serviceNameHi || item.serviceSummary?.serviceNameEn || "AYUVDWAR सेवा")
+        : (item.serviceSummary?.serviceNameEn || item.serviceSummary?.serviceNameHi || "AYUVDWAR service");
       const provider = document.createElement("p");
-      provider.textContent = item.partnerSummary?.displayName || "सेवा प्रदाता";
+      provider.textContent = item.partnerSummary?.displayName || (language === "hi" ? "सेवा प्रदाता" : "Service provider");
       const status = document.createElement("p");
       status.textContent = "स्थिति: " + (item.bookingStatus || "अपडेट उपलब्ध नहीं");
       row.append(name, provider, status);
