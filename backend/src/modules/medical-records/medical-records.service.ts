@@ -546,11 +546,15 @@ export class MedicalRecordsService {
     trace?: RequestTraceContext
   ) {
     this.assertNotFinanceAdmin(role);
+    const patient = await prisma.patient.findUnique({
+      where: { userId: patientUserId },
+      select: { id: true },
+    });
     const doc = await prisma.medicalDocument.findUnique({
       where: { id: documentId },
     });
 
-    if (!doc || doc.status !== MedicalDocumentStatus.ACTIVE) {
+    if (!patient || !doc || doc.status !== MedicalDocumentStatus.ACTIVE) {
       throw new AppError(
         ErrorCodes.RESOURCE_NOT_FOUND,
         'Medical document not found.',
@@ -2085,16 +2089,23 @@ export class MedicalRecordsService {
     });
     // Consent withdrawal must immediately end provider access, even if the
     // share's own expiry timestamp has not elapsed.
+    const consentPatientUserIds = Array.from(
+      new Set(timeValidShares.map((share) => share.patientUserId))
+    );
     const activeConsentIds = new Set(
-      timeValidShares.length > 0
-        ? (await prisma.patientConsent.findMany({
+      (await Promise.all(
+        consentPatientUserIds.map(async (consentPatientUserId) => {
+          const consent = await prisma.patientConsent.findUnique({
             where: {
-              id: { in: Array.from(new Set(timeValidShares.map((share) => share.consentId))) },
-              isGranted: true,
-              purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+              patientUserId_purpose: {
+                patientUserId: consentPatientUserId,
+                purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+              },
             },
-          })).map((consent) => consent.id)
-        : []
+          });
+          return consent?.isGranted ? consent.id : null;
+        })
+      )).filter((consentId): consentId is string => Boolean(consentId))
     );
     const validShares = timeValidShares.filter((share) =>
       activeConsentIds.has(share.consentId)
@@ -2266,10 +2277,16 @@ export class MedicalRecordsService {
     }
 
     const consent = await prisma.patientConsent.findUnique({
-      where: { id: share.consentId },
+      where: {
+        patientUserId_purpose: {
+          patientUserId: share.patientUserId,
+          purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+        },
+      },
     });
     if (
       !consent ||
+      consent.id !== share.consentId ||
       !consent.isGranted ||
       consent.patientUserId !== share.patientUserId ||
       consent.purpose !== ConsentPurpose.CARE_RECORD_PROCESSING
