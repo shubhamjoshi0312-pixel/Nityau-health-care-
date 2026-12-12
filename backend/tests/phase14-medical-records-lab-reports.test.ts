@@ -556,6 +556,26 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(downloadBinRes.headers['x-content-type-options'], 'nosniff');
     assert.ok(downloadBinRes.rawBuffer.equals(VALID_SAMPLE_PDF_BUFFER));
 
+    // A storage-side byte change must fail closed before the report is returned.
+    const savedDocument = await prisma.medicalDocument.findUnique({ where: { id: docId } });
+    assert.ok(savedDocument);
+    const storedDriveFile = driveFilesById.get(savedDocument.driveFileId);
+    assert.ok(storedDriveFile);
+    const originalStoredBytes = storedDriveFile.content;
+    storedDriveFile.content = Buffer.from('%PDF-1.4\\nTAMPERED\\n%%EOF', 'utf8');
+    const tamperedDownload = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/patient/medical-records/${docId}/download`,
+      { token: patientA.token }
+    );
+    assert.equal(tamperedDownload.status, 503);
+    assert.match(
+      String(tamperedDownload.body?.message ?? tamperedDownload.body?.error?.message ?? ''),
+      /integrity verification failed/i
+    );
+    storedDriveFile.content = originalStoredBytes;
+
     // Patient B CANNOT view detail, download, share, or delete Patient A's record
     const crossDetail = await sendRequest(
       baseUrl,
