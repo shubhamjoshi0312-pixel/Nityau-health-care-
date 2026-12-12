@@ -145,7 +145,7 @@ export const PartnerMedicalRecordsSection: React.FC<
   const [reportTitle, setReportTitle] = useState('');
   const [doctorName, setDoctorName] = useState('');
   const [reportDate, setReportDate] = useState(
-    new Date().toISOString().slice(0, 10)
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
   );
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [fileName, setFileName] = useState('');
