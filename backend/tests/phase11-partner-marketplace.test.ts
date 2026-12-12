@@ -1198,6 +1198,22 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(sameAdminApprove.status, 400);
 
+    // A distinct Finance Admin is not a valid second approver for clinical completion decisions.
+    const financeSecondApproverAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/bookings/${bookingId}/resolve-unresponsive`,
+      {
+        token: setup.opsAdmin.token,
+        body: {
+          decision: 'APPROVE_COMPLETION',
+          reason: 'Finance role must not second-approve clinical completion',
+          secondApproverAdminUserId: setup.financeAdmin.id,
+        },
+      }
+    );
+    assert.equal(financeSecondApproverAttempt.status, 403);
+
     // Dual-control approval with distinct SUPER_ADMIN succeeds
     const dualAdminApprove = await sendRequest(
       baseUrl,
