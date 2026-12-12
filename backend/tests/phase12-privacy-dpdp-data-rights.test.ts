@@ -908,6 +908,7 @@ describe('Phase 12 (Day 3): Privacy, DPDP Consent Management, Account Deactivati
           partnerProfileId,
           serviceCatalogId: serviceId,
           availabilitySlotId: slot1Id,
+          servicePincode: '321611',
           patientAddress: 'Ward 4, Todabhim, Rajasthan 321611',
         },
       }
