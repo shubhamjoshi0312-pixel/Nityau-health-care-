@@ -549,6 +549,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           partnerProfileId: setup.profileId,
           serviceCatalogId: setup.serviceId,
           availabilitySlotId: setup.slotId,
+          servicePincode: '302001',
           patientAddress: '22 Civil Lines, Jaipur 302006',
           clinicalNotes: 'BP monitoring required',
         },
@@ -645,6 +646,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           partnerProfileId: setup.profileId,
           serviceCatalogId: setup.serviceId,
           availabilitySlotId: slot2Res.body.data.id,
+          servicePincode: '302001',
           patientAddress: '22 Civil Lines, Jaipur 302006',
         },
       }
@@ -716,6 +718,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           partnerProfileId: docSetup.profileId,
           serviceCatalogId: docSetup.serviceId,
           availabilitySlotId: docSetup.slotId,
+          servicePincode: '302001',
           patientAddress: '45 Vaishali Nagar, Jaipur',
         },
       }
@@ -774,6 +777,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: labSetup.profileId,
         serviceCatalogId: labSetup.serviceId,
         availabilitySlotId: labSetup.slotId,
+          servicePincode: '302001',
         patientAddress: 'Plot 10 Mansarovar Jaipur',
       },
     });
@@ -786,6 +790,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: labSetup.profileId,
         serviceCatalogId: labSetup.serviceId,
         availabilitySlotId: labSetup.slotId,
+          servicePincode: '302001',
         patientAddress: 'Plot 11 Mansarovar Jaipur',
       },
     });
@@ -798,6 +803,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: labSetup.profileId,
         serviceCatalogId: labSetup.serviceId,
         availabilitySlotId: labSetup.slotId,
+          servicePincode: '302001',
         patientAddress: 'Plot 12 Mansarovar Jaipur',
       },
     });
@@ -819,6 +825,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: setup.profileId,
         serviceCatalogId: setup.serviceId,
         availabilitySlotId: setup.slotId,
+          servicePincode: '302001',
         patientAddress: 'Bapu Nagar Jaipur',
       },
     });
@@ -917,6 +924,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           partnerProfileId: setup.profileId,
           serviceCatalogId: setup.serviceId,
           availabilitySlotId: slot2Res.body.data.id,
+          servicePincode: '302001',
           patientAddress: 'Bapu Nagar Jaipur',
         },
       }
@@ -989,6 +997,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: setup.profileId,
         serviceCatalogId: setup.serviceId,
         availabilitySlotId: setup.slotId,
+          servicePincode: '302001',
         patientAddress: 'C-Scheme Jaipur',
       },
     });
@@ -1403,6 +1412,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: setup.profileId,
         serviceCatalogId: setup.serviceId,
         availabilitySlotId: setup.slotId,
+          servicePincode: '302001',
         patientAddress: 'Tonk Road Jaipur',
       },
     });
@@ -1662,6 +1672,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: setup.profileId,
         serviceCatalogId: setup.serviceId,
         availabilitySlotId: slot2Res.body.data.id,
+          servicePincode: '302001',
         patientAddress: 'Tonk Road Jaipur',
       },
     });
@@ -1803,6 +1814,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: setup.profileId,
         serviceCatalogId: setup.serviceId,
         availabilitySlotId: setup.slotId,
+          servicePincode: '302001',
         patientAddress: '77 Secret Enclave Jaipur',
         clinicalNotes: 'Confidential HIV/Oncology clinical history notes',
       },
@@ -2011,6 +2023,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           partnerProfileId: setup.profileId,
           serviceCatalogId: setup.serviceId,
           availabilitySlotId: slot3Res.body.data.id,
+          servicePincode: '302001',
           patientAddress: '77 Secret Enclave Jaipur',
         },
       }
@@ -2098,6 +2111,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: setup.profileId,
         serviceCatalogId: setup.serviceId,
         availabilitySlotId: setup.slotId,
+          servicePincode: '302001',
         patientAddress: 'House 42, Todabhim, Rajasthan 321611',
         clinicalNotes: 'Confidential diabetes & hypertension follow-up notes',
       },
