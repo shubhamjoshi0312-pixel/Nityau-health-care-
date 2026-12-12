@@ -70,7 +70,7 @@ fun PartnerMedicalRecordsSection(
   var reportTitle by remember { mutableStateOf("") }
   var doctorName by remember { mutableStateOf("") }
   var reportDate by remember {
-    mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
+    mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }.format(Date()))
   }
   var reportNotes by remember { mutableStateOf("") }
   var replaceExistingReport by remember { mutableStateOf(false) }
@@ -84,6 +84,17 @@ fun PartnerMedicalRecordsSection(
   val selectedBooking = remember(eligibleBookings, selectedBookingId) {
     eligibleBookings.firstOrNull { it.bookingId == selectedBookingId }
   }
+  val currentSampleStatus =
+    selectedBooking?.sampleTracking?.status ?: selectedBooking?.latestSampleStatus ?: "PENDING_COLLECTION"
+  val allowedNextSampleStatuses = mapOf(
+    "PENDING_COLLECTION" to setOf("SAMPLE_COLLECTED", "RECOLLECTION_REQUIRED", "REJECTED"),
+    "SAMPLE_COLLECTED" to setOf("SAMPLE_COLLECTED", "RECEIVED_AT_LAB", "RECOLLECTION_REQUIRED", "REJECTED"),
+    "RECEIVED_AT_LAB" to setOf("RECEIVED_AT_LAB", "PROCESSING", "RECOLLECTION_REQUIRED", "REJECTED"),
+    "PROCESSING" to setOf("PROCESSING", "RECOLLECTION_REQUIRED", "REJECTED"),
+    "RECOLLECTION_REQUIRED" to setOf("SAMPLE_COLLECTED", "RECOLLECTION_REQUIRED", "REJECTED"),
+    "REPORT_READY" to emptySet(),
+    "REJECTED" to emptySet()
+  )
 
   LaunchedEffect(selectedBooking?.bookingId, selectedBooking?.sampleTracking?.updatedAt) {
     selectedBooking?.sampleTracking?.let { tr ->
@@ -95,7 +106,7 @@ fun PartnerMedicalRecordsSection(
       sampleNotes = tr.notes.orEmpty()
     } ?: run {
       if (selectedBooking != null && sampleBarcode.isBlank()) {
-        sampleBarcode = "NA-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
+        sampleBarcode = "AYUVDWAR-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
       }
     }
   }
@@ -396,7 +407,7 @@ fun PartnerMedicalRecordsSection(
 
             // 6-Stage Sample Status Selection
             Text(
-              text = if (isHindi) "सैंपल स्थिति चुनें (6 चरण):" else "Select Sample Lifecycle Stage:",
+              text = if (isHindi) "सैंपल स्थिति चुनें (रिपोर्ट तैयार स्वतः होगा):" else "Select Sample Status (Report Ready is automatic):",
               fontSize = 11.sp,
               fontWeight = FontWeight.SemiBold,
               color = TextDark
@@ -405,10 +416,19 @@ fun PartnerMedicalRecordsSection(
               "SAMPLE_COLLECTED" to (if (isHindi) "1. सैंपल लिया गया" else "1. Collected"),
               "RECEIVED_AT_LAB" to (if (isHindi) "2. लैब में प्राप्त" else "2. Received at Lab"),
               "PROCESSING" to (if (isHindi) "3. जांच प्रक्रिया में" else "3. Processing"),
-              "REPORT_READY" to (if (isHindi) "4. रिपोर्ट तैयार" else "4. Report Ready"),
               "RECOLLECTION_REQUIRED" to (if (isHindi) "5. पुनः सैंपल आवश्यक" else "5. Recollection"),
-              "REJECTED" to (if (isHindi) "6. सैंपल अस्वीकृत" else "6. Rejected")
-            )
+              "REJECTED" to (if (isHindi) "5. सैंपल अस्वीकृत" else "5. Rejected")
+            ).filter { (stageCode, _) ->
+              stageCode in (allowedNextSampleStatuses[currentSampleStatus] ?: emptySet())
+            }
+            if (lifecycleStages.isEmpty()) {
+              Text(
+                if (isHindi) "यह सैंपल स्थिति बंद है; यहाँ से स्थिति बदलना उपलब्ध नहीं है।"
+                else "This sample state is closed; no further status change is available here.",
+                color = TextDark,
+                fontSize = 11.sp
+              )
+            }
             lifecycleStages.chunked(2).forEach { pairRow ->
               Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 pairRow.forEach { (stageCode, stageLabel) ->
