@@ -167,6 +167,34 @@ data class RemoteMarketplaceCatalogItemDto(
   val availableSlots: List<RemotePartnerAvailabilitySlotDto>
 )
 
+data class RemoteLabMasterCategoryDto(
+  val code: String,
+  val nameEn: String,
+  val nameHi: String
+)
+
+data class RemoteLabMasterTestDto(
+  val testCode: String,
+  val standardName: String,
+  val englishName: String,
+  val hindiName: String,
+  val category: String,
+  val itemType: String,
+  val sampleType: String,
+  val preparationInstructions: String,
+  val preparationInstructionsHindi: String,
+  val defaultTurnaroundHours: Int,
+  val suggestedBasePricePaise: Long,
+  val homeCollectionSupported: Boolean,
+  val availableLabCount: Int
+)
+
+data class RemoteLabMasterLibraryDto(
+  val categories: List<RemoteLabMasterCategoryDto>,
+  val totalCount: Int,
+  val items: List<RemoteLabMasterTestDto>
+)
+
 data class RemoteMarketplacePaymentDto(
   val id: String,
   val bookingId: String,
@@ -678,6 +706,42 @@ class BackendMarketplaceRepository(
         recoveries = recoveries
       )
     }
+
+    fun parseLabMasterLibraryJson(json: JSONObject): RemoteLabMasterLibraryDto {
+      val catArr = json.optJSONArray("categories") ?: JSONArray()
+      val categories = (0 until catArr.length()).mapNotNull { i ->
+        val obj = catArr.optJSONObject(i) ?: return@mapNotNull null
+        RemoteLabMasterCategoryDto(
+          code = obj.optString("code", ""),
+          nameEn = obj.optString("nameEn", ""),
+          nameHi = obj.optString("nameHi", "")
+        )
+      }
+      val itemsArr = json.optJSONArray("items") ?: JSONArray()
+      val items = (0 until itemsArr.length()).mapNotNull { i ->
+        val obj = itemsArr.optJSONObject(i) ?: return@mapNotNull null
+        RemoteLabMasterTestDto(
+          testCode = obj.optString("testCode", ""),
+          standardName = obj.optString("standardName", ""),
+          englishName = obj.optString("englishName", obj.optString("standardName", "")),
+          hindiName = obj.optString("hindiName", obj.optString("standardName", "")),
+          category = obj.optString("category", ""),
+          itemType = obj.optString("itemType", "SINGLE_TEST"),
+          sampleType = obj.optString("sampleType", ""),
+          preparationInstructions = obj.optString("preparationInstructions", ""),
+          preparationInstructionsHindi = obj.optString("preparationInstructionsHindi", ""),
+          defaultTurnaroundHours = obj.optInt("defaultTurnaroundHours", 24),
+          suggestedBasePricePaise = obj.optLong("suggestedBasePricePaise", 0L),
+          homeCollectionSupported = obj.optBoolean("homeCollectionSupported", true),
+          availableLabCount = obj.optInt("availableLabCount", 0)
+        )
+      }
+      return RemoteLabMasterLibraryDto(
+        categories = categories,
+        totalCount = json.optInt("totalCount", items.size),
+        items = items
+      )
+    }
   }
 
   private fun checkProtectedSessionGuard(): BackendApiResult<Nothing>? {
@@ -702,8 +766,8 @@ class BackendMarketplaceRepository(
       return BackendApiResult.Unauthorized(
         code = BackendErrorCodes.UNAUTHORIZED,
         reason = SessionInvalidationReason.UNAUTHORIZED,
-        messageEn = "Please sign in with your verified NityaAyu account to access Partner Marketplace.",
-        messageHi = "कृपया पार्टनर मार्केटप्लेस का उपयोग करने के लिए अपने सत्यापित खाते से लॉगिन करें।"
+        messageEn = "Please sign in with your verified AYUVDWAR account to access Partner Marketplace.",
+        messageHi = "कृपया पार्टनर मार्केटप्लेस का उपयोग करने के लिए अपने सत्यापित आयुव्द्वार खाते से लॉगिन करें।"
       )
     }
     return null
@@ -766,6 +830,27 @@ class BackendMarketplaceRepository(
       return res.copy(data = filtered)
     }
     return res
+  }
+
+  suspend fun listLabMasterTests(
+    category: String? = null,
+    searchQuery: String? = null
+  ): BackendApiResult<RemoteLabMasterLibraryDto> {
+    checkProtectedSessionGuard()?.let { return it }
+    val params = mutableListOf<String>()
+    if (!category.isNullOrBlank()) {
+      params.add("category=${URLEncoder.encode(category.trim(), StandardCharsets.UTF_8.name())}")
+    }
+    if (!searchQuery.isNullOrBlank()) {
+      params.add("search=${URLEncoder.encode(searchQuery.trim(), StandardCharsets.UTF_8.name())}")
+    }
+    val querySuffix = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/patient/marketplace/lab-master-tests$querySuffix",
+      requiresAuth = true,
+      responseParser = ::parseLabMasterLibraryJson
+    )
   }
 
   suspend fun grantMarketplaceConsent(

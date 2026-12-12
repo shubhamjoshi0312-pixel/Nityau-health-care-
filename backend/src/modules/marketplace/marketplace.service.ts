@@ -1144,6 +1144,13 @@ export class MarketplaceService {
         if (!profile) {
           throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
         }
+        if (profile.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
+          throw new AppError(
+            'Partner account is SUSPENDED and cannot create or modify marketplace services',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
         tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
 
         const catalog = await tx.partnerServiceCatalog.create({
@@ -1599,6 +1606,13 @@ export class MarketplaceService {
         if (!profile) {
           throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
         }
+        if (profile.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
+          throw new AppError(
+            'Laboratory partner account is SUSPENDED and cannot configure diagnostic tests',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
         tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
 
         const existingForCode = await tx.partnerServiceCatalog.findFirst({
@@ -1717,6 +1731,13 @@ export class MarketplaceService {
       });
       if (!profile) {
         throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (profile.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
+        throw new AppError(
+          'Laboratory partner account is SUSPENDED and cannot update diagnostic tests',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
       }
       tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
 
@@ -1867,6 +1888,13 @@ export class MarketplaceService {
         });
         if (!profile) {
           throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+        if (profile.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
+          throw new AppError(
+            'Partner account is SUSPENDED and cannot publish availability slots',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
         }
         tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
 
@@ -3533,6 +3561,13 @@ export class MarketplaceService {
       }
 
       if (input.decision === 'ACCEPT') {
+        if (partner.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
+          throw new AppError(
+            'Suspended partner accounts cannot accept marketplace bookings',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
         const record = await tx.marketplaceBooking.update({
           where: { id: bookingId },
           data: {
@@ -3614,6 +3649,13 @@ export class MarketplaceService {
       const booking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
       if (!partner || !booking || partner.userId !== partnerActor.userId) {
         throw new AppError('Only the assigned partner can start service', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      if (partner.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
+        throw new AppError(
+          'Suspended partner accounts cannot start marketplace services',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
       }
 
       if (booking.bookingStatus !== MarketplaceBookingStatus.PARTNER_ACCEPTED) {

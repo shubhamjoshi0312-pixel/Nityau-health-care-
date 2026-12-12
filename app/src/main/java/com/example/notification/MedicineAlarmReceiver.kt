@@ -92,15 +92,18 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
     }
 
     // Build discreet notification to protect healthcare privacy on lock screens
+    val brandAccentColor = 0xFF087A55.toInt()
     val publicNotification = NotificationCompat.Builder(context, CHANNEL_ID)
-      .setSmallIcon(android.R.drawable.ic_popup_reminder)
+      .setSmallIcon(com.example.R.drawable.ic_stat_ayuvdwar_reminder)
+      .setColor(brandAccentColor)
       .setContentTitle("AYUVDWAR: Health Reminder")
       .setContentText("A scheduled dose alert is due now.")
       .setAutoCancel(true)
       .build()
 
     val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-      .setSmallIcon(android.R.drawable.ic_popup_reminder)
+      .setSmallIcon(com.example.R.drawable.ic_stat_ayuvdwar_reminder)
+      .setColor(brandAccentColor)
       .setContentTitle("AYUVDWAR: Scheduled Medication")
       .setContentText("$medName ($dosage) — Scheduled dose due now.")
       .setPriority(NotificationCompat.PRIORITY_HIGH)

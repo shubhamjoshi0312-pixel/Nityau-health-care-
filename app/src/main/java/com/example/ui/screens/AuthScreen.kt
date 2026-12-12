@@ -434,19 +434,25 @@ fun AuthScreen(
     },
     containerColor = SurfaceBackground
   ) { padding ->
-    Column(
+    Box(
       modifier = Modifier
         .fillMaxSize()
-        .padding(padding)
-        .verticalScroll(scrollState)
-        .padding(horizontal = 20.dp, vertical = 16.dp),
-      horizontalAlignment = Alignment.CenterHorizontally
+        .padding(padding),
+      contentAlignment = Alignment.TopCenter
     ) {
-      // Official NityaAyu Healthcare Brand Logo Splash & Login/Signup Hero Banner
-      NityaAyuOfficialBrandHeroCard(
-        isHindi = isHindi,
-        modifier = Modifier.padding(bottom = 12.dp)
-      )
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .widthIn(max = 600.dp)
+          .verticalScroll(scrollState)
+          .padding(horizontal = 20.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+      ) {
+        // Official AYUVDWAR Healthcare Brand Logo Splash & Login/Signup Hero Banner
+        NityaAyuOfficialBrandHeroCard(
+          isHindi = isHindi,
+          modifier = Modifier.padding(bottom = 12.dp)
+        )
 
       // Release Signing Safety Audit Banner (Blocks silent debug-keystore usage in release builds)
       if (signingAudit.isUnsafeReleaseSignedWithDebugKey) {
@@ -1744,10 +1750,13 @@ fun AuthScreen(
       Spacer(modifier = Modifier.height(8.dp))
       TextButton(
         onClick = {
+          if (serverUrlInput.isBlank()) {
+            serverUrlInput = NityaAyuBackendClient.DEFAULT_PRODUCTION_API_BASE_URL
+          }
           serverConfigFeedback = null
           showServerConfigDialog = true
         },
-        modifier = Modifier.testTag("auth_server_connection_config_btn")
+        modifier = Modifier.heightIn(min = 48.dp).testTag("auth_server_connection_config_btn")
       ) {
         Icon(
           imageVector = Icons.Filled.CloudSync,
@@ -1775,6 +1784,7 @@ fun AuthScreen(
       }
 
       if (showServerConfigDialog) {
+        var isTestingServerHealth by remember { mutableStateOf(false) }
         AlertDialog(
           onDismissRequest = { showServerConfigDialog = false },
           title = {
@@ -1790,10 +1800,17 @@ fun AuthScreen(
           text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               Text(
-                text = if (isHindi)
-                  "ऐप और वेबसाइट दोनों को एक ही खाते और डेटाबेस से चलाने के लिए अपने बैकएंड सर्वर का HTTPS URL (या लोकल टेस्टिंग के लिए http://127.0.0.1:4000) दर्ज करें:"
-                else
-                  "To run both the Android App and Website on the same account and database, enter your Backend Server HTTPS URL (or http://127.0.0.1:4000 for local testing):",
+                text = if (isHindi) {
+                  if (BuildConfig.DEBUG)
+                    "ऐप और वेबसाइट दोनों को एक ही खाते और डेटाबेस से चलाने के लिए अपने बैकएंड सर्वर का HTTPS URL (या लोकल टेस्टिंग के लिए http://127.0.0.1:4000) दर्ज करें:"
+                  else
+                    "ऐप और वेबसाइट दोनों को एक ही खाते और डेटाबेस से चलाने के लिए सुरक्षित HTTPS बैकएंड सर्वर URL दर्ज करें (डिफ़ॉल्ट: https://api.nityaayu.co.in):"
+                } else {
+                  if (BuildConfig.DEBUG)
+                    "To run both the Android App and Website on the same account and database, enter your Backend Server HTTPS URL (or http://127.0.0.1:4000 for local testing):"
+                  else
+                    "Enter your verified production HTTPS Backend Server URL to sync with the AYUVDWAR website (default: https://api.nityaayu.co.in):"
+                },
                 fontSize = 12.sp,
                 color = TextDark
               )
@@ -1809,12 +1826,69 @@ fun AuthScreen(
                     fontSize = 12.sp
                   )
                 },
-                placeholder = { Text("https://api.nityaayu.co.in", fontSize = 12.sp) },
+                placeholder = { Text(NityaAyuBackendClient.DEFAULT_PRODUCTION_API_BASE_URL, fontSize = 12.sp) },
                 singleLine = true,
                 modifier = Modifier
                   .fillMaxWidth()
                   .testTag("auth_server_url_input")
               )
+              OutlinedButton(
+                onClick = {
+                  val candidate = serverUrlInput.trim().trimEnd('/')
+                  if (!NityaAyuBackendClient.isVerifiedBackendBaseUrl(candidate)) {
+                    serverConfigFeedback = false to (
+                      if (isHindi)
+                        "कृपया वैध HTTPS सर्वर URL दर्ज करें (उदा. https://api.nityaayu.co.in)।"
+                      else
+                        "Please enter a valid HTTPS server URL (e.g. https://api.nityaayu.co.in)."
+                      )
+                    return@OutlinedButton
+                  }
+                  isTestingServerHealth = true
+                  serverConfigFeedback = null
+                  coroutineScope.launch {
+                    val probeClient = NityaAyuBackendClient(configuredBaseUrl = candidate)
+                    val healthRes = probeClient.checkBackendHealth()
+                    isTestingServerHealth = false
+                    serverConfigFeedback = when (healthRes) {
+                      is BackendApiResult.Success -> true to (
+                        if (isHindi)
+                          "ऑनलाइन सर्वर जुड़ा हुआ है: ${healthRes.data}"
+                        else
+                          "Online server reachable: ${healthRes.data}"
+                        )
+                      is BackendApiResult.NetworkError -> false to (
+                        if (isHindi) healthRes.messageHi else healthRes.messageEn
+                        )
+                      is BackendApiResult.ApiError -> false to (
+                        if (isHindi) healthRes.messageHi else healthRes.messageEn
+                        )
+                      else -> false to (
+                        if (isHindi) "सर्वर हेल्थ जांच पूरी नहीं हो सकी।" else "Unable to verify server health."
+                        )
+                    }
+                  }
+                },
+                enabled = !isTestingServerHealth,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .heightIn(min = 48.dp)
+                  .testTag("auth_test_server_connection_btn")
+              ) {
+                Icon(Icons.Filled.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp), tint = TealPrimary)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = if (isTestingServerHealth) {
+                    if (isHindi) "कनेक्शन जांचा जा रहा है..." else "Testing Server Connection..."
+                  } else {
+                    if (isHindi) "ऑनलाइन कनेक्शन जांचें (/health)" else "Test Online Connection (/health)"
+                  },
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = TealPrimary
+                )
+              }
               serverConfigFeedback?.let { (ok, msg) ->
                 Text(
                   text = msg,
@@ -1837,21 +1911,30 @@ fun AuthScreen(
                   } else {
                     serverConfigFeedback = false to (
                       if (isHindi)
-                        "कृपया वैध HTTPS सर्वर URL दर्ज करें (या लोकलहोस्ट के लिए http://127.0.0.1:4000)।"
+                        if (BuildConfig.DEBUG)
+                          "कृपया वैध HTTPS सर्वर URL दर्ज करें (या लोकलहोस्ट के लिए http://127.0.0.1:4000)।"
+                        else
+                          "कृपया वैध HTTPS सर्वर URL दर्ज करें (उदा. https://api.nityaayu.co.in)।"
                       else
-                        "Please enter a valid HTTPS server URL (or http://127.0.0.1:4000 for localhost)."
+                        if (BuildConfig.DEBUG)
+                          "Please enter a valid HTTPS server URL (or http://127.0.0.1:4000 for localhost)."
+                        else
+                          "Please enter a valid HTTPS server URL (e.g. https://api.nityaayu.co.in)."
                       )
                   }
                 }
               },
               colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-              modifier = Modifier.testTag("auth_save_server_url_btn")
+              modifier = Modifier.heightIn(min = 48.dp).testTag("auth_save_server_url_btn")
             ) {
               Text(if (isHindi) "सर्वर से जोड़ें" else "Save & Connect")
             }
           },
           dismissButton = {
-            TextButton(onClick = { showServerConfigDialog = false }) {
+            TextButton(
+              onClick = { showServerConfigDialog = false },
+              modifier = Modifier.heightIn(min = 48.dp)
+            ) {
               Text(if (isHindi) "बंद करें" else "Cancel")
             }
           }
@@ -1871,6 +1954,7 @@ fun AuthScreen(
         color = TextMuted,
         textAlign = TextAlign.Center
       )
+      }
     }
   }
 }

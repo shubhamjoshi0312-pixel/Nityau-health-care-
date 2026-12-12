@@ -126,6 +126,30 @@ fun PatientMarketplaceSection(
   var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmittingAction by remember { mutableStateOf(false) }
 
+  // Central Diagnostic Lab Master Test Library (20 categories) state
+  var labMasterLibrary by remember { mutableStateOf<RemoteLabMasterLibraryDto?>(null) }
+  var selectedLabMasterCategory by remember { mutableStateOf<String?>(null) }
+  var isLoadingLabMaster by remember { mutableStateOf(false) }
+  var showLabMasterLibraryExpanded by remember { mutableStateOf(true) }
+
+  fun loadLabMasterLibraryIfNeeded(catCode: String?) {
+    val isDiagnosticCategory =
+      catCode == MarketplacePartnerCategory.LABORATORY.apiCode ||
+        catCode == MarketplacePartnerCategory.PHLEBOTOMIST.apiCode
+    if (!isServerSessionActive || !isDiagnosticCategory) return
+    coroutineScope.launch {
+      isLoadingLabMaster = true
+      val res = resolvedRepository.listLabMasterTests(
+        category = selectedLabMasterCategory,
+        searchQuery = searchQueryInput.trim().takeIf { it.isNotEmpty() }
+      )
+      isLoadingLabMaster = false
+      if (res is BackendApiResult.Success) {
+        labMasterLibrary = res.data
+      }
+    }
+  }
+
   fun loadCatalogAndBookings(categoryOverride: String? = selectedCategoryCode) {
     if (!isServerSessionActive) {
       catalogState = RemoteResourceState.OfflineLocalOnly(
@@ -227,8 +251,10 @@ fun PatientMarketplaceSection(
     selectedCategoryCode = effectiveCategory
     if (isServerSessionActive) {
       loadCatalogAndBookings(categoryOverride = effectiveCategory)
+      loadLabMasterLibraryIfNeeded(effectiveCategory)
     } else {
       resolvedRepository.clearMarketplaceState()
+      labMasterLibrary = null
     }
   }
 
@@ -350,7 +376,10 @@ fun PatientMarketplaceSection(
             selected = selectedCategoryCode == cat.apiCode,
             onClick = {
               selectedCategoryCode = cat.apiCode
-              if (isServerSessionActive) loadCatalogAndBookings(categoryOverride = cat.apiCode)
+              if (isServerSessionActive) {
+                loadCatalogAndBookings(categoryOverride = cat.apiCode)
+                loadLabMasterLibraryIfNeeded(cat.apiCode)
+              }
             },
             label = { Text(if (isHindi) cat.labelHi else cat.labelEn, fontSize = 12.sp) },
             modifier = Modifier.testTag("marketplace_category_chip_${cat.apiCode}")
@@ -405,7 +434,10 @@ fun PatientMarketplaceSection(
             modifier = Modifier.weight(1f).testTag("marketplace_pincode_input")
           )
           Button(
-            onClick = { loadCatalogAndBookings(categoryOverride = selectedCategoryCode) },
+            onClick = {
+              loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+              loadLabMasterLibraryIfNeeded(selectedCategoryCode)
+            },
             colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier
@@ -414,6 +446,157 @@ fun PatientMarketplaceSection(
               .testTag("marketplace_apply_filter_btn")
           ) {
             Text(if (isHindi) "खोजें (Filter)" else "Filter", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+          }
+        }
+      }
+
+      // Central Diagnostic Lab Master Test Library (20 Categories) for LABORATORY / PHLEBOTOMIST browsing
+      val isDiagnosticMode =
+        selectedCategoryCode == MarketplacePartnerCategory.LABORATORY.apiCode ||
+          selectedCategoryCode == MarketplacePartnerCategory.PHLEBOTOMIST.apiCode
+      if (isServerSessionActive && isDiagnosticMode && (isLoadingLabMaster || labMasterLibrary != null)) {
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = TealLight.copy(alpha = 0.55f),
+          border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.25f)),
+          modifier = Modifier.fillMaxWidth().testTag("marketplace_lab_master_library_card")
+        ) {
+          Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.Biotech, contentDescription = null, tint = TealPrimary, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Column {
+                  Text(
+                    text = if (isHindi)
+                      "मानक डायग्नोस्टिक टेस्ट लाइब्रेरी (${labMasterLibrary?.totalCount ?: 0} टेस्ट)"
+                    else
+                      "Standard Diagnostic Test Library (${labMasterLibrary?.totalCount ?: 0} Tests)",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = TealDark
+                  )
+                  Text(
+                    text = if (isHindi)
+                      "किसी भी मानक जांच पर टैप करें और सत्यापित लैब खोजें"
+                    else
+                      "Tap any standard test to filter verified labs offering it",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                  )
+                }
+              }
+              TextButton(
+                onClick = { showLabMasterLibraryExpanded = !showLabMasterLibraryExpanded },
+                modifier = Modifier.heightIn(min = 48.dp)
+              ) {
+                Text(
+                  text = if (showLabMasterLibraryExpanded) {
+                    if (isHindi) "छुपाएं" else "Hide"
+                  } else {
+                    if (isHindi) "देखें" else "Show"
+                  },
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = TealPrimary
+                )
+              }
+            }
+
+            if (showLabMasterLibraryExpanded) {
+              if (isLoadingLabMaster && labMasterLibrary == null) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = TealPrimary)
+              } else {
+                val lib = labMasterLibrary
+                if (lib != null && lib.categories.isNotEmpty()) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                  ) {
+                    FilterChip(
+                      selected = selectedLabMasterCategory == null,
+                      onClick = {
+                        selectedLabMasterCategory = null
+                        loadLabMasterLibraryIfNeeded(selectedCategoryCode)
+                      },
+                      label = { Text(if (isHindi) "सभी 20 श्रेणियां" else "All 20 Categories", fontSize = 11.sp) }
+                    )
+                    lib.categories.forEach { c ->
+                      FilterChip(
+                        selected = selectedLabMasterCategory == c.code,
+                        onClick = {
+                          selectedLabMasterCategory = c.code
+                          loadLabMasterLibraryIfNeeded(selectedCategoryCode)
+                        },
+                        label = { Text(if (isHindi) c.nameHi else c.nameEn, fontSize = 11.sp) }
+                      )
+                    }
+                  }
+                }
+                val visibleTests = lib?.items.orEmpty().take(8)
+                if (visibleTests.isEmpty()) {
+                  Text(
+                    text = if (isHindi) "इस श्रेणी में कोई मानक जांच नहीं मिली।" else "No matching standard tests found.",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                  )
+                } else {
+                  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    visibleTests.forEach { masterTest ->
+                      Surface(
+                        onClick = {
+                          searchQueryInput = masterTest.testCode
+                          loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        color = CardWhite,
+                        border = BorderStroke(1.dp, BorderMuted),
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .heightIn(min = 48.dp)
+                          .testTag("lab_master_test_${masterTest.testCode}")
+                      ) {
+                        Row(
+                          modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                          Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                              text = if (isHindi) masterTest.hindiName else masterTest.englishName,
+                              fontWeight = FontWeight.SemiBold,
+                              fontSize = 12.sp,
+                              color = TextDark
+                            )
+                            Text(
+                              text = "${masterTest.testCode} • ${masterTest.sampleType} • ~${masterTest.defaultTurnaroundHours}h",
+                              fontSize = 10.sp,
+                              color = TextMuted
+                            )
+                          }
+                          StatusPill(
+                            text = if (masterTest.availableLabCount > 0) {
+                              if (isHindi) "${masterTest.availableLabCount} लैब" else "${masterTest.availableLabCount} Labs"
+                            } else {
+                              if (isHindi) "लैब खोजें" else "Find Labs"
+                            },
+                            bg = if (masterTest.availableLabCount > 0) SuccessLight else TealLight,
+                            textColor = if (masterTest.availableLabCount > 0) SuccessGreen else TealDark
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

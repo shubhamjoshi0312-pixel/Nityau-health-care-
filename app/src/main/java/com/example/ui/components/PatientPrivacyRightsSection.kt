@@ -528,9 +528,28 @@ fun LegalDocumentViewerDialog(
       Button(
         onClick = onDismiss,
         colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-        modifier = Modifier.testTag("legal_viewer_close_btn")
+        modifier = Modifier.heightIn(min = 48.dp).testTag("legal_viewer_close_btn")
       ) {
         Text(if (isHindi) "बंद करें (Close)" else "Close")
+      }
+    },
+    dismissButton = {
+      val viewerContext = LocalContext.current
+      TextButton(
+        onClick = {
+          try {
+            val webIntent = android.content.Intent(
+              android.content.Intent.ACTION_VIEW,
+              android.net.Uri.parse("https://nityaayu.co.in")
+            )
+            viewerContext.startActivity(webIntent)
+          } catch (_: Exception) {}
+        },
+        modifier = Modifier.heightIn(min = 48.dp).testTag("legal_viewer_open_web_btn")
+      ) {
+        Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp), tint = TealPrimary)
+        Spacer(modifier = Modifier.width(4.dp))
+        Text("NityaAyu.co.in", color = TealPrimary, fontWeight = FontWeight.SemiBold)
       }
     },
     modifier = Modifier.testTag("legal_document_viewer_dialog")

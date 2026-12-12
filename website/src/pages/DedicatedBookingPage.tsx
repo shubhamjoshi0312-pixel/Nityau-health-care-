@@ -110,11 +110,17 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     const q = debouncedKeywordFilter.trim().toLowerCase();
     const titleEn = (item.service.title || item.service.serviceNameEn || '').toLowerCase();
     const titleHi = (item.service.titleHindi || item.service.serviceNameHi || '').toLowerCase();
+    const code = (item.service.serviceCode || '').toLowerCase();
+    const desc = (item.service.description || '').toLowerCase();
+    const prep = (item.service.preparationInstructions || '').toLowerCase();
     const partnerName = (item.partner.displayName || '').toLowerCase();
     const qual = (item.partner.qualificationSummary || '').toLowerCase();
     return (
       titleEn.includes(q) ||
       titleHi.includes(q) ||
+      code.includes(q) ||
+      desc.includes(q) ||
+      prep.includes(q) ||
       partnerName.includes(q) ||
       qual.includes(q)
     );

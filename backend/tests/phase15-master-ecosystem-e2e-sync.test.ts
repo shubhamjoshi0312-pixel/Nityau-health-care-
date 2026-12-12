@@ -1276,6 +1276,35 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(uploadReportRes.status, 201);
     const reportDocId = uploadReportRes.body.data.id;
     assert.equal(uploadReportRes.body.data.checksumSha256, expectedSha256);
+    assert.equal(uploadReportRes.body.data.bookingId, androidBookingId);
+    assert.equal(uploadReportRes.body.data.marketplaceBookingId, androidBookingId);
+    assert.equal(uploadReportRes.body.data.labId, labProfileId);
+    assert.equal(uploadReportRes.body.data.partnerProfileId, labProfileId);
+    assert.ok(uploadReportRes.body.data.patientId);
+    assert.ok(uploadReportRes.body.data.patientUserId);
+
+    // Verify Lab dashboard eligible-bookings includes complete relational links between patient, lab, test, booking, and uploaded report
+    const labDashboardAfterReportRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/medical-records/eligible-bookings',
+      { token: labToken }
+    );
+    assert.equal(labDashboardAfterReportRes.status, 200);
+    const linkedBookingItem = labDashboardAfterReportRes.body.data.items.find(
+      (i: any) => i.bookingId === androidBookingId
+    );
+    assert.ok(linkedBookingItem);
+    assert.equal(linkedBookingItem.labId, labProfileId);
+    assert.equal(linkedBookingItem.serviceCatalogId, serviceId);
+    assert.equal(linkedBookingItem.testCode, 'LAB-DIA-HBA1C');
+    assert.ok(linkedBookingItem.patientId);
+    assert.ok(linkedBookingItem.patientUserId);
+    assert.equal(linkedBookingItem.uploadedReports[0].id, reportDocId);
+    assert.equal(linkedBookingItem.uploadedReports[0].bookingId, androidBookingId);
+    assert.equal(linkedBookingItem.uploadedReports[0].labId, labProfileId);
+    assert.equal(linkedBookingItem.uploadedReports[0].serviceCatalogId, serviceId);
+    assert.equal(linkedBookingItem.uploadedReports[0].testCode, 'LAB-DIA-HBA1C');
 
     // Website lists medical records -> sees report immediately
     const webRecordsRes = await sendRequest(
@@ -1309,7 +1338,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(downloadedHash, expectedSha256);
 
     // =========================================================================
-    // SYNC FLOW 5: Partner updates availability -> Reflected on both Android & Website
+    // SYNC FLOW 5: Partner updates availability & Admin Suspension Enforcement
     // =========================================================================
     const pauseProfileRes = await sendRequest(
       baseUrl,
@@ -1324,6 +1353,57 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(pauseProfileRes.status, 200);
     assert.equal(pauseProfileRes.body.data.isAcceptingBookings, false);
+
+    // Owner suspends partner -> suspended partner is blocked (403) from creating new services
+    const suspendPartnerRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${labProfileId}/verify`,
+      {
+        token: superAdmin.token,
+        body: {
+          verificationStatus: 'SUSPENDED',
+          rejectionReason: 'Routine QA audit suspension test',
+          isPubliclyListed: false,
+        },
+      }
+    );
+    assert.equal(suspendPartnerRes.status, 200);
+    assert.equal(suspendPartnerRes.body.data.verificationStatus, 'SUSPENDED');
+
+    const suspendedSelectTestRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/lab-master-tests',
+      {
+        token: labToken,
+        body: {
+          testCode: 'LAB-HEM-ESR',
+          basePricePaise: 15000,
+          homeVisitFeePaise: 5000,
+          homeCollectionAvailable: true,
+          turnaroundHours: 4,
+          isEnabled: true,
+        },
+      }
+    );
+    assert.equal(suspendedSelectTestRes.status, 403);
+
+    // Owner reactivates partner -> VERIFIED_APPROVED
+    const reactivatePartnerRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${labProfileId}/verify`,
+      {
+        token: superAdmin.token,
+        body: {
+          verificationStatus: 'VERIFIED_APPROVED',
+          isPubliclyListed: true,
+        },
+      }
+    );
+    assert.equal(reactivatePartnerRes.status, 200);
+    assert.equal(reactivatePartnerRes.body.data.verificationStatus, 'VERIFIED_APPROVED');
 
     // =========================================================================
     // SYNC FLOW 7: Patient updates profile on Website -> Android immediately receives updated profile

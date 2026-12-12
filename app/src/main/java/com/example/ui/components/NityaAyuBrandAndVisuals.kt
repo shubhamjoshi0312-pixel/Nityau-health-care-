@@ -131,10 +131,10 @@ enum class NityaAyuVisualAsset(
     HEALTH_RECORDS(
         illustrationRes = R.drawable.ill_health_records,
         photoRes = null,
-        titleEn = "Local Health Notes",
-        titleHi = "स्थानीय स्वास्थ्य विवरण",
-        subtitleEn = "Self-reported vitals and reminders; cloud medical-record vault is not enabled yet",
-        subtitleHi = "स्वयं दर्ज वाइटल्स और रिमाइंडर; ऑनलाइन मेडिकल रिकॉर्ड वॉल्ट अभी सक्रिय नहीं है"
+        titleEn = "Medical Records & Lab Reports",
+        titleHi = "मेडिकल रिकॉर्ड एवं लैब रिपोर्ट",
+        subtitleEn = "Private medical records vault, verified lab reports, doctor sharing & self-reported vitals",
+        subtitleHi = "निजी मेडिकल रिकॉर्ड वॉल्ट, सत्यापित लैब रिपोर्ट, डॉक्टर साझाकरण व स्वयं दर्ज वाइटल्स"
     ),
     APPOINTMENT_BOOKING(
         illustrationRes = R.drawable.ill_appointment_booking,

@@ -1,10 +1,12 @@
 package com.example.ui.components
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -53,6 +55,84 @@ fun PatientMedicalRecordsSection(
   var isLoading by remember { mutableStateOf(false) }
   var isSubmitting by remember { mutableStateOf(false) }
   var feedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+  var lastDownloadedFile by remember { mutableStateOf<Pair<File, String>?>(null) }
+
+  fun sanitizeDownloadFileName(rawName: String, mimeType: String): String {
+    val clean = rawName.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
+    if (clean.isNotBlank() && clean != "." && clean != "..") return clean
+    val ext = when {
+      mimeType.contains("pdf", ignoreCase = true) -> "pdf"
+      mimeType.contains("png", ignoreCase = true) -> "png"
+      else -> "jpg"
+    }
+    return "ayuvdwar_report_${System.currentTimeMillis()}.$ext"
+  }
+
+  fun openPrivateMedicalFile(file: File, mimeType: String) {
+    try {
+      val contentUri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        file
+      )
+      val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(contentUri, mimeType.ifBlank { "application/pdf" })
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      context.startActivity(viewIntent)
+    } catch (_: Exception) {
+      feedbackBanner = false to (
+        if (isHindi)
+          "फ़ाइल खोलने के लिए इस डिवाइस में कोई PDF/इमेज व्यूअर ऐप उपलब्ध नहीं है (${file.name})।"
+        else
+          "No PDF or image viewer app is installed on this device to open ${file.name}."
+        )
+    }
+  }
+
+  fun downloadAndSaveMedicalRecord(doc: RemoteMedicalDocument, isLabReport: Boolean) {
+    isSubmitting = true
+    coroutineScope.launch {
+      val res = repository.downloadPatientMedicalRecord(doc.id)
+      isSubmitting = false
+      when (res) {
+        is BackendApiResult.Success -> {
+          val bytes = Base64.decode(res.data.fileContentBase64, Base64.DEFAULT)
+          val safeName = sanitizeDownloadFileName(res.data.fileName, res.data.mimeType)
+          val savedFile = withContext(Dispatchers.IO) {
+            val dir = File(context.cacheDir, "nityaayu_private_medical_records").apply { mkdirs() }
+            val outFile = File(dir, safeName)
+            outFile.writeBytes(bytes)
+            outFile
+          }
+          lastDownloadedFile = savedFile to res.data.mimeType
+          feedbackBanner = true to (
+            if (isLabReport) {
+              if (isHindi)
+                "सत्यापित लैब रिपोर्ट सुरक्षित रूप से डाउनलोड की गई: ${savedFile.name} (${BackendMedicalRecordsRepository.formatFileSize(res.data.fileSizeBytes)})"
+              else
+                "Verified lab report downloaded securely: ${savedFile.name} (${BackendMedicalRecordsRepository.formatFileSize(res.data.fileSizeBytes)})"
+            } else {
+              if (isHindi)
+                "सुरक्षित रूप से डाउनलोड किया गया: ${savedFile.name} (${BackendMedicalRecordsRepository.formatFileSize(res.data.fileSizeBytes)})"
+              else
+                "Downloaded securely to app-private cache: ${savedFile.name} (${BackendMedicalRecordsRepository.formatFileSize(res.data.fileSizeBytes)})"
+            }
+          )
+        }
+        is BackendApiResult.Unauthorized -> {
+          onSessionExpiredOrRevoked()
+        }
+        is BackendApiResult.ApiError -> {
+          feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+        }
+        is BackendApiResult.NetworkError -> {
+          feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+        }
+        else -> Unit
+      }
+    }
+  }
 
   // Filter State
   var selectedCategoryFilter by remember { mutableStateOf("") }
@@ -303,28 +383,51 @@ fun PatientMedicalRecordsSection(
           color = if (isSuccess) SuccessLight else EmergencyBg,
           modifier = Modifier.fillMaxWidth().testTag("medical_records_feedback_banner")
         ) {
-          Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-          ) {
-            Text(
-              text = msg,
-              fontSize = 12.sp,
-              color = if (isSuccess) SuccessGreen else EmergencyRed,
-              fontWeight = FontWeight.SemiBold,
-              modifier = Modifier.weight(1f)
-            )
-            IconButton(
-              onClick = { feedbackBanner = null },
-              modifier = Modifier.size(28.dp)
+          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+              modifier = Modifier.fillMaxWidth()
             ) {
-              Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = if (isHindi) "बंद करें" else "Dismiss",
-                tint = if (isSuccess) SuccessGreen else EmergencyRed,
-                modifier = Modifier.size(16.dp)
+              Text(
+                text = msg,
+                fontSize = 12.sp,
+                color = if (isSuccess) SuccessGreen else EmergencyRed,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
               )
+              IconButton(
+                onClick = {
+                  feedbackBanner = null
+                  lastDownloadedFile = null
+                },
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Close,
+                  contentDescription = if (isHindi) "बंद करें" else "Dismiss",
+                  tint = if (isSuccess) SuccessGreen else EmergencyRed,
+                  modifier = Modifier.size(18.dp)
+                )
+              }
+            }
+            if (isSuccess && lastDownloadedFile != null) {
+              val (fileToOpen, mimeToOpen) = lastDownloadedFile!!
+              OutlinedButton(
+                onClick = { openPrivateMedicalFile(fileToOpen, mimeToOpen) },
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, SuccessGreen),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = SuccessGreen),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("open_downloaded_medical_file_btn")
+              ) {
+                Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = if (isHindi) "रिपोर्ट खोलें / देखें" else "Open / View Report",
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 12.sp
+                )
+              }
             }
           }
         }
@@ -455,32 +558,7 @@ fun PatientMedicalRecordsSection(
               isHindi = isHindi,
               isSubmitting = isSubmitting,
               onDownload = {
-                isSubmitting = true
-                coroutineScope.launch {
-                  val res = repository.downloadPatientMedicalRecord(doc.id)
-                  isSubmitting = false
-                  when (res) {
-                    is BackendApiResult.Success -> {
-                      val bytes = Base64.decode(res.data.fileContentBase64, Base64.DEFAULT)
-                      val savedFile = withContext(Dispatchers.IO) {
-                        val dir = File(context.cacheDir, "nityaayu_private_medical_records").apply { mkdirs() }
-                        val outFile = File(dir, res.data.fileName)
-                        outFile.writeBytes(bytes)
-                        outFile
-                      }
-                      feedbackBanner = true to (
-                        if (isHindi)
-                          "सुरक्षित रूप से डाउनलोड किया गया: ${savedFile.name} (${BackendMedicalRecordsRepository.formatFileSize(res.data.fileSizeBytes)})"
-                        else
-                          "Downloaded securely to app-private cache: ${savedFile.name} (${BackendMedicalRecordsRepository.formatFileSize(res.data.fileSizeBytes)})"
-                        )
-                    }
-                    is BackendApiResult.ApiError -> {
-                      feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
-                    }
-                    else -> Unit
-                  }
-                }
+                downloadAndSaveMedicalRecord(doc, isLabReport = doc.isLabVerifiedReport)
               },
               onShare = {
                 documentToShare = doc
@@ -725,21 +803,7 @@ fun PatientMedicalRecordsSection(
               isHindi = isHindi,
               isSubmitting = isSubmitting,
               onDownload = {
-                isSubmitting = true
-                coroutineScope.launch {
-                  val res = repository.downloadPatientMedicalRecord(doc.id)
-                  isSubmitting = false
-                  if (res is BackendApiResult.Success) {
-                    feedbackBanner = true to (
-                      if (isHindi)
-                        "सत्यापित लैब रिपोर्ट डाउनलोड की गई: ${res.data.fileName}"
-                      else
-                        "Verified lab report downloaded: ${res.data.fileName}"
-                      )
-                  } else if (res is BackendApiResult.ApiError) {
-                    feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
-                  }
-                }
+                downloadAndSaveMedicalRecord(doc, isLabReport = true)
               },
               onShare = {
                 documentToShare = doc

@@ -54,6 +54,22 @@ fun EmergencySosScreen(
   val contacts by contactDao.getContactsForPatient(patientId).collectAsState(initial = emptyList())
 
   var showAddDialog by remember { mutableStateOf(false) }
+  var dialFallbackNotice by remember { mutableStateOf<String?>(null) }
+
+  fun launchDialerSafely(rawNumber: String) {
+    val cleanNumber = rawNumber.trim()
+    val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleanNumber"))
+    try {
+      context.startActivity(dialIntent)
+      dialFallbackNotice = null
+    } catch (_: Exception) {
+      dialFallbackNotice = if (isHindi) {
+        "इस डिवाइस में फ़ोन डायलर ऐप उपलब्ध नहीं है। कृपया किसी अन्य फ़ोन से $cleanNumber पर कॉल करें।"
+      } else {
+        "No phone dialer app is available on this device. Please dial $cleanNumber from a phone."
+      }
+    }
+  }
 
   Scaffold(
     topBar = {
@@ -152,6 +168,40 @@ fun EmergencySosScreen(
         }
       }
 
+      if (dialFallbackNotice != null) {
+        item {
+          Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = EmergencyBg),
+            border = BorderStroke(1.dp, EmergencyRed.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth().testTag("sos_dial_fallback_banner")
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = EmergencyRed, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                  text = dialFallbackNotice.orEmpty(),
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = EmergencyRed
+                )
+              }
+              IconButton(
+                onClick = { dialFallbackNotice = null },
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+              ) {
+                Icon(Icons.Filled.Close, contentDescription = if (isHindi) "बंद करें" else "Dismiss", tint = EmergencyRed)
+              }
+            }
+          }
+        }
+      }
+
       // Emergency Banner (108 Direct Dial)
       item {
         Card(
@@ -183,10 +233,7 @@ fun EmergencySosScreen(
               )
             }
             Button(
-              onClick = {
-                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:108"))
-                context.startActivity(dialIntent)
-              },
+              onClick = { launchDialerSafely("108") },
               colors = ButtonDefaults.buttonColors(containerColor = Color.White),
               shape = RoundedCornerShape(12.dp),
               modifier = Modifier.heightIn(min = 48.dp).testTag("dial_108_btn")
@@ -237,12 +284,9 @@ fun EmergencySosScreen(
                   )
                 }
                 FilledTonalButton(
-                  onClick = {
-                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$tel"))
-                    context.startActivity(intent)
-                  },
+                  onClick = { launchDialerSafely(tel) },
                   shape = RoundedCornerShape(10.dp),
-                  modifier = Modifier.heightIn(min = 44.dp)
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("dial_helpline_$tel")
                 ) {
                   Icon(Icons.Filled.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
                   Spacer(modifier = Modifier.width(6.dp))
@@ -340,11 +384,8 @@ fun EmergencySosScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
               IconButton(
-                onClick = {
-                  val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${contact.phoneNumber}"))
-                  context.startActivity(intent)
-                },
-                modifier = Modifier.testTag("dial_contact_${contact.id}")
+                onClick = { launchDialerSafely(contact.phoneNumber) },
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("dial_contact_${contact.id}")
               ) {
                 Icon(Icons.Filled.Call, contentDescription = "Call", tint = SuccessGreen)
               }

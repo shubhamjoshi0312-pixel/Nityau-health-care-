@@ -267,7 +267,7 @@ fun MedicineRemindersScreen(
               ) {
                 OutlinedButton(
                   onClick = { requestNotificationPermissionContextually() },
-                  modifier = Modifier.heightIn(min = 40.dp).testTag("med_request_notification_perm_btn")
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("med_request_notification_perm_btn")
                 ) {
                   Text(
                     text = if (isHindi) "अनुमति दें" else "Allow Notifications",
@@ -286,7 +286,7 @@ fun MedicineRemindersScreen(
                       context.startActivity(intent)
                     } catch (_: Exception) {}
                   },
-                  modifier = Modifier.heightIn(min = 40.dp).testTag("med_open_notification_settings_btn")
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("med_open_notification_settings_btn")
                 ) {
                   Text(if (isHindi) "सेटिंग्स" else "Settings", color = EmergencyRed, fontWeight = FontWeight.Bold)
                 }
@@ -606,7 +606,7 @@ fun MedicineRemindersScreen(
                       }
                     },
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.testTag("med_snooze_${reminder.id}")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("med_snooze_${reminder.id}")
                   ) {
                     Icon(Icons.Filled.Snooze, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -625,7 +625,7 @@ fun MedicineRemindersScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.testTag("med_take_${reminder.id}")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("med_take_${reminder.id}")
                   ) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -642,7 +642,8 @@ fun MedicineRemindersScreen(
                           reminder.copy(isTaken = false, lastTakenTime = null, snoozedUntil = null)
                         )
                       }
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                   ) {
                     Text(if (isHindi) "पुनः सक्रिय करें" else "Reset Status", fontSize = 12.sp, color = TealPrimary)
                   }
@@ -678,7 +679,23 @@ fun MedicineRemindersScreen(
     var medName by remember { mutableStateOf("") }
     var dosage by remember { mutableStateOf("") }
     var timeStr by remember { mutableStateOf("09:00 AM") }
+    var timeValidationError by remember { mutableStateOf<String?>(null) }
     val timeOptions = listOf("08:00 AM", "09:00 AM", "01:00 PM", "02:00 PM", "08:00 PM", "09:30 PM")
+
+    fun normalizeAndValidateScheduleTime(raw: String): String? {
+      val trimmed = raw.trim().uppercase(Locale.US)
+      val formats = listOf("hh:mm a", "h:mm a", "HH:mm", "H:mm")
+      for (pattern in formats) {
+        try {
+          val parser = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+          val parsedDate = parser.parse(trimmed)
+          if (parsedDate != null) {
+            return SimpleDateFormat("hh:mm a", Locale.US).format(parsedDate)
+          }
+        } catch (_: Exception) {}
+      }
+      return null
+    }
 
     AlertDialog(
       onDismissRequest = { showAddDialog = false },
@@ -712,9 +729,21 @@ fun MedicineRemindersScreen(
             modifier = Modifier.fillMaxWidth().testTag("add_med_dosage")
           )
           Text(
-            text = if (isHindi) "निर्धारित समय (Scheduled Time):" else "Scheduled Time:",
+            text = if (isHindi) "निर्धारित समय चुनें या कस्टम समय लिखें:" else "Select or Enter Scheduled Time:",
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
+          )
+          OutlinedTextField(
+            value = timeStr,
+            onValueChange = {
+              timeStr = it
+              timeValidationError = null
+            },
+            label = { Text(if (isHindi) "समय (उदा. 07:30 AM या 21:15)" else "Time (e.g. 07:30 AM or 21:15)") },
+            singleLine = true,
+            isError = timeValidationError != null,
+            supportingText = timeValidationError?.let { err -> { Text(err, color = EmergencyRed, fontSize = 11.sp) } },
+            modifier = Modifier.fillMaxWidth().testTag("add_med_custom_time")
           )
           FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -723,8 +752,11 @@ fun MedicineRemindersScreen(
           ) {
             timeOptions.forEach { t ->
               FilterChip(
-                selected = timeStr == t,
-                onClick = { timeStr = t },
+                selected = timeStr.equals(t, ignoreCase = true),
+                onClick = {
+                  timeStr = t
+                  timeValidationError = null
+                },
                 label = { Text(t, fontSize = 11.sp) }
               )
             }
@@ -736,13 +768,22 @@ fun MedicineRemindersScreen(
           onClick = {
             if (isReadOnlyGuest) return@Button
             if (medName.isNotBlank()) {
+              val formattedTime = normalizeAndValidateScheduleTime(timeStr)
+              if (formattedTime == null) {
+                timeValidationError = if (isHindi) {
+                  "कृपया मान्य समय लिखें (जैसे 07:30 AM या 20:30)।"
+                } else {
+                  "Please enter a valid time (e.g. 07:30 AM or 20:30)."
+                }
+                return@Button
+              }
               val newReminder = MedicineReminderEntity(
                 id = "med_${UUID.randomUUID().toString().substring(0, 8)}",
                 patientId = patientId,
                 medicineName = medName.trim(),
                 dosageInstructionEn = dosage.ifBlank { "1 dose with water" },
                 dosageInstructionHi = dosage.ifBlank { "1 खुराक पानी के साथ" },
-                scheduledTime = timeStr,
+                scheduledTime = formattedTime,
                 isEnabled = true,
                 isTaken = false
               )

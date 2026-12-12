@@ -2702,8 +2702,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       const tr = el('tr');
       tr.appendChild(el('td', '', pay.id));
       tr.appendChild(el('td', '', pay.bookingId));
-      tr.appendChild(el('td', '', pay.paymentChannel || '-'));
-      tr.appendChild(el('td', '', pay.utrOrBankReference || pay.gatewayPaymentId || '-'));
+      tr.appendChild(el('td', '', pay.channelType || pay.paymentChannel || '-'));
+      tr.appendChild(
+        el(
+          'td',
+          '',
+          pay.externalReferenceUtr || pay.utrOrBankReference || pay.gatewayPaymentId || '-'
+        )
+      );
       tr.appendChild(el('td', '', formatPaiseAsInr(pay.amountPaise)));
       const stTd = el('td');
       stTd.appendChild(el('span', 'status-pill', pay.verificationStatus || '-'));
@@ -2897,9 +2903,17 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       const tr = el('tr');
       tr.appendChild(el('td', '', pr.id));
       tr.appendChild(el('td', '', pr.partnerProfileId));
-      tr.appendChild(el('td', '', formatPaiseAsInr(pr.grossEligiblePaise)));
-      tr.appendChild(el('td', '', formatPaiseAsInr(pr.recoveryDeductedPaise)));
-      tr.appendChild(el('td', '', formatPaiseAsInr(pr.netDisbursedPaise)));
+      tr.appendChild(
+        el(
+          'td',
+          '',
+          formatPaiseAsInr(pr.grossEligiblePayablePaise ?? pr.grossEligiblePaise ?? 0)
+        )
+      );
+      tr.appendChild(el('td', '', formatPaiseAsInr(pr.recoveryDeductedPaise ?? 0)));
+      tr.appendChild(
+        el('td', '', formatPaiseAsInr(pr.totalNetPayablePaise ?? pr.netDisbursedPaise ?? 0))
+      );
       const stTd = el('td');
       stTd.appendChild(el('span', 'status-pill', pr.payoutStatus || '-'));
       tr.appendChild(stTd);
@@ -2931,7 +2945,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         });
         actTd.appendChild(settleBtn);
       } else {
-        actTd.appendChild(el('span', 'section-note', pr.bankUtrReference || pr.payoutStatus || '-'));
+        actTd.appendChild(
+          el('span', 'section-note', pr.bankReferenceUtr || pr.bankUtrReference || pr.payoutStatus || '-')
+        );
       }
       tr.appendChild(actTd);
       tbody.appendChild(tr);

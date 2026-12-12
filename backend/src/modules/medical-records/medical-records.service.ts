@@ -156,8 +156,11 @@ export class MedicalRecordsService {
           : null;
     return {
       id: row.id,
+      bookingId: row.marketplaceBookingId,
       marketplaceBookingId: row.marketplaceBookingId,
       partnerProfileId: row.partnerProfileId,
+      labPartnerProfileId: row.partnerProfileId,
+      labId: row.partnerProfileId,
       patientId: row.patientId,
       patientUserId: row.patientUserId,
       sampleType: row.sampleType ?? 'BLOOD',
@@ -231,8 +234,11 @@ export class MedicalRecordsService {
       patientId: doc.patientId,
       patientUserId: doc.patientUserId,
       sourceType: doc.sourceType,
+      bookingId: doc.marketplaceBookingId ?? null,
       marketplaceBookingId: doc.marketplaceBookingId ?? null,
       partnerProfileId: doc.partnerProfileId ?? null,
+      labPartnerProfileId: doc.partnerProfileId ?? null,
+      labId: doc.partnerProfileId ?? null,
       partnerDisplayName: doc.partnerDisplayName ?? null,
       title: doc.title,
       category: doc.category,
@@ -1232,6 +1238,7 @@ export class MedicalRecordsService {
 
       allItems.push({
         bookingId: booking.id,
+        marketplaceBookingId: booking.id,
         bookingReference: `LAB-${booking.id.slice(0, 8).toUpperCase()}`,
         bookingStatus: booking.bookingStatus,
         deliveryMode: booking.deliveryMode,
@@ -1245,15 +1252,22 @@ export class MedicalRecordsService {
             : booking.endDateTime
               ? String(booking.endDateTime)
               : null,
+        patientId: booking.patientId,
         patientInternalId: booking.patientId,
+        patientUserId: patient?.userId ?? booking.bookedByUserId,
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
         patientMobile: patient?.user?.mobile ?? null,
         patientCity: booking.serviceCity ?? patient?.city ?? labProfile.serviceCity,
         patientPincode: booking.servicePincode ?? patient?.pincode ?? labProfile.servicePincode,
         serviceAddressLine: booking.serviceAddressLine ?? patient?.addressLine1 ?? null,
+        partnerProfileId: labProfile.id,
+        labPartnerProfileId: labProfile.id,
+        labId: labProfile.id,
+        serviceCatalogId: booking.serviceCatalogId,
         serviceTitle: service?.title ?? 'Laboratory Diagnostic Test',
         serviceCode: service?.serviceCode ?? 'LAB',
+        testCode: service?.serviceCode ?? 'LAB',
         grossTotalAmountPaise: Number(booking.grossTotalAmountPaise ?? 0),
         partnerNetPayablePaise: Number(booking.partnerNetPayablePaise ?? 0),
         sampleTracking: formattedSample,
@@ -1265,6 +1279,15 @@ export class MedicalRecordsService {
         uploadedReportCount: bookingReports.length,
         uploadedReports: bookingReports.map((r) => ({
           id: r.id,
+          patientId: r.patientId,
+          patientUserId: r.patientUserId,
+          bookingId: r.marketplaceBookingId,
+          marketplaceBookingId: r.marketplaceBookingId,
+          partnerProfileId: r.partnerProfileId,
+          labPartnerProfileId: r.partnerProfileId,
+          labId: r.partnerProfileId,
+          serviceCatalogId: booking.serviceCatalogId,
+          testCode: service?.serviceCode ?? null,
           title: r.title,
           category: r.category,
           doctorName: r.doctorName ?? null,
@@ -1432,7 +1455,9 @@ export class MedicalRecordsService {
         upiPayoutAccounts,
         recentPayoutRequests: payoutRequests.slice(0, 10).map((pr) => ({
           id: pr.id,
-          requestedAmountPaise: Number(pr.requestedAmountPaise ?? 0),
+          requestedAmountPaise: Number(
+            pr.totalNetPayablePaise ?? pr.grossEligiblePayablePaise ?? pr.requestedAmountPaise ?? 0
+          ),
           payoutStatus: pr.payoutStatus,
           bankReferenceUtr: pr.bankReferenceUtr ?? null,
           createdAt:

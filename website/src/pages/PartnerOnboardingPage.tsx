@@ -1243,7 +1243,35 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         {isRequestingPayout ? t('अनुरोध भेज रहे हैं…', 'Submitting…') : t('उपलब्ध कमाई का पेआउट माँगें', 'Request payout for available earnings')}
                       </button>
                     ))}
-                    {workspace.payoutRequests.length > 0 && <div style={{ marginTop: '1rem' }}><h4>{t('पेआउट अनुरोध इतिहास', 'Payout Request History')}</h4>{workspace.payoutRequests.map((request, index) => <div key={String(request.id ?? index)} style={{ padding: '0.5rem', borderBottom: '1px solid var(--nitya-border)', fontSize: '0.84rem' }}>{String(request.status ?? request.payoutStatus ?? 'REQUESTED')} {request.amountPaise != null ? `• ${formatPaiseToInr(Number(request.amountPaise))}` : ''} {request.bankReferenceUtr ? `• UTR: ${String(request.bankReferenceUtr)}` : ''}</div>)}</div>}
+                    {workspace.payoutRequests.length > 0 && (
+                      <div style={{ marginTop: '1rem' }}>
+                        <h4>{t('पेआउट अनुरोध इतिहास', 'Payout Request History')}</h4>
+                        {workspace.payoutRequests.map((request, index) => {
+                          const amountPaise =
+                            request.totalNetPayablePaise ??
+                            request.grossEligiblePayablePaise ??
+                            request.amountPaise;
+                          return (
+                            <div
+                              key={String(request.id ?? index)}
+                              style={{
+                                padding: '0.5rem',
+                                borderBottom: '1px solid var(--nitya-border)',
+                                fontSize: '0.84rem',
+                              }}
+                            >
+                              {String(request.status ?? request.payoutStatus ?? 'REQUESTED')}{' '}
+                              {amountPaise != null
+                                ? `• ${formatPaiseToInr(Number(amountPaise))}`
+                                : ''}{' '}
+                              {request.bankReferenceUtr
+                                ? `• UTR: ${String(request.bankReferenceUtr)}`
+                                : ''}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

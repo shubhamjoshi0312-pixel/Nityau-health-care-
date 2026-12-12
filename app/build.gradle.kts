@@ -17,21 +17,22 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // Public API base URL configuration (empty = Local Offline Development Mode;
-        // never sends patient data to any external or fake server when unconfigured).
-        // Precedence:
+        // Public API base URL configuration precedence:
         // 1. NITYAAYU_API_BASE_URL Gradle property
         // 2. NITYAAYU_API_BASE_URL environment variable
         // 3. NITYAAYU_BACKEND_BASE_URL Gradle property
         // 4. NITYAAYU_BACKEND_BASE_URL environment variable
-        // 5. Empty string ("") for local offline development
+        // 5. Build-type default:
+        //    - release: https://api.nityaayu.co.in (online production ready out of the box)
+        //    - debug:   "" (local offline development mode unless explicitly overridden)
         val configuredApiBaseUrl = listOfNotNull(
             (project.findProperty("NITYAAYU_API_BASE_URL") as? String)?.trim(),
             System.getenv("NITYAAYU_API_BASE_URL")?.trim(),
             (project.findProperty("NITYAAYU_BACKEND_BASE_URL") as? String)?.trim(),
             System.getenv("NITYAAYU_BACKEND_BASE_URL")?.trim()
         ).firstOrNull { it.isNotEmpty() } ?: ""
-        buildConfigField("String", "NITYAAYU_API_BASE_URL", "\"${configuredApiBaseUrl.replace("\"", "")}\"")
+        val cleanConfiguredApiBaseUrl = configuredApiBaseUrl.replace("\"", "")
+        buildConfigField("String", "NITYAAYU_API_BASE_URL", "\"$cleanConfiguredApiBaseUrl\"")
     }
 
     // =========================================================================
@@ -66,6 +67,13 @@ android {
 
     buildTypes {
         release {
+            val releaseApiBaseUrl = listOfNotNull(
+                (project.findProperty("NITYAAYU_API_BASE_URL") as? String)?.trim(),
+                System.getenv("NITYAAYU_API_BASE_URL")?.trim(),
+                (project.findProperty("NITYAAYU_BACKEND_BASE_URL") as? String)?.trim(),
+                System.getenv("NITYAAYU_BACKEND_BASE_URL")?.trim()
+            ).firstOrNull { it.isNotEmpty() } ?: "https://api.nityaayu.co.in"
+            buildConfigField("String", "NITYAAYU_API_BASE_URL", "\"${releaseApiBaseUrl.replace("\"", "")}\"")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

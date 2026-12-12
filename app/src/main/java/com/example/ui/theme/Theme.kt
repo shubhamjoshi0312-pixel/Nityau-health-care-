@@ -34,11 +34,12 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun NityaAyuTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    isHindi: Boolean = false,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
         colorScheme = LightColorScheme,
-        typography = Typography,
+        typography = if (isHindi) HindiTypography else Typography,
         content = content
     )
 }

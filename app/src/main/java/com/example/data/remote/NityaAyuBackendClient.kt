@@ -122,11 +122,12 @@ class NityaAyuBackendClient(
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
   companion object {
-    const val DEFAULT_CONNECT_TIMEOUT_MS = 8_000
-    const val DEFAULT_READ_TIMEOUT_MS = 10_000
+    const val DEFAULT_CONNECT_TIMEOUT_MS = 12_000
+    const val DEFAULT_READ_TIMEOUT_MS = 25_000
     const val MIN_TIMEOUT_MS = 200
-    const val MAX_CONNECT_TIMEOUT_MS = 15_000
-    const val MAX_READ_TIMEOUT_MS = 20_000
+    const val MAX_CONNECT_TIMEOUT_MS = 20_000
+    const val MAX_READ_TIMEOUT_MS = 45_000
+    const val DEFAULT_PRODUCTION_API_BASE_URL = "https://api.nityaayu.co.in"
 
     private val BLOCKED_PLACEHOLDER_HOSTS = setOf(
       "example.com",
@@ -198,8 +199,8 @@ class NityaAyuBackendClient(
         if (host.isBlank()) return@runCatching false
         if (host in BLOCKED_PLACEHOLDER_HOSTS) return@runCatching false
         if (host.endsWith(".invalid") || host.endsWith(".placeholder")) return@runCatching false
-        // Enforce HTTPS for all non-loopback remote hosts so patient/staff data never travels over cleartext HTTP
-        if (scheme == "http" && !isLoopbackHost(host)) return@runCatching false
+        // Enforce HTTPS for all non-loopback remote hosts, and strictly reject any cleartext HTTP in Release builds
+        if (scheme == "http" && (!BuildConfig.DEBUG || !isLoopbackHost(host))) return@runCatching false
         true
       }.getOrDefault(false)
     }
@@ -886,8 +887,8 @@ class NityaAyuBackendClient(
       val safeReason = SensitiveDataRedactor.sanitizeMessage(ioEx.message)
       BackendApiResult.NetworkError(
         isTimeout = false,
-        messageEn = "Unable to reach NityaAyu server${if (safeReason.isNotBlank()) " ($safeReason)" else ""}. Operating with local device storage.",
-        messageHi = "नित्यायु सर्वर से संपर्क नहीं हो सका। स्थानीय डिवाइस स्टोरेज सक्रिय है।",
+        messageEn = "Unable to reach AYUVDWAR server${if (safeReason.isNotBlank()) " ($safeReason)" else ""}. Operating with local device storage.",
+        messageHi = "आयुव्द्वार सर्वर से संपर्क नहीं हो सका। स्थानीय डिवाइस स्टोरेज सक्रिय है।",
         requestId = cleanRequestId
       )
     } finally {
@@ -907,6 +908,22 @@ class NityaAyuBackendClient(
         runCatching { conn.disconnect() }
       }
     }
+  }
+
+  /**
+   * Verifies live online server reachability via `GET /api/v1/health` without requiring authentication.
+   */
+  suspend fun checkBackendHealth(): BackendApiResult<String> {
+    return executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/health",
+      requiresAuth = false,
+      responseParser = { json ->
+        val status = json.optString("status", "ok").ifBlank { "ok" }
+        val service = json.optString("service", "AYUVDWAR API").ifBlank { "AYUVDWAR API" }
+        "$service ($status)"
+      }
+    )
   }
 
   private fun <T> parseEnvelopeResponse(

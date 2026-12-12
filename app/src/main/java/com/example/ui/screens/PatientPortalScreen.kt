@@ -535,7 +535,7 @@ fun PatientPortalScreen(
           selected = activeTab == NavigationTab.RECORDS,
           onClick = { activeTab = NavigationTab.RECORDS },
           icon = { Icon(Icons.Filled.Badge, contentDescription = null) },
-          label = { Text(if (isHindi) "ABHA" else "Records", fontSize = 12.sp) },
+          label = { Text(if (isHindi) "रिकॉर्ड" else "Records", fontSize = 12.sp) },
           modifier = Modifier.testTag("tab_records")
         )
       }
@@ -2367,7 +2367,7 @@ private fun PatientDedicatedBookingScreen(
       if (isHindi) "समर्पित बुकिंग एवं सर्वर सिंक पेज" else "Dedicated Booking & Server Sync Page"
     PatientHomeFocusSection.PARTNER_MARKETPLACE -> {
       val catLabel = categoryObj?.let { if (isHindi) it.labelHi else it.labelEn }
-        ?: if (isHindi) "सभी 9 श्रेणियां" else "All 9 Specialties"
+        ?: if (isHindi) "सभी 11 श्रेणियां" else "All 11 Specialties"
       if (isHindi) "समर्पित बुकिंग पेज • $catLabel" else "Dedicated Booking Page • $catLabel"
     }
   }
@@ -2447,7 +2447,7 @@ private fun PatientDedicatedBookingScreen(
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
           modifier = Modifier
             .padding(end = 8.dp)
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .testTag("clear_service_focus_btn")
         ) {
           Text(
@@ -2847,13 +2847,13 @@ private fun AbhaRecordsContent(
 
     item(key = "section_clinical_records_header") {
       SectionHeader(
-        title = if (isHindi) "क्लिनिकल पर्चे एवं स्वास्थ्य रिकॉर्ड" else "Clinical Prescriptions & Health Records",
-        subtitle = if (isHindi) "कोई रिकॉर्ड नहीं" else "Empty"
+        title = if (isHindi) "ABDM / बाहरी अस्पताल रिकॉर्ड" else "ABDM / External Hospital Records",
+        subtitle = if (isHindi) "जुड़ा नहीं" else "Not Linked"
       )
     }
 
     item(key = "section_clinical_records_empty") {
-      // Truthful Empty State for Clinical Records — Never auto-populates fake prescriptions or lab results
+      // Truthful Empty State for External ABDM Records — Never auto-populates fake prescriptions or lab results
       Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = CardWhite),
@@ -2861,31 +2861,31 @@ private fun AbhaRecordsContent(
         modifier = Modifier.fillMaxWidth().testTag("records_empty_state")
       ) {
         Column(
-          modifier = Modifier.padding(24.dp).fillMaxWidth(),
+          modifier = Modifier.padding(20.dp).fillMaxWidth(),
           horizontalAlignment = Alignment.CenterHorizontally
         ) {
           Image(
             painter = painterResource(id = R.drawable.ill_empty_reports),
-            contentDescription = if (isHindi) "कोई क्लिनिकल रिपोर्ट नहीं" else "Empty Medical Reports Illustration",
-            modifier = Modifier.size(72.dp)
+            contentDescription = if (isHindi) "कोई बाहरी ABDM रिपोर्ट नहीं" else "No External ABDM Records Illustration",
+            modifier = Modifier.size(64.dp)
           )
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(8.dp))
           Text(
             text = if (isHindi)
-              "कोई क्लिनिकल रिकॉर्ड उपलब्ध नहीं है"
+              "कोई बाहरी ABDM क्लिनिकल रिकॉर्ड सिंक नहीं है"
             else
-              "No Clinical Records Available",
+              "No External ABDM Clinical Records Synced",
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             color = TextDark,
             textAlign = TextAlign.Center
           )
-          Spacer(modifier = Modifier.height(6.dp))
+          Spacer(modifier = Modifier.height(4.dp))
           Text(
             text = if (isHindi)
-              "इस खाते ($patientId) के लिए कोई डॉक्टर पर्चा, लैब रिपोर्ट या टीकाकरण रिकॉर्ड संग्रहीत नहीं है। प्रमाणित स्वास्थ्य केंद्र से जुड़ने के बाद ही वास्तविक रिकॉर्ड यहाँ दिखाई देंगे।"
+              "इस खाते ($patientId) के लिए कोई बाहरी ABDM अस्पताल रिकॉर्ड सिंक नहीं है। आप नीचे अपने निजी AYUVDWAR मेडिकल रिकॉर्ड वॉल्ट में डॉक्टर पर्चे और लैब रिपोर्ट सुरक्षित रूप से अपलोड और देख सकते हैं।"
             else
-              "No OPD prescriptions, pathology lab reports, or immunization records exist for this account ($patientId). Clinical records are never invented or automatically populated.",
+              "No external ABDM hospital records are synced for this account ($patientId). Use your private AYUVDWAR Medical Records Vault below to upload, view, and share your prescriptions and verified lab reports.",
             fontSize = 12.sp,
             color = TextMuted,
             textAlign = TextAlign.Center,

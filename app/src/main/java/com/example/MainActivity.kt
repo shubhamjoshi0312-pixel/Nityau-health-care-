@@ -952,7 +952,7 @@ class MainActivity : ComponentActivity() {
         initialValue = AppUserPreferences()
       )
 
-      NityaAyuTheme {
+      NityaAyuTheme(isHindi = userPreferences.isHindi) {
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = MaterialTheme.colorScheme.background

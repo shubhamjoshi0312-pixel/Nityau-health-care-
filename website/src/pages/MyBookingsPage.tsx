@@ -393,6 +393,41 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           </div>
                         )}
 
+                        {(b.bookingStatus === 'COMPLETED' || b.paymentStatus === 'CAPTURED_VERIFIED') && (
+                          <div
+                            style={{
+                              backgroundColor: 'var(--nitya-soft-sage)',
+                              padding: '0.75rem 0.9rem',
+                              borderRadius: 'var(--radius-sm)',
+                              marginBottom: '0.75rem',
+                              fontSize: '0.85rem',
+                              border: '1px solid var(--nitya-border)',
+                            }}
+                          >
+                            <div style={{ fontWeight: 700, color: 'var(--nitya-deep-emerald)', marginBottom: '0.25rem' }}>
+                              {t('सेवा रसीद एवं इतिहास (Service Invoice & Receipt)', 'Service Invoice & Receipt Summary')}
+                            </div>
+                            <div>
+                              <strong>{t('रसीद क्र.:', 'Invoice Ref:')}</strong> INV-{b.id.slice(0, 8).toUpperCase()} •{' '}
+                              <strong>{t('भुगतान:', 'Paid:')}</strong> {formatPaiseToInr(b.grossTotalAmountPaise)}
+                            </div>
+                            <div>
+                              <strong>{t('मरीज ID:', 'Patient ID:')}</strong> {b.patientId} •{' '}
+                              <strong>{t('सेवा कोड:', 'Service Code:')}</strong> {b.serviceSummary?.serviceCode || b.serviceCatalogId}
+                            </div>
+                            {import.meta.env.VITE_ENABLE_MEDICAL_RECORDS !== 'false' && (
+                              <button
+                                type="button"
+                                className="btn btn-outline"
+                                style={{ marginTop: '0.5rem', padding: '0.35rem 0.7rem', fontSize: '0.82rem' }}
+                                onClick={() => onNavigate({ page: 'MEDICAL_RECORDS' })}
+                              >
+                                {t('मेडिकल रिपोर्ट और लैब रिकॉर्ड देखें →', 'View Lab Reports & Medical Records →')}
+                              </button>
+                            )}
+                          </div>
+                        )}
+
                         {isServiceInProgress && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
                             {t(

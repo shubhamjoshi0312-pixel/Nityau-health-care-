@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- App-private cache directory used to open downloaded medical records & lab reports securely -->
+    <cache-path
+        name="private_medical_records"
+        path="nityaayu_private_medical_records/" />
+</paths>
