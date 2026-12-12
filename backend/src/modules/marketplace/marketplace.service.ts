@@ -6025,7 +6025,13 @@ export class MarketplaceService {
       rawPayload && typeof rawPayload === 'object'
         ? (rawPayload as Record<string, unknown>)
         : {};
-    const isGranted = body.isGranted === undefined ? true : Boolean(body.isGranted);
+    if (typeof body.isGranted !== 'boolean') {
+      throw AppError.badRequest(
+        'Explicit boolean isGranted is required; consent cannot be assumed or defaulted to granted',
+        ErrorCodes.BAD_REQUEST
+      );
+    }
+    const isGranted = body.isGranted;
     const consentVersion =
       typeof body.consentVersion === 'string' && body.consentVersion.trim().length > 0
         ? body.consentVersion.trim().slice(0, 32)
@@ -6047,9 +6053,6 @@ export class MarketplaceService {
             patientId: `NTA-2026-${Math.floor(100000 + Math.random() * 899999)}`,
             userId: patientActor.userId,
             fullName: userRecord?.fullName || 'AYUVDWAR Patient',
-            city: 'Todabhim',
-            state: 'Rajasthan',
-            pincode: '321611',
           },
         });
       }
