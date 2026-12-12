@@ -532,7 +532,6 @@ export interface MarketplaceModelDelegate<T = any> {
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
     take?: number;
     skip?: number;
-    include?: Record<string, unknown>;
   }): Promise<T[]>;
   create(args: { data: Record<string, unknown> }): Promise<T>;
   update(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<T>;
