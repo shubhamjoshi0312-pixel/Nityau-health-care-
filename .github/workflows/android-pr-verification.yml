@@ -2,7 +2,7 @@ name: Android Pull Request Verification
 
 on:
   pull_request:
-    branches: [main, feature/all-india-readiness]
+    branches: [main, feature/all-india-readiness, fix/booking-pincode-enforcement]
     paths:
       - 'app/**'
       - 'gradle/**'
