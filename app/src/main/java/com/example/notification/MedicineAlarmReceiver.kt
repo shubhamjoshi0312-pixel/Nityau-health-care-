@@ -1,15 +1,17 @@
 package com.example.notification
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.data.preferences.AppPreferencesRepository
@@ -19,7 +21,7 @@ import kotlinx.coroutines.runBlocking
 class MedicineAlarmReceiver : BroadcastReceiver() {
 
   companion object {
-    const val CHANNEL_ID = "nitya_ayu_med_reminders"
+    const val CHANNEL_ID = "nitya_ayu_med_reminders_v2"
     const val ACTION_OPEN_MEDICINE_REMINDER_NOTIFICATION =
       "com.example.ACTION_OPEN_MEDICINE_REMINDER_NOTIFICATION"
     const val EXTRA_NOTIFICATION_EVENT_ID = "EXTRA_NOTIFICATION_EVENT_ID"
@@ -32,33 +34,47 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
     val patientId = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_PATIENT_ID) ?: ""
     val medName = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_MEDICINE_NAME) ?: "Prescribed Medication"
     val dosage = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_DOSAGE) ?: "Scheduled Dose"
-
     val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-    // Runtime permission guard for Android 13+ (API 33+)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       val hasPermission = ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.POST_NOTIFICATIONS
+        context, Manifest.permission.POST_NOTIFICATIONS
       ) == PackageManager.PERMISSION_GRANTED
       if (!hasPermission) return
     }
 
-    // Ensure Notification Channel is created
+    val audioPreference = try {
+      runBlocking {
+        val prefs = AppPreferencesRepository.getInstance(context).preferencesFlow.first()
+        Pair(prefs.audioAlertsEnabled, prefs.isHindi)
+      }
+    } catch (_: Exception) {
+      Pair(true, false)
+    }
+    val audioAlertsEnabled = audioPreference.first
+    val isHindi = audioPreference.second
+
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val alarmAudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
       val channel = NotificationChannel(
         CHANNEL_ID,
         "Medication Reminders (दवा अनुस्मारक)",
         NotificationManager.IMPORTANCE_HIGH
       ).apply {
-        description = "Timely scheduled alerts for patient doses"
+        description = "Audible and spoken scheduled medication alerts"
         enableVibration(true)
+        if (audioAlertsEnabled) {
+          setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), alarmAudioAttributes)
+        } else {
+          setSound(null, null)
+        }
       }
       notificationManager.createNotificationChannel(channel)
     }
 
-    // Tap action opens MainActivity to Medicine Reminders screen with a unique event identity
-    // and unique encoded data URI per (patientId, reminderId) so colliding hashCodes never share a PendingIntent.
     val notificationEventId =
       "med_evt_${reminderId}_${System.currentTimeMillis()}_${java.util.UUID.randomUUID()}"
     val tapIntent = Intent(context, MainActivity::class.java).apply {
@@ -76,22 +92,10 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       putExtra(EXTRA_NOTIFICATION_EVENT_ID, notificationEventId)
     }
     val contentPendingIntent = PendingIntent.getActivity(
-      context,
-      reminderId.hashCode(),
-      tapIntent,
+      context, reminderId.hashCode(), tapIntent,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
-    // Check user preference for audio alerts
-    val audioAlertsEnabled = try {
-      runBlocking {
-        AppPreferencesRepository.getInstance(context).preferencesFlow.first().audioAlertsEnabled
-      }
-    } catch (_: Exception) {
-      true
-    }
-
-    // Build discreet notification to protect healthcare privacy on lock screens
     val brandAccentColor = 0xFF087A55.toInt()
     val publicNotification = NotificationCompat.Builder(context, CHANNEL_ID)
       .setSmallIcon(com.example.R.drawable.ic_stat_ayuvdwar_reminder)
@@ -115,5 +119,12 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       .build()
 
     notificationManager.notify(reminderId, reminderId.hashCode(), notification)
+
+    if (audioAlertsEnabled) {
+      val pendingResult = goAsync()
+      MedicineReminderSpeech.speak(context.applicationContext, isHindi) {
+        pendingResult.finish()
+      }
+    }
   }
 }
