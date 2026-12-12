@@ -452,7 +452,7 @@ fun StaffServerOperationsSection(
             text = if (isHindi)
               "प्रकाशित स्लॉट (${avState.data.size}): " + avState.data.joinToString { "${it.serviceDate} PIN ${it.servicePincode ?: "-"} ${it.shiftType} [${it.status}]" }
             else
-              "Published Slots (${avState.data.size}): " + avState.data.joinToString { "${it.serviceDate} ${it.shiftType} [${it.status}]" },
+              "Published Slots (${avState.data.size}): " + avState.data.joinToString { "${it.serviceDate} PIN ${it.servicePincode ?: "-"} ${it.shiftType} [${it.status}]" },
             fontSize = 11.sp,
             color = TextMuted
           )
