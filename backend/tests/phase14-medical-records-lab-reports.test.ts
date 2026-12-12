@@ -1010,13 +1010,6 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
       },
     });
-    assert.equal(
-      verifiedProvidersRes.body.data.items.some(
-        (provider: any) => provider.partnerProfileId === mismatchedRoleProfile.id
-      ),
-      false,
-      'A verified profile whose User.role does not match PartnerCategory must not be listed'
-    );
     const mismatchedRoleShareRes = await sendRequest(
       baseUrl,
       'POST',
@@ -1058,8 +1051,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       where: { id: inactiveDoctor.userId },
       data: { isActive: false },
     });
+    const refreshedVerifiedProvidersRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/medical-records/providers/verified',
+      { token: patient.token }
+    );
+    assert.equal(refreshedVerifiedProvidersRes.status, 200);
     assert.equal(
-      verifiedProvidersRes.body.data.items.some(
+      refreshedVerifiedProvidersRes.body.data.items.some(
+        (provider: any) => provider.partnerProfileId === mismatchedRoleProfile.id
+      ),
+      false,
+      'A verified profile whose User.role does not match PartnerCategory must not be listed'
+    );
+    assert.equal(
+      refreshedVerifiedProvidersRes.body.data.items.some(
         (provider: any) => provider.partnerProfileId === inactiveDoctorProfile.id
       ),
       false,
