@@ -517,13 +517,18 @@ export const DatabaseClient = {};
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface MarketplaceModelDelegate<T = any> {
-  findUnique(args: { where: Record<string, unknown> }): Promise<T | null>;
+  findUnique(args: {
+    where: Record<string, unknown>;
+    include?: Record<string, unknown>;
+  }): Promise<T | null>;
   findFirst(args?: {
     where?: Record<string, unknown>;
+    include?: Record<string, unknown>;
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
   }): Promise<T | null>;
   findMany(args?: {
     where?: Record<string, unknown>;
+    include?: Record<string, unknown>;
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
     take?: number;
     skip?: number;
