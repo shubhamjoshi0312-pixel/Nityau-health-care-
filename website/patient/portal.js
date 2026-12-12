@@ -182,6 +182,11 @@
   }
 
   async function createBooking(item, slot, button) {
+    if (!/^[1-9][0-9]{5}$/.test($("bookingPincode").value.trim())) {
+      setText("bookingStatus", "बुकिंग के लिए वैध 6-अंकीय PIN code आवश्यक है।");
+      $("bookingPincode").focus();
+      return;
+    }
     if (!$("marketplaceConsent").checked) {
       setText("bookingStatus", "बुकिंग से पहले आवश्यक सेवा-साझाकरण सहमति चुनें।");
       $("marketplaceConsent").focus();
