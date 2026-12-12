@@ -191,6 +191,7 @@ export const updateLabSampleStatusSchema = z
       .max(120, 'Collector name must not exceed 120 characters')
       .optional()
       .nullable(),
+    collectorMobile: z.string().trim().regex(/^[6-9][0-9]{9}$/, 'Enter a valid 10-digit Indian mobile number').optional().nullable(),
     collectionAddress: z
       .string()
       .trim()
