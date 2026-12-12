@@ -586,6 +586,26 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       return { ...created };
     },
 
+    update: async ({ where, data }) => {
+      const key = `${where.patientUserId_purpose.patientUserId}:${where.patientUserId_purpose.purpose}`;
+      const existing = this.consentsByKey.get(key);
+      if (!existing) {
+        throw createNotFoundError('PatientConsent');
+      }
+      const updated: PatientConsentEntity = {
+        ...existing,
+        patientProfileId:
+          data.patientProfileId !== undefined ? data.patientProfileId : existing.patientProfileId,
+        isGranted: data.isGranted !== undefined ? data.isGranted : existing.isGranted,
+        consentVersion: data.consentVersion ?? existing.consentVersion,
+        grantedAt: data.grantedAt !== undefined ? data.grantedAt : existing.grantedAt,
+        revokedAt: data.revokedAt !== undefined ? data.revokedAt : existing.revokedAt,
+        updatedAt: new Date(),
+      };
+      this.consentsByKey.set(key, updated);
+      return { ...updated };
+    },
+
     upsert: async ({ where, create, update }) => {
       const key = `${where.patientUserId_purpose.patientUserId}:${where.patientUserId_purpose.purpose}`;
       const existing = this.consentsByKey.get(key);
