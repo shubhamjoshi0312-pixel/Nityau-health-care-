@@ -1976,6 +1976,35 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(dispRes.status, 201);
     assert.deepEqual(dispRes.body.data.supersededPayoutIds, [unpaidPayoutId]);
 
+    // Finance and Support may access the admin route, but must not resolve clinical/service disputes.
+    const supportDisputeAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}/resolve`,
+      {
+        token: seedActor(UserRole.SUPPORT_ADMIN).token,
+        body: {
+          status: DisputeTicketStatus.RESOLVED_PARTNER_FAVOR,
+          resolutionNotes: 'Support role must not resolve this dispute',
+        },
+      }
+    );
+    assert.equal(supportDisputeAttempt.status, 403);
+
+    const financeDisputeAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}/resolve`,
+      {
+        token: setup.financeAdmin.token,
+        body: {
+          status: DisputeTicketStatus.RESOLVED_PARTNER_FAVOR,
+          resolutionNotes: 'Finance role must not resolve this dispute',
+        },
+      }
+    );
+    assert.equal(financeDisputeAttempt.status, 403);
+
     const supersededPayout = await prisma.partnerPayoutRequest.findUnique({
       where: { id: unpaidPayoutId },
     });
