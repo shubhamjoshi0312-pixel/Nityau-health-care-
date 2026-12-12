@@ -37,12 +37,13 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
     val dosage = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_DOSAGE) ?: "Scheduled Dose"
     val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      val hasPermission = ContextCompat.checkSelfPermission(
+    // Notification permission controls the visual notification only. Do not
+    // suppress the audible/TTS reminder when Android 13+ notification permission
+    // has not been granted.
+    val canPostNotification = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+      ContextCompat.checkSelfPermission(
         context, Manifest.permission.POST_NOTIFICATIONS
       ) == PackageManager.PERMISSION_GRANTED
-      if (!hasPermission) return
-    }
 
     val audioPreference = try {
       runBlocking {
@@ -124,7 +125,9 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       .setAutoCancel(true)
       .build()
 
-    notificationManager.notify(reminderId, reminderId.hashCode(), notification)
+    if (canPostNotification) {
+      notificationManager.notify(reminderId, reminderId.hashCode(), notification)
+    }
 
     if (audioAlertsEnabled) {
       val pendingResult = goAsync()
