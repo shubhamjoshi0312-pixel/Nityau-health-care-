@@ -217,6 +217,22 @@ export const PartnerMedicalRecordsSection: React.FC<
       eligibleBookings.find((b) => b.bookingId === selectedBookingId) ?? null,
     [eligibleBookings, selectedBookingId]
   );
+  const currentSampleStatus =
+    selectedBooking?.sampleStatus ??
+    selectedBooking?.sampleTracking?.status ??
+    'PENDING_COLLECTION';
+  const allowedNextSampleStatuses: Record<string, string[]> = {
+    PENDING_COLLECTION: ['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    SAMPLE_COLLECTED: ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    RECEIVED_AT_LAB: ['RECEIVED_AT_LAB', 'PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    PROCESSING: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+    REPORT_READY: [],
+    REJECTED: [],
+  };
+  const availableSampleStatusOptions = SAMPLE_STATUS_OPTIONS.filter((option) =>
+    (allowedNextSampleStatuses[currentSampleStatus] || []).includes(option.value)
+  );
 
   // Sync sample tracking form fields whenever selected booking changes
   useEffect(() => {
@@ -741,7 +757,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                     <option value="">
                       {t('सभी सैंपल स्थितियाँ (All Sample Statuses)', 'All Sample Statuses')}
                     </option>
-                    {SAMPLE_STATUS_OPTIONS.map((opt) => (
+                    {availableSampleStatusOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {t(opt.hi, opt.en)}
                       </option>
