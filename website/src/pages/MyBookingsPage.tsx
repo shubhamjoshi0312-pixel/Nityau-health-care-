@@ -12,6 +12,8 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { formatPaiseToInr } from '../i18n/translations';
 
+const PILOT_UPI_ID = import.meta.env.VITE_PILOT_UPI_ID?.trim() || '';
+
 interface MyBookingsPageProps {
   onNavigate: (route: AppPageRoute) => void;
 }
@@ -414,6 +416,32 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                                 'Share or submit this OTP only after the healthcare provider has completed the service.'
                               )}
                             </div>
+                          </div>
+                        )}
+
+                        {canSubmitUtr && PILOT_UPI_ID && (
+                          <div
+                            className="alert alert-info"
+                            style={{ padding: '0.9rem', marginBottom: '0.85rem' }}
+                          >
+                            <strong>{t('सीमित पायलट UPI भुगतान', 'Limited Pilot UPI Payment')}</strong>
+                            <p style={{ margin: '0.45rem 0' }}>
+                              {t('प्राप्तकर्ता की UPI ID: ', 'Recipient UPI ID: ')}
+                              <strong>{PILOT_UPI_ID}</strong>
+                            </p>
+                            <a
+                              className="btn btn-primary"
+                              style={{ display: 'inline-flex', textDecoration: 'none' }}
+                              href={`upi://pay?pa=${encodeURIComponent(PILOT_UPI_ID)}&pn=${encodeURIComponent('NityaAyu Healthcare')}&am=${(b.grossTotalAmountPaise / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(`NityaAyu booking ${b.id}`)}`}
+                            >
+                              {t('UPI ऐप से भुगतान करें', 'Pay using UPI app')}
+                            </a>
+                            <small style={{ display: 'block', marginTop: '0.55rem' }}>
+                              {t(
+                                'यह सीमित पायलट के लिए व्यक्तिगत UPI खाता है, मर्चेंट खाता नहीं। भुगतान से पहले UPI ऐप में प्राप्तकर्ता का नाम और राशि जाँचें। भुगतान अपने-आप सत्यापित नहीं होगा; भुगतान के बाद UTR नीचे जमा करें।',
+                                'This is a personal UPI account for a limited pilot, not a merchant account. Check the beneficiary name and amount in your UPI app before paying. Payment is not verified automatically; submit the UTR below after paying.'
+                              )}
+                            </small>
                           </div>
                         )}
 
