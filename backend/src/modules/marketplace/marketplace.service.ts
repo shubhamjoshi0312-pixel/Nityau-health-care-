@@ -3994,6 +3994,19 @@ export class MarketplaceService {
     bookingId: string,
     nowOverride?: Date
   ) {
+    const allowedRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+    ]);
+    if (!allowedRoles.has(actor.role)) {
+      throw new AppError(
+        'Only SUPER_ADMIN, OPERATIONS_ADMIN, or CLINICAL_ADMIN can escalate unresponsive bookings',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
     const preBooking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId } });
     if (!preBooking) {
       throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
