@@ -951,6 +951,28 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         isAcceptingBookings: true,
       },
     });
+    const verifiedProvidersRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/medical-records/providers/verified',
+      { token: patient.token }
+    );
+    assert.equal(verifiedProvidersRes.status, 200);
+    assert.equal(
+      verifiedProvidersRes.body.data.items.some(
+        (provider: any) => provider.partnerProfileId === doctorProfile.id
+      ),
+      true,
+      'An active verified doctor with the matching provider role must be offered for consented sharing'
+    );
+    assert.equal(
+      verifiedProvidersRes.body.data.items.some(
+        (provider: any) => provider.partnerProfileId === pharmacyProfile.id
+      ),
+      false,
+      'A verified pharmacy must not be offered as a clinical-record recipient'
+    );
+
     const pharmacyShareRes = await sendRequest(
       baseUrl,
       'POST',
