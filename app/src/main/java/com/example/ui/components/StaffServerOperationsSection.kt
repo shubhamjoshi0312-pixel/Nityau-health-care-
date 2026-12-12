@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import java.time.ZoneId
 import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
@@ -69,7 +71,7 @@ fun StaffServerOperationsSection(
     )
   }
   var selectedShiftType by remember { mutableStateOf("MORNING") }
-  var serviceDateInput by remember { mutableStateOf("2027-08-20") }
+  var serviceDateInput by remember { mutableStateOf(LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1).toString()) }
   var servicePincodeInput by remember { mutableStateOf("") }
 
   // Assignment rejection input
