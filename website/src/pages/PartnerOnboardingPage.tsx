@@ -769,7 +769,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                     className="form-input"
                     value={clinicAddress}
                     onChange={(e) => setClinicAddress(e.target.value)}
-                    placeholder={t('मुख्य बाजार, टोडाभीम, राजस्थान - 321611', 'Main Market, Todabhim, Rajasthan - 321611')}
+                    placeholder={t('मुख्य सड़क, क्षेत्र, शहर, राज्य और PIN code', 'Street, area, city, state and PIN code')}
                   />
                   <GpsLocationDetectorButton
                     buttonLabelHi="क्लिनिक / लैब की वर्तमान GPS लोकेशन चुनें"
