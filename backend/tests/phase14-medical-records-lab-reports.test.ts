@@ -845,6 +845,26 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       assert.equal(sampleStage.body.data.status, status);
     }
 
+    const mismatchedBarcodeUpload = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUserA.token,
+        body: {
+          bookingId: bookingForLabA.id,
+          title: 'Mismatched Barcode Report',
+          reportDate: '2026-11-21',
+          fileName: 'mismatched_barcode.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+          sampleBarcode: 'NA-WRONG-91001',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(mismatchedBarcodeUpload.status, 422);
+
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
       baseUrl,
