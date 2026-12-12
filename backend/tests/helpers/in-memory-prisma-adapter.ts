@@ -437,7 +437,16 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       const filtered = all.filter((item) =>
         matchesWhereClause(item as unknown as Record<string, any>, args?.where as Record<string, any>)
       );
-      return filtered.map((p) => ({ ...p }));
+      return filtered.map((p) => {
+        if (args?.include?.user) {
+          const user = this.usersById.get(p.userId);
+          if (!user) {
+            throw createNotFoundError('User');
+          }
+          return { ...p, user: { mobile: user.mobile } };
+        }
+        return { ...p };
+      });
     },
 
     create: async ({ data }) => {
