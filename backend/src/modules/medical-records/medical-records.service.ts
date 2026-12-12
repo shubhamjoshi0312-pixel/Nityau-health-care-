@@ -801,7 +801,7 @@ export class MedicalRecordsService {
     const verifiedPartners = await prisma.partnerProfile.findMany({
       where: {
         verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
-        user: { isActive: true },
+        user: { is: { isActive: true } },
       },
       include: { user: { select: { role: true, isActive: true } } },
       orderBy: { displayName: 'asc' },
