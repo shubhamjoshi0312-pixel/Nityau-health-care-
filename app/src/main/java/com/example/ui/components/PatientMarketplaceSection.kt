@@ -1294,9 +1294,9 @@ fun PatientMarketplaceSection(
                       ) {
                         Text(
                           text = if (isHindi)
-                            "वीडियो परामर्श सत्र तैयार है (सुरक्षित एन्क्रिप्टेड कक्ष)"
+                            "वीडियो परामर्श का लिंक तैयार है (बाहरी वीडियो सेवा)"
                           else
-                            "Video Consultation Room Ready (Encrypted Session)",
+                            "Video Consultation Link Ready (External Video Provider)",
                           fontWeight = FontWeight.Bold,
                           fontSize = 12.sp,
                           color = SuccessGreen
