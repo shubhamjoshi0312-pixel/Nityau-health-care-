@@ -271,6 +271,10 @@ export interface DatabaseClient {
       where: { patientUserId: string; isGranted?: boolean };
       orderBy?: { updatedAt?: 'asc' | 'desc' };
     }): Promise<PatientConsentEntity[]>;
+    update(args: {
+      where: { patientUserId_purpose: { patientUserId: string; purpose: ConsentPurpose } };
+      data: Partial<Pick<PatientConsentEntity, 'patientProfileId' | 'isGranted' | 'consentVersion' | 'grantedAt' | 'revokedAt'>>;
+    }): Promise<PatientConsentEntity>;
     create?(args: {
       data: {
         id?: string;
