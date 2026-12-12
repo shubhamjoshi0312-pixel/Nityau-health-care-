@@ -1227,6 +1227,108 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
   });
 
+  it('6. Automatic partner cancellation refund replays the same remaining-balance request idempotently', async () => {
+    const create = async (existingRequest: Record<string, any>) => {
+      let createCalls = 0;
+      let lookupWhere: Record<string, any> | undefined;
+      const tx = {
+        refundRequest: {
+          findUnique: async ({ where }: { where: Record<string, any> }) => {
+            lookupWhere = where;
+            return existingRequest;
+          },
+          create: async () => {
+            createCalls += 1;
+            throw new Error('Existing idempotent request must be returned without creating another row');
+          },
+        },
+      };
+      const tracker = { acquire: () => undefined };
+      const booking = {
+        id: 'booking-refund-idempotency-1',
+        bookedByUserId: 'patient-1',
+        grossTotalAmountPaise: 120_000,
+        refundedGrossAmountPaise: 60_000,
+        quotedBasePricePaise: 100_000,
+        refundedServiceGrossPaise: 50_000,
+        quotedHomeVisitFeePaise: 20_000,
+        refundedHomeVisitGrossPaise: 10_000,
+        platformCommissionPaise: 6_000,
+        refundedCommissionPaise: 3_000,
+        partnerNetPayablePaise: 114_000,
+        refundedPartnerAmountPaise: 57_000,
+        platformServiceCommissionPaise: 5_000,
+        platformHomeVisitCommissionPaise: 1_000,
+      };
+      const result = await (marketplaceService as any).createAutomaticPartnerCancellationRefund(
+        tx,
+        tracker,
+        booking,
+        'admin-1',
+        'Partner cancelled booking'
+      );
+      return { result, createCalls, lookupWhere };
+    };
+
+    const existingRequest = {
+      id: 'refund-request-existing',
+      bookingId: 'booking-refund-idempotency-1',
+      requestedAmountPaise: 60_000,
+    };
+    const replay = await create(existingRequest);
+    assert.equal(replay.result, existingRequest);
+    assert.equal(replay.createCalls, 0);
+    assert.deepEqual(replay.lookupWhere, {
+      idempotencyKey: 'partner-cancel-refund-booking-refund-idempotency-1-60000',
+    });
+  });
+
+  it('6. Automatic partner cancellation refund rejects an idempotency-key payload collision', async () => {
+    const existingRequest = {
+      id: 'refund-request-existing',
+      bookingId: 'different-booking',
+      requestedAmountPaise: 60_000,
+    };
+    let createCalls = 0;
+    const tx = {
+      refundRequest: {
+        findUnique: async () => existingRequest,
+        create: async () => {
+          createCalls += 1;
+          throw new Error('Must not create after an idempotency collision');
+        },
+      },
+    };
+    const booking = {
+      id: 'booking-refund-idempotency-1',
+      bookedByUserId: 'patient-1',
+      grossTotalAmountPaise: 120_000,
+      refundedGrossAmountPaise: 60_000,
+      quotedBasePricePaise: 100_000,
+      refundedServiceGrossPaise: 50_000,
+      quotedHomeVisitFeePaise: 20_000,
+      refundedHomeVisitGrossPaise: 10_000,
+      platformCommissionPaise: 6_000,
+      refundedCommissionPaise: 3_000,
+      partnerNetPayablePaise: 114_000,
+      refundedPartnerAmountPaise: 57_000,
+      platformServiceCommissionPaise: 5_000,
+      platformHomeVisitCommissionPaise: 1_000,
+    };
+    await assert.rejects(
+      () =>
+        (marketplaceService as any).createAutomaticPartnerCancellationRefund(
+          tx,
+          { acquire: () => undefined },
+          booking,
+          'admin-1',
+          'Partner cancelled booking'
+        ),
+      /idempotency key conflicts with a different refund payload/
+    );
+    assert.equal(createCalls, 0);
+  });
+
   it('6. All 5 Proportional & Component-Specific (SERVICE_ONLY, HOME_VISIT_ONLY, EXPLICIT_SPLIT) Refund Math Examples + Remainder Absorption + Zero-Recovery Boundary', () => {
     // Example 1: Two sequential 50% proportional partial refunds on ₹1,000 (100,000 paise) + ₹200 (20,000 paise) = ₹1,200 (120,000 paise) @ 5%
     const bookingEx1: Record<string, any> = {
