@@ -438,6 +438,52 @@ export class MedicalRecordsService {
       );
     }
 
+    const sampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    if (
+      !sampleTracking ||
+      sampleTracking.partnerProfileId !== labProfile.id ||
+      sampleTracking.patientId !== patient.id ||
+      sampleTracking.patientUserId !== patient.userId
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A linked sample tracking record for this patient and laboratory is required before report upload.',
+        422
+      );
+    }
+
+    const isReplacingExistingReport =
+      Boolean(input.replaceExisting) && existingBookingReports.length > 0;
+    const allowedUploadStatuses = isReplacingExistingReport
+      ? new Set(['PROCESSING', 'REPORT_READY'])
+      : new Set(['PROCESSING']);
+    if (!allowedUploadStatuses.has(sampleTracking.status)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A lab report can be uploaded only after the linked sample reaches PROCESSING. Report replacement requires an existing report and a PROCESSING or REPORT_READY sample.',
+        422
+      );
+    }
+    if (
+      input.sampleBarcode &&
+      input.sampleBarcode.trim().toUpperCase() !== sampleTracking.sampleBarcode
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'The report sample barcode must match the barcode already recorded for this booking.',
+        422
+      );
+    }
+    if (input.sampleType && input.sampleType !== sampleTracking.sampleType) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'The report sample type must match the sample already recorded for this booking.',
+        422
+      );
+    }
+
     const documentId = crypto.randomUUID();
 
     // Upload to Private Google Drive folder using strictly opaque patient.id (UUID)
@@ -1908,20 +1954,11 @@ export class MedicalRecordsService {
       },
     });
 
-    // Automatically advance or initialize the booking's LabSampleTracking to REPORT_READY
-    const existingSample = await prisma.labSampleTracking.findUnique({
-      where: { marketplaceBookingId: booking.id },
-    });
+    // Only an existing, verified sample tracking record can advance to REPORT_READY after upload.
+    const existingSample = sampleTracking;
     const now = new Date();
-    const resolvedBarcode = (
-      input.sampleBarcode ||
-      existingSample?.sampleBarcode ||
-      `NITYA-LAB-${booking.id.slice(0, 8).toUpperCase()}`
-    )
-      .trim()
-      .toUpperCase();
-    const resolvedSampleType =
-      input.sampleType || existingSample?.sampleType || 'BLOOD';
+    const resolvedBarcode = existingSample.sampleBarcode;
+    const resolvedSampleType = existingSample.sampleType;
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
     );
@@ -1936,40 +1973,21 @@ export class MedicalRecordsService {
       actorName: labProfile.displayName,
       timestamp: now.toISOString(),
     };
-    const updatedSampleRow = existingSample
-      ? await prisma.labSampleTracking.update({
-          where: { id: existingSample.id },
-          data: {
-            sampleBarcode: resolvedBarcode,
-            sampleType: resolvedSampleType,
-            status: 'REPORT_READY',
-            statusReason: null,
-            collectedAt: existingSample.collectedAt ?? now,
-            reportReadyAt: now,
-            eventHistoryJson: JSON.stringify([
-              ...currentEvents,
-              reportReadyEvent,
-            ]),
-            updatedByUserId: userId,
-          },
-        })
-      : await prisma.labSampleTracking.create({
-          data: {
-            marketplaceBookingId: booking.id,
-            partnerProfileId: labProfile.id,
-            patientId: patient.id,
-            patientUserId: patient.userId,
-            sampleType: resolvedSampleType,
-            sampleBarcode: resolvedBarcode,
-            collectionMode: 'HOME_COLLECTION',
-            collectionAddress: booking.serviceAddressLine ?? null,
-            status: 'REPORT_READY',
-            collectedAt: now,
-            reportReadyAt: now,
-            eventHistoryJson: JSON.stringify([reportReadyEvent]),
-            updatedByUserId: userId,
-          },
-        });
+    const updatedSampleRow = await prisma.labSampleTracking.update({
+      where: { id: existingSample.id },
+      data: {
+        sampleBarcode: resolvedBarcode,
+        sampleType: resolvedSampleType,
+        status: 'REPORT_READY',
+        statusReason: null,
+        reportReadyAt: now,
+        eventHistoryJson: JSON.stringify([
+          ...currentEvents,
+          reportReadyEvent,
+        ]),
+        updatedByUserId: userId,
+      },
+    });
 
     await prisma.medicalDocumentAccessLog.create({
       data: {
