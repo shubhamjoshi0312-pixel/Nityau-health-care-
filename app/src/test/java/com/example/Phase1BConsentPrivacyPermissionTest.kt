@@ -631,6 +631,7 @@ class Phase1BConsentPrivacyPermissionTest {
             patientId = "server_u_usr_1b_mkt",
             isGuest = false,
             isHindi = false,
+            defaultPincode = "321611",
             backendClient = client,
             appSessionState = AppSessionState.SERVER_AUTHENTICATED
           )
