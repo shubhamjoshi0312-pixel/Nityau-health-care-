@@ -1656,7 +1656,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       }) => {
         const store = this.marketplaceStores[table];
         let items = Array.from(store.values()).filter((item) =>
-          matchesWhereClause(item, args?.where)
+          matchesMarketplaceWhere(item, args?.where)
         );
         items = sortItems(items, args?.orderBy);
         const start = args?.skip ?? 0;
