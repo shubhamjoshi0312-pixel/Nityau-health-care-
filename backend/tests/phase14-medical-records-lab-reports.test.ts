@@ -989,6 +989,94 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(pharmacyShareRes.status, 422);
 
+    // A category/role mismatch must not appear in the recipient list or pass direct API validation.
+    const mismatchedRoleProfile = await prisma.partnerProfile.create({
+      data: {
+        userId: pharmacyUser.userId,
+        partnerCategory: PartnerCategory.DOCTOR,
+        displayName: 'Mismatched Pharmacy Doctor Profile',
+        registrationNumberEncrypted: 'enc_mismatch_1',
+        licenseNumberHash: `hash_mismatch_${crypto.randomUUID()}`,
+        licenseNumberMasked: 'MISMATCH-***01',
+        licenseAuthority: 'Test Authority',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+        qualificationSummary: 'Invalid role/category combination',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+      },
+    });
+    assert.equal(
+      verifiedProvidersRes.body.data.items.some(
+        (provider: any) => provider.partnerProfileId === mismatchedRoleProfile.id
+      ),
+      false,
+      'A verified profile whose User.role does not match PartnerCategory must not be listed'
+    );
+    const mismatchedRoleShareRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/medical-records/${docId}/shares`,
+      {
+        token: patient.token,
+        body: {
+          recipientPartnerProfileId: mismatchedRoleProfile.id,
+          purpose: 'Invalid role/category test',
+          expiresInHours: 48,
+          explicitConsentConfirmed: true,
+        },
+      }
+    );
+    assert.equal(mismatchedRoleShareRes.status, 422);
+
+    // A verified but deactivated account must be excluded and rejected by the direct share endpoint.
+    const inactiveDoctor = await seedRoleActor(
+      UserRole.DOCTOR,
+      'Inactive Verified Doctor'
+    );
+    const inactiveDoctorProfile = await prisma.partnerProfile.create({
+      data: {
+        userId: inactiveDoctor.userId,
+        partnerCategory: PartnerCategory.DOCTOR,
+        displayName: 'Inactive Verified Doctor',
+        registrationNumberEncrypted: 'enc_inactive_doc_1',
+        licenseNumberHash: `hash_inactive_doc_${crypto.randomUUID()}`,
+        licenseNumberMasked: 'RMC-***00',
+        licenseAuthority: 'Rajasthan Medical Council',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+        qualificationSummary: 'MBBS',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+      },
+    });
+    await prisma.user.update({
+      where: { id: inactiveDoctor.userId },
+      data: { isActive: false },
+    });
+    assert.equal(
+      verifiedProvidersRes.body.data.items.some(
+        (provider: any) => provider.partnerProfileId === inactiveDoctorProfile.id
+      ),
+      false,
+      'An inactive verified provider must not be listed for sharing'
+    );
+    const inactiveDoctorShareRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/medical-records/${docId}/shares`,
+      {
+        token: patient.token,
+        body: {
+          recipientPartnerProfileId: inactiveDoctorProfile.id,
+          purpose: 'Inactive provider test',
+          expiresInHours: 48,
+          explicitConsentConfirmed: true,
+        },
+      }
+    );
+    assert.equal(inactiveDoctorShareRes.status, 422);
+
     // Patient shares the report with Dr. Priya Meena
     const shareRes = await sendRequest(
       baseUrl,
