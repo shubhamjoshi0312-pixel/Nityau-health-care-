@@ -931,6 +931,42 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(uploadRes.status, 201);
     const docId = uploadRes.body.data.id;
 
+    // A verified pharmacy is not an eligible clinical-record recipient.
+    const pharmacyUser = await seedRoleActor(UserRole.PHARMACY, 'Verified Pharmacy');
+    const pharmacyProfile = await prisma.partnerProfile.create({
+      data: {
+        userId: pharmacyUser.userId,
+        partnerCategory: PartnerCategory.PHARMACY,
+        displayName: 'Todabhim Medical Store',
+        registrationNumberEncrypted: 'enc_pharmacy_1',
+        licenseNumberHash: `hash_pharmacy_${crypto.randomUUID()}`,
+        licenseNumberMasked: 'RJ-PH-***11',
+        licenseAuthority: 'Rajasthan Pharmacy Council',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+        qualificationSummary: 'Licensed Pharmacy',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+      },
+    });
+    const pharmacyShareRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/medical-records/${docId}/shares`,
+      {
+        token: patient.token,
+        body: {
+          recipientPartnerProfileId: pharmacyProfile.id,
+          purpose: 'Medication purchase',
+          expiresInHours: 48,
+          explicitConsentConfirmed: true,
+        },
+      }
+    );
+    assert.equal(pharmacyShareRes.status, 422);
+
     // Patient shares the report with Dr. Priya Meena
     const shareRes = await sendRequest(
       baseUrl,
