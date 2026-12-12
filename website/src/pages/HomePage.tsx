@@ -15,9 +15,7 @@ interface HomePageProps {
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const { user } = useAuth();
   const { t, tb } = useLanguage();
-  const [hubMapQuery, setHubMapQuery] = useState(
-    'Todabhim, District Karauli, Rajasthan 321611'
-  );
+  const [hubMapQuery, setHubMapQuery] = useState('India');
 
   const serviceKeys: ServiceRouteKey[] = [
     'DOCTOR',
@@ -42,8 +40,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <span>★</span>
           <span>
             {t(
-              'टोडाभीम सेवा क्षेत्र • पार्टनर सत्यापन एवं उपलब्धता के अधीन',
-              'Todabhim Service Area • Subject to Partner Verification & Availability'
+              'भारतभर में सेवाएँ • आपके PIN code में सत्यापित पार्टनर की उपलब्धता के अनुसार',
+              'Services across India • Subject to verified partner availability at your PIN code'
             )}
           </span>
         </div>
@@ -143,7 +141,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             <div>
               <div style={{ marginBottom: '0.75rem' }}>
                 <span className="badge badge-gold">
-                  {t('पार्टनर नेटवर्क (Todabhim Partners)', 'Healthcare Partner Network')}
+                  {t('राष्ट्रीय हेल्थकेयर पार्टनर नेटवर्क', 'Healthcare Partner Network')}
                 </span>
               </div>
               <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>
@@ -151,8 +149,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               </h3>
               <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.95rem' }}>
                 {t(
-                  'टोडाभीम और करौली के अधिकृत डॉक्टर, लैब, फ्लेबोटोमिस्ट, नर्स, फार्मेसी, अस्पताल और डिलीवरी पार्टनर मालिक द्वारा बनाए गए खाते से KYC, सेवाएँ और उपलब्धता जमा कर सकते हैं।',
-                  'Authorized doctors, labs, phlebotomists, nurses, pharmacies, hospitals, and delivery partners can submit KYC, services, and availability through owner-created accounts.'
+                  'भारत के सभी राज्यों और केंद्रशासित प्रदेशों के पात्र डॉक्टर, लैब, फ्लेबोटोमिस्ट, नर्स, फार्मेसी, अस्पताल और डिलीवरी पार्टनर सत्यापन के बाद अपने क्षेत्र की सेवाएँ और उपलब्धता दर्ज कर सकते हैं।',
+                  'Eligible doctors, labs, phlebotomists, nurses, pharmacies, hospitals, and delivery partners across Indian states and union territories can submit their service areas and availability after verification.'
                 )}
               </p>
             </div>
