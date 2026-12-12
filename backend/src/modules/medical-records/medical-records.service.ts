@@ -438,52 +438,6 @@ export class MedicalRecordsService {
       );
     }
 
-    const sampleTracking = await prisma.labSampleTracking.findUnique({
-      where: { marketplaceBookingId: booking.id },
-    });
-    if (
-      !sampleTracking ||
-      sampleTracking.partnerProfileId !== labProfile.id ||
-      sampleTracking.patientId !== patient.id ||
-      sampleTracking.patientUserId !== patient.userId
-    ) {
-      throw new AppError(
-        ErrorCodes.VALIDATION_ERROR,
-        'A linked sample tracking record for this patient and laboratory is required before report upload.',
-        422
-      );
-    }
-
-    const isReplacingExistingReport =
-      Boolean(input.replaceExisting) && existingBookingReports.length > 0;
-    const allowedUploadStatuses = isReplacingExistingReport
-      ? new Set(['PROCESSING', 'REPORT_READY'])
-      : new Set(['PROCESSING']);
-    if (!allowedUploadStatuses.has(sampleTracking.status)) {
-      throw new AppError(
-        ErrorCodes.VALIDATION_ERROR,
-        'A lab report can be uploaded only after the linked sample reaches PROCESSING. Report replacement requires an existing report and a PROCESSING or REPORT_READY sample.',
-        422
-      );
-    }
-    if (
-      input.sampleBarcode &&
-      input.sampleBarcode.trim().toUpperCase() !== sampleTracking.sampleBarcode
-    ) {
-      throw new AppError(
-        ErrorCodes.VALIDATION_ERROR,
-        'The report sample barcode must match the barcode already recorded for this booking.',
-        422
-      );
-    }
-    if (input.sampleType && input.sampleType !== sampleTracking.sampleType) {
-      throw new AppError(
-        ErrorCodes.VALIDATION_ERROR,
-        'The report sample type must match the sample already recorded for this booking.',
-        422
-      );
-    }
-
     const documentId = crypto.randomUUID();
 
     // Upload to Private Google Drive folder using strictly opaque patient.id (UUID)
@@ -1888,6 +1842,52 @@ export class MedicalRecordsService {
         ErrorCodes.CONFLICT,
         `A lab report titled "${input.title}" is already active for this booking. Enable "Replace existing report" to upload a revised report version.`,
         409
+      );
+    }
+
+    const sampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    if (
+      !sampleTracking ||
+      sampleTracking.partnerProfileId !== labProfile.id ||
+      sampleTracking.patientId !== patient.id ||
+      sampleTracking.patientUserId !== patient.userId
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A linked sample tracking record for this patient and laboratory is required before report upload.',
+        422
+      );
+    }
+
+    const isReplacingExistingReport =
+      Boolean(input.replaceExisting) && existingBookingReports.length > 0;
+    const allowedUploadStatuses = isReplacingExistingReport
+      ? new Set(['PROCESSING', 'REPORT_READY'])
+      : new Set(['PROCESSING']);
+    if (!allowedUploadStatuses.has(sampleTracking.status)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A lab report can be uploaded only after the linked sample reaches PROCESSING. Report replacement requires an existing report and a PROCESSING or REPORT_READY sample.',
+        422
+      );
+    }
+    if (
+      input.sampleBarcode &&
+      input.sampleBarcode.trim().toUpperCase() !== sampleTracking.sampleBarcode
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'The report sample barcode must match the barcode already recorded for this booking.',
+        422
+      );
+    }
+    if (input.sampleType && input.sampleType !== sampleTracking.sampleType) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'The report sample type must match the sample already recorded for this booking.',
+        422
       );
     }
 
