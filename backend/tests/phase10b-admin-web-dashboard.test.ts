@@ -118,6 +118,8 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
     assert.equal(/innerHTML\s*=/.test(jsRes.text), false);
     assert.match(jsRes.text, /Patient Service PIN/);
     assert.match(jsRes.text, /not automatically proof of coverage/);
+    assert.match(jsRes.text, /declared service PIN and full service address/);
+    assert.match(jsRes.text, /Service address not provided/);
   });
 
   it('2. issues HttpOnly SameSite=Strict session cookie and CSRF cookie on login and enforces Secure flag in staging/production', async () => {
