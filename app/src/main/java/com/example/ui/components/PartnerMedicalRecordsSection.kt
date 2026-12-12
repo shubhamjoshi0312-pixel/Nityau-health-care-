@@ -361,7 +361,7 @@ fun PartnerMedicalRecordsSection(
             label = {
               val sampleBadge = b.latestSampleStatus ?: "UNREGISTERED"
               Text(
-                "${b.patientFullName} (${b.patientCode}) • ${b.serviceTitle} • [${partnerSampleStatusLabel(sampleBadge, isHindi)}]",
+                "${b.patientFullName} (${b.patientCode}) • ${b.serviceTitle} • ${partnerBookingStatusLabel(b.bookingStatus, isHindi)} • [${partnerSampleStatusLabel(sampleBadge, isHindi)}]",
                 fontSize = 11.sp
               )
             },
