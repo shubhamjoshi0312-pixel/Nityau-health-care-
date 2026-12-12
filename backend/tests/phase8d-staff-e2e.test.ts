@@ -107,6 +107,7 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseAToken}`)
       .send({
+         servicePincode: '321611',
         serviceType: 'STAFF_NURSE',
         shiftType: 'MORNING',
         serviceDate: '2027-08-20',
@@ -325,6 +326,7 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${patientToken}`)
       .send({
+         servicePincode: '321611',
         serviceType: 'STAFF_NURSE',
         shiftType: 'MORNING',
         serviceDate: '2027-09-01',
@@ -371,6 +373,7 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseAToken}`)
       .send({
+         servicePincode: '321611',
         serviceType: 'STAFF_NURSE',
         shiftType: 'AFTERNOON',
         serviceDate: '2027-09-01',
