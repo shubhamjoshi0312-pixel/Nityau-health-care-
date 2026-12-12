@@ -73,10 +73,8 @@ export const uploadPatientMedicalRecordSchema = z.object({
     .min(1, 'File name is required')
     .max(200, 'File name must not exceed 200 characters'),
   mimeType: z.enum(ALLOWED_MEDICAL_RECORD_MIME_TYPES, {
-    errorMap: () => ({
-      message:
-        'Unsupported file type. Only PDF (application/pdf), PNG (image/png), and JPEG (image/jpeg) medical documents are permitted.',
-    }),
+    error:
+      'Unsupported file type. Only PDF (application/pdf), PNG (image/png), and JPEG (image/jpeg) medical documents are permitted.',
   }),
   fileContentBase64: z
     .string()
@@ -142,10 +140,8 @@ export const uploadLabPartnerReportSchema = z.object({
     .min(1, 'File name is required')
     .max(200, 'File name must not exceed 200 characters'),
   mimeType: z.enum(ALLOWED_MEDICAL_RECORD_MIME_TYPES, {
-    errorMap: () => ({
-      message:
-        'Unsupported file type. Only PDF (application/pdf), PNG (image/png), and JPEG (image/jpeg) lab reports are permitted.',
-    }),
+    error:
+      'Unsupported file type. Only PDF (application/pdf), PNG (image/png), and JPEG (image/jpeg) lab reports are permitted.',
   }),
   fileContentBase64: z
     .string()
@@ -178,7 +174,7 @@ export const updateLabSampleStatusSchema = z
         /^[A-Za-z0-9._-]+$/,
         'Sample barcode may only contain letters, digits, dots, underscores, and hyphens'
       ),
-    status: z.enum(LAB_SAMPLE_STATUSES),
+    status: z.enum(['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED']),
     reason: z
       .string()
       .trim()
@@ -246,10 +242,8 @@ export const createMedicalDocumentShareSchema = z.object({
     .optional()
     .default(72),
   explicitConsentConfirmed: z.literal(true, {
-    errorMap: () => ({
-      message:
-        'Explicit patient consent confirmation (explicitConsentConfirmed: true) is required before sharing medical records.',
-    }),
+    error:
+      'Explicit patient consent confirmation (explicitConsentConfirmed: true) is required before sharing medical records.',
   }),
 });
 

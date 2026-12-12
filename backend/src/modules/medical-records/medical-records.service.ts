@@ -36,6 +36,40 @@ import {
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
 
+function verifyStoredMedicalDocumentIntegrity(
+  doc: { fileSizeBytes: unknown; checksumSha256: string },
+  fileBuffer: Buffer
+): void {
+  const actualSize = fileBuffer.byteLength;
+  const expectedSize = Number(doc.fileSizeBytes);
+  const actualChecksum = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+  const expectedChecksum = String(doc.checksumSha256).toLowerCase();
+
+  if (
+    !Number.isSafeInteger(expectedSize) ||
+    expectedSize <= 0 ||
+    actualSize !== expectedSize ||
+    !/^[a-f0-9]{64}$/.test(expectedChecksum) ||
+    actualChecksum !== expectedChecksum
+  ) {
+    throw new AppError(
+      ErrorCodes.SERVICE_UNAVAILABLE,
+      'Stored medical document failed its integrity check. The file was not delivered; contact support to restore it safely.',
+      503
+    );
+  }
+}
+
+const ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES = new Set<string>([
+  PartnerCategory.DOCTOR,
+  PartnerCategory.HOSPITAL_PARTNER,
+  PartnerCategory.PHYSIOTHERAPIST,
+  PartnerCategory.STAFF_NURSE,
+  PartnerCategory.CRITICAL_CARE_NURSE,
+  PartnerCategory.ICU_NURSE,
+  PartnerCategory.LABORATORY,
+]);
+
 const ELIGIBLE_LAB_REPORT_BOOKING_STATUSES = new Set<string>([
   MarketplaceBookingStatus.CONFIRMED,
   MarketplaceBookingStatus.PARTNER_ACCEPTED,
@@ -512,11 +546,14 @@ export class MedicalRecordsService {
     trace?: RequestTraceContext
   ) {
     this.assertNotFinanceAdmin(role);
+    const patient = await prisma.patient.findUnique({
+      where: { userId: patientUserId },
+    });
     const doc = await prisma.medicalDocument.findUnique({
       where: { id: documentId },
     });
 
-    if (!doc || doc.status !== MedicalDocumentStatus.ACTIVE) {
+    if (!patient || !doc || doc.status !== MedicalDocumentStatus.ACTIVE) {
       throw new AppError(
         ErrorCodes.RESOURCE_NOT_FOUND,
         'Medical document not found.',
@@ -524,7 +561,10 @@ export class MedicalRecordsService {
       );
     }
 
-    if (doc.patientUserId !== patientUserId) {
+    if (
+      doc.patientUserId !== patientUserId ||
+      doc.patientId !== patient.id
+    ) {
       await auditService.record({
         actorId: patientUserId,
         action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
@@ -603,6 +643,7 @@ export class MedicalRecordsService {
     const downloaded = await this.storageProvider.downloadPatientDocument({
       driveFileId: doc.driveFileId,
     });
+    verifyStoredMedicalDocumentIntegrity(doc, downloaded.fileBuffer);
 
     await prisma.medicalDocumentAccessLog.create({
       data: {
@@ -760,23 +801,19 @@ export class MedicalRecordsService {
     const verifiedPartners = await prisma.partnerProfile.findMany({
       where: {
         verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        user: { is: { isActive: true } },
       },
+      include: { user: { select: { role: true, isActive: true } } },
       orderBy: { displayName: 'asc' },
     });
 
-    const eligibleCategories = new Set<string>([
-      PartnerCategory.DOCTOR,
-      PartnerCategory.HOSPITAL_PARTNER,
-      PartnerCategory.PHYSIOTHERAPIST,
-      PartnerCategory.STAFF_NURSE,
-      PartnerCategory.CRITICAL_CARE_NURSE,
-      PartnerCategory.ICU_NURSE,
-      PartnerCategory.LABORATORY,
-    ]);
-
     return {
       items: verifiedPartners
-        .filter((p) => eligibleCategories.has(p.partnerCategory))
+        .filter((p) =>
+          ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES.has(p.partnerCategory) &&
+          p.user.isActive &&
+          p.user.role === this.expectedUserRoleForMedicalShareCategory(p.partnerCategory)
+        )
         .map((p) => ({
           partnerProfileId: p.id,
           userId: p.userId,
@@ -788,6 +825,19 @@ export class MedicalRecordsService {
           licenseNumberMasked: p.licenseNumberMasked,
         })),
     };
+  }
+
+  private expectedUserRoleForMedicalShareCategory(category: PartnerCategory): UserRole | null {
+    const roleByCategory: Partial<Record<PartnerCategory, UserRole>> = {
+      [PartnerCategory.DOCTOR]: UserRole.DOCTOR,
+      [PartnerCategory.HOSPITAL_PARTNER]: UserRole.HOSPITAL,
+      [PartnerCategory.PHYSIOTHERAPIST]: UserRole.PHYSIOTHERAPIST,
+      [PartnerCategory.STAFF_NURSE]: UserRole.STAFF_NURSE,
+      [PartnerCategory.CRITICAL_CARE_NURSE]: UserRole.CRITICAL_CARE_NURSE,
+      [PartnerCategory.ICU_NURSE]: UserRole.ICU_NURSE,
+      [PartnerCategory.LABORATORY]: UserRole.LAB,
+    };
+    return roleByCategory[category] ?? null;
   }
 
   async shareMedicalDocumentWithProvider(
@@ -844,12 +894,17 @@ export class MedicalRecordsService {
 
     const recipientPartner = await prisma.partnerProfile.findUnique({
       where: { id: input.recipientPartnerProfileId },
+      include: { user: { select: { role: true, isActive: true } } },
     });
 
     if (
       !recipientPartner ||
       recipientPartner.verificationStatus !==
-        PartnerVerificationStatus.VERIFIED_APPROVED
+        PartnerVerificationStatus.VERIFIED_APPROVED ||
+      !ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES.has(recipientPartner.partnerCategory) ||
+      !recipientPartner.user.isActive ||
+      recipientPartner.user.role !==
+        this.expectedUserRoleForMedicalShareCategory(recipientPartner.partnerCategory)
     ) {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
@@ -1189,20 +1244,32 @@ export class MedicalRecordsService {
     );
 
     // Wave 2: Batch-fetch linked patients & service catalog items (zero N+1 inside loop)
-    const patientsList: Array<Record<string, any>> = [];
-    for (let offset = 0; offset < uniquePatientIds.length; offset += 25) {
-      const batch = uniquePatientIds.slice(offset, offset + 25);
-      const batchPatients = await Promise.all(batch.map((patientId) =>
-        prisma.patient.findUnique({ where: { id: patientId }, include: { user: true } })
-      ));
-      patientsList.push(...batchPatients.filter(Boolean) as Array<Record<string, any>>);
-    }
-    const servicesList = uniqueServiceIds.length > 0
-      ? await prisma.partnerServiceCatalog.findMany({ where: { id: { in: uniqueServiceIds } } })
-      : [];
+    const [patientsList, servicesList] = await Promise.all([
+      (async () => {
+        const result: Array<Record<string, any>> = [];
+        for (let offset = 0; offset < uniquePatientIds.length; offset += 25) {
+          const batch = uniquePatientIds.slice(offset, offset + 25);
+          const batchPatients = await Promise.all(
+            batch.map((patientId) =>
+              prisma.patient.findUnique({
+                where: { id: patientId },
+                include: { user: true },
+              })
+            )
+          );
+          result.push(...batchPatients.filter(Boolean) as Array<Record<string, any>>);
+        }
+        return result;
+      })(),
+      uniqueServiceIds.length > 0
+        ? prisma.partnerServiceCatalog.findMany({
+            where: { id: { in: uniqueServiceIds } },
+          })
+        : Promise.resolve([]),
+    ]);
 
     const patientById = new Map<string, Record<string, any>>(
-      patientsList.filter(Boolean).map((p: Record<string, any>) => [String(p.id), p])
+      patientsList.map((p: Record<string, any>) => [String(p.id), p])
     );
     const serviceById = new Map<string, Record<string, any>>(
       servicesList.map((s: Record<string, any>) => [String(s.id), s])
@@ -1533,7 +1600,35 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
 
+    // Enforce legal sample lifecycle transitions and prevent status regression.
+    const allowedSampleTransitions: Record<string, readonly string[]> = {
+      SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      PROCESSING: ['RECOLLECTION_REQUIRED', 'REJECTED'],
+      RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
+      REJECTED: ['SAMPLE_COLLECTED'],
+      REPORT_READY: [],
+    };
+    if (!existingSample && input.status !== 'SAMPLE_COLLECTED') {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'A new laboratory sample must start at SAMPLE_COLLECTED before any later processing state.',
+        409
+      );
+    }
+    if (existingSample && existingSample.status !== input.status &&
+        !allowedSampleTransitions[existingSample.status]?.includes(input.status)) {
+      throw new AppError(ErrorCodes.CONFLICT,
+        'Invalid sample status transition from ' + existingSample.status + ' to ' + input.status + '.', 409);
+    }
+    if (['RECOLLECTION_REQUIRED', 'REJECTED'].includes(existingSample?.status ?? '') &&
+        input.status === 'SAMPLE_COLLECTED' && normalizedBarcode === existingSample?.sampleBarcode) {
+      throw new AppError(ErrorCodes.CONFLICT,
+        'A recollected sample must be assigned a new unique barcode.', 409);
+    }
+
     const now = new Date();
+    const isNewCollectionAfterRecollection = ['RECOLLECTION_REQUIRED', 'REJECTED'].includes(existingSample?.status ?? '') && input.status === 'SAMPLE_COLLECTED';
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
     );
@@ -1553,30 +1648,12 @@ export class MedicalRecordsService {
     const updatedEvents = [...currentEvents, newEvent];
 
     const statusTimestamps: Record<string, Date | null> = {
-      collectedAt:
-        input.status === 'SAMPLE_COLLECTED'
-          ? now
-          : existingSample?.collectedAt ?? now,
-      receivedAtLabAt:
-        input.status === 'RECEIVED_AT_LAB'
-          ? now
-          : existingSample?.receivedAtLabAt ?? null,
-      processingStartedAt:
-        input.status === 'PROCESSING'
-          ? now
-          : existingSample?.processingStartedAt ?? null,
-      reportReadyAt:
-        input.status === 'REPORT_READY'
-          ? now
-          : existingSample?.reportReadyAt ?? null,
-      recollectionRequiredAt:
-        input.status === 'RECOLLECTION_REQUIRED'
-          ? now
-          : existingSample?.recollectionRequiredAt ?? null,
-      rejectedAt:
-        input.status === 'REJECTED'
-          ? now
-          : existingSample?.rejectedAt ?? null,
+      collectedAt: input.status === 'SAMPLE_COLLECTED' ? now : existingSample?.collectedAt ?? now,
+      receivedAtLabAt: input.status === 'RECEIVED_AT_LAB' ? now : isNewCollectionAfterRecollection ? null : existingSample?.receivedAtLabAt ?? null,
+      processingStartedAt: input.status === 'PROCESSING' ? now : isNewCollectionAfterRecollection ? null : existingSample?.processingStartedAt ?? null,
+      reportReadyAt: isNewCollectionAfterRecollection ? null : existingSample?.reportReadyAt ?? null,
+      recollectionRequiredAt: input.status === 'RECOLLECTION_REQUIRED' ? now : isNewCollectionAfterRecollection ? null : existingSample?.recollectionRequiredAt ?? null,
+      rejectedAt: input.status === 'REJECTED' ? now : isNewCollectionAfterRecollection ? null : existingSample?.rejectedAt ?? null,
     };
 
     const savedRow = existingSample
@@ -1710,6 +1787,20 @@ export class MedicalRecordsService {
         ErrorCodes.VALIDATION_ERROR,
         `Booking status ${booking.bookingStatus} is not eligible for lab report upload. Booking must be confirmed, accepted, in-progress, or completed.`,
         422
+      );
+    }
+
+    const currentSampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    if (
+      !currentSampleTracking ||
+      !['PROCESSING', 'REPORT_READY'].includes(currentSampleTracking.status)
+    ) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'Lab report upload is allowed only after the sample reaches PROCESSING. Resolve recollection or rejection before uploading a report.',
+        409
       );
     }
 
@@ -2022,13 +2113,42 @@ export class MedicalRecordsService {
     });
 
     const nowMs = Date.now();
-    const validShares = shares.filter((share) => {
+    const timeValidShares = shares.filter((share) => {
       if (share.revokedAt) return false;
       const expMs =
         share.expiresAt instanceof Date
           ? share.expiresAt.getTime()
           : new Date(share.expiresAt).getTime();
       return expMs > nowMs;
+    });
+    // Consent withdrawal must immediately end provider access, even if the
+    // share's own expiry timestamp has not elapsed.
+    const consentPatientUserIds = Array.from(
+      new Set(timeValidShares.map((share) => share.patientUserId))
+    );
+    const consentByPatientUserId = new Map(
+      (await Promise.all(
+        consentPatientUserIds.map(async (consentPatientUserId) => {
+          const consent = await prisma.patientConsent.findUnique({
+            where: {
+              patientUserId_purpose: {
+                patientUserId: consentPatientUserId,
+                purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+              },
+            },
+          });
+          return [consentPatientUserId, consent] as const;
+        })
+      ))
+    );
+    const validShares = timeValidShares.filter((share) => {
+      const consent = consentByPatientUserId.get(share.patientUserId);
+      return Boolean(
+        consent?.isGranted &&
+        consent.id === share.consentId &&
+        consent.patientUserId === share.patientUserId &&
+        consent.purpose === ConsentPurpose.CARE_RECORD_PROCESSING
+      );
     });
 
     if (validShares.length === 0) {
@@ -2067,7 +2187,12 @@ export class MedicalRecordsService {
     const activeItems = [];
     for (const share of validShares) {
       const doc = docById.get(String(share.documentId));
-      if (!doc || doc.status !== MedicalDocumentStatus.ACTIVE) continue;
+      if (
+        !doc ||
+        doc.status !== MedicalDocumentStatus.ACTIVE ||
+        String(doc.patientUserId) !== share.patientUserId ||
+        String(doc.patientId) !== share.patientId
+      ) continue;
 
       const patient = patientById.get(String(share.patientId));
 
@@ -2196,11 +2321,49 @@ export class MedicalRecordsService {
       );
     }
 
+    const consent = await prisma.patientConsent.findUnique({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: share.patientUserId,
+          purpose: ConsentPurpose.CARE_RECORD_PROCESSING,
+        },
+      },
+    });
+    if (
+      !consent ||
+      consent.id !== share.consentId ||
+      !consent.isGranted ||
+      consent.patientUserId !== share.patientUserId ||
+      consent.purpose !== ConsentPurpose.CARE_RECORD_PROCESSING
+    ) {
+      await auditService.record({
+        actorId: userId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'MedicalDocumentShare',
+        resourceId: shareId,
+        ipAddress: trace?.ipAddress,
+        userAgent: trace?.userAgent,
+        details: {
+          reason: 'Provider access blocked because patient care-record consent is no longer active',
+        },
+      });
+      throw new AppError(
+        ErrorCodes.INSUFFICIENT_PERMISSIONS,
+        'Patient care-record consent has been withdrawn or is no longer valid. Access is blocked.',
+        403
+      );
+    }
+
     const doc = await prisma.medicalDocument.findUnique({
       where: { id: share.documentId },
     });
 
-    if (!doc || doc.status !== MedicalDocumentStatus.ACTIVE) {
+    if (
+      !doc ||
+      doc.status !== MedicalDocumentStatus.ACTIVE ||
+      doc.patientUserId !== share.patientUserId ||
+      doc.patientId !== share.patientId
+    ) {
       throw new AppError(
         ErrorCodes.RESOURCE_NOT_FOUND,
         'The underlying medical document is no longer available.',
@@ -2211,6 +2374,7 @@ export class MedicalRecordsService {
     const downloaded = await this.storageProvider.downloadPatientDocument({
       driveFileId: doc.driveFileId,
     });
+    verifyStoredMedicalDocumentIntegrity(doc, downloaded.fileBuffer);
 
     const now = new Date();
     const updatedShare = await prisma.medicalDocumentShare.update({

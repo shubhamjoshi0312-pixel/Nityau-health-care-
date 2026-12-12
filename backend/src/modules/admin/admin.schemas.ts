@@ -46,8 +46,7 @@ export const createManagedUserSchema = z
 export const updateUserStatusSchema = z
   .object({
     isActive: z.boolean({
-      required_error: 'isActive boolean is required',
-      invalid_type_error: 'isActive must be a boolean',
+      error: 'isActive must be a boolean',
     }),
     reason: z
       .string()
