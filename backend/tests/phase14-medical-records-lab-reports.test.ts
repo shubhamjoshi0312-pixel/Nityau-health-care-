@@ -1241,6 +1241,38 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage3.status, 200);
     assert.equal(stage3.body.data.eventHistory.length, 3);
 
+    // A lab cannot mark a report ready through the sample-status endpoint without uploading a private report.
+    const prematureReportReady = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'REPORT_READY',
+        },
+      }
+    );
+    assert.equal(prematureReportReady.status, 422);
+
+    // Sample workflow cannot move backwards after processing has started.
+    const backwardsSampleTransition = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(backwardsSampleTransition.status, 422);
+
     // Mandatory reason enforcement: RECOLLECTION_REQUIRED or REJECTED without reason -> 422
     const missingReasonRes = await sendRequest(
       baseUrl,
@@ -1276,6 +1308,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       validRecollectionRes.body.data.status,
       'RECOLLECTION_REQUIRED'
     );
+    assert.equal(validRecollectionRes.body.data.collectedAt, null);
 
     // Verify Lab Dashboard Overview returns summary counts, UPI VPA-only payout mode, and barcode search filter
     const dashboardRes = await sendRequest(
