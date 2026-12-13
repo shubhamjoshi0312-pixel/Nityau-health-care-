@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AppError } from '../../common/errors/app-error.js';
 
 const shortText = (max: number) => z.string().trim().min(1).max(max);
 
@@ -64,15 +65,7 @@ export function parsePrescriptionInput<T>(schema: z.ZodType<T>, value: unknown):
       field: issue.path.join('.'),
       message: issue.message,
     }));
-    const error = new Error(details[0]?.message || 'Invalid prescription payload') as Error & {
-      statusCode?: number;
-      code?: string;
-      details?: unknown;
-    };
-    error.statusCode = 422;
-    error.code = 'VALIDATION_ERROR';
-    error.details = details;
-    throw error;
+    throw AppError.validation(details[0]?.message || 'Invalid prescription payload', details);
   }
   return parsed.data;
 }
