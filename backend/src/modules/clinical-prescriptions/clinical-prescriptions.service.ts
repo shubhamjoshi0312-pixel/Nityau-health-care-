@@ -84,23 +84,26 @@ export class ClinicalPrescriptionsService {
       throw AppError.conflict('A prescription record already exists for this consultation.');
     }
 
-    const created = await prisma.clinicalPrescription.create({
-      data: {
-        bookingId: booking.id,
-        patientUserId: patient.userId,
-        doctorUserId,
-        status: ClinicalPrescriptionStatus.DRAFT,
-        currentVersion: 1,
-      },
-    });
-    const firstVersion = await prisma.clinicalPrescriptionVersion.create({
-      data: {
-        prescriptionId: created.id,
-        version: 1,
-        status: ClinicalPrescriptionVersionStatus.DRAFT,
-        contentJson: JSON.stringify(input.content),
-        createdByUserId: doctorUserId,
-      },
+    const { created, firstVersion } = await prisma.$transaction(async (tx) => {
+      const created = await tx.clinicalPrescription.create({
+        data: {
+          bookingId: booking.id,
+          patientUserId: patient.userId,
+          doctorUserId,
+          status: ClinicalPrescriptionStatus.DRAFT,
+          currentVersion: 1,
+        },
+      });
+      const firstVersion = await tx.clinicalPrescriptionVersion.create({
+        data: {
+          prescriptionId: created.id,
+          version: 1,
+          status: ClinicalPrescriptionVersionStatus.DRAFT,
+          contentJson: JSON.stringify(input.content),
+          createdByUserId: doctorUserId,
+        },
+      });
+      return { created, firstVersion };
     });
 
     return {
@@ -275,32 +278,36 @@ export class ClinicalPrescriptionsService {
     }
     const rows = await prisma.clinicalPrescription.findMany({
       where: { patientUserId },
-      include: {
-        versions: {
-          where: {
-            status: {
-              in: [
-                ClinicalPrescriptionVersionStatus.ISSUED,
-                ClinicalPrescriptionVersionStatus.SUPERSEDED,
-              ],
-            },
-          },
-          orderBy: { version: 'desc' },
-        },
-      },
       orderBy: { updatedAt: 'desc' },
       take: 100,
     });
-
+    if (!rows.length) return { items: [] };
+    const versions = await prisma.clinicalPrescriptionVersion.findMany({
+      where: {
+        prescriptionId: { in: rows.map((row) => row.id) },
+        status: {
+          in: [
+            ClinicalPrescriptionVersionStatus.ISSUED,
+            ClinicalPrescriptionVersionStatus.SUPERSEDED,
+          ],
+        },
+      },
+      orderBy: { version: 'desc' },
+      take: 300,
+    });
+    const byPrescription = new Map(rows.map((row) => [row.id, row]));
     return {
-      items: rows.flatMap((row) => row.versions.map((version) => ({
-        id: row.id,
-        bookingId: row.bookingId,
-        status: version.status,
-        isLatestIssuedVersion: version.version === row.currentVersion &&
-          row.status === ClinicalPrescriptionStatus.ISSUED,
-        version: serializeVersion(version),
-      }))),
+      items: versions.map((version) => {
+        const row = byPrescription.get(version.prescriptionId)!;
+        return {
+          id: row.id,
+          bookingId: row.bookingId,
+          status: version.status,
+          isLatestIssuedVersion: version.version === row.currentVersion &&
+            row.status === ClinicalPrescriptionStatus.ISSUED,
+          version: serializeVersion(version),
+        };
+      }),
     };
   }
 
