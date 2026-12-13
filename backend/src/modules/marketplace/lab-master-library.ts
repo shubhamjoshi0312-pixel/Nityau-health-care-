@@ -25,7 +25,8 @@ export type DiagnosticTestCategory =
 export type DiagnosticCatalogItemType =
   | 'INDIVIDUAL_TEST'
   | 'CLINICAL_PROFILE'
-  | 'DIAGNOSTIC_PACKAGE';
+  | 'DIAGNOSTIC_PACKAGE'
+  | 'IMAGING_PROCEDURE';
 
 export interface LabMasterTestEntry {
   testCode: string;
@@ -107,6 +108,7 @@ function createPendingReviewEntry(input: {
   hindiName: string;
   category: DiagnosticTestCategory;
   homeCollectionSupported: boolean;
+  itemType?: DiagnosticCatalogItemType;
 }): LabMasterTestEntry {
   const home = input.homeCollectionSupported;
   return {
@@ -116,7 +118,7 @@ function createPendingReviewEntry(input: {
     hindiName: input.hindiName,
     aliases: [input.englishName],
     category: input.category,
-    itemType: 'INDIVIDUAL_TEST',
+    itemType: input.itemType ?? 'INDIVIDUAL_TEST',
     sampleType: 'Lab-specific specimen; confirm the performing laboratory\'s validated SOP before collection.',
     preparationInstructions: 'No universal preparation instruction is published. Follow the ordering clinician and performing laboratory\'s validated instructions.',
     preparationInstructionsHindi: 'इस जाँच की तैयारी लैब की सत्यापित प्रक्रिया और डॉक्टर के निर्देश के अनुसार होगी। पहले लैब से पुष्टि करें।',
@@ -673,6 +675,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'छाती का एक्स-रे',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-XRAY-ABD',
@@ -680,6 +683,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'पेट का एक्स-रे',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-XRAY-SPINE',
@@ -687,6 +691,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'रीढ़ की हड्डी का एक्स-रे',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-XRAY-LIMB',
@@ -694,6 +699,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'हाथ-पैर की हड्डी का एक्स-रे',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-USG-ABD',
@@ -701,6 +707,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'पूरे पेट का अल्ट्रासाउंड',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-USG-PELVIS',
@@ -708,6 +715,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'पेल्विस अल्ट्रासाउंड',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-USG-OBST',
@@ -715,6 +723,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'गर्भावस्था अल्ट्रासाउंड',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-USG-THY',
@@ -722,6 +731,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'थायरॉइड अल्ट्रासाउंड',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-DOPPLER',
@@ -729,6 +739,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'कलर डॉप्लर जाँच',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-CT-BRAIN',
@@ -736,6 +747,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'सीटी ब्रेन स्कैन',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-CT-CHEST',
@@ -743,6 +755,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'सीटी चेस्ट स्कैन',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-CT-ABD',
@@ -750,6 +763,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'सीटी एब्डोमेन स्कैन',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-MRI-BRAIN',
@@ -757,6 +771,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'एमआरआई ब्रेन',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-MRI-SPINE',
@@ -764,6 +779,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'एमआरआई स्पाइन',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-MRI-JOINT',
@@ -771,6 +787,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'एमआरआई जोड़',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-MAMMO',
@@ -778,6 +795,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'मैमोग्राफी',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-DEXA',
@@ -785,6 +803,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'हड्डियों की घनत्व जाँच (DEXA)',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-ECHO',
@@ -792,6 +811,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: '2डी इकोकार्डियोग्राफी',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-PFT',
@@ -799,6 +819,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'फेफड़ों की कार्यक्षमता जाँच (PFT)',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
   createPendingReviewEntry({
     testCode: 'LAB-RAD-EEG',
@@ -806,6 +827,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     hindiName: 'ईईजी मस्तिष्क तरंग जाँच',
     category: 'RADIOLOGY_AND_IMAGING',
     homeCollectionSupported: false,
+    itemType: 'IMAGING_PROCEDURE',
   }),
 ];
 
