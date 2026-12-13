@@ -523,6 +523,18 @@ export const saveLabClinicalReviewSchema = z
   });
 
 
+export const labMasterTestSearchQuerySchema = z
+  .object({
+    category: z.string().trim().max(60).optional(),
+    itemType: z.string().trim().max(40).optional(),
+    search: z.string().trim().max(120).optional(),
+    homeCollectionOnly: z
+      .union([z.boolean(), z.string()])
+      .optional()
+      .transform((value) => value === true || value === 'true'),
+  })
+  .strict();
+
 export const publicCatalogSearchQuerySchema = z
   .object({
     partnerCategory: z.nativeEnum(PartnerCategory).optional(),
