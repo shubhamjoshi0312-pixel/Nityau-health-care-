@@ -210,13 +210,35 @@ describe('Clinical encounter and prescription lifecycle', () => {
       },
     });
     assert.ok(consent?.grantedAt);
-    await prisma.patientConsent.update({
-      where: { id: consent!.id },
-      data: { isGranted: false, revokedAt: new Date(), grantedAt: null },
+    const consentKey = {
+      patientUserId_purpose: {
+        patientUserId: actors.patientUserId,
+        purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+      },
+    };
+    await prisma.patientConsent.upsert!({
+      where: consentKey,
+      create: {
+        patientUserId: actors.patientUserId,
+        purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+        isGranted: false,
+        consentVersion: '1.0',
+        revokedAt: new Date(),
+        grantedAt: null,
+      },
+      update: { isGranted: false, revokedAt: new Date(), grantedAt: null },
     });
-    await prisma.patientConsent.update({
-      where: { id: consent!.id },
-      data: { isGranted: true, revokedAt: null, grantedAt: new Date(Date.now() + 1000) },
+    await prisma.patientConsent.upsert!({
+      where: consentKey,
+      create: {
+        patientUserId: actors.patientUserId,
+        purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+        isGranted: true,
+        consentVersion: '1.0',
+        revokedAt: null,
+        grantedAt: new Date(Date.now() + 1000),
+      },
+      update: { isGranted: true, revokedAt: null, grantedAt: new Date(Date.now() + 1000) },
     });
 
     await assert.rejects(
