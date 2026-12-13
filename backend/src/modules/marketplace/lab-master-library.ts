@@ -640,7 +640,7 @@ const ADDITIONAL_DIAGNOSTIC_TESTS: ReadonlyArray<LabMasterTestEntry> = [
     homeCollectionSupported: false,
   }),
   createPendingReviewEntry({
-    testCode: 'LAB-CYT-PAP',
+    testCode: 'LAB-CYT-LBC',
     englishName: 'Pap Smear Cytology',
     hindiName: 'पैप स्मीयर जाँच',
     category: 'CYTOLOGY',
