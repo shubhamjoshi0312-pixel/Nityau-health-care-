@@ -2258,6 +2258,8 @@ class NityaAyuSecurityAndPersistenceTest {
     assertEquals("2026-10-21", edit.newReportedEdd)
     assertEquals("Updated according to ultrasound report", edit.changeReason)
     assertTrue("Another patient must not read this pregnancy history", dao.getHistory("patient_history_B", "preg_history_1").first().isEmpty())
+    assertEquals("Patient history view must include all pregnancy date events", 2, dao.getHistoryForPatient("patient_history_A").first().size)
+    assertTrue("Another patient must not see any pregnancy date history", dao.getHistoryForPatient("patient_history_B").first().isEmpty())
 
     // Saving unchanged dates updates the current row but must not create a misleading audit event.
     dao.upsertWithHistory(changed.copy(updatedAt = 300L), "No date change")
