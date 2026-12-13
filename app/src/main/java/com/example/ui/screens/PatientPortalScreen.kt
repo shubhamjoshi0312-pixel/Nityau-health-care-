@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import java.io.ByteArrayOutputStream
 import android.content.Intent
 import android.provider.OpenableColumns
 import android.util.Base64
@@ -2947,10 +2948,20 @@ private fun SmartMedicalMemoryTimeline(
                 if (index >= 0) name = cursor.getString(index)?.takeIf { it.isNotBlank() } ?: name
               }
             }
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-              ?: error("Could not read the selected file.")
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+              val output = ByteArrayOutputStream()
+              val buffer = ByteArray(8 * 1024)
+              var totalBytes = 0
+              while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                totalBytes += count
+                require(totalBytes <= 10 * 1024 * 1024) { "File must be 10 MB or smaller." }
+                output.write(buffer, 0, count)
+              }
+              output.toByteArray()
+            } ?: error("Could not read the selected file.")
             require(bytes.isNotEmpty()) { "The selected file is empty." }
-            require(bytes.size <= 10 * 1024 * 1024) { "File must be 10 MB or smaller." }
             Triple(name.take(200), mime, bytes)
           }
         }
