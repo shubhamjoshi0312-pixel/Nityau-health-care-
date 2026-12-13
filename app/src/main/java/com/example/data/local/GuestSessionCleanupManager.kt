@@ -45,7 +45,8 @@ class GuestSessionCleanupManager(
     val pregnanciesDeleted = pregnancyDao?.deleteExpiredGuestPregnancies(cutoff, activeGuestSessionId) ?: 0
     val expiredAppointmentIds = appointmentDao?.getExpiredGuestAppointmentIds(cutoff, activeGuestSessionId).orEmpty()
     val appointmentsDeleted = appointmentDao?.deleteExpiredGuestAppointments(cutoff, activeGuestSessionId) ?: 0
-    if (appContext != null) expiredAppointmentIds.forEach { id -> runCatching { PregnancyAppointmentAlarmScheduler.cancel(appContext, id) } }
+    val cleanupContext = appContext
+    if (cleanupContext != null) expiredAppointmentIds.forEach { id -> runCatching { PregnancyAppointmentAlarmScheduler.cancel(cleanupContext, id) } }
     return GuestCleanupReport(
       contactsRemoved = contactsDeleted,
       remindersRemoved = remindersDeleted,
@@ -67,7 +68,8 @@ class GuestSessionCleanupManager(
     val pregnanciesDeleted = pregnancyDao?.deleteGuestPregnanciesForSession(guestSessionId) ?: 0
     val appointmentIds = appointmentDao?.getAppointmentIdsForPatient(guestSessionId).orEmpty()
     val appointmentsDeleted = appointmentDao?.deleteGuestAppointmentsForSession(guestSessionId) ?: 0
-    if (appContext != null) appointmentIds.forEach { id -> runCatching { PregnancyAppointmentAlarmScheduler.cancel(appContext, id) } }
+    val cleanupContext = appContext
+    if (cleanupContext != null) appointmentIds.forEach { id -> runCatching { PregnancyAppointmentAlarmScheduler.cancel(cleanupContext, id) } }
     return GuestCleanupReport(
       contactsRemoved = contactsDeleted,
       remindersRemoved = remindersDeleted,
