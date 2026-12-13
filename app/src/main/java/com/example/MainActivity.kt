@@ -893,6 +893,11 @@ class MainActivity : ComponentActivity() {
   companion object {
     private const val KEY_PENDING_NOTIFICATION_EVENT_ID = "key_pending_notification_event_id"
     private const val KEY_PENDING_NOTIFICATION_PATIENT_ID = "key_pending_notification_patient_id"
+    private const val KEY_PENDING_PREGNANCY_APPOINTMENT_OPEN = "key_pending_pregnancy_appointment_open"
+    internal const val ACTION_OPEN_PREGNANCY_APPOINTMENT = "com.example.ACTION_OPEN_PREGNANCY_APPOINTMENT"
+
+    internal fun isPregnancyAppointmentReminderIntent(intent: Intent?): Boolean =
+      intent?.action == ACTION_OPEN_PREGNANCY_APPOINTMENT
 
     /**
      * Extracts an explicit, valid `EXTRA_NOTIFICATION_EVENT_ID` from [intent] if and only if
@@ -930,6 +935,7 @@ class MainActivity : ComponentActivity() {
   private val openMedicineRemindersTrigger = mutableIntStateOf(0)
   private val notificationPatientIdState = mutableStateOf<String?>(null)
   private val notificationEventIdState = mutableStateOf<String?>(null)
+  private val openPregnancyAppointmentTrigger = mutableIntStateOf(0)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -939,7 +945,16 @@ class MainActivity : ComponentActivity() {
       savedInstanceState?.getString(KEY_PENDING_NOTIFICATION_EVENT_ID)
     notificationPatientIdState.value =
       savedInstanceState?.getString(KEY_PENDING_NOTIFICATION_PATIENT_ID)
+    openPregnancyAppointmentTrigger.intValue =
+      savedInstanceState?.getInt(KEY_PENDING_PREGNANCY_APPOINTMENT_OPEN) ?: 0
 
+    if (isPregnancyAppointmentReminderIntent(intent)) {
+      openPregnancyAppointmentTrigger.intValue++
+    }
+
+    if (isPregnancyAppointmentReminderIntent(intent)) {
+      openPregnancyAppointmentTrigger.intValue++
+    }
     val extracted = extractAndStripExplicitNotificationIntent(intent)
     if (extracted != null) {
       val (explicitEventId, patientId) = extracted
@@ -962,6 +977,7 @@ class MainActivity : ComponentActivity() {
           NityaAyuAppRoot(
             initialOpenReminders = openMedicineRemindersTrigger.intValue > 0,
             openRemindersTrigger = openMedicineRemindersTrigger.intValue,
+            openPregnancyTrigger = openPregnancyAppointmentTrigger.intValue,
             notificationPatientId = notificationPatientIdState.value,
             notificationEventId = notificationEventIdState.value,
             userPreferences = userPreferences,
@@ -997,6 +1013,7 @@ class MainActivity : ComponentActivity() {
     super.onSaveInstanceState(outState)
     outState.putString(KEY_PENDING_NOTIFICATION_EVENT_ID, notificationEventIdState.value)
     outState.putString(KEY_PENDING_NOTIFICATION_PATIENT_ID, notificationPatientIdState.value)
+    outState.putInt(KEY_PENDING_PREGNANCY_APPOINTMENT_OPEN, openPregnancyAppointmentTrigger.intValue)
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -1016,6 +1033,7 @@ class MainActivity : ComponentActivity() {
 fun NityaAyuAppRoot(
   initialOpenReminders: Boolean,
   openRemindersTrigger: Int = 0,
+  openPregnancyTrigger: Int = 0,
   notificationPatientId: String? = null,
   notificationEventId: String? = null,
   userPreferences: AppUserPreferences,
@@ -1221,6 +1239,7 @@ fun NityaAyuAppRoot(
           isHindi = userPreferences.isHindi,
           initialTab = initialTab,
           openRemindersTrigger = effectivePortalRemindersTrigger,
+          openPregnancyTrigger = openPregnancyTrigger,
           onLanguageToggle = onToggleLanguage,
           onLogout = {
             terminateSessionAndReturnToAuth()
