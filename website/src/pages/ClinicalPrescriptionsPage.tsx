@@ -10,6 +10,17 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
+type SpeechResultEvent = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  onresult: ((event: SpeechResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+};
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
 const EMPTY_CONTENT: PrescriptionContent = {
   investigations: [],
   medicines: [],
@@ -30,14 +41,15 @@ function contentJson(value: PrescriptionContent | null | undefined): string {
 
 export const ClinicalPrescriptionsPage: React.FC = () => {
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const isDoctor = user?.role === 'DOCTOR';
   const [doctorItems, setDoctorItems] = useState<DoctorPrescription[]>([]);
   const [patientItems, setPatientItems] = useState<PatientPrescription[]>([]);
   const [notifications, setNotifications] = useState<PrescriptionNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [selectedId, setSelectedId] = useState('');
-  const [editorText, setEditorText] = useState('');
+  const [editorContent, setEditorContent] = useState<PrescriptionContent>(EMPTY_CONTENT);
+  const [voiceListening, setVoiceListening] = useState(false);
   const [amendmentReason, setAmendmentReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -74,7 +86,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
 
   const selected = doctorItems.find((item) => item.id === selectedId) ?? null;
   useEffect(() => {
-    setEditorText(contentJson(selected?.version?.content));
+    setEditorContent(selected?.version?.content ?? EMPTY_CONTENT);
     setAmendmentReason('');
   }, [selectedId, selected?.currentVersion]);
 
@@ -82,13 +94,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
     if (!selected) return;
     setError('');
     setSuccess('');
-    let parsed: PrescriptionContent;
-    try {
-      parsed = JSON.parse(editorText) as PrescriptionContent;
-    } catch {
-      setError(t('पर्ची का JSON सही नहीं है। कृपया टेक्स्ट ठीक करें।', 'The prescription JSON is invalid. Please correct it.'));
-      return;
-    }
+    const parsed: PrescriptionContent = editorContent;
     if (selected.hasIssuedHistory && amendmentReason.trim().length < 5) {
       setError(t('जारी पर्ची बदलने का कारण कम से कम 5 अक्षरों में लिखें।', 'Enter an amendment reason of at least 5 characters.'));
       return;
@@ -105,7 +111,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
 
   const confirm = async () => {
     if (!selected) return;
-    if (editorText.trim() !== contentJson(selected.version?.content).trim()) {
+    if (JSON.stringify(editorContent) !== JSON.stringify(selected.version?.content ?? EMPTY_CONTENT)) {
       setError(t('पहले बदलाव सेव करें। बिना सेव किए टेक्स्ट की पुष्टि नहीं होगी।', 'Save your edits first. Unsaved text cannot be confirmed.'));
       return;
     }
@@ -170,8 +176,76 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
               <h2>{t('पर्ची की समीक्षा', 'Review prescription')} • v{selected.currentVersion}</h2>
               <p>{t('स्थिति:', 'Status:')} {selected.status}</p>
               {selected.status === 'ISSUED' && <p>{t('यह पर्ची पहले जारी हो चुकी है। बदलाव करने पर नया संस्करण बनेगा; पुराना संस्करण सुरक्षित रहेगा।', 'This prescription has already been issued. Editing creates a new version and preserves the previous one.')}</p>}
-              <label htmlFor="clinical-prescription-json" style={{ display: 'block', fontWeight: 700, marginBottom: 6 }}>{t('पर्ची का विवरण (संपादन योग्य JSON)', 'Prescription details (editable JSON)')}</label>
-              <textarea id="clinical-prescription-json" value={editorText} onChange={(event) => setEditorText(event.target.value)} rows={18} spellCheck={false} style={{ width: '100%', fontFamily: 'monospace', fontSize: '0.9rem', padding: '0.8rem', border: '1px solid #b9c9c0', borderRadius: 8 }} />
+              <div style={{ display: 'grid', gap: '1rem' }}>
+                <section>
+                  <h3>{t('जाँचें / टेस्ट', 'Investigations / tests')}</h3>
+                  {editorContent.investigations.map((item, index) => <div key={index} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 8, padding: 10, marginBottom: 8, border: '1px solid #d8e2dc', borderRadius: 8 }}>
+                    <label>{t('जाँच का नाम', 'Test name')}<input value={item.name} onChange={(e) => setEditorContent((prev) => ({ ...prev, investigations: prev.investigations.map((x, i) => i === index ? { ...x, name: e.target.value } : x) }))} /></label>
+                    <label>{t('कोड (यदि हो)', 'Code (optional)')}<input value={item.code ?? ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, investigations: prev.investigations.map((x, i) => i === index ? { ...x, code: e.target.value } : x) }))} /></label>
+                    <label>{t('निर्देश', 'Instructions')}<input value={item.instructions ?? ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, investigations: prev.investigations.map((x, i) => i === index ? { ...x, instructions: e.target.value } : x) }))} /></label>
+                    <button type="button" className="btn btn-secondary" onClick={() => setEditorContent((prev) => ({ ...prev, investigations: prev.investigations.filter((_, i) => i !== index) }))}>{t('हटाएँ', 'Remove')}</button>
+                  </div>)}
+                  <button type="button" className="btn btn-secondary" disabled={editorContent.investigations.length >= 40} onClick={() => setEditorContent((prev) => ({ ...prev, investigations: [...prev.investigations, { name: '' }] }))}>{t('+ जाँच जोड़ें', '+ Add test')}</button>
+                </section>
+                <section>
+                  <h3>{t('दवाइयाँ', 'Medicines')}</h3>
+                  {editorContent.medicines.map((item, index) => <div key={index} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 8, padding: 10, marginBottom: 8, border: '1px solid #d8e2dc', borderRadius: 8 }}>
+                    {([
+                      ['name', t('दवा का नाम', 'Medicine name')], ['strength', t('ताकत', 'Strength')],
+                      ['dosageForm', t('रूप (टैबलेट/सिरप)', 'Form (tablet/syrup)')], ['dose', t('एक बार की खुराक', 'Dose')],
+                      ['route', t('कैसे लें (मुंह आदि)', 'Route')], ['frequency', t('कितनी बार', 'Frequency')],
+                      ['duration', t('कितने दिन', 'Duration')], ['instructions', t('खास निर्देश', 'Extra instructions')],
+                    ] as const).map(([key, label]) => <label key={key}>{label}<input value={item[key] ?? ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, medicines: prev.medicines.map((x, i) => i === index ? { ...x, [key]: e.target.value } : x) }))} /></label>)}
+                    <button type="button" className="btn btn-secondary" onClick={() => setEditorContent((prev) => ({ ...prev, medicines: prev.medicines.filter((_, i) => i !== index) }))}>{t('दवा हटाएँ', 'Remove medicine')}</button>
+                  </div>)}
+                  <button type="button" className="btn btn-secondary" disabled={editorContent.medicines.length >= 40} onClick={() => setEditorContent((prev) => ({ ...prev, medicines: [...prev.medicines, { name: '', strength: '', dosageForm: '', dose: '', route: '', frequency: '', duration: '' }] }))}>{t('+ दवा जोड़ें', '+ Add medicine')}</button>
+                </section>
+                <section>
+                  <h3>{t('इंजेक्शन / इंजेक्टेबल', 'Injections / injectables')}</h3>
+                  {editorContent.injectables.map((item, index) => <div key={index} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 8, padding: 10, marginBottom: 8, border: '1px solid #d8e2dc', borderRadius: 8 }}>
+                    {([
+                      ['name', t('नाम', 'Name')], ['strength', t('ताकत', 'Strength')], ['dose', t('खुराक', 'Dose')],
+                      ['route', t('कैसे देना है', 'Route')], ['frequency', t('कितनी बार', 'Frequency')],
+                      ['duration', t('कितने दिन', 'Duration')], ['setting', t('कहाँ देना है', 'Setting')],
+                      ['instructions', t('निर्देश', 'Instructions')],
+                    ] as const).map(([key, label]) => <label key={key}>{label}<input value={item[key] ?? ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, injectables: prev.injectables.map((x, i) => i === index ? { ...x, [key]: e.target.value } : x) }))} /></label>)}
+                    <p style={{ gridColumn: '1/-1', margin: 0 }}>{t('यह केवल योग्य स्वास्थ्यकर्मी द्वारा दिया जा सकता है।', 'Must be administered by a qualified healthcare professional.')}</p>
+                    <button type="button" className="btn btn-secondary" onClick={() => setEditorContent((prev) => ({ ...prev, injectables: prev.injectables.filter((_, i) => i !== index) }))}>{t('हटाएँ', 'Remove')}</button>
+                  </div>)}
+                  <button type="button" className="btn btn-secondary" disabled={editorContent.injectables.length >= 20} onClick={() => setEditorContent((prev) => ({ ...prev, injectables: [...prev.injectables, { name: '', strength: '', dose: '', route: '', frequency: '', duration: '', administrationBy: 'QUALIFIED_HEALTHCARE_PROFESSIONAL' }] }))}>{t('+ इंजेक्शन जोड़ें', '+ Add injectable')}</button>
+                </section>
+                <section>
+                  <h3>{t('फॉलो-अप / अस्पताल बुलाना', 'Follow-up / hospital visit')}</h3>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={editorContent.followUp.required} onChange={(e) => setEditorContent((prev) => ({ ...prev, followUp: { ...prev.followUp, required: e.target.checked, ...(!e.target.checked ? { reason: undefined, facilityName: undefined, facilityAddress: undefined, appointmentAt: undefined } : {}) } }))} />{t('मरीज को फॉलो-अप के लिए बुलाना है', 'Patient needs a follow-up visit')}</label>
+                  {editorContent.followUp.required && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 8, marginTop: 8 }}>
+                    <label>{t('कारण (ज़रूरी)', 'Reason (required)')}<input value={editorContent.followUp.reason ?? ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, followUp: { ...prev.followUp, reason: e.target.value } }))} /></label>
+                    <label>{t('क्लिनिक / अस्पताल', 'Clinic / hospital')}<input value={editorContent.followUp.facilityName ?? ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, followUp: { ...prev.followUp, facilityName: e.target.value } }))} /></label>
+                    <label>{t('पता', 'Address')}<input value={editorContent.followUp.facilityAddress ?? ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, followUp: { ...prev.followUp, facilityAddress: e.target.value } }))} /></label>
+                    <label>{t('तारीख और समय', 'Date and time')}<input type="datetime-local" value={editorContent.followUp.appointmentAt ? new Date(editorContent.followUp.appointmentAt).toISOString().slice(0,16) : ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, followUp: { ...prev.followUp, appointmentAt: e.target.value ? new Date(e.target.value).toISOString() : undefined } }))} /></label>
+                  </div>}
+                </section>
+                <section>
+                  <h3>{t('डॉक्टर की सलाह', 'Doctor advice')}</h3>
+                  <textarea value={editorContent.advice} onChange={(e) => setEditorContent((prev) => ({ ...prev, advice: e.target.value }))} rows={4} maxLength={4000} style={{ width: '100%', padding: 10, border: '1px solid #b9c9c0', borderRadius: 8 }} />
+                  <button type="button" className="btn btn-secondary" disabled={voiceListening} onClick={() => {
+                    const speechWindow = window as unknown as { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor };
+                    const SpeechRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+                    if (!SpeechRecognition) { setError(t('इस ब्राउज़र में आवाज़ से लिखना उपलब्ध नहीं है। कृपया टाइप करें।', 'Voice dictation is not supported in this browser. Please type instead.')); return; }
+                    const recognition = new SpeechRecognition();
+                    recognition.lang = language === 'HI' ? 'hi-IN' : 'en-IN';
+                    recognition.interimResults = false;
+                    recognition.onresult = (event) => {
+                      const transcript = Array.from(event.results).map((result) => result[0]?.transcript ?? '').join(' ').trim();
+                      if (transcript) setEditorContent((prev) => ({ ...prev, advice: prev.advice ? prev.advice + '\\n' + transcript : transcript }));
+                    };
+                    recognition.onerror = () => { setError(t('आवाज़ साफ़ नहीं मिली। कृपया दोबारा बोलें या टाइप करें।', 'Voice was not captured clearly. Please retry or type instead.')); setVoiceListening(false); };
+                    recognition.onend = () => setVoiceListening(false);
+                    setVoiceListening(true);
+                    recognition.start();
+                  }}>{voiceListening ? t('सुन रहा है…', 'Listening…') : t('🎙️ सलाह बोलकर लिखें', '🎙️ Dictate advice')}</button>
+                  <p style={{ fontSize: '0.82rem', color: 'var(--nitya-text-muted)' }}>{t('आवाज़ का टेक्स्ट केवल ड्राफ्ट में जोड़ा जाएगा। दवा, खुराक या इंजेक्शन की पहचान अपने आप नहीं होगी; डॉक्टर हर विवरण जाँचकर पुष्टि करेंगे।', 'Voice is transcribed into draft advice only. It does not identify medicines, doses or injections automatically; the doctor must review every detail.')}</p>
+                </section>
+              </div>
               {selected.hasIssuedHistory && <>
                 <label htmlFor="amendment-reason" style={{ display: 'block', fontWeight: 700, margin: '0.8rem 0 0.3rem' }}>{t('बदलाव का कारण', 'Reason for amendment')}</label>
                 <textarea id="amendment-reason" value={amendmentReason} onChange={(event) => setAmendmentReason(event.target.value)} rows={2} maxLength={500} style={{ width: '100%', padding: '0.7rem', borderRadius: 8, border: '1px solid #b9c9c0' }} />
