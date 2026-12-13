@@ -12,10 +12,10 @@ Help a pregnant or recently delivered woman understand the next safe step, keep 
 ### 1. Pregnancy profile and date calculator
 - Capture LMP (first day of last menstrual period), whether the date is certain, cycle regularity if known, and source of dating.
 - Calculate estimated gestational age in weeks + days and an estimated due date (EDD) from LMP only when appropriate.
-- Clearly label the EDD as an estimate. Allow a clinician-confirmed EDD and dating ultrasound result to be recorded separately with date, source, and clinician attribution; do not silently overwrite the original LMP.
+- Clearly label the LMP-derived EDD as an estimate. A patient-entered date they report was given by a clinician must be stored and displayed as **patient-reported clinician advice**, never as verified. Only an authenticated, authorised clinician/staff workflow may mark an EDD as verified, recording verifier identity, role, verification timestamp, source/document, and audit event. Keep the LMP-derived estimate and original LMP unchanged.
 - Support multiple pregnancy, prior pregnancy, known high-risk factors, and emergency contact as optional, consented fields.
 - Record actual delivery date, place/type of delivery, and postpartum start date; preserve the pregnancy timeline as history.
-- If LMP is unknown/uncertain, cycles irregular, or ultrasound dating differs, show "doctor confirmation needed"; never present a false exact due date.
+- If LMP is unknown/uncertain, cycles irregular, or ultrasound dating differs, show "doctor confirmation needed"; never present a false exact due date. Patient-entered source text or an uploaded document alone must not set clinician-verification status.
 
 ### 2. Symptom question flow ("Mujhe kya ho raha hai?")
 - Accept typed Hindi/English questions and structured symptom choices; voice input can be a later enhancement.
