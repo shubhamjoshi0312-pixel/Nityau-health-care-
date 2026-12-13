@@ -33,8 +33,6 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
 
     val reminderId = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_REMINDER_ID) ?: return
     val patientId = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_PATIENT_ID) ?: ""
-    val medName = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_MEDICINE_NAME) ?: "Prescribed Medication"
-    val dosage = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_DOSAGE) ?: "Scheduled Dose"
     val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
     // Notification permission controls the visual notification only. Do not
@@ -45,16 +43,13 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
         context, Manifest.permission.POST_NOTIFICATIONS
       ) == PackageManager.PERMISSION_GRANTED
 
-    val audioPreference = try {
+    val audioAlertsEnabled = try {
       runBlocking {
-        val prefs = AppPreferencesRepository.getInstance(context).preferencesFlow.first()
-        Pair(prefs.audioAlertsEnabled, prefs.isHindi)
+        AppPreferencesRepository.getInstance(context).preferencesFlow.first().audioAlertsEnabled
       }
     } catch (_: Exception) {
-      Pair(true, false)
+      true
     }
-    val audioAlertsEnabled = audioPreference.first
-    val isHindi = audioPreference.second
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val alarmAudioAttributes = AudioAttributes.Builder()
@@ -64,13 +59,13 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       val channelId = if (audioAlertsEnabled) CHANNEL_ID_AUDIO else CHANNEL_ID_SILENT
       val channel = NotificationChannel(
         channelId,
-        if (audioAlertsEnabled) "Medication Reminders — Sound" else "Medication Reminders — Silent",
+        if (audioAlertsEnabled) "दवाई रिमाइंडर — आवाज़ सहित" else "दवाई रिमाइंडर — बिना आवाज़",
         NotificationManager.IMPORTANCE_HIGH
       ).apply {
         description = if (audioAlertsEnabled) {
-          "Audible and spoken scheduled medication alerts"
+          "दवाई लेने के समय का अलार्म और आवाज़"
         } else {
-          "Silent scheduled medication notifications"
+          "दवाई लेने के समय की शांत सूचना"
         }
         enableVibration(true)
         if (audioAlertsEnabled) {
@@ -108,16 +103,16 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
     val publicNotification = NotificationCompat.Builder(context, selectedChannelId)
       .setSmallIcon(com.example.R.drawable.ic_stat_ayuvdwar_reminder)
       .setColor(brandAccentColor)
-      .setContentTitle("AYUVDWAR: Health Reminder")
-      .setContentText("A scheduled dose alert is due now.")
+      .setContentTitle("दवाई रिमाइंडर")
+      .setContentText("दवाई लेने का समय हो गया है")
       .setAutoCancel(true)
       .build()
 
     val notification = NotificationCompat.Builder(context, selectedChannelId)
       .setSmallIcon(com.example.R.drawable.ic_stat_ayuvdwar_reminder)
       .setColor(brandAccentColor)
-      .setContentTitle("AYUVDWAR: Scheduled Medication")
-      .setContentText("$medName ($dosage) — Scheduled dose due now.")
+      .setContentTitle("दवाई रिमाइंडर")
+      .setContentText("दवाई लेने का समय हो गया है")
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setPublicVersion(publicNotification)
@@ -131,7 +126,7 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
 
     if (audioAlertsEnabled) {
       val pendingResult = goAsync()
-      MedicineReminderSpeech.speak(context.applicationContext, isHindi) {
+      MedicineReminderSpeech.speak(context.applicationContext, true) {
         pendingResult.finish()
       }
     }
