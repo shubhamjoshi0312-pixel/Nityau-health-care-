@@ -125,6 +125,10 @@ Patient selection of which prescribed tests to book must not alter the clinician
 This specification intentionally does not claim that voice transcription, doctor approval, push notifications, or prescription ordering are implemented.
 
 
+## Consent grant snapshot safeguard
+
+Each new consultation stores the exact `grantedAt` timestamp of the clinical-consultation consent active when it starts. Prescription confirmation requires that the current consent still has that same grant timestamp, in addition to remaining granted and unrevoked. Revoking and later re-granting consent therefore does not revive an older encounter or its draft. The additive migration leaves existing encounters without a snapshot; those encounters cannot be newly issued and require a fresh consent-backed consultation. No database migration is applied automatically by this PR.
+
 ## Verified implementation boundary (PR #170)
 
 The following subset is implemented on the feature branch and covered by automated backend/website checks:
