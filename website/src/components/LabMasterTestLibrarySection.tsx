@@ -66,7 +66,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
             ),
             homeCollectionAvailable: cfg
               ? cfg.homeCollectionAvailable
-              : item.homeCollectionSupported,
+              : false,
             centerVisitAvailable: cfg ? cfg.centerVisitAvailable : true,
             turnaroundHours: String(item.defaultTurnaroundHours),
           };
@@ -323,7 +323,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
             const draft = draftInputs[item.testCode] || {
               basePriceRupees: '',
               homeVisitFeeRupees: '',
-              homeCollectionAvailable: item.homeCollectionSupported,
+              homeCollectionAvailable: false,
               centerVisitAvailable: true,
               turnaroundHours: String(item.defaultTurnaroundHours),
             };
