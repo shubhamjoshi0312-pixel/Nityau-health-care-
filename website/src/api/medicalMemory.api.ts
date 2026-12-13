@@ -47,8 +47,26 @@ function downloadBase64File(base64Content: string, fileName: string, mimeType: s
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
 }
 
+export interface UploadMedicalMemoryInput {
+  title: string;
+  category: MedicalMemoryDocument['category'];
+  hospitalOrLabName?: string;
+  doctorName?: string;
+  reportDate: string;
+  notes?: string;
+  fileName: string;
+  mimeType: 'application/pdf' | 'image/png' | 'image/jpeg';
+  fileContentBase64: string;
+  grantCareRecordConsent: true;
+}
+
 export const medicalMemoryApi = {
   list: () => apiRequest<MedicalMemoryResponse>('/patient/medical-records'),
+  upload: (input: UploadMedicalMemoryInput) =>
+    apiRequest<MedicalMemoryDocument>('/patient/medical-records', {
+      method: 'POST',
+      body: input,
+    }),
   download: async (documentId: string): Promise<void> => {
     const file = await apiRequest<DownloadedMedicalFilePayload>(
       `/patient/medical-records/${encodeURIComponent(documentId)}/download`,
