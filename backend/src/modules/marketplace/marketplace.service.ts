@@ -2440,10 +2440,12 @@ export class MarketplaceService {
         if (partner.partnerCategory === PartnerCategory.LABORATORY) {
           const isHomeSample = bookingDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP;
           const isCenterVisit = bookingDeliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY;
-          if (isHomeSample && !service.homeCollectionAvailable) {
+          const homeCollectionEnabled = service.homeCollectionAvailable ?? service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP;
+          const centerVisitEnabled = service.centerVisitAvailable ?? service.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY;
+          if (isHomeSample && !homeCollectionEnabled) {
             throw new AppError('This laboratory does not offer home sample collection for this test', 400, ErrorCodes.VALIDATION_ERROR);
           }
-          if (isCenterVisit && !service.centerVisitAvailable) {
+          if (isCenterVisit && !centerVisitEnabled) {
             throw new AppError('This laboratory does not offer this test at its center', 400, ErrorCodes.VALIDATION_ERROR);
           }
           if (!isHomeSample && !isCenterVisit) {
