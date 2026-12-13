@@ -101,8 +101,8 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     const schemaPath = path.resolve(__dirname, '../prisma/schema.prisma');
     assert.ok(fs.existsSync(schemaPath), 'schema.prisma must exist');
     const schemaText = fs.readFileSync(schemaPath, 'utf8');
-    assert.match(schemaText, /homeCollectionAvailable\\s+Boolean/);
-    assert.match(schemaText, /centerVisitAvailable\\s+Boolean/);
+    assert.match(schemaText, /homeCollectionAvailable\s+Boolean/);
+    assert.match(schemaText, /centerVisitAvailable\s+Boolean/);
 
     const expectedMigrations = [
       '20261022000000_phase8b_real_backend_foundation',
