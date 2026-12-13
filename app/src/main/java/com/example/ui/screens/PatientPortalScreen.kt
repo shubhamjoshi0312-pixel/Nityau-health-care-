@@ -29,9 +29,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import java.io.ByteArrayOutputStream
 import android.content.Intent
-import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Base64
+import org.json.JSONObject
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +68,9 @@ import com.example.ui.components.VoiceAssistantActionType
 import com.example.ui.components.VoiceAssistantContextSummary
 import com.example.ui.components.VoiceAssistantDialog
 import com.example.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -2908,9 +2912,74 @@ private fun SmartMedicalMemoryTimeline(
   var downloadMessage by remember { mutableStateOf<String?>(null) }
   var isDownloading by remember { mutableStateOf<String?>(null) }
   var pendingDownloadBytes by remember { mutableStateOf<ByteArray?>(null) }
-  var pendingDownloadName by remember { mutableStateOf("medical-record") }
+  var uploadTitle by remember { mutableStateOf("") }
+  var uploadDoctor by remember { mutableStateOf("") }
+  var uploadFacility by remember { mutableStateOf("") }
+  var uploadDate by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())) }
+  var uploadNotes by remember { mutableStateOf("") }
+  var uploadCategory by remember { mutableStateOf("PRESCRIPTION") }
+  var categoryMenuExpanded by remember { mutableStateOf(false) }
+  var uploadConsentGranted by remember { mutableStateOf(false) }
+  var selectedUploadBytes by remember { mutableStateOf<ByteArray?>(null) }
+  var selectedUploadName by remember { mutableStateOf<String?>(null) }
+  var selectedUploadMime by remember { mutableStateOf<String?>(null) }
+  var uploadMessage by remember { mutableStateOf<String?>(null) }
+  var isUploading by remember { mutableStateOf(false) }
+  var isReadingUpload by remember { mutableStateOf(false) }
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val medicalUploadPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument()
+  ) { uri ->
+    if (uri != null) {
+      scope.launch {
+        isReadingUpload = true
+        uploadMessage = null
+        val result = withContext(Dispatchers.IO) {
+          runCatching {
+            val mime = context.contentResolver.getType(uri).orEmpty()
+            require(mime in setOf("application/pdf", "image/png", "image/jpeg")) {
+              "Only PDF, JPG or PNG files are accepted."
+            }
+            var name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "medical-record" } ?: "medical-record"
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+              if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) name = cursor.getString(index)?.takeIf { it.isNotBlank() } ?: name
+              }
+            }
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+              val output = ByteArrayOutputStream()
+              val buffer = ByteArray(8 * 1024)
+              var totalBytes = 0
+              while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                totalBytes += count
+                require(totalBytes <= 10 * 1024 * 1024) { "File must be 10 MB or smaller." }
+                output.write(buffer, 0, count)
+              }
+              output.toByteArray()
+            } ?: error("Could not read the selected file.")
+            require(bytes.isNotEmpty()) { "The selected file is empty." }
+            Triple(name.take(200), mime, bytes)
+          }
+        }
+        result.onSuccess { (name, mime, bytes) ->
+          selectedUploadName = name
+          selectedUploadMime = mime
+          selectedUploadBytes = bytes
+          uploadMessage = if (isHindi) "फाइल चुनी गई: $name" else "Selected file: $name"
+        }.onFailure { error ->
+          selectedUploadBytes = null
+          selectedUploadName = null
+          selectedUploadMime = null
+          uploadMessage = error.message ?: if (isHindi) "फाइल पढ़ी नहीं जा सकी।" else "Could not read the selected file."
+        }
+        isReadingUpload = false
+      }
+    }
+  }
   val saveDownloadedFileLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.StartActivityForResult()
   ) { result ->
@@ -3003,6 +3072,61 @@ private fun SmartMedicalMemoryTimeline(
     if (canReadServerRecords) loadRecords("")
   }
 
+  val uploadMedicalRecord = {
+    val bytes = selectedUploadBytes
+    val fileName = selectedUploadName
+    val mimeType = selectedUploadMime
+    if (canReadServerRecords && !isUploading && !isReadingUpload &&
+      uploadTitle.trim().length >= 2 && bytes != null && fileName != null &&
+      mimeType != null && uploadConsentGranted
+    ) {
+      scope.launch {
+        isUploading = true
+        uploadMessage = null
+        val requestBody = JSONObject()
+          .put("title", uploadTitle.trim())
+          .put("category", uploadCategory)
+          .put("reportDate", uploadDate.trim())
+          .put("fileName", fileName)
+          .put("mimeType", mimeType)
+          .put("fileContentBase64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+          .put("grantCareRecordConsent", true)
+        if (uploadDoctor.isNotBlank()) requestBody.put("doctorName", uploadDoctor.trim())
+        if (uploadFacility.isNotBlank()) requestBody.put("hospitalOrLabName", uploadFacility.trim())
+        if (uploadNotes.isNotBlank()) requestBody.put("notes", uploadNotes.trim())
+        when (val result = backendClient.executeJsonRequest(
+          method = "POST",
+          path = "/api/v1/patient/medical-records",
+          requiresAuth = true,
+          requestBodyJson = requestBody,
+          responseParser = { json -> json.optString("id") }
+        )) {
+          is BackendApiResult.Success -> {
+            uploadMessage = if (isHindi) "मेडिकल रिकॉर्ड सुरक्षित रूप से अपलोड हो गया।" else "Medical record uploaded securely."
+            uploadTitle = ""
+            uploadDoctor = ""
+            uploadFacility = ""
+            uploadNotes = ""
+            uploadConsentGranted = false
+            selectedUploadBytes = null
+            selectedUploadName = null
+            selectedUploadMime = null
+            loadRecords(searchText)
+          }
+          is BackendApiResult.Unauthorized -> {
+            uploadMessage = if (isHindi) "लॉगिन सत्र समाप्त हुआ है। दोबारा लॉगिन करें।" else "Your login session has expired. Please sign in again."
+            onSessionExpiredOrRevoked()
+          }
+          is BackendApiResult.OfflineMode -> uploadMessage = if (isHindi) "अपलोड के लिए इंटरनेट और मरीज लॉगिन जरूरी है।" else "Internet and patient sign-in are required to upload."
+          is BackendApiResult.ValidationError -> uploadMessage = if (isHindi) result.messageHi else result.messageEn
+          is BackendApiResult.ApiError -> uploadMessage = if (isHindi) result.messageHi else result.messageEn
+          is BackendApiResult.NetworkError -> uploadMessage = if (isHindi) result.messageHi else result.messageEn
+        }
+        isUploading = false
+      }
+    }
+  }
+
   val downloadRecord: (String) -> Unit = { documentId ->
     if (canReadServerRecords && isDownloading == null) {
       scope.launch {
@@ -3027,7 +3151,6 @@ private fun SmartMedicalMemoryTimeline(
               downloadMessage = if (isHindi) "सर्वर से फाइल सही रूप में नहीं मिली।" else "The server returned an invalid file."
             } else {
               pendingDownloadBytes = bytes
-              pendingDownloadName = fileName
               val createIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = mimeType
@@ -3091,6 +3214,135 @@ private fun SmartMedicalMemoryTimeline(
           fontSize = 13.sp
         )
       } else {
+        Column(
+          modifier = Modifier.fillMaxWidth().testTag("medical_memory_upload_form"),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Text(
+            if (isHindi) "नई पर्ची या रिपोर्ट जोड़ें" else "Add a prescription or report",
+            fontWeight = FontWeight.SemiBold,
+            color = TextDark
+          )
+          OutlinedTextField(
+            value = uploadTitle,
+            onValueChange = { uploadTitle = it.take(160) },
+            modifier = Modifier.fillMaxWidth().testTag("medical_memory_upload_title"),
+            label = { Text(if (isHindi) "रिकॉर्ड का नाम *" else "Record title *") },
+            singleLine = true
+          )
+          Box {
+            OutlinedButton(
+              onClick = { categoryMenuExpanded = true },
+              modifier = Modifier.fillMaxWidth(),
+              enabled = !isUploading
+            ) {
+              Text(
+                when (uploadCategory) {
+                  "PRESCRIPTION" -> if (isHindi) "पर्ची" else "Prescription"
+                  "DISCHARGE_SUMMARY" -> if (isHindi) "डिस्चार्ज सारांश" else "Discharge summary"
+                  "DIAGNOSTIC_REPORT" -> if (isHindi) "जाँच रिपोर्ट" else "Diagnostic report"
+                  "LAB_REPORT" -> if (isHindi) "लैब रिपोर्ट" else "Lab report"
+                  "IMAGING_SCAN" -> if (isHindi) "स्कैन / इमेजिंग" else "Imaging scan"
+                  "VACCINATION_RECORD" -> if (isHindi) "टीकाकरण रिकॉर्ड" else "Vaccination record"
+                  else -> if (isHindi) "अन्य" else "Other"
+                }
+              )
+              Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            }
+            DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
+              listOf("PRESCRIPTION", "DISCHARGE_SUMMARY", "DIAGNOSTIC_REPORT", "LAB_REPORT", "IMAGING_SCAN", "VACCINATION_RECORD", "OTHER").forEach { category ->
+                DropdownMenuItem(
+                  text = {
+                    Text(when (category) {
+                      "PRESCRIPTION" -> if (isHindi) "पर्ची" else "Prescription"
+                      "DISCHARGE_SUMMARY" -> if (isHindi) "डिस्चार्ज सारांश" else "Discharge summary"
+                      "DIAGNOSTIC_REPORT" -> if (isHindi) "जाँच रिपोर्ट" else "Diagnostic report"
+                      "LAB_REPORT" -> if (isHindi) "लैब रिपोर्ट" else "Lab report"
+                      "IMAGING_SCAN" -> if (isHindi) "स्कैन / इमेजिंग" else "Imaging scan"
+                      "VACCINATION_RECORD" -> if (isHindi) "टीकाकरण रिकॉर्ड" else "Vaccination record"
+                      else -> if (isHindi) "अन्य" else "Other"
+                    })
+                  },
+                  onClick = { uploadCategory = category; categoryMenuExpanded = false }
+                )
+              }
+            }
+          }
+          OutlinedTextField(
+            value = uploadDate,
+            onValueChange = { uploadDate = it.take(10) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (isHindi) "रिकॉर्ड की तारीख (YYYY-MM-DD) *" else "Record date (YYYY-MM-DD) *") },
+            singleLine = true
+          )
+          OutlinedTextField(
+            value = uploadDoctor,
+            onValueChange = { uploadDoctor = it.take(120) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (isHindi) "डॉक्टर का नाम (वैकल्पिक)" else "Doctor name (optional)") },
+            singleLine = true
+          )
+          OutlinedTextField(
+            value = uploadFacility,
+            onValueChange = { uploadFacility = it.take(160) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (isHindi) "अस्पताल / लैब (वैकल्पिक)" else "Hospital / lab (optional)") },
+            singleLine = true
+          )
+          OutlinedTextField(
+            value = uploadNotes,
+            onValueChange = { uploadNotes = it.take(1000) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (isHindi) "नोट (वैकल्पिक)" else "Notes (optional)") },
+            minLines = 2,
+            maxLines = 4
+          )
+          OutlinedButton(
+            onClick = { medicalUploadPicker.launch(arrayOf("application/pdf", "image/png", "image/jpeg")) },
+            enabled = !isUploading && !isReadingUpload,
+            modifier = Modifier.fillMaxWidth().testTag("medical_memory_choose_file")
+          ) {
+            Icon(Icons.Filled.AttachFile, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(
+              selectedUploadName ?: if (isHindi) "PDF / JPG / PNG चुनें (अधिकतम 10 MB)" else "Choose PDF / JPG / PNG (max 10 MB)"
+            )
+          }
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+              checked = uploadConsentGranted,
+              onCheckedChange = { uploadConsentGranted = it },
+              enabled = !isUploading
+            )
+            Text(
+              if (isHindi) "मैं सहमत हूँ कि यह फाइल मेरे मेडिकल रिकॉर्ड के रूप में सुरक्षित रूप से संसाधित और संग्रहीत की जाए।" else "I agree to securely process and store this file as my medical record.",
+              fontSize = 12.sp,
+              color = TextMuted
+            )
+          }
+          Text(
+            if (isHindi) "यह सहमति केवल रिकॉर्ड रखने के लिए है। डॉक्टर के साथ साझा करने की अनुमति अलग से ली जाएगी।" else "This consent is only for storing this record. Sharing with a doctor requires separate permission.",
+            fontSize = 11.sp,
+            color = TextMuted
+          )
+          uploadMessage?.let {
+            Text(it, color = if (it.contains("अपलोड हो गया") || it.contains("uploaded securely") || it.startsWith("फाइल चुनी गई") || it.startsWith("Selected file")) StaffNavy else MaterialTheme.colorScheme.error, fontSize = 12.sp)
+          }
+          Button(
+            onClick = { uploadMedicalRecord() },
+            enabled = canReadServerRecords && !isUploading && !isReadingUpload &&
+              uploadTitle.trim().length >= 2 && uploadDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) &&
+              selectedUploadBytes != null && uploadConsentGranted,
+            modifier = Modifier.fillMaxWidth().testTag("medical_memory_upload_submit")
+          ) {
+            if (isUploading || isReadingUpload) {
+              CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+              Spacer(Modifier.width(8.dp))
+            }
+            Text(if (isUploading) { if (isHindi) "अपलोड हो रहा है…" else "Uploading…" } else if (isHindi) "सुरक्षित अपलोड करें" else "Upload securely")
+          }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         OutlinedTextField(
           value = searchText,
           onValueChange = { searchText = it },
