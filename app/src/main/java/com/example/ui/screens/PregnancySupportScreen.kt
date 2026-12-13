@@ -221,6 +221,8 @@ fun PregnancySupportScreen(
       Text(if (isHindi) "डॉक्टर की तय मुलाकात और जाँच" else "Appointments and tests entered by your care team", style = MaterialTheme.typography.titleMedium)
       Text(if (isHindi)
         "यहाँ केवल डॉक्टर/मरीज द्वारा तय तारीख दर्ज करें। ऐप अपने-आप कोई गर्भावस्था जाँच या तारीख तय नहीं करता।"
+      else
+        "Enter only dates agreed with your clinician. The app does not invent or automatically prescribe an ANC schedule.")
       if (!hasNotificationPermission && canEdit && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -236,8 +238,6 @@ fun PregnancySupportScreen(
           }
         }
       }
-      else
-        "Enter only dates agreed with your clinician. The app does not invent or automatically prescribe an ANC schedule.")
       if (canEdit) {
         OutlinedTextField(
           value = appointmentTypeText,
