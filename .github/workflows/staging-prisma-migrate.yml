@@ -186,7 +186,6 @@ jobs:
           test -f backend/prisma/migrations/20261208000000_medical_records_and_google_drive_storage/migration.sql
           test -f backend/prisma/migrations/20261208010000_google_drive_oauth_one_time_state/migration.sql
           test -f backend/prisma/migrations/20261208020000_cp46_marketplace_audit_columns/migration.sql
-          test -f backend/prisma/migrations/20261209000000_medical_records_google_drive/migration.sql
           test -f backend/prisma/migrations/20261210000000_lab_test_selection_drafts/migration.sql
           test -f backend/prisma/migrations/20261210010000_lab_sample_tracking_and_storage_health/migration.sql
           test -f backend/prisma/migrations/20261211000000_lab_weekly_schedule_collector_contact/migration.sql
@@ -422,7 +421,6 @@ jobs:
             '20261208000000_medical_records_and_google_drive_storage',
             '20261208010000_google_drive_oauth_one_time_state',
             '20261208020000_cp46_marketplace_audit_columns',
-            '20261209000000_medical_records_google_drive',
             '20261210000000_lab_test_selection_drafts',
             '20261210010000_lab_sample_tracking_and_storage_health',
             '20261211000000_lab_weekly_schedule_collector_contact',
