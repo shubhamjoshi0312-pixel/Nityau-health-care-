@@ -1,0 +1,88 @@
+import { apiRequest } from './client';
+
+export interface PrescriptionContent {
+  investigations: Array<{ name: string; code?: string; instructions?: string }>;
+  medicines: Array<{
+    name: string; strength: string; dosageForm: string; dose: string;
+    route: string; frequency: string; duration: string; instructions?: string;
+  }>;
+  injectables: Array<{
+    name: string; strength: string; dose: string; route: string;
+    frequency: string; duration: string;
+    administrationBy: 'QUALIFIED_HEALTHCARE_PROFESSIONAL';
+    setting?: string; instructions?: string;
+  }>;
+  followUp: {
+    required: boolean; reason?: string; facilityName?: string;
+    facilityAddress?: string; appointmentAt?: string;
+  };
+  advice: string;
+}
+
+export interface PrescriptionVersion {
+  id: string;
+  version: number;
+  status: 'DRAFT' | 'ISSUED' | 'SUPERSEDED';
+  content: PrescriptionContent;
+  createdAt: string;
+  confirmedAt: string | null;
+  amendmentReason: string | null;
+}
+
+export interface DoctorPrescription {
+  id: string;
+  encounterId: string;
+  status: 'DRAFT' | 'ISSUED' | 'VOIDED';
+  currentVersion: number;
+  updatedAt: string;
+  version: PrescriptionVersion | null;
+}
+
+export interface PatientPrescription {
+  id: string;
+  encounterId: string;
+  status: 'ISSUED' | 'SUPERSEDED';
+  isLatestIssuedVersion: boolean;
+  version: PrescriptionVersion;
+}
+
+export interface PrescriptionNotification {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  prescriptionId: string;
+  version: number;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export const clinicalPrescriptionsApi = {
+  listDoctor(): Promise<{ items: DoctorPrescription[]; totalCount: number }> {
+    return apiRequest('/doctor/prescriptions', { method: 'GET' });
+  },
+  updateDraft(prescriptionId: string, content: PrescriptionContent, amendmentReason?: string) {
+    return apiRequest<DoctorPrescription>(
+      `/doctor/prescriptions/${encodeURIComponent(prescriptionId)}`,
+      { method: 'PATCH', body: { content, ...(amendmentReason ? { amendmentReason } : {}) } }
+    );
+  },
+  confirm(prescriptionId: string) {
+    return apiRequest<{ id: string; status: string; currentVersion: number; patientNotificationCreated: boolean }>(
+      `/doctor/prescriptions/${encodeURIComponent(prescriptionId)}/confirm`,
+      { method: 'POST' }
+    );
+  },
+  listPatient(): Promise<{ items: PatientPrescription[] }> {
+    return apiRequest('/patient/prescriptions', { method: 'GET' });
+  },
+  listNotifications(): Promise<{ items: PrescriptionNotification[]; unreadCount: number }> {
+    return apiRequest('/patient/prescriptions/notifications', { method: 'GET' });
+  },
+  markNotificationRead(notificationId: string) {
+    return apiRequest(
+      `/patient/prescriptions/notifications/${encodeURIComponent(notificationId)}/read`,
+      { method: 'POST' }
+    );
+  },
+};
