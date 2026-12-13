@@ -159,6 +159,11 @@ export class ClinicalPrescriptionsService {
 
   async completeEncounter(doctorUserId: string, role: UserRole, encounterId: string) {
     requireDoctor(role);
+    const doctorProfile = await prisma.partnerProfile.findUnique({ where: { userId: doctorUserId } });
+    if (!doctorProfile || doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+        doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED) {
+      throw AppError.forbidden('An actively verified doctor partner profile is required to complete a consultation.');
+    }
     const encounter = await prisma.consultationEncounter.findUnique({
       where: { id: encounterId },
     });
@@ -199,6 +204,11 @@ export class ClinicalPrescriptionsService {
       throw AppError.conflict('The consultation must be completed before creating a prescription draft.');
     }
 
+    const doctorProfile = await prisma.partnerProfile.findUnique({ where: { userId: doctorUserId } });
+    if (!doctorProfile || doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+        doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED) {
+      throw AppError.forbidden('An actively verified doctor partner profile is required to create a prescription.');
+    }
     const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
     if (!patient) throw AppError.notFound('Consultation patient profile not found.');
     const consent = await prisma.patientConsent.findUnique({
@@ -336,6 +346,11 @@ export class ClinicalPrescriptionsService {
     const input = parsePrescriptionInput(editPrescriptionDraftSchema, rawInput);
 
     return prisma.$transaction(async (tx) => {
+      const doctorProfile = await tx.partnerProfile.findUnique({ where: { userId: doctorUserId } });
+      if (!doctorProfile || doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+          doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED) {
+        throw AppError.forbidden('An actively verified doctor partner profile is required to manage prescriptions.');
+      }
       const prescription = await tx.clinicalPrescription.findUnique({
         where: { id: prescriptionId },
       });
@@ -431,6 +446,11 @@ export class ClinicalPrescriptionsService {
     requireDoctor(role);
 
     return prisma.$transaction(async (tx) => {
+      const doctorProfile = await tx.partnerProfile.findUnique({ where: { userId: doctorUserId } });
+      if (!doctorProfile || doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+          doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED) {
+        throw AppError.forbidden('An actively verified doctor partner profile is required to confirm prescriptions.');
+      }
       const prescription = await tx.clinicalPrescription.findUnique({
         where: { id: prescriptionId },
       });
