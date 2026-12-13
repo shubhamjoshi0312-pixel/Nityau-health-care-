@@ -28,9 +28,9 @@ data class PregnancyProfileEntity(
   @ColumnInfo(name = "lmp_date_certain")
   val lmpDateCertain: Boolean = false,
 
-  /** Clinician-confirmed EDD; never silently replaces LMP-derived estimate. */
-  @ColumnInfo(name = "clinician_confirmed_edd")
-  val clinicianConfirmedEdd: String? = null,
+  /** EDD date reported by the patient as having been given by a clinician; not verified by the app. */
+  @ColumnInfo(name = "reported_clinician_edd")
+  val reportedClinicianEdd: String? = null,
 
   @ColumnInfo(name = "edd_confirmation_source")
   val eddConfirmationSource: String? = null,
