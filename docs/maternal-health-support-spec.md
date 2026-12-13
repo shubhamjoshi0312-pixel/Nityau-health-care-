@@ -67,7 +67,7 @@ Help a pregnant or recently delivered woman understand the next safe step, keep 
 - Appointment reminders use a dedicated AlarmManager receiver, generic private lock-screen wording, and boot/time-change rescheduling. A single reminder is scheduled 2 hours before the entered appointment; exact-alarm restrictions fall back to an inexact idle alarm. Notification permission is required to display the reminder.
 - Appointment records and alarms are local-device only. No clinician portal, website/server sync, clinician-approved ANC schedule generation, or cross-device reminder delivery is implemented.
 - Saving requires explicit consent. Data remains in the local app database on this device; website/server sync, clinician verification, clinician-approved ANC checklist generation, symptom triage engine, vaccine tracking, and postpartum/newborn care workflows are not implemented yet.
-- Android unit/Robolectric tests and staging-connected debug APK build passed on commit `f81dab1f82cdaa00e2849883f902fb8e0c9662c3`. New Compose UI tests added after that commit are awaiting CI verification.
+- Android unit/Robolectric tests and staging-connected debug APK build both passed on commit `79a9ca8e90139907e88d985ba64fa301356b22ab` (150 tests; CI run 49092661394). A subsequent appointment-save/reminder error-handling fix is committed separately and requires a fresh CI run.
 - This branch/PR is not merged or deployed; no production database or patient records were changed.
 
 ## Suggested delivery phases
