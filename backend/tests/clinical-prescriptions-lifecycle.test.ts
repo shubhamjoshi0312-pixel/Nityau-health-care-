@@ -166,6 +166,12 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.equal(draft.status, 'DRAFT');
     assert.equal(draft.patientNotificationSent, false);
 
+    const doctorWorklist = await clinicalPrescriptionsService.listDoctorPrescriptions(
+      actors.doctorId,
+      UserRole.DOCTOR
+    );
+    assert.equal(doctorWorklist.items[0].patientDisplayName, actors.patient.fullName);
+    assert.equal(doctorWorklist.items[0].patientCode, actors.patient.patientId);
 
     const confirmed = await clinicalPrescriptionsService.confirmPrescription(
       actors.doctorId,
