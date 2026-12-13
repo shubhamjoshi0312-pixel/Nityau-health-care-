@@ -63,7 +63,7 @@ describe('Clinical encounter and prescription lifecycle', () => {
     const patient = await prisma.patient.create({
       data: {
         id: crypto.randomUUID(),
-        patientId: `AYU-${crypto.randomUUID().slice(0, 8)}`,
+        patientId: 'NA-P-ABCDEFGH',
         userId: patientUserId,
         fullName: 'Test Patient',
       },
@@ -92,6 +92,43 @@ describe('Clinical encounter and prescription lifecycle', () => {
     }
     return { doctorId, patientUserId, patient };
   }
+
+  it('allows a verified doctor to look up only a patient with active clinical consultation consent', async () => {
+    const actors = await seedActors(true);
+    const match = await clinicalPrescriptionsService.lookupPatientForConsultation(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      actors.patient.patientId
+    );
+    assert.equal(match.patientId, actors.patient.id);
+    assert.equal(match.patientCode, actors.patient.patientId);
+    assert.equal(match.consentActive, true);
+
+    await prisma.patientConsent.upsert!({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: actors.patientUserId,
+          purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+        },
+      },
+      create: {
+        patientUserId: actors.patientUserId,
+        purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+        isGranted: false,
+        consentVersion: '1.0',
+        revokedAt: new Date(),
+      },
+      update: { isGranted: false, revokedAt: new Date() },
+    });
+    await assert.rejects(
+      clinicalPrescriptionsService.lookupPatientForConsultation(
+        actors.doctorId,
+        UserRole.DOCTOR,
+        actors.patient.patientId
+      ),
+      (error: unknown) => error instanceof AppError && error.statusCode === 404
+    );
+  });
 
   it('requires patient consultation consent before an encounter can start', async () => {
     const actors = await seedActors(false);
