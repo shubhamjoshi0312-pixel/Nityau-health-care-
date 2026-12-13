@@ -86,4 +86,70 @@ describe('Lab clinical review service', () => {
       /Only SUPER_ADMIN or CLINICAL_ADMIN/
     );
   });
+  it('lets an approved lab configure priced tests, but blocks home collection for imaging', async () => {
+    const labActor = { userId: 'lab-partner-test-id', role: UserRole.LAB };
+    adapter.seedTestUser({
+      id: labActor.userId,
+      mobile: '9000000002',
+      role: UserRole.LAB,
+      fullName: 'Test Laboratory',
+    });
+    await adapter.partnerProfile.create({
+      data: {
+        id: 'lab-profile-test-id',
+        userId: labActor.userId,
+        partnerCategory: 'LABORATORY',
+        verificationStatus: 'VERIFIED_APPROVED',
+        displayName: 'Test Laboratory',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        licenseExpiryDate: new Date('2035-01-01T00:00:00.000Z'),
+      },
+    });
+
+    const created = await marketplaceService.selectLabMasterTestForPartner(labActor, {
+      testCode: 'LAB-HEM-CBC',
+      basePricePaise: 25000,
+      homeCollectionAvailable: true,
+      centerVisitAvailable: true,
+      homeVisitFeePaise: 5000,
+    });
+    assert.equal(created.serviceCode, 'LAB-HEM-CBC');
+    assert.equal(created.homeCollectionAvailable, true);
+    assert.equal(created.centerVisitAvailable, true);
+    assert.equal(created.approvalStatus, 'PENDING_APPROVAL');
+
+    const updated = await marketplaceService.updateLabMasterTestForPartner(
+      labActor,
+      'LAB-HEM-CBC',
+      {
+        basePricePaise: 30000,
+        homeCollectionAvailable: false,
+        centerVisitAvailable: true,
+        homeVisitFeePaise: 0,
+        priceChangeReason: 'Updated test price',
+      }
+    );
+    assert.equal(updated.homeCollectionAvailable, false);
+    assert.equal(updated.centerVisitAvailable, true);
+    assert.equal(updated.basePricePaise, 30000);
+
+    await assert.rejects(
+      marketplaceService.selectLabMasterTestForPartner(labActor, {
+        testCode: 'LAB-RAD-XRAY-CHEST',
+        basePricePaise: 50000,
+        homeCollectionAvailable: true,
+        centerVisitAvailable: true,
+        homeVisitFeePaise: 0,
+      }),
+      /requires clinical facility collection/
+    );
+
+    const library = await marketplaceService.getPartnerLabMasterLibrary(labActor, { search: 'CBC' });
+    const configured = library.items.find((item) => item.testCode === 'LAB-HEM-CBC');
+    assert.equal(configured?.labConfiguration?.basePricePaise, 30000);
+    assert.equal(configured?.labConfiguration?.homeCollectionAvailable, false);
+    assert.equal(configured?.labConfiguration?.centerVisitAvailable, true);
+  });
+
 });
