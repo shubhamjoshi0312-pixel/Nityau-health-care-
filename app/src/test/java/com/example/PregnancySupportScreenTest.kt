@@ -1,0 +1,112 @@
+package com.example
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.room.Room
+import com.example.data.local.NityaAyuDatabase
+import com.example.ui.screens.PregnancySupportScreen
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PregnancySupportScreenTest {
+
+  @get:Rule
+  val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+  private var database: NityaAyuDatabase? = null
+
+  @After
+  fun closeDatabase() {
+    database?.close()
+    database = null
+  }
+
+  private fun createDatabase(): NityaAyuDatabase {
+    return Room.inMemoryDatabaseBuilder(
+      composeRule.activity,
+      NityaAyuDatabase::class.java
+    ).allowMainThreadQueries().build().also { database = it }
+  }
+
+  @Test
+  fun uncertainLastPeriodNeverShowsCalculatedGestationalAge() {
+    val db = createDatabase()
+    composeRule.setContent {
+      PregnancySupportScreen(
+        patientId = "pregnancy_ui_patient",
+        dao = db.pregnancyProfileDao(),
+        isHindi = true,
+        canEdit = true,
+        onBack = {}
+      )
+    }
+
+    composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput("2026-01-01")
+    composeRule.onNodeWithText("अनुमानित गर्भ-अवधि").assertDoesNotExist()
+    composeRule.onNodeWithText("अंतिम माहवारी की तारीख निश्चित नहीं है। सही गर्भ-अवधि और प्रसव तारीख के लिए डॉक्टर/अल्ट्रासाउंड से पुष्टि करें।")
+      .assertIsDisplayed()
+  }
+
+  @Test
+  fun savingRequiresConsentAndPersistsOnlyPatientReportedDates() {
+    val db = createDatabase()
+    composeRule.setContent {
+      PregnancySupportScreen(
+        patientId = "pregnancy_ui_patient",
+        dao = db.pregnancyProfileDao(),
+        isHindi = true,
+        canEdit = true,
+        onBack = {}
+      )
+    }
+
+    composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput("2026-01-01")
+    composeRule.onNodeWithTag("pregnancy_reported_edd_input").performTextInput("2026-10-08")
+    composeRule.onNodeWithTag("pregnancy_save_button").performClick()
+    composeRule.onNodeWithText("गर्भावस्था रिकॉर्ड की सहमति").assertIsDisplayed()
+    composeRule.onNodeWithText("सहमत हूँ और सेव करें").performClick()
+    composeRule.waitForIdle()
+
+    val saved = runBlocking { db.pregnancyProfileDao().getPregnanciesForPatient("pregnancy_ui_patient").first() }
+    assertEquals(1, saved.size)
+    assertEquals("2026-01-01", saved.single().lmpDate)
+    assertEquals("2026-10-08", saved.single().reportedClinicianEdd)
+    assertFalse(saved.single().lmpDateCertain)
+    assertNotNull(saved.single().eddConfirmationSource.let { saved.single() })
+  }
+
+  @Test
+  fun readOnlySessionCannotSeeSaveControl() {
+    val db = createDatabase()
+    composeRule.setContent {
+      PregnancySupportScreen(
+        patientId = "pregnancy_read_only",
+        dao = db.pregnancyProfileDao(),
+        isHindi = true,
+        canEdit = false,
+        onBack = {}
+      )
+    }
+
+    composeRule.onNodeWithTag("pregnancy_save_button").assertDoesNotExist()
+    composeRule.onNodeWithText("रिकॉर्ड बदलने के लिए सक्रिय सर्वर-प्रमाणित मरीज लॉगिन आवश्यक है।")
+      .assertIsDisplayed()
+  }
+}
