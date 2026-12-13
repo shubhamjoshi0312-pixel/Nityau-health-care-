@@ -400,6 +400,40 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.match(String(blocked.body.message ?? blocked.body.error?.message ?? ''), /UPI VPA/i);
   });
 
+  it('0c. payout idempotency keys cannot expose another partner payout request', async () => {
+    const owner = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const other = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+
+    const existing = await prisma.partnerPayoutRequest.create({
+      data: {
+        partnerProfileId: owner.profileId,
+        payoutAccountId: owner.payoutAccountId,
+        idempotencyKey: 'shared-payout-idempotency-key',
+        grossEligiblePayablePaise: 25000,
+        recoveryDeductedPaise: 0,
+        totalNetPayablePaise: 25000,
+        requestedByUserId: owner.partnerActor.id,
+      },
+    });
+
+    const reused = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-requests',
+      {
+        token: other.partnerActor.token,
+        body: {
+          idempotencyKey: 'shared-payout-idempotency-key',
+          payoutAccountId: other.payoutAccountId,
+        },
+      }
+    );
+
+    assert.equal(reused.status, 409);
+    assert.notEqual(reused.body.data?.id, existing.id);
+    assert.match(String(reused.body.message ?? reused.body.error?.message ?? ''), /already in use/i);
+  });
+
   it('1. 11-Role Partner Onboarding, AES-256-GCM Encryption, License Hash Uniqueness, and Admin Approval Workflow', async () => {
     const opsAdmin = seedActor(UserRole.OPERATIONS_ADMIN);
     const ownerActor = seedActor(UserRole.SUPER_ADMIN);
