@@ -57,7 +57,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return [...items]
-      .filter((item) => !needle || [item.title, item.doctorName, item.hospitalOrLabName, item.notes, item.originalFileName, item.category]
+      .filter((item) => !needle || [item.title, item.doctorName, item.hospitalOrLabName, item.partnerDisplayName, item.notes, item.originalFileName, item.category]
         .filter(Boolean).join(' ').toLocaleLowerCase().includes(needle))
       .sort((a, b) => b.reportDate.localeCompare(a.reportDate));
   }, [items, query]);
@@ -88,7 +88,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
           </div>
           <p style={{ margin: '.45rem 0', color: 'var(--nitya-text-secondary)' }}>{categoryLabel(item.category, t)}</p>
           {item.doctorName && <p style={{ margin: '.25rem 0' }}>{t('डॉक्टर', 'Doctor')}: {item.doctorName}</p>}
-          {item.hospitalOrLabName && <p style={{ margin: '.25rem 0' }}>{t('अस्पताल / लैब', 'Hospital / lab')}: {item.hospitalOrLabName}</p>}
+          {(item.hospitalOrLabName || item.partnerDisplayName) && <p style={{ margin: '.25rem 0' }}>{t('अस्पताल / लैब', 'Hospital / lab')}: {item.hospitalOrLabName || item.partnerDisplayName}</p>}
           {item.notes && <p style={{ margin: '.45rem 0' }}>{item.notes}</p>}
           <p style={{ margin: '.4rem 0', fontSize: '.82rem', color: 'var(--nitya-text-secondary)' }}>{item.isLabVerifiedReport ? t('सत्यापित लैब द्वारा अपलोड', 'Uploaded by verified lab') : t('आपके द्वारा अपलोड', 'Uploaded by you')} · {item.originalFileName}</p>
           <button type="button" className="btn btn-secondary" disabled={downloadingId !== null} onClick={() => void handleDownload(item)}>
