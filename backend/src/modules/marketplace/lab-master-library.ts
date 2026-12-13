@@ -83,7 +83,7 @@ export const LAB_MASTER_CATEGORIES: ReadonlyArray<{
 
 
 
-export type ClinicalReviewStatus = 'PENDING_CLINICAL_REVIEW' | 'VERIFIED';
+export type ClinicalReviewStatus = 'PENDING_CLINICAL_REVIEW' | 'VERIFIED' | 'REJECTED';
 
 export interface SpecimenGuideReview {
   status: ClinicalReviewStatus;
