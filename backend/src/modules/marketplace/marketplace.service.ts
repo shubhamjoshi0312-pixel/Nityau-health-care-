@@ -739,10 +739,31 @@ export class MarketplaceService {
 
       // Changes to a partner's service location invalidate the previous coverage review.
       // Keep the profile hidden and bookings paused until the Owner reviews the new location.
+      let clinicAddressChanged = false;
+      if (input.clinicAddress !== undefined) {
+        let existingClinicAddress: string | null = null;
+        if (existing.clinicAddressEncrypted) {
+          try {
+            existingClinicAddress = decryptFieldAes256Gcm(existing.clinicAddressEncrypted);
+          } catch {
+            // A corrupt/unreadable encrypted address must fail closed and require review.
+            clinicAddressChanged = true;
+          }
+        }
+        if (!clinicAddressChanged) {
+          const normalizeAddress = (value: string | null | undefined) =>
+            typeof value === 'string'
+              ? value.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('en-IN')
+              : null;
+          clinicAddressChanged =
+            normalizeAddress(input.clinicAddress) !== normalizeAddress(existingClinicAddress);
+        }
+      }
+
       const serviceLocationChanged =
         (input.servicePincode !== undefined && input.servicePincode !== existing.servicePincode) ||
         (input.serviceCity !== undefined && input.serviceCity !== existing.serviceCity) ||
-        input.clinicAddress !== undefined;
+        clinicAddressChanged;
       const canEnableBookings =
         existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED &&
         !serviceLocationChanged;

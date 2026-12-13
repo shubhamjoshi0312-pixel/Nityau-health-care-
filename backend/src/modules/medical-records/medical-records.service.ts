@@ -1893,7 +1893,9 @@ export class MedicalRecordsService {
 
     const documentId = crypto.randomUUID();
 
-    // Store in the patient's private opaque folder inside "AYUVDWAR Medical Reports"
+    // Upload first, but do not change the currently active report or sample state yet.
+    // If the database transaction fails, the newly uploaded private object is compensated
+    // by deleting it; existing patient reports remain untouched.
     const uploadResult = await this.storageProvider.uploadPatientDocument({
       opaquePatientUuid: patient.id,
       documentId,
@@ -1903,126 +1905,249 @@ export class MedicalRecordsService {
       checksumSha256,
     });
 
-    // If replaceExisting was requested, archive replaced active report(s) for this booking
-    if (input.replaceExisting && existingBookingReports.length > 0) {
-      const replaceCutoff = new Date();
-      for (const oldDoc of existingBookingReports) {
-        try {
-          await this.storageProvider.deletePatientDocument({
-            driveFileId: oldDoc.driveFileId,
-          });
-        } catch {
-          // Best-effort cleanup of replaced Drive object
+    let committed: {
+      createdDoc: Record<string, any>;
+      updatedSampleRow: Record<string, any>;
+      replacedDocuments: Record<string, any>[];
+      replacedExisting: boolean;
+    };
+
+    try {
+      committed = await prisma.$transaction(async (tx) => {
+        // Re-read and compare the sample version inside the transaction. This is an
+        // optimistic concurrency guard against two simultaneous report uploads.
+        const currentSample = await tx.labSampleTracking.findUnique({
+          where: { id: sampleTracking.id },
+        });
+        if (
+          !currentSample ||
+          currentSample.partnerProfileId !== labProfile.id ||
+          currentSample.patientId !== patient.id ||
+          currentSample.patientUserId !== patient.userId ||
+          currentSample.updatedAt.getTime() !== sampleTracking.updatedAt.getTime()
+        ) {
+          throw new AppError(
+            ErrorCodes.CONFLICT,
+            'The sample record changed while this report was uploading. Refresh the booking and try again.',
+            409
+          );
         }
-        await prisma.medicalDocument.update({
-          where: { id: oldDoc.id },
+
+        const activeReports = await tx.medicalDocument.findMany({
+          where: {
+            marketplaceBookingId: booking.id,
+            partnerProfileId: labProfile.id,
+            status: MedicalDocumentStatus.ACTIVE,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+
+        const replacingExisting = Boolean(input.replaceExisting) && activeReports.length > 0;
+        const allowedStatusesInTransaction = replacingExisting
+          ? new Set(['PROCESSING', 'REPORT_READY'])
+          : new Set(['PROCESSING']);
+        if (!allowedStatusesInTransaction.has(currentSample.status)) {
+          throw new AppError(
+            ErrorCodes.CONFLICT,
+            'The sample status changed before the report could be saved. Refresh the booking and try again.',
+            409
+          );
+        }
+        if (!input.replaceExisting) {
+          const duplicateByChecksum = activeReports.some(
+            (doc) => doc.checksumSha256 === checksumSha256
+          );
+          const duplicateByTitle = activeReports.some(
+            (doc) => doc.title.trim().toLowerCase() === input.title.trim().toLowerCase()
+          );
+          if (duplicateByChecksum || duplicateByTitle) {
+            throw new AppError(
+              ErrorCodes.CONFLICT,
+              'An active report already exists for this booking. Choose Replace existing report to upload a corrected version.',
+              409
+            );
+          }
+        }
+        if (
+          input.sampleBarcode &&
+          input.sampleBarcode.trim().toUpperCase() !== currentSample.sampleBarcode
+        ) {
+          throw new AppError(
+            ErrorCodes.CONFLICT,
+            'The sample barcode changed while this report was uploading. Refresh the booking and try again.',
+            409
+          );
+        }
+        if (input.sampleType && input.sampleType !== currentSample.sampleType) {
+          throw new AppError(
+            ErrorCodes.CONFLICT,
+            'The sample type changed while this report was uploading. Refresh the booking and try again.',
+            409
+          );
+        }
+
+        // Claim this exact sample version before creating the report. A concurrent
+        // upload using the same updatedAt version will affect zero rows and roll back.
+        const claimedSample = await tx.labSampleTracking.updateMany({
+          where: {
+            id: currentSample.id,
+            updatedAt: currentSample.updatedAt,
+            status: currentSample.status,
+          },
           data: {
-            status: MedicalDocumentStatus.DELETED,
-            deletedAt: replaceCutoff,
-            deletedByUserId: userId,
+            status: 'REPORT_READY',
+            statusReason: null,
+            reportReadyAt: new Date(),
+            updatedByUserId: userId,
           },
         });
+        if (claimedSample.count !== 1) {
+          throw new AppError(
+            ErrorCodes.CONFLICT,
+            'Another report upload changed this sample. Refresh the booking and try again.',
+            409
+          );
+        }
+
+        const now = new Date();
+        const resolvedBarcode = currentSample.sampleBarcode;
+        const resolvedSampleType = currentSample.sampleType;
+        const currentEvents = this.parseSampleEventHistory(currentSample.eventHistoryJson);
+        const reportReadyEvent = {
+          id: crypto.randomUUID(),
+          status: 'REPORT_READY',
+          sampleBarcode: resolvedBarcode,
+          sampleType: resolvedSampleType,
+          reason: null,
+          notes: `Verified lab report uploaded: ${input.title} (${safeFileName})`,
+          actorUserId: userId,
+          actorName: labProfile.displayName,
+          timestamp: now.toISOString(),
+        };
+
+        const updatedSampleRow = await tx.labSampleTracking.update({
+          where: { id: currentSample.id },
+          data: {
+            sampleBarcode: resolvedBarcode,
+            sampleType: resolvedSampleType,
+            status: 'REPORT_READY',
+            statusReason: null,
+            reportReadyAt: now,
+            eventHistoryJson: JSON.stringify([...currentEvents, reportReadyEvent]),
+            updatedByUserId: userId,
+          },
+        });
+
+        // Supersede previous versions in the same DB transaction as the new report.
+        // Their private Drive objects are intentionally retained for clinical audit history.
+        if (replacingExisting) {
+          await tx.medicalDocument.updateMany({
+            where: {
+              id: { in: activeReports.map((doc) => doc.id) },
+              status: MedicalDocumentStatus.ACTIVE,
+            },
+            data: {
+              status: MedicalDocumentStatus.DELETED,
+              deletedAt: now,
+              deletedByUserId: userId,
+            },
+          });
+        }
+
+        const createdDoc = await tx.medicalDocument.create({
+          data: {
+            id: documentId,
+            patientId: patient.id,
+            patientUserId: patient.userId,
+            uploadedByUserId: userId,
+            uploadedByRole: role,
+            sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+            marketplaceBookingId: booking.id,
+            partnerProfileId: labProfile.id,
+            partnerDisplayName: labProfile.displayName,
+            title: input.title,
+            category: input.category ?? MedicalDocumentCategory.LAB_REPORT,
+            hospitalOrLabName: labProfile.displayName,
+            doctorName: input.doctorName ?? null,
+            reportDate: parsedReportDate,
+            notes: input.notes ?? null,
+            originalFileName: input.fileName.slice(0, 200),
+            safeFileName,
+            mimeType: input.mimeType,
+            fileSizeBytes,
+            checksumSha256,
+            storageProvider: uploadResult.storageProvider,
+            driveFileId: uploadResult.driveFileId,
+            driveFolderId: uploadResult.driveFolderId,
+            status: MedicalDocumentStatus.ACTIVE,
+          },
+        });
+
+        await tx.medicalDocumentAccessLog.create({
+          data: {
+            documentId: createdDoc.id,
+            shareId: null,
+            accessorUserId: userId,
+            accessorRole: role,
+            accessorName: labProfile.displayName,
+            actionType: 'LAB_PARTNER_UPLOADED_REPORT',
+            ipAddress: trace?.ipAddress ?? null,
+            userAgent: trace?.userAgent ?? null,
+          },
+        });
+
+        await auditService.record(
+          {
+            actorId: userId,
+            action: AuditAction.LAB_REPORT_UPLOADED,
+            resourceType: 'MedicalDocument',
+            resourceId: createdDoc.id,
+            ipAddress: trace?.ipAddress,
+            userAgent: trace?.userAgent,
+            details: {
+              bookingId: booking.id,
+              partnerProfileId: labProfile.id,
+              patientId: patient.id,
+              mimeType: createdDoc.mimeType,
+              fileSizeBytes: createdDoc.fileSizeBytes,
+              checksumSha256: createdDoc.checksumSha256,
+              sampleBarcode: resolvedBarcode,
+              replacedExisting: replacingExisting,
+            },
+          },
+          tx
+        );
+
+        return {
+          createdDoc,
+          updatedSampleRow,
+          replacedDocuments: replacingExisting ? activeReports : [],
+          replacedExisting: replacingExisting,
+        };
+      }, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      // Best-effort compensation for the newly uploaded object. Never remove an
+      // existing report when the DB transaction has not committed.
+      try {
+        await this.storageProvider.deletePatientDocument({
+          driveFileId: uploadResult.driveFileId,
+        });
+      } catch {
+        // Keep the original database error; an inaccessible private orphan is safer
+        // than deleting or corrupting the patient's previously active report.
       }
+      throw error;
     }
 
-    const createdDoc = await prisma.medicalDocument.create({
-      data: {
-        id: documentId,
-        patientId: patient.id,
-        patientUserId: patient.userId,
-        uploadedByUserId: userId,
-        uploadedByRole: role,
-        sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
-        marketplaceBookingId: booking.id,
-        partnerProfileId: labProfile.id,
-        partnerDisplayName: labProfile.displayName,
-        title: input.title,
-        category: input.category ?? MedicalDocumentCategory.LAB_REPORT,
-        hospitalOrLabName: labProfile.displayName,
-        doctorName: input.doctorName ?? null,
-        reportDate: parsedReportDate,
-        notes: input.notes ?? null,
-        originalFileName: input.fileName.slice(0, 200),
-        safeFileName,
-        mimeType: input.mimeType,
-        fileSizeBytes,
-        checksumSha256,
-        storageProvider: uploadResult.storageProvider,
-        driveFileId: uploadResult.driveFileId,
-        driveFolderId: uploadResult.driveFolderId,
-        status: MedicalDocumentStatus.ACTIVE,
-      },
-    });
-
-    // Only an existing, verified sample tracking record can advance to REPORT_READY after upload.
-    const existingSample = sampleTracking;
-    const now = new Date();
-    const resolvedBarcode = existingSample.sampleBarcode;
-    const resolvedSampleType = existingSample.sampleType;
-    const currentEvents = this.parseSampleEventHistory(
-      existingSample?.eventHistoryJson
-    );
-    const reportReadyEvent = {
-      id: crypto.randomUUID(),
-      status: 'REPORT_READY',
-      sampleBarcode: resolvedBarcode,
-      sampleType: resolvedSampleType,
-      reason: null,
-      notes: `Verified lab report uploaded: ${input.title} (${safeFileName})`,
-      actorUserId: userId,
-      actorName: labProfile.displayName,
-      timestamp: now.toISOString(),
-    };
-    const updatedSampleRow = await prisma.labSampleTracking.update({
-      where: { id: existingSample.id },
-      data: {
-        sampleBarcode: resolvedBarcode,
-        sampleType: resolvedSampleType,
-        status: 'REPORT_READY',
-        statusReason: null,
-        reportReadyAt: now,
-        eventHistoryJson: JSON.stringify([
-          ...currentEvents,
-          reportReadyEvent,
-        ]),
-        updatedByUserId: userId,
-      },
-    });
-
-    await prisma.medicalDocumentAccessLog.create({
-      data: {
-        documentId: createdDoc.id,
-        shareId: null,
-        accessorUserId: userId,
-        accessorRole: role,
-        accessorName: labProfile.displayName,
-        actionType: 'LAB_PARTNER_UPLOADED_REPORT',
-        ipAddress: trace?.ipAddress ?? null,
-        userAgent: trace?.userAgent ?? null,
-      },
-    });
-
-    await auditService.record({
-      actorId: userId,
-      action: AuditAction.LAB_REPORT_UPLOADED,
-      resourceType: 'MedicalDocument',
-      resourceId: createdDoc.id,
-      ipAddress: trace?.ipAddress,
-      userAgent: trace?.userAgent,
-      details: {
-        bookingId: booking.id,
-        partnerProfileId: labProfile.id,
-        patientId: patient.id,
-        mimeType: createdDoc.mimeType,
-        fileSizeBytes: createdDoc.fileSizeBytes,
-        checksumSha256: createdDoc.checksumSha256,
-        sampleBarcode: resolvedBarcode,
-        replacedExisting: Boolean(input.replaceExisting),
-      },
-    });
-
+    // Previous report files remain in the private vault as immutable history. Their
+    // database rows are superseded atomically, so they are no longer patient-visible.
     return {
-      ...this.formatDocumentResponse(createdDoc, [], [], updatedSampleRow),
+      ...this.formatDocumentResponse(
+        committed.createdDoc,
+        [],
+        [],
+        committed.updatedSampleRow
+      ),
       patientNotificationStatus: 'DELIVERED_TO_PATIENT_RECORDS',
       patientCode: patient.patientId,
       patientFullName: patient.fullName,

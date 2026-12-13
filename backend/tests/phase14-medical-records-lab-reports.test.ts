@@ -1551,6 +1551,66 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(duplicateUpload.status, 409);
 
+    // A database failure while saving a replacement must roll back the sample/document
+    // changes, preserve the patient's previous active report, and clean up the new Drive file.
+    const previousActiveReports = await prisma.medicalDocument.findMany({
+      where: {
+        marketplaceBookingId: booking.id,
+        partnerProfileId: labProfile.id,
+        status: 'ACTIVE',
+      },
+    });
+    assert.equal(previousActiveReports.length, 1);
+    const previousDriveFileId = previousActiveReports[0].driveFileId;
+    const originalMedicalDocumentCreate = testPrismaAdapter.medicalDocument.create;
+    testPrismaAdapter.medicalDocument.create = async (args) => {
+      if (args.data?.sourceType === 'LAB_PARTNER_UPLOADED') {
+        throw new Error('Injected medical document persistence failure');
+      }
+      return originalMedicalDocumentCreate(args);
+    };
+    let failedReplacement: HttpResponse;
+    try {
+      failedReplacement = await sendRequest(
+        baseUrl,
+        'POST',
+        '/api/v1/partner/medical-records/lab-reports',
+        {
+          token: labUser.token,
+          body: {
+            bookingId: booking.id,
+            title: 'HbA1c Final Lab Report',
+            doctorName: 'Dr. Failure Injection',
+            reportDate: '2026-11-23',
+            fileName: 'hba1c_report_failed_replacement.pdf',
+            mimeType: 'application/pdf',
+            fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+            sampleBarcode: 'NA-HBA1C-7701',
+            sampleType: 'BLOOD',
+            replaceExisting: true,
+          },
+        }
+      );
+    } finally {
+      testPrismaAdapter.medicalDocument.create = originalMedicalDocumentCreate;
+    }
+    assert.equal(failedReplacement!.status, 500);
+    const reportsAfterFailedReplacement = await prisma.medicalDocument.findMany({
+      where: {
+        marketplaceBookingId: booking.id,
+        partnerProfileId: labProfile.id,
+        status: 'ACTIVE',
+      },
+    });
+    assert.equal(reportsAfterFailedReplacement.length, 1);
+    assert.equal(reportsAfterFailedReplacement[0].id, previousActiveReports[0].id);
+    assert.ok(driveFilesById.has(previousDriveFileId));
+    assert.equal(driveFilesById.size, 1);
+    const sampleAfterFailedReplacement = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.equal(sampleAfterFailedReplacement?.status, 'REPORT_READY');
+
     // Explicit replacement when replaceExisting=true -> succeeds (201) and supersedes prior document
     const replacementUpload = await sendRequest(
       baseUrl,

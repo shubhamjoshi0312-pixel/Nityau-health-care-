@@ -210,6 +210,27 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(verifyRes.status, 200);
 
+    // Re-saving the exact same clinic address must not revoke Owner approval or pause bookings.
+    const sameAddressUpdate = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      {
+        token: partnerActor.token,
+        body: {
+          clinicAddress: '101 MI Road, Jaipur, Rajasthan 302001',
+          isAcceptingBookings: true,
+        },
+      }
+    );
+    assert.equal(sameAddressUpdate.status, 200);
+    assert.equal(
+      sameAddressUpdate.body.data.verificationStatus,
+      PartnerVerificationStatus.VERIFIED_APPROVED
+    );
+    assert.equal(sameAddressUpdate.body.data.isAcceptingBookings, true);
+    assert.equal(sameAddressUpdate.body.data.isPubliclyListed, true);
+
     const payoutAccRes = await sendRequest(
       baseUrl,
       'POST',
