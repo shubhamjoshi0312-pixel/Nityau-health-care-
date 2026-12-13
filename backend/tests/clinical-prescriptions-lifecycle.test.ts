@@ -211,6 +211,18 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.equal(amendment.status, 'DRAFT');
     assert.equal(amendment.currentVersion, 2);
 
+    await assert.rejects(
+      clinicalPrescriptionsService.editDraft(
+        actors.doctorId,
+        UserRole.DOCTOR,
+        draft.id,
+        { content: { ...revisedContent, advice: 'Another unreasoned change.' } }
+      ),
+      (error: unknown) => error instanceof AppError &&
+        error.statusCode === 422 &&
+        String(error.message).includes('amendment reason')
+    );
+
     const whileAmendmentPending = await clinicalPrescriptionsService.listPatientPrescriptions(
       actors.patientUserId,
       UserRole.PATIENT
