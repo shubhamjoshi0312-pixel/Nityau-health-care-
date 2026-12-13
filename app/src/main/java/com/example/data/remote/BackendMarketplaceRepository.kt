@@ -182,6 +182,7 @@ data class RemoteLabMasterTestDto(
   val hindiName: String,
   val category: String,
   val itemType: String,
+  val homeCollectionSupported: Boolean,
   val clinicalReviewStatus: String,
   val patientPreparation: String?,
   val patientPrecautions: String?,
@@ -736,6 +737,7 @@ class BackendMarketplaceRepository(
           hindiName = obj.optString("hindiName", obj.optString("standardName", "")),
           category = obj.optString("category", ""),
           itemType = obj.optString("itemType", "INDIVIDUAL_TEST"),
+          homeCollectionSupported = obj.optBoolean("homeCollectionSupported", false),
           clinicalReviewStatus = obj.optString("clinicalReviewStatus", "PENDING_CLINICAL_REVIEW"),
           patientPreparation = obj.optString("patientPreparation").takeIf { it.isNotBlank() && it != "null" },
           patientPrecautions = obj.optString("patientPrecautions").takeIf { it.isNotBlank() && it != "null" },
@@ -1250,6 +1252,7 @@ class BackendMarketplaceRepository(
     testCode: String,
     basePricePaise: Long,
     homeCollectionAvailable: Boolean,
+    centerVisitAvailable: Boolean,
     homeVisitFeePaise: Long
   ): BackendApiResult<Boolean> {
     require(testCode.isNotBlank()) { "testCode must not be blank" }
@@ -1258,6 +1261,7 @@ class BackendMarketplaceRepository(
       put("testCode", testCode.trim().uppercase(Locale.ROOT))
       put("basePricePaise", basePricePaise)
       put("homeCollectionAvailable", homeCollectionAvailable)
+      put("centerVisitAvailable", centerVisitAvailable)
       put("homeVisitFeePaise", if (homeCollectionAvailable) homeVisitFeePaise else 0L)
       put("isEnabled", true)
       put("submitForApproval", true)
