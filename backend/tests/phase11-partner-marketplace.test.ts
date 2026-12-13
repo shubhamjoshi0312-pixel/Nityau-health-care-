@@ -334,6 +334,15 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       assert.equal(approveSvcRes.status, 200);
     }
 
+    const enableBookingsRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      { token: partnerActor.token, body: { isAcceptingBookings: true } }
+    );
+    assert.equal(enableBookingsRes.status, 200);
+    assert.equal(enableBookingsRes.body.data.isAcceptingBookings, true);
+
     const startOffsetMs = (options?.slotStartOffsetMinutes ?? 120) * 60 * 1000;
     const slotDurationMs = (options?.slotDurationMinutes ?? 60) * 60 * 1000;
     const slotStart = new Date(Date.now() + startOffsetMs);
@@ -406,6 +415,8 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       }
     );
     assert.equal(approval.status, 200);
+    assert.equal(approval.body.data.isAcceptingBookings, false);
+    assert.equal(approval.body.data.isPubliclyListed, false);
 
     const enable = await sendRequest(
       baseUrl,
