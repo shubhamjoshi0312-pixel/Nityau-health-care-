@@ -424,8 +424,8 @@ export const PartnerMedicalRecordsSection: React.FC<
 
       setSuccessMsg(
         t(
-          'लैब रिपोर्ट निजी Google Drive में सुरक्षित रूप से अपलोड हो गई है, रिपोर्ट तैयार हो गई है, और मरीज को रिपोर्ट उपलब्ध करा दी गई है।',
-          'Lab report uploaded to Private Google Drive, sample status updated to Report Ready, and report delivered to the linked patient account.'
+          'लैब रिपोर्ट सुरक्षित निजी स्टोरेज में सेव हो गई है, रिपोर्ट तैयार हो गई है, और मरीज के खाते में उपलब्ध करा दी गई है।',
+          'Lab report saved in secure private storage, sample status updated to Report Ready, and report made available in the linked patient account.'
         )
       );
       await loadPartnerClinicalData();
