@@ -35,9 +35,6 @@ function prettyDate(value?: string | null): string {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 }
 
-function contentJson(value: PrescriptionContent | null | undefined): string {
-  return JSON.stringify(value ?? EMPTY_CONTENT, null, 2);
-}
 
 export const ClinicalPrescriptionsPage: React.FC = () => {
   const { user } = useAuth();
