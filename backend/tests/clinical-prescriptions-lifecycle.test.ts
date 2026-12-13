@@ -250,6 +250,42 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.equal(outbox[0].status, 'PENDING');
   });
 
+  it('updates an unissued draft in place instead of creating a new version on every save', async () => {
+    const actors = await seedActors(true);
+    const encounter = await clinicalPrescriptionsService.createEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { patientId: actors.patient.id, mode: 'IN_CLINIC' }
+    );
+    await clinicalPrescriptionsService.completeEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      encounter.id
+    );
+    const draft = await clinicalPrescriptionsService.createDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { encounterId: encounter.id, content: validContent }
+    );
+    const edited = await clinicalPrescriptionsService.editDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      draft.id,
+      { content: { ...validContent, advice: 'Saved once.' } }
+    );
+    const editedAgain = await clinicalPrescriptionsService.editDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      draft.id,
+      { content: { ...validContent, advice: 'Saved twice.' } }
+    );
+    assert.equal(edited.currentVersion, 1);
+    assert.equal(editedAgain.currentVersion, 1);
+    assert.equal(edited.version.id, draft.version.id);
+    assert.equal(editedAgain.version.id, draft.version.id);
+    assert.equal(editedAgain.version.content.advice, 'Saved twice.');
+  });
+
   it('preserves the issued version and exposes only doctor-confirmed amendments to the patient', async () => {
     const actors = await seedActors(true);
     const encounter = await clinicalPrescriptionsService.createEncounter(
@@ -295,6 +331,18 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.equal(amendment.status, 'DRAFT');
     assert.equal(amendment.currentVersion, 2);
 
+    const amendedAgain = await clinicalPrescriptionsService.editDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      draft.id,
+      {
+        content: { ...revisedContent, advice: 'Final amendment text.' },
+        amendmentReason: 'Minor wording correction after review.',
+      }
+    );
+    assert.equal(amendedAgain.currentVersion, 2);
+    assert.equal(amendedAgain.version.id, amendment.version.id);
+
     await assert.rejects(
       clinicalPrescriptionsService.editDraft(
         actors.doctorId,
@@ -334,7 +382,7 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.ok(previous);
     assert.equal(latest!.status, 'ISSUED');
     assert.equal(latest!.isLatestIssuedVersion, true);
-    assert.equal((latest!.version.content as { advice: string }).advice, revisedContent.advice);
+    assert.equal((latest!.version.content as { advice: string }).advice, 'Final amendment text.');
     assert.equal(previous!.status, 'SUPERSEDED');
     assert.equal(previous!.isLatestIssuedVersion, false);
   });
