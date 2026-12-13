@@ -356,6 +356,53 @@ fun PartnerMarketplaceConsoleSection(
           val overview = wState.data
           val profile = overview.profile
 
+          if (isLabPartner && profile != null) {
+            Row(
+              modifier = Modifier.fillMaxWidth().testTag("lab_accepting_bookings_toggle"),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  if (isHindi) "मरीजों से नई बुकिंग लें" else "Accepting patient bookings",
+                  fontWeight = FontWeight.SemiBold,
+                  fontSize = 13.sp,
+                  color = TextDark
+                )
+                Text(
+                  if (profile.isAcceptingBookings) {
+                    if (isHindi) "चालू — नई बुकिंग आ सकती हैं" else "ON — new bookings can arrive"
+                  } else {
+                    if (isHindi) "बंद — नई बुकिंग नहीं आएँगी" else "OFF — no new bookings"
+                  },
+                  fontSize = 11.sp,
+                  color = TextMuted
+                )
+              }
+              Switch(
+                checked = profile.isAcceptingBookings,
+                enabled = !isSubmitting && profile.verificationStatus == "VERIFIED_APPROVED",
+                onCheckedChange = { enabled ->
+                  isSubmitting = true
+                  coroutineScope.launch {
+                    when (val result = marketplaceRepository.updateAcceptingBookings(enabled)) {
+                      is BackendApiResult.Success -> {
+                        feedbackBanner = true to (if (isHindi) "बुकिंग स्थिति अपडेट हो गई।" else "Booking availability updated.")
+                        refreshPartnerWorkspace()
+                      }
+                      is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+                      is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+                      is BackendApiResult.Unauthorized -> onSessionExpired()
+                      else -> feedbackBanner = false to (if (isHindi) "बुकिंग स्थिति अपडेट नहीं हो सकी।" else "Could not update booking availability.")
+                    }
+                    isSubmitting = false
+                  }
+                },
+                modifier = Modifier.testTag("lab_accepting_bookings_switch")
+              )
+            }
+          }
+
           // 1. Partner Profile & Verification Status
           Card(
             shape = RoundedCornerShape(10.dp),
