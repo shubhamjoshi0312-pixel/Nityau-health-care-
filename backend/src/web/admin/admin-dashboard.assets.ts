@@ -440,6 +440,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <!-- 7B. Service Catalog Approval (SUPER_ADMIN, OPERATIONS_ADMIN, CLINICAL_ADMIN) -->
         <div id="marketplace-services-card" class="card">
           <h3 class="subsection-title">2. Partner Service Catalog Approval Queue</h3>
+          <p class="section-note">Before approving imaging services, verify the partner's applicable statutory registration/licence (including AERB authorization for diagnostic X-ray equipment and PCPNDT registration where ultrasound services require it). Do not approve home/mobile imaging without separate regulatory and safety verification.</p>
           <div id="marketplace-services-container" class="table-responsive"></div>
         </div>
         <div id="marketplace-clinical-review-card" class="card hidden">
