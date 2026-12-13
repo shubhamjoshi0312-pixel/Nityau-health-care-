@@ -108,6 +108,9 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'googleDriveStorageConfig',
   'googleDriveOAuthStateNonce',
   'labSampleTracking',
+  'clinicalPrescription',
+  'clinicalPrescriptionVersion',
+  'clinicalPrescriptionNotification',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
