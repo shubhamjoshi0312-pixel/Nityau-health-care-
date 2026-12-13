@@ -59,6 +59,12 @@ fun PartnerMarketplaceConsoleSection(
   var isLabCatalogExpanded by remember { mutableStateOf(false) }
   var selectedLabMasterTest by remember { mutableStateOf<LabTestMasterCatalogItem?>(null) }
   var labSelections by remember { mutableStateOf<List<RemoteLabTestSelectionDto>>(emptyList()) }
+  var labMasterTests by remember { mutableStateOf<List<RemoteLabMasterTestDto>>(emptyList()) }
+  var labTestPriceRupeesByCode by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var labTestHomeCollectByCode by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+  var labTestCenterVisitByCode by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+  var labTestHomeFeeRupeesByCode by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var isLoadingLabTests by remember { mutableStateOf(false) }
   val usesLabSelectionApi = staffRole.uppercase() == "LAB"
   val isServerSessionActive = backendClient.isBackendConfigured && backendClient.hasActiveSessionToken()
 
@@ -159,16 +165,39 @@ fun PartnerMarketplaceConsoleSection(
 
   LaunchedEffect(isServerSessionActive, usesLabSelectionApi) {
     if (isServerSessionActive && usesLabSelectionApi) {
-      when (val result = marketplaceRepository.getOwnLabTestSelections()) {
-        is BackendApiResult.Success -> labSelections = result.data
+      isLoadingLabTests = true
+      when (val result = marketplaceRepository.getPartnerLabMasterTests()) {
+        is BackendApiResult.Success -> {
+          labMasterTests = result.data.items
+          labTestPriceRupeesByCode = result.data.items.mapNotNull { item ->
+            item.labConfiguration?.let { item.testCode to (it.basePricePaise / 100L).toString() }
+          }.toMap()
+          labTestHomeCollectByCode = result.data.items.associate { item ->
+            item.testCode to (item.labConfiguration?.homeCollectionAvailable ?: false)
+          }
+          labTestCenterVisitByCode = result.data.items.associate { item ->
+            item.testCode to (item.labConfiguration?.centerVisitAvailable ?: true)
+          }
+          labTestHomeFeeRupeesByCode = result.data.items.mapNotNull { item ->
+            item.labConfiguration?.let { item.testCode to (it.homeVisitFeePaise / 100L).toString() }
+          }.toMap()
+        }
         is BackendApiResult.Unauthorized -> {
           marketplaceRepository.clearMarketplaceState()
           onSessionExpired()
         }
+        is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+        is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
         else -> Unit
       }
+      isLoadingLabTests = false
     } else if (!isServerSessionActive) {
       labSelections = emptyList()
+      labMasterTests = emptyList()
+      labTestPriceRupeesByCode = emptyMap()
+      labTestHomeCollectByCode = emptyMap()
+      labTestCenterVisitByCode = emptyMap()
+      labTestHomeFeeRupeesByCode = emptyMap()
     }
   }
 
