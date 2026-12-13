@@ -124,6 +124,8 @@ data class RemotePartnerServiceCatalogDto(
   val serviceNameHi: String,
   val descriptionEn: String?,
   val descriptionHi: String?,
+  val homeCollectionAvailable: Boolean,
+  val centerVisitAvailable: Boolean,
   val deliveryMode: String,
   val durationMinutes: Int,
   val basePricePaise: Long,
@@ -173,6 +175,22 @@ data class RemoteLabMasterCategoryDto(
   val nameHi: String
 )
 
+data class RemoteLabSpecimenGuideDto(
+  val status: String,
+  val specimenType: String?,
+  val vacutainerOrContainer: String?,
+  val additive: String?,
+  val requiredVolume: String?,
+  val collectionMethod: String?,
+  val patientPreparation: String?,
+  val precautions: String?,
+  val storageAndTransport: String?,
+  val rejectionCriteria: String?,
+  val contraindications: String?,
+  val methodNotes: String?,
+  val reviewNotes: String?
+)
+
 data class RemoteLabMasterTestDto(
   val testCode: String,
   val standardName: String,
@@ -180,12 +198,12 @@ data class RemoteLabMasterTestDto(
   val hindiName: String,
   val category: String,
   val itemType: String,
-  val sampleType: String,
-  val preparationInstructions: String,
-  val preparationInstructionsHindi: String,
-  val defaultTurnaroundHours: Int,
-  val suggestedBasePricePaise: Long,
   val homeCollectionSupported: Boolean,
+  val clinicalReviewStatus: String,
+  val specimenGuide: RemoteLabSpecimenGuideDto?,
+  val patientPreparation: String?,
+  val patientPrecautions: String?,
+  val patientInstructionNotice: String,
   val availableLabCount: Int
 )
 
@@ -323,6 +341,7 @@ data class CreateMarketplaceBookingInput(
   val partnerProfileId: String,
   val serviceCatalogId: String,
   val availabilitySlotId: String,
+  val fulfillmentMode: String? = null,
   val patientAddress: String? = null,
   val clinicalNotes: String? = null
 )
@@ -448,6 +467,8 @@ class BackendMarketplaceRepository(
         serviceNameHi = json.optString("serviceNameHi", ""),
         descriptionEn = json.optString("descriptionEn").takeIf { it.isNotBlank() && it != "null" },
         descriptionHi = json.optString("descriptionHi").takeIf { it.isNotBlank() && it != "null" },
+        homeCollectionAvailable = json.optBoolean("homeCollectionAvailable", json.optString("deliveryMode") == "SAMPLE_PICKUP"),
+        centerVisitAvailable = json.optBoolean("centerVisitAvailable", json.optString("deliveryMode") == "CLINIC_OR_FACILITY"),
         deliveryMode = json.optString("deliveryMode", "HOME_VISIT"),
         durationMinutes = json.optInt("durationMinutes", 30),
         basePricePaise = json.optLong("basePricePaise", 0L),
@@ -726,19 +747,37 @@ class BackendMarketplaceRepository(
       val itemsArr = json.optJSONArray("items") ?: JSONArray()
       val items = (0 until itemsArr.length()).mapNotNull { i ->
         val obj = itemsArr.optJSONObject(i) ?: return@mapNotNull null
+        val guideObj = obj.optJSONObject("specimenGuide")
+        val specimenGuide = guideObj?.let { guide ->
+          RemoteLabSpecimenGuideDto(
+            status = guide.optString("status", "PENDING_CLINICAL_REVIEW"),
+            specimenType = guide.optString("specimenType").takeIf { it.isNotBlank() && it != "null" },
+            vacutainerOrContainer = guide.optString("vacutainerOrContainer").takeIf { it.isNotBlank() && it != "null" },
+            additive = guide.optString("additive").takeIf { it.isNotBlank() && it != "null" },
+            requiredVolume = guide.optString("requiredVolume").takeIf { it.isNotBlank() && it != "null" },
+            collectionMethod = guide.optString("collectionMethod").takeIf { it.isNotBlank() && it != "null" },
+            patientPreparation = guide.optString("patientPreparation").takeIf { it.isNotBlank() && it != "null" },
+            precautions = guide.optString("precautions").takeIf { it.isNotBlank() && it != "null" },
+            storageAndTransport = guide.optString("storageAndTransport").takeIf { it.isNotBlank() && it != "null" },
+            rejectionCriteria = guide.optString("rejectionCriteria").takeIf { it.isNotBlank() && it != "null" },
+            contraindications = guide.optString("contraindications").takeIf { it.isNotBlank() && it != "null" },
+            methodNotes = guide.optString("methodNotes").takeIf { it.isNotBlank() && it != "null" },
+            reviewNotes = guide.optString("reviewNotes").takeIf { it.isNotBlank() && it != "null" }
+          )
+        }
         RemoteLabMasterTestDto(
           testCode = obj.optString("testCode", ""),
           standardName = obj.optString("standardName", ""),
           englishName = obj.optString("englishName", obj.optString("standardName", "")),
           hindiName = obj.optString("hindiName", obj.optString("standardName", "")),
           category = obj.optString("category", ""),
-          itemType = obj.optString("itemType", "SINGLE_TEST"),
-          sampleType = obj.optString("sampleType", ""),
-          preparationInstructions = obj.optString("preparationInstructions", ""),
-          preparationInstructionsHindi = obj.optString("preparationInstructionsHindi", ""),
-          defaultTurnaroundHours = obj.optInt("defaultTurnaroundHours", 24),
-          suggestedBasePricePaise = obj.optLong("suggestedBasePricePaise", 0L),
-          homeCollectionSupported = obj.optBoolean("homeCollectionSupported", true),
+          itemType = obj.optString("itemType", "INDIVIDUAL_TEST"),
+          homeCollectionSupported = obj.optBoolean("homeCollectionSupported", false),
+          clinicalReviewStatus = obj.optString("clinicalReviewStatus", "PENDING_CLINICAL_REVIEW"),
+          specimenGuide = specimenGuide,
+          patientPreparation = obj.optString("patientPreparation").takeIf { it.isNotBlank() && it != "null" },
+          patientPrecautions = obj.optString("patientPrecautions").takeIf { it.isNotBlank() && it != "null" },
+          patientInstructionNotice = obj.optString("patientInstructionNotice", "Confirm preparation and collection instructions with the performing laboratory."),
           availableLabCount = obj.optInt("availableLabCount", 0)
         )
       }
@@ -885,6 +924,9 @@ class BackendMarketplaceRepository(
       put("partnerProfileId", input.partnerProfileId.trim())
       put("serviceCatalogId", input.serviceCatalogId.trim())
       put("availabilitySlotId", input.availabilitySlotId.trim())
+      if (!input.fulfillmentMode.isNullOrBlank()) {
+        put("fulfillmentMode", input.fulfillmentMode.trim())
+      }
       if (!input.patientAddress.isNullOrBlank()) {
         put("patientAddress", input.patientAddress.trim())
       }
@@ -1246,6 +1288,7 @@ class BackendMarketplaceRepository(
     testCode: String,
     basePricePaise: Long,
     homeCollectionAvailable: Boolean,
+    centerVisitAvailable: Boolean,
     homeVisitFeePaise: Long
   ): BackendApiResult<Boolean> {
     require(testCode.isNotBlank()) { "testCode must not be blank" }
@@ -1254,6 +1297,7 @@ class BackendMarketplaceRepository(
       put("testCode", testCode.trim().uppercase(Locale.ROOT))
       put("basePricePaise", basePricePaise)
       put("homeCollectionAvailable", homeCollectionAvailable)
+      put("centerVisitAvailable", centerVisitAvailable)
       put("homeVisitFeePaise", if (homeCollectionAvailable) homeVisitFeePaise else 0L)
       put("isEnabled", true)
       put("submitForApproval", true)

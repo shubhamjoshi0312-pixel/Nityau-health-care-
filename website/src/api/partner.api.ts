@@ -212,6 +212,22 @@ export const partnerApi = {
       suggestedBasePricePaise: number;
       suggestedHomeCollectionFeePaise: number;
       homeCollectionSupported: boolean;
+      clinicalReviewStatus: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED' | 'REJECTED';
+      specimenGuide: {
+        status: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED';
+        specimenType: string | null;
+        vacutainerOrContainer: string | null;
+        additive: string | null;
+        requiredVolume: string | null;
+        collectionMethod: string | null;
+        patientPreparation: string | null;
+        precautions: string | null;
+        storageAndTransport: string | null;
+        rejectionCriteria: string | null;
+        contraindications: string | null;
+        reviewedBy: string | null;
+        reviewedAt: string | null;
+      };
       labConfiguration: {
         serviceCatalogId: string;
         isSelectedByLab: boolean;
@@ -219,6 +235,7 @@ export const partnerApi = {
         basePricePaise: number;
         homeVisitFeePaise: number;
         homeCollectionAvailable: boolean;
+        centerVisitAvailable: boolean;
         deliveryMode: string;
         durationMinutes: number;
         preparationInstructions: string;
@@ -242,6 +259,7 @@ export const partnerApi = {
     testCode: string;
     basePricePaise: number;
     homeCollectionAvailable: boolean;
+    centerVisitAvailable: boolean;
     homeVisitFeePaise: number;
     turnaroundHours?: number;
     isEnabled?: boolean;
@@ -258,6 +276,7 @@ export const partnerApi = {
     input: {
       basePricePaise?: number;
       homeCollectionAvailable?: boolean;
+      centerVisitAvailable?: boolean;
       homeVisitFeePaise?: number;
       turnaroundHours?: number;
       isEnabled?: boolean;

@@ -586,6 +586,38 @@ patientMarketplaceRouter.post(
 // ============================================================================
 export const adminMarketplaceRouter = Router();
 
+adminMarketplaceRouter.get(
+  '/lab-master-tests/clinical-review',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.listLabClinicalReviewQueue(getActor(req));
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminMarketplaceRouter.patch(
+  '/lab-master-tests/:testCode/clinical-review',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.saveLabClinicalReview(
+        getActor(req),
+        req.params.testCode as string,
+        req.body
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 adminMarketplaceRouter.patch(
   '/partners/:partnerId/verify',
   authenticateToken,

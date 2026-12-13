@@ -101,6 +101,8 @@ fun PartnerMarketplaceConsoleSection(
   var labMasterTests by remember { mutableStateOf<List<RemoteLabMasterTestDto>>(emptyList()) }
   var labTestPriceRupeesByCode by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var labTestHomeCollectByCode by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+  var labTestCenterVisitByCode by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+  var labTestHomeFeeRupeesByCode by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var isLoadingLabTests by remember { mutableStateOf(false) }
 
   // Booking OTP Input Map
@@ -962,15 +964,17 @@ fun PartnerMarketplaceConsoleSection(
                         }
                       }
                       labMasterTests.forEach { test ->
-                        val defaultRupees = (test.suggestedBasePricePaise / 100L).coerceAtLeast(100L).toString()
-                        val priceText = labTestPriceRupeesByCode[test.testCode] ?: defaultRupees
-                        val homeCollect = labTestHomeCollectByCode[test.testCode] ?: test.homeCollectionSupported
-                        Row(
+                        val priceText = labTestPriceRupeesByCode[test.testCode] ?: ""
+                        val homeCollect = labTestHomeCollectByCode[test.testCode] ?: false
+                        val centerVisit = labTestCenterVisitByCode[test.testCode] ?: true
+                        val homeFeeText = labTestHomeFeeRupeesByCode[test.testCode] ?: ""
+                        Card(
                           modifier = Modifier.fillMaxWidth(),
-                          horizontalArrangement = Arrangement.spacedBy(6.dp),
-                          verticalAlignment = Alignment.CenterVertically
+                          shape = RoundedCornerShape(8.dp),
+                          colors = CardDefaults.cardColors(containerColor = CardWhite),
+                          border = BorderStroke(1.dp, BorderMuted)
                         ) {
-                          Column(modifier = Modifier.weight(1f)) {
+                          Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                               text = if (isHindi) test.hindiName.ifBlank { test.standardName } else test.englishName.ifBlank { test.standardName },
                               fontSize = 11.sp,
@@ -978,63 +982,105 @@ fun PartnerMarketplaceConsoleSection(
                               color = TextDark
                             )
                             Text(
-                              text = "${test.testCode} • ${test.sampleType}",
+                              text = "${test.testCode} • ${test.category} • ${test.clinicalReviewStatus}",
                               fontSize = 10.sp,
                               color = TextMuted
                             )
-                          }
-                          OutlinedTextField(
-                            value = priceText,
-                            onValueChange = { v ->
-                              labTestPriceRupeesByCode = labTestPriceRupeesByCode + (test.testCode to v.filter(Char::isDigit).take(5))
-                            },
-                            label = { Text("₹", fontSize = 10.sp) },
-                            singleLine = true,
-                            modifier = Modifier.width(74.dp)
-                          )
-                          FilterChip(
-                            selected = homeCollect,
-                            onClick = {
-                              labTestHomeCollectByCode = labTestHomeCollectByCode + (test.testCode to !homeCollect)
-                            },
-                            label = { Text(if (isHindi) "होम" else "Home", fontSize = 10.sp) }
-                          )
-                          Button(
-                            onClick = {
-                              val rupees = priceText.toLongOrNull() ?: return@Button
-                              if (rupees <= 0L) return@Button
-                              isSubmitting = true
-                              coroutineScope.launch {
-                                val res = marketplaceRepository.selectPartnerLabMasterTest(
-                                  testCode = test.testCode,
-                                  basePricePaise = rupees * 100L,
-                                  homeCollectionAvailable = homeCollect,
-                                  homeVisitFeePaise = if (homeCollect) 10000L else 0L
-                                )
-                                isSubmitting = false
-                                when (res) {
-                                  is BackendApiResult.Success -> {
-                                    feedbackBanner = true to (
-                                      if (isHindi) "टेस्ट '${test.testCode}' लैब कैटलॉग में जोड़ा गया।"
-                                      else "Test '${test.testCode}' added to your lab catalog."
-                                    )
-                                    refreshPartnerWorkspace()
-                                  }
-                                  is BackendApiResult.ApiError -> {
-                                    feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
-                                  }
-                                  is BackendApiResult.ValidationError -> {
-                                    feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
-                                  }
-                                  else -> Unit
+                            val guide = test.specimenGuide
+                            Text(
+                              text = if (guide?.status == "VERIFIED") {
+                                listOfNotNull(
+                                  guide.specimenType?.let { "Specimen: $it" },
+                                  guide.vacutainerOrContainer?.let { "Tube: $it" },
+                                  guide.additive?.let { "Additive: $it" },
+                                  guide.requiredVolume?.let { "Volume: $it" },
+                                  guide.collectionMethod,
+                                  guide.patientPreparation,
+                                  guide.precautions,
+                                  guide.storageAndTransport,
+                                  guide.rejectionCriteria,
+                                  guide.contraindications
+                                ).joinToString(" • ")
+                              } else {
+                                if (isHindi) "क्लिनिकल सैंपल गाइड का विशेषज्ञ सत्यापन लंबित है।" else "Clinical specimen guide is awaiting qualified review."
+                              },
+                              fontSize = 9.sp,
+                              color = TextMuted
+                            )
+                            Row(
+                              modifier = Modifier.fillMaxWidth(),
+                              horizontalArrangement = Arrangement.spacedBy(6.dp),
+                              verticalAlignment = Alignment.CenterVertically
+                            ) {
+                              OutlinedTextField(
+                                value = priceText,
+                                onValueChange = { v -> labTestPriceRupeesByCode = labTestPriceRupeesByCode + (test.testCode to v.filter(Char::isDigit).take(5)) },
+                                label = { Text(if (isHindi) "जाँच शुल्क ₹" else "Test price ₹", fontSize = 10.sp) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                              )
+                              FilterChip(
+                                selected = homeCollect,
+                                enabled = test.homeCollectionSupported,
+                                onClick = { labTestHomeCollectByCode = labTestHomeCollectByCode + (test.testCode to !homeCollect) },
+                                label = { Text(if (isHindi) "घर" else "Home", fontSize = 10.sp) }
+                              )
+                              FilterChip(
+                                selected = centerVisit,
+                                onClick = { labTestCenterVisitByCode = labTestCenterVisitByCode + (test.testCode to !centerVisit) },
+                                label = { Text(if (isHindi) "सेंटर" else "Center", fontSize = 10.sp) }
+                              )
+                            }
+                            if (homeCollect) {
+                              OutlinedTextField(
+                                value = homeFeeText,
+                                onValueChange = { v -> labTestHomeFeeRupeesByCode = labTestHomeFeeRupeesByCode + (test.testCode to v.filter(Char::isDigit).take(5)) },
+                                label = { Text(if (isHindi) "होम कलेक्शन शुल्क ₹ (वैकल्पिक)" else "Home collection fee ₹ (optional)", fontSize = 10.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                              )
+                            }
+                            Button(
+                              onClick = {
+                                val rupees = priceText.toLongOrNull()
+                                if (rupees == null || rupees <= 0L) {
+                                  feedbackBanner = false to (if (isHindi) "कृपया अपनी लैब का सही जाँच शुल्क भरें।" else "Enter your laboratory's test price.")
+                                  return@Button
                                 }
-                              }
-                            },
-                            enabled = !isSubmitting,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier.heightIn(min = 48.dp)
-                          ) {
-                            Text(if (isHindi) "जोड़ें" else "Add", fontSize = 11.sp)
+                                if (!homeCollect && !centerVisit) {
+                                  feedbackBanner = false to (if (isHindi) "घर या सेंटर में से कम से कम एक विकल्प चुनें।" else "Enable at least one option: home collection or center visit.")
+                                  return@Button
+                                }
+                                isSubmitting = true
+                                coroutineScope.launch {
+                                  val res = marketplaceRepository.selectPartnerLabMasterTest(
+                                    testCode = test.testCode,
+                                    basePricePaise = rupees * 100L,
+                                    homeCollectionAvailable = homeCollect,
+                                    centerVisitAvailable = centerVisit,
+                                    homeVisitFeePaise = (homeFeeText.toLongOrNull() ?: 0L) * 100L
+                                  )
+                                  isSubmitting = false
+                                  when (res) {
+                                    is BackendApiResult.Success -> {
+                                      feedbackBanner = true to (
+                                        if (isHindi) "टेस्ट '${test.testCode}' लैब कैटलॉग में जोड़ा गया।"
+                                        else "Test '${test.testCode}' added to your lab catalog."
+                                      )
+                                      refreshPartnerWorkspace()
+                                    }
+                                    is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                    is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                    else -> Unit
+                                  }
+                                }
+                              },
+                              enabled = !isSubmitting && (homeCollect || centerVisit),
+                              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                              modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                            ) {
+                              Text(if (isHindi) "जाँच जोड़ें" else "Add test", fontSize = 11.sp)
+                            }
                           }
                         }
                       }

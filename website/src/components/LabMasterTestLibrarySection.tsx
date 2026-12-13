@@ -3,7 +3,6 @@ import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
 import { useLanguage } from '../context/LanguageContext';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { formatPaiseToInr } from '../i18n/translations';
 
 interface LabMasterTestLibrarySectionProps {
   isVerifiedApproved: boolean;
@@ -37,6 +36,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         basePriceRupees: string;
         homeVisitFeeRupees: string;
         homeCollectionAvailable: boolean;
+        centerVisitAvailable: boolean;
         turnaroundHours: string;
       }
     >
@@ -58,17 +58,16 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         for (const item of res.items) {
           const cfg = item.labConfiguration;
           next[item.testCode] = {
-            basePriceRupees: String(
-              Math.round((cfg ? cfg.basePricePaise : item.suggestedBasePricePaise) / 100)
-            ),
+            basePriceRupees: cfg ? String(Math.round(cfg.basePricePaise / 100)) : '',
             homeVisitFeeRupees: String(
               Math.round(
-                (cfg ? cfg.homeVisitFeePaise : item.suggestedHomeCollectionFeePaise) / 100
+                (cfg ? cfg.homeVisitFeePaise : 0) / 100
               )
             ),
             homeCollectionAvailable: cfg
               ? cfg.homeCollectionAvailable
-              : item.homeCollectionSupported,
+              : false,
+            centerVisitAvailable: cfg ? cfg.centerVisitAvailable : true,
             turnaroundHours: String(item.defaultTurnaroundHours),
           };
         }
@@ -99,6 +98,11 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
     const homeVisitFeePaise = Math.round(Number(draft.homeVisitFeeRupees || '0') * 100);
     const turnaroundHours = Math.max(1, Number(draft.turnaroundHours || '12'));
 
+    if (!draft.homeCollectionAvailable && !draft.centerVisitAvailable) {
+      setErrorMsg(t('कम से कम एक सेवा विकल्प चुनें।', 'Choose at least one fulfillment option.'));
+      return;
+    }
+
     if (!Number.isInteger(basePricePaise) || basePricePaise < 100) {
       setErrorMsg(
         t(
@@ -118,6 +122,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
           testCode,
           basePricePaise,
           homeCollectionAvailable: draft.homeCollectionAvailable,
+          centerVisitAvailable: draft.centerVisitAvailable,
           homeVisitFeePaise: draft.homeCollectionAvailable ? homeVisitFeePaise : 0,
           turnaroundHours,
           isEnabled: true,
@@ -133,6 +138,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         await partnerApi.updateLabMasterTest(testCode, {
           basePricePaise,
           homeCollectionAvailable: draft.homeCollectionAvailable,
+          centerVisitAvailable: draft.centerVisitAvailable,
           homeVisitFeePaise: draft.homeCollectionAvailable ? homeVisitFeePaise : 0,
           turnaroundHours,
           ...(isEnabled !== undefined ? { isEnabled } : {}),
@@ -174,8 +180,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         <div>
           <span className="badge badge-verified">
             {t(
-              'केंद्रीय लैब मास्टर टेस्ट लाइब्रेरी (20 नैदानिक श्रेणियाँ)',
-              'CENTRAL DIAGNOSTIC TEST MASTER LIBRARY (20 CLINICAL CATEGORIES)'
+              `केंद्रीय लैब मास्टर टेस्ट लाइब्रेरी (${libraryData?.totalMasterTestsCount ?? 0} जाँचें • 20 श्रेणियाँ)`,
+              `CENTRAL DIAGNOSTIC TEST MASTER LIBRARY (${libraryData?.totalMasterTestsCount ?? 0} TESTS • 20 CATEGORIES)`
             )}
           </span>
           <h3 style={{ margin: '0.45rem 0 0.25rem', fontSize: '1.2rem' }}>
@@ -315,9 +321,10 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
           {libraryData.items.map((item) => {
             const cfg = item.labConfiguration;
             const draft = draftInputs[item.testCode] || {
-              basePriceRupees: String(Math.round(item.suggestedBasePricePaise / 100)),
-              homeVisitFeeRupees: String(Math.round(item.suggestedHomeCollectionFeePaise / 100)),
-              homeCollectionAvailable: item.homeCollectionSupported,
+              basePriceRupees: '',
+              homeVisitFeeRupees: '',
+              homeCollectionAvailable: false,
+              centerVisitAvailable: true,
               turnaroundHours: String(item.defaultTurnaroundHours),
             };
 
@@ -347,8 +354,14 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                     <strong>{item.englishName}</strong>
                     <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
                       {t('श्रेणी:', 'Category:')} <strong>{item.category}</strong> •{' '}
-                      {t('प्रकार:', 'Type:')} {item.itemType} • {t('सैंपल:', 'Sample:')}{' '}
-                      <strong>{item.sampleType}</strong> • {t('रिपोर्ट समय:', 'TAT:')}{' '}
+                      <span className={`badge ${item.clinicalReviewStatus === 'VERIFIED' ? 'badge-verified' : 'badge-warning'}`}>
+                        {item.clinicalReviewStatus === 'VERIFIED'
+                          ? t('विशेषज्ञ सत्यापित', 'Clinically verified')
+                          : item.clinicalReviewStatus === 'REJECTED'
+                            ? t('सत्यापन अस्वीकृत', 'Clinical review rejected')
+                            : t('क्लिनिकल सत्यापन लंबित', 'Clinical review pending')}
+                      </span> •{' '}
+                      {t('प्रकार:', 'Type:')} {item.itemType} • {t('रिपोर्ट समय:', 'TAT:')}{' '}
                       {item.defaultTurnaroundHours}h
                     </div>
                   </div>
@@ -376,31 +389,40 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                         </span>
                       </>
                     ) : (
-                      <span className="badge badge-gold">
-                        {t('सुझाया शुल्क:', 'Suggested:')}{' '}
-                        {formatPaiseToInr(item.suggestedBasePricePaise)}
+                      <span className="badge badge-warning">
+                        {t('अपनी लैब का शुल्क भरें', 'Enter your lab price')}
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    fontSize: '0.82rem',
-                    color: 'var(--nitya-text-secondary)',
-                    marginBottom: '0.6rem',
-                  }}
-                >
-                  <strong>{t('तैयारी:', 'Preparation:')}</strong> {item.preparationInstructions} (
-                  {item.preparationInstructionsHindi})
-                  <br />
-                  <strong>{t('मानक संदर्भ सीमा (Reference Range):', 'Verified Reference Range:')}</strong>{' '}
-                  {item.referenceRangeSummary} ({item.unit})
-                  <br />
-                  <small style={{ color: 'var(--nitya-text-muted)' }}>
-                    {item.clinicalDisclaimer}
-                  </small>
-                </div>
+                {item.clinicalReviewStatus === 'VERIFIED' && item.specimenGuide?.status === 'VERIFIED' ? (
+                  <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem', padding: '0.65rem', border: '1px solid var(--nitya-border)', borderRadius: '8px', background: 'var(--nitya-ivory)' }}>
+                    <strong>{t('विशेषज्ञ द्वारा सत्यापित सैंपल गाइड', 'Clinically reviewed specimen guide')}</strong>
+                    <div>{t('सैंपल:', 'Specimen:')} {item.specimenGuide.specimenType}</div>
+                    <div>{t('वैक्यूटेनर / कंटेनर:', 'Vacutainer / container:')} {item.specimenGuide.vacutainerOrContainer}</div>
+                    <div>{t('Additive:', 'Additive:')} {item.specimenGuide.additive}</div>
+                    <div>{t('आवश्यक मात्रा:', 'Required volume:')} {item.specimenGuide.requiredVolume}</div>
+                    <div>{t('संग्रह विधि:', 'Collection method:')} {item.specimenGuide.collectionMethod}</div>
+                    <div>{t('मरीज की तैयारी:', 'Patient preparation:')} {item.specimenGuide.patientPreparation}</div>
+                    <div>{t('सावधानियाँ:', 'Precautions:')} {item.specimenGuide.precautions}</div>
+                    <div>{t('स्टोरेज / ट्रांसपोर्ट:', 'Storage / transport:')} {item.specimenGuide.storageAndTransport}</div>
+                    <div>{t('सैंपल रिजेक्शन नियम:', 'Sample rejection criteria:')} {item.specimenGuide.rejectionCriteria}</div>
+                    <div>{t('मतभेद / विशेष निषेध:', 'Contraindications:')} {item.specimenGuide.contraindications}</div>
+                    <small>{t('किसी मरीज को दवा बंद करने की सलाह न दें।', 'Never advise a patient to stop medication.')}</small>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem', padding: '0.65rem', border: '1px solid var(--nitya-border)', borderRadius: '8px', background: 'var(--nitya-ivory)' }}>
+                    <strong>{t('क्लिनिकल कलेक्शन गाइड: विशेषज्ञ सत्यापन लंबित', 'Clinical collection guide: expert review pending')}</strong>
+                    <br />
+                    {t(
+                      'Vacutainer/कंटेनर, additive, सैंपल मात्रा, तैयारी, contraindications और transport नियम अभी मरीज को निर्देश के रूप में नहीं दिखाए जाएँगे। लैब अपनी मान्य SOP की पुष्टि करे।',
+                      'Tube/container, additive, sample volume, preparation, contraindications and transport rules are not published as patient instructions until a qualified laboratory professional verifies them. Follow your laboratory SOP.'
+                    )}
+                    <br />
+                    <small>{t('किसी मरीज को दवा बंद करने की सलाह न दें।', 'Never advise a patient to stop medication.')}</small>
+                  </div>
+                )}
 
                 {isVerifiedApproved && (
                   <div
@@ -470,6 +492,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                     >
                       <input
                         type="checkbox"
+                        disabled={!item.homeCollectionSupported}
                         checked={draft.homeCollectionAvailable}
                         onChange={(e) =>
                           setDraftInputs((prev) => ({
@@ -482,6 +505,18 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                         }
                       />
                       <span>{t('होम सैंपल कलेक्शन उपलब्ध', 'Home Sample Collection')}</span>
+                    </label>
+                    {!item.homeCollectionSupported && (
+                      <small style={{ color: 'var(--nitya-text-muted)' }}>
+                        {t('इस जाँच के लिए अभी सेंटर पर सेवा ही उपलब्ध रखें।', 'Keep this imaging/procedure service center-only unless a separately approved mobile service is configured.')}
+                      </small>
+                    )}
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.83rem', cursor: 'pointer', paddingBottom: '0.35rem' }}>
+                      <input type="checkbox" checked={draft.centerVisitAvailable}
+                        onChange={(e) => setDraftInputs((prev) => ({
+                          ...prev, [item.testCode]: { ...draft, centerVisitAvailable: e.target.checked },
+                        }))} />
+                      <span>{t('सेंटर पर जाँच उपलब्ध', 'Center Visit Available')}</span>
                     </label>
 
                     <div style={{ display: 'flex', gap: '0.45rem', marginLeft: 'auto' }}>

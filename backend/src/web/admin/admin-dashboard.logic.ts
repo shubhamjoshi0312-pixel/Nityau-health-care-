@@ -31,6 +31,7 @@ export interface AdminRoleCapabilities {
   canViewAuditLogs: boolean;
   canVerifyMarketplacePartners: boolean;
   canManageMarketplaceFinance: boolean;
+  canReviewClinicalSops: boolean;
   canViewClinicalDetails: boolean;
 }
 export const AdminRoleCapabilities = {};
@@ -64,6 +65,7 @@ export function getAdminRoleCapabilities(role: string | null | undefined): Admin
       canViewAuditLogs: false,
       canVerifyMarketplacePartners: false,
       canManageMarketplaceFinance: false,
+      canReviewClinicalSops: false,
       canViewClinicalDetails: false,
     };
   }
@@ -91,6 +93,8 @@ export function getAdminRoleCapabilities(role: string | null | undefined): Admin
       normalized === UserRole.CLINICAL_ADMIN,
     canManageMarketplaceFinance:
       normalized === UserRole.SUPER_ADMIN || normalized === UserRole.FINANCE_ADMIN,
+    canReviewClinicalSops:
+      normalized === UserRole.SUPER_ADMIN || normalized === UserRole.CLINICAL_ADMIN,
     canViewClinicalDetails: !isFinanceOnly,
   };
 }

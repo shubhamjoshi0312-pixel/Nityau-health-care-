@@ -47,6 +47,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   // Active booking modal/form state
   const [selectedItem, setSelectedItem] = useState<PublicCatalogItem | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [fulfillmentMode, setFulfillmentMode] = useState<'HOME_SAMPLE_COLLECTION' | 'CENTER_VISIT'>('HOME_SAMPLE_COLLECTION');
   const [patientAddress, setPatientAddress] = useState('Todabhim, District Karauli, Rajasthan - 321611');
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
@@ -126,6 +127,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
   const handleSelectListing = (item: PublicCatalogItem) => {
     setSelectedItem(item);
+    setFulfillmentMode(item.service.homeCollectionAvailable ? 'HOME_SAMPLE_COLLECTION' : 'CENTER_VISIT');
     setSelectedSlotId(item.availableSlots[0]?.id || '');
     setBookingError(null);
     setCreatedBooking(null);
@@ -156,10 +158,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
       return;
     }
 
-    const requiresAddress =
-      selectedItem.service.deliveryMode === 'HOME_VISIT' ||
-      selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' ||
-      selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY';
+    const isLabBooking = selectedItem.partner.partnerCategory === 'LABORATORY';
+    const requiresAddress = isLabBooking
+      ? fulfillmentMode === 'HOME_SAMPLE_COLLECTION'
+      : selectedItem.service.deliveryMode === 'HOME_VISIT' ||
+        selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' ||
+        selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY';
 
     if (requiresAddress && patientAddress.trim().length < 5) {
       setBookingError(
@@ -178,6 +182,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         partnerProfileId: selectedItem.partner.id,
         serviceCatalogId: selectedItem.service.id,
         availabilitySlotId: selectedSlotId,
+        ...(isLabBooking ? { fulfillmentMode } : {}),
         patientAddress: patientAddress.trim() || undefined,
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
@@ -555,10 +560,30 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 {selectedItem.service.title || selectedItem.service.serviceNameEn} (
                 {formatPaiseToInr(
                   (selectedItem.service.basePricePaise || 0) +
-                    (selectedItem.service.homeVisitFeePaise || 0)
+                    ((selectedItem.partner.partnerCategory !== 'LABORATORY' || fulfillmentMode === 'HOME_SAMPLE_COLLECTION') ? (selectedItem.service.homeVisitFeePaise || 0) : 0)
                 )}
                 )
               </p>
+
+              {selectedItem.partner.partnerCategory === 'LABORATORY' && (
+                <div className="form-group" style={{ padding: '0.75rem', border: '1px solid var(--nitya-border)', borderRadius: '8px', background: 'var(--nitya-ivory)' }}>
+                  {selectedItem.service.masterTestMetadata?.clinicalReviewStatus === 'VERIFIED' ? (
+                    <>
+                      <strong>{t('सत्यापित जाँच तैयारी निर्देश', 'Verified test preparation')}</strong>
+                      <p>{selectedItem.service.masterTestMetadata.patientPreparation}</p>
+                      {selectedItem.service.masterTestMetadata.patientPrecautions && (
+                        <p><strong>{t('सावधानियाँ:', 'Precautions:')}</strong> {selectedItem.service.masterTestMetadata.patientPrecautions}</p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <strong>{t('जाँच की तैयारी लैब से पुष्टि करें', 'Confirm test preparation with the laboratory')}</strong>
+                      <p>{selectedItem.service.masterTestMetadata?.patientInstructionNotice || t('जाँच की तैयारी और सैंपल निर्देश लैब से पूछें।', 'Please confirm preparation and sample instructions with the laboratory.')}</p>
+                    </>
+                  )}
+                  <small>{t('अपनी दवा डॉक्टर की सलाह के बिना बंद या बदलें नहीं।', 'Do not stop or change medicines unless your treating clinician instructs you.')}</small>
+                </div>
+              )}
 
               {bookingError && (
                 <div className="alert alert-error" role="alert">
@@ -596,48 +621,75 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   </select>
                 </div>
 
-                <div className="form-group">
-                  <label htmlFor="booking-address" className="form-label">
-                    {t('मरीज का पूरा पता *', 'Patient Service Address *')}
-                  </label>
-                  <input
-                    id="booking-address"
-                    type="text"
-                    className="form-input"
-                    value={patientAddress}
-                    onChange={(e) => setPatientAddress(e.target.value)}
-                    placeholder={t('मकान/वार्ड, टोडाभीम, करौली, राजस्थान - 321611', 'House/Ward, Todabhim, Karauli, Rajasthan - 321611')}
-                    required
-                  />
-                  <GpsLocationDetectorButton
-                    buttonLabelHi="मेरी वर्तमान GPS लोकेशन से पता भरें"
-                    buttonLabelEn="Auto-Fill Address from Current GPS Location"
-                    onLocationResolved={(loc) => {
-                      setPatientAddress(loc.formattedAddress);
-                    }}
-                  />
-                  <GoogleMapEmbedCard
-                    query={
-                      selectedItem.service.deliveryMode === 'CLINIC_OR_FACILITY'
-                        ? `${selectedItem.partner.displayName}, ${selectedItem.partner.serviceCity}, Rajasthan ${selectedItem.partner.servicePincode}`
-                        : patientAddress
-                    }
-                    titleHi={
-                      selectedItem.service.deliveryMode === 'CLINIC_OR_FACILITY'
-                        ? 'क्लिनिक / लैब जाने का रास्ता (Google Maps)'
-                        : 'मरीज के घर की सेवा लोकेशन (Google Maps)'
-                    }
-                    titleEn={
-                      selectedItem.service.deliveryMode === 'CLINIC_OR_FACILITY'
-                        ? 'Clinic / Lab Visit Directions (Google Maps)'
-                        : 'Patient Doorstep Service Location (Google Maps)'
-                    }
-                    height={210}
-                    collapsible={true}
-                    defaultExpanded={true}
-                  />
-                </div>
-
+                {selectedItem.partner.partnerCategory === 'LABORATORY' && (
+                  <div className="form-group">
+                    <span className="form-label">{t('जाँच कहाँ करवानी है?', 'Where would you like the test?')}</span>
+                    <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                      {selectedItem.service.homeCollectionAvailable && (
+                        <label><input type="radio" name="lab-fulfillment" checked={fulfillmentMode === 'HOME_SAMPLE_COLLECTION'} onChange={() => setFulfillmentMode('HOME_SAMPLE_COLLECTION')} /> {t('घर से सैंपल लें', 'Collect sample at home')}</label>
+                      )}
+                      {selectedItem.service.centerVisitAvailable && (
+                        <label><input type="radio" name="lab-fulfillment" checked={fulfillmentMode === 'CENTER_VISIT'} onChange={() => setFulfillmentMode('CENTER_VISIT')} /> {t('लैब सेंटर पर जाँच', 'Visit lab center')}</label>
+                      )}
+                    </div>
+                    <small>{t('घर से सैंपल लेने पर लागू कलेक्शन शुल्क अलग से दिखेगा।', 'Home collection fee applies only when home collection is selected.')}</small>
+                  </div>
+                )}
+                {((selectedItem.partner.partnerCategory === 'LABORATORY' && fulfillmentMode === 'HOME_SAMPLE_COLLECTION') || (selectedItem.partner.partnerCategory !== 'LABORATORY' && (selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'))) && (
+  <div className="form-group">
+                    <label htmlFor="booking-address" className="form-label">
+                      {t('मरीज का पूरा पता *', 'Patient Service Address *')}
+                    </label>
+                    <input
+                      id="booking-address"
+                      type="text"
+                      className="form-input"
+                      value={patientAddress}
+                      onChange={(e) => setPatientAddress(e.target.value)}
+                      placeholder={t('मकान/वार्ड, टोडाभीम, करौली, राजस्थान - 321611', 'House/Ward, Todabhim, Karauli, Rajasthan - 321611')}
+                      required
+                    />
+                    <GpsLocationDetectorButton
+                      buttonLabelHi="मेरी वर्तमान GPS लोकेशन से पता भरें"
+                      buttonLabelEn="Auto-Fill Address from Current GPS Location"
+                      onLocationResolved={(loc) => {
+                        setPatientAddress(loc.formattedAddress);
+                      }}
+                    />
+                    <GoogleMapEmbedCard
+                      query={
+                        (selectedItem.partner.partnerCategory === 'LABORATORY' ? fulfillmentMode === 'CENTER_VISIT' : selectedItem.service.deliveryMode === 'CLINIC_OR_FACILITY')
+                          ? `${selectedItem.partner.displayName}, ${selectedItem.partner.serviceCity}, Rajasthan ${selectedItem.partner.servicePincode}`
+                          : patientAddress
+                      }
+                      titleHi={
+                        (selectedItem.partner.partnerCategory === 'LABORATORY' ? fulfillmentMode === 'CENTER_VISIT' : selectedItem.service.deliveryMode === 'CLINIC_OR_FACILITY')
+                          ? 'क्लिनिक / लैब जाने का रास्ता (Google Maps)'
+                          : 'मरीज के घर की सेवा लोकेशन (Google Maps)'
+                      }
+                      titleEn={
+                        selectedItem.service.deliveryMode === 'CLINIC_OR_FACILITY'
+                          ? 'Clinic / Lab Visit Directions (Google Maps)'
+                          : 'Patient Doorstep Service Location (Google Maps)'
+                      }
+                      height={210}
+                      collapsible={true}
+                      defaultExpanded={true}
+                    />
+                  </div>
+                )}
+                {selectedItem.partner.partnerCategory === 'LABORATORY' && fulfillmentMode === 'CENTER_VISIT' && (
+                  <div className="form-group">
+                    <GoogleMapEmbedCard
+                      query={`${selectedItem.partner.displayName}, ${selectedItem.partner.serviceCity}, Rajasthan ${selectedItem.partner.servicePincode}`}
+                      titleHi="लैब सेंटर का रास्ता (Google Maps)"
+                      titleEn="Directions to Laboratory Center (Google Maps)"
+                      height={210}
+                      collapsible={true}
+                      defaultExpanded={true}
+                    />
+                  </div>
+                )}
                 <div className="form-group">
                   <label htmlFor="booking-notes" className="form-label">
                     {tb(meta.clinicalNotePrompt)}

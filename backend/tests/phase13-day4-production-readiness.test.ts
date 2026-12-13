@@ -101,12 +101,16 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     const schemaPath = path.resolve(__dirname, '../prisma/schema.prisma');
     assert.ok(fs.existsSync(schemaPath), 'schema.prisma must exist');
     const schemaText = fs.readFileSync(schemaPath, 'utf8');
+    assert.match(schemaText, /homeCollectionAvailable\s+Boolean/);
+    assert.match(schemaText, /centerVisitAvailable\s+Boolean/);
 
     const expectedMigrations = [
       '20261022000000_phase8b_real_backend_foundation',
       '20261023000000_phase10e_postgres_concurrency_indexes',
       '20261115000000_cp4_homecare_booking_active_unique_index',
       '20261119000000_cp45_partner_service_marketplace',
+      '20261213000000_lab_dual_fulfillment',
+      '20261214000000_lab_clinical_specimen_review',
     ];
 
     for (const dirName of expectedMigrations) {
@@ -140,6 +144,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       'PartnerProfile',
       'PartnerPayoutAccount',
       'PartnerServiceCatalog',
+      'LabClinicalReview',
       'PartnerServicePriceHistory',
       'PartnerAvailabilitySlot',
       'PlatformCommissionConfig',
@@ -178,6 +183,10 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     assert.equal(regPatientA.status, 201);
     const tokenPatientA = regPatientA.body.data.accessToken as string;
     const patientAUserId = regPatientA.body.data.user.id as string;
+    const clinicalReviewDenied = await request(app)
+      .get('/api/v1/admin/marketplace/lab-master-tests/clinical-review')
+      .set('Authorization', `Bearer ${tokenPatientA}`);
+    assert.equal(clinicalReviewDenied.status, 403, 'Patients must never access internal diagnostic SOP review records.');
 
     const regPatientB = await request(app).post('/api/v1/auth/register').send({
       mobile: '9111100002',
@@ -230,6 +239,34 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       role: UserRole.CLINICAL_ADMIN,
     });
 
+    const clinicalQueueBefore = await request(app)
+      .get('/api/v1/admin/marketplace/lab-master-tests/clinical-review')
+      .set('Authorization', `Bearer ${tokenClinicalAdmin}`);
+    assert.equal(clinicalQueueBefore.status, 200);
+    assert.ok(clinicalQueueBefore.body.data.totalCount >= 110);
+
+    const clinicalReviewSaved = await request(app)
+      .patch('/api/v1/admin/marketplace/lab-master-tests/LAB-HEM-CBC/clinical-review')
+      .set('Authorization', `Bearer ${tokenClinicalAdmin}`)
+      .send({
+        status: 'VERIFIED',
+        specimenType: 'Whole blood as specified by the laboratory method',
+        tubeOrContainer: 'EDTA tube as specified by the validated analyzer SOP',
+        additive: 'EDTA as specified by the tube manufacturer and method',
+        requiredVolume: 'Minimum volume defined by the performing laboratory method',
+        collectionMethod: 'Qualified phlebotomy staff follow the current approved collection SOP.',
+        patientPreparation: 'No universal fasting instruction; follow the ordering clinician and laboratory instructions.',
+        precautions: 'Confirm patient identity, label at collection, and apply patient-specific precautions.',
+        storageAndTransport: 'Follow the validated method-specific time and temperature limits.',
+        rejectionCriteria: 'Reject mislabeled, leaking, clotted or otherwise unsuitable samples per approved SOP.',
+        contraindications: 'Record any test-specific precautions from the current validated method; do not infer none.',
+        reviewNotes: 'Reviewed against the current laboratory SOP and analyzer instructions.',
+      });
+    assert.equal(clinicalReviewSaved.status, 200);
+    assert.equal(clinicalReviewSaved.body.data.status, 'VERIFIED');
+
+
+
     const ownerId = 'owner-admin-day4-001';
     testPrismaAdapter.seedTestUser({
       id: ownerId,
@@ -255,6 +292,11 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       mobile: '9111100005',
       role: UserRole.FINANCE_ADMIN,
     });
+
+    const financeClinicalReviewDenied = await request(app)
+      .get('/api/v1/admin/marketplace/lab-master-tests/clinical-review')
+      .set('Authorization', `Bearer ${tokenFinanceAdmin}`);
+    assert.equal(financeClinicalReviewDenied.status, 403, 'Finance Admin must not access clinical specimen SOP reviews.');
 
     // 1. Partner creates profile (starts PENDING_ADMIN_REVIEW)
     // A partner with no submitted profile receives the expected 404 onboarding signal.

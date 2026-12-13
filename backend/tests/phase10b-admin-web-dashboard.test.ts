@@ -325,11 +325,15 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
 
     assert.equal(superCaps.isAllowedAdminConsole, true);
     assert.equal(superCaps.canCreateUsers, true);
+    assert.equal(superCaps.canReviewClinicalSops, true);
     assert.equal(opsCaps.canCreateUsers, false);
     assert.equal(opsCaps.canDispatchBookings, true);
+    assert.equal(opsCaps.canReviewClinicalSops, false);
     assert.equal(clinicalCaps.canDispatchBookings, false);
     assert.equal(clinicalCaps.canViewAuditLogs, true);
+    assert.equal(clinicalCaps.canReviewClinicalSops, true);
     assert.equal(supportCaps.canViewAuditLogs, false);
+    assert.equal(supportCaps.canReviewClinicalSops, false);
   });
 
   it('7. supports full cookie-authenticated booking queue, booking detail, staff matching, and assignment dispatch workflow', async () => {
