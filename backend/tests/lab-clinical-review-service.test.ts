@@ -169,4 +169,74 @@ describe('Lab clinical review service', () => {
     assert.equal(patientItem?.patientPrecautions, null);
   });
 
+  it('publishes lab services under each enabled fulfillment mode, independent of the legacy deliveryMode', async () => {
+    const labActor = { userId: 'catalog-lab-test-id', role: UserRole.LAB };
+    adapter.seedTestUser({
+      id: labActor.userId,
+      mobile: '9000000003',
+      role: UserRole.LAB,
+      fullName: 'Catalog Laboratory',
+    });
+    await adapter.partnerProfile.create({
+      data: {
+        id: 'catalog-lab-profile-id',
+        userId: labActor.userId,
+        partnerCategory: 'LABORATORY',
+        verificationStatus: 'VERIFIED_APPROVED',
+        displayName: 'Catalog Laboratory',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+        licenseExpiryDate: new Date('2035-01-01T00:00:00.000Z'),
+      },
+    });
+    const service = await adapter.partnerServiceCatalog.create({
+      data: {
+        id: 'catalog-lab-service-id',
+        partnerProfileId: 'catalog-lab-profile-id',
+        serviceCode: 'LAB-HEM-CBC',
+        title: 'Complete Blood Count',
+        titleHindi: 'सीबीसी',
+        description: 'Complete blood count test',
+        deliveryMode: 'SAMPLE_PICKUP',
+        homeCollectionAvailable: true,
+        centerVisitAvailable: true,
+        basePricePaise: 20000,
+        homeVisitFeePaise: 5000,
+        durationMinutes: 30,
+        preparationInstructions: 'Follow the laboratory instructions.',
+        approvalStatus: 'APPROVED',
+        isActive: true,
+      },
+    });
+    const starts = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const ends = new Date(starts.getTime() + 30 * 60 * 1000);
+    await adapter.partnerAvailabilitySlot.create({
+      data: {
+        id: 'catalog-lab-slot-id',
+        partnerProfileId: 'catalog-lab-profile-id',
+        serviceCatalogId: service.id,
+        slotStartTime: starts,
+        slotEndTime: ends,
+        maxConcurrentCapacity: 1,
+        bookedCount: 0,
+        isBlocked: false,
+      },
+    });
+
+    const homeResults = await marketplaceService.listPublicMarketplaceCatalog({
+      category: 'LABORATORY',
+      deliveryMode: 'SAMPLE_PICKUP',
+    });
+    const centerResults = await marketplaceService.listPublicMarketplaceCatalog({
+      category: 'LABORATORY',
+      deliveryMode: 'CLINIC_OR_FACILITY',
+    });
+    assert.equal(homeResults.length, 1);
+    assert.equal(centerResults.length, 1);
+    assert.equal(centerResults[0].service.centerVisitAvailable, true);
+    assert.equal(centerResults[0].service.preparationInstructions, 'Follow the laboratory instructions.');
+  });
+
 });
