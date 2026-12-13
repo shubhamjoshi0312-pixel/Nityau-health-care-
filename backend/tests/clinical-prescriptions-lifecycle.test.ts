@@ -184,12 +184,21 @@ describe('Clinical encounter and prescription lifecycle', () => {
       { encounterId: encounter.id, content: validContent }
     );
 
-    await prisma.patientConsent.updateMany!({
+    await prisma.patientConsent.upsert!({
       where: {
+        patientUserId_purpose: {
+          patientUserId: actors.patientUserId,
+          purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+        },
+      },
+      create: {
         patientUserId: actors.patientUserId,
         purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+        isGranted: false,
+        consentVersion: '1.0',
+        revokedAt: new Date(),
       },
-      data: { isGranted: false, revokedAt: new Date() },
+      update: { isGranted: false, revokedAt: new Date() },
     });
 
     await assert.rejects(
