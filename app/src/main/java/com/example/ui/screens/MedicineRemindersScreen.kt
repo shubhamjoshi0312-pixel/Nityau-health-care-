@@ -670,7 +670,7 @@ fun MedicineRemindersScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(if (isHindi) "दवा ली" else "Take Dose", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                   }
-                } else {
+                } else if (reminder.isTaken) {
                   TextButton(
                     onClick = {
                       if (isReadOnlyGuest) return@TextButton
