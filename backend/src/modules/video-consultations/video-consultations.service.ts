@@ -1,0 +1,160 @@
+import {
+  ConsentPurpose,
+  ConsultationEncounterMode,
+  ConsultationEncounterStatus,
+  PartnerCategory,
+  PartnerVerificationStatus,
+} from '@prisma/client';
+import { AccessToken } from 'livekit-server-sdk';
+import { prisma } from '../../database/prisma.js';
+import { AppError } from '../../common/errors/app-error.js';
+import { UserRole } from '../../common/types/roles.enum.js';
+import { env } from '../../config/env.js';
+
+const VIDEO_TOKEN_TTL = '10m';
+
+function getLiveKitConfiguration() {
+  const serverUrl = env.LIVEKIT_URL;
+  const apiKey = env.LIVEKIT_API_KEY;
+  const apiSecret = env.LIVEKIT_API_SECRET;
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(serverUrl);
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || parsed.protocol !== 'wss:' || !parsed.hostname || !apiKey || !apiSecret) {
+    throw AppError.serviceUnavailable(
+      'Secure video consultation is not configured. Please contact AYUVDWAR support.'
+    );
+  }
+  return { serverUrl, apiKey, apiSecret };
+}
+
+class VideoConsultationsService {
+  async listPatientInvitations(patientUserId: string, role: UserRole) {
+    if (role !== UserRole.PATIENT) {
+      throw AppError.forbidden('Only the patient can view their video consultation invitations.');
+    }
+    const patient = await prisma.patient.findUnique({ where: { userId: patientUserId } });
+    if (!patient) throw AppError.notFound('Patient profile not found.');
+    const encounters = await prisma.consultationEncounter.findMany({
+      where: {
+        patientId: patient.id,
+        mode: ConsultationEncounterMode.VIDEO,
+        status: ConsultationEncounterStatus.IN_PROGRESS,
+      },
+      orderBy: { startedAt: 'desc' },
+      take: 10,
+    });
+    const invitations = await Promise.all(encounters.map(async (encounter) => {
+      const consent = await prisma.patientConsent.findUnique({
+        where: {
+          patientUserId_purpose: {
+            patientUserId,
+            purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+          },
+        },
+      });
+      if (
+        !consent ||
+        !consent.isGranted ||
+        !consent.grantedAt ||
+        consent.revokedAt ||
+        consent.id !== encounter.consentId ||
+        !encounter.consentGrantedAtSnapshot ||
+        consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()
+      ) return null;
+      const doctor = await prisma.user.findUnique({ where: { id: encounter.doctorUserId } });
+      if (!doctor?.isActive) return null;
+      return {
+        encounterId: encounter.id,
+        doctorDisplayName: doctor.fullName || 'AYUVDWAR Doctor',
+        startedAt: encounter.startedAt,
+      };
+    }));
+    return { items: invitations.filter((item): item is NonNullable<typeof item> => item !== null) };
+  }
+
+  async createParticipantToken(userId: string, role: UserRole, encounterId: string) {
+    if (role !== UserRole.DOCTOR && role !== UserRole.PATIENT) {
+      throw AppError.forbidden('Only the assigned doctor and patient can join a video consultation.');
+    }
+    const encounter = await prisma.consultationEncounter.findUnique({
+      where: { id: encounterId },
+      include: { patient: true },
+    });
+    if (!encounter) throw AppError.notFound('Video consultation not found.');
+    if (
+      encounter.mode !== ConsultationEncounterMode.VIDEO ||
+      encounter.status !== ConsultationEncounterStatus.IN_PROGRESS
+    ) {
+      throw AppError.conflict('This video consultation is not currently active.');
+    }
+    if (role === UserRole.DOCTOR && encounter.doctorUserId !== userId) {
+      throw AppError.forbidden('This video consultation is assigned to another doctor.');
+    }
+    if (role === UserRole.PATIENT && encounter.patient.userId !== userId) {
+      throw AppError.forbidden('This video consultation belongs to another patient.');
+    }
+
+    const [user, consent, doctorProfile] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId } }),
+      prisma.patientConsent.findUnique({
+        where: {
+          patientUserId_purpose: {
+            patientUserId: encounter.patient.userId,
+            purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+          },
+        },
+      }),
+      role === UserRole.DOCTOR
+        ? prisma.partnerProfile.findUnique({ where: { userId } })
+        : Promise.resolve(null),
+    ]);
+    if (!user?.isActive) throw AppError.forbidden('This account is not active.');
+    if (
+      !consent ||
+      !consent.isGranted ||
+      !consent.grantedAt ||
+      consent.revokedAt ||
+      consent.id !== encounter.consentId ||
+      !encounter.consentGrantedAtSnapshot ||
+      consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()
+    ) {
+      throw AppError.forbidden('Active patient clinical consultation consent is required to join.');
+    }
+    if (
+      role === UserRole.DOCTOR &&
+      (!doctorProfile ||
+        doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+        doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED)
+    ) {
+      throw AppError.forbidden('An actively verified doctor partner profile is required to join.');
+    }
+
+    const { serverUrl, apiKey, apiSecret } = getLiveKitConfiguration();
+    const roomName = `ayu-enc-${encounter.id}`;
+    const accessToken = new AccessToken(apiKey, apiSecret, {
+      identity: userId,
+      ttl: VIDEO_TOKEN_TTL,
+    });
+    accessToken.addGrant({
+      roomJoin: true,
+      room: roomName,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: false,
+    });
+    const token = await accessToken.toJwt();
+    return {
+      serverUrl,
+      token,
+      roomName,
+      expiresInSeconds: 600,
+      encounterId: encounter.id,
+    };
+  }
+}
+
+export const videoConsultationsService = new VideoConsultationsService();
