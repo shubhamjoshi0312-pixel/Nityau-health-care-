@@ -2477,6 +2477,19 @@ export class MarketplaceService {
       const sanitizedPartner = sanitizedPartnerMap.get(svc.partnerProfileId);
       if (!sanitizedPartner) continue;
 
+      const safeMasterMetadata = masterTest
+        ? toPatientSafeLabMasterTest(
+            mergeLabClinicalReview(masterTest, clinicalReviewByCode.get(masterTest.testCode.toUpperCase()) ?? null)
+          )
+        : null;
+      const patientFacingLabDescription = masterTest
+        ? [
+            masterTest.englishName,
+            safeMasterMetadata?.patientPreparation ?? safeMasterMetadata?.patientInstructionNotice,
+            safeMasterMetadata?.patientPrecautions,
+          ].filter(Boolean).join(' | ')
+        : svc.description;
+
       const slots = slotsByPartnerId.get(svc.partnerProfileId) ?? [];
       const availableSlots = slots.filter(
         (s) =>
@@ -2489,9 +2502,9 @@ export class MarketplaceService {
         service: masterTest
           ? {
               ...svc,
-              description: `${masterTest.englishName} — ${masterTest.category}. Test-specific collection instructions will be provided by the performing laboratory after SOP confirmation.`,
-              preparationInstructions: 'Follow the performing laboratory instructions. Do not stop or change medicines unless the treating clinician instructs you.',
-              masterTestMetadata: toPatientSafeLabMasterTest(mergeLabClinicalReview(masterTest, clinicalReviewByCode.get(masterTest.testCode.toUpperCase()) ?? null)),
+              description: patientFacingLabDescription,
+              preparationInstructions: safeMasterMetadata?.patientPreparation ?? safeMasterMetadata?.patientInstructionNotice ?? 'Follow the performing laboratory instructions. Do not stop or change medicines unless the treating clinician instructs you.',
+              masterTestMetadata: safeMasterMetadata,
             }
           : svc,
         partner: sanitizedPartner,
