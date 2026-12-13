@@ -182,12 +182,10 @@ data class RemoteLabMasterTestDto(
   val hindiName: String,
   val category: String,
   val itemType: String,
-  val sampleType: String,
-  val preparationInstructions: String,
-  val preparationInstructionsHindi: String,
-  val defaultTurnaroundHours: Int,
-  val suggestedBasePricePaise: Long,
-  val homeCollectionSupported: Boolean,
+  val clinicalReviewStatus: String,
+  val patientPreparation: String?,
+  val patientPrecautions: String?,
+  val patientInstructionNotice: String,
   val availableLabCount: Int
 )
 
@@ -737,13 +735,11 @@ class BackendMarketplaceRepository(
           englishName = obj.optString("englishName", obj.optString("standardName", "")),
           hindiName = obj.optString("hindiName", obj.optString("standardName", "")),
           category = obj.optString("category", ""),
-          itemType = obj.optString("itemType", "SINGLE_TEST"),
-          sampleType = obj.optString("sampleType", ""),
-          preparationInstructions = obj.optString("preparationInstructions", ""),
-          preparationInstructionsHindi = obj.optString("preparationInstructionsHindi", ""),
-          defaultTurnaroundHours = obj.optInt("defaultTurnaroundHours", 24),
-          suggestedBasePricePaise = obj.optLong("suggestedBasePricePaise", 0L),
-          homeCollectionSupported = obj.optBoolean("homeCollectionSupported", true),
+          itemType = obj.optString("itemType", "INDIVIDUAL_TEST"),
+          clinicalReviewStatus = obj.optString("clinicalReviewStatus", "PENDING_CLINICAL_REVIEW"),
+          patientPreparation = obj.optString("patientPreparation").takeIf { it.isNotBlank() && it != "null" },
+          patientPrecautions = obj.optString("patientPrecautions").takeIf { it.isNotBlank() && it != "null" },
+          patientInstructionNotice = obj.optString("patientInstructionNotice", "Confirm preparation and collection instructions with the performing laboratory."),
           availableLabCount = obj.optInt("availableLabCount", 0)
         )
       }
