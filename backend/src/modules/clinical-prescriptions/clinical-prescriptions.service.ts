@@ -322,6 +322,17 @@ export class ClinicalPrescriptionsService {
       if (prescription.status === ClinicalPrescriptionStatus.VOIDED) {
         throw AppError.conflict('A voided prescription cannot be edited.');
       }
+
+      const currentVersion = await tx.clinicalPrescriptionVersion.findUnique({
+        where: {
+          prescriptionId_version: {
+            prescriptionId,
+            version: prescription.currentVersion,
+          },
+        },
+      });
+      if (!currentVersion) throw AppError.notFound('Current prescription version not found.');
+
       const previouslyIssuedVersions = await tx.clinicalPrescriptionVersion.findMany({
         where: {
           prescriptionId,
@@ -334,8 +345,29 @@ export class ClinicalPrescriptionsService {
         },
         take: 1,
       });
-      if (previouslyIssuedVersions.length > 0 && !input.amendmentReason) {
+      const isAmendment = previouslyIssuedVersions.length > 0;
+      if (isAmendment && !input.amendmentReason) {
         throw AppError.validation('An amendment reason is required for every change after a prescription has been issued.');
+      }
+
+      // Repeated saves to an unissued draft (including a pending amendment)
+      // update that draft in place. A new version is created only after the
+      // previous version has actually been issued.
+      if (currentVersion.status === ClinicalPrescriptionVersionStatus.DRAFT) {
+        const updatedVersion = await tx.clinicalPrescriptionVersion.update({
+          where: { id: currentVersion.id },
+          data: {
+            contentJson: JSON.stringify(input.content),
+            amendmentReason: isAmendment ? input.amendmentReason : null,
+          },
+        });
+        return {
+          id: prescriptionId,
+          status: ClinicalPrescriptionStatus.DRAFT,
+          currentVersion: prescription.currentVersion,
+          version: serializeVersion(updatedVersion),
+          patientNotificationSent: false,
+        };
       }
 
       const nextVersion = prescription.currentVersion + 1;
