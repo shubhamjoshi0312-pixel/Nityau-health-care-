@@ -726,6 +726,10 @@ fun PartnerMarketplaceConsoleSection(
                     }
                     labMasterTests.forEach { test ->
                       val configuration = test.labConfiguration
+                      val legacySelection = test.legacySelection
+                      val blockedByLegacy = configuration == null &&
+                        legacySelection != null &&
+                        legacySelection.status != "REJECTED"
                       val priceText = labTestPriceRupeesByCode[test.testCode]
                         ?: configuration?.let { (it.basePricePaise / 100L).toString() }
                         ?: ""
@@ -784,6 +788,14 @@ fun PartnerMarketplaceConsoleSection(
                               else "Status: ${it.approvalStatus}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}",
                               fontSize = 10.sp,
                               color = if (it.approvalStatus == "REJECTED") WarningAmber else TextMuted
+                            )
+                          }
+                          if (blockedByLegacy) {
+                            Text(
+                              text = if (isHindi) "इस जाँच का पुराना आवेदन पहले से ${legacySelection?.status} स्थिति में है। नया आवेदन बनाने से पहले उसका निपटारा करें।"
+                              else "An existing legacy submission for this test is ${legacySelection?.status}. Resolve it before creating a new entry.",
+                              fontSize = 10.sp,
+                              color = WarningAmber
                             )
                           }
                           OutlinedTextField(
@@ -874,7 +886,7 @@ fun PartnerMarketplaceConsoleSection(
                                 }
                               }
                             },
-                            enabled = !isSubmitting && !isLoadingLabTests,
+                            enabled = !isSubmitting && !isLoadingLabTests && !blockedByLegacy,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
                           ) {
                             Text(if (configuration == null) (if (isHindi) "जाँच जोड़ें" else "Add test") else (if (isHindi) "सेटिंग अपडेट करें" else "Update settings"), fontSize = 11.sp)
