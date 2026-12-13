@@ -89,8 +89,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
 
   const handleSelectOrUpdateTest = async (
     testCode: string,
-    isAlreadySelected: boolean,
-    isEnabled?: boolean
+    isAlreadySelected: boolean
   ) => {
     const draft = draftInputs[testCode];
     if (!draft) return;
@@ -135,7 +134,6 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
           homeCollectionAvailable: draft.homeCollectionAvailable,
           homeVisitFeePaise: draft.homeCollectionAvailable ? homeVisitFeePaise : 0,
           turnaroundHours,
-          ...(isEnabled !== undefined ? { isEnabled } : {}),
           submitForApproval: true,
           priceChangeReason: 'Updated by Lab Partner from Central Master Test Library',
         });
@@ -154,6 +152,37 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
       }
+    } finally {
+      setBusyTestCode(null);
+    }
+  };
+
+  const handleToggleTestAvailability = async (
+    testCode: string,
+    nextEnabled: boolean
+  ) => {
+    setBusyTestCode(testCode);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      // Availability toggles must not send a price change or force re-approval.
+      await partnerApi.updateLabMasterTest(testCode, {
+        isEnabled: nextEnabled,
+        submitForApproval: false,
+      });
+      setSuccessMsg(
+        nextEnabled
+          ? t(`टेस्ट ${testCode} फिर से चालू कर दिया गया।`, `Test ${testCode} is active again.`)
+          : t(`टेस्ट ${testCode} अस्थायी रूप से रोक दिया गया।`, `Test ${testCode} has been paused.`)
+      );
+      await loadMasterTests();
+      onCatalogChanged?.();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('टेस्ट की उपलब्धता अपडेट नहीं हुई।', 'Could not update test availability.')
+      );
     } finally {
       setBusyTestCode(null);
     }
@@ -197,6 +226,23 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
               'Every laboratory account automatically receives access to the central master test library. Select only the tests your lab performs, set your own price & home collection availability, and submit for Admin approval.'
             )}
           </p>
+          <div
+            style={{
+              marginTop: '0.75rem',
+              padding: '0.75rem 0.9rem',
+              border: '1px solid var(--nitya-border)',
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--nitya-ivory)',
+              fontSize: '0.88rem',
+            }}
+          >
+            <strong>{t('कैटलॉग बनाने का आसान तरीका', 'How to set up your lab list')}</strong>
+            <ol style={{ margin: '0.45rem 0 0', paddingLeft: '1.25rem' }}>
+              <li>{t('जांचों की सूची पहले से तैयार है—आपको नया टेस्ट बनाने की जरूरत नहीं है।', 'The test list is already prepared—you do not need to create a new test.')}</li>
+              <li>{t('जो जांच आपकी लैब करती है, उसे खोजें; अपना रेट और होम कलेक्शन शुल्क भरें, फिर “मेरी लैब में जोड़ें” दबाएं।', 'Find a test your lab performs, enter your price and home collection fee, then choose “Add to My Lab”.')}</li>
+              <li>{t('Admin की मंजूरी के बाद जांच “मेरी सेवाएं” में दिखेगी और समय-सारणी चालू होने पर मरीज उसे बुक कर सकेंगे।', 'After Admin approval, the test appears under “My Services”; patients can book it once your schedule is published.')}</li>
+            </ol>
+          </div>
         </div>
 
         {libraryData && (
@@ -500,7 +546,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                           ? t('सहेज रहे हैं…', 'Saving…')
                           : cfg?.isSelectedByLab
                             ? t('रेट बदलें', 'Edit Rate')
-                            : t('टेस्ट चुनें व सबमिट करें', 'Select & Submit for Approval')}
+                            : t('मेरी लैब में जोड़ें', 'Add to My Lab')}
                       </button>
 
                       {cfg?.isSelectedByLab && (
