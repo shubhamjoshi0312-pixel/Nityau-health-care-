@@ -199,9 +199,7 @@ export const env = {
     if (process.env.GOOGLE_DRIVE_CLIENT_ID !== undefined) {
       return process.env.GOOGLE_DRIVE_CLIENT_ID.trim();
     }
-    return this.NODE_ENV === 'test'
-      ? ''
-      : '639843862308-dlvsgeh2d6pi5lpe8r17b0tdua6v8tdu.apps.googleusercontent.com';
+    return ''; // Explicit owner-managed OAuth configuration is required in every environment.
   },
   get GOOGLE_DRIVE_CLIENT_SECRET(): string {
     return process.env.GOOGLE_DRIVE_CLIENT_SECRET?.trim() || '';
