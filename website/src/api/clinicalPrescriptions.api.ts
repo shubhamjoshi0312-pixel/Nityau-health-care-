@@ -58,7 +58,35 @@ export interface PrescriptionNotification {
   createdAt: string;
 }
 
+export interface ConsultationPatientMatch {
+  patientId: string;
+  patientCode: string;
+  displayName: string;
+  consentActive: true;
+}
+
+export interface ConsultationEncounter {
+  id: string;
+  patientId: string;
+  doctorUserId: string;
+  mode: 'AUDIO' | 'VIDEO' | 'IN_CLINIC';
+  status: 'IN_PROGRESS' | 'COMPLETED';
+  startedAt: string;
+}
+
 export const clinicalPrescriptionsApi = {
+  lookupPatient(patientCode: string): Promise<ConsultationPatientMatch> {
+    return apiRequest(`/doctor/patients/${encodeURIComponent(patientCode)}/consultation-access`, { method: 'GET' });
+  },
+  startEncounter(patientId: string, mode: ConsultationEncounter['mode']): Promise<ConsultationEncounter> {
+    return apiRequest('/doctor/consultations', { method: 'POST', body: { patientId, mode } });
+  },
+  completeEncounter(encounterId: string): Promise<{ id: string; status: 'COMPLETED'; endedAt: string; canCreatePrescriptionDraft: true }> {
+    return apiRequest(`/doctor/consultations/${encodeURIComponent(encounterId)}/complete`, { method: 'POST' });
+  },
+  createDraft(encounterId: string, content: PrescriptionContent): Promise<DoctorPrescription> {
+    return apiRequest('/doctor/prescriptions/drafts', { method: 'POST', body: { encounterId, content } });
+  },
   listDoctor(): Promise<{ items: DoctorPrescription[]; totalCount: number }> {
     return apiRequest('/doctor/prescriptions', { method: 'GET' });
   },
