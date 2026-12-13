@@ -59,6 +59,8 @@ import {
   adminReviewLabTestSelectionSchema,
   labMasterTestSearchQuerySchema,
   saveLabClinicalReviewSchema,
+  selectLabMasterTestSchema,
+  updateLabMasterTestSchema,
   adminProcessRefundSchema,
   adminResolveDisputeTicketSchema,
   adminResolveRecoverySchema,
@@ -941,6 +943,336 @@ export class MarketplaceService {
           : item;
       }),
     };
+  }
+
+
+
+  async selectLabMasterTestForPartner(
+    actor: { userId: string; role: UserRole },
+    rawPayload: unknown
+  ) {
+    if (actor.role !== UserRole.LAB && actor.role !== UserRole.HOSPITAL) {
+      throw new AppError(
+        'Only LABORATORY or HOSPITAL partners can configure diagnostic tests from the Master Test Library',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const input = parseZodOrThrow<ReturnType<typeof selectLabMasterTestSchema.parse>>(
+      selectLabMasterTestSchema,
+      rawPayload
+    );
+
+    const masterTest = getLabMasterTestByCode(input.testCode);
+    if (!masterTest) {
+      throw new AppError(
+        `Diagnostic test code ${input.testCode} was not found in the Central Lab Master Test Library`,
+        404,
+        ErrorCodes.RESOURCE_NOT_FOUND
+      );
+    }
+
+    if (input.homeCollectionAvailable && !masterTest.homeCollectionSupported) {
+      throw new AppError(
+        `Test ${masterTest.testCode} (${masterTest.englishName}) requires clinical facility collection and cannot be configured for home sample collection`,
+        400,
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
+
+    if (!input.homeCollectionAvailable && !input.centerVisitAvailable) {
+      throw new AppError('At least one fulfillment option must be enabled', 400, ErrorCodes.VALIDATION_ERROR);
+    }
+    const deliveryMode = input.homeCollectionAvailable
+      ? ServiceDeliveryMode.SAMPLE_PICKUP
+      : ServiceDeliveryMode.CLINIC_OR_FACILITY;
+
+    const effectiveHomeVisitFeePaise = input.homeCollectionAvailable
+      ? input.homeVisitFeePaise
+      : 0;
+    const turnaroundHours = input.turnaroundHours ?? masterTest.defaultTurnaroundHours;
+    const durationMinutes = input.durationMinutes ?? masterTest.defaultDurationMinutes;
+
+    const descriptionText = [
+      `${masterTest.standardName} (${masterTest.category})`,
+      `Estimated Report Turnaround: ${turnaroundHours} hours`,
+      'Patient collection instructions are provided by the performing laboratory after its validated SOP check.',
+    ].join(' | ');
+
+    const preparationText =
+      input.customPreparationInstructions ??
+      'No universal patient preparation instruction is published. Follow the ordering clinician and the performing laboratory validated SOP. Do not stop or change medicines unless the treating clinician instructs you.';
+
+    const tracker = new LockOrderTracker();
+    try {
+      const created = await runSerializableTransaction(async (tx) => {
+        tracker.acquire(LockLevel.L1_USER, 'User', actor.userId);
+        const profile = await tx.partnerProfile.findUnique({
+          where: { userId: actor.userId },
+        });
+        if (!profile) {
+          throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+        if (profile.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
+          throw new AppError(
+            'Laboratory partner account is SUSPENDED and cannot configure diagnostic tests',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
+        tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
+
+        const existingForCode = await tx.partnerServiceCatalog.findFirst({
+          where: {
+            partnerProfileId: profile.id,
+            serviceCode: masterTest.testCode,
+          },
+        });
+        if (existingForCode) {
+          throw new AppError(
+            `Test ${masterTest.testCode} is already configured in your laboratory catalogue. Duplicate test entries are not permitted.`,
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
+
+        const catalog = await tx.partnerServiceCatalog.create({
+          data: {
+            partnerProfileId: profile.id,
+            serviceCode: masterTest.testCode,
+            title: masterTest.englishName,
+            titleHindi: masterTest.hindiName,
+            description: descriptionText,
+            deliveryMode,
+            homeCollectionAvailable: input.homeCollectionAvailable,
+            centerVisitAvailable: input.centerVisitAvailable,
+            basePricePaise: input.basePricePaise,
+            homeVisitFeePaise: effectiveHomeVisitFeePaise,
+            durationMinutes,
+            preparationInstructions: preparationText.slice(0, 500),
+            approvalStatus: ServiceApprovalStatus.PENDING_APPROVAL,
+            isActive: input.isEnabled,
+          },
+        });
+        tracker.acquire(LockLevel.L6_PARTNER_SERVICE_CATALOG, 'PartnerServiceCatalog', catalog.id);
+
+        await auditService.record(
+          {
+            actorId: actor.userId,
+            action: AuditAction.PARTNER_SERVICE_CREATED,
+            resourceType: 'PartnerServiceCatalog',
+            resourceId: catalog.id,
+            details: {
+              partnerProfileId: profile.id,
+              masterTestCode: masterTest.testCode,
+              category: masterTest.category,
+              basePricePaise: catalog.basePricePaise,
+              homeVisitFeePaise: catalog.homeVisitFeePaise,
+              turnaroundHours,
+              isEnabled: catalog.isActive,
+              approvalStatus: catalog.approvalStatus,
+            },
+          },
+          tx
+        );
+
+        return {
+          ...catalog,
+          turnaroundHours,
+          masterTestMetadata: masterTest,
+        };
+      });
+      this.recordLockTrace(tracker);
+      return created;
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err)) {
+        throw new AppError(
+          `Test ${masterTest.testCode} is already configured in your laboratory catalogue. Duplicate test entries are not permitted.`,
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      throw err;
+    }
+  }
+
+  async updateLabMasterTestForPartner(
+    actor: { userId: string; role: UserRole },
+    testCodeParam: string,
+    rawPayload: unknown
+  ) {
+    if (actor.role !== UserRole.LAB && actor.role !== UserRole.HOSPITAL) {
+      throw new AppError(
+        'Only LABORATORY or HOSPITAL partners can update configured diagnostic tests',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const input = parseZodOrThrow<ReturnType<typeof updateLabMasterTestSchema.parse>>(
+      updateLabMasterTestSchema,
+      rawPayload
+    );
+
+    const normalizedCode = testCodeParam.trim().toUpperCase();
+    const masterTest = getLabMasterTestByCode(normalizedCode);
+    if (!masterTest) {
+      throw new AppError(
+        `Diagnostic test code ${normalizedCode} was not found in the Central Lab Master Test Library`,
+        404,
+        ErrorCodes.RESOURCE_NOT_FOUND
+      );
+    }
+
+    if (input.homeCollectionAvailable === true && !masterTest.homeCollectionSupported) {
+      throw new AppError(
+        `Test ${masterTest.testCode} requires clinical facility collection and cannot be configured for home sample collection`,
+        400,
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
+
+    const tracker = new LockOrderTracker();
+    const updated = await runSerializableTransaction(async (tx) => {
+      tracker.acquire(LockLevel.L1_USER, 'User', actor.userId);
+      const profile = await tx.partnerProfile.findUnique({
+        where: { userId: actor.userId },
+      });
+      if (!profile) {
+        throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (profile.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
+        throw new AppError(
+          'Laboratory partner account is SUSPENDED and cannot update diagnostic tests',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
+
+      const existing = await tx.partnerServiceCatalog.findFirst({
+        where: {
+          partnerProfileId: profile.id,
+          serviceCode: masterTest.testCode,
+        },
+      });
+      if (!existing) {
+        throw new AppError(
+          `Test ${masterTest.testCode} is not yet selected in your laboratory catalogue`,
+          404,
+          ErrorCodes.RESOURCE_NOT_FOUND
+        );
+      }
+      tracker.acquire(
+        LockLevel.L6_PARTNER_SERVICE_CATALOG,
+        'PartnerServiceCatalog',
+        existing.id
+      );
+
+      const nextHomeCollectionAvailable = input.homeCollectionAvailable ?? Boolean(existing.homeCollectionAvailable);
+      const nextCenterVisitAvailable = input.centerVisitAvailable ?? Boolean(existing.centerVisitAvailable);
+      if (!nextHomeCollectionAvailable && !nextCenterVisitAvailable) {
+        throw new AppError('At least one fulfillment option must remain enabled', 400, ErrorCodes.VALIDATION_ERROR);
+      }
+      const nextDeliveryMode = nextHomeCollectionAvailable
+        ? ServiceDeliveryMode.SAMPLE_PICKUP
+        : ServiceDeliveryMode.CLINIC_OR_FACILITY;
+
+      const nextBasePrice = input.basePricePaise ?? existing.basePricePaise;
+      const nextHomeVisitFee =
+        nextHomeCollectionAvailable
+          ? (input.homeVisitFeePaise ?? existing.homeVisitFeePaise)
+          : 0;
+      const priceChanged =
+        nextBasePrice !== existing.basePricePaise ||
+        nextHomeVisitFee !== existing.homeVisitFeePaise;
+
+      const turnaroundHours = input.turnaroundHours ?? masterTest.defaultTurnaroundHours;
+      const nextDescription =
+        input.turnaroundHours !== undefined
+          ? [
+              `${masterTest.standardName} (${masterTest.category})`,
+              `Estimated Report Turnaround: ${turnaroundHours} hours`,
+              'Patient collection instructions are provided by the performing laboratory after its validated SOP check.',
+            ].join(' | ')
+          : existing.description;
+
+      const nextApprovalStatus =
+        input.submitForApproval === true || priceChanged
+          ? ServiceApprovalStatus.PENDING_APPROVAL
+          : existing.approvalStatus;
+
+      const record = await tx.partnerServiceCatalog.update({
+        where: { id: existing.id },
+        data: {
+          deliveryMode: nextDeliveryMode,
+          homeCollectionAvailable: nextHomeCollectionAvailable,
+          centerVisitAvailable: nextCenterVisitAvailable,
+          basePricePaise: nextBasePrice,
+          homeVisitFeePaise: nextHomeVisitFee,
+          description: nextDescription,
+          ...(input.durationMinutes !== undefined
+            ? { durationMinutes: input.durationMinutes }
+            : {}),
+          ...(input.customPreparationInstructions !== undefined
+            ? {
+                preparationInstructions:
+                  input.customPreparationInstructions ??
+                  'No universal patient preparation instruction is published. Follow the ordering clinician and the performing laboratory validated SOP. Do not stop or change medicines unless the treating clinician instructs you.',
+              }
+            : {}),
+          ...(input.isEnabled !== undefined ? { isActive: input.isEnabled } : {}),
+          approvalStatus: nextApprovalStatus,
+        },
+      });
+
+      if (priceChanged) {
+        const priceHistory = await tx.partnerServicePriceHistory.create({
+          data: {
+            serviceCatalogId: existing.id,
+            previousBasePricePaise: existing.basePricePaise,
+            newBasePricePaise: nextBasePrice,
+            previousHomeVisitFeePaise: existing.homeVisitFeePaise,
+            newHomeVisitFeePaise: nextHomeVisitFee,
+            changedByUserId: actor.userId,
+            changeReason: input.priceChangeReason ?? 'Laboratory updated diagnostic test pricing',
+          },
+        });
+        tracker.acquire(
+          LockLevel.L7_PARTNER_SERVICE_PRICE_HISTORY,
+          'PartnerServicePriceHistory',
+          priceHistory.id
+        );
+      }
+
+      await auditService.record(
+        {
+          actorId: actor.userId,
+          action: priceChanged
+            ? AuditAction.PARTNER_SERVICE_PRICE_CHANGED
+            : AuditAction.PARTNER_SERVICE_UPDATED,
+          resourceType: 'PartnerServiceCatalog',
+          resourceId: existing.id,
+          details: {
+            masterTestCode: masterTest.testCode,
+            basePricePaise: record.basePricePaise,
+            homeVisitFeePaise: record.homeVisitFeePaise,
+            isEnabled: record.isActive,
+            approvalStatus: record.approvalStatus,
+          },
+        },
+        tx
+      );
+
+      return {
+        ...record,
+        turnaroundHours,
+        masterTestMetadata: masterTest,
+      };
+    });
+    this.recordLockTrace(tracker);
+    return updated;
   }
 
   async getLabTestMasterCatalog(actor: { userId: string; role: UserRole }) {
