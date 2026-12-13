@@ -2978,9 +2978,12 @@ export class MarketplaceService {
             deliveryMode: bookingDeliveryMode,
             startDateTime: slot.slotStartTime,
             endDateTime: slot.slotEndTime,
-            patientAddressEncrypted: input.patientAddress
-              ? encryptFieldAes256Gcm(input.patientAddress)
-              : null,
+            patientAddressEncrypted:
+              isLabDiagnosticService && bookingDeliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY
+                ? null
+                : input.patientAddress
+                  ? encryptFieldAes256Gcm(input.patientAddress)
+                  : null,
             clinicalNotesEncrypted: input.clinicalNotes
               ? encryptFieldAes256Gcm(input.clinicalNotes)
               : null,
