@@ -1058,7 +1058,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     // Open migrated DB via Room to trigger RoomOpenHelper's strict schema validation
     val migratedRoomDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4, NityaAyuDatabase.MIGRATION_4_5)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4, NityaAyuDatabase.MIGRATION_4_5, NityaAyuDatabase.MIGRATION_5_6)
       .allowMainThreadQueries()
       .build()
 
