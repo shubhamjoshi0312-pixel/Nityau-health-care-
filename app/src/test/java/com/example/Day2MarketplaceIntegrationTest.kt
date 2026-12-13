@@ -491,4 +491,38 @@ class Day2MarketplaceIntegrationTest {
     assertTrue(repo.patientBookingsState.value is RemoteResourceState.Idle)
     assertTrue(repo.partnerWorkspaceState.value is RemoteResourceState.Idle)
   }
+
+  @Test
+  fun labAcceptingBookingsToggleUsesAuthenticatedProfilePatch() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    client.setSessionAccessToken("jwt-lab-partner-toggle")
+    val repo = BackendMarketplaceRepository(client)
+
+    customHandler = { exchange ->
+      sendJson(
+        exchange,
+        200,
+        JSONObject().put(
+          "success", true
+        ).put(
+          "data",
+          JSONObject()
+            .put("id", "lab-profile-toggle")
+            .put("partnerCategory", "LABORATORY")
+            .put("verificationStatus", "VERIFIED_APPROVED")
+            .put("isPubliclyListed", true)
+            .put("isAcceptingBookings", true)
+        )
+      )
+    }
+
+    val result = repo.updateAcceptingBookings(true)
+    assertTrue(result is BackendApiResult.Success)
+    assertEquals("PATCH", lastReceivedMethod)
+    assertEquals("/api/v1/partner/marketplace/profile", lastReceivedPath)
+    assertEquals("Bearer jwt-lab-partner-toggle", lastReceivedAuthHeader)
+    assertTrue(JSONObject(lastReceivedBody).getBoolean("isAcceptingBookings"))
+    assertTrue((result as BackendApiResult.Success).data.isAcceptingBookings)
+  }
+
 }
