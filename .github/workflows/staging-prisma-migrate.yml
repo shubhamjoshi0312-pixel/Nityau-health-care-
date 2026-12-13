@@ -175,7 +175,8 @@ jobs:
           test -f backend/prisma/migrations/20261208020000_cp46_marketplace_audit_columns/migration.sql
           test -f backend/prisma/migrations/20261209000000_medical_records_google_drive/migration.sql
           test -f backend/prisma/migrations/20261213000000_lab_dual_fulfillment/migration.sql
-          echo "Verified Prisma schema and all 7 migration SQL files."
+          test -f backend/prisma/migrations/20261214000000_lab_clinical_specimen_review/migration.sql
+          echo "Verified Prisma schema and all 8 migration SQL files."
 
       - name: Install locked backend dependencies (including devDependencies)
         working-directory: backend
@@ -405,7 +406,8 @@ jobs:
             '20261119000000_cp45_partner_service_marketplace',
             '20261208020000_cp46_marketplace_audit_columns',
             '20261209000000_medical_records_google_drive',
-            '20261213000000_lab_dual_fulfillment'
+            '20261213000000_lab_dual_fulfillment',
+            '20261214000000_lab_clinical_specimen_review'
           ];
 
           try {
@@ -438,7 +440,14 @@ jobs:
               ['PaymentWebhookEventReceipt', 'rawTimestampHeader', 'text', 'NO'],
               ['PaymentWebhookEventReceipt', 'eventTimestamp', 'timestamp with time zone', 'NO'],
               ['PartnerServiceCatalog', 'homeCollectionAvailable', 'boolean', 'NO'],
-              ['PartnerServiceCatalog', 'centerVisitAvailable', 'boolean', 'NO']
+              ['PartnerServiceCatalog', 'centerVisitAvailable', 'boolean', 'NO'],
+              ['LabClinicalReview', 'testCode', 'text', 'NO'],
+              ['LabClinicalReview', 'status', 'USER-DEFINED', 'NO'],
+              ['LabClinicalReview', 'tubeOrContainer', 'text', 'NO'],
+              ['LabClinicalReview', 'requiredVolume', 'text', 'NO'],
+              ['LabClinicalReview', 'storageAndTransport', 'text', 'NO'],
+              ['LabClinicalReview', 'rejectionCriteria', 'text', 'NO'],
+              ['LabClinicalReview', 'contraindications', 'text', 'NO']
             ];
             const columnRows = await prisma.$queryRaw`
               SELECT table_name, column_name, data_type, is_nullable
@@ -447,7 +456,8 @@ jobs:
                 AND (
                   (table_name = 'PartnerServicePriceHistory' AND column_name = 'changeReason') OR
                   (table_name = 'PaymentWebhookEventReceipt' AND column_name IN ('rawTimestampHeader', 'eventTimestamp')) OR
-                  (table_name = 'PartnerServiceCatalog' AND column_name IN ('homeCollectionAvailable', 'centerVisitAvailable'))
+                  (table_name = 'PartnerServiceCatalog' AND column_name IN ('homeCollectionAvailable', 'centerVisitAvailable')) OR
+                  (table_name = 'LabClinicalReview' AND column_name IN ('testCode', 'status', 'tubeOrContainer', 'requiredVolume', 'storageAndTransport', 'rejectionCriteria', 'contraindications'))
                 )
             `;
             for (const [tableName, columnName, dataType, nullable] of requiredColumns) {
@@ -486,7 +496,7 @@ jobs:
             }
 
             if (!process.exitCode) {
-              console.log('Verified all 7 Prisma migrations, CP46 and dual fulfillment columns, 5 Medical Records tables, and btree_gist extension in staging.');
+              console.log('Verified all 8 Prisma migrations, CP46 and lab clinical review columns, 5 Medical Records tables, and btree_gist extension in staging.');
             }
           } finally {
             await prisma.$disconnect();
