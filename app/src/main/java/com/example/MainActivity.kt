@@ -377,6 +377,7 @@ class SessionLifecycleCoordinator(
       emergencyContactDao = emergencyContactDao ?: resolvedDb?.emergencyContactDao(),
       careTaskDao = careTaskDao ?: resolvedDb?.careTaskDao(),
       shiftHandoverDao = shiftHandoverDao ?: resolvedDb?.shiftHandoverDao(),
+      pregnancyProfileDao = resolvedDb?.pregnancyProfileDao(),
       database = resolvedDb,
       context = appContext,
       alarmCanceller = alarmCanceller,
