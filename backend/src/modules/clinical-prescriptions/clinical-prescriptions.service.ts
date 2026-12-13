@@ -83,12 +83,18 @@ export class ClinicalPrescriptionsService {
     const encounters = await prisma.consultationEncounter.findMany({
       where: {
         doctorUserId,
-        status: ConsultationEncounterStatus.IN_PROGRESS,
+        status: { in: [ConsultationEncounterStatus.IN_PROGRESS, ConsultationEncounterStatus.COMPLETED] },
       },
       orderBy: { startedAt: 'desc' },
       take: 50,
     });
-    const items = await Promise.all(encounters.map(async (encounter) => {
+    const recoverable = await Promise.all(encounters.map(async (encounter) => {
+      const prescription = await prisma.clinicalPrescription.findUnique({
+        where: { encounterId: encounter.id },
+      });
+      return prescription ? null : encounter;
+    }));
+    const items = await Promise.all(recoverable.filter((item): item is NonNullable<typeof item> => item !== null).map(async (encounter) => {
       const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
       return {
         id: encounter.id,
