@@ -1703,6 +1703,14 @@ class NityaAyuSecurityAndPersistenceTest {
           pincode = "302001"
         )
       )
+      db.pregnancyProfileDao().upsert(
+        PregnancyProfileEntity(
+          id = "preg_$suffix",
+          patientId = scopedId,
+          lmpDate = "2026-01-01",
+          lmpDateCertain = true
+        )
+      )
       vitalDao.insert(
         com.example.data.local.entity.SelfReportedVitalEntity(
           id = "vital_$suffix",
@@ -1814,7 +1822,7 @@ class NityaAyuSecurityAndPersistenceTest {
     assertNotNull("Patient B data must survive entering Debug Demo Sandbox from unauthenticated state", profileDao.getProfileForPatientOnce(scopedB))
     coordinator.performLogout()
 
-    // Tests 1, 6, 8, 9, 10: Patient A logout — all 6 DAOs cleaned for Patient A, Patient A's alarm cancelled, while Patient B, Demo, and Guest data + alarms remain untouched
+    // Tests 1, 6, 8, 9, 10: Patient A logout — all 7 DAOs cleaned for Patient A, Patient A's alarm cancelled, while Patient B, Demo, and Guest data + alarms remain untouched
     cancelledAlarmIds.clear()
     patientRepo.clearPatientSessionAndRoomCache(
       profileDao = profileDao,
@@ -1822,13 +1830,14 @@ class NityaAyuSecurityAndPersistenceTest {
       database = db
     )
 
-    // Test 6: All 6 tables for Patient A are completely empty
+    // Test 6: All 7 tables for Patient A are completely empty
     assertNull("Patient A profile must be deleted", profileDao.getProfileForPatientOnce(scopedA))
     assertTrue("Patient A self_reported_vitals must be deleted", vitalDao.getVitalsForPatientOnce(scopedA).isEmpty())
     assertTrue("Patient A medicine_reminders must be deleted", reminderDao.getRemindersForPatient(scopedA).first().isEmpty())
     assertTrue("Patient A emergency_contacts must be deleted", contactDao.getContactsForPatient(scopedA).first().isEmpty())
     assertTrue("Patient A care_tasks must be deleted", careTaskDao.getTasksForShift(scopedA, "MORNING_8AM_2PM").first().isEmpty())
     assertTrue("Patient A shift_handovers must be deleted", handoverDao.getHandoversForPatient(scopedA).first().isEmpty())
+    assertTrue("Patient A pregnancy_profiles must be deleted", db.pregnancyProfileDao().getPregnanciesForPatient(scopedA).first().isEmpty())
 
     // Test 8: Patient A's scheduled alarm is cancelled
     assertTrue("Patient A's reminder ID must be passed to alarmCanceller", cancelledAlarmIds.contains("rem_A"))
@@ -1842,6 +1851,7 @@ class NityaAyuSecurityAndPersistenceTest {
     assertEquals(1, contactDao.getContactsForPatient(scopedB).first().size)
     assertEquals(1, careTaskDao.getTasksForShift(scopedB, "MORNING_8AM_2PM").first().size)
     assertEquals(1, handoverDao.getHandoversForPatient(scopedB).first().size)
+    assertEquals(1, db.pregnancyProfileDao().getPregnanciesForPatient(scopedB).first().size)
     assertTrue("Patient B alarm PendingIntent must remain active", hasScheduledAlarmPendingIntent("rem_B"))
 
     assertNotNull("Demo patient profile must remain intact", profileDao.getProfileForPatientOnce(demoScoped))
