@@ -168,6 +168,13 @@ export const partnerApi = {
       suggestedHomeCollectionFeePaise: number;
       homeCollectionSupported: boolean;
       clinicalReviewStatus: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED' | 'REJECTED';
+      legacySelection: {
+        id: string;
+        status: string;
+        basePricePaise: number | null;
+        durationMinutes: number | null;
+        rejectionReason: string | null;
+      } | null;
       specimenGuide: {
         status: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED';
         specimenType: string | null;
