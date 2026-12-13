@@ -35,13 +35,13 @@ class PregnancySupportScreenTest {
   val composeRule = createAndroidComposeRule<ComponentActivity>()
 
   private var database: NityaAyuDatabase? = null
-  private var showPregnancyContent by mutableStateOf(true)
+  private val showPregnancyContent = mutableStateOf(true)
 
   @After
   fun closeDatabase() {
     // Stop Compose collectors before closing the in-memory Room database.
     // Otherwise a final Flow emission can race database.close() on Robolectric.
-    composeRule.runOnIdle { showPregnancyContent = false }
+    composeRule.runOnIdle { showPregnancyContent.value = false }
     composeRule.waitForIdle()
     database?.close()
     database = null
@@ -58,7 +58,7 @@ class PregnancySupportScreenTest {
   fun uncertainLastPeriodNeverShowsCalculatedGestationalAge() {
     val db = createDatabase()
     composeRule.setContent {
-      if (showPregnancyContent) PregnancySupportScreen(
+      if (showPregnancyContent.value) PregnancySupportScreen(
         patientId = "pregnancy_ui_patient",
         dao = db.pregnancyProfileDao(),
         isHindi = true,
@@ -77,7 +77,7 @@ class PregnancySupportScreenTest {
   fun savingRequiresConsentAndPersistsOnlyPatientReportedDates() {
     val db = createDatabase()
     composeRule.setContent {
-      if (showPregnancyContent) PregnancySupportScreen(
+      if (showPregnancyContent.value) PregnancySupportScreen(
         patientId = "pregnancy_ui_patient",
         dao = db.pregnancyProfileDao(),
         isHindi = true,
@@ -107,7 +107,7 @@ class PregnancySupportScreenTest {
   fun dismissingConsentDoesNotPersistPregnancyDates() {
     val db = createDatabase()
     composeRule.setContent {
-      if (showPregnancyContent) PregnancySupportScreen(
+      if (showPregnancyContent.value) PregnancySupportScreen(
         patientId = "pregnancy_consent_cancel",
         dao = db.pregnancyProfileDao(),
         isHindi = true,
@@ -130,7 +130,7 @@ class PregnancySupportScreenTest {
   fun readOnlySessionCannotSeeSaveControl() {
     val db = createDatabase()
     composeRule.setContent {
-      if (showPregnancyContent) PregnancySupportScreen(
+      if (showPregnancyContent.value) PregnancySupportScreen(
         patientId = "pregnancy_read_only",
         dao = db.pregnancyProfileDao(),
         isHindi = true,
