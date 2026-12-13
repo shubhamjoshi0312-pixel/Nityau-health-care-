@@ -1510,9 +1510,20 @@ export class MarketplaceService {
         const verifiedLabOfferings =
           offeringsByTestCode.get(masterTest.testCode.toUpperCase()) ?? [];
         return {
-          ...masterTest,
+          testCode: masterTest.testCode,
+          standardName: masterTest.standardName,
+          englishName: masterTest.englishName,
+          hindiName: masterTest.hindiName,
+          aliases: masterTest.aliases,
+          category: masterTest.category,
+          itemType: masterTest.itemType,
+          clinicalReviewStatus: masterTest.clinicalReviewStatus ?? 'PENDING_CLINICAL_REVIEW',
+          patientInstructionNotice: 'Follow the ordering clinician and performing laboratory instructions. Test-specific collection details are published only after qualified review.',
           availableLabCount: verifiedLabOfferings.length,
-          verifiedLabOfferings,
+          verifiedLabOfferings: verifiedLabOfferings.map((offering) => ({
+            ...offering,
+            preparationInstructions: 'Follow the performing laboratory instructions. Do not stop medicines unless the treating clinician instructs you.',
+          })),
         };
       }),
     };
@@ -1641,16 +1652,13 @@ export class MarketplaceService {
 
     const descriptionText = [
       `${masterTest.standardName} (${masterTest.category})`,
-      `Sample: ${masterTest.sampleType}`,
       `Estimated Report Turnaround: ${turnaroundHours} hours`,
-      `Unit: ${masterTest.unit}`,
-      `Verified Reference Range: ${masterTest.referenceRangeSummary}`,
-      masterTest.clinicalDisclaimer,
+      'Patient collection instructions are provided by the performing laboratory after its validated SOP check.',
     ].join(' | ');
 
     const preparationText =
       input.customPreparationInstructions ??
-      `${masterTest.preparationInstructions} (${masterTest.preparationInstructionsHindi})`;
+      'No universal patient preparation instruction is published. Follow the ordering clinician and the performing laboratory validated SOP. Do not stop or change medicines unless the treating clinician instructs you.';
 
     const tracker = new LockOrderTracker();
     try {
@@ -2321,7 +2329,18 @@ export class MarketplaceService {
         service: masterTest
           ? {
               ...svc,
-              masterTestMetadata: masterTest,
+              description: `${masterTest.englishName} — ${masterTest.category}. Test-specific collection instructions will be provided by the performing laboratory after SOP confirmation.`,
+              preparationInstructions: 'Follow the performing laboratory instructions. Do not stop or change medicines unless the treating clinician instructs you.',
+              masterTestMetadata: {
+                testCode: masterTest.testCode,
+                standardName: masterTest.standardName,
+                englishName: masterTest.englishName,
+                hindiName: masterTest.hindiName,
+                category: masterTest.category,
+                itemType: masterTest.itemType,
+                clinicalReviewStatus: masterTest.clinicalReviewStatus ?? 'PENDING_CLINICAL_REVIEW',
+                patientInstructionNotice: 'Test-specific tube, specimen, preparation, stability and transport details are shown only after qualified laboratory review.',
+              },
             }
           : svc,
         partner: sanitizedPartner,
