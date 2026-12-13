@@ -11,6 +11,7 @@ import {
 } from '../api/clinicalPrescriptions.api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { patientApi } from '../api/patient.api';
 
 type SpeechResultEvent = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
 type SpeechRecognitionLike = {
@@ -54,6 +55,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
   const [patientItems, setPatientItems] = useState<PatientPrescription[]>([]);
   const [notifications, setNotifications] = useState<PrescriptionNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [clinicalConsentGranted, setClinicalConsentGranted] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [patientCode, setPatientCode] = useState('');
   const [patientMatch, setPatientMatch] = useState<ConsultationPatientMatch | null>(null);
@@ -79,13 +81,16 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
           ? current
           : result.items[0]?.id ?? '');
       } else if (user?.role === 'PATIENT') {
-        const [prescriptions, inbox] = await Promise.all([
+        const [prescriptions, inbox, consents] = await Promise.all([
           clinicalPrescriptionsApi.listPatient(),
           clinicalPrescriptionsApi.listNotifications(),
+          patientApi.listConsents(),
         ]);
         setPatientItems(prescriptions.items);
         setNotifications(inbox.items);
         setUnreadCount(inbox.unreadCount);
+        const clinicalConsent = consents.find((item) => item.purpose === 'CLINICAL_CONSULTATION');
+        setClinicalConsentGranted(Boolean(clinicalConsent?.isGranted && clinicalConsent.grantedAt && !clinicalConsent.revokedAt));
       }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : t('जानकारी लोड नहीं हो सकी।', 'Unable to load prescriptions.'));
@@ -198,6 +203,20 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
     } finally { setBusy(false); }
   };
 
+  const updateClinicalConsent = async () => {
+    const nextValue = !clinicalConsentGranted;
+    if (nextValue && !window.confirm(t(
+      'मैं सहमति देता/देती हूँ कि AYUVDWAR पर मेरी चुनी हुई डॉक्टर परामर्श सेवा के लिए आवश्यक क्लिनिकल जानकारी और पर्ची सुरक्षित रूप से दर्ज की जा सकती है। मैं यह सहमति कभी भी वापस ले सकता/सकती हूँ।',
+      'I consent to the necessary clinical consultation details and prescription being securely recorded in AYUVDWAR for my chosen doctor consultation. I can withdraw this consent at any time.'
+    ))) return;
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await patientApi.updateConsent({ purpose: 'CLINICAL_CONSULTATION', isGranted: nextValue, consentVersion: '1.0' });
+      setClinicalConsentGranted(nextValue);
+      setSuccess(nextValue ? t('क्लिनिकल परामर्श की सहमति सक्रिय हो गई।', 'Clinical consultation consent is now active.') : t('क्लिनिकल परामर्श की सहमति वापस ले ली गई।', 'Clinical consultation consent has been withdrawn.'));
+    } catch (err) { setError(err instanceof ApiClientError ? err.message : t('सहमति अपडेट नहीं हुई।', 'Unable to update consent.')); }
+    finally { setBusy(false); }
+  };
   const markRead = async (id: string) => {
     try {
       await clinicalPrescriptionsApi.markNotificationRead(id);
@@ -358,6 +377,12 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
         </>
       ) : (
         <div style={{ display: 'grid', gap: '1rem' }}>
+          <div className="card">
+            <h2>{t('डॉक्टर परामर्श की सहमति', 'Doctor consultation consent')}</h2>
+            <p>{t('सहमति देने पर डॉक्टर आपकी परामर्श प्रक्रिया और डॉक्टर द्वारा पुष्टि की गई पर्ची AYUVDWAR में सुरक्षित रूप से दर्ज कर सकेंगे। सहमति के बिना नया परामर्श शुरू नहीं होगा। आप इसे कभी भी वापस ले सकते हैं।', 'When you consent, the doctor can record the consultation and doctor-confirmed prescription securely in AYUVDWAR. A new consultation cannot start without consent. You may withdraw consent at any time.')}</p>
+            <p role="status">{clinicalConsentGranted ? t('स्थिति: सहमति सक्रिय', 'Status: Consent active') : t('स्थिति: सहमति नहीं दी गई', 'Status: Consent not granted')}</p>
+            <button type="button" className={clinicalConsentGranted ? "btn btn-secondary" : "btn btn-primary"} disabled={busy} onClick={() => void updateClinicalConsent()}>{clinicalConsentGranted ? t('सहमति वापस लें', 'Withdraw consent') : t('मैं सहमति देता/देती हूँ', 'I give consent')}</button>
+          </div>
           {notifications.length > 0 && <div className="card">
             <h2>{t('पर्ची की सूचनाएँ', 'Prescription notifications')}</h2>
             {notifications.map((item) => <div key={item.id} style={{ padding: '0.7rem 0', borderBottom: '1px solid #e1e8e3' }}>
