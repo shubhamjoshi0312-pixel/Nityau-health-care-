@@ -1657,10 +1657,12 @@ export class MarketplaceService {
         canEnableBookings &&
         nextIsAccepting
       ) {
-        const approvedPricedTestCount = await tx.partnerLabTestSelection.count({
+        const approvedPricedTestCount = await tx.partnerServiceCatalog.count({
           where: {
             partnerProfileId: existing.id,
-            status: LabTestSelectionStatus.APPROVED,
+            serviceCode: { in: LAB_MASTER_TEST_LIBRARY.map((item) => item.testCode) },
+            approvalStatus: ServiceApprovalStatus.APPROVED,
+            isActive: true,
             basePricePaise: { gt: 0 },
           },
         });
