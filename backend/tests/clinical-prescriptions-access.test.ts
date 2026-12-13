@@ -127,6 +127,49 @@ describe('Clinical prescription API access control', () => {
     assert.equal(result.status, 401);
   });
 
+  it('requires authentication for patient video consultation invitations', async () => {
+    const result = await request(
+      baseUrl, 'GET', '/api/v1/patient/video-consultations/invitations'
+    );
+    assert.equal(result.status, 401);
+  });
+
+  it('prevents a doctor from reading patient video consultation invitations', async () => {
+    const result = await request(
+      baseUrl, 'GET', '/api/v1/patient/video-consultations/invitations', doctorToken
+    );
+    assert.equal(result.status, 403);
+  });
+
+  it('prevents a patient from requesting a doctor video participant token', async () => {
+    const result = await request(
+      baseUrl,
+      'POST',
+      `/api/v1/doctor/consultations/${crypto.randomUUID()}/video-token`,
+      patientToken
+    );
+    assert.equal(result.status, 403);
+  });
+
+  it('prevents a doctor from requesting a patient video participant token', async () => {
+    const result = await request(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/video-consultations/${crypto.randomUUID()}/video-token`,
+      doctorToken
+    );
+    assert.equal(result.status, 403);
+  });
+
+  it('requires authentication before issuing a doctor video participant token', async () => {
+    const result = await request(
+      baseUrl,
+      'POST',
+      `/api/v1/doctor/consultations/${crypto.randomUUID()}/video-token`
+    );
+    assert.equal(result.status, 401);
+  });
+
   it('validates the doctor draft payload before database writes', async () => {
     const result = await request(
       baseUrl, 'POST', '/api/v1/doctor/prescriptions/drafts', doctorToken, {}
