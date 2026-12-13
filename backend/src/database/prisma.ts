@@ -503,6 +503,9 @@ export interface DatabaseClient {
   googleDriveOAuthStateNonce: MarketplaceModelDelegate;
   labSampleTracking: MarketplaceModelDelegate;
   labClinicalReview: MarketplaceModelDelegate;
+  clinicalPrescription: MarketplaceModelDelegate;
+  clinicalPrescriptionVersion: MarketplaceModelDelegate;
+  clinicalPrescriptionNotification: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
@@ -798,6 +801,15 @@ export const prisma: DatabaseClient = {
   },
   get labClinicalReview() {
     return getActiveClient().labClinicalReview;
+  },
+  get clinicalPrescription() {
+    return getActiveClient().clinicalPrescription;
+  },
+  get clinicalPrescriptionVersion() {
+    return getActiveClient().clinicalPrescriptionVersion;
+  },
+  get clinicalPrescriptionNotification() {
+    return getActiveClient().clinicalPrescriptionNotification;
   },
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
