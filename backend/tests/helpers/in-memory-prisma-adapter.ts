@@ -81,7 +81,9 @@ type MarketplaceTableKey =
   | 'labClinicalReview'
   | 'clinicalPrescription'
   | 'clinicalPrescriptionVersion'
-  | 'clinicalPrescriptionNotification';
+  | 'clinicalPrescriptionNotification'
+  | 'consultationEncounter'
+  | 'clinicalNotificationOutbox';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
@@ -111,6 +113,8 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'clinicalPrescription',
   'clinicalPrescriptionVersion',
   'clinicalPrescriptionNotification',
+  'consultationEncounter',
+  'clinicalNotificationOutbox',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -233,6 +237,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     clinicalPrescription: new Map(),
     clinicalPrescriptionVersion: new Map(),
     clinicalPrescriptionNotification: new Map(),
+    consultationEncounter: new Map(),
+    clinicalNotificationOutbox: new Map(),
   };
 
   /**
@@ -1833,6 +1839,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   clinicalPrescription = this.createMarketplaceDelegate('clinicalPrescription');
   clinicalPrescriptionVersion = this.createMarketplaceDelegate('clinicalPrescriptionVersion');
   clinicalPrescriptionNotification = this.createMarketplaceDelegate('clinicalPrescriptionNotification');
+  consultationEncounter = this.createMarketplaceDelegate('consultationEncounter');
+  clinicalNotificationOutbox = this.createMarketplaceDelegate('clinicalNotificationOutbox');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
