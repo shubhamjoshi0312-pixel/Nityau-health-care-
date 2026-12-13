@@ -60,6 +60,32 @@ describe('Clinical prescription draft validation', () => {
     );
   });
 
+  it('requires a clinician-entered reason when follow-up is marked required', () => {
+    assert.throws(
+      () => parsePrescriptionInput(createPrescriptionDraftSchema, {
+        encounterId: '0f2b4e7a-0d8c-4c1b-9f73-2e2a4f8d0b11',
+        content: {
+          ...validContent,
+          followUp: { required: true, facilityName: 'Doctor clinic' },
+        },
+      }),
+      (error: unknown) => error instanceof AppError &&
+        error.statusCode === 422 &&
+        String(error.message).includes('reason')
+    );
+  });
+
+  it('allows follow-up to be optional without inventing a reason or appointment', () => {
+    const parsed = parsePrescriptionInput(createPrescriptionDraftSchema, {
+      encounterId: '0f2b4e7a-0d8c-4c1b-9f73-2e2a4f8d0b11',
+      content: {
+        ...validContent,
+        followUp: { required: false },
+      },
+    });
+    assert.equal(parsed.content.followUp.required, false);
+  });
+
   it('rejects an injectable without qualified-professional administration control', () => {
     const { administrationBy: _ignored, ...unsafeInjectable } = validContent.injectables[0];
     assert.throws(
