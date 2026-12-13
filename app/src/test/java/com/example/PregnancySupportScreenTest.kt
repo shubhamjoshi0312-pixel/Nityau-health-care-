@@ -37,6 +37,10 @@ class PregnancySupportScreenTest {
 
   @After
   fun closeDatabase() {
+    // Stop Compose collectors before closing the in-memory Room database.
+    // Otherwise a final Flow emission can race database.close() on Robolectric.
+    composeRule.setContent { }
+    composeRule.waitForIdle()
     database?.close()
     database = null
   }
