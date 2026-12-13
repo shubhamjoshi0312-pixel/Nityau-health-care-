@@ -219,6 +219,7 @@ export const partnerApi = {
         basePricePaise: number;
         homeVisitFeePaise: number;
         homeCollectionAvailable: boolean;
+        centerVisitAvailable: boolean;
         deliveryMode: string;
         durationMinutes: number;
         preparationInstructions: string;
@@ -242,6 +243,7 @@ export const partnerApi = {
     testCode: string;
     basePricePaise: number;
     homeCollectionAvailable: boolean;
+    centerVisitAvailable: boolean;
     homeVisitFeePaise: number;
     turnaroundHours?: number;
     isEnabled?: boolean;
@@ -258,6 +260,7 @@ export const partnerApi = {
     input: {
       basePricePaise?: number;
       homeCollectionAvailable?: boolean;
+      centerVisitAvailable?: boolean;
       homeVisitFeePaise?: number;
       turnaroundHours?: number;
       isEnabled?: boolean;
