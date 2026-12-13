@@ -126,7 +126,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
       if (!isAlreadySelected && legacy?.status === 'DRAFT') {
         await partnerApi.updateOwnLabTestSelection(legacy.id, {
           basePricePaise,
-          durationMinutes: legacy.durationMinutes ?? currentItem.defaultDurationMinutes,
+          durationMinutes: legacy.durationMinutes ?? currentItem?.defaultDurationMinutes ?? 30,
         });
         await partnerApi.submitOwnLabTestSelectionForReview(legacy.id);
         setSuccessMsg(
