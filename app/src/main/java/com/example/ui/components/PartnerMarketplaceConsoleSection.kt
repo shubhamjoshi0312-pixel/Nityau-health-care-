@@ -245,9 +245,9 @@ fun PartnerMarketplaceConsoleSection(
           )
           Text(
             text = if (isHindi)
-              "प्रोफ़ाइल सत्यापन, सेवा मूल्य (Paise), स्लॉट, बुकिंग OTP व पेआउट ($staffRole)"
+              if (isLabPartner) "अपनी जाँच, कीमत, स्लॉट, बुकिंग और पेआउट ($staffRole)" else "प्रोफ़ाइल सत्यापन, सेवाएँ, स्लॉट, बुकिंग OTP व पेआउट ($staffRole)"
             else
-              "Partner Verification, Service Catalog (Paise), Slots, Booking OTP & Payouts ($staffRole)",
+              if (isLabPartner) "Your tests, prices, slots, bookings & payouts ($staffRole)" else "Partner Verification, Services, Slots, Booking OTP & Payouts ($staffRole)",
             fontSize = 12.sp,
             color = TextMuted
           )
@@ -648,7 +648,7 @@ fun PartnerMarketplaceConsoleSection(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
                   text = if (isLabPartner) {
-                    if (isHindi) "3. आपकी लैब की सेवाएँ" else "3. Your Laboratory Services"
+                    if (isHindi) "3. आपकी जाँच और कीमतें" else "3. Your Tests & Prices"
                   } else if (isHindi) {
                     "3. सेवा और मूल्य प्रबंधन"
                   } else {
