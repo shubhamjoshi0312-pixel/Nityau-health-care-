@@ -65,7 +65,7 @@ export const medicalRecordsApi = {
       anchor.click();
       anchor.remove();
     } finally {
-      URL.revokeObjectURL(objectUrl);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
     }
   },
 };
