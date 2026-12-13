@@ -181,6 +181,7 @@ fun DoctorConsultationScreen(
       for (index in 0 until items.length()) {
         val item = items.optJSONObject(index)
         if (item != null) {
+          val itemId = item.optString("encounterId")
           Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
               Text(item.optString("patientDisplayName", "Patient"), style = MaterialTheme.typography.titleMedium)
