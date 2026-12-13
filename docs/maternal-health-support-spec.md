@@ -62,8 +62,11 @@ Help a pregnant or recently delivered woman understand the next safe step, keep 
 - Android patient portal entry point and Hindi/English pregnancy date screen are implemented.
 - LMP-based gestational age/EDD is hidden unless the patient explicitly confirms the LMP date is certain; the estimate is labeled as an estimate.
 - A clinician-advised due date is stored only as patient-reported text/date; there is no clinician verification workflow.
-- Local Room persistence, patient-scoped queries, non-destructive v3-to-v4 migration, guest cleanup, and patient logout cleanup are implemented and covered by Android tests.
-- Saving requires explicit consent. Data remains in the local app database on this device; website/server sync, clinician verification, ANC calendar/reminders, symptom triage engine, vaccine tracking, and postpartum/newborn care workflows are not implemented yet.
+- Local Room persistence, patient-scoped queries, non-destructive v3-to-v4 and v4-to-v5 migrations, guest cleanup, and patient logout cleanup are implemented for pregnancy profiles and appointments.
+- A patient-entered appointment/test tracker is implemented on Android: doctor visit, ultrasound, lab test, follow-up or free-text appointment; date/time, clinician, facility, note, planned/completed/cancelled status, and a separate consent prompt.
+- Appointment reminders use a dedicated AlarmManager receiver, generic private lock-screen wording, and boot/time-change rescheduling. A single reminder is scheduled 2 hours before the entered appointment; exact-alarm restrictions fall back to an inexact idle alarm. Notification permission is required to display the reminder.
+- Appointment records and alarms are local-device only. No clinician portal, website/server sync, clinician-approved ANC schedule generation, or cross-device reminder delivery is implemented.
+- Saving requires explicit consent. Data remains in the local app database on this device; website/server sync, clinician verification, clinician-approved ANC checklist generation, symptom triage engine, vaccine tracking, and postpartum/newborn care workflows are not implemented yet.
 - Android unit/Robolectric tests and staging-connected debug APK build passed on commit `f81dab1f82cdaa00e2849883f902fb8e0c9662c3`. New Compose UI tests added after that commit are awaiting CI verification.
 - This branch/PR is not merged or deployed; no production database or patient records were changed.
 
