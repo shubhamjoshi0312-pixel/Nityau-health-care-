@@ -507,6 +507,7 @@ export interface DatabaseClient {
   clinicalPrescriptionVersion: MarketplaceModelDelegate;
   clinicalPrescriptionNotification: MarketplaceModelDelegate;
   consultationEncounter: MarketplaceModelDelegate;
+  videoConsultationCallLock: MarketplaceModelDelegate;
   clinicalNotificationOutbox: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
