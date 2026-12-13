@@ -4,6 +4,7 @@ import {
   LAB_MASTER_CATEGORIES,
   LAB_MASTER_TEST_LIBRARY,
   searchLabMasterTestLibrary,
+  toPatientSafeLabMasterTest,
 } from '../src/modules/marketplace/lab-master-library.js';
 
 describe('AYUVDWAR diagnostic master library safety and coverage', () => {
@@ -36,6 +37,17 @@ describe('AYUVDWAR diagnostic master library safety and coverage', () => {
     );
     assert.ok(centerOnly.length >= 15);
     assert.ok(centerOnly.every((item) => item.homeCollectionSupported === false));
+  });
+
+  it('never exposes unreviewed tube, volume, preparation or reference-range details to patients', () => {
+    const result = searchLabMasterTestLibrary();
+    const safe = toPatientSafeLabMasterTest(result.items[0]);
+    assert.equal(safe.clinicalReviewStatus, 'PENDING_CLINICAL_REVIEW');
+    assert.equal('sampleType' in safe, false);
+    assert.equal('preparationInstructions' in safe, false);
+    assert.equal('referenceRangeSummary' in safe, false);
+    assert.equal('specimenGuide' in safe, false);
+    assert.ok(safe.patientInstructionNotice.includes('qualified review'));
   });
 
   it('supports Hindi/English search across the expanded library', () => {
