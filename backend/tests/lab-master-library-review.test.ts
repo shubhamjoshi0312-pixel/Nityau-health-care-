@@ -65,6 +65,13 @@ describe('AYUVDWAR diagnostic master library and clinical review safety', () => 
     };
     assert.equal(saveLabClinicalReviewSchema.safeParse(valid).success, true);
     assert.equal(saveLabClinicalReviewSchema.safeParse({ ...valid, tubeOrContainer: '' }).success, false);
+    assert.equal(
+      saveLabClinicalReviewSchema.safeParse({
+        status: 'REJECTED',
+        reviewNotes: 'The current method insert and specimen SOP are not validated.'
+      }).success,
+      true
+    );
   });
 
   it('supports Hindi and English search', () => {
