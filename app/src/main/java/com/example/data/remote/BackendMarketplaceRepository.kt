@@ -1379,6 +1379,36 @@ class BackendMarketplaceRepository(
     )
   }
 
+  suspend fun updatePartnerLabMasterTest(
+    testCode: String,
+    basePricePaise: Long,
+    homeCollectionAvailable: Boolean,
+    centerVisitAvailable: Boolean,
+    homeVisitFeePaise: Long,
+    durationMinutes: Int? = null,
+    isEnabled: Boolean = true
+  ): BackendApiResult<Boolean> {
+    require(testCode.isNotBlank()) { "testCode must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      put("basePricePaise", basePricePaise)
+      put("homeCollectionAvailable", homeCollectionAvailable)
+      put("centerVisitAvailable", centerVisitAvailable)
+      put("homeVisitFeePaise", if (homeCollectionAvailable) homeVisitFeePaise else 0L)
+      if (durationMinutes != null) put("durationMinutes", durationMinutes)
+      put("isEnabled", isEnabled)
+      put("submitForApproval", true)
+      put("priceChangeReason", "Laboratory updated its master test configuration")
+    }
+    return backendClient.executeJsonRequest(
+      method = "PATCH",
+      path = "/api/v1/partner/marketplace/lab-master-tests/${URLEncoder.encode(testCode.trim().uppercase(Locale.ROOT), StandardCharsets.UTF_8.name())}",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = { true }
+    )
+  }
+
   suspend fun selectPartnerLabMasterTest(
     testCode: String,
     basePricePaise: Long,
