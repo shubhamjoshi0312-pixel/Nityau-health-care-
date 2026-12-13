@@ -157,9 +157,9 @@ fun PregnancySupportScreen(
       }
     }
     Text(if (isHindi)
-      "अभी इस स्क्रीन का रिकॉर्ड इसी डिवाइस के सुरक्षित ऐप डेटाबेस में रखा जाता है; वेबसाइट/दूसरे डिवाइस से सिंक अभी उपलब्ध नहीं है।"
+      "अभी रिकॉर्ड इसी डिवाइस के ऐप डेटाबेस में रहता है; वेबसाइट/दूसरे डिवाइस से सिंक उपलब्ध नहीं है। फोन पर स्क्रीन लॉक रखें और साझा फोन पर यह रिकॉर्ड सेव न करें।"
     else
-      "At this stage, this record is stored in this device's app database only; website and cross-device sync are not yet available.",
+      "At this stage, this record stays in this device's app database only; website and cross-device sync are unavailable. Keep the phone screen-locked and avoid saving this record on a shared device.",
       style = MaterialTheme.typography.bodySmall)
   }
 
@@ -168,9 +168,9 @@ fun PregnancySupportScreen(
       onDismissRequest = { showConsent = false },
       title = { Text(if (isHindi) "गर्भावस्था रिकॉर्ड की सहमति" else "Consent to save pregnancy record") },
       text = { Text(if (isHindi)
-        "आपकी गर्भावस्था की तारीखें इस डिवाइस पर निजी स्वास्थ्य रिकॉर्ड के रूप में सेव होंगी। यह अभी सर्वर या वेबसाइट पर सिंक नहीं होगा। क्या आप सहमत हैं?"
+        "आपकी गर्भावस्था की तारीखें इस डिवाइस के ऐप डेटाबेस में सेव होंगी; अभी सर्वर/वेबसाइट पर सिंक नहीं होंगी। फोन लॉक रखें और साझा फोन पर सेव न करें। क्या आप सहमत हैं?"
       else
-        "Your pregnancy dates will be saved as a private health record on this device. They will not sync to the server or website yet. Do you consent?") },
+        "Your pregnancy dates will be saved in this device's app database and will not sync to the server or website yet. Keep the phone locked and do not save on a shared device. Do you consent?") },
       confirmButton = {
         TextButton(onClick = {
           showConsent = false
