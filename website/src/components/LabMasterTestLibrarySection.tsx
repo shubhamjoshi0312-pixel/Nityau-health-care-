@@ -181,8 +181,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         <div>
           <span className="badge badge-verified">
             {t(
-              'केंद्रीय लैब मास्टर टेस्ट लाइब्रेरी (20 नैदानिक श्रेणियाँ)',
-              'CENTRAL DIAGNOSTIC TEST MASTER LIBRARY (20 CLINICAL CATEGORIES)'
+              `केंद्रीय लैब मास्टर टेस्ट लाइब्रेरी (${libraryData?.totalMasterTestsCount ?? 0} जाँचें • 20 श्रेणियाँ)`,
+              `CENTRAL DIAGNOSTIC TEST MASTER LIBRARY (${libraryData?.totalMasterTestsCount ?? 0} TESTS • 20 CATEGORIES)`
             )}
           </span>
           <h3 style={{ margin: '0.45rem 0 0.25rem', fontSize: '1.2rem' }}>
@@ -355,6 +355,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                     <strong>{item.englishName}</strong>
                     <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
                       {t('श्रेणी:', 'Category:')} <strong>{item.category}</strong> •{' '}
+                      <span className="badge badge-warning">{t('क्लिनिकल सत्यापन लंबित', 'Clinical review pending')}</span> •{' '}
                       {t('प्रकार:', 'Type:')} {item.itemType} • {t('रिपोर्ट समय:', 'TAT:')}{' '}
                       {item.defaultTurnaroundHours}h
                     </div>
