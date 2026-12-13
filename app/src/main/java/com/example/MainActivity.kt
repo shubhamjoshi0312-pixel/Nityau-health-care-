@@ -976,6 +976,7 @@ class MainActivity : ComponentActivity() {
                     contactDao = db.emergencyContactDao(),
                     reminderDao = db.medicineReminderDao(),
                     profileDao = db.patientLocalProfileDao(),
+                    pregnancyDao = db.pregnancyProfileDao(),
                     vitalDao = db.selfReportedVitalDao()
                   )
                   cleanupManager.pruneExpiredGuestData()
