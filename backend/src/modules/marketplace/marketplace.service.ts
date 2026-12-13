@@ -73,6 +73,7 @@ import {
   registerPartnerProfileSchema,
   rescheduleMarketplaceBookingSchema,
   selectLabMasterTestSchema,
+  saveLabClinicalReviewSchema,
   submitBookingPaymentSchema,
   topUpRefundReserveSchema,
   updateAvailabilitySlotSchema,
@@ -1448,6 +1449,118 @@ export class MarketplaceService {
   // ==========================================================================
   // 5B. CENTRAL DIAGNOSTIC LAB MASTER TEST LIBRARY WORKFLOWS
   // ==========================================================================
+
+  async listLabClinicalReviewQueue(actor: { userId: string; role: UserRole }) {
+    if (actor.role !== UserRole.SUPER_ADMIN && actor.role !== UserRole.CLINICAL_ADMIN) {
+      throw new AppError('Only SUPER_ADMIN or CLINICAL_ADMIN can review diagnostic collection SOPs', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+
+    const reviews = await prisma.labClinicalReview.findMany({
+      orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+    });
+    const reviewByCode = new Map(reviews.map((review) => [review.testCode.toUpperCase(), review]));
+    const items = LAB_MASTER_TEST_LIBRARY.map((masterTest) => {
+      const review = reviewByCode.get(masterTest.testCode.toUpperCase()) ?? null;
+      return {
+        ...masterTest,
+        clinicalReviewStatus: review?.status ?? 'PENDING_CLINICAL_REVIEW',
+        specimenGuide: review
+          ? {
+              status: review.status,
+              specimenType: review.specimenType,
+              vacutainerOrContainer: review.tubeOrContainer,
+              additive: review.additive,
+              requiredVolume: review.requiredVolume,
+              collectionMethod: review.collectionMethod,
+              patientPreparation: review.patientPreparation,
+              precautions: review.precautions,
+              storageAndTransport: review.storageAndTransport,
+              rejectionCriteria: review.rejectionCriteria,
+              contraindications: review.contraindications,
+              reviewedBy: review.reviewerUserId,
+              reviewedAt: review.reviewedAt?.toISOString() ?? null,
+              reviewVersion: review.reviewVersion,
+              reviewNotes: review.reviewNotes,
+              methodNotes: review.methodNotes,
+            }
+          : masterTest.specimenGuide ?? {
+              status: 'PENDING_CLINICAL_REVIEW',
+              specimenType: null,
+              vacutainerOrContainer: null,
+              additive: null,
+              requiredVolume: null,
+              collectionMethod: null,
+              patientPreparation: null,
+              precautions: null,
+              storageAndTransport: null,
+              rejectionCriteria: null,
+              contraindications: null,
+              reviewedBy: null,
+              reviewedAt: null,
+            },
+      };
+    });
+
+    return {
+      totalCount: items.length,
+      pendingCount: items.filter((item) => item.clinicalReviewStatus === 'PENDING_CLINICAL_REVIEW').length,
+      verifiedCount: items.filter((item) => item.clinicalReviewStatus === 'VERIFIED').length,
+      rejectedCount: items.filter((item) => item.clinicalReviewStatus === 'REJECTED').length,
+      items,
+    };
+  }
+
+  async saveLabClinicalReview(
+    actor: { userId: string; role: UserRole },
+    testCodeParam: string,
+    rawPayload: unknown
+  ) {
+    if (actor.role !== UserRole.SUPER_ADMIN && actor.role !== UserRole.CLINICAL_ADMIN) {
+      throw new AppError('Only SUPER_ADMIN or CLINICAL_ADMIN can approve diagnostic collection SOPs', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+
+    const testCode = testCodeParam.trim().toUpperCase();
+    const masterTest = getLabMasterTestByCode(testCode);
+    if (!masterTest) {
+      throw new AppError('Diagnostic test code was not found in the central master library', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    const input = parseZodOrThrow<ReturnType<typeof saveLabClinicalReviewSchema.parse>>(
+      saveLabClinicalReviewSchema,
+      rawPayload
+    );
+    const reviewedAt = new Date();
+    const review = await prisma.labClinicalReview.upsert({
+      where: { testCode },
+      create: {
+        testCode,
+        ...input,
+        reviewerUserId: actor.userId,
+        reviewedAt,
+        reviewVersion: 1,
+      },
+      update: {
+        ...input,
+        reviewerUserId: actor.userId,
+        reviewedAt,
+        reviewVersion: { increment: 1 },
+      },
+    });
+
+    await auditService.record({
+      actorId: actor.userId,
+      action: AuditAction.LAB_CLINICAL_REVIEW_UPDATED,
+      resourceType: 'LabClinicalReview',
+      resourceId: review.id,
+      details: {
+        testCode,
+        status: review.status,
+        reviewVersion: review.reviewVersion,
+        reviewerRole: actor.role,
+      },
+    });
+
+    return review;
+  }
 
   async listPublicLabMasterTestLibrary(rawQuery: unknown) {
     const query = parseZodOrThrow<ReturnType<typeof labMasterTestSearchQuerySchema.parse>>(
