@@ -391,4 +391,14 @@ class FallbackPrismaClient {
 export const PrismaClient = realPrismaModule?.PrismaClient ?? FallbackPrismaClient;
 export const Prisma = realPrismaModule?.Prisma ?? {};
 
+export const ClinicalPrescriptionStatus = realPrismaModule?.ClinicalPrescriptionStatus ?? {
+  DRAFT: 'DRAFT',
+  ISSUED: 'ISSUED',
+  VOIDED: 'VOIDED',
+};
 
+export const ClinicalPrescriptionVersionStatus = realPrismaModule?.ClinicalPrescriptionVersionStatus ?? {
+  DRAFT: 'DRAFT',
+  ISSUED: 'ISSUED',
+  SUPERSEDED: 'SUPERSEDED',
+};
