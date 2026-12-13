@@ -581,6 +581,13 @@ describe('Clinical encounter and prescription lifecycle', () => {
     });
 
     await assert.rejects(
+      clinicalPrescriptionsService.listActiveEncounters(
+        actors.doctorId,
+        UserRole.DOCTOR
+      ),
+      (error: unknown) => error instanceof AppError && error.statusCode === 403
+    );
+    await assert.rejects(
       clinicalPrescriptionsService.editDraft(
         actors.doctorId,
         UserRole.DOCTOR,
