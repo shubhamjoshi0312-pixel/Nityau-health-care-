@@ -84,7 +84,9 @@ fun DoctorConsultationScreen(
           if (isHindi) "हर दवा/जाँच की पंक्ति में सभी जरूरी भाग | से अलग लिखें।"
           else "Each medicine/test line must contain all required | separated fields."
         }
-        array.put(parts)
+        val row = JSONArray()
+        parts.forEach { row.put(it) }
+        array.put(row)
       }
       return array
     }
