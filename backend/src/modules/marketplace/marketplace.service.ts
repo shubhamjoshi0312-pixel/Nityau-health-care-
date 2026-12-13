@@ -1660,7 +1660,9 @@ export class MarketplaceService {
         const approvedPricedTestCount = await tx.partnerServiceCatalog.count({
           where: {
             partnerProfileId: existing.id,
-            serviceCode: { in: LAB_MASTER_TEST_LIBRARY.map((item) => item.testCode) },
+            // Include previously approved legacy lab tests as well as entries
+            // from the current master library. Existing partner catalogs must remain bookable
+            // after the master-library upgrade; approval and positive pricing remain mandatory.
             approvalStatus: ServiceApprovalStatus.APPROVED,
             isActive: true,
             basePricePaise: { gt: 0 },
