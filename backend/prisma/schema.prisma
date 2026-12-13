@@ -640,6 +640,8 @@ model PartnerServiceCatalog {
   titleHindi              String?
   description             String
   deliveryMode            ServiceDeliveryMode
+  homeCollectionAvailable Boolean                      @default(false)
+  centerVisitAvailable    Boolean                      @default(true)
   basePricePaise          Int
   homeVisitFeePaise       Int                          @default(0)
   durationMinutes         Int
