@@ -64,7 +64,7 @@ class PregnancySupportScreenTest {
     composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput("2026-01-01")
     assertEquals(0, composeRule.onAllNodesWithText("अनुमानित गर्भ-अवधि").fetchSemanticsNodes().size)
     composeRule.onNodeWithText("अंतिम माहवारी की तारीख निश्चित नहीं है। सही गर्भ-अवधि और प्रसव तारीख के लिए डॉक्टर/अल्ट्रासाउंड से पुष्टि करें।")
-      .assertIsDisplayed()
+      .performScrollTo().assertIsDisplayed()
   }
 
   @Test
@@ -134,6 +134,6 @@ class PregnancySupportScreenTest {
 
     assertEquals(0, composeRule.onAllNodesWithTag("pregnancy_save_button").fetchSemanticsNodes().size)
     composeRule.onNodeWithText("रिकॉर्ड बदलने के लिए सक्रिय सर्वर-प्रमाणित मरीज लॉगिन आवश्यक है।")
-      .assertIsDisplayed()
+      .performScrollTo().assertIsDisplayed()
   }
 }
