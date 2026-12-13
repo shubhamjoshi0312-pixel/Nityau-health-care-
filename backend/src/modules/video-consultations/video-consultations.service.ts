@@ -82,9 +82,10 @@ class VideoConsultationsService {
     }
     const encounter = await prisma.consultationEncounter.findUnique({
       where: { id: encounterId },
-      include: { patient: true },
     });
     if (!encounter) throw AppError.notFound('Video consultation not found.');
+    const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
+    if (!patient) throw AppError.notFound('Video consultation patient profile not found.');
     if (
       encounter.mode !== ConsultationEncounterMode.VIDEO ||
       encounter.status !== ConsultationEncounterStatus.IN_PROGRESS
@@ -94,7 +95,7 @@ class VideoConsultationsService {
     if (role === UserRole.DOCTOR && encounter.doctorUserId !== userId) {
       throw AppError.forbidden('This video consultation is assigned to another doctor.');
     }
-    if (role === UserRole.PATIENT && encounter.patient.userId !== userId) {
+    if (role === UserRole.PATIENT && patient.userId !== userId) {
       throw AppError.forbidden('This video consultation belongs to another patient.');
     }
 
