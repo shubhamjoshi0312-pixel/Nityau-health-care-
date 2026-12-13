@@ -147,6 +147,7 @@ fun StaffConsoleScreen(
             Column(modifier = Modifier.weight(1f, fill = false)) {
               Text(
                 text = when {
+                  staffRole.uppercase() == "LAB" -> if (isHindi) "लैब पार्टनर डैशबोर्ड" else "Lab Partner Dashboard"
                   isServerSessionActive ->
                     if (isHindi) "स्टाफ कंसोल (सर्वर-सत्यापित सत्र)" else "Staff Console (Server-Authenticated)"
                   showLocalDemoSandboxSections ->
@@ -208,13 +209,15 @@ fun StaffConsoleScreen(
       verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
       // Phase 8D: Authenticated Staff Home-Care Server Operations (Availability, Assignments, Shift OTP, Care Tasks, Handover)
-      item {
-        StaffServerOperationsSection(
-          staffRole = staffRole,
-          isHindi = isHindi,
-          backendClient = backendClient,
-          onSessionExpired = { onLogout() }
-        )
+      if (staffRole.uppercase() != "LAB") {
+        item {
+          StaffServerOperationsSection(
+            staffRole = staffRole,
+            isHindi = isHindi,
+            backendClient = backendClient,
+            onSessionExpired = { onLogout() }
+          )
+        }
       }
 
       // Day 2 / Checkpoint 4.5-B1: Authenticated Partner Marketplace Console (Onboarding, Catalog, Slots, Booking OTP, Payouts)
