@@ -191,6 +191,22 @@ data class RemoteLabSpecimenGuideDto(
   val reviewNotes: String?
 )
 
+data class RemoteLabConfigurationDto(
+  val serviceCatalogId: String,
+  val isSelectedByLab: Boolean,
+  val isEnabled: Boolean,
+  val basePricePaise: Long,
+  val homeVisitFeePaise: Long,
+  val homeCollectionAvailable: Boolean,
+  val centerVisitAvailable: Boolean,
+  val deliveryMode: String,
+  val durationMinutes: Int,
+  val preparationInstructions: String?,
+  val approvalStatus: String,
+  val rejectionReason: String?,
+  val updatedAt: String?
+)
+
 data class RemoteLabMasterTestDto(
   val testCode: String,
   val standardName: String,
@@ -204,7 +220,8 @@ data class RemoteLabMasterTestDto(
   val patientPreparation: String?,
   val patientPrecautions: String?,
   val patientInstructionNotice: String,
-  val availableLabCount: Int
+  val availableLabCount: Int,
+  val labConfiguration: RemoteLabConfigurationDto? = null
 )
 
 data class RemoteLabMasterLibraryDto(
@@ -814,7 +831,24 @@ class BackendMarketplaceRepository(
             "patientInstructionNotice",
             "Confirm preparation and collection instructions with the performing laboratory."
           ),
-          availableLabCount = item.optInt("availableLabCount", 0)
+          availableLabCount = item.optInt("availableLabCount", 0),
+          labConfiguration = item.optJSONObject("labConfiguration")?.let { configuration ->
+            RemoteLabConfigurationDto(
+              serviceCatalogId = configuration.optString("serviceCatalogId", ""),
+              isSelectedByLab = configuration.optBoolean("isSelectedByLab", false),
+              isEnabled = configuration.optBoolean("isEnabled", false),
+              basePricePaise = configuration.optLong("basePricePaise", 0L),
+              homeVisitFeePaise = configuration.optLong("homeVisitFeePaise", 0L),
+              homeCollectionAvailable = configuration.optBoolean("homeCollectionAvailable", false),
+              centerVisitAvailable = configuration.optBoolean("centerVisitAvailable", true),
+              deliveryMode = configuration.optString("deliveryMode", "CLINIC_OR_FACILITY"),
+              durationMinutes = configuration.optInt("durationMinutes", 30),
+              preparationInstructions = configuration.optString("preparationInstructions").takeIf { it.isNotBlank() && it != "null" },
+              approvalStatus = configuration.optString("approvalStatus", "PENDING_APPROVAL"),
+              rejectionReason = configuration.optString("rejectionReason").takeIf { it.isNotBlank() && it != "null" },
+              updatedAt = configuration.optString("updatedAt").takeIf { it.isNotBlank() && it != "null" }
+            )
+          }
         )
       }
       return RemoteLabMasterLibraryDto(
