@@ -250,6 +250,34 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.equal(outbox[0].status, 'PENDING');
   });
 
+  it('returns the existing unissued draft when a create request is retried', async () => {
+    const actors = await seedActors(true);
+    const encounter = await clinicalPrescriptionsService.createEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { patientId: actors.patient.id, mode: 'VIDEO' }
+    );
+    await clinicalPrescriptionsService.completeEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      encounter.id
+    );
+    const first = await clinicalPrescriptionsService.createDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { encounterId: encounter.id, content: validContent }
+    );
+    const retry = await clinicalPrescriptionsService.createDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { encounterId: encounter.id, content: { ...validContent, advice: 'Retry payload must not overwrite the saved draft.' } }
+    );
+    assert.equal(retry.id, first.id);
+    assert.equal(retry.version.id, first.version.id);
+    assert.equal(retry.currentVersion, 1);
+    assert.equal(retry.version.content.advice, validContent.advice);
+  });
+
   it('updates an unissued draft in place instead of creating a new version on every save', async () => {
     const actors = await seedActors(true);
     const encounter = await clinicalPrescriptionsService.createEncounter(
