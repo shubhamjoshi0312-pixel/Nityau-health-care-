@@ -61,6 +61,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
   const [patientMatch, setPatientMatch] = useState<ConsultationPatientMatch | null>(null);
   const [consultationMode, setConsultationMode] = useState<ConsultationEncounter['mode']>('IN_CLINIC');
   const [activeEncounter, setActiveEncounter] = useState<ConsultationEncounter | null>(null);
+  const [activeEncounters, setActiveEncounters] = useState<Array<ConsultationEncounter & { patientCode: string | null; patientDisplayName: string }>>([]);
   const [editorContent, setEditorContent] = useState<PrescriptionContent>(EMPTY_CONTENT);
   const [voiceListening, setVoiceListening] = useState(false);
   const [printingId, setPrintingId] = useState('');
@@ -75,7 +76,12 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
     setError('');
     try {
       if (isDoctor) {
-        const result = await clinicalPrescriptionsApi.listDoctor();
+        const [result, activeResult] = await Promise.all([
+          clinicalPrescriptionsApi.listDoctor(),
+          clinicalPrescriptionsApi.listActiveEncounters(),
+        ]);
+        setActiveEncounters(activeResult.items);
+        setActiveEncounter((current) => current ?? activeResult.items[0] ?? null);
         setDoctorItems(result.items);
         setSelectedId((current) => current && result.items.some((item) => item.id === current)
           ? current
@@ -139,7 +145,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
         setActiveEncounter({ ...activeEncounter, status: 'COMPLETED' });
       }
       const draft = await clinicalPrescriptionsApi.createDraft(activeEncounter.id, EMPTY_CONTENT);
-      setActiveEncounter(null); setPatientMatch(null); setPatientCode('');
+      setActiveEncounter(null); setActiveEncounters((items) => items.filter((item) => item.id !== activeEncounter.id)); setPatientMatch(null); setPatientCode('');
       await load(); setSelectedId(draft.id);
       setSuccess(t('परामर्श पूरा हुआ। खाली पर्ची ड्राफ्ट बन गई है—जाँचें, दवाइयाँ और सलाह भरकर सेव करें।', 'Consultation completed. A blank prescription draft is ready—enter tests, medicines and advice, then save.'));
     } catch (err) { setError(err instanceof ApiClientError ? err.message : t('ड्राफ्ट नहीं बन सका। परामर्श की स्थिति जाँचें और पुनः प्रयास करें।', 'Could not create the draft. Check consultation status and retry.')); }
@@ -267,8 +273,15 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
             <p style={{ margin: '4px 0' }}>{t('क्लिनिकल सहमति सक्रिय है।', 'Clinical consent is active.')}</p>
             {!activeEncounter && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void startConsultation()}>{t('परामर्श शुरू करें', 'Start consultation')}</button>}
           </div>}
+          {activeEncounters.length > 0 && <div style={{ marginTop: 12 }}>
+            <h3>{t('पहले से शुरू परामर्श', 'Previously started consultations')}</h3>
+            {activeEncounters.map((encounter) => <div key={encounter.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 8, borderBottom: '1px solid #e1e8e3' }}>
+              <span><strong>{encounter.patientDisplayName}</strong> • {encounter.patientCode ?? '—'}<br /><small>{t('शुरू:', 'Started:')} {prettyDate(encounter.startedAt)} • {encounter.mode}</small></span>
+              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setActiveEncounter(encounter)}>{t('फिर से खोलें', 'Resume')}</button>
+            </div>)}
+          </div>}
           {activeEncounter && <div style={{ marginTop: 10, padding: 10, border: '1px solid #d8e2dc', borderRadius: 8 }}>
-            <strong>{t('परामर्श स्थिति:', 'Consultation status:')} {activeEncounter.status === 'IN_PROGRESS' ? t('जारी है', 'In progress') : t('पूरा हुआ', 'Completed')}</strong>
+            <strong>{activeEncounter.patientDisplayName ? activeEncounter.patientDisplayName + ' • ' : ''}{t('परामर्श स्थिति:', 'Consultation status:')} {activeEncounter.status === 'IN_PROGRESS' ? t('जारी है', 'In progress') : t('पूरा हुआ', 'Completed')}</strong>
             <p>{t('परामर्श समाप्त होने के बाद ही पर्ची का ड्राफ्ट बनेगा।', 'The prescription draft is created only after the consultation is completed.')}</p>
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void finishConsultationAndCreateDraft()}>{activeEncounter.status === 'COMPLETED' ? t('पर्ची ड्राफ्ट बनाएँ', 'Create prescription draft') : t('परामर्श समाप्त करें और पर्ची बनाएँ', 'End consultation & create prescription')}</button>
           </div>}
