@@ -167,7 +167,20 @@ describe('Clinical encounter and prescription lifecycle', () => {
       actors.doctorId,
       UserRole.DOCTOR
     );
-    assert.equal(afterCompletion.totalCount, 0);
+    assert.equal(afterCompletion.totalCount, 1);
+    assert.equal(afterCompletion.items[0].status, 'COMPLETED');
+
+    const draft = await clinicalPrescriptionsService.createDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { encounterId: encounter.id, content: validContent }
+    );
+    assert.equal(draft.status, 'DRAFT');
+    const afterDraft = await clinicalPrescriptionsService.listActiveEncounters(
+      actors.doctorId,
+      UserRole.DOCTOR
+    );
+    assert.equal(afterDraft.totalCount, 0);
   });
 
   it('creates a draft after encounter completion and issues it only on doctor confirmation', async () => {
