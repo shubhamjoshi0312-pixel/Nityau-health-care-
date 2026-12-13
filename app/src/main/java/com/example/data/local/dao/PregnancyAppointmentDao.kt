@@ -18,6 +18,9 @@ interface PregnancyAppointmentDao {
   @Query("SELECT * FROM pregnancy_appointments WHERE status = 'PLANNED' AND scheduled_at > :nowMillis")
   suspend fun getAllFuturePlannedAppointments(nowMillis: Long): List<PregnancyAppointmentEntity>
 
+  @Query("SELECT id FROM pregnancy_appointments WHERE patient_id = :patientId")
+  suspend fun getAppointmentIdsForPatient(patientId: String): List<String>
+
   @Query("SELECT * FROM pregnancy_appointments WHERE patient_id = :patientId AND id = :appointmentId LIMIT 1")
   suspend fun getById(patientId: String, appointmentId: String): PregnancyAppointmentEntity?
 
