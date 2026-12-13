@@ -6,6 +6,8 @@ import {
   type PatientPrescription,
   type PrescriptionContent,
   type PrescriptionNotification,
+  type ConsultationPatientMatch,
+  type ConsultationEncounter,
 } from '../api/clinicalPrescriptions.api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -53,6 +55,10 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
   const [notifications, setNotifications] = useState<PrescriptionNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [selectedId, setSelectedId] = useState('');
+  const [patientCode, setPatientCode] = useState('');
+  const [patientMatch, setPatientMatch] = useState<ConsultationPatientMatch | null>(null);
+  const [consultationMode, setConsultationMode] = useState<ConsultationEncounter['mode']>('IN_CLINIC');
+  const [activeEncounter, setActiveEncounter] = useState<ConsultationEncounter | null>(null);
   const [editorContent, setEditorContent] = useState<PrescriptionContent>(EMPTY_CONTENT);
   const [voiceListening, setVoiceListening] = useState(false);
   const [printingId, setPrintingId] = useState('');
@@ -96,6 +102,44 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
     setAmendmentReason('');
   }, [selectedId, selected?.currentVersion]);
 
+  const lookupPatient = async () => {
+    setError(''); setSuccess(''); setPatientMatch(null);
+    if (!patientCode.trim()) { setError(t('मरीज की AYUVDWAR ID लिखें।', 'Enter the patient AYUVDWAR ID.')); return; }
+    setBusy(true);
+    try {
+      const match = await clinicalPrescriptionsApi.lookupPatient(patientCode);
+      setPatientMatch(match);
+      setSuccess(t('मरीज मिल गया है और क्लिनिकल परामर्श की सहमति सक्रिय है।', 'Patient found and clinical consultation consent is active.'));
+    } catch (err) { setError(err instanceof ApiClientError ? err.message : t('मरीज की जाँच नहीं हो सकी।', 'Unable to verify patient.')); }
+    finally { setBusy(false); }
+  };
+
+  const startConsultation = async () => {
+    if (!patientMatch?.consentActive) return;
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      const encounter = await clinicalPrescriptionsApi.startEncounter(patientMatch.patientId, consultationMode);
+      setActiveEncounter(encounter);
+      setSuccess(t('परामर्श शुरू हो गया। पूरा होने पर नीचे बटन दबाएँ।', 'Consultation started. Use the button below when it has ended.'));
+    } catch (err) { setError(err instanceof ApiClientError ? err.message : t('परामर्श शुरू नहीं हो सका।', 'Unable to start consultation.')); }
+    finally { setBusy(false); }
+  };
+
+  const finishConsultationAndCreateDraft = async () => {
+    if (!activeEncounter) return;
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      if (activeEncounter.status === 'IN_PROGRESS') {
+        await clinicalPrescriptionsApi.completeEncounter(activeEncounter.id);
+        setActiveEncounter({ ...activeEncounter, status: 'COMPLETED' });
+      }
+      const draft = await clinicalPrescriptionsApi.createDraft(activeEncounter.id, EMPTY_CONTENT);
+      setActiveEncounter(null); setPatientMatch(null); setPatientCode('');
+      await load(); setSelectedId(draft.id);
+      setSuccess(t('परामर्श पूरा हुआ। खाली पर्ची ड्राफ्ट बन गई है—जाँचें, दवाइयाँ और सलाह भरकर सेव करें।', 'Consultation completed. A blank prescription draft is ready—enter tests, medicines and advice, then save.'));
+    } catch (err) { setError(err instanceof ApiClientError ? err.message : t('ड्राफ्ट नहीं बन सका। परामर्श की स्थिति जाँचें और पुनः प्रयास करें।', 'Could not create the draft. Check consultation status and retry.')); }
+    finally { setBusy(false); }
+  };
   const saveDraft = async () => {
     if (!selected) return;
     setError('');
