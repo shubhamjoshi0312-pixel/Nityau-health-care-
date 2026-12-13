@@ -68,6 +68,8 @@ fun PartnerMarketplaceConsoleSection(
   var labSearchQuery by remember { mutableStateOf("") }
   var selectedLabCategory by remember { mutableStateOf("ALL") }
   var isLabCategoryExpanded by remember { mutableStateOf(false) }
+  var selectedLabTab by remember(staffRole) { mutableStateOf("BOOKINGS") }
+  var isLabMenuExpanded by remember { mutableStateOf(false) }
   val labCategories = remember(labMasterTests) {
     listOf("ALL") + labMasterTests.map { it.category }.distinct().sorted()
   }
@@ -252,6 +254,26 @@ fun PartnerMarketplaceConsoleSection(
             color = TextMuted
           )
         }
+        if (isLabPartner) {
+          Box {
+            IconButton(
+              onClick = { isLabMenuExpanded = true },
+              modifier = Modifier.testTag("lab_partner_menu_button")
+            ) {
+              Icon(Icons.Filled.Menu, contentDescription = if (isHindi) "मेन्यू" else "Menu", tint = StaffNavy)
+            }
+            DropdownMenu(expanded = isLabMenuExpanded, onDismissRequest = { isLabMenuExpanded = false }) {
+              DropdownMenuItem(
+                text = { Text(if (isHindi) "प्रोफ़ाइल और KYC" else "Profile & KYC") },
+                onClick = { selectedLabTab = "PROFILE"; isLabMenuExpanded = false }
+              )
+              DropdownMenuItem(
+                text = { Text(if (isHindi) "UPI पेआउट खाता" else "UPI payout account") },
+                onClick = { selectedLabTab = "PAYOUT_ACCOUNT"; isLabMenuExpanded = false }
+              )
+            }
+          }
+        }
         if (isServerSessionActive) {
           IconButton(
             onClick = { refreshPartnerWorkspace() },
@@ -261,6 +283,29 @@ fun PartnerMarketplaceConsoleSection(
               .testTag("partner_marketplace_refresh_btn")
           ) {
             Icon(Icons.Filled.Refresh, contentDescription = "Refresh Partner Workspace", tint = StaffNavy)
+          }
+        }
+      }
+
+      if (isLabPartner) {
+        val labTabs = listOf(
+          "BOOKINGS" to (if (isHindi) "बुकिंग" else "Bookings"),
+          "SERVICES" to (if (isHindi) "जाँच और कीमत" else "Tests & Prices"),
+          "SLOTS" to (if (isHindi) "समय स्लॉट" else "Time Slots"),
+          "EARNINGS" to (if (isHindi) "कमाई / पेआउट" else "Earnings / Payout")
+        )
+        ScrollableTabRow(
+          selectedTabIndex = labTabs.indexOfFirst { it.first == selectedLabTab }.coerceAtLeast(0),
+          edgePadding = 0.dp,
+          modifier = Modifier.testTag("lab_partner_primary_tabs")
+        ) {
+          labTabs.forEachIndexed { index, tab ->
+            Tab(
+              selected = selectedLabTab == tab.first,
+              onClick = { selectedLabTab = tab.first },
+              text = { Text(tab.second, maxLines = 1, fontSize = 11.sp) },
+              modifier = Modifier.testTag("lab_partner_tab_${tab.first.lowercase()}")
+            )
           }
         }
       }
@@ -403,6 +448,7 @@ fun PartnerMarketplaceConsoleSection(
             }
           }
 
+          if (!isLabPartner || selectedLabTab == "PROFILE") {
           // 1. Partner Profile & Verification Status
           Card(
             shape = RoundedCornerShape(10.dp),
@@ -588,7 +634,10 @@ fun PartnerMarketplaceConsoleSection(
                   )
                 }
 
-                // 2. Payout Account Registration
+                }
+
+          if (!isLabPartner || selectedLabTab == "PAYOUT_ACCOUNT" || selectedLabTab == "EARNINGS") {
+          // 2. Payout Account Registration
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
                   text = if (isHindi) "2. UPI ID से पेआउट (UPI VPA)" else "2. UPI Payout Details",
@@ -691,6 +740,9 @@ fun PartnerMarketplaceConsoleSection(
                   }
                 }
 
+                }
+
+                if (!isLabPartner || selectedLabTab == "SERVICES") {
                 // 3. Service Catalog & Integer-Paise Pricing Management
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -1260,6 +1312,9 @@ fun PartnerMarketplaceConsoleSection(
 
                 }
 
+                }
+
+                if (!isLabPartner || selectedLabTab == "SLOTS") {
                 // 4. Availability Slot Management
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -1414,6 +1469,9 @@ fun PartnerMarketplaceConsoleSection(
                   Text(if (isHindi) "उपलब्धता स्लॉट प्रकाशित करें" else "Publish Availability Slot", fontSize = 12.sp)
                 }
 
+                }
+
+                if (!isLabPartner || selectedLabTab == "BOOKINGS") {
                 // 5. Partner Booking Management (Accept/Reject, Start, Complete, Verify Patient OTP)
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -1634,6 +1692,9 @@ fun PartnerMarketplaceConsoleSection(
                   }
                 }
 
+                }
+
+                if (!isLabPartner || selectedLabTab == "EARNINGS") {
                 // 6. Payout Requests & Settlement Status
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -1705,6 +1766,7 @@ fun PartnerMarketplaceConsoleSection(
                       fontSize = 12.sp
                     )
                   }
+                }
                 }
               }
             }
