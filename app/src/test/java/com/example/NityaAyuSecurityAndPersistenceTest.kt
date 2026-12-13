@@ -212,6 +212,7 @@ class NityaAyuSecurityAndPersistenceTest {
     val patientB = "patient_pregnancy_B"
     val expiredGuest = "guest_session_pregnancy_expired"
     val pregnancyDao = db.pregnancyProfileDao()
+    val appointmentDao = db.pregnancyAppointmentDao()
 
     pregnancyDao.upsert(
       PregnancyProfileEntity(
@@ -232,6 +233,23 @@ class NityaAyuSecurityAndPersistenceTest {
     )
 
     assertEquals(1, pregnancyDao.getPregnanciesForPatient(patientA).first().size)
+    appointmentDao.upsert(
+      com.example.data.local.entity.PregnancyAppointmentEntity(
+        id = "appointment_A",
+        patientId = patientA,
+        appointmentType = "Doctor visit",
+        scheduledAt = System.currentTimeMillis() + 86_400_000L
+      )
+    )
+    appointmentDao.upsert(
+      com.example.data.local.entity.PregnancyAppointmentEntity(
+        id = "appointment_guest",
+        patientId = expiredGuest,
+        appointmentType = "Lab test",
+        scheduledAt = System.currentTimeMillis() + 86_400_000L,
+        updatedAt = System.currentTimeMillis() - (48 * 60 * 60 * 1000L)
+      )
+    )
     val deliveryUpdated = pregnancyDao.recordDelivery(
       patientId = patientA,
       pregnancyId = "preg_A",
@@ -247,11 +265,15 @@ class NityaAyuSecurityAndPersistenceTest {
     val cleanup = GuestSessionCleanupManager(
       contactDao = db.emergencyContactDao(),
       reminderDao = db.medicineReminderDao(),
-      pregnancyDao = pregnancyDao
+      pregnancyDao = pregnancyDao,
+      appointmentDao = appointmentDao
     )
     val report = cleanup.pruneExpiredGuestData(activeGuestSessionId = null)
 
     assertEquals(1, report.pregnanciesRemoved)
+    assertEquals(1, report.appointmentsRemoved)
+    assertEquals(1, appointmentDao.getAppointmentsForPatient(patientA).first().size)
+    assertTrue("Expired guest appointment must be removed", appointmentDao.getAppointmentsForPatient(expiredGuest).first().isEmpty())
     assertTrue("Registered patient pregnancy history must remain intact", pregnancyDao.getPregnanciesForPatient(patientA).first().isNotEmpty())
     assertTrue("Expired guest pregnancy data must be removed", pregnancyDao.getPregnanciesForPatient(expiredGuest).first().isEmpty())
   }
