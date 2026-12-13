@@ -48,8 +48,13 @@ export const prescriptionContentSchema = z.object({
   advice: z.string().trim().max(4000).default(''),
 }).strict();
 
+export const createConsultationEncounterSchema = z.object({
+  patientId: z.string().uuid(),
+  mode: z.enum(['AUDIO', 'VIDEO', 'IN_CLINIC']),
+}).strict();
+
 export const createPrescriptionDraftSchema = z.object({
-  bookingId: z.string().uuid(),
+  encounterId: z.string().uuid(),
   content: prescriptionContentSchema,
 }).strict();
 
