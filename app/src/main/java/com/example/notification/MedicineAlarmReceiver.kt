@@ -132,21 +132,23 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
     // dose only while the reminder still exists and remains enabled.
     if (patientId.isNotBlank()) {
       val rescheduleResult = goAsync()
-      CoroutineScope(Dispatchers.IO).launch {
-        try {
-          val dao = NityaAyuDatabase.getInstance(context).medicineReminderDao()
-          val updated = dao.prepareNextScheduledDose(patientId, reminderId)
-          if (updated > 0) {
-            dao.getReminderById(patientId, reminderId)?.let { reminder ->
-              if (reminder.isEnabled) {
-                MedicineAlarmScheduler.scheduleReminder(context, reminder)
+      if (rescheduleResult != null) {
+        CoroutineScope(Dispatchers.IO).launch {
+          try {
+            val dao = NityaAyuDatabase.getInstance(context).medicineReminderDao()
+            val updated = dao.prepareNextScheduledDose(patientId, reminderId)
+            if (updated > 0) {
+              dao.getReminderById(patientId, reminderId)?.let { reminder ->
+                if (reminder.isEnabled) {
+                  MedicineAlarmScheduler.scheduleReminder(context, reminder)
+                }
               }
             }
+          } catch (_: Exception) {
+            // Keep the already-delivered reminder safe; the next app/boot sync can retry.
+          } finally {
+            rescheduleResult.finish()
           }
-        } catch (_: Exception) {
-          // Keep the already-delivered reminder safe; the next app/boot sync can retry.
-        } finally {
-          rescheduleResult.finish()
         }
       }
     }
