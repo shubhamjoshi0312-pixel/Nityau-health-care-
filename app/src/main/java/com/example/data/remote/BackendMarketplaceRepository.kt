@@ -207,6 +207,14 @@ data class RemoteLabConfigurationDto(
   val updatedAt: String?
 )
 
+data class RemoteLabLegacySelectionDto(
+  val id: String,
+  val status: String,
+  val basePricePaise: Long?,
+  val durationMinutes: Int?,
+  val rejectionReason: String?
+)
+
 data class RemoteLabMasterTestDto(
   val testCode: String,
   val standardName: String,
@@ -221,7 +229,8 @@ data class RemoteLabMasterTestDto(
   val patientPrecautions: String?,
   val patientInstructionNotice: String,
   val availableLabCount: Int,
-  val labConfiguration: RemoteLabConfigurationDto? = null
+  val labConfiguration: RemoteLabConfigurationDto? = null,
+  val legacySelection: RemoteLabLegacySelectionDto? = null
 )
 
 data class RemoteLabMasterLibraryDto(
@@ -847,6 +856,16 @@ class BackendMarketplaceRepository(
               approvalStatus = configuration.optString("approvalStatus", "PENDING_APPROVAL"),
               rejectionReason = configuration.optString("rejectionReason").takeIf { it.isNotBlank() && it != "null" },
               updatedAt = configuration.optString("updatedAt").takeIf { it.isNotBlank() && it != "null" }
+            )
+          }
+          ,
+          legacySelection = item.optJSONObject("legacySelection")?.let { legacy ->
+            RemoteLabLegacySelectionDto(
+              id = legacy.optString("id", ""),
+              status = legacy.optString("status", ""),
+              basePricePaise = if (legacy.has("basePricePaise") && !legacy.isNull("basePricePaise")) legacy.optLong("basePricePaise") else null,
+              durationMinutes = if (legacy.has("durationMinutes") && !legacy.isNull("durationMinutes")) legacy.optInt("durationMinutes") else null,
+              rejectionReason = legacy.optString("rejectionReason").takeIf { it.isNotBlank() && it != "null" }
             )
           }
         )
