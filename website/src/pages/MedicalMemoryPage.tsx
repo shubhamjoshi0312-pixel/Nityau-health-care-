@@ -24,6 +24,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
   const { t } = useLanguage();
   const [items, setItems] = useState<MedicalMemoryDocument[]>([]);
   const [query, setQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<MedicalMemoryDocument['category'] | 'ALL'>('ALL');
   const [loading, setLoading] = useState(true);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -57,10 +58,11 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return [...items]
+      .filter((item) => categoryFilter === 'ALL' || item.category === categoryFilter)
       .filter((item) => !needle || [item.title, item.doctorName, item.hospitalOrLabName, item.partnerDisplayName, item.notes, item.originalFileName, item.category]
         .filter(Boolean).join(' ').toLocaleLowerCase().includes(needle))
       .sort((a, b) => b.reportDate.localeCompare(a.reportDate));
-  }, [items, query]);
+  }, [items, query, categoryFilter]);
 
   if (isInitializing || loading) return <section className="card" aria-live="polite">{t('आपकी मेडिकल हिस्ट्री तैयार हो रही है…', 'Loading your medical history…')}</section>;
   if (!user || user.role !== 'PATIENT') return <section className="card"><h1>{t('स्मार्ट मेडिकल मेमोरी', 'Smart Medical Memory')}</h1><p>{t('अपनी मेडिकल हिस्ट्री देखने के लिए मरीज खाते से लॉगिन करें।', 'Sign in with a patient account to view your medical history.')}</p><button className="btn btn-primary" onClick={() => onNavigate({ page: 'AUTH', initialMode: 'LOGIN' })}>{t('लॉगिन करें', 'Sign in')}</button></section>;
@@ -72,6 +74,17 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
       <label htmlFor="medical-memory-search"><strong>{t('पुराना रिकॉर्ड खोजें', 'Search past records')}</strong></label>
       <input id="medical-memory-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('डॉक्टर, अस्पताल या रिपोर्ट खोजें…', 'Search doctor, hospital or report…')} style={{ width: '100%', boxSizing: 'border-box', padding: '0.8rem', marginTop: '.45rem', border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', font: 'inherit' }} />
       <p style={{ fontSize: '.86rem', color: 'var(--nitya-text-secondary)' }}>{t('अभी खोज रिकॉर्ड के शीर्षक, डॉक्टर, अस्पताल और आपके लिखे नोट्स में होती है। पर्ची से दवाइयों की AI पहचान अगला चरण है।', 'Search currently checks record titles, doctors, facilities and your notes. AI medicine extraction from prescription files is a later phase.')}</p>
+      <label htmlFor="medical-memory-category" style={{ display: 'block', marginTop: '.8rem' }}><strong>{t('रिकॉर्ड का प्रकार', 'Record type')}</strong></label>
+      <select id="medical-memory-category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value as MedicalMemoryDocument['category'] | 'ALL')} style={{ width: '100%', boxSizing: 'border-box', padding: '0.8rem', marginTop: '.45rem', border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', font: 'inherit', background: 'var(--nitya-surface)' }}>
+        <option value="ALL">{t('सभी रिकॉर्ड', 'All records')}</option>
+        <option value="PRESCRIPTION">{t('डॉक्टर की पर्ची', 'Prescriptions')}</option>
+        <option value="LAB_REPORT">{t('लैब रिपोर्ट', 'Lab reports')}</option>
+        <option value="DIAGNOSTIC_REPORT">{t('जाँच रिपोर्ट', 'Diagnostic reports')}</option>
+        <option value="DISCHARGE_SUMMARY">{t('डिस्चार्ज सारांश', 'Discharge summaries')}</option>
+        <option value="IMAGING_SCAN">{t('स्कैन / इमेजिंग', 'Scans / imaging')}</option>
+        <option value="VACCINATION_RECORD">{t('टीकाकरण रिकॉर्ड', 'Vaccination records')}</option>
+        <option value="OTHER">{t('अन्य रिकॉर्ड', 'Other records')}</option>
+      </select>
     </div>
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.75rem', flexWrap: 'wrap' }}>
