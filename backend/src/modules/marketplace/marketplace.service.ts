@@ -1090,7 +1090,6 @@ export class MarketplaceService {
             slotStartTime: { gt: new Date() },
             isBlocked: false,
           },
-          select: { bookedCount: true, maxConcurrentCapacity: true },
         });
         const availableFutureSlotCount = futureSlots.filter(
           (slot) => slot.bookedCount < slot.maxConcurrentCapacity
