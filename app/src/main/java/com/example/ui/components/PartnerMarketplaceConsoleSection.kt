@@ -695,7 +695,7 @@ fun PartnerMarketplaceConsoleSection(
                   )
                   OutlinedButton(
                     onClick = {
-                      val cleanBeneficiary = beneficiaryNameInput.trim().ifBlank { profile.displayName.trim() }
+                      val cleanBeneficiary = beneficiaryNameInput.trim().ifBlank { profile?.displayName?.trim().orEmpty() }
                       val cleanUpiVpa = upiVpaInput.trim()
                       val isValidUpiVpa = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(cleanUpiVpa)
                       if (cleanBeneficiary.length < 3 || !isValidUpiVpa) {
