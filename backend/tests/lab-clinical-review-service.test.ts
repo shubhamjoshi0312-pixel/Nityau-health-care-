@@ -152,4 +152,21 @@ describe('Lab clinical review service', () => {
     assert.equal(configured?.labConfiguration?.centerVisitAvailable, true);
   });
 
+  it('clears previously verified specimen instructions when a test is rejected', async () => {
+    await marketplaceService.saveLabClinicalReview(adminActor, 'LAB-HEM-CBC', verifiedReview);
+    const rejected = await marketplaceService.saveLabClinicalReview(adminActor, 'LAB-HEM-CBC', {
+      status: 'REJECTED',
+      reviewNotes: 'The current specimen method is no longer approved; do not use the previous guide.',
+    });
+    assert.equal(rejected.status, 'REJECTED');
+    assert.equal(rejected.tubeOrContainer, null);
+    assert.equal(rejected.requiredVolume, null);
+
+    const patientLibrary = await marketplaceService.listPatientSafeLabMasterTestLibrary({ search: 'CBC' });
+    const patientItem = patientLibrary.items.find((item) => item.testCode === 'LAB-HEM-CBC');
+    assert.equal(patientItem?.clinicalReviewStatus, 'REJECTED');
+    assert.equal(patientItem?.patientPreparation, null);
+    assert.equal(patientItem?.patientPrecautions, null);
+  });
+
 });
