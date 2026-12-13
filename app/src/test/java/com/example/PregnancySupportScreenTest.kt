@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import com.example.data.local.NityaAyuDatabase
 import com.example.ui.screens.PregnancySupportScreen
@@ -36,8 +37,6 @@ class PregnancySupportScreenTest {
 
   @After
   fun closeDatabase() {
-    composeRule.setContent { }
-    composeRule.waitForIdle()
     database?.close()
     database = null
   }
@@ -85,7 +84,7 @@ class PregnancySupportScreenTest {
     val reportedEdd = LocalDate.now().plusDays(200).toString()
     composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput(lmpDate)
     composeRule.onNodeWithTag("pregnancy_reported_edd_input").performTextInput(reportedEdd)
-    composeRule.onNodeWithTag("pregnancy_save_button").performClick()
+    composeRule.onNodeWithTag("pregnancy_save_button").performScrollTo().performClick()
     composeRule.onNodeWithText("गर्भावस्था रिकॉर्ड की सहमति").assertIsDisplayed()
     composeRule.onNodeWithText("सहमत हूँ और सेव करें").performClick()
     composeRule.waitForIdle()
@@ -113,7 +112,7 @@ class PregnancySupportScreenTest {
 
     composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput(LocalDate.now().minusDays(70).toString())
     composeRule.onNodeWithTag("pregnancy_save_button").performClick()
-    composeRule.onNodeWithText("रद्द करें").performClick()
+    composeRule.onNodeWithText("रद्द करें").performScrollTo().performClick()
     composeRule.waitForIdle()
 
     val saved = runBlocking { db.pregnancyProfileDao().getPregnanciesForPatient("pregnancy_consent_cancel").first() }
