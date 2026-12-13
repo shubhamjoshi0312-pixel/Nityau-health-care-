@@ -734,6 +734,38 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(approveSelection.status, 200);
     assert.ok(approveSelection.body.data.serviceCatalog.id);
 
+    const catalogAfterApprovalWithoutSlot = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?city=Jaipur',
+      { token: patient.token }
+    );
+    assert.equal(catalogAfterApprovalWithoutSlot.status, 200);
+    assert.equal(
+      catalogAfterApprovalWithoutSlot.body.data.some(
+        (item: any) => item.service.id === approveSelection.body.data.serviceCatalog.id
+      ),
+      false,
+      'An approved lab test remains hidden until the lab adds an available slot for it'
+    );
+
+    const testSlotStart = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    const testSlot = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: approveSelection.body.data.serviceCatalog.id,
+          slotStartTime: testSlotStart.toISOString(),
+          slotEndTime: new Date(testSlotStart.getTime() + 60 * 60 * 1000).toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(testSlot.status, 201);
+
     const catalogAfterApproval = await sendRequest(
       baseUrl,
       'GET',
@@ -744,7 +776,8 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.ok(
       catalogAfterApproval.body.data.some(
         (item: any) => item.service.id === approveSelection.body.data.serviceCatalog.id
-      )
+      ),
+      'The approved and scheduled lab test must appear in patient discovery'
     );
   });
 
