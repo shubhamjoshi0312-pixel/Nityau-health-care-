@@ -65,7 +65,7 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
     { id: 'services' as const, hi: 'मेरी सेवाएं', en: 'Services', icon: '🧪' },
     { id: 'slots' as const, hi: 'समय स्लॉट', en: 'Time Slots', icon: '🗓️' },
     { id: 'earnings' as const, hi: 'कमाई और पेआउट', en: 'Earnings & Payout', icon: '₹' },
-  ], []);
+  ], [t]);
 
   const chooseTab = (next: LabTab) => {
     setTab(next);
