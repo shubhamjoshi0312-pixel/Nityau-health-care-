@@ -89,7 +89,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
       setError(t('पर्ची का JSON सही नहीं है। कृपया टेक्स्ट ठीक करें।', 'The prescription JSON is invalid. Please correct it.'));
       return;
     }
-    if (selected.status === 'ISSUED' && amendmentReason.trim().length < 5) {
+    if (selected.hasIssuedHistory && amendmentReason.trim().length < 5) {
       setError(t('जारी पर्ची बदलने का कारण कम से कम 5 अक्षरों में लिखें।', 'Enter an amendment reason of at least 5 characters.'));
       return;
     }
@@ -172,7 +172,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
               {selected.status === 'ISSUED' && <p>{t('यह पर्ची पहले जारी हो चुकी है। बदलाव करने पर नया संस्करण बनेगा; पुराना संस्करण सुरक्षित रहेगा।', 'This prescription has already been issued. Editing creates a new version and preserves the previous one.')}</p>}
               <label htmlFor="clinical-prescription-json" style={{ display: 'block', fontWeight: 700, marginBottom: 6 }}>{t('पर्ची का विवरण (संपादन योग्य JSON)', 'Prescription details (editable JSON)')}</label>
               <textarea id="clinical-prescription-json" value={editorText} onChange={(event) => setEditorText(event.target.value)} rows={18} spellCheck={false} style={{ width: '100%', fontFamily: 'monospace', fontSize: '0.9rem', padding: '0.8rem', border: '1px solid #b9c9c0', borderRadius: 8 }} />
-              {selected.status === 'ISSUED' && <>
+              {selected.hasIssuedHistory && <>
                 <label htmlFor="amendment-reason" style={{ display: 'block', fontWeight: 700, margin: '0.8rem 0 0.3rem' }}>{t('बदलाव का कारण', 'Reason for amendment')}</label>
                 <textarea id="amendment-reason" value={amendmentReason} onChange={(event) => setAmendmentReason(event.target.value)} rows={2} maxLength={500} style={{ width: '100%', padding: '0.7rem', borderRadius: 8, border: '1px solid #b9c9c0' }} />
               </>}
