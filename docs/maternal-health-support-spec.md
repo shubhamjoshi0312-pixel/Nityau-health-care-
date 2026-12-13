@@ -59,7 +59,7 @@ Help a pregnant or recently delivered woman understand the next safe step, keep 
 - Do not claim that the feature reduces maternal mortality; it may support timely care and follow-up, but outcomes require evaluation.
 
 ## Suggested delivery phases
-1. Foundation: patient profile, LMP/EDD calculations with uncertainty labels, pregnancy timeline, delivery date and postpartum state; unit tests for date boundaries/time zones.
+1. Foundation: patient profile, LMP/EDD calculations with uncertainty labels, pregnancy timeline, delivery date and postpartum state; unit tests for date boundaries/time zones. The first Android patient screen stores records on-device only with explicit consent; server/web sync and clinician verification remain unavailable until separately implemented and reviewed.
 2. Care plan: versioned ANC checklist, appointments, reports, and reminders; clinician review gate.
 3. Safe symptom triage: deterministic red-flag engine, escalation actions, Hindi/English content, and adversarial safety tests.
 4. Medicines and immunisation: clinician-prescribed records, vaccine history and verified schedule engine.
@@ -67,7 +67,7 @@ Help a pregnant or recently delivered woman understand the next safe step, keep 
 6. Integration: actual clinician booking/referral, privacy/accessibility testing, security review, staging end-to-end validation.
 
 ## Acceptance tests (minimum)
-- LMP-based gestational age/EDD calculations cover leap years, month/year boundaries, future/invalid dates, uncertain LMP, irregular cycles, and clinician-confirmed ultrasound dating.
+- LMP-based gestational age/EDD calculations cover leap years, month/year boundaries, future/invalid dates, uncertain LMP, irregular cycles, and clinician-confirmed ultrasound dating. The patient app must not show an exact LMP-derived gestational age/EDD unless the patient confirms the LMP date is certain; uncertain dates show clinician/ultrasound confirmation guidance.
 - Changing a due date never erases original source/date; audit trail records who changed it and why.
 - Red-flag symptoms always pre-empt AI content and show urgent action; no red-flag test may return reassurance or a "wait and see" result.
 - No medicine is recommended or dose changed by the assistant; missing prescription or unknown medicine routes to clinician/pharmacist.
