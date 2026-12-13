@@ -24,6 +24,23 @@ videoConsultationsRouter.get(
   }
 );
 
+videoConsultationsRouter.get(
+  '/doctor/video-consultations/invitations',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await videoConsultationsService.listDoctorInvitations(
+        req.user!.id,
+        req.user!.role
+      );
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 videoConsultationsRouter.post(
   '/doctor/consultations/:encounterId/video-token',
   authenticateToken,
