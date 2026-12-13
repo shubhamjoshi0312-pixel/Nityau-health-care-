@@ -6,7 +6,7 @@ import {
   PartnerVerificationStatus,
 } from '@prisma/client';
 import jwt from 'jsonwebtoken';
-import { isPrismaUniqueConstraintError, prisma } from '../../database/prisma.js';
+import { isPrismaSerializationError, isPrismaUniqueConstraintError, prisma } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { env } from '../../config/env.js';
@@ -213,7 +213,7 @@ class VideoConsultationsService {
         return { encounterId, callStatus: 'IN_CALL' as const, acceptedAt: lock.acceptedAt };
       }, { isolationLevel: 'Serializable' });
     } catch (error) {
-      if (isPrismaUniqueConstraintError(error)) {
+      if (isPrismaUniqueConstraintError(error) || isPrismaSerializationError(error)) {
         const activeLock = await prisma.videoConsultationCallLock.findUnique({
           where: { doctorUserId },
         });
@@ -239,9 +239,7 @@ class VideoConsultationsService {
     ) {
       throw AppError.forbidden('You are not a participant in this video consultation.');
     }
-    const lock = await prisma.videoConsultationCallLock.findUnique({ where: { encounterId } });
-    if (!lock) return { encounterId, callStatus: 'ENDED' as const };
-    await prisma.videoConsultationCallLock.delete({ where: { encounterId } });
+    await prisma.videoConsultationCallLock.deleteMany({ where: { encounterId } });
     return { encounterId, callStatus: 'ENDED' as const };
   }
 
