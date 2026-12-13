@@ -560,7 +560,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 {selectedItem.service.title || selectedItem.service.serviceNameEn} (
                 {formatPaiseToInr(
                   (selectedItem.service.basePricePaise || 0) +
-                    (selectedItem.service.homeVisitFeePaise || 0)
+                    ((selectedItem.partner.partnerCategory !== 'LABORATORY' || fulfillmentMode === 'HOME_SAMPLE_COLLECTION') ? (selectedItem.service.homeVisitFeePaise || 0) : 0)
                 )}
                 )
               </p>
@@ -615,7 +615,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     <small>{t('घर से सैंपल लेने पर लागू कलेक्शन शुल्क अलग से दिखेगा।', 'Home collection fee applies only when home collection is selected.')}</small>
                   </div>
                 )}
-                {requiresAddress && (
+                {((selectedItem.partner.partnerCategory === 'LABORATORY' && fulfillmentMode === 'HOME_SAMPLE_COLLECTION') || (selectedItem.partner.partnerCategory !== 'LABORATORY' && (selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'))) && (
   <div className="form-group">
                     <label htmlFor="booking-address" className="form-label">
                       {t('मरीज का पूरा पता *', 'Patient Service Address *')}
@@ -652,6 +652,18 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                           ? 'Clinic / Lab Visit Directions (Google Maps)'
                           : 'Patient Doorstep Service Location (Google Maps)'
                       }
+                      height={210}
+                      collapsible={true}
+                      defaultExpanded={true}
+                    />
+                  </div>
+                )}
+                {selectedItem.partner.partnerCategory === 'LABORATORY' && fulfillmentMode === 'CENTER_VISIT' && (
+                  <div className="form-group">
+                    <GoogleMapEmbedCard
+                      query={`${selectedItem.partner.displayName}, ${selectedItem.partner.serviceCity}, Rajasthan ${selectedItem.partner.servicePincode}`}
+                      titleHi="लैब सेंटर का रास्ता (Google Maps)"
+                      titleEn="Directions to Laboratory Center (Google Maps)"
                       height={210}
                       collapsible={true}
                       defaultExpanded={true}
