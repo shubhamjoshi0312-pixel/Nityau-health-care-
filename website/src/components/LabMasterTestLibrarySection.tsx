@@ -139,6 +139,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         await partnerApi.updateLabMasterTest(testCode, {
           basePricePaise,
           homeCollectionAvailable: draft.homeCollectionAvailable,
+          centerVisitAvailable: draft.centerVisitAvailable,
           homeVisitFeePaise: draft.homeCollectionAvailable ? homeVisitFeePaise : 0,
           turnaroundHours,
           ...(isEnabled !== undefined ? { isEnabled } : {}),
@@ -321,7 +322,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
           {libraryData.items.map((item) => {
             const cfg = item.labConfiguration;
             const draft = draftInputs[item.testCode] || {
-              basePriceRupees: String(Math.round(item.suggestedBasePricePaise / 100)),
+              basePriceRupees: '',
               homeVisitFeeRupees: String(Math.round(item.suggestedHomeCollectionFeePaise / 100)),
               homeCollectionAvailable: item.homeCollectionSupported,
               centerVisitAvailable: true,
@@ -354,8 +355,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                     <strong>{item.englishName}</strong>
                     <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
                       {t('श्रेणी:', 'Category:')} <strong>{item.category}</strong> •{' '}
-                      {t('प्रकार:', 'Type:')} {item.itemType} • {t('सैंपल:', 'Sample:')}{' '}
-                      <strong>{item.sampleType}</strong> • {t('रिपोर्ट समय:', 'TAT:')}{' '}
+                      {t('प्रकार:', 'Type:')} {item.itemType} • {t('रिपोर्ट समय:', 'TAT:')}{' '}
                       {item.defaultTurnaroundHours}h
                     </div>
                   </div>
@@ -383,9 +383,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                         </span>
                       </>
                     ) : (
-                      <span className="badge badge-gold">
-                        {t('सुझाया शुल्क:', 'Suggested:')}{' '}
-                        {formatPaiseToInr(item.suggestedBasePricePaise)}
+                      <span className="badge badge-warning">
+                        {t('अपनी लैब का शुल्क भरें', 'Enter your lab price')}
                       </span>
                     )}
                   </div>
@@ -396,17 +395,20 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                     fontSize: '0.82rem',
                     color: 'var(--nitya-text-secondary)',
                     marginBottom: '0.6rem',
+                    padding: '0.65rem',
+                    border: '1px solid var(--nitya-border)',
+                    borderRadius: '8px',
+                    background: 'var(--nitya-ivory)',
                   }}
                 >
-                  <strong>{t('तैयारी:', 'Preparation:')}</strong> {item.preparationInstructions} (
-                  {item.preparationInstructionsHindi})
+                  <strong>{t('क्लिनिकल कलेक्शन गाइड: विशेषज्ञ सत्यापन लंबित', 'Clinical collection guide: expert review pending')}</strong>
                   <br />
-                  <strong>{t('मानक संदर्भ सीमा (Reference Range):', 'Verified Reference Range:')}</strong>{' '}
-                  {item.referenceRangeSummary} ({item.unit})
+                  {t(
+                    'Vacutainer/कंटेनर, additive, सैंपल मात्रा, तैयारी, contraindications और transport नियम अभी मरीज को निर्देश के रूप में नहीं दिखाए जाएँगे। लैब अपनी मान्य SOP की पुष्टि करे।',
+                    'Tube/container, additive, sample volume, preparation, contraindications and transport rules are not published as patient instructions until a qualified laboratory professional verifies them. Follow your laboratory SOP.'
+                  )}
                   <br />
-                  <small style={{ color: 'var(--nitya-text-muted)' }}>
-                    {item.clinicalDisclaimer}
-                  </small>
+                  <small>{t('किसी मरीज को दवा बंद करने की सलाह न दें।', 'Never advise a patient to stop medication.')}</small>
                 </div>
 
                 {isVerifiedApproved && (
