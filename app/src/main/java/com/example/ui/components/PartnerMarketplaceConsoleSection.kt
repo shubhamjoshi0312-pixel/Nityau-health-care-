@@ -70,6 +70,7 @@ fun PartnerMarketplaceConsoleSection(
   var isLabCategoryExpanded by remember { mutableStateOf(false) }
   var selectedLabTab by remember(staffRole) { mutableStateOf("BOOKINGS") }
   var isLabMenuExpanded by remember { mutableStateOf(false) }
+  var expandedLabGuideCodes by remember { mutableStateOf<Set<String>>(emptySet()) }
   val labCategories = remember(labMasterTests) {
     listOf("ALL") + labMasterTests.map { it.category }.distinct().sorted()
   }
@@ -926,31 +927,61 @@ fun PartnerMarketplaceConsoleSection(
                             color = TextDark
                           )
                           Text(
-                            text = "${test.testCode} • ${test.category} • ${test.clinicalReviewStatus}",
+                            text = if (isHindi) "श्रेणी: ${test.category.replace('_', ' ')} • कोड: ${test.testCode}" else "Category: ${test.category.replace('_', ' ')} • Code: ${test.testCode}",
                             fontSize = 10.sp,
                             color = TextMuted
                           )
                           val guide = test.specimenGuide
                           Text(
                             text = if (guide?.status == "VERIFIED") {
-                              listOfNotNull(
-                                guide.specimenType?.let { "Specimen: $it" },
-                                guide.vacutainerOrContainer?.let { "Tube: $it" },
-                                guide.additive?.let { "Additive: $it" },
-                                guide.requiredVolume?.let { "Volume: $it" },
-                                guide.collectionMethod,
-                                guide.patientPreparation,
-                                guide.precautions,
-                                guide.storageAndTransport,
-                                guide.rejectionCriteria,
-                                guide.contraindications
-                              ).joinToString(" • ")
+                              if (isHindi) "सैंपल और तैयारी की जानकारी सत्यापित है।" else "Sample and preparation details are verified."
                             } else {
-                              if (isHindi) "क्लिनिकल सैंपल गाइड का विशेषज्ञ सत्यापन लंबित है।" else "Clinical specimen guide is awaiting qualified review."
+                              if (isHindi) "सैंपल की तकनीकी जानकारी की विशेषज्ञ समीक्षा बाकी है।" else "Technical sample details are awaiting qualified review."
                             },
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             color = TextMuted
                           )
+                          TextButton(
+                            onClick = {
+                              expandedLabGuideCodes = if (test.testCode in expandedLabGuideCodes) {
+                                expandedLabGuideCodes - test.testCode
+                              } else {
+                                expandedLabGuideCodes + test.testCode
+                              }
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                          ) {
+                            Text(
+                              if (test.testCode in expandedLabGuideCodes) {
+                                if (isHindi) "तकनीकी जानकारी छिपाएँ" else "Hide technical details"
+                              } else {
+                                if (isHindi) "सैंपल / तैयारी की जानकारी देखें" else "View sample / preparation details"
+                              },
+                              fontSize = 10.sp
+                            )
+                          }
+                          if (test.testCode in expandedLabGuideCodes) {
+                            Text(
+                              text = if (guide?.status == "VERIFIED") {
+                                listOfNotNull(
+                                  guide.specimenType?.let { "Specimen: $it" },
+                                  guide.vacutainerOrContainer?.let { "Tube: $it" },
+                                  guide.additive?.let { "Additive: $it" },
+                                  guide.requiredVolume?.let { "Volume: $it" },
+                                  guide.collectionMethod,
+                                  guide.patientPreparation,
+                                  guide.precautions,
+                                  guide.storageAndTransport,
+                                  guide.rejectionCriteria,
+                                  guide.contraindications
+                                ).joinToString(" • ")
+                              } else {
+                                if (isHindi) "विशेषज्ञ समीक्षा पूरी होने तक नमूने के प्रकार या ट्यूब का अनुमान न लगाएँ।" else "Do not assume specimen type or tube details until qualified review is complete."
+                              },
+                              fontSize = 9.sp,
+                              color = TextMuted
+                            )
+                          }
                           configuration?.let {
                             Text(
                               text = if (isHindi) "स्थिति: ${it.approvalStatus}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}"
