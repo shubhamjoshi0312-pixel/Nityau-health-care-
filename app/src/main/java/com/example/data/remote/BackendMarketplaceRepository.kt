@@ -124,6 +124,8 @@ data class RemotePartnerServiceCatalogDto(
   val serviceNameHi: String,
   val descriptionEn: String?,
   val descriptionHi: String?,
+  val homeCollectionAvailable: Boolean,
+  val centerVisitAvailable: Boolean,
   val deliveryMode: String,
   val durationMinutes: Int,
   val basePricePaise: Long,
@@ -165,6 +167,50 @@ data class RemoteMarketplaceCatalogItemDto(
   val service: RemotePartnerServiceCatalogDto,
   val partner: RemotePartnerProfileDto,
   val availableSlots: List<RemotePartnerAvailabilitySlotDto>
+)
+
+data class RemoteLabMasterCategoryDto(
+  val code: String,
+  val nameEn: String,
+  val nameHi: String
+)
+
+data class RemoteLabSpecimenGuideDto(
+  val status: String,
+  val specimenType: String?,
+  val vacutainerOrContainer: String?,
+  val additive: String?,
+  val requiredVolume: String?,
+  val collectionMethod: String?,
+  val patientPreparation: String?,
+  val precautions: String?,
+  val storageAndTransport: String?,
+  val rejectionCriteria: String?,
+  val contraindications: String?,
+  val methodNotes: String?,
+  val reviewNotes: String?
+)
+
+data class RemoteLabMasterTestDto(
+  val testCode: String,
+  val standardName: String,
+  val englishName: String,
+  val hindiName: String,
+  val category: String,
+  val itemType: String,
+  val homeCollectionSupported: Boolean,
+  val clinicalReviewStatus: String,
+  val specimenGuide: RemoteLabSpecimenGuideDto?,
+  val patientPreparation: String?,
+  val patientPrecautions: String?,
+  val patientInstructionNotice: String,
+  val availableLabCount: Int
+)
+
+data class RemoteLabMasterLibraryDto(
+  val categories: List<RemoteLabMasterCategoryDto>,
+  val totalCount: Int,
+  val items: List<RemoteLabMasterTestDto>
 )
 
 data class RemoteMarketplacePaymentDto(
@@ -308,6 +354,7 @@ data class CreateMarketplaceBookingInput(
   val partnerProfileId: String,
   val serviceCatalogId: String,
   val availabilitySlotId: String,
+  val fulfillmentMode: String? = null,
   val patientAddress: String? = null,
   val clinicalNotes: String? = null
 )
@@ -439,6 +486,8 @@ class BackendMarketplaceRepository(
         descriptionEn = json.optString("descriptionEn").takeIf { it.isNotBlank() && it != "null" }
           ?: json.optString("description").takeIf { it.isNotBlank() && it != "null" },
         descriptionHi = json.optString("descriptionHi").takeIf { it.isNotBlank() && it != "null" },
+        homeCollectionAvailable = json.optBoolean("homeCollectionAvailable", json.optString("deliveryMode") == "SAMPLE_PICKUP"),
+        centerVisitAvailable = json.optBoolean("centerVisitAvailable", json.optString("deliveryMode") == "CLINIC_OR_FACILITY"),
         deliveryMode = json.optString("deliveryMode", "HOME_VISIT"),
         durationMinutes = json.optInt("durationMinutes", 30),
         basePricePaise = json.optLong("basePricePaise", 0L),
@@ -835,6 +884,9 @@ class BackendMarketplaceRepository(
       put("partnerProfileId", input.partnerProfileId.trim())
       put("serviceCatalogId", input.serviceCatalogId.trim())
       put("availabilitySlotId", input.availabilitySlotId.trim())
+      if (!input.fulfillmentMode.isNullOrBlank()) {
+        put("fulfillmentMode", input.fulfillmentMode.trim())
+      }
       if (!input.patientAddress.isNullOrBlank()) {
         put("patientAddress", input.patientAddress.trim())
       }
