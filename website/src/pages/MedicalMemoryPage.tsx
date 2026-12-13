@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '../api/client';
-import { medicalMemoryApi, type MedicalMemoryDocument } from '../api/medicalMemory.api';
+import { medicalMemoryApi, type MedicalMemoryDocument, type UploadMedicalMemoryInput } from '../api/medicalMemory.api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -30,6 +30,17 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [downloadError, setDownloadError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadSuccess, setUploadSuccess] = useState('');
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadCategory, setUploadCategory] = useState<MedicalMemoryDocument['category']>('PRESCRIPTION');
+  const [uploadDoctor, setUploadDoctor] = useState('');
+  const [uploadFacility, setUploadFacility] = useState('');
+  const [uploadDate, setUploadDate] = useState(new Date().toLocaleDateString('en-CA'));
+  const [uploadNotes, setUploadNotes] = useState('');
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadConsent, setUploadConsent] = useState(false);
 
   useEffect(() => {
     if (isInitializing) return;
@@ -57,6 +68,33 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
     }
   };
 
+  const handleUpload = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setUploadError('');
+    setUploadSuccess('');
+    if (!uploadFile) { setUploadError(t('कृपया PDF, JPG या PNG फाइल चुनें।', 'Please choose a PDF, JPG or PNG file.')); return; }
+    if (uploadFile.size > 10 * 1024 * 1024) { setUploadError(t('फाइल 10 MB से बड़ी है। कृपया छोटी फाइल चुनें।', 'The file is larger than 10 MB. Please choose a smaller file.')); return; }
+    if (!uploadConsent) { setUploadError(t('अपलोड से पहले मेडिकल रिकॉर्ड प्रोसेसिंग की सहमति जरूरी है।', 'Consent to medical-record processing is required before upload.')); return; }
+    const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg'];
+    if (!allowedTypes.includes(uploadFile.type)) { setUploadError(t('केवल PDF, JPG या PNG फाइल स्वीकार है।', 'Only PDF, JPG or PNG files are accepted.')); return; }
+    setUploading(true);
+    try {
+      const fileContentBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error(t('फाइल पढ़ी नहीं जा सकी।', 'Could not read the selected file.')));
+        reader.onload = () => { const result = String(reader.result || ''); const comma = result.indexOf(','); if (comma < 0) reject(new Error(t('फाइल का डेटा सही नहीं है।', 'The file data is invalid.'))); else resolve(result.slice(comma + 1)); };
+        reader.readAsDataURL(uploadFile);
+      });
+      const input: UploadMedicalMemoryInput = { title: uploadTitle.trim(), category: uploadCategory, doctorName: uploadDoctor.trim() || undefined, hospitalOrLabName: uploadFacility.trim() || undefined, reportDate: uploadDate, notes: uploadNotes.trim() || undefined, fileName: uploadFile.name, mimeType: uploadFile.type as UploadMedicalMemoryInput['mimeType'], fileContentBase64, grantCareRecordConsent: true };
+      await medicalMemoryApi.upload(input);
+      const result = await medicalMemoryApi.list();
+      setItems(result.items || []);
+      setUploadSuccess(t('आपका मेडिकल रिकॉर्ड सुरक्षित रूप से अपलोड हो गया।', 'Your medical record was uploaded successfully.'));
+      setUploadTitle(''); setUploadDoctor(''); setUploadFacility(''); setUploadNotes(''); setUploadFile(null); setUploadConsent(false);
+      const fileInput = document.getElementById('medical-memory-file') as HTMLInputElement | null; if (fileInput) fileInput.value = '';
+    } catch (err) { setUploadError(err instanceof ApiClientError ? err.message : err instanceof Error ? err.message : t('रिकॉर्ड अपलोड नहीं हो सका। कृपया दोबारा कोशिश करें।', 'Could not upload the record. Please try again.')); }
+    finally { setUploading(false); }
+  };
   const handleDownload = async (item: MedicalMemoryDocument) => {
     setDownloadingId(item.id);
     setDownloadError('');
@@ -100,6 +138,33 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
         <option value="OTHER">{t('अन्य रिकॉर्ड', 'Other records')}</option>
       </select>
     </div>
+    <div className="card" style={{ marginBottom: '1rem' }}>
+      <h2 style={{ marginTop: 0 }}>{t('नई पर्ची या रिपोर्ट जोड़ें', 'Add a prescription or report')}</h2>
+      <p>{t('PDF, JPG या PNG फाइल चुनें। अधिकतम आकार 10 MB है।', 'Choose a PDF, JPG or PNG file. Maximum size is 10 MB.')}</p>
+      <form onSubmit={(event) => void handleUpload(event)}>
+        <label htmlFor="medical-memory-title"><strong>{t('रिकॉर्ड का नाम *', 'Record title *')}</strong></label>
+        <input id="medical-memory-title" required minLength={2} maxLength={160} value={uploadTitle} onChange={(event) => setUploadTitle(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: '.75rem', margin: '.4rem 0 .8rem', font: 'inherit' }} />
+        <label htmlFor="medical-memory-upload-category"><strong>{t('रिकॉर्ड का प्रकार *', 'Record type *')}</strong></label>
+        <select id="medical-memory-upload-category" value={uploadCategory} onChange={(event) => setUploadCategory(event.target.value as MedicalMemoryDocument['category'])} style={{ width: '100%', boxSizing: 'border-box', padding: '.75rem', margin: '.4rem 0 .8rem', font: 'inherit' }}>
+          <option value="PRESCRIPTION">{t('डॉक्टर की पर्ची', 'Prescription')}</option><option value="LAB_REPORT">{t('लैब रिपोर्ट', 'Lab report')}</option><option value="DIAGNOSTIC_REPORT">{t('जाँच रिपोर्ट', 'Diagnostic report')}</option><option value="DISCHARGE_SUMMARY">{t('डिस्चार्ज सारांश', 'Discharge summary')}</option><option value="IMAGING_SCAN">{t('स्कैन / इमेजिंग', 'Imaging / scan')}</option><option value="VACCINATION_RECORD">{t('टीकाकरण रिकॉर्ड', 'Vaccination record')}</option><option value="OTHER">{t('अन्य रिकॉर्ड', 'Other record')}</option>
+        </select>
+        <label htmlFor="medical-memory-doctor"><strong>{t('डॉक्टर का नाम (वैकल्पिक)', 'Doctor name (optional)')}</strong></label>
+        <input id="medical-memory-doctor" maxLength={120} value={uploadDoctor} onChange={(event) => setUploadDoctor(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: '.75rem', margin: '.4rem 0 .8rem', font: 'inherit' }} />
+        <label htmlFor="medical-memory-facility"><strong>{t('अस्पताल / लैब (वैकल्पिक)', 'Hospital / lab (optional)')}</strong></label>
+        <input id="medical-memory-facility" maxLength={160} value={uploadFacility} onChange={(event) => setUploadFacility(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: '.75rem', margin: '.4rem 0 .8rem', font: 'inherit' }} />
+        <label htmlFor="medical-memory-date"><strong>{t('पर्ची / रिपोर्ट की तारीख *', 'Prescription / report date *')}</strong></label>
+        <input id="medical-memory-date" type="date" required value={uploadDate} onChange={(event) => setUploadDate(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: '.75rem', margin: '.4rem 0 .8rem', font: 'inherit' }} />
+        <label htmlFor="medical-memory-notes"><strong>{t('नोट (वैकल्पिक)', 'Notes (optional)')}</strong></label>
+        <textarea id="medical-memory-notes" maxLength={1000} rows={3} value={uploadNotes} onChange={(event) => setUploadNotes(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: '.75rem', margin: '.4rem 0 .8rem', font: 'inherit' }} />
+        <label htmlFor="medical-memory-file"><strong>{t('फाइल चुनें *', 'Choose file *')}</strong></label>
+        <input id="medical-memory-file" type="file" required accept="application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg" onChange={(event) => setUploadFile(event.target.files?.[0] || null)} style={{ display: 'block', width: '100%', margin: '.5rem 0 1rem' }} />
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '.6rem', margin: '.75rem 0' }}><input type="checkbox" checked={uploadConsent} onChange={(event) => setUploadConsent(event.target.checked)} required style={{ marginTop: '.25rem' }} /><span>{t('मैं सहमति देता/देती हूँ कि इस मेडिकल रिकॉर्ड को मेरी देखभाल के लिए सुरक्षित रूप से प्रोसेस और स्टोर किया जाए।', 'I consent to this medical record being securely processed and stored for my care.')}</span></label>
+        <p style={{ fontSize: '.84rem', color: 'var(--nitya-text-secondary)' }}>{t('फाइल निजी मेडिकल स्टोरेज में रखी जाएगी। डॉक्टर के साथ साझा करना अलग अनुमति से होगा।', 'The file is stored in private medical storage. Sharing it with a doctor requires separate permission.')}</p>
+        {uploadError && <div className="alert alert-error" role="alert">{uploadError}</div>}{uploadSuccess && <div className="alert" role="status">{uploadSuccess}</div>}
+        <button type="submit" className="btn btn-primary" disabled={uploading || !uploadConsent || !uploadFile}>{uploading ? t('अपलोड हो रहा है…', 'Uploading…') : t('सुरक्षित रूप से अपलोड करें', 'Upload securely')}</button>
+      </form>
+    </div>
+
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.75rem', flexWrap: 'wrap' }}>
         <h2 style={{ marginTop: 0 }}>{t('मेडिकल टाइमलाइन', 'Medical timeline')}</h2>
