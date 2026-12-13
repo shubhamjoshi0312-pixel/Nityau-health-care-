@@ -234,8 +234,20 @@ export class ClinicalPrescriptionsService {
       if (prescription.status === ClinicalPrescriptionStatus.VOIDED) {
         throw AppError.conflict('A voided prescription cannot be edited.');
       }
-      if (prescription.status === ClinicalPrescriptionStatus.ISSUED && !input.amendmentReason) {
-        throw AppError.validation('An amendment reason is required when changing an issued prescription.');
+      const previouslyIssuedVersions = await tx.clinicalPrescriptionVersion.findMany({
+        where: {
+          prescriptionId,
+          status: {
+            in: [
+              ClinicalPrescriptionVersionStatus.ISSUED,
+              ClinicalPrescriptionVersionStatus.SUPERSEDED,
+            ],
+          },
+        },
+        take: 1,
+      });
+      if (previouslyIssuedVersions.length > 0 && !input.amendmentReason) {
+        throw AppError.validation('An amendment reason is required for every change after a prescription has been issued.');
       }
 
       const nextVersion = prescription.currentVersion + 1;
