@@ -112,19 +112,17 @@ class VideoConsultationsService {
     });
 
     const invitations = await Promise.all(encounters.map(async (encounter) => {
-      const [patient, consent] = await Promise.all([
-        prisma.patient.findUnique({ where: { id: encounter.patientId } }),
-        prisma.patientConsent.findUnique({
-          where: {
-            patientUserId_purpose: {
-              patientUserId: (await prisma.patient.findUnique({ where: { id: encounter.patientId } }))?.userId ?? '',
-              purpose: ConsentPurpose.CLINICAL_CONSULTATION,
-            },
+      const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
+      if (!patient) return null;
+      const consent = await prisma.patientConsent.findUnique({
+        where: {
+          patientUserId_purpose: {
+            patientUserId: patient.userId,
+            purpose: ConsentPurpose.CLINICAL_CONSULTATION,
           },
-        }),
-      ]);
+        },
+      });
       if (
-        !patient ||
         !consent ||
         !consent.isGranted ||
         !consent.grantedAt ||
