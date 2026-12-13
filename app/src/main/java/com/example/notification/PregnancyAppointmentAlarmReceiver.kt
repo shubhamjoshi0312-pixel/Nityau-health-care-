@@ -49,7 +49,7 @@ class PregnancyAppointmentAlarmReceiver : BroadcastReceiver() {
           )
         }
         val openIntent = Intent(context, MainActivity::class.java).apply {
-          action = "com.example.ACTION_OPEN_PREGNANCY_APPOINTMENT"
+          action = MainActivity.ACTION_OPEN_PREGNANCY_APPOINTMENT
           data = android.net.Uri.parse("ayuvdwar://appointment-open/$patientId/$appointmentId")
           flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
