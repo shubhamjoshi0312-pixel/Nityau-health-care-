@@ -121,7 +121,21 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      if (!isAlreadySelected) {
+      const currentItem = libraryData?.items.find((item) => item.testCode === testCode);
+      const legacy = currentItem?.legacySelection;
+      if (!isAlreadySelected && legacy?.status === 'DRAFT') {
+        await partnerApi.updateOwnLabTestSelection(legacy.id, {
+          basePricePaise,
+          durationMinutes: legacy.durationMinutes ?? currentItem.defaultDurationMinutes,
+        });
+        await partnerApi.submitOwnLabTestSelectionForReview(legacy.id);
+        setSuccessMsg(
+          t(
+            `पुरानी जाँच ${testCode} की कीमत सेव करके Admin समीक्षा के लिए भेज दी गई।`,
+            `Existing test ${testCode} was updated and submitted for Admin review.`
+          )
+        );
+      } else if (!isAlreadySelected) {
         await partnerApi.selectLabMasterTest({
           testCode,
           basePricePaise,
@@ -433,7 +447,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                   </div>
                 )}
 
-                {hasLegacySelection ? (
+                {hasLegacySelection && item.legacySelection?.status !== 'DRAFT' ? (
                   <div className="alert alert-warning" role="status" style={{ marginTop: '0.5rem' }}>
                     <strong>{t('यह जाँच आपकी लैब में पहले से दर्ज है।', 'This test already exists in your laboratory records.')}</strong>
                     <div>{t('पुरानी प्रविष्टि की स्थिति:', 'Existing entry status:')} {item.legacySelection?.status}</div>
@@ -551,7 +565,9 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                           ? t('सहेज रहे हैं…', 'Saving…')
                           : cfg?.isSelectedByLab
                             ? t('रेट बदलें', 'Edit Rate')
-                            : t('टेस्ट चुनें व सबमिट करें', 'Select & Submit for Approval')}
+                            : item.legacySelection?.status === 'DRAFT'
+                              ? t('पुरानी जाँच सबमिट करें', 'Continue & Submit Existing Test')
+                              : t('टेस्ट चुनें व सबमिट करें', 'Select & Submit for Approval')}
                       </button>
 
                       {cfg?.isSelectedByLab && (
