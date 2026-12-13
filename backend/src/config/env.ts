@@ -207,6 +207,15 @@ export const env = {
   get GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY(): string {
     return process.env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY?.trim() || '';
   },
+  get LIVEKIT_URL(): string {
+    return process.env.LIVEKIT_URL?.trim() || '';
+  },
+  get LIVEKIT_API_KEY(): string {
+    return process.env.LIVEKIT_API_KEY?.trim() || '';
+  },
+  get LIVEKIT_API_SECRET(): string {
+    return process.env.LIVEKIT_API_SECRET?.trim() || '';
+  },
   get MEDICAL_RECORD_MAX_UPLOAD_BYTES(): number {
     const raw = Number(process.env.MEDICAL_RECORD_MAX_UPLOAD_BYTES || 10 * 1024 * 1024);
     if (!Number.isFinite(raw) || raw < 1024 || raw > 10 * 1024 * 1024) {
