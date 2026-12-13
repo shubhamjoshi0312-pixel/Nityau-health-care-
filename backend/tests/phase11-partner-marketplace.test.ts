@@ -442,6 +442,35 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(disable.body.data.isAcceptingBookings, false);
   });
 
+  it('verified laboratories cannot turn bookings ON without a future slot with remaining capacity', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    await prisma.partnerAvailabilitySlot.update({
+      where: { id: setup.slotId },
+      data: { isBlocked: true },
+    });
+
+    const disable = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      { token: setup.partnerActor.token, body: { isAcceptingBookings: false } }
+    );
+    assert.equal(disable.status, 200);
+    assert.equal(disable.body.data.isAcceptingBookings, false);
+
+    const enable = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      { token: setup.partnerActor.token, body: { isAcceptingBookings: true } }
+    );
+    assert.equal(enable.status, 409);
+    assert.match(
+      String(enable.body.message ?? enable.body.error?.message ?? ''),
+      /future available time slot/i
+    );
+  });
+
   it('admin marketplace routes reject roles outside their assigned permission boundaries', async () => {
     const operationsAdmin = seedActor(UserRole.OPERATIONS_ADMIN, 'ROLE_DENIAL_OPS');
     const financeAdmin = seedActor(UserRole.FINANCE_ADMIN, 'ROLE_DENIAL_FINANCE');
