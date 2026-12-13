@@ -8,6 +8,42 @@ import { clinicalPrescriptionsService } from './clinical-prescriptions.service.j
 export const clinicalPrescriptionsRouter = Router();
 
 clinicalPrescriptionsRouter.post(
+  '/doctor/consultations',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await clinicalPrescriptionsService.createEncounter(
+        req.user!.id,
+        req.user!.role,
+        req.body
+      );
+      sendSuccess(res, result, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+clinicalPrescriptionsRouter.post(
+  '/doctor/consultations/:encounterId/complete',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await clinicalPrescriptionsService.completeEncounter(
+        req.user!.id,
+        req.user!.role,
+        req.params.encounterId as string
+      );
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+clinicalPrescriptionsRouter.post(
   '/doctor/prescriptions/drafts',
   authenticateToken,
   requireRole(UserRole.DOCTOR),
