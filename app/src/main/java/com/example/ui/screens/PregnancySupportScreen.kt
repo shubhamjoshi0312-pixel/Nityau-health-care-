@@ -41,6 +41,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 import java.util.UUID
 import com.example.notification.PregnancyAppointmentAlarmScheduler
 
@@ -226,7 +227,7 @@ fun PregnancySupportScreen(
           val parsed = runCatching {
             LocalDateTime.parse(
               "$appointmentDateText $appointmentTimeText",
-              DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
+              DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(ResolverStyle.STRICT)
             )
           }.getOrNull()
           val millis = parsed?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
