@@ -1,0 +1,106 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ApiClientError } from '../api/client';
+import { medicalMemoryApi, type MedicalMemoryDocument } from '../api/medicalMemory.api';
+import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+
+interface Props { onNavigate: (route: { page: 'AUTH'; initialMode: 'LOGIN' }) => void; }
+
+const categoryLabel = (category: MedicalMemoryDocument['category'], t: (hi: string, en: string) => string) => {
+  const labels: Record<MedicalMemoryDocument['category'], [string, string]> = {
+    PRESCRIPTION: ['डॉक्टर की पर्ची', 'Prescription'],
+    DISCHARGE_SUMMARY: ['डिस्चार्ज सारांश', 'Discharge summary'],
+    DIAGNOSTIC_REPORT: ['जाँच रिपोर्ट', 'Diagnostic report'],
+    LAB_REPORT: ['लैब रिपोर्ट', 'Lab report'],
+    IMAGING_SCAN: ['स्कैन / इमेजिंग', 'Imaging / scan'],
+    VACCINATION_RECORD: ['टीकाकरण रिकॉर्ड', 'Vaccination record'],
+    OTHER: ['अन्य रिकॉर्ड', 'Other record'],
+  };
+  return t(...labels[category]);
+};
+
+export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
+  const { user, isInitializing } = useAuth();
+  const { t } = useLanguage();
+  const [items, setItems] = useState<MedicalMemoryDocument[]>([]);
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [downloadError, setDownloadError] = useState('');
+
+  useEffect(() => {
+    if (isInitializing) return;
+    if (!user || user.role !== 'PATIENT') { setLoading(false); return; }
+    let active = true;
+    medicalMemoryApi.list().then((result) => {
+      if (active) setItems(result.items || []);
+    }).catch((err: unknown) => {
+      if (!active) return;
+      setError(err instanceof ApiClientError ? err.message : t('मेडिकल रिकॉर्ड लोड नहीं हो पाए।', 'Could not load medical records.'));
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [user, isInitializing, t]);
+
+  const handleDownload = async (item: MedicalMemoryDocument) => {
+    setDownloadingId(item.id);
+    setDownloadError('');
+    try {
+      await medicalMemoryApi.download(item.id);
+    } catch (err) {
+      setDownloadError(err instanceof ApiClientError ? err.message : t('फाइल डाउनलोड नहीं हो सकी।', 'Could not download this file.'));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    return [...items]
+      .filter((item) => !needle || [item.title, item.doctorName, item.hospitalOrLabName, item.notes, item.originalFileName, item.category]
+        .filter(Boolean).join(' ').toLocaleLowerCase().includes(needle))
+      .sort((a, b) => b.reportDate.localeCompare(a.reportDate));
+  }, [items, query]);
+
+  if (isInitializing || loading) return <section className="card" aria-live="polite">{t('आपकी मेडिकल हिस्ट्री तैयार हो रही है…', 'Loading your medical history…')}</section>;
+  if (!user || user.role !== 'PATIENT') return <section className="card"><h1>{t('स्मार्ट मेडिकल मेमोरी', 'Smart Medical Memory')}</h1><p>{t('अपनी मेडिकल हिस्ट्री देखने के लिए मरीज खाते से लॉगिन करें।', 'Sign in with a patient account to view your medical history.')}</p><button className="btn btn-primary" onClick={() => onNavigate({ page: 'AUTH', initialMode: 'LOGIN' })}>{t('लॉगिन करें', 'Sign in')}</button></section>;
+
+  return <section style={{ maxWidth: 900, margin: '0 auto' }}>
+    <div className="card" style={{ marginBottom: '1rem' }}>
+      <h1 style={{ marginTop: 0 }}>{t('मेरी स्मार्ट मेडिकल मेमोरी', 'My Smart Medical Memory')}</h1>
+      <p>{t('आपकी पर्चियाँ, जाँच और मेडिकल रिपोर्ट तारीख के अनुसार एक जगह।', 'Your prescriptions, tests and medical reports in one place, ordered by date.')}</p>
+      <label htmlFor="medical-memory-search"><strong>{t('पुराना रिकॉर्ड खोजें', 'Search past records')}</strong></label>
+      <input id="medical-memory-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('डॉक्टर, अस्पताल या रिपोर्ट खोजें…', 'Search doctor, hospital or report…')} style={{ width: '100%', boxSizing: 'border-box', padding: '0.8rem', marginTop: '.45rem', border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', font: 'inherit' }} />
+      <p style={{ fontSize: '.86rem', color: 'var(--nitya-text-secondary)' }}>{t('अभी खोज रिकॉर्ड के शीर्षक, डॉक्टर, अस्पताल और आपके लिखे नोट्स में होती है। पर्ची से दवाइयों की AI पहचान अगला चरण है।', 'Search currently checks record titles, doctors, facilities and your notes. AI medicine extraction from prescription files is a later phase.')}</p>
+    </div>
+    <div className="card">
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.75rem', flexWrap: 'wrap' }}>
+        <h2 style={{ marginTop: 0 }}>{t('मेडिकल टाइमलाइन', 'Medical timeline')}</h2>
+        <span className="badge">{filtered.length} {t('रिकॉर्ड', 'records')}</span>
+      </div>
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {downloadError && <div className="alert alert-error" role="alert">{downloadError}</div>}
+      {!error && filtered.length === 0 && <p>{items.length ? t('इस खोज से कोई रिकॉर्ड नहीं मिला।', 'No records matched this search.') : t('अभी कोई मेडिकल रिकॉर्ड अपलोड नहीं है। पर्ची या रिपोर्ट अपलोड होने पर वे यहाँ दिखेंगे।', 'No medical records have been uploaded yet. Prescriptions and reports will appear here after upload.')}</p>}
+      <div style={{ display: 'grid', gap: '.85rem' }}>
+        {filtered.map((item) => <article key={item.id} style={{ border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', padding: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.75rem', flexWrap: 'wrap' }}>
+            <strong>{item.title}</strong><span className="badge">{new Date(item.reportDate + 'T00:00:00').toLocaleDateString()}</span>
+          </div>
+          <p style={{ margin: '.45rem 0', color: 'var(--nitya-text-secondary)' }}>{categoryLabel(item.category, t)}</p>
+          {item.doctorName && <p style={{ margin: '.25rem 0' }}>{t('डॉक्टर', 'Doctor')}: {item.doctorName}</p>}
+          {item.hospitalOrLabName && <p style={{ margin: '.25rem 0' }}>{t('अस्पताल / लैब', 'Hospital / lab')}: {item.hospitalOrLabName}</p>}
+          {item.notes && <p style={{ margin: '.45rem 0' }}>{item.notes}</p>}
+          <p style={{ margin: '.4rem 0', fontSize: '.82rem', color: 'var(--nitya-text-secondary)' }}>{item.isLabVerifiedReport ? t('सत्यापित लैब द्वारा अपलोड', 'Uploaded by verified lab') : t('आपके द्वारा अपलोड', 'Uploaded by you')} · {item.originalFileName}</p>
+          <button type="button" className="btn btn-secondary" disabled={downloadingId !== null} onClick={() => void handleDownload(item)}>
+            {downloadingId === item.id ? t('डाउनलोड हो रहा है…', 'Downloading…') : t('मूल रिपोर्ट डाउनलोड करें', 'Download original record')}
+          </button>
+        </article>)}
+      </div>
+    </div>
+    <div className="card" style={{ marginTop: '1rem' }}>
+      <h2 style={{ marginTop: 0 }}>{t('दवाइयों की सुरक्षित याददाश्त — अगला चरण', 'Safe medicine memory — next phase')}</h2>
+      <p>{t('पुरानी पर्ची में लिखी दवा को “पहले लिखी गई” के रूप में दिखाया जाएगा, “अभी चल रही है” तभी जब आप या डॉक्टर पुष्टि करें। हर जानकारी के साथ पर्ची की तारीख और डॉक्टर का संदर्भ रहेगा।', 'A medicine on an old prescription will be labelled “previously prescribed”. It will be labelled “currently taking” only after you or your clinician confirms it. Each item will retain its prescription date and doctor source.')}</p>
+      <p style={{ fontSize: '.86rem', color: 'var(--nitya-text-secondary)' }}>{t('यह पेज इलाज या दवा बदलने की सलाह नहीं देता। आपात स्थिति में सीधे चिकित्सा सहायता लें।', 'This page does not advise treatment or medication changes. Seek medical help directly in an emergency.')}</p>
+    </div>
+  </section>;
+};
