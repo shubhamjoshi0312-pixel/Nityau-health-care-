@@ -579,7 +579,16 @@ fun PatientMarketplaceSection(
                               color = TextDark
                             )
                             Text(
-                              text = "${masterTest.testCode} • ${masterTest.sampleType} • ~${masterTest.defaultTurnaroundHours}h",
+                              text = "${masterTest.testCode} • ${masterTest.category}",
+                              fontSize = 10.sp,
+                              color = TextMuted
+                            )
+                            Text(
+                              text = if (masterTest.clinicalReviewStatus == "VERIFIED") {
+                                listOfNotNull(masterTest.patientPreparation, masterTest.patientPrecautions).joinToString(" • ")
+                              } else {
+                                masterTest.patientInstructionNotice
+                              },
                               fontSize = 10.sp,
                               color = TextMuted
                             )
