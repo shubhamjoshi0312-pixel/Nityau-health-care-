@@ -520,8 +520,8 @@ export const PartnerMedicalRecordsSection: React.FC<
                   }}
                 >
                   {t(
-                    'सैंपल कलेक्शन, बारकोड ट्रैकिंग, सैंपल लाइफसाइकल, सुरक्षित Google Drive रिपोर्ट अपलोड और UPI पेआउट प्रबंधन।',
-                    'Sample collection, barcode tracking, sample lifecycle, secure Google Drive report upload, and UPI payout summary.'
+                    'सैंपल कलेक्शन, बारकोड ट्रैकिंग, सैंपल की स्थिति, निजी स्टोरेज में रिपोर्ट और UPI पेआउट प्रबंधन।',
+                    'Sample collection, barcode tracking, sample status, private report storage, and UPI payout summary.'
                   )}
                 </p>
               </div>
@@ -1207,8 +1207,8 @@ export const PartnerMedicalRecordsSection: React.FC<
                     }}
                   >
                     {t(
-                      '2. चयनित बुकिंग के लिए लैब रिपोर्ट अपलोड करें (Private Google Drive)',
-                      '2. Upload Verified Lab Report for Selected Booking (Private Google Drive)'
+                      '2. चयनित बुकिंग के लिए लैब रिपोर्ट अपलोड करें (निजी स्टोरेज)',
+                      '2. Upload Verified Lab Report for Selected Booking (Private Storage)'
                     )}
                   </h4>
                   <p
