@@ -342,11 +342,12 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(updateRes.body.data.isAcceptingBookings, false);
     assert.equal(updateRes.body.data.isPubliclyListed, false);
 
+    const patient = await seedPatientWithConsent('location-change');
     const catalogRes = await sendRequest(
       baseUrl,
       'GET',
       '/api/v1/patient/marketplace/catalog?pincode=302002',
-      { token: setup.partnerActor.token }
+      { token: patient.token }
     );
     assert.equal(catalogRes.status, 200);
     assert.deepEqual(catalogRes.body.data, []);
