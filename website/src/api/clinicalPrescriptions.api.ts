@@ -80,6 +80,9 @@ export const clinicalPrescriptionsApi = {
   lookupPatient(patientCode: string): Promise<ConsultationPatientMatch> {
     return apiRequest(`/doctor/patients/${encodeURIComponent(patientCode)}/consultation-access`, { method: 'GET' });
   },
+  listActiveEncounters(): Promise<{ items: Array<ConsultationEncounter & { patientCode: string | null; patientDisplayName: string }>; totalCount: number }> {
+    return apiRequest('/doctor/consultations/active', { method: 'GET' });
+  },
   startEncounter(patientId: string, mode: ConsultationEncounter['mode']): Promise<ConsultationEncounter> {
     return apiRequest('/doctor/consultations', { method: 'POST', body: { patientId, mode } });
   },
