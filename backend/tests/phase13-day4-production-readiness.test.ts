@@ -144,6 +144,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       'PartnerProfile',
       'PartnerPayoutAccount',
       'PartnerServiceCatalog',
+      'LabClinicalReview',
       'PartnerServicePriceHistory',
       'PartnerAvailabilitySlot',
       'PlatformCommissionConfig',
