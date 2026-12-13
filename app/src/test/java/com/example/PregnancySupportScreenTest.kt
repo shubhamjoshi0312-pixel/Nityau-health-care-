@@ -92,6 +92,28 @@ class PregnancySupportScreenTest {
   }
 
   @Test
+  fun dismissingConsentDoesNotPersistPregnancyDates() {
+    val db = createDatabase()
+    composeRule.setContent {
+      PregnancySupportScreen(
+        patientId = "pregnancy_consent_cancel",
+        dao = db.pregnancyProfileDao(),
+        isHindi = true,
+        canEdit = true,
+        onBack = {}
+      )
+    }
+
+    composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput("2026-02-01")
+    composeRule.onNodeWithTag("pregnancy_save_button").performClick()
+    composeRule.onNodeWithText("रद्द करें").performClick()
+    composeRule.waitForIdle()
+
+    val saved = runBlocking { db.pregnancyProfileDao().getPregnanciesForPatient("pregnancy_consent_cancel").first() }
+    assertTrue(saved.isEmpty())
+  }
+
+  @Test
   fun readOnlySessionCannotSeeSaveControl() {
     val db = createDatabase()
     composeRule.setContent {
