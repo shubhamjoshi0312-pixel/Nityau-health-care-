@@ -1068,6 +1068,17 @@ export class MarketplaceService {
         }
         tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
 
+        const legacySelection = await tx.partnerLabTestSelection.findFirst({
+          where: { partnerProfileId: profile.id, serviceCode: masterTest.testCode },
+        });
+        if (legacySelection && legacySelection.status !== LabTestSelectionStatus.REJECTED) {
+          throw new AppError(
+            'This test already has a draft, submitted, or approved legacy selection. Finish or resolve that existing selection before creating another entry.',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
+
         const existingForCode = await tx.partnerServiceCatalog.findFirst({
           where: {
             partnerProfileId: profile.id,
