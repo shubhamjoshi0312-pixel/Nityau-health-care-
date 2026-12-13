@@ -46,10 +46,9 @@ export class ClinicalPrescriptionsService {
   async createEncounter(doctorUserId: string, role: UserRole, rawInput: unknown) {
     requireDoctor(role);
     const input = parsePrescriptionInput(createConsultationEncounterSchema, rawInput);
-    const [patient, doctorProfile, consent] = await Promise.all([
+    const [patient, doctorProfile] = await Promise.all([
       prisma.patient.findUnique({ where: { id: input.patientId } }),
       prisma.partnerProfile.findUnique({ where: { userId: doctorUserId } }),
-      prisma.patient.findUnique({ where: { id: input.patientId } }),
     ]);
     if (!patient) throw AppError.notFound('Patient profile not found.');
     if (
@@ -132,17 +131,16 @@ export class ClinicalPrescriptionsService {
       throw AppError.conflict('The consultation must be completed before creating a prescription draft.');
     }
 
-    const [patient, consent] = await Promise.all([
-      prisma.patient.findUnique({ where: { id: encounter.patientId } }),
-      prisma.patientConsent.findUnique({
-        where: {
-          patientUserId_purpose: {
-            patientUserId: (await prisma.patient.findUnique({ where: { id: encounter.patientId } }))?.userId ?? '',
-            purpose: ConsentPurpose.CLINICAL_CONSULTATION,
-          },
+    const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
+    if (!patient) throw AppError.notFound('Consultation patient profile not found.');
+    const consent = await prisma.patientConsent.findUnique({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: patient.userId,
+          purpose: ConsentPurpose.CLINICAL_CONSULTATION,
         },
-      }),
-    ]);
+      },
+    });
     if (!patient || !consent || !consent.isGranted || consent.id !== encounter.consentId || consent.revokedAt) {
       throw AppError.forbidden('Active patient clinical consultation consent is required.');
     }
