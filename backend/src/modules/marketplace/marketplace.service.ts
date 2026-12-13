@@ -902,7 +902,7 @@ export class MarketplaceService {
   }
 
   async getPartnerLabMasterLibrary(actor: { userId: string; role: UserRole }, rawQuery: unknown) {
-    await this.getOwnLabPartnerProfile(actor);
+    const profile = await this.getOwnLabPartnerProfile(actor);
     const query = parseZodOrThrow<ReturnType<typeof labMasterTestSearchQuerySchema.parse>>(
       labMasterTestSearchQuerySchema,
       rawQuery ?? {}
@@ -912,40 +912,69 @@ export class MarketplaceService {
       where: { testCode: { in: result.items.map((item) => item.testCode) } },
     });
     const byCode = new Map(reviews.map((review: any) => [String(review.testCode).toUpperCase(), review]));
+    const ownServices = await prisma.partnerServiceCatalog.findMany({
+      where: { partnerProfileId: profile.id },
+    });
+    const ownServiceByCode = new Map<string, Record<string, any>>(
+      ownServices.map((service: any) => [String(service.serviceCode).toUpperCase(), service])
+    );
     return {
-      ...result,
-      categories: LAB_MASTER_CATEGORIES,
+      partnerProfileId: profile.id,
+      partnerVerificationStatus: profile.verificationStatus,
+      categories: result.categories,
+      totalMasterTestsCount: result.totalCount,
+      selectedByLabCount: ownServices.filter((service: any) =>
+        getLabMasterTestByCode(String(service.serviceCode))
+      ).length,
       items: result.items.map((item) => {
         const review = byCode.get(item.testCode.toUpperCase()) as any;
-        return review
-          ? {
-              ...item,
-              clinicalReviewStatus: review.status,
-              specimenGuide: {
-                status: review.status,
-                specimenType: review.specimenType,
-                vacutainerOrContainer: review.tubeOrContainer,
-                additive: review.additive,
-                requiredVolume: review.requiredVolume,
-                collectionMethod: review.collectionMethod,
-                patientPreparation: review.patientPreparation,
-                precautions: review.precautions,
-                storageAndTransport: review.storageAndTransport,
-                rejectionCriteria: review.rejectionCriteria,
-                contraindications: review.contraindications,
-                reviewedBy: review.reviewerUserId,
-                reviewedAt: review.reviewedAt?.toISOString() ?? null,
-                reviewVersion: review.reviewVersion,
-                reviewNotes: review.reviewNotes,
-                methodNotes: review.methodNotes,
-              },
-            }
-          : item;
+        const configured = ownServiceByCode.get(item.testCode.toUpperCase()) ?? null;
+        return {
+          ...(review
+            ? {
+                ...item,
+                clinicalReviewStatus: review.status,
+                specimenGuide: {
+                  status: review.status,
+                  specimenType: review.specimenType,
+                  vacutainerOrContainer: review.tubeOrContainer,
+                  additive: review.additive,
+                  requiredVolume: review.requiredVolume,
+                  collectionMethod: review.collectionMethod,
+                  patientPreparation: review.patientPreparation,
+                  precautions: review.precautions,
+                  storageAndTransport: review.storageAndTransport,
+                  rejectionCriteria: review.rejectionCriteria,
+                  contraindications: review.contraindications,
+                  reviewedBy: review.reviewerUserId,
+                  reviewedAt: review.reviewedAt?.toISOString() ?? null,
+                  reviewVersion: review.reviewVersion,
+                  reviewNotes: review.reviewNotes,
+                  methodNotes: review.methodNotes,
+                },
+              }
+            : item),
+          labConfiguration: configured
+            ? {
+                serviceCatalogId: configured.id,
+                isSelectedByLab: true,
+                isEnabled: Boolean(configured.isActive),
+                basePricePaise: configured.basePricePaise,
+                homeVisitFeePaise: configured.homeVisitFeePaise,
+                homeCollectionAvailable: Boolean(configured.homeCollectionAvailable),
+                centerVisitAvailable: Boolean(configured.centerVisitAvailable),
+                deliveryMode: configured.deliveryMode,
+                durationMinutes: configured.durationMinutes,
+                preparationInstructions: configured.preparationInstructions,
+                approvalStatus: configured.approvalStatus,
+                rejectionReason: configured.rejectionReason ?? null,
+                updatedAt: configured.updatedAt,
+              }
+            : null,
+        };
       }),
     };
   }
-
-
 
   async selectLabMasterTestForPartner(
     actor: { userId: string; role: UserRole },
