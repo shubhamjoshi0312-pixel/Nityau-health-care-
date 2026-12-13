@@ -1001,6 +1001,13 @@ fun PatientMarketplaceSection(
                   Text(if (isHindi) "लैब सेंटर पर जाँच" else "Visit laboratory center", fontSize = 12.sp)
                 }
               }
+              if (selectedLabFulfillmentMode == "CENTER_VISIT" && !partner.clinicAddress.isNullOrBlank()) {
+                Text(
+                  text = if (isHindi) "लैब का पता: ${partner.clinicAddress}" else "Laboratory address: ${partner.clinicAddress}",
+                  fontSize = 11.sp,
+                  color = TextDark
+                )
+              }
             }
             Text(
               text = "${if (isHindi) svc.serviceNameHi else svc.serviceNameEn} • ${partner.displayName} (VERIFIED_APPROVED)",
