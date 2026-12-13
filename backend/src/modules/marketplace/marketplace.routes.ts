@@ -101,7 +101,7 @@ partnerMarketplaceRouter.patch(
 
 
 partnerMarketplaceRouter.get(
-  '/lab-master-library',
+  '/lab-master-tests',
   authenticateToken,
   requireRole(UserRole.LAB),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -115,7 +115,7 @@ partnerMarketplaceRouter.get(
 );
 
 partnerMarketplaceRouter.post(
-  '/lab-master-library',
+  '/lab-master-tests',
   authenticateToken,
   requireRole(UserRole.LAB, UserRole.HOSPITAL),
   requireApprovedPartner,
@@ -130,7 +130,7 @@ partnerMarketplaceRouter.post(
 );
 
 partnerMarketplaceRouter.patch(
-  '/lab-master-library/:testCode',
+  '/lab-master-tests/:testCode',
   authenticateToken,
   requireRole(UserRole.LAB, UserRole.HOSPITAL),
   requireApprovedPartner,
