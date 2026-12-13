@@ -565,6 +565,26 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 )
               </p>
 
+              {selectedItem.partner.partnerCategory === 'LABORATORY' && (
+                <div className="form-group" style={{ padding: '0.75rem', border: '1px solid var(--nitya-border)', borderRadius: '8px', background: 'var(--nitya-ivory)' }}>
+                  {selectedItem.service.masterTestMetadata?.clinicalReviewStatus === 'VERIFIED' ? (
+                    <>
+                      <strong>{t('सत्यापित जाँच तैयारी निर्देश', 'Verified test preparation')}</strong>
+                      <p>{selectedItem.service.masterTestMetadata.patientPreparation}</p>
+                      {selectedItem.service.masterTestMetadata.patientPrecautions && (
+                        <p><strong>{t('सावधानियाँ:', 'Precautions:')}</strong> {selectedItem.service.masterTestMetadata.patientPrecautions}</p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <strong>{t('जाँच की तैयारी लैब से पुष्टि करें', 'Confirm test preparation with the laboratory')}</strong>
+                      <p>{selectedItem.service.masterTestMetadata?.patientInstructionNotice || t('जाँच की तैयारी और सैंपल निर्देश लैब से पूछें।', 'Please confirm preparation and sample instructions with the laboratory.')}</p>
+                    </>
+                  )}
+                  <small>{t('अपनी दवा डॉक्टर की सलाह के बिना बंद या बदलें नहीं।', 'Do not stop or change medicines unless your treating clinician instructs you.')}</small>
+                </div>
+              )}
+
               {bookingError && (
                 <div className="alert alert-error" role="alert">
                   {bookingError}
