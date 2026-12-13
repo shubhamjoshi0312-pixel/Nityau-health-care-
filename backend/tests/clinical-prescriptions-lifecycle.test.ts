@@ -166,6 +166,83 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.equal(outbox[0].status, 'PENDING');
   });
 
+  it('preserves the issued version and exposes only doctor-confirmed amendments to the patient', async () => {
+    const actors = await seedActors(true);
+    const encounter = await clinicalPrescriptionsService.createEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { patientId: actors.patient.id, mode: 'IN_CLINIC' }
+    );
+    await clinicalPrescriptionsService.completeEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      encounter.id
+    );
+    const draft = await clinicalPrescriptionsService.createDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { encounterId: encounter.id, content: validContent }
+    );
+
+    const beforeIssue = await clinicalPrescriptionsService.listPatientPrescriptions(
+      actors.patientUserId,
+      UserRole.PATIENT
+    );
+    assert.equal(beforeIssue.items.length, 0);
+
+    const firstIssue = await clinicalPrescriptionsService.confirmPrescription(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      draft.id
+    );
+    const revisedContent = {
+      ...validContent,
+      advice: 'Updated clinician-approved advice.',
+    };
+    const amendment = await clinicalPrescriptionsService.editDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      draft.id,
+      {
+        content: revisedContent,
+        amendmentReason: 'Correction after reviewing the consultation notes.',
+      }
+    );
+    assert.equal(amendment.status, 'DRAFT');
+    assert.equal(amendment.currentVersion, 2);
+
+    const whileAmendmentPending = await clinicalPrescriptionsService.listPatientPrescriptions(
+      actors.patientUserId,
+      UserRole.PATIENT
+    );
+    assert.equal(whileAmendmentPending.items.length, 1);
+    assert.equal(whileAmendmentPending.items[0].version.id, firstIssue.version.id);
+    assert.equal(whileAmendmentPending.items[0].isLatestIssuedVersion, false);
+
+    const secondIssue = await clinicalPrescriptionsService.confirmPrescription(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      draft.id
+    );
+    assert.equal(secondIssue.status, 'ISSUED');
+    assert.equal(secondIssue.currentVersion, 2);
+
+    const patientHistory = await clinicalPrescriptionsService.listPatientPrescriptions(
+      actors.patientUserId,
+      UserRole.PATIENT
+    );
+    assert.equal(patientHistory.items.length, 2);
+    const latest = patientHistory.items.find((item) => item.version.version === 2);
+    const previous = patientHistory.items.find((item) => item.version.version === 1);
+    assert.ok(latest);
+    assert.ok(previous);
+    assert.equal(latest!.status, 'ISSUED');
+    assert.equal(latest!.isLatestIssuedVersion, true);
+    assert.equal(latest!.version.content.advice, revisedContent.advice);
+    assert.equal(previous!.status, 'SUPERSEDED');
+    assert.equal(previous!.isLatestIssuedVersion, false);
+  });
+
   it('blocks confirmation and notification if patient consent is revoked after draft creation', async () => {
     const actors = await seedActors(true);
     const encounter = await clinicalPrescriptionsService.createEncounter(
