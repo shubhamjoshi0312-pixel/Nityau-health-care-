@@ -737,17 +737,32 @@ export class MarketplaceService {
       }
       tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', existing.id);
 
+      // Changes to a partner's service location invalidate the previous coverage review.
+      // Keep the profile hidden and bookings paused until the Owner reviews the new location.
+      const serviceLocationChanged =
+        (input.servicePincode !== undefined && input.servicePincode !== existing.servicePincode) ||
+        (input.serviceCity !== undefined && input.serviceCity !== existing.serviceCity) ||
+        input.clinicAddress !== undefined;
       const canEnableBookings =
-        existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED;
+        existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED &&
+        !serviceLocationChanged;
       if (input.isAcceptingBookings === true && !canEnableBookings) {
-        throw new AppError('Partner cannot accept bookings or list publicly before admin verification approval', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        throw new AppError(
+          serviceLocationChanged
+            ? 'Service location changes require Owner re-verification before accepting bookings'
+            : 'Partner cannot accept bookings or list publicly before admin verification approval',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
       }
 
       let nextVerificationStatus = existing.verificationStatus;
       if (
-        input.submitForVerification === true &&
-        (existing.verificationStatus === PartnerVerificationStatus.DRAFT ||
-          existing.verificationStatus === PartnerVerificationStatus.CHANGES_REQUESTED)
+        (serviceLocationChanged &&
+          existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED) ||
+        (input.submitForVerification === true &&
+          (existing.verificationStatus === PartnerVerificationStatus.DRAFT ||
+            existing.verificationStatus === PartnerVerificationStatus.CHANGES_REQUESTED))
       ) {
         nextVerificationStatus = PartnerVerificationStatus.PENDING_ADMIN_REVIEW;
       }
@@ -800,6 +815,7 @@ export class MarketplaceService {
             verificationStatus: record.verificationStatus,
             isAcceptingBookings: record.isAcceptingBookings,
             isPubliclyListed: record.isPubliclyListed,
+            serviceLocationChanged,
           },
         },
         tx
