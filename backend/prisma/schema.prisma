@@ -1300,5 +1300,58 @@ model LabSampleTracking {
   @@index([sampleBarcode])
 }
 
+enum ClinicalPrescriptionStatus {
+  DRAFT
+  ISSUED
+  VOIDED
+}
 
+enum ClinicalPrescriptionVersionStatus {
+  DRAFT
+  ISSUED
+  SUPERSEDED
+}
 
+model ClinicalPrescription {
+  id             String                      @id @default(uuid())
+  bookingId      String                      @unique
+  patientUserId  String
+  doctorUserId   String
+  status         ClinicalPrescriptionStatus  @default(DRAFT)
+  currentVersion Int                         @default(1)
+  versions       ClinicalPrescriptionVersion[]
+  createdAt      DateTime                    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime                    @updatedAt @db.Timestamptz(3)
+
+  @@index([patientUserId, status, updatedAt])
+  @@index([doctorUserId, status, updatedAt])
+}
+
+model ClinicalPrescriptionVersion {
+  id                    String                            @id @default(uuid())
+  prescriptionId        String
+  prescription          ClinicalPrescription              @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  version               Int
+  status                ClinicalPrescriptionVersionStatus @default(DRAFT)
+  contentJson           String
+  createdByUserId       String
+  confirmedByUserId     String?
+  confirmedAt           DateTime?                         @db.Timestamptz(3)
+  amendmentReason       String?
+  notifications         ClinicalPrescriptionNotification[]
+  createdAt             DateTime                          @default(now()) @db.Timestamptz(3)
+
+  @@unique([prescriptionId, version])
+  @@index([prescriptionId, status, version])
+}
+
+model ClinicalPrescriptionNotification {
+  id                    String                       @id @default(uuid())
+  prescriptionVersionId String                       @unique
+  prescriptionVersion   ClinicalPrescriptionVersion @relation(fields: [prescriptionVersionId], references: [id], onDelete: Restrict)
+  patientUserId         String
+  readAt                DateTime?                    @db.Timestamptz(3)
+  createdAt             DateTime                     @default(now()) @db.Timestamptz(3)
+
+  @@index([patientUserId, readAt, createdAt])
+}
