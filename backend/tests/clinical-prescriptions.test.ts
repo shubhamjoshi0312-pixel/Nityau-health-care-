@@ -37,7 +37,7 @@ const validContent = {
 describe('Clinical prescription draft validation', () => {
   it('accepts a complete clinician-entered draft with all clinical sections', () => {
     const parsed = parsePrescriptionInput(createPrescriptionDraftSchema, {
-      bookingId: '0f2b4e7a-0d8c-4c1b-9f73-2e2a4f8d0b11',
+      encounterId: '0f2b4e7a-0d8c-4c1b-9f73-2e2a4f8d0b11',
       content: validContent,
     });
 
@@ -50,7 +50,7 @@ describe('Clinical prescription draft validation', () => {
   it('rejects a medicine with missing dose/route/frequency/duration details', () => {
     assert.throws(
       () => parsePrescriptionInput(createPrescriptionDraftSchema, {
-        bookingId: '0f2b4e7a-0d8c-4c1b-9f73-2e2a4f8d0b11',
+        encounterId: '0f2b4e7a-0d8c-4c1b-9f73-2e2a4f8d0b11',
         content: {
           ...validContent,
           medicines: [{ name: 'Unclear medicine', strength: 'unknown', dosageForm: 'tablet' }],
@@ -64,7 +64,7 @@ describe('Clinical prescription draft validation', () => {
     const { administrationBy: _ignored, ...unsafeInjectable } = validContent.injectables[0];
     assert.throws(
       () => parsePrescriptionInput(createPrescriptionDraftSchema, {
-        bookingId: '0f2b4e7a-0d8c-4c1b-9f73-2e2a4f8d0b11',
+        encounterId: '0f2b4e7a-0d8c-4c1b-9f73-2e2a4f8d0b11',
         content: {
           ...validContent,
           injectables: [unsafeInjectable],
@@ -77,7 +77,7 @@ describe('Clinical prescription draft validation', () => {
   it('rejects unexpected fields instead of silently accepting unreviewed data', () => {
     assert.throws(
       () => parsePrescriptionInput(createPrescriptionDraftSchema, {
-        bookingId: '0f2b4e7a-0d8c-4c1b-9f73-2e2a4f8d0b11',
+        encounterId: '0f2b4e7a-0d8c-4c1b-9f73-2e2a4f8d0b11',
         content: { ...validContent, autoApproved: true },
       }),
       (error: unknown) => error instanceof AppError && error.statusCode === 422
