@@ -2073,6 +2073,16 @@ export class MarketplaceService {
           (!s.serviceCatalogId || s.serviceCatalogId === svc.id)
       );
 
+      // Do not advertise a laboratory test as bookable when the lab has no
+      // future, unblocked slot with remaining capacity. Booking creation also
+      // validates the slot, but hiding it here avoids a misleading patient UI.
+      if (
+        partner.partnerCategory === PartnerCategory.LABORATORY &&
+        availableSlots.length === 0
+      ) {
+        continue;
+      }
+
       catalogItems.push({
         service: {
           id: svc.id,
