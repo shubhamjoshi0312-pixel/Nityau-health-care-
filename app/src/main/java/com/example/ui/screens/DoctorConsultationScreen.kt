@@ -66,6 +66,7 @@ fun DoctorConsultationScreen(
   var savedDraftContent by remember { mutableStateOf<String?>(null) }
   var recoverableEncounters by remember { mutableStateOf<JSONArray?>(null) }
   var incomingVideoConsultations by remember { mutableStateOf<JSONArray?>(null) }
+  var acceptedVideoEncounterId by remember { mutableStateOf<String?>(null) }
 
   fun showResult(result: BackendApiResult<JSONObject>, onSuccess: (JSONObject) -> Unit) {
     when (result) {
@@ -185,7 +186,30 @@ fun DoctorConsultationScreen(
               Text(item.optString("patientDisplayName", "Patient"), style = MaterialTheme.typography.titleMedium)
               Text(if (isHindi) "वीडियो परामर्श का अनुरोध" else "Video consultation request")
               Text(item.optString("requestedAt"))
-              Text(if (isHindi) "कॉल स्वीकार करने की सुविधा अभी जोड़ी जा रही है।" else "Call acceptance is being integrated.")
+              if (item.optString("callStatus") == "IN_CALL") {
+                Text(if (isHindi) "यह कॉल स्वीकार हो चुकी है।" else "This call has been accepted.")
+              } else {
+                Button(enabled = !busy, onClick = {
+                  busy = true
+                  scope.launch {
+                    val result = backendClient.executeJsonRequest(
+                      method = "POST",
+                      path = "/api/v1/doctor/consultations/${itemId}/video-call/accept",
+                      responseParser = { it }
+                    )
+                    showResult(result) {
+                      acceptedVideoEncounterId = itemId
+                      status = if (isHindi) "कॉल स्वीकार हो गई। वीडियो कनेक्शन अगला चरण है।"
+                        else "Call accepted. Media connection is the next integration step."
+                    }
+                    busy = false
+                  }
+                }) { Text(if (isHindi) "कॉल स्वीकार करें" else "Accept call") }
+              }
+              if (acceptedVideoEncounterId == itemId) {
+                Text(if (isHindi) "डॉक्टर ने कॉल स्वीकार कर ली है। वीडियो/ऑडियो मीडिया अभी ऐप में कनेक्ट नहीं है।"
+                  else "You accepted this call. Live audio/video media is not connected in the app yet.")
+              }
             }
           }
         }
