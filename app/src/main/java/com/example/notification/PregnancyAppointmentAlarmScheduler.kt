@@ -59,5 +59,9 @@ object PregnancyAppointmentAlarmScheduler {
       manager.cancel(pending)
       pending.cancel()
     }
+    // Also dismiss a reminder that may already be visible when the appointment is completed,
+    // cancelled, or deleted.
+    val notifications = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+    notifications?.cancel(appointmentId, appointmentId.hashCode())
   }
 }
