@@ -1,7 +1,8 @@
 package com.example
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -59,7 +60,7 @@ class PregnancySupportScreenTest {
     }
 
     composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput("2026-01-01")
-    composeRule.onNodeWithText("अनुमानित गर्भ-अवधि").assertDoesNotExist()
+    assertEquals(0, composeRule.onAllNodesWithText("अनुमानित गर्भ-अवधि").fetchSemanticsNodes().size)
     composeRule.onNodeWithText("अंतिम माहवारी की तारीख निश्चित नहीं है। सही गर्भ-अवधि और प्रसव तारीख के लिए डॉक्टर/अल्ट्रासाउंड से पुष्टि करें।")
       .assertIsDisplayed()
   }
@@ -127,7 +128,7 @@ class PregnancySupportScreenTest {
       )
     }
 
-    composeRule.onNodeWithTag("pregnancy_save_button").assertDoesNotExist()
+    assertEquals(0, composeRule.onAllNodesWithTag("pregnancy_save_button").fetchSemanticsNodes().size)
     composeRule.onNodeWithText("रिकॉर्ड बदलने के लिए सक्रिय सर्वर-प्रमाणित मरीज लॉगिन आवश्यक है।")
       .assertIsDisplayed()
   }
