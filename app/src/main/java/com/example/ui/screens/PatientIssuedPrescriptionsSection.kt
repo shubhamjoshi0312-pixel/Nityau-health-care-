@@ -99,12 +99,13 @@ private fun parsePatientPrescription(json: JSONObject, isHindi: Boolean): Patien
       listOf(it.value("name"), it.value("instructions")).filter(String::isNotBlank).joinToString(" — ")
     },
     medicines = strings("medicines") {
-      listOf("name", "strength", "dose", "route", "frequency", "duration", "instructions")
+      listOf("name", "strength", "dosageForm", "dose", "route", "frequency", "duration", "instructions")
         .map(it::value).filter(String::isNotBlank).joinToString(" • ")
     },
     injectables = strings("injectables") {
       listOf("name", "strength", "dose", "route", "frequency", "duration", "setting", "instructions")
-        .map(it::value).filter(String::isNotBlank).joinToString(" • ") + " • केवल योग्य स्वास्थ्यकर्मी द्वारा"
+        .map(it::value).filter(String::isNotBlank).joinToString(" • ") +
+        if (isHindi) " • केवल योग्य स्वास्थ्यकर्मी द्वारा" else " • Qualified healthcare professional only"
     },
     followUp = followText,
     advice = content.optString("advice")
