@@ -1,6 +1,6 @@
 # AYUVDWAR Maternal & Women's Health Support — Product and Safety Specification
 
-Status: planning baseline; not a clinical protocol or a claim of implementation.
+Status: staged implementation in progress; not a clinical protocol or a claim of full implementation.
 Target: Hindi-first patient experience on web and Android, with English toggle.
 Development branch: feature/maternal-health-support.
 
@@ -57,6 +57,15 @@ Help a pregnant or recently delivered woman understand the next safe step, keep 
 - Clinical content must be reviewed and signed off by a named qualified clinician before release; review date and protocol version must be auditable.
 - Obtain separate, understandable consent for pregnancy records, document uploads, and sharing with a clinician/helper. Apply least-privilege access, encryption, audit logs, retention/deletion workflows, and no public sharing.
 - Do not claim that the feature reduces maternal mortality; it may support timely care and follow-up, but outcomes require evaluation.
+
+## Implementation status (staging branch only)
+- Android patient portal entry point and Hindi/English pregnancy date screen are implemented.
+- LMP-based gestational age/EDD is hidden unless the patient explicitly confirms the LMP date is certain; the estimate is labeled as an estimate.
+- A clinician-advised due date is stored only as patient-reported text/date; there is no clinician verification workflow.
+- Local Room persistence, patient-scoped queries, non-destructive v3-to-v4 migration, guest cleanup, and patient logout cleanup are implemented and covered by Android tests.
+- Saving requires explicit consent. Data remains in the local app database on this device; website/server sync, clinician verification, ANC calendar/reminders, symptom triage engine, vaccine tracking, and postpartum/newborn care workflows are not implemented yet.
+- Android unit/Robolectric tests and staging-connected debug APK build passed on commit `f81dab1f82cdaa00e2849883f902fb8e0c9662c3`. New Compose UI tests added after that commit are awaiting CI verification.
+- This branch/PR is not merged or deployed; no production database or patient records were changed.
 
 ## Suggested delivery phases
 1. Foundation: patient profile, LMP/EDD calculations with uncertainty labels, pregnancy timeline, delivery date and postpartum state; unit tests for date boundaries/time zones. The first Android patient screen stores records on-device only with explicit consent; server/web sync and clinician verification remain unavailable until separately implemented and reviewed.
