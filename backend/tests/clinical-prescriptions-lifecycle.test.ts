@@ -555,6 +555,56 @@ describe('Clinical encounter and prescription lifecycle', () => {
     );
   });
 
+  it('blocks editing and issuing when the assigned doctor loses verified approval', async () => {
+    const actors = await seedActors(true);
+    const encounter = await clinicalPrescriptionsService.createEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { patientId: actors.patient.id, mode: 'IN_CLINIC' }
+    );
+    await clinicalPrescriptionsService.completeEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      encounter.id
+    );
+    const draft = await clinicalPrescriptionsService.createDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { encounterId: encounter.id, content: validContent }
+    );
+
+    const profile = await prisma.partnerProfile.findUnique({ where: { userId: actors.doctorId } });
+    assert.ok(profile);
+    await prisma.partnerProfile.update({
+      where: { id: profile!.id },
+      data: { verificationStatus: PartnerVerificationStatus.CHANGES_REQUESTED },
+    });
+
+    await assert.rejects(
+      clinicalPrescriptionsService.editDraft(
+        actors.doctorId,
+        UserRole.DOCTOR,
+        draft.id,
+        { content: validContent }
+      ),
+      (error: unknown) => error instanceof AppError && error.statusCode === 403
+    );
+    await assert.rejects(
+      clinicalPrescriptionsService.confirmPrescription(
+        actors.doctorId,
+        UserRole.DOCTOR,
+        draft.id
+      ),
+      (error: unknown) => error instanceof AppError && error.statusCode === 403
+    );
+
+    const patientView = await clinicalPrescriptionsService.listPatientPrescriptions(
+      actors.patientUserId,
+      UserRole.PATIENT
+    );
+    assert.equal(patientView.items.length, 0);
+  });
+
   it('prevents a different doctor from editing or confirming an assigned doctor\'s prescription', async () => {
     const actors = await seedActors(true);
     const encounter = await clinicalPrescriptionsService.createEncounter(
