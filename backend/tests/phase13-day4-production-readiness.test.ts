@@ -434,16 +434,6 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     assert.equal(reviewSelectionRes.status, 200);
     const serviceId = reviewSelectionRes.body.data.serviceCatalog.id as string;
 
-    // The Owner's earlier profile approval correctly kept this lab hidden until a priced test
-    // was approved. Once the test is approved, the partner explicitly enables bookings.
-    const enableLabBookingsRes = await request(app)
-      .patch('/api/v1/partner/marketplace/profile')
-      .set('Authorization', `Bearer ${tokenPartner}`)
-      .send({ isAcceptingBookings: true });
-    assert.equal(enableLabBookingsRes.status, 200);
-    assert.equal(enableLabBookingsRes.body.data.isAcceptingBookings, true);
-    assert.equal(enableLabBookingsRes.body.data.isPubliclyListed, true);
-
     const slotStart = new Date(Date.now() + 2 * 3600 * 1000);
     const slotEnd = new Date(slotStart.getTime() + 60 * 60 * 1000);
     const slotRes = await request(app)
@@ -457,6 +447,16 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       });
     assert.equal(slotRes.status, 201);
     const slotId = slotRes.body.data.id as string;
+
+    // The Owner's earlier profile approval correctly kept this lab hidden until
+    // both an approved priced test and an available future slot existed.
+    const enableLabBookingsRes = await request(app)
+      .patch('/api/v1/partner/marketplace/profile')
+      .set('Authorization', `Bearer ${tokenPartner}`)
+      .send({ isAcceptingBookings: true });
+    assert.equal(enableLabBookingsRes.status, 200);
+    assert.equal(enableLabBookingsRes.body.data.isAcceptingBookings, true);
+    assert.equal(enableLabBookingsRes.body.data.isPubliclyListed, true);
 
     // 3. Patient A grants MARKETPLACE_SERVICE_DELIVERY consent via privacy endpoint
     const grantConsentRes = await request(app)
