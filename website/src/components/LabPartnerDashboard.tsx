@@ -48,6 +48,7 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
   const [payoutSummary, setPayoutSummary] = useState<Awaited<ReturnType<typeof medicalRecordsApi.listLabEligibleBookings>>['payoutSummary']>();
   const [labBookings, setLabBookings] = useState<LabPartnerDashboardOverviewResponse['items']>([]);
   const [respondingBookingId, setRespondingBookingId] = useState<string | null>(null);
+  const [updatingSlotId, setUpdatingSlotId] = useState<string | null>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -168,6 +169,25 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
     finally { setRespondingBookingId(null); }
   };
 
+  const toggleLabSlot = async (slotId: string, isBlocked: boolean) => {
+    setUpdatingSlotId(slotId);
+    setError('');
+    setNotice('');
+    try {
+      await partnerApi.updateAvailabilitySlot(slotId, { isBlocked: !isBlocked });
+      setNotice(
+        !isBlocked
+          ? t('यह समय स्लॉट मरीजों की नई बुकिंग के लिए रोक दिया गया।', 'This time slot is now blocked for new patient bookings.')
+          : t('यह समय स्लॉट फिर से बुकिंग के लिए खोल दिया गया।', 'This time slot is open for new bookings again.')
+      );
+      await onRefresh();
+    } catch (e) {
+      setError(e instanceof ApiClientError ? e.message : t('समय स्लॉट अपडेट नहीं हुआ।', 'Could not update this time slot.'));
+    } finally {
+      setUpdatingSlotId(null);
+    }
+  };
+
   const requestPayout = async (accountId: string) => {
     setRequestingPayout(true); setError(''); setNotice('');
     try {
@@ -254,7 +274,32 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
             <button type="submit" className="btn btn-primary" disabled={savingSchedule || !workspace.services.some((s) => s.approvalStatus === 'APPROVED' && s.isActive)}>{savingSchedule ? t('सेव हो रहा है…','Saving…') : t('साप्ताहिक समय सेव करें','Save Weekly Schedule')}</button>
             {!workspace.services.some((s) => s.approvalStatus === 'APPROVED' && s.isActive) && <p className="form-help">{t('समय-सारणी बनाने से पहले कम से कम एक टेस्ट Admin से स्वीकृत होना चाहिए।','At least one test must be approved by Admin before publishing availability.')}</p>}
           </form>
-          <div className="card"><h3>{t('आने वाले स्लॉट', 'Upcoming Slots')}</h3>{workspace.availabilitySlots.filter((s) => new Date(s.slotStartTime).getTime() >= Date.now()).slice(0,40).map((s) => <div className="lab-slot-row" key={s.id}><span>{new Date(s.slotStartTime).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})} – {new Date(s.slotEndTime).toLocaleTimeString('en-IN',{timeStyle:'short'})}</span><small>{s.bookedCount}/{s.maxConcurrentCapacity} · {s.isBlocked ? t('बंद','Blocked') : t('खुला','Open')}</small></div>)}</div>
+          <div className="card">
+            <h3>{t('आने वाले स्लॉट', 'Upcoming Slots')}</h3>
+            {workspace.availabilitySlots
+              .filter((s) => new Date(s.slotStartTime).getTime() >= Date.now())
+              .slice(0, 40)
+              .map((s) => (
+                <div className="lab-slot-row" key={s.id}>
+                  <div>
+                    <span>{new Date(s.slotStartTime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} – {new Date(s.slotEndTime).toLocaleTimeString('en-IN', { timeStyle: 'short' })}</span>
+                    <small>{s.bookedCount}/{s.maxConcurrentCapacity} · {s.isBlocked ? t('बंद', 'Blocked') : t('खुला', 'Open')}</small>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={updatingSlotId === s.id || s.bookedCount >= s.maxConcurrentCapacity && !s.isBlocked}
+                    onClick={() => void toggleLabSlot(s.id, s.isBlocked)}
+                  >
+                    {updatingSlotId === s.id
+                      ? t('अपडेट…', 'Updating…')
+                      : s.isBlocked
+                        ? t('फिर खोलें', 'Reopen')
+                        : t('बुकिंग रोकें', 'Block')}
+                  </button>
+                </div>
+              ))}
+          </div>
         </section>
       )}
 
