@@ -28,6 +28,7 @@ import { assertActivePatientConsent } from '../../common/middleware/consent.midd
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { LAB_TEST_MASTER_CATALOG, findLabMasterTest } from './lab-test-master-catalog.js';
+import { LAB_MASTER_CATEGORIES, LAB_MASTER_TEST_LIBRARY, getLabMasterTestByCode, searchLabMasterTestLibrary, toPatientSafeLabMasterTest } from './lab-master-library.js';
 
 const LabTestSelectionStatus = {
   DRAFT: 'DRAFT',
@@ -56,6 +57,8 @@ import {
 import {
   adminApproveServiceCatalogSchema,
   adminReviewLabTestSelectionSchema,
+  labMasterTestSearchQuerySchema,
+  saveLabClinicalReviewSchema,
   adminProcessRefundSchema,
   adminResolveDisputeTicketSchema,
   adminResolveRecoverySchema,
@@ -757,6 +760,187 @@ export class MarketplaceService {
       throw new AppError('Laboratory partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
     return profile;
+  }
+
+
+  async listLabClinicalReviewQueue(actor: { userId: string; role: UserRole }) {
+    if (actor.role !== UserRole.SUPER_ADMIN && actor.role !== UserRole.CLINICAL_ADMIN) {
+      throw new AppError('Only SUPER_ADMIN or CLINICAL_ADMIN can review diagnostic collection SOPs', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const reviews = await prisma.labClinicalReview.findMany({
+      where: { testCode: { in: LAB_MASTER_TEST_LIBRARY.map((item) => item.testCode) } },
+      orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+    });
+    const byCode = new Map(reviews.map((review: any) => [String(review.testCode).toUpperCase(), review]));
+    const items = LAB_MASTER_TEST_LIBRARY.map((masterTest) => {
+      const review = byCode.get(masterTest.testCode.toUpperCase()) as any;
+      return {
+        ...masterTest,
+        clinicalReviewStatus: review?.status ?? 'PENDING_CLINICAL_REVIEW',
+        specimenGuide: review
+          ? {
+              status: review.status,
+              specimenType: review.specimenType,
+              vacutainerOrContainer: review.tubeOrContainer,
+              additive: review.additive,
+              requiredVolume: review.requiredVolume,
+              collectionMethod: review.collectionMethod,
+              patientPreparation: review.patientPreparation,
+              precautions: review.precautions,
+              storageAndTransport: review.storageAndTransport,
+              rejectionCriteria: review.rejectionCriteria,
+              contraindications: review.contraindications,
+              reviewedBy: review.reviewerUserId,
+              reviewedAt: review.reviewedAt?.toISOString() ?? null,
+              reviewVersion: review.reviewVersion,
+              reviewNotes: review.reviewNotes,
+              methodNotes: review.methodNotes,
+            }
+          : masterTest.specimenGuide,
+      };
+    });
+    return {
+      totalCount: items.length,
+      pendingCount: items.filter((item) => item.clinicalReviewStatus === 'PENDING_CLINICAL_REVIEW').length,
+      verifiedCount: items.filter((item) => item.clinicalReviewStatus === 'VERIFIED').length,
+      rejectedCount: items.filter((item) => item.clinicalReviewStatus === 'REJECTED').length,
+      categories: LAB_MASTER_CATEGORIES,
+      items,
+    };
+  }
+
+  async saveLabClinicalReview(
+    actor: { userId: string; role: UserRole },
+    testCodeParam: string,
+    rawPayload: unknown
+  ) {
+    if (actor.role !== UserRole.SUPER_ADMIN && actor.role !== UserRole.CLINICAL_ADMIN) {
+      throw new AppError('Only SUPER_ADMIN or CLINICAL_ADMIN can approve diagnostic collection SOPs', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const testCode = testCodeParam.trim().toUpperCase();
+    if (!getLabMasterTestByCode(testCode)) {
+      throw new AppError('Diagnostic test code was not found in the central master library', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    const input = parseZodOrThrow<ReturnType<typeof saveLabClinicalReviewSchema.parse>>(
+      saveLabClinicalReviewSchema,
+      rawPayload
+    );
+    const reviewedAt = new Date();
+    return runSerializableTransaction(async (tx) => {
+      const review = await tx.labClinicalReview.upsert({
+        where: { testCode },
+        create: {
+          testCode,
+          ...input,
+          reviewerUserId: actor.userId,
+          reviewedAt,
+          reviewVersion: 1,
+        },
+        update: {
+          ...input,
+          reviewerUserId: actor.userId,
+          reviewedAt,
+          reviewVersion: { increment: 1 },
+        },
+      });
+      await auditService.record({
+        actorId: actor.userId,
+        action: AuditAction.LAB_CLINICAL_REVIEW_UPDATED,
+        resourceType: 'LabClinicalReview',
+        resourceId: review.id,
+        details: {
+          testCode,
+          status: review.status,
+          reviewVersion: review.reviewVersion,
+          reviewerRole: actor.role,
+        },
+      }, tx);
+      return review;
+    });
+  }
+
+  async listPatientSafeLabMasterTestLibrary(rawQuery: unknown) {
+    const query = parseZodOrThrow<ReturnType<typeof labMasterTestSearchQuerySchema.parse>>(
+      labMasterTestSearchQuerySchema,
+      rawQuery ?? {}
+    );
+    const result = searchLabMasterTestLibrary(query);
+    const reviews = await prisma.labClinicalReview.findMany({
+      where: { testCode: { in: result.items.map((item) => item.testCode) } },
+    });
+    const byCode = new Map(reviews.map((review: any) => [String(review.testCode).toUpperCase(), review]));
+    return {
+      ...result,
+      items: result.items.map((item) => {
+        const review = byCode.get(item.testCode.toUpperCase()) as any;
+        const merged = review
+          ? {
+              ...item,
+              clinicalReviewStatus: review.status,
+              specimenGuide: {
+                status: review.status,
+                specimenType: review.specimenType,
+                vacutainerOrContainer: review.tubeOrContainer,
+                additive: review.additive,
+                requiredVolume: review.requiredVolume,
+                collectionMethod: review.collectionMethod,
+                patientPreparation: review.patientPreparation,
+                precautions: review.precautions,
+                storageAndTransport: review.storageAndTransport,
+                rejectionCriteria: review.rejectionCriteria,
+                contraindications: review.contraindications,
+                reviewedBy: review.reviewerUserId,
+                reviewedAt: review.reviewedAt?.toISOString() ?? null,
+              },
+            }
+          : item;
+        return toPatientSafeLabMasterTest(merged);
+      }),
+    };
+  }
+
+  async getPartnerLabMasterLibrary(actor: { userId: string; role: UserRole }, rawQuery: unknown) {
+    await this.getOwnLabPartnerProfile(actor);
+    const query = parseZodOrThrow<ReturnType<typeof labMasterTestSearchQuerySchema.parse>>(
+      labMasterTestSearchQuerySchema,
+      rawQuery ?? {}
+    );
+    const result = searchLabMasterTestLibrary(query);
+    const reviews = await prisma.labClinicalReview.findMany({
+      where: { testCode: { in: result.items.map((item) => item.testCode) } },
+    });
+    const byCode = new Map(reviews.map((review: any) => [String(review.testCode).toUpperCase(), review]));
+    return {
+      ...result,
+      categories: LAB_MASTER_CATEGORIES,
+      items: result.items.map((item) => {
+        const review = byCode.get(item.testCode.toUpperCase()) as any;
+        return review
+          ? {
+              ...item,
+              clinicalReviewStatus: review.status,
+              specimenGuide: {
+                status: review.status,
+                specimenType: review.specimenType,
+                vacutainerOrContainer: review.tubeOrContainer,
+                additive: review.additive,
+                requiredVolume: review.requiredVolume,
+                collectionMethod: review.collectionMethod,
+                patientPreparation: review.patientPreparation,
+                precautions: review.precautions,
+                storageAndTransport: review.storageAndTransport,
+                rejectionCriteria: review.rejectionCriteria,
+                contraindications: review.contraindications,
+                reviewedBy: review.reviewerUserId,
+                reviewedAt: review.reviewedAt?.toISOString() ?? null,
+                reviewVersion: review.reviewVersion,
+                reviewNotes: review.reviewNotes,
+                methodNotes: review.methodNotes,
+              },
+            }
+          : item;
+      }),
+    };
   }
 
   async getLabTestMasterCatalog(actor: { userId: string; role: UserRole }) {
