@@ -78,6 +78,32 @@ export class ClinicalPrescriptionsService {
     };
   }
 
+  async listActiveEncounters(doctorUserId: string, role: UserRole) {
+    requireDoctor(role);
+    const encounters = await prisma.consultationEncounter.findMany({
+      where: {
+        doctorUserId,
+        status: ConsultationEncounterStatus.IN_PROGRESS,
+      },
+      orderBy: { startedAt: 'desc' },
+      take: 50,
+    });
+    const items = await Promise.all(encounters.map(async (encounter) => {
+      const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
+      return {
+        id: encounter.id,
+        patientId: encounter.patientId,
+        patientCode: patient?.patientId ?? null,
+        patientDisplayName: patient?.fullName ?? 'Patient',
+        doctorUserId: encounter.doctorUserId,
+        mode: encounter.mode,
+        status: encounter.status,
+        startedAt: encounter.startedAt,
+      };
+    }));
+    return { items, totalCount: items.length };
+  }
+
   async createEncounter(doctorUserId: string, role: UserRole, rawInput: unknown) {
     requireDoctor(role);
     const input = parsePrescriptionInput(createConsultationEncounterSchema, rawInput);
