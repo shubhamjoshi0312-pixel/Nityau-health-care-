@@ -26,6 +26,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<MedicalMemoryDocument['category'] | 'ALL'>('ALL');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [downloadError, setDownloadError] = useState('');
@@ -42,6 +43,19 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [user, isInitializing, t]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setError('');
+    try {
+      const result = await medicalMemoryApi.list();
+      setItems(result.items || []);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : t('मेडिकल रिकॉर्ड रीफ्रेश नहीं हो पाए।', 'Could not refresh medical records.'));
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleDownload = async (item: MedicalMemoryDocument) => {
     setDownloadingId(item.id);
@@ -89,7 +103,12 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.75rem', flexWrap: 'wrap' }}>
         <h2 style={{ marginTop: 0 }}>{t('मेडिकल टाइमलाइन', 'Medical timeline')}</h2>
-        <span className="badge">{filtered.length} {t('रिकॉर्ड', 'records')}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap' }}>
+          <span className="badge">{filtered.length} {t('रिकॉर्ड', 'records')}</span>
+          <button type="button" className="btn btn-secondary" onClick={() => void handleRefresh()} disabled={refreshing || downloadingId !== null}>
+            {refreshing ? t('रीफ्रेश हो रहा है…', 'Refreshing…') : t('रिकॉर्ड रीफ्रेश करें', 'Refresh records')}
+          </button>
+        </div>
       </div>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {downloadError && <div className="alert alert-error" role="alert">{downloadError}</div>}
