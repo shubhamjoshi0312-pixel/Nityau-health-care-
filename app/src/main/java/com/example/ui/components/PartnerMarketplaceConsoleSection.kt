@@ -87,8 +87,8 @@ fun PartnerMarketplaceConsoleSection(
     mutableStateOf<RemoteResourceState<RemotePartnerWorkspaceOverviewDto>>(
       if (!isServerSessionActive) {
         RemoteResourceState.OfflineLocalOnly(
-          noticeEn = "Local Offline / Sandbox Mode: Sign in with a server-authenticated partner account to manage your Partner Marketplace profile, catalog, slots, bookings, and payouts.",
-          noticeHi = "लोकल ऑफ़लाइन / सैंडबॉक्स मोड: अपना पार्टनर प्रोफ़ाइल, सेवा कैटलॉग, स्लॉट, बुकिंग और पेआउट प्रबंधित करने के लिए सर्वर-प्रमाणित पार्टनर खाते से लॉगिन करें।"
+          noticeEn = if (isLabPartner) "Local Offline / Sandbox Mode: Sign in with your verified lab account to manage your tests, prices, slots, bookings, and payouts." else "Local Offline / Sandbox Mode: Sign in with a server-authenticated partner account to manage your Partner Marketplace profile, services, slots, bookings, and payouts.",
+          noticeHi = if (isLabPartner) "लोकल ऑफ़लाइन मोड: अपनी लैब की जाँच, कीमत, स्लॉट, बुकिंग और पेआउट देखने के लिए सत्यापित लैब खाते से लॉगिन करें।" else "लोकल ऑफ़लाइन मोड: अपना पार्टनर प्रोफ़ाइल, सेवाएँ, स्लॉट, बुकिंग और पेआउट प्रबंधित करने के लिए सर्वर-प्रमाणित पार्टनर खाते से लॉगिन करें।"
         )
       } else {
         RemoteResourceState.Idle
