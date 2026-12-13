@@ -1083,6 +1083,22 @@ export class MarketplaceService {
             ErrorCodes.CONFLICT
           );
         }
+
+        const availableFutureSlotCount = await tx.partnerAvailabilitySlot.count({
+          where: {
+            partnerProfileId: existing.id,
+            slotStartTime: { gt: new Date() },
+            isBlocked: false,
+            bookedCount: { lt: tx.partnerAvailabilitySlot.fields.maxConcurrentCapacity },
+          },
+        });
+        if (availableFutureSlotCount === 0) {
+          throw new AppError(
+            'Add at least one future available time slot before accepting patient bookings.',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
       }
 
       const record = await tx.partnerProfile.update({
