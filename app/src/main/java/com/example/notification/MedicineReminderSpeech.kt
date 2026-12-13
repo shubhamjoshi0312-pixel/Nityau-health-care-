@@ -11,14 +11,14 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Speaks a short, privacy-preserving medication reminder.
- * Medication names and dosage are deliberately never spoken aloud.
+ * Speaks the same short Hindi reminder shown in the notification.
+ * Medicine names and dosage are never spoken aloud.
  */
 internal object MedicineReminderSpeech {
-  fun message(isHindi: Boolean): String =
-    if (isHindi) "दवाई लेने का समय हो गया है" else "It is time to take your medicine"
+  fun message(@Suppress("UNUSED_PARAMETER") isHindi: Boolean): String =
+    "दवाई लेने का समय हो गया है"
 
-  fun speak(context: Context, isHindi: Boolean, onFinished: () -> Unit) {
+  fun speak(context: Context, @Suppress("UNUSED_PARAMETER") isHindi: Boolean, onFinished: () -> Unit) {
     val mainHandler = Handler(Looper.getMainLooper())
     val finished = AtomicBoolean(false)
     var engine: TextToSpeech? = null
@@ -31,7 +31,7 @@ internal object MedicineReminderSpeech {
       }
     }
 
-    // A receiver must not keep the process alive indefinitely if a device has no TTS engine.
+    // A receiver must not keep the process alive indefinitely if a device has no Hindi TTS engine.
     mainHandler.postDelayed({ finish() }, 12_000L)
 
     try {
@@ -41,16 +41,14 @@ internal object MedicineReminderSpeech {
           return@TextToSpeech
         }
 
-        val requestedLocale = if (isHindi) Locale("hi", "IN") else Locale.US
-        val requestedResult = engine?.setLanguage(requestedLocale)
-        val actualMessage = if (
+        val requestedResult = engine?.setLanguage(Locale("hi", "IN"))
+        if (
           requestedResult == TextToSpeech.LANG_MISSING_DATA ||
           requestedResult == TextToSpeech.LANG_NOT_SUPPORTED
         ) {
-          engine?.setLanguage(Locale.US)
-          message(false)
-        } else {
-          message(isHindi)
+          // Never substitute English: the user's reminder preference is Hindi-only.
+          finish()
+          return@TextToSpeech
         }
 
         engine?.setAudioAttributes(
@@ -70,7 +68,7 @@ internal object MedicineReminderSpeech {
           putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
         }
         val result = engine?.speak(
-          actualMessage,
+          message(true),
           TextToSpeech.QUEUE_FLUSH,
           params,
           "ayuvdwar_medicine_reminder"
