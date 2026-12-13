@@ -80,6 +80,11 @@ export class ClinicalPrescriptionsService {
 
   async listActiveEncounters(doctorUserId: string, role: UserRole) {
     requireDoctor(role);
+    const doctorProfile = await prisma.partnerProfile.findUnique({ where: { userId: doctorUserId } });
+    if (!doctorProfile || doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+        doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED) {
+      throw AppError.forbidden('An actively verified doctor partner profile is required to view recoverable consultations.');
+    }
     const encounters = await prisma.consultationEncounter.findMany({
       where: {
         doctorUserId,
