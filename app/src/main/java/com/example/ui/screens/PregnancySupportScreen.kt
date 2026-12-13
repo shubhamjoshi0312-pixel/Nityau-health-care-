@@ -1,0 +1,209 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.data.local.dao.PregnancyProfileDao
+import com.example.data.local.entity.PregnancyProfileEntity
+import com.example.domain.PregnancyDateCalculator
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.util.UUID
+
+@Composable
+fun PregnancySupportScreen(
+  patientId: String,
+  dao: PregnancyProfileDao,
+  isHindi: Boolean,
+  canEdit: Boolean,
+  onBack: () -> Unit
+) {
+  val scope = rememberCoroutineScope()
+  val pregnancies by dao.getPregnanciesForPatient(patientId).collectAsState(initial = emptyList())
+  val activePregnancy by dao.getActivePregnancy(patientId).collectAsState(initial = null)
+  var lmpText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.lmpDate.orEmpty()) }
+  var reportedEddText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.reportedClinicianEdd.orEmpty()) }
+  var sourceText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.eddConfirmationSource.orEmpty()) }
+  var dateError by remember { mutableStateOf<String?>(null) }
+  var showConsent by remember { mutableStateOf(false) }
+  var showDeliveryEntry by remember { mutableStateOf(false) }
+  var deliveryText by remember { mutableStateOf("") }
+  var savedMessage by remember { mutableStateOf<String?>(null) }
+  val lmp = PregnancyDateCalculator.parseLmp(lmpText)
+  val estimate = lmp?.let { PregnancyDateCalculator.estimate(it, LocalDate.now()) }
+
+  Column(
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp)
+  ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+      Text(if (isHindi) "मातृ एवं गर्भावस्था सहायता" else "Maternal & Pregnancy Support", style = MaterialTheme.typography.titleLarge)
+      TextButton(onClick = onBack) { Text(if (isHindi) "वापस" else "Back") }
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+      Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(if (isHindi) "महत्वपूर्ण सुरक्षा सूचना" else "Important safety information", style = MaterialTheme.typography.titleMedium)
+        Text(if (isHindi)
+          "यह सुविधा डॉक्टर का विकल्प या बीमारी की जाँच नहीं है। खून आना, तेज पेट दर्द, बेहोशी, दौरा, साँस लेने में कठिनाई, तेज सिरदर्द/धुंधला दिखना या बच्चे की हलचल कम होना—तुरंत नज़दीकी अस्पताल/आपातकालीन सेवा से संपर्क करें।"
+        else
+          "This feature does not diagnose or replace a clinician. Bleeding, severe abdominal pain, fainting, seizure, breathing difficulty, severe headache/vision changes, or reduced fetal movement need immediate emergency assessment.")
+      }
+    }
+    Text(if (isHindi) "गर्भावस्था की तारीखें" else "Pregnancy dates", style = MaterialTheme.typography.titleMedium)
+    OutlinedTextField(
+      value = lmpText,
+      onValueChange = { lmpText = it.trim(); dateError = null; savedMessage = null },
+      label = { Text(if (isHindi) "अंतिम माहवारी का पहला दिन (YYYY-MM-DD)" else "First day of last period (YYYY-MM-DD)") },
+      supportingText = { Text(if (isHindi) "तारीख पक्की न हो तो डॉक्टर से पुष्टि करें।" else "If unsure, ask a clinician to confirm.") },
+      isError = dateError != null,
+      modifier = Modifier.fillMaxWidth().testTag("pregnancy_lmp_input")
+    )
+    if (dateError != null) Text(dateError!!, color = MaterialTheme.colorScheme.error)
+    if (estimate != null) {
+      Card {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(if (isHindi) "अनुमानित गर्भ-अवधि" else "Estimated gestational age", style = MaterialTheme.typography.titleSmall)
+          Text(estimate.gestationalAgeLabel, style = MaterialTheme.typography.headlineSmall)
+          Text((if (isHindi) "अनुमानित प्रसव तिथि: " else "Estimated due date: ") + estimate.estimatedDueDate)
+          Text(if (isHindi) "यह केवल LMP से निकला अनुमान है; डॉक्टर/अल्ट्रासाउंड की पुष्टि अलग से आवश्यक हो सकती है।" else "This is an LMP-based estimate only; clinician/ultrasound dating may differ.")
+        }
+      }
+    } else if (lmpText.isNotBlank()) {
+      Text(if (isHindi) "इस तारीख से सुरक्षित अनुमान नहीं बन पाया। तारीख जाँचें या डॉक्टर से पुष्टि करें।" else "A safe estimate cannot be calculated from this date. Check it or ask a clinician.")
+    }
+    OutlinedTextField(
+      value = reportedEddText,
+      onValueChange = { reportedEddText = it.trim(); savedMessage = null },
+      label = { Text(if (isHindi) "डॉक्टर द्वारा बताई गई तारीख (यदि हो)" else "Due date told by clinician (if any)") },
+      supportingText = { Text(if (isHindi) "यह मरीज द्वारा बताई गई जानकारी है—ऐप इसे सत्यापित नहीं मानता।" else "Patient-reported only; the app does not verify it.") },
+      modifier = Modifier.fillMaxWidth().testTag("pregnancy_reported_edd_input")
+    )
+    OutlinedTextField(
+      value = sourceText,
+      onValueChange = { sourceText = it },
+      label = { Text(if (isHindi) "तारीख का स्रोत / नोट (वैकल्पिक)" else "Source / note (optional)") },
+      modifier = Modifier.fillMaxWidth()
+    )
+    if (canEdit) {
+      Button(onClick = {
+        val parsed = if (lmpText.isBlank()) null else PregnancyDateCalculator.parseLmp(lmpText)
+        val reported = if (reportedEddText.isBlank()) null else runCatching { LocalDate.parse(reportedEddText) }.getOrNull()
+        if (lmpText.isNotBlank() && parsed == null) {
+          dateError = if (isHindi) "तारीख YYYY-MM-DD में सही लिखें।" else "Enter a valid date in YYYY-MM-DD format."
+        } else if (reportedEddText.isNotBlank() && reported == null) {
+          dateError = if (isHindi) "डॉक्टर द्वारा बताई गई तारीख सही लिखें।" else "Enter a valid reported due date."
+        } else {
+          showConsent = true
+        }
+      }, modifier = Modifier.fillMaxWidth().testTag("pregnancy_save_button")) {
+        Text(if (isHindi) "सुरक्षित करें" else "Save")
+      }
+    } else {
+      Text(if (isHindi) "रिकॉर्ड बदलने के लिए सक्रिय सर्वर-प्रमाणित मरीज लॉगिन आवश्यक है।" else "An active server-authenticated patient session is required to edit this record.")
+    }
+    if (savedMessage != null) Text(savedMessage!!, color = MaterialTheme.colorScheme.primary)
+    if (activePregnancy != null && canEdit) {
+      TextButton(onClick = { showDeliveryEntry = true }) {
+        Text(if (isHindi) "प्रसव हो गया है — तारीख दर्ज करें" else "Delivery completed — record date")
+      }
+    }
+    if (pregnancies.any { it.pregnancyStatus != "ACTIVE" }) {
+      Text(if (isHindi) "पिछले गर्भावस्था रिकॉर्ड" else "Previous pregnancy records", style = MaterialTheme.typography.titleMedium)
+      pregnancies.filter { it.pregnancyStatus != "ACTIVE" }.forEach { item ->
+        Text("• " + (item.actualDeliveryDate ?: item.lmpDate ?: "") + " — " + item.pregnancyStatus)
+      }
+    }
+    Text(if (isHindi)
+      "अभी इस स्क्रीन का रिकॉर्ड इसी डिवाइस के सुरक्षित ऐप डेटाबेस में रखा जाता है; वेबसाइट/दूसरे डिवाइस से सिंक अभी उपलब्ध नहीं है।"
+    else
+      "At this stage, this record is stored in this device's app database only; website and cross-device sync are not yet available.",
+      style = MaterialTheme.typography.bodySmall)
+  }
+
+  if (showConsent) {
+    AlertDialog(
+      onDismissRequest = { showConsent = false },
+      title = { Text(if (isHindi) "गर्भावस्था रिकॉर्ड की सहमति" else "Consent to save pregnancy record") },
+      text = { Text(if (isHindi)
+        "आपकी गर्भावस्था की तारीखें इस डिवाइस पर निजी स्वास्थ्य रिकॉर्ड के रूप में सेव होंगी। यह अभी सर्वर या वेबसाइट पर सिंक नहीं होगा। क्या आप सहमत हैं?"
+      else
+        "Your pregnancy dates will be saved as a private health record on this device. They will not sync to the server or website yet. Do you consent?") },
+      confirmButton = {
+        TextButton(onClick = {
+          showConsent = false
+          scope.launch {
+            val now = System.currentTimeMillis()
+            dao.upsert(PregnancyProfileEntity(
+              id = activePregnancy?.id ?: UUID.randomUUID().toString(),
+              patientId = patientId,
+              lmpDate = lmpText.takeIf { it.isNotBlank() },
+              lmpDateCertain = lmpText.isNotBlank(),
+              reportedClinicianEdd = reportedEddText.takeIf { it.isNotBlank() },
+              eddConfirmationSource = sourceText.takeIf { it.isNotBlank() },
+              pregnancyStatus = "ACTIVE",
+              createdAt = activePregnancy?.createdAt ?: now,
+              updatedAt = now
+            ))
+            savedMessage = if (isHindi) "गर्भावस्था रिकॉर्ड इस डिवाइस पर सेव हो गया।" else "Pregnancy record saved on this device."
+          }
+        }) { Text(if (isHindi) "सहमत हूँ और सेव करें" else "Agree & save") }
+      },
+      dismissButton = { TextButton(onClick = { showConsent = false }) { Text(if (isHindi) "रद्द करें" else "Cancel") } }
+    )
+  }
+  if (showDeliveryEntry) {
+    AlertDialog(
+      onDismissRequest = { showDeliveryEntry = false },
+      title = { Text(if (isHindi) "प्रसव की तारीख" else "Delivery date") },
+      text = {
+        OutlinedTextField(
+          value = deliveryText,
+          onValueChange = { deliveryText = it },
+          label = { Text("YYYY-MM-DD") }
+        )
+      },
+      confirmButton = {
+        TextButton(onClick = {
+          val parsed = runCatching { LocalDate.parse(deliveryText) }.getOrNull()
+          val current = activePregnancy
+          if (parsed != null && current != null && !parsed.isAfter(LocalDate.now())) {
+            scope.launch {
+              dao.recordDelivery(patientId, current.id, parsed.toString(), System.currentTimeMillis())
+              savedMessage = if (isHindi) "प्रसव की तारीख सेव हो गई।" else "Delivery date saved."
+              showDeliveryEntry = false
+            }
+          } else {
+            dateError = if (isHindi) "प्रसव की सही पिछली तारीख लिखें।" else "Enter a valid past delivery date."
+            showDeliveryEntry = false
+          }
+        }) { Text(if (isHindi) "सेव करें" else "Save") }
+      },
+      dismissButton = { TextButton(onClick = { showDeliveryEntry = false }) { Text(if (isHindi) "रद्द करें" else "Cancel") } }
+    )
+  }
+}
