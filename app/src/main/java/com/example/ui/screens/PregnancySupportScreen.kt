@@ -14,6 +14,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ fun PregnancySupportScreen(
   var lmpText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.lmpDate.orEmpty()) }
   var reportedEddText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.reportedClinicianEdd.orEmpty()) }
   var sourceText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.eddConfirmationSource.orEmpty()) }
+  var lmpDateCertain by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.lmpDateCertain ?: false) }
   var dateError by remember { mutableStateOf<String?>(null) }
   var showConsent by remember { mutableStateOf(false) }
   var showDeliveryEntry by remember { mutableStateOf(false) }
@@ -84,6 +86,10 @@ fun PregnancySupportScreen(
       modifier = Modifier.fillMaxWidth().testTag("pregnancy_lmp_input")
     )
     if (dateError != null) Text(dateError!!, color = MaterialTheme.colorScheme.error)
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+      Checkbox(checked = lmpDateCertain, onCheckedChange = { lmpDateCertain = it })
+      Text(if (isHindi) "मुझे यह तारीख निश्चित रूप से याद है" else "I am sure about this date", modifier = Modifier.padding(top = 12.dp))
+    }
     if (estimate != null) {
       Card {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -162,7 +168,7 @@ fun PregnancySupportScreen(
               id = activePregnancy?.id ?: UUID.randomUUID().toString(),
               patientId = patientId,
               lmpDate = lmpText.takeIf { it.isNotBlank() },
-              lmpDateCertain = lmpText.isNotBlank(),
+              lmpDateCertain = lmpDateCertain,
               reportedClinicianEdd = reportedEddText.takeIf { it.isNotBlank() },
               eddConfirmationSource = sourceText.takeIf { it.isNotBlank() },
               pregnancyStatus = "ACTIVE",
