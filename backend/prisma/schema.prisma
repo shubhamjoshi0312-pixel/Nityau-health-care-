@@ -482,6 +482,7 @@ model StaffAvailability {
   status             StaffAvailabilityStatus @default(AVAILABLE)
   cancellationReason String?
   cancelledAt        DateTime?
+  servicePincode     String?
   assignments        HomeCareAssignment[]
   createdAt          DateTime                @default(now())
   updatedAt          DateTime                @updatedAt
@@ -489,6 +490,7 @@ model StaffAvailability {
   @@unique([staffUserId, serviceDate, shiftType])
   @@index([serviceDate, serviceType, shiftType, status])
   @@index([staffUserId, status])
+  @@index([servicePincode, serviceDate, serviceType, shiftType, status])
 }
 
 /// Raw PostgreSQL partial unique indexes enforced via migration
@@ -600,6 +602,7 @@ model PartnerProfile {
   rejectionReason             String?
   isPubliclyListed            Boolean                    @default(false)
   isAcceptingBookings         Boolean                    @default(false)
+  weeklyScheduleJson          String?
   payoutAccounts              PartnerPayoutAccount[]
   serviceCatalog              PartnerServiceCatalog[]
   labTestSelections           PartnerLabTestSelection[]
@@ -614,6 +617,7 @@ model PartnerProfile {
 
   @@index([partnerCategory, verificationStatus, isPubliclyListed])
   @@index([serviceCity, servicePincode])
+  @@index([servicePincode])
 }
 
 model PartnerPayoutAccount {
