@@ -236,7 +236,7 @@ describe('Lab clinical review service', () => {
     assert.equal(homeResults.length, 1);
     assert.equal(centerResults.length, 1);
     assert.equal(centerResults[0].service.centerVisitAvailable, true);
-    assert.equal(centerResults[0].service.preparationInstructions, 'Follow the laboratory instructions.');
+    assert.match(centerResults[0].service.preparationInstructions, /published only after qualified review/i);
   });
 
 });
