@@ -26,10 +26,11 @@ Neon staging database only; it is not a production deployment procedure.
 4. `20261119000000_cp45_partner_service_marketplace`
 5. `20261208020000_cp46_marketplace_audit_columns`
 6. `20261209000000_medical_records_google_drive`
+7. `20261213000000_lab_dual_fulfillment`
 
 The workflow performs database identity and read-only preflight checks,
 validates the Prisma schema, runs `prisma migrate deploy`, then checks that
-all six migrations are recorded as finished and the required extension is
+all seven migrations are recorded as finished and the required extension is
 active. Do not bypass a failed preflight or manually execute migration SQL.
 
 ## After a successful run
