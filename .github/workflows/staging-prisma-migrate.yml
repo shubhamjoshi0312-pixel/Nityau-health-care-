@@ -402,7 +402,7 @@ jobs:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
         run: npm run migrate:deploy
 
-      - name: Verify post-migration schema status and 12-migration invariants
+      - name: Verify post-migration schema status and 11-migration invariants
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
