@@ -5191,10 +5191,26 @@ export class MarketplaceService {
       rawPayload
     );
 
+    const actorProfile = await prisma.partnerProfile.findUnique({
+      where: { userId: partnerActor.userId },
+    });
+    if (!actorProfile) {
+      throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
     const existingByIdempotency = await prisma.partnerPayoutRequest.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      // Idempotency keys are globally unique. Never return another partner's
+      // payout request when a different account reuses or guesses the key.
+      if (existingByIdempotency.partnerProfileId !== actorProfile.id) {
+        throw new AppError(
+          'Idempotency key is already in use',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       return existingByIdempotency;
     }
 
