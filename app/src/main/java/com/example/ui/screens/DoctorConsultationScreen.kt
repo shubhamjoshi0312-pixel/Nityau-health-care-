@@ -65,6 +65,7 @@ fun DoctorConsultationScreen(
   var issued by remember { mutableStateOf(false) }
   var savedDraftContent by remember { mutableStateOf<String?>(null) }
   var recoverableEncounters by remember { mutableStateOf<JSONArray?>(null) }
+  var incomingVideoConsultations by remember { mutableStateOf<JSONArray?>(null) }
 
   fun showResult(result: BackendApiResult<JSONObject>, onSuccess: (JSONObject) -> Unit) {
     when (result) {
@@ -154,6 +155,41 @@ fun DoctorConsultationScreen(
         }
       }
       return@Column
+    }
+
+    Text(if (isHindi) "आने वाली वीडियो कॉल" else "Incoming video consultations", style = MaterialTheme.typography.titleMedium)
+    Button(enabled = !busy, onClick = {
+      busy = true
+      scope.launch {
+        val result = backendClient.executeJsonRequest(
+          method = "GET", path = "/api/v1/doctor/video-consultations/invitations",
+          responseParser = { it }
+        )
+        showResult(result) { data ->
+          incomingVideoConsultations = data.optJSONArray("items") ?: JSONArray()
+          status = if (isHindi) "आने वाली वीडियो कॉल की सूची अपडेट हो गई।" else "Incoming video consultation list refreshed."
+        }
+        busy = false
+      }
+    }) { Text(if (isHindi) "आने वाली कॉल देखें" else "Refresh incoming calls") }
+
+    incomingVideoConsultations?.let { items ->
+      if (items.length() == 0) {
+        Text(if (isHindi) "अभी कोई वीडियो कॉल अनुरोध नहीं है।" else "There are no incoming video consultation requests.")
+      }
+      for (index in 0 until items.length()) {
+        val item = items.optJSONObject(index)
+        if (item != null) {
+          Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(item.optString("patientDisplayName", "Patient"), style = MaterialTheme.typography.titleMedium)
+              Text(if (isHindi) "वीडियो परामर्श का अनुरोध" else "Video consultation request")
+              Text(item.optString("requestedAt"))
+              Text(if (isHindi) "कॉल स्वीकार करने की सुविधा अभी जोड़ी जा रही है।" else "Call acceptance is being integrated.")
+            }
+          }
+        }
+      }
     }
 
     Text(if (isHindi) "पहले से शुरू परामर्श जारी रखें" else "Continue an unfinished consultation", style = MaterialTheme.typography.titleMedium)
