@@ -240,6 +240,37 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       role: UserRole.CLINICAL_ADMIN,
     });
 
+    const clinicalQueueBefore = await request(app)
+      .get('/api/v1/admin/marketplace/lab-master-tests/clinical-review')
+      .set('Authorization', `Bearer ${tokenClinicalAdmin}`);
+    assert.equal(clinicalQueueBefore.status, 200);
+    assert.ok(clinicalQueueBefore.body.data.totalCount >= 110);
+
+    const clinicalReviewSaved = await request(app)
+      .patch('/api/v1/admin/marketplace/lab-master-tests/LAB-HEM-CBC/clinical-review')
+      .set('Authorization', `Bearer ${tokenClinicalAdmin}`)
+      .send({
+        status: 'VERIFIED',
+        specimenType: 'Whole blood as specified by the laboratory method',
+        tubeOrContainer: 'EDTA tube as specified by the validated analyzer SOP',
+        additive: 'EDTA as specified by the tube manufacturer and method',
+        requiredVolume: 'Minimum volume defined by the performing laboratory method',
+        collectionMethod: 'Qualified phlebotomy staff follow the current approved collection SOP.',
+        patientPreparation: 'No universal fasting instruction; follow the ordering clinician and laboratory instructions.',
+        precautions: 'Confirm patient identity, label at collection, and apply patient-specific precautions.',
+        storageAndTransport: 'Follow the validated method-specific time and temperature limits.',
+        rejectionCriteria: 'Reject mislabeled, leaking, clotted or otherwise unsuitable samples per approved SOP.',
+        contraindications: 'Record any test-specific precautions from the current validated method; do not infer none.',
+        reviewNotes: 'Reviewed against the current laboratory SOP and analyzer instructions.',
+      });
+    assert.equal(clinicalReviewSaved.status, 200);
+    assert.equal(clinicalReviewSaved.body.data.status, 'VERIFIED');
+
+    const financeClinicalReviewDenied = await request(app)
+      .get('/api/v1/admin/marketplace/lab-master-tests/clinical-review')
+      .set('Authorization', `Bearer ${tokenFinanceAdmin ?? ''}`);
+
+
     const ownerId = 'owner-admin-day4-001';
     testPrismaAdapter.seedTestUser({
       id: ownerId,
