@@ -721,6 +721,7 @@ fun PatientPortalScreen(
           PregnancySupportScreen(
             patientId = effectivePatientId,
             dao = db.pregnancyProfileDao(),
+            appointmentDao = db.pregnancyAppointmentDao(),
             isHindi = isHindi,
             canEdit = isServerAuthenticated && !isReadOnlyGuest,
             onBack = { activeTab = NavigationTab.HOME }
