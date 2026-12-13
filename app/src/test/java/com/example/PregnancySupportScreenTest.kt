@@ -77,7 +77,7 @@ class PregnancySupportScreenTest {
   fun savingRequiresConsentAndPersistsOnlyPatientReportedDates() {
     val db = createDatabase()
     composeRule.setContent {
-      PregnancySupportScreen(
+      if (showPregnancyContent) PregnancySupportScreen(
         patientId = "pregnancy_ui_patient",
         dao = db.pregnancyProfileDao(),
         isHindi = true,
@@ -107,7 +107,7 @@ class PregnancySupportScreenTest {
   fun dismissingConsentDoesNotPersistPregnancyDates() {
     val db = createDatabase()
     composeRule.setContent {
-      PregnancySupportScreen(
+      if (showPregnancyContent) PregnancySupportScreen(
         patientId = "pregnancy_consent_cancel",
         dao = db.pregnancyProfileDao(),
         isHindi = true,
@@ -130,7 +130,7 @@ class PregnancySupportScreenTest {
   fun readOnlySessionCannotSeeSaveControl() {
     val db = createDatabase()
     composeRule.setContent {
-      PregnancySupportScreen(
+      if (showPregnancyContent) PregnancySupportScreen(
         patientId = "pregnancy_read_only",
         dao = db.pregnancyProfileDao(),
         isHindi = true,
