@@ -239,4 +239,67 @@ describe('Lab clinical review service', () => {
     assert.match(centerResults[0].service.preparationInstructions, /published only after qualified review/i);
   });
 
+
+  it('allows a verified lab to turn bookings ON after a master-library test is approved and a future slot exists', async () => {
+    const labActor = { userId: 'booking-toggle-lab-id', role: UserRole.LAB };
+    adapter.seedTestUser({
+      id: labActor.userId,
+      mobile: '9000000004',
+      role: UserRole.LAB,
+      fullName: 'Booking Toggle Laboratory',
+    });
+    await adapter.partnerProfile.create({
+      data: {
+        id: 'booking-toggle-profile-id',
+        userId: labActor.userId,
+        partnerCategory: 'LABORATORY',
+        verificationStatus: 'VERIFIED_APPROVED',
+        displayName: 'Booking Toggle Laboratory',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        isPubliclyListed: false,
+        isAcceptingBookings: false,
+        licenseExpiryDate: new Date('2035-01-01T00:00:00.000Z'),
+      },
+    });
+    const service = await adapter.partnerServiceCatalog.create({
+      data: {
+        id: 'booking-toggle-service-id',
+        partnerProfileId: 'booking-toggle-profile-id',
+        serviceCode: 'LAB-HEM-CBC',
+        title: 'Complete Blood Count',
+        titleHindi: 'सीबीसी',
+        description: 'Complete blood count test',
+        deliveryMode: 'SAMPLE_PICKUP',
+        homeCollectionAvailable: true,
+        centerVisitAvailable: true,
+        basePricePaise: 25000,
+        homeVisitFeePaise: 5000,
+        durationMinutes: 30,
+        preparationInstructions: 'Follow the laboratory instructions.',
+        approvalStatus: 'APPROVED',
+        isActive: true,
+      },
+    });
+    const starts = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await adapter.partnerAvailabilitySlot.create({
+      data: {
+        id: 'booking-toggle-slot-id',
+        partnerProfileId: 'booking-toggle-profile-id',
+        serviceCatalogId: service.id,
+        slotStartTime: starts,
+        slotEndTime: new Date(starts.getTime() + 30 * 60 * 1000),
+        maxConcurrentCapacity: 1,
+        bookedCount: 0,
+        isBlocked: false,
+      },
+    });
+
+    const updated = await marketplaceService.updateOwnPartnerProfile(labActor, {
+      isAcceptingBookings: true,
+    });
+    assert.equal(updated.isAcceptingBookings, true);
+    assert.equal(updated.isPubliclyListed, true);
+  });
+
 });
