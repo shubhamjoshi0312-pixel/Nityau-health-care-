@@ -1083,7 +1083,7 @@ fun PatientMarketplaceSection(
                   serviceCatalogId = svc.id,
                   availabilitySlotId = slotId,
                   fulfillmentMode = if (isLabBooking) selectedLabFulfillmentMode else null,
-                  patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() },
+                  patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() && (!isLabBooking || isHomeSampleCollection) },
                   clinicalNotes = bookingClinicalNotesInput.trim().takeIf { it.isNotEmpty() }
                 )
               )
