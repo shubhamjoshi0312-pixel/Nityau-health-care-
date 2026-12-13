@@ -2210,4 +2210,49 @@ class NityaAyuSecurityAndPersistenceTest {
       logoutServer.stop(0)
     }
   }
+
+  @Test
+  fun pregnancyDateEditsAppendPatientScopedHistoryWithoutDuplicateNoOpEvents() = runBlocking {
+    val dao = db.pregnancyProfileDao()
+    val original = PregnancyProfileEntity(
+      id = "preg_history_1",
+      patientId = "patient_history_A",
+      lmpDate = "2026-01-10",
+      lmpDateCertain = true,
+      reportedClinicianEdd = "2026-10-17",
+      eddConfirmationSource = "Patient reported clinician advice",
+      createdAt = 100L,
+      updatedAt = 100L
+    )
+
+    dao.upsertWithHistory(original, "Initial patient entry")
+    val changed = original.copy(
+      lmpDate = "2026-01-14",
+      lmpDateCertain = false,
+      reportedClinicianEdd = "2026-10-21",
+      eddConfirmationSource = "Updated after clinician review",
+      updatedAt = 200L
+    )
+    dao.upsertWithHistory(changed, "Updated according to ultrasound report")
+
+    val history = dao.getHistory("patient_history_A", "preg_history_1").first()
+    assertEquals("Both initial entry and date edit must be recorded", 2, history.size)
+    val edit = history.first { it.eventType == "DATES_UPDATED" }
+    assertEquals("2026-01-10", edit.previousLmpDate)
+    assertEquals("2026-01-14", edit.newLmpDate)
+    assertEquals(true, edit.previousLmpCertain)
+    assertEquals(false, edit.newLmpCertain)
+    assertEquals("2026-10-17", edit.previousReportedEdd)
+    assertEquals("2026-10-21", edit.newReportedEdd)
+    assertEquals("Updated according to ultrasound report", edit.changeReason)
+    assertTrue("Another patient must not read this pregnancy history", dao.getHistory("patient_history_B", "preg_history_1").first().isEmpty())
+
+    // Saving unchanged dates updates the current row but must not create a misleading audit event.
+    dao.upsertWithHistory(changed.copy(updatedAt = 300L), "No date change")
+    assertEquals("No-op save must not add another history event", 2, dao.getHistory("patient_history_A", "preg_history_1").first().size)
+
+    assertEquals(2, dao.deleteAllHistoryForPatient("patient_history_A"))
+    assertTrue("Patient logout cleanup must remove date history", dao.getHistory("patient_history_A", "preg_history_1").first().isEmpty())
+  }
+
 }
