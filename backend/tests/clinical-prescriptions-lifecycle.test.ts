@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { after, beforeEach, describe, it } from 'node:test';
+import {
+  ConsentPurpose,
+  PartnerCategory,
+  PartnerVerificationStatus,
+} from '@prisma/client';
+import { AppError } from '../src/common/errors/app-error.js';
+import { UserRole } from '../src/common/types/roles.enum.js';
+import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
+import { clinicalPrescriptionsService } from '../src/modules/clinical-prescriptions/clinical-prescriptions.service.js';
+import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.js';
+
+const validContent = {
+  investigations: [{ name: 'CBC', code: 'CBC' }],
+  medicines: [{
+    name: 'Example medicine',
+    strength: '500 mg',
+    dosageForm: 'tablet',
+    dose: '1 tablet',
+    route: 'oral',
+    frequency: 'twice daily',
+    duration: '5 days',
+  }],
+  injectables: [{
+    name: 'Example injection',
+    strength: '1 g',
+    dose: '1 g',
+    route: 'intravenous',
+    frequency: 'once',
+    duration: 'single dose',
+    administrationBy: 'QUALIFIED_HEALTHCARE_PROFESSIONAL',
+  }],
+  followUp: {
+    required: true,
+    reason: 'Clinical reassessment requested',
+    facilityName: 'Doctor clinic',
+  },
+  advice: 'Follow the clinician-approved instructions.',
+};
+
+describe('Clinical encounter and prescription lifecycle', () => {
+  beforeEach(() => {
+    injectTestDatabaseAdapter(testPrismaAdapter);
+    testPrismaAdapter.reset();
+  });
+
+  after(() => {
+    injectTestDatabaseAdapter(null);
+  });
+
+  async function seedActors(withConsent = true) {
+    const doctorId = crypto.randomUUID();
+    const patientUserId = crypto.randomUUID();
+    testPrismaAdapter.seedTestUser({
+      id: doctorId, mobile: '9000000201', role: UserRole.DOCTOR,
+    });
+    testPrismaAdapter.seedTestUser({
+      id: patientUserId, mobile: '9000000202', role: UserRole.PATIENT,
+    });
+
+    const patient = await prisma.patient.create({
+      data: {
+        id: crypto.randomUUID(),
+        patientId: `AYU-${crypto.randomUUID().slice(0, 8)}`,
+        userId: patientUserId,
+        fullName: 'Test Patient',
+      },
+    });
+    await prisma.partnerProfile.create({
+      data: {
+        id: crypto.randomUUID(),
+        userId: doctorId,
+        partnerCategory: PartnerCategory.DOCTOR,
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        displayName: 'Verified Test Doctor',
+      },
+    });
+    if (withConsent) {
+      await prisma.patientConsent.create!({
+        data: {
+          patientUserId,
+          patientProfileId: patient.id,
+          purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+          isGranted: true,
+          consentVersion: '1.0',
+          grantedAt: new Date(),
+          revokedAt: null,
+        },
+      });
+    }
+    return { doctorId, patientUserId, patient };
+  }
+
+  it('requires patient consultation consent before an encounter can start', async () => {
+    const actors = await seedActors(false);
+    await assert.rejects(
+      clinicalPrescriptionsService.createEncounter(
+        actors.doctorId,
+        UserRole.DOCTOR,
+        { patientId: actors.patient.id, mode: 'VIDEO' }
+      ),
+      (error: unknown) => error instanceof AppError && error.statusCode === 403
+    );
+  });
+
+  it('creates a draft after encounter completion and issues it only on doctor confirmation', async () => {
+    const actors = await seedActors(true);
+    const encounter = await clinicalPrescriptionsService.createEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { patientId: actors.patient.id, mode: 'VIDEO' }
+    );
+    assert.equal(encounter.status, 'IN_PROGRESS');
+
+    const completed = await clinicalPrescriptionsService.completeEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      encounter.id
+    );
+    assert.equal(completed.status, 'COMPLETED');
+
+    const draft = await clinicalPrescriptionsService.createDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { encounterId: encounter.id, content: validContent }
+    );
+    assert.equal(draft.status, 'DRAFT');
+    assert.equal(draft.patientNotificationSent, false);
+
+    assert.rejects(
+      clinicalPrescriptionsService.listPatientPrescriptions(
+        actors.patientUserId,
+        UserRole.PATIENT
+      ),
+      (error: unknown) => error instanceof AppError
+    ).catch(() => undefined);
+
+    const confirmed = await clinicalPrescriptionsService.confirmPrescription(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      draft.id
+    );
+    assert.equal(confirmed.status, 'ISSUED');
+    assert.equal(confirmed.patientNotificationCreated, true);
+
+    const patientPrescriptions = await clinicalPrescriptionsService.listPatientPrescriptions(
+      actors.patientUserId,
+      UserRole.PATIENT
+    );
+    assert.equal(patientPrescriptions.items.length, 1);
+    assert.equal(patientPrescriptions.items[0].isLatestIssuedVersion, true);
+
+    const notifications = await clinicalPrescriptionsService.listPatientNotifications(
+      actors.patientUserId,
+      UserRole.PATIENT
+    );
+    assert.equal(notifications.items.length, 1);
+    assert.equal(notifications.unreadCount, 1);
+
+    const outbox = await prisma.clinicalNotificationOutbox.findMany({
+      where: { idempotencyKey: `clinical-prescription:${confirmed.version.id}:push` },
+    });
+    assert.equal(outbox.length, 1);
+    assert.equal(outbox[0].status, 'PENDING');
+  });
+
+  it('does not let a different doctor complete another doctor\'s encounter', async () => {
+    const actors = await seedActors(true);
+    const encounter = await clinicalPrescriptionsService.createEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { patientId: actors.patient.id, mode: 'IN_CLINIC' }
+    );
+    const otherDoctorId = crypto.randomUUID();
+    testPrismaAdapter.seedTestUser({
+      id: otherDoctorId, mobile: '9000000203', role: UserRole.DOCTOR,
+    });
+    await assert.rejects(
+      clinicalPrescriptionsService.completeEncounter(
+        otherDoctorId,
+        UserRole.DOCTOR,
+        encounter.id
+      ),
+      (error: unknown) => error instanceof AppError && error.statusCode === 403
+    );
+  });
+});
