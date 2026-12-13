@@ -16,6 +16,7 @@ on:
     branches:
       - main
       - fix/integrated-pan-india-readiness
+      - feature/maternal-health-support
     paths:
       - 'app/**'
       - 'gradle/**'
