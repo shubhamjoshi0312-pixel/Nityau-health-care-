@@ -699,82 +699,193 @@ fun PartnerMarketplaceConsoleSection(
                     }
                   }
                 }
-                if (isLabPartner) {
-                  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (isLabPartner && usesLabSelectionApi) {
+                  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                      text = if (isHindi) "लैब जाँच मास्टर सूची (संदर्भ)" else "Lab Test Master List (Reference)",
+                      text = if (isHindi) "लैब की जाँच सूची" else "Laboratory Test Library",
                       fontWeight = FontWeight.SemiBold,
                       fontSize = 13.sp,
                       color = StaffNavy
                     )
-                    ExposedDropdownMenuBox(
-                      expanded = isLabCatalogExpanded,
-                      onExpandedChange = { isLabCatalogExpanded = it },
-                      modifier = Modifier.fillMaxWidth()
-                    ) {
-                      OutlinedTextField(
-                        value = selectedLabMasterTest?.let {
-                          if (isHindi) it.titleHindi else it.title
-                        }.orEmpty(),
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(if (isHindi) "सूची से जाँच चुनें" else "Choose a test from the master list") },
-                        trailingIcon = {
-                          ExposedDropdownMenuDefaults.TrailingIcon(expanded = isLabCatalogExpanded)
-                        },
-                        modifier = Modifier
-                          .menuAnchor()
-                          .fillMaxWidth()
-                          .testTag("partner_lab_master_catalog_picker")
+                    Text(
+                      text = if (isHindi)
+                        "अपनी लैब का शुल्क भरें और बताएं कि जाँच घर से सैंपल लेकर होगी या लैब सेंटर पर। ट्यूब और सैंपल निर्देश केवल विशेषज्ञ द्वारा सत्यापित होने पर दिखेंगे।"
+                      else
+                        "Enter your laboratory's price and choose home sample collection, center visit, or both. Specimen SOP details appear only after qualified clinical review.",
+                      fontSize = 11.sp,
+                      color = TextMuted
+                    )
+                    if (isLoadingLabTests) {
+                      LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else if (labMasterTests.isEmpty()) {
+                      Text(
+                        text = if (isHindi) "जाँच सूची लोड नहीं हुई। रीफ्रेश करके फिर प्रयास करें।" else "The test library could not be loaded. Refresh and try again.",
+                        fontSize = 12.sp,
+                        color = TextMuted
                       )
-                      ExposedDropdownMenu(
-                        expanded = isLabCatalogExpanded,
-                        onDismissRequest = { isLabCatalogExpanded = false }
+                    }
+                    labMasterTests.forEach { test ->
+                      val configuration = test.labConfiguration
+                      val priceText = labTestPriceRupeesByCode[test.testCode]
+                        ?: configuration?.let { (it.basePricePaise / 100L).toString() }
+                        ?: ""
+                      val homeCollect = labTestHomeCollectByCode[test.testCode]
+                        ?: (configuration?.homeCollectionAvailable ?: false)
+                      val centerVisit = labTestCenterVisitByCode[test.testCode]
+                        ?: (configuration?.centerVisitAvailable ?: true)
+                      val homeFeeText = labTestHomeFeeRupeesByCode[test.testCode]
+                        ?: configuration?.let { (it.homeVisitFeePaise / 100L).toString() }
+                        ?: ""
+                      Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = CardDefaults.cardColors(containerColor = CardWhite),
+                        border = BorderStroke(1.dp, BorderMuted)
                       ) {
-                        labMasterCatalog.forEach { item ->
-                          DropdownMenuItem(
-                            text = {
-                              Column {
-                                Text(if (isHindi) item.titleHindi else item.title, fontSize = 13.sp)
-                                Text(
-                                  text = "${item.category} • ${item.serviceCode} • ${item.specimenReference}",
-                                  fontSize = 10.sp,
-                                  color = TextMuted
-                                )
+                        Column(
+                          modifier = Modifier.padding(8.dp),
+                          verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                          Text(
+                            text = if (isHindi) test.hindiName.ifBlank { test.standardName } else test.englishName.ifBlank { test.standardName },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextDark
+                          )
+                          Text(
+                            text = "${test.testCode} • ${test.category} • ${test.clinicalReviewStatus}",
+                            fontSize = 10.sp,
+                            color = TextMuted
+                          )
+                          val guide = test.specimenGuide
+                          Text(
+                            text = if (guide?.status == "VERIFIED") {
+                              listOfNotNull(
+                                guide.specimenType?.let { "Specimen: $it" },
+                                guide.vacutainerOrContainer?.let { "Tube: $it" },
+                                guide.additive?.let { "Additive: $it" },
+                                guide.requiredVolume?.let { "Volume: $it" },
+                                guide.collectionMethod,
+                                guide.patientPreparation,
+                                guide.precautions,
+                                guide.storageAndTransport,
+                                guide.rejectionCriteria,
+                                guide.contraindications
+                              ).joinToString(" • ")
+                            } else {
+                              if (isHindi) "क्लिनिकल सैंपल गाइड का विशेषज्ञ सत्यापन लंबित है।" else "Clinical specimen guide is awaiting qualified review."
+                            },
+                            fontSize = 9.sp,
+                            color = TextMuted
+                          )
+                          configuration?.let {
+                            Text(
+                              text = if (isHindi) "स्थिति: ${it.approvalStatus}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}"
+                              else "Status: ${it.approvalStatus}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}",
+                              fontSize = 10.sp,
+                              color = if (it.approvalStatus == "REJECTED") WarningAmber else TextMuted
+                            )
+                          }
+                          OutlinedTextField(
+                            value = priceText,
+                            onValueChange = { value ->
+                              labTestPriceRupeesByCode = labTestPriceRupeesByCode + (test.testCode to value.filter(Char::isDigit).take(7))
+                            },
+                            label = { Text(if (isHindi) "जाँच शुल्क ₹" else "Test price ₹", fontSize = 10.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                          )
+                          Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                          ) {
+                            FilterChip(
+                              selected = homeCollect,
+                              enabled = test.homeCollectionSupported,
+                              onClick = { labTestHomeCollectByCode = labTestHomeCollectByCode + (test.testCode to !homeCollect) },
+                              label = { Text(if (isHindi) "घर से सैंपल" else "Home sample", fontSize = 10.sp) }
+                            )
+                            FilterChip(
+                              selected = centerVisit,
+                              onClick = { labTestCenterVisitByCode = labTestCenterVisitByCode + (test.testCode to !centerVisit) },
+                              label = { Text(if (isHindi) "लैब सेंटर" else "Lab center", fontSize = 10.sp) }
+                            )
+                          }
+                          if (homeCollect) {
+                            OutlinedTextField(
+                              value = homeFeeText,
+                              onValueChange = { value ->
+                                labTestHomeFeeRupeesByCode = labTestHomeFeeRupeesByCode + (test.testCode to value.filter(Char::isDigit).take(7))
+                              },
+                              label = { Text(if (isHindi) "होम कलेक्शन शुल्क ₹ (वैकल्पिक)" else "Home collection fee ₹ (optional)", fontSize = 10.sp) },
+                              singleLine = true,
+                              modifier = Modifier.fillMaxWidth()
+                            )
+                          }
+                          Button(
+                            onClick = {
+                              val rupees = priceText.toLongOrNull()
+                              if (rupees == null || rupees <= 0L) {
+                                feedbackBanner = false to (if (isHindi) "कृपया अपनी लैब का सही जाँच शुल्क भरें।" else "Enter your laboratory's test price.")
+                                return@Button
+                              }
+                              if (!homeCollect && !centerVisit) {
+                                feedbackBanner = false to (if (isHindi) "घर या सेंटर में से कम से कम एक विकल्प चुनें।" else "Enable at least one option: home collection or center visit.")
+                                return@Button
+                              }
+                              isSubmitting = true
+                              coroutineScope.launch {
+                                val homeFee = (homeFeeText.toLongOrNull() ?: 0L) * 100L
+                                val result = if (configuration == null) {
+                                  marketplaceRepository.selectPartnerLabMasterTest(
+                                    testCode = test.testCode,
+                                    basePricePaise = rupees * 100L,
+                                    homeCollectionAvailable = homeCollect,
+                                    centerVisitAvailable = centerVisit,
+                                    homeVisitFeePaise = homeFee
+                                  )
+                                } else {
+                                  marketplaceRepository.updatePartnerLabMasterTest(
+                                    testCode = test.testCode,
+                                    basePricePaise = rupees * 100L,
+                                    homeCollectionAvailable = homeCollect,
+                                    centerVisitAvailable = centerVisit,
+                                    homeVisitFeePaise = homeFee,
+                                    durationMinutes = configuration.durationMinutes
+                                  )
+                                }
+                                isSubmitting = false
+                                when (result) {
+                                  is BackendApiResult.Success -> {
+                                    feedbackBanner = true to (
+                                      if (isHindi) "जाँच की कीमत और सेवा विकल्प सुरक्षित हुए। Admin मंज़ूरी की स्थिति देखें।"
+                                      else "Test price and fulfillment options saved. Check the Admin approval status."
+                                    )
+                                    when (val refreshed = marketplaceRepository.getPartnerLabMasterTests()) {
+                                      is BackendApiResult.Success -> labMasterTests = refreshed.data.items
+                                      else -> Unit
+                                    }
+                                    refreshPartnerWorkspace()
+                                  }
+                                  is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+                                  is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+                                  else -> feedbackBanner = false to (if (isHindi) "जाँच सेव नहीं हो सकी।" else "Could not save the test.")
+                                }
                               }
                             },
-                            onClick = {
-                              selectedLabMasterTest = item
-                              serviceCodeInput = item.serviceCode
-                              serviceNameEnInput = item.title
-                              serviceNameHiInput = item.titleHindi
-                              serviceDescriptionInput =
-                                "Reference specimen: ${item.specimenReference.ifBlank { "confirm with laboratory" }}. Verify test method and specimen before publishing."
-                              preparationInstructionsInput =
-                                if (item.fastingReference) {
-                                  "Master reference flags fasting as potentially required. Confirm exact preparation instructions with your laboratory before publishing."
-                                } else {
-                                  "Confirm preparation requirements with your laboratory before publishing."
-                                }
-                              deliveryModeInput = "SAMPLE_PICKUP"
-                              if (durationMinutesInput.isBlank()) durationMinutesInput = "30"
-                              isLabCatalogExpanded = false
-                            }
-                          )
+                            enabled = !isSubmitting && !isLoadingLabTests,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                          ) {
+                            Text(if (configuration == null) (if (isHindi) "जाँच जोड़ें" else "Add test") else (if (isHindi) "सेटिंग अपडेट करें" else "Update settings"), fontSize = 11.sp)
+                          }
                         }
                       }
                     }
-                    Text(
-                      text = if (isHindi)
-                        "यह केवल संदर्भ सूची है। लैब हर जाँच, सैंपल और तैयारी की पुष्टि करे। मरीजों को दिखाने से पहले लैब अपना मूल्य स्वयं भरेगी। कोई जाँच अपने-आप प्रकाशित नहीं होगी।"
-                      else
-                        "Reference only: the laboratory must verify each test, specimen and preparation requirement, then enter its own price before publishing. Nothing is auto-listed.",
-                      fontSize = 11.sp,
-                      color = TextMuted,
-                      modifier = Modifier.testTag("partner_lab_catalog_disclaimer")
-                    )
                   }
                 }
+
+                if (!usesLabSelectionApi) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   OutlinedTextField(
                     value = serviceCodeInput,
@@ -1013,6 +1124,8 @@ fun PartnerMarketplaceConsoleSection(
                       Text(if (isHindi) "Admin समीक्षा के लिए भेजें" else "Submit for Admin Review", fontSize = 12.sp)
                     }
                   }
+                }
+
                 }
 
                 // 4. Availability Slot Management
