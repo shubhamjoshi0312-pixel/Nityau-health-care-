@@ -931,6 +931,12 @@ export class MarketplaceService {
     const ownServices = await prisma.partnerServiceCatalog.findMany({
       where: { partnerProfileId: profile.id },
     });
+    const legacySelections = await prisma.partnerLabTestSelection.findMany({
+      where: { partnerProfileId: profile.id },
+    });
+    const legacySelectionByCode = new Map<string, Record<string, any>>(
+      legacySelections.map((selection: any) => [String(selection.serviceCode).toUpperCase(), selection])
+    );
     const ownServiceByCode = new Map<string, Record<string, any>>(
       ownServices.map((service: any) => [String(service.serviceCode).toUpperCase(), service])
     );
@@ -945,7 +951,17 @@ export class MarketplaceService {
       items: result.items.map((item) => {
         const review = byCode.get(item.testCode.toUpperCase()) as any;
         const configured = ownServiceByCode.get(item.testCode.toUpperCase()) ?? null;
+        const legacy = legacySelectionByCode.get(item.testCode.toUpperCase()) ?? null;
         return {
+          legacySelection: legacy
+            ? {
+                id: legacy.id,
+                status: legacy.status,
+                basePricePaise: legacy.basePricePaise ?? null,
+                durationMinutes: legacy.durationMinutes ?? null,
+                rejectionReason: legacy.rejectionReason ?? null,
+              }
+            : null,
           ...(review
             ? {
                 ...item,
