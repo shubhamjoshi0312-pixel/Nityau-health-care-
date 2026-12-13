@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.dao.PregnancyProfileDao
 import com.example.data.local.dao.PregnancyAppointmentDao
 import com.example.data.local.entity.PregnancyProfileEntity
+import com.example.data.local.entity.PregnancyProfileHistoryEntity
 import com.example.data.local.entity.PregnancyAppointmentEntity
 import com.example.domain.PregnancyDateCalculator
 import kotlinx.coroutines.launch
@@ -99,9 +100,14 @@ fun PregnancySupportScreen(
   }
   val pregnancies by dao.getPregnanciesForPatient(patientId).collectAsState(initial = emptyList())
   val activePregnancy by dao.getActivePregnancy(patientId).collectAsState(initial = null)
+  val pregnancyHistory by remember(activePregnancy?.id, patientId) {
+    if (activePregnancy == null) flowOf(emptyList<PregnancyProfileHistoryEntity>())
+    else dao.getHistory(patientId, activePregnancy!!.id)
+  }.collectAsState(initial = emptyList())
   var lmpText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.lmpDate.orEmpty()) }
   var reportedEddText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.reportedClinicianEdd.orEmpty()) }
   var sourceText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.eddConfirmationSource.orEmpty()) }
+  var changeReasonText by remember(activePregnancy?.id) { mutableStateOf("") }
   var lmpDateCertain by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.lmpDateCertain ?: false) }
   var dateError by remember { mutableStateOf<String?>(null) }
   var showConsent by remember { mutableStateOf(false) }
@@ -184,6 +190,15 @@ fun PregnancySupportScreen(
       label = { Text(if (isHindi) "तारीख का स्रोत / नोट (वैकल्पिक)" else "Source / note (optional)") },
       modifier = Modifier.fillMaxWidth()
     )
+    if (activePregnancy != null) {
+      OutlinedTextField(
+        value = changeReasonText,
+        onValueChange = { changeReasonText = it.take(240) },
+        label = { Text(if (isHindi) "तारीख बदलने का कारण (ज़रूरी)" else "Reason for changing dates (required)") },
+        supportingText = { Text(if (isHindi) "उदाहरण: डॉक्टर की नई सलाह या रिपोर्ट के अनुसार" else "Example: updated clinician advice or report") },
+        modifier = Modifier.fillMaxWidth().testTag("pregnancy_change_reason")
+      )
+    }
     if (canEdit) {
       Button(onClick = {
         val parsed = if (lmpText.isBlank()) null else PregnancyDateCalculator.parseLmp(lmpText)
@@ -196,6 +211,8 @@ fun PregnancySupportScreen(
           dateError = if (isHindi) "अंतिम माहवारी की तारीख भविष्य की नहीं हो सकती।" else "The last-period date cannot be in the future."
         } else if (reportedEddText.isNotBlank() && reported == null) {
           dateError = if (isHindi) "डॉक्टर द्वारा बताई गई तारीख सही लिखें।" else "Enter a valid reported due date."
+        } else if (activePregnancy != null && changeReasonText.isBlank()) {
+          dateError = if (isHindi) "तारीख बदलने का कारण लिखें।" else "Enter a reason for changing the dates."
         } else {
           showConsent = true
         }
@@ -206,6 +223,24 @@ fun PregnancySupportScreen(
       Text(if (isHindi) "रिकॉर्ड बदलने के लिए सक्रिय सर्वर-प्रमाणित मरीज लॉगिन आवश्यक है।" else "An active server-authenticated patient session is required to edit this record.")
     }
     if (savedMessage != null) Text(savedMessage!!, color = MaterialTheme.colorScheme.primary)
+    if (activePregnancy != null && pregnancyHistory.isNotEmpty()) {
+      Text(if (isHindi) "तारीखों में बदलाव का इतिहास" else "Date change history", style = MaterialTheme.typography.titleMedium)
+      pregnancyHistory.forEach { entry ->
+        Card {
+          Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (entry.eventType == "CREATED") {
+              if (isHindi) "पहली बार दर्ज" else "Initial entry"
+            } else {
+              if (isHindi) "तारीखें बदली गईं" else "Dates updated"
+            })
+            Text((if (isHindi) "LMP: " else "LMP: ") + (entry.previousLmpDate ?: "—") + " → " + (entry.newLmpDate ?: "—"))
+            Text((if (isHindi) "डॉक्टर द्वारा बताई EDD: " else "Reported clinician EDD: ") + (entry.previousReportedEdd ?: "—") + " → " + (entry.newReportedEdd ?: "—"))
+            Text((if (isHindi) "कारण: " else "Reason: ") + entry.changeReason)
+            Text(java.time.Instant.ofEpochMilli(entry.changedAt).atZone(ZoneId.systemDefault()).toLocalDateTime().toString())
+          }
+        }
+      }
+    }
     if (activePregnancy != null && canEdit) {
       TextButton(onClick = { showDeliveryEntry = true }) {
         Text(if (isHindi) "प्रसव हो गया है — तारीख दर्ज करें" else "Delivery completed — record date")
@@ -359,7 +394,7 @@ fun PregnancySupportScreen(
           scope.launch {
             val now = System.currentTimeMillis()
             val saveResult = runCatching {
-              dao.upsert(PregnancyProfileEntity(
+              dao.upsertWithHistory(PregnancyProfileEntity(
                 id = activePregnancy?.id ?: UUID.randomUUID().toString(),
                 patientId = patientId,
                 lmpDate = lmpText.takeIf { it.isNotBlank() },
@@ -369,7 +404,7 @@ fun PregnancySupportScreen(
                 pregnancyStatus = "ACTIVE",
                 createdAt = activePregnancy?.createdAt ?: now,
                 updatedAt = now
-              ))
+              ), changeReason = changeReasonText.ifBlank { if (isHindi) "पहली बार मरीज द्वारा दर्ज" else "Initial patient entry" })
             }
             savedMessage = if (saveResult.isSuccess) {
               if (isHindi) "गर्भावस्था रिकॉर्ड इस डिवाइस पर सेव हो गया।" else "Pregnancy record saved on this device."
