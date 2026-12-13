@@ -15,6 +15,9 @@ interface PregnancyAppointmentDao {
   @Query("SELECT * FROM pregnancy_appointments WHERE patient_id = :patientId AND status = 'PLANNED' ORDER BY scheduled_at ASC")
   fun getPlannedAppointmentsForPatient(patientId: String): Flow<List<PregnancyAppointmentEntity>>
 
+  @Query("SELECT id FROM pregnancy_appointments WHERE patient_id LIKE 'guest_session_%' AND updated_at < :cutoffTimestamp AND (:activeGuestSessionId IS NULL OR patient_id != :activeGuestSessionId)")
+  suspend fun getExpiredGuestAppointmentIds(cutoffTimestamp: Long, activeGuestSessionId: String?): List<String>
+
   @Query("SELECT * FROM pregnancy_appointments WHERE status = 'PLANNED' AND scheduled_at > :nowMillis")
   suspend fun getAllFuturePlannedAppointments(nowMillis: Long): List<PregnancyAppointmentEntity>
 
