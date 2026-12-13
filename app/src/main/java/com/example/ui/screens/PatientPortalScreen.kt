@@ -2772,6 +2772,15 @@ private fun AbhaRecordsContent(
       )
     }
 
+    item(key = "section_doctor_issued_prescriptions") {
+      PatientIssuedPrescriptionsSection(
+        isHindi = isHindi,
+        appSessionState = appSessionState,
+        backendClient = backendClient,
+        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+      )
+    }
+
     item(key = "section_abha_card") {
       // Truthful ABHA Status Card — Never invents an ABHA number or implies ABDM connectivity
       Card(
