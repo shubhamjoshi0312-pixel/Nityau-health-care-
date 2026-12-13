@@ -127,7 +127,9 @@ fun PregnancySupportScreen(
       Button(onClick = {
         val parsed = if (lmpText.isBlank()) null else PregnancyDateCalculator.parseLmp(lmpText)
         val reported = if (reportedEddText.isBlank()) null else runCatching { LocalDate.parse(reportedEddText) }.getOrNull()
-        if (lmpText.isNotBlank() && parsed == null) {
+        if (lmpText.isBlank() && reportedEddText.isBlank()) {
+          dateError = if (isHindi) "कम-से-कम अंतिम माहवारी या डॉक्टर द्वारा बताई गई प्रसव तारीख दर्ज करें।" else "Enter at least the last-period date or the due date reported by a clinician."
+        } else if (lmpText.isNotBlank() && parsed == null) {
           dateError = if (isHindi) "तारीख YYYY-MM-DD में सही लिखें।" else "Enter a valid date in YYYY-MM-DD format."
         } else if (parsed != null && parsed.isAfter(LocalDate.now())) {
           dateError = if (isHindi) "अंतिम माहवारी की तारीख भविष्य की नहीं हो सकती।" else "The last-period date cannot be in the future."
@@ -210,8 +212,12 @@ fun PregnancySupportScreen(
           val lmpDate = current?.lmpDate?.let { PregnancyDateCalculator.parseLmp(it) }
           if (parsed != null && current != null && !parsed.isAfter(LocalDate.now()) && (lmpDate == null || !parsed.isBefore(lmpDate))) {
             scope.launch {
-              dao.recordDelivery(patientId, current.id, parsed.toString(), System.currentTimeMillis())
-              savedMessage = if (isHindi) "प्रसव की तारीख सेव हो गई।" else "Delivery date saved."
+              val updatedRows = dao.recordDelivery(patientId, current.id, parsed.toString(), System.currentTimeMillis())
+              if (updatedRows == 1) {
+                savedMessage = if (isHindi) "प्रसव की तारीख सेव हो गई।" else "Delivery date saved."
+              } else {
+                dateError = if (isHindi) "रिकॉर्ड अपडेट नहीं हुआ। कृपया दोबारा खोलकर जाँचें।" else "The record was not updated. Reopen it and try again."
+              }
               showDeliveryEntry = false
             }
           } else {
