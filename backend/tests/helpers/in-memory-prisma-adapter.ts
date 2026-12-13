@@ -83,6 +83,7 @@ type MarketplaceTableKey =
   | 'clinicalPrescriptionVersion'
   | 'clinicalPrescriptionNotification'
   | 'consultationEncounter'
+  | 'videoConsultationCallLock'
   | 'clinicalNotificationOutbox';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
@@ -238,6 +239,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     clinicalPrescriptionVersion: new Map(),
     clinicalPrescriptionNotification: new Map(),
     consultationEncounter: new Map(),
+    videoConsultationCallLock: new Map(),
     clinicalNotificationOutbox: new Map(),
   };
 
@@ -1840,6 +1842,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   clinicalPrescriptionVersion = this.createMarketplaceDelegate('clinicalPrescriptionVersion');
   clinicalPrescriptionNotification = this.createMarketplaceDelegate('clinicalPrescriptionNotification');
   consultationEncounter = this.createMarketplaceDelegate('consultationEncounter');
+  videoConsultationCallLock = this.createMarketplaceDelegate('videoConsultationCallLock');
   clinicalNotificationOutbox = this.createMarketplaceDelegate('clinicalNotificationOutbox');
 
   private txQueue: Promise<unknown> = Promise.resolve();
