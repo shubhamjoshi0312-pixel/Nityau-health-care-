@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
+import { LabMasterTestLibrarySection } from '../components/LabMasterTestLibrarySection';
 import type {
   MarketplaceBookingRecord,
   PartnerWorkspaceOverview,
@@ -718,9 +719,15 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 </div>
               ) : (
                 <>
+              {user?.role === 'LAB' && (
+                <LabMasterTestLibrarySection
+                  isVerifiedApproved={workspace.profile.verificationStatus === 'VERIFIED_APPROVED'}
+                  onCatalogChanged={loadWorkspace}
+                />
+              )}
               <div className="grid-3">
                 {/* 1. Create Service Catalog Item */}
-                <div className="card">
+                {user?.role === 'LAB' ? null : <div className="card">
                   <h3 style={{ fontSize: '1.12rem', marginBottom: '0.85rem' }}>
                     {t('1. नई सेवा और शुल्क जोड़ें', '1. Add Service to Catalog')}
                   </h3>
@@ -852,7 +859,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       {t('सेवा जोड़ें (Submit Service)', 'Add Service to Catalog')}
                     </button>
                   </form>
-                </div>
+                </div>}
 
                 {/* 2. Create Availability Slot */}
                 <div className="card">
