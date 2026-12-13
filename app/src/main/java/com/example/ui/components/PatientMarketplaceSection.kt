@@ -771,7 +771,13 @@ fun PatientMarketplaceSection(
           ) {
             val isLabBooking = partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode
             val isHomeSampleCollection = isLabBooking && selectedLabFulfillmentMode == "HOME_SAMPLE_COLLECTION"
-            val quotedHomeFee = if (!isLabBooking || isHomeSampleCollection) svc.homeVisitFeePaise else 0L
+            val quotedHomeFee = if (isLabBooking) {
+              if (isHomeSampleCollection) svc.homeVisitFeePaise else 0L
+            } else if (svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")) {
+              svc.homeVisitFeePaise
+            } else {
+              0L
+            }
             Text(
               text = if (isHindi)
                 "बुकिंग विवरण और मूल्य विभाजन (Booking Breakdown)"
