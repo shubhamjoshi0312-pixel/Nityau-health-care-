@@ -926,9 +926,9 @@ fun PatientMarketplaceSection(
                     ) {
                       Text(
                         text = if (isHindi)
-                          "स्लॉट चुनें और बुक करें (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})"
+                          "स्लॉट चुनें और बुक करें (${BackendMarketplaceRepository.formatPaiseToInr(if (partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode) svc.basePricePaise else svc.totalIndicativePricePaise)})"
                         else
-                          "Select Slot & Book (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})",
+                          "Select Slot & Book (${BackendMarketplaceRepository.formatPaiseToInr(if (partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode) svc.basePricePaise else svc.totalIndicativePricePaise)})",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                       )
