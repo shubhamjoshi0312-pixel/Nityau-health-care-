@@ -620,7 +620,12 @@ fun MedicineRemindersScreen(
                       coroutineScope.launch {
                         val nowTime = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
                         reminderDao.updateTakenStatus(patientId, reminder.id, true, nowTime)
-                        MedicineAlarmScheduler.cancelReminder(context, reminder.id)
+                        // Keep the next daily dose scheduled; if this dose was snoozed,
+                        // restore the normal prescribed time for the following day.
+                        MedicineAlarmScheduler.scheduleReminder(
+                          context,
+                          reminder.copy(isTaken = false, snoozedUntil = null)
+                        )
                       }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
