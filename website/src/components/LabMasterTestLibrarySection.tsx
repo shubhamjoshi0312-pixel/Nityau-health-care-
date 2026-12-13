@@ -3,7 +3,6 @@ import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
 import { useLanguage } from '../context/LanguageContext';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { formatPaiseToInr } from '../i18n/translations';
 
 interface LabMasterTestLibrarySectionProps {
   isVerifiedApproved: boolean;
@@ -62,7 +61,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
             basePriceRupees: cfg ? String(Math.round(cfg.basePricePaise / 100)) : '',
             homeVisitFeeRupees: String(
               Math.round(
-                (cfg ? cfg.homeVisitFeePaise : item.suggestedHomeCollectionFeePaise) / 100
+                (cfg ? cfg.homeVisitFeePaise : 0) / 100
               )
             ),
             homeCollectionAvailable: cfg
@@ -323,7 +322,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
             const cfg = item.labConfiguration;
             const draft = draftInputs[item.testCode] || {
               basePriceRupees: '',
-              homeVisitFeeRupees: String(Math.round(item.suggestedHomeCollectionFeePaise / 100)),
+              homeVisitFeeRupees: '',
               homeCollectionAvailable: item.homeCollectionSupported,
               centerVisitAvailable: true,
               turnaroundHours: String(item.defaultTurnaroundHours),
