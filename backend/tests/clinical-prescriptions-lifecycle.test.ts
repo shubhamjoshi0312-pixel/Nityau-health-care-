@@ -183,6 +183,52 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.equal(afterDraft.totalCount, 0);
   });
 
+  it('does not let a later re-grant reactivate an encounter created under revoked consent', async () => {
+    const actors = await seedActors(true);
+    const encounter = await clinicalPrescriptionsService.createEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { patientId: actors.patient.id, mode: 'IN_CLINIC' }
+    );
+    await clinicalPrescriptionsService.completeEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      encounter.id
+    );
+    const draft = await clinicalPrescriptionsService.createDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { encounterId: encounter.id, content: validContent }
+    );
+
+    const consent = await prisma.patientConsent.findUnique({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: actors.patientUserId,
+          purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+        },
+      },
+    });
+    assert.ok(consent?.grantedAt);
+    await prisma.patientConsent.update({
+      where: { id: consent!.id },
+      data: { isGranted: false, revokedAt: new Date(), grantedAt: null },
+    });
+    await prisma.patientConsent.update({
+      where: { id: consent!.id },
+      data: { isGranted: true, revokedAt: null, grantedAt: new Date(Date.now() + 1000) },
+    });
+
+    await assert.rejects(
+      clinicalPrescriptionsService.confirmPrescription(
+        actors.doctorId,
+        UserRole.DOCTOR,
+        draft.id
+      ),
+      (error: unknown) => error instanceof AppError && error.statusCode === 403
+    );
+  });
+
   it('creates a draft after encounter completion and issues it only on doctor confirmation', async () => {
     const actors = await seedActors(true);
     const encounter = await clinicalPrescriptionsService.createEncounter(
