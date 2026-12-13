@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.dao.PregnancyProfileDao
 import com.example.data.local.dao.PregnancyAppointmentDao
 import com.example.data.local.entity.PregnancyProfileEntity
-import com.example.data.local.entity.PregnancyProfileHistoryEntity
 import com.example.data.local.entity.PregnancyAppointmentEntity
 import com.example.domain.PregnancyDateCalculator
 import kotlinx.coroutines.launch
