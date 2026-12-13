@@ -25,7 +25,9 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
   const [items, setItems] = useState<MedicalMemoryDocument[]>([]);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [downloadError, setDownloadError] = useState('');
 
   useEffect(() => {
     if (isInitializing) return;
@@ -39,6 +41,18 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [user, isInitializing, t]);
+
+  const handleDownload = async (item: MedicalMemoryDocument) => {
+    setDownloadingId(item.id);
+    setDownloadError('');
+    try {
+      await medicalMemoryApi.download(item.id);
+    } catch (err) {
+      setDownloadError(err instanceof ApiClientError ? err.message : t('फाइल डाउनलोड नहीं हो सकी।', 'Could not download this file.'));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
@@ -56,7 +70,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
       <h1 style={{ marginTop: 0 }}>{t('मेरी स्मार्ट मेडिकल मेमोरी', 'My Smart Medical Memory')}</h1>
       <p>{t('आपकी पर्चियाँ, जाँच और मेडिकल रिपोर्ट तारीख के अनुसार एक जगह।', 'Your prescriptions, tests and medical reports in one place, ordered by date.')}</p>
       <label htmlFor="medical-memory-search"><strong>{t('पुराना रिकॉर्ड खोजें', 'Search past records')}</strong></label>
-      <input id="medical-memory-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('डॉक्टर, दवाई का नाम, अस्पताल या रिपोर्ट खोजें…', 'Search doctor, medicine name, hospital or report…')} style={{ width: '100%', boxSizing: 'border-box', padding: '0.8rem', marginTop: '.45rem', border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', font: 'inherit' }} />
+      <input id="medical-memory-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('डॉक्टर, अस्पताल या रिपोर्ट खोजें…', 'Search doctor, hospital or report…')} style={{ width: '100%', boxSizing: 'border-box', padding: '0.8rem', marginTop: '.45rem', border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', font: 'inherit' }} />
       <p style={{ fontSize: '.86rem', color: 'var(--nitya-text-secondary)' }}>{t('अभी खोज रिकॉर्ड के शीर्षक, डॉक्टर, अस्पताल और आपके लिखे नोट्स में होती है। पर्ची से दवाइयों की AI पहचान अगला चरण है।', 'Search currently checks record titles, doctors, facilities and your notes. AI medicine extraction from prescription files is a later phase.')}</p>
     </div>
     <div className="card">
@@ -65,6 +79,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
         <span className="badge">{filtered.length} {t('रिकॉर्ड', 'records')}</span>
       </div>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {downloadError && <div className="alert alert-error" role="alert">{downloadError}</div>}
       {!error && filtered.length === 0 && <p>{items.length ? t('इस खोज से कोई रिकॉर्ड नहीं मिला।', 'No records matched this search.') : t('अभी कोई मेडिकल रिकॉर्ड अपलोड नहीं है। पर्ची या रिपोर्ट अपलोड होने पर वे यहाँ दिखेंगे।', 'No medical records have been uploaded yet. Prescriptions and reports will appear here after upload.')}</p>}
       <div style={{ display: 'grid', gap: '.85rem' }}>
         {filtered.map((item) => <article key={item.id} style={{ border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', padding: '1rem' }}>
@@ -75,7 +90,10 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
           {item.doctorName && <p style={{ margin: '.25rem 0' }}>{t('डॉक्टर', 'Doctor')}: {item.doctorName}</p>}
           {item.hospitalOrLabName && <p style={{ margin: '.25rem 0' }}>{t('अस्पताल / लैब', 'Hospital / lab')}: {item.hospitalOrLabName}</p>}
           {item.notes && <p style={{ margin: '.45rem 0' }}>{item.notes}</p>}
-          <p style={{ margin: '.4rem 0 0', fontSize: '.82rem', color: 'var(--nitya-text-secondary)' }}>{item.isLabVerifiedReport ? t('सत्यापित लैब द्वारा अपलोड', 'Uploaded by verified lab') : t('आपके द्वारा अपलोड', 'Uploaded by you')} · {item.originalFileName}</p>
+          <p style={{ margin: '.4rem 0', fontSize: '.82rem', color: 'var(--nitya-text-secondary)' }}>{item.isLabVerifiedReport ? t('सत्यापित लैब द्वारा अपलोड', 'Uploaded by verified lab') : t('आपके द्वारा अपलोड', 'Uploaded by you')} · {item.originalFileName}</p>
+          <button type="button" className="btn btn-secondary" disabled={downloadingId !== null} onClick={() => void handleDownload(item)}>
+            {downloadingId === item.id ? t('डाउनलोड हो रहा है…', 'Downloading…') : t('मूल रिपोर्ट डाउनलोड करें', 'Download original record')}
+          </button>
         </article>)}
       </div>
     </div>
