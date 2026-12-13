@@ -438,6 +438,7 @@ class BackendPatientRepository(
       nonNullCareTaskDao.deleteAllForPatient(scopedId)
       nonNullHandoverDao.deleteAllForPatient(scopedId)
       nonNullPregnancyDao.deleteAllForPatient(scopedId)
+      nonNullPregnancyDao.deleteAllHistoryForPatient(scopedId)
       nonNullAppointmentDao.deleteAllForPatient(scopedId)
       Pair(reminderIds, appointmentIds)
     }
