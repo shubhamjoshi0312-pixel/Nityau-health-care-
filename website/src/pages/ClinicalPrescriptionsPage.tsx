@@ -230,6 +230,30 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
       </div>
 
       {loading ? <div className="card">{t('पर्चियाँ लोड हो रही हैं…', 'Loading prescriptions…')}</div> : isDoctor ? (
+        <>
+        <div className="card" style={{ marginBottom: '1rem' }}>
+          <h2>{t('नया मरीज परामर्श', 'Start a patient consultation')}</h2>
+          <p>{t('मरीज से उसकी AYUVDWAR Patient ID लें। केवल वही मरीज आगे बढ़ेगा जिसकी क्लिनिकल परामर्श सहमति सक्रिय है।', 'Ask the patient for their AYUVDWAR Patient ID. Only a patient with active clinical consultation consent can proceed.')}</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 10, alignItems: 'end' }}>
+            <label>{t('मरीज की ID', 'Patient ID')}<input value={patientCode} onChange={(e) => { setPatientCode(e.target.value.toUpperCase()); setPatientMatch(null); }} placeholder="NA-P-XXXXXXXX" autoComplete="off" /></label>
+            <button type="button" className="btn btn-secondary" disabled={busy || !patientCode.trim()} onClick={() => void lookupPatient()}>{t('मरीज और सहमति जाँचें', 'Verify patient & consent')}</button>
+            <label>{t('परामर्श का प्रकार', 'Consultation type')}<select value={consultationMode} onChange={(e) => setConsultationMode(e.target.value as ConsultationEncounter['mode'])} disabled={Boolean(activeEncounter)}>
+              <option value="IN_CLINIC">{t('क्लिनिक में', 'In clinic')}</option>
+              <option value="AUDIO">{t('ऑडियो', 'Audio')}</option>
+              <option value="VIDEO">{t('वीडियो', 'Video')}</option>
+            </select></label>
+          </div>
+          {patientMatch && <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: '#edf7f2' }}>
+            <strong>{patientMatch.displayName}</strong> • {patientMatch.patientCode}
+            <p style={{ margin: '4px 0' }}>{t('क्लिनिकल सहमति सक्रिय है।', 'Clinical consent is active.')}</p>
+            {!activeEncounter && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void startConsultation()}>{t('परामर्श शुरू करें', 'Start consultation')}</button>}
+          </div>}
+          {activeEncounter && <div style={{ marginTop: 10, padding: 10, border: '1px solid #d8e2dc', borderRadius: 8 }}>
+            <strong>{t('परामर्श स्थिति:', 'Consultation status:')} {activeEncounter.status === 'IN_PROGRESS' ? t('जारी है', 'In progress') : t('पूरा हुआ', 'Completed')}</strong>
+            <p>{t('परामर्श समाप्त होने के बाद ही पर्ची का ड्राफ्ट बनेगा।', 'The prescription draft is created only after the consultation is completed.')}</p>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void finishConsultationAndCreateDraft()}>{activeEncounter.status === 'COMPLETED' ? t('पर्ची ड्राफ्ट बनाएँ', 'Create prescription draft') : t('परामर्श समाप्त करें और पर्ची बनाएँ', 'End consultation & create prescription')}</button>
+          </div>}
+        </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '1rem' }}>
           <div className="card">
             <h2>{t('आपकी पर्चियाँ', 'Your prescriptions')}</h2>
@@ -331,6 +355,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
             </>}
           </div>
         </div>
+        </>
       ) : (
         <div style={{ display: 'grid', gap: '1rem' }}>
           {notifications.length > 0 && <div className="card">
