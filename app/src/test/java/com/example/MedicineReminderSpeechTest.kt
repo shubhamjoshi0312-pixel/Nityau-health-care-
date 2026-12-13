@@ -11,7 +11,7 @@ class MedicineReminderSpeechTest {
   }
 
   @Test
-  fun englishReminderUsesEnglishPhrase() {
-    assertEquals("It is time to take your medicine", MedicineReminderSpeech.message(false))
+  fun reminderRemainsHindiEvenWhenAppLanguageIsEnglish() {
+    assertEquals("दवाई लेने का समय हो गया है", MedicineReminderSpeech.message(false))
   }
 }
