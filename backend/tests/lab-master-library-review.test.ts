@@ -6,7 +6,7 @@ import {
   searchLabMasterTestLibrary,
   toPatientSafeLabMasterTest,
 } from '../src/modules/marketplace/lab-master-library.js';
-import { saveLabClinicalReviewSchema } from '../src/modules/marketplace/marketplace.schemas.js';
+import { saveLabClinicalReviewSchema, selectLabMasterTestSchema } from '../src/modules/marketplace/marketplace.schemas.js';
 
 describe('AYUVDWAR diagnostic master library safety and coverage', () => {
   it('contains a broad searchable catalogue with unique stable test codes', () => {
@@ -76,6 +76,15 @@ describe('AYUVDWAR diagnostic master library safety and coverage', () => {
     assert.equal(safe.patientPrecautions, 'Follow the verified precautions.');
     assert.equal('vacutainerOrContainer' in safe, false);
     assert.equal('requiredVolume' in safe, false);
+  });
+
+  it('keeps home sample collection opt-in for each newly configured lab test', () => {
+    const defaults = selectLabMasterTestSchema.parse({
+      testCode: 'LAB-HEM-CBC',
+      basePricePaise: 10000,
+    });
+    assert.equal(defaults.homeCollectionAvailable, false);
+    assert.equal(defaults.centerVisitAvailable, true);
   });
 
   it('requires every critical SOP field before a clinical review can be saved', () => {
