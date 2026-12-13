@@ -1383,6 +1383,22 @@ export const LAB_MASTER_TEST_LIBRARY: ReadonlyArray<LabMasterTestEntry> = [
   ...ADDITIONAL_DIAGNOSTIC_TESTS,
 ];
 
+
+export function toPatientSafeLabMasterTest(masterTest: LabMasterTestEntry) {
+  return {
+    testCode: masterTest.testCode,
+    standardName: masterTest.standardName,
+    englishName: masterTest.englishName,
+    hindiName: masterTest.hindiName,
+    aliases: masterTest.aliases,
+    category: masterTest.category,
+    itemType: masterTest.itemType,
+    clinicalReviewStatus: masterTest.clinicalReviewStatus ?? 'PENDING_CLINICAL_REVIEW',
+    patientInstructionNotice:
+      'Follow the ordering clinician and performing laboratory instructions. Test-specific collection details are published only after qualified review.',
+  };
+}
+
 const MASTER_TEST_BY_CODE = new Map<string, LabMasterTestEntry>(
   LAB_MASTER_TEST_LIBRARY.map((entry) => [entry.testCode.toUpperCase(), entry])
 );
