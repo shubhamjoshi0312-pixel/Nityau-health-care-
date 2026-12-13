@@ -266,9 +266,6 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     assert.equal(clinicalReviewSaved.status, 200);
     assert.equal(clinicalReviewSaved.body.data.status, 'VERIFIED');
 
-    const financeClinicalReviewDenied = await request(app)
-      .get('/api/v1/admin/marketplace/lab-master-tests/clinical-review')
-      .set('Authorization', `Bearer ${tokenFinanceAdmin ?? ''}`);
 
 
     const ownerId = 'owner-admin-day4-001';
@@ -296,6 +293,11 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       mobile: '9111100005',
       role: UserRole.FINANCE_ADMIN,
     });
+
+    const financeClinicalReviewDenied = await request(app)
+      .get('/api/v1/admin/marketplace/lab-master-tests/clinical-review')
+      .set('Authorization', `Bearer ${tokenFinanceAdmin}`);
+    assert.equal(financeClinicalReviewDenied.status, 403, 'Finance Admin must not access clinical specimen SOP reviews.');
 
     // 1. Partner creates profile (starts PENDING_ADMIN_REVIEW)
     // A partner with no submitted profile receives the expected 404 onboarding signal.
