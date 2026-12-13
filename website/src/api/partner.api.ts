@@ -212,7 +212,7 @@ export const partnerApi = {
       suggestedBasePricePaise: number;
       suggestedHomeCollectionFeePaise: number;
       homeCollectionSupported: boolean;
-      clinicalReviewStatus: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED';
+      clinicalReviewStatus: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED' | 'REJECTED';
       specimenGuide: {
         status: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED';
         specimenType: string | null;
