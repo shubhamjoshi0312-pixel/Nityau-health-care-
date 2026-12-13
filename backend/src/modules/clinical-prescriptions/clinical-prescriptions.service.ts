@@ -142,6 +142,7 @@ export class ClinicalPrescriptionsService {
         patientId: patient.id,
         doctorUserId,
         consentId: activeConsent.id,
+        consentGrantedAtSnapshot: activeConsent.grantedAt,
         mode: input.mode,
         status: ConsultationEncounterStatus.IN_PROGRESS,
       },
@@ -466,7 +467,8 @@ export class ClinicalPrescriptionsService {
         },
       });
       if (!consent || consent.id !== encounter.consentId || !consent.isGranted ||
-          !consent.grantedAt || consent.revokedAt) {
+          !consent.grantedAt || consent.revokedAt || !encounter.consentGrantedAtSnapshot ||
+          consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()) {
         throw AppError.forbidden('Active patient clinical consultation consent is required at confirmation.');
       }
 
