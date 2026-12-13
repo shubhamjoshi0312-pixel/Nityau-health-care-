@@ -30,9 +30,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
-import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
+import org.json.JSONObject
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -2911,7 +2911,6 @@ private fun SmartMedicalMemoryTimeline(
   var downloadMessage by remember { mutableStateOf<String?>(null) }
   var isDownloading by remember { mutableStateOf<String?>(null) }
   var pendingDownloadBytes by remember { mutableStateOf<ByteArray?>(null) }
-  var pendingDownloadName by remember { mutableStateOf("medical-record") }
   var uploadTitle by remember { mutableStateOf("") }
   var uploadDoctor by remember { mutableStateOf("") }
   var uploadFacility by remember { mutableStateOf("") }
@@ -3141,7 +3140,6 @@ private fun SmartMedicalMemoryTimeline(
               downloadMessage = if (isHindi) "सर्वर से फाइल सही रूप में नहीं मिली।" else "The server returned an invalid file."
             } else {
               pendingDownloadBytes = bytes
-              pendingDownloadName = fileName
               val createIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = mimeType
