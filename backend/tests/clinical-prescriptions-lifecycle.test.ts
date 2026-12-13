@@ -142,6 +142,34 @@ describe('Clinical encounter and prescription lifecycle', () => {
     );
   });
 
+  it('allows a doctor to recover their own in-progress encounters after leaving the page', async () => {
+    const actors = await seedActors(true);
+    const encounter = await clinicalPrescriptionsService.createEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { patientId: actors.patient.id, mode: 'AUDIO' }
+    );
+    const active = await clinicalPrescriptionsService.listActiveEncounters(
+      actors.doctorId,
+      UserRole.DOCTOR
+    );
+    assert.equal(active.totalCount, 1);
+    assert.equal(active.items[0].id, encounter.id);
+    assert.equal(active.items[0].patientDisplayName, actors.patient.fullName);
+    assert.equal(active.items[0].patientCode, actors.patient.patientId);
+
+    await clinicalPrescriptionsService.completeEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      encounter.id
+    );
+    const afterCompletion = await clinicalPrescriptionsService.listActiveEncounters(
+      actors.doctorId,
+      UserRole.DOCTOR
+    );
+    assert.equal(afterCompletion.totalCount, 0);
+  });
+
   it('creates a draft after encounter completion and issues it only on doctor confirmation', async () => {
     const actors = await seedActors(true);
     const encounter = await clinicalPrescriptionsService.createEncounter(
