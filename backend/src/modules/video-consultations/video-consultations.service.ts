@@ -5,7 +5,7 @@ import {
   PartnerCategory,
   PartnerVerificationStatus,
 } from '@prisma/client';
-import { AccessToken } from 'livekit-server-sdk';
+import jwt from 'jsonwebtoken';
 import { prisma } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { UserRole } from '../../common/types/roles.enum.js';
@@ -135,18 +135,26 @@ class VideoConsultationsService {
 
     const { serverUrl, apiKey, apiSecret } = getLiveKitConfiguration();
     const roomName = `ayu-enc-${encounter.id}`;
-    const accessToken = new AccessToken(apiKey, apiSecret, {
-      identity: userId,
-      ttl: VIDEO_TOKEN_TTL,
-    });
-    accessToken.addGrant({
-      roomJoin: true,
-      room: roomName,
-      canPublish: true,
-      canSubscribe: true,
-      canPublishData: false,
-    });
-    const token = await accessToken.toJwt();
+    // LiveKit access tokens are signed JWTs. The API secret stays on the backend;
+    // the client receives only a short-lived, room-scoped participant token.
+    const token = jwt.sign(
+      {
+        video: {
+          roomJoin: true,
+          room: roomName,
+          canPublish: true,
+          canSubscribe: true,
+          canPublishData: false,
+        },
+      },
+      apiSecret,
+      {
+        algorithm: 'HS256',
+        issuer: apiKey,
+        subject: userId,
+        expiresIn: VIDEO_TOKEN_TTL,
+      }
+    );
     return {
       serverUrl,
       token,
