@@ -2004,11 +2004,8 @@ export class MarketplaceService {
         input.turnaroundHours !== undefined
           ? [
               `${masterTest.standardName} (${masterTest.category})`,
-              `Sample: ${masterTest.sampleType}`,
               `Estimated Report Turnaround: ${turnaroundHours} hours`,
-              `Unit: ${masterTest.unit}`,
-              `Verified Reference Range: ${masterTest.referenceRangeSummary}`,
-              masterTest.clinicalDisclaimer,
+              'Patient collection instructions are provided by the performing laboratory after its validated SOP check.',
             ].join(' | ')
           : existing.description;
 
@@ -2033,7 +2030,7 @@ export class MarketplaceService {
             ? {
                 preparationInstructions:
                   input.customPreparationInstructions ??
-                  `${masterTest.preparationInstructions} (${masterTest.preparationInstructionsHindi})`,
+                  'No universal patient preparation instruction is published. Follow the ordering clinician and the performing laboratory validated SOP. Do not stop or change medicines unless the treating clinician instructs you.',
               }
             : {}),
           ...(input.isEnabled !== undefined ? { isActive: input.isEnabled } : {}),
