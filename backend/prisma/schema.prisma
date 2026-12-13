@@ -82,6 +82,7 @@ enum ConsentPurpose {
   EMERGENCY_CONTACT_DISCLOSURE
   CARE_RECORD_PROCESSING
   MARKETPLACE_SERVICE_DELIVERY
+  CLINICAL_CONSULTATION
 }
 
 enum AuditAction {
@@ -331,6 +332,12 @@ model User {
   isActive                              Boolean                       @default(true)
   lastLoginAt                           DateTime?
   patient                               Patient?
+  clinicalEncountersAsDoctor            ConsultationEncounter[]           @relation("ConsultationEncounterDoctor")
+  clinicalPrescriptionsAsPatient        ClinicalPrescription[]              @relation("ClinicalPrescriptionPatient")
+  clinicalPrescriptionsAsDoctor         ClinicalPrescription[]              @relation("ClinicalPrescriptionDoctor")
+  createdPrescriptionVersions           ClinicalPrescriptionVersion[]       @relation("PrescriptionVersionCreatedBy")
+  confirmedPrescriptionVersions         ClinicalPrescriptionVersion[]       @relation("PrescriptionVersionConfirmedBy")
+  clinicalPrescriptionNotifications     ClinicalPrescriptionNotification[]  @relation("PrescriptionNotificationPatient")
   revokedTokens                         RevokedToken[]
   patientConsents                       PatientConsent[]
   patientBookings                       HomeCareBooking[]             @relation("PatientUserBookings")
@@ -410,6 +417,7 @@ model Patient {
   profileCompletionPercentage Int                  @default(0)
   abhaLinked                  Boolean              @default(false)
   consents                    PatientConsent[]
+  consultationEncounters      ConsultationEncounter[]
   marketplaceBookings         MarketplaceBooking[]
   createdAt                   DateTime             @default(now())
   updatedAt                   DateTime             @updatedAt
@@ -429,6 +437,7 @@ model PatientConsent {
   grantedAt           DateTime?
   revokedAt           DateTime?
   marketplaceBookings MarketplaceBooking[]
+  consultationEncounters ConsultationEncounter[]
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
@@ -1300,6 +1309,18 @@ model LabSampleTracking {
   @@index([sampleBarcode])
 }
 
+enum ConsultationEncounterMode {
+  AUDIO
+  VIDEO
+  IN_CLINIC
+}
+
+enum ConsultationEncounterStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
 enum ClinicalPrescriptionStatus {
   DRAFT
   ISSUED
@@ -1312,11 +1333,46 @@ enum ClinicalPrescriptionVersionStatus {
   SUPERSEDED
 }
 
+enum ClinicalNotificationChannel {
+  PUSH
+}
+
+enum ClinicalNotificationDeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+model ConsultationEncounter {
+  id            String                       @id @default(uuid())
+  patientId     String
+  patient       Patient                      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctorUserId  String
+  doctor        User                         @relation("ConsultationEncounterDoctor", fields: [doctorUserId], references: [id], onDelete: Restrict)
+  consentId     String
+  consent       PatientConsent               @relation(fields: [consentId], references: [id], onDelete: Restrict)
+  mode          ConsultationEncounterMode
+  status        ConsultationEncounterStatus  @default(IN_PROGRESS)
+  startedAt     DateTime                     @default(now()) @db.Timestamptz(3)
+  endedAt       DateTime?                    @db.Timestamptz(3)
+  prescription ClinicalPrescription?
+  createdAt     DateTime                     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime                     @updatedAt @db.Timestamptz(3)
+
+  @@index([patientId, status, startedAt])
+  @@index([doctorUserId, status, startedAt])
+  @@index([consentId])
+}
+
 model ClinicalPrescription {
   id             String                      @id @default(uuid())
-  bookingId      String                      @unique
+  encounterId    String                      @unique
+  encounter      ConsultationEncounter       @relation(fields: [encounterId], references: [id], onDelete: Restrict)
   patientUserId  String
+  patientUser    User                        @relation("ClinicalPrescriptionPatient", fields: [patientUserId], references: [id], onDelete: Restrict)
   doctorUserId   String
+  doctorUser     User                        @relation("ClinicalPrescriptionDoctor", fields: [doctorUserId], references: [id], onDelete: Restrict)
   status         ClinicalPrescriptionStatus  @default(DRAFT)
   currentVersion Int                         @default(1)
   versions       ClinicalPrescriptionVersion[]
@@ -1335,7 +1391,9 @@ model ClinicalPrescriptionVersion {
   status                ClinicalPrescriptionVersionStatus @default(DRAFT)
   contentJson           String
   createdByUserId       String
+  createdByUser         User                              @relation("PrescriptionVersionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
   confirmedByUserId     String?
+  confirmedByUser       User?                             @relation("PrescriptionVersionConfirmedBy", fields: [confirmedByUserId], references: [id], onDelete: Restrict)
   confirmedAt           DateTime?                         @db.Timestamptz(3)
   amendmentReason       String?
   notifications         ClinicalPrescriptionNotification[]
@@ -1350,8 +1408,28 @@ model ClinicalPrescriptionNotification {
   prescriptionVersionId String                       @unique
   prescriptionVersion   ClinicalPrescriptionVersion @relation(fields: [prescriptionVersionId], references: [id], onDelete: Restrict)
   patientUserId         String
+  patientUser           User                         @relation("PrescriptionNotificationPatient", fields: [patientUserId], references: [id], onDelete: Restrict)
   readAt                DateTime?                    @db.Timestamptz(3)
+  outbox                ClinicalNotificationOutbox?
   createdAt             DateTime                     @default(now()) @db.Timestamptz(3)
 
   @@index([patientUserId, readAt, createdAt])
+}
+
+model ClinicalNotificationOutbox {
+  id               String                            @id @default(uuid())
+  notificationId  String                            @unique
+  notification    ClinicalPrescriptionNotification @relation(fields: [notificationId], references: [id], onDelete: Restrict)
+  channel          ClinicalNotificationChannel       @default(PUSH)
+  status           ClinicalNotificationDeliveryStatus @default(PENDING)
+  idempotencyKey   String                            @unique
+  attemptCount     Int                               @default(0)
+  nextAttemptAt    DateTime                          @default(now()) @db.Timestamptz(3)
+  lastAttemptAt    DateTime?                         @db.Timestamptz(3)
+  deliveredAt      DateTime?                         @db.Timestamptz(3)
+  lastErrorCode    String?
+  createdAt        DateTime                          @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                          @updatedAt @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
 }
