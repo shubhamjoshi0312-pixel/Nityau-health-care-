@@ -817,6 +817,9 @@ export const prisma: DatabaseClient = {
   get consultationEncounter() {
     return getActiveClient().consultationEncounter;
   },
+  get videoConsultationCallLock() {
+    return getActiveClient().videoConsultationCallLock;
+  },
   get clinicalNotificationOutbox() {
     return getActiveClient().clinicalNotificationOutbox;
   },
