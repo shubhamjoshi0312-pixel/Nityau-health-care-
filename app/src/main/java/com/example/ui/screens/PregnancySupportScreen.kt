@@ -81,7 +81,7 @@ fun PregnancySupportScreen(
       }
     }
   }
-  DisposableEffect(lifecycleOwner, context, appointments, appointmentDao) {
+  DisposableEffect(lifecycleOwner, context, appointments, appointmentDao, hasNotificationPermission) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
         val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -387,9 +387,9 @@ fun PregnancySupportScreen(
       onDismissRequest = { showAppointmentConsent = false },
       title = { Text(if (isHindi) "मुलाकात रिमाइंडर की सहमति" else "Appointment reminder consent") },
       text = { Text(if (isHindi)
-        "यह मुलाकात और इसकी तारीख इसी डिवाइस पर सेव होगी। ऐप तय समय से 2 घंटे पहले एक निजी, सामान्य रिमाइंडर देगा। लॉक स्क्रीन पर जाँच या गर्भावस्था का नाम नहीं दिखेगा। क्या आप सहमत हैं?"
+        "यह मुलाकात और इसकी तारीख इसी डिवाइस पर सेव होगी। सामान्य रिमाइंडर तय समय से 2 घंटे पहले लगेगा; यदि मुलाकात 2 घंटे से कम समय बाद है, तो अनुमति होने पर जल्द अलर्ट आएगा। लॉक स्क्रीन पर जाँच या गर्भावस्था का नाम नहीं दिखेगा। क्या आप सहमत हैं?"
       else
-        "This appointment is stored on this device. A private, generic reminder is scheduled 2 hours before it. The lock screen will not show the test or pregnancy details. Do you consent?") },
+        "This appointment is stored on this device. A private, generic reminder is scheduled 2 hours before it; if the appointment is less than 2 hours away, an alert is scheduled as soon as possible when notifications are allowed. The lock screen will not show the test or pregnancy details. Do you consent?") },
       confirmButton = {
         TextButton(onClick = {
           showAppointmentConsent = false
