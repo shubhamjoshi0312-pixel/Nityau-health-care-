@@ -10,12 +10,14 @@ import com.example.data.local.dao.CareTaskDao
 import com.example.data.local.dao.EmergencyContactDao
 import com.example.data.local.dao.MedicineReminderDao
 import com.example.data.local.dao.PatientLocalProfileDao
+import com.example.data.local.dao.PregnancyProfileDao
 import com.example.data.local.dao.SelfReportedVitalDao
 import com.example.data.local.dao.ShiftHandoverDao
 import com.example.data.local.entity.CareTaskEntity
 import com.example.data.local.entity.EmergencyContactEntity
 import com.example.data.local.entity.MedicineReminderEntity
 import com.example.data.local.entity.PatientLocalProfileEntity
+import com.example.data.local.entity.PregnancyProfileEntity
 import com.example.data.local.entity.SelfReportedVitalEntity
 import com.example.data.local.entity.ShiftHandoverEntity
 
@@ -39,9 +41,10 @@ import com.example.data.local.entity.ShiftHandoverEntity
     CareTaskEntity::class,
     ShiftHandoverEntity::class,
     PatientLocalProfileEntity::class,
-    SelfReportedVitalEntity::class
+    SelfReportedVitalEntity::class,
+    PregnancyProfileEntity::class
   ],
-  version = 3,
+  version = 4,
   exportSchema = false
 )
 abstract class NityaAyuDatabase : RoomDatabase() {
@@ -52,6 +55,7 @@ abstract class NityaAyuDatabase : RoomDatabase() {
   abstract fun shiftHandoverDao(): ShiftHandoverDao
   abstract fun patientLocalProfileDao(): PatientLocalProfileDao
   abstract fun selfReportedVitalDao(): SelfReportedVitalDao
+  abstract fun pregnancyProfileDao(): PregnancyProfileDao
 
   companion object {
     const val DATABASE_NAME = "nitya_ayu_local.db"
@@ -159,6 +163,34 @@ abstract class NityaAyuDatabase : RoomDatabase() {
       }
     }
 
+    /**
+     * Non-destructive v3 to v4 migration adding patient-scoped pregnancy timelines.
+     * Existing patient, reminder, emergency, and clinical data is preserved.
+     */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `pregnancy_profiles` (
+            `id` TEXT NOT NULL,
+            `patient_id` TEXT NOT NULL,
+            `lmp_date` TEXT,
+            `lmp_date_certain` INTEGER NOT NULL,
+            `clinician_confirmed_edd` TEXT,
+            `edd_confirmation_source` TEXT,
+            `actual_delivery_date` TEXT,
+            `pregnancy_status` TEXT NOT NULL,
+            `created_at` INTEGER NOT NULL,
+            `updated_at` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_profiles_patient_id` ON `pregnancy_profiles` (`patient_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_profiles_pregnancy_status` ON `pregnancy_profiles` (`pregnancy_status`)")
+      }
+    }
+
     @Volatile
     private var INSTANCE: NityaAyuDatabase? = null
 
@@ -169,7 +201,7 @@ abstract class NityaAyuDatabase : RoomDatabase() {
           NityaAyuDatabase::class.java,
           DATABASE_NAME
         )
-          .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+          .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
           // Strictly non-destructive migration policy:
           // We intentionally avoid fallbackToDestructiveMigration() so patient records are never wiped.
           .build()
