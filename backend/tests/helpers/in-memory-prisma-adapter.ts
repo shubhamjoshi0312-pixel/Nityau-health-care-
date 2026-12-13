@@ -78,7 +78,10 @@ type MarketplaceTableKey =
   | 'googleDriveStorageConfig'
   | 'googleDriveOAuthStateNonce'
   | 'labSampleTracking'
-  | 'labClinicalReview';
+  | 'labClinicalReview'
+  | 'clinicalPrescription'
+  | 'clinicalPrescriptionVersion'
+  | 'clinicalPrescriptionNotification';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
@@ -224,6 +227,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     googleDriveOAuthStateNonce: new Map(),
     labSampleTracking: new Map(),
     labClinicalReview: new Map(),
+    clinicalPrescription: new Map(),
+    clinicalPrescriptionVersion: new Map(),
+    clinicalPrescriptionNotification: new Map(),
   };
 
   /**
@@ -1821,6 +1827,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   googleDriveOAuthStateNonce = this.createMarketplaceDelegate('googleDriveOAuthStateNonce');
   labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
   labClinicalReview = this.createMarketplaceDelegate('labClinicalReview');
+  clinicalPrescription = this.createMarketplaceDelegate('clinicalPrescription');
+  clinicalPrescriptionVersion = this.createMarketplaceDelegate('clinicalPrescriptionVersion');
+  clinicalPrescriptionNotification = this.createMarketplaceDelegate('clinicalPrescriptionNotification');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
