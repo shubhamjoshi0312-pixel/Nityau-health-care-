@@ -197,6 +197,7 @@ fun PatientPortalScreen(
   isHindi: Boolean,
   initialTab: NavigationTab = NavigationTab.HOME,
   openRemindersTrigger: Int = 0,
+  openPregnancyTrigger: Int = 0,
   onLanguageToggle: () -> Unit,
   onLogout: () -> Unit,
   appSessionState: com.example.data.remote.AppSessionState =
@@ -338,9 +339,10 @@ fun PatientPortalScreen(
     }
   }
 
-  LaunchedEffect(initialTab, openRemindersTrigger) {
-    if (initialTab == NavigationTab.MEDICINE || openRemindersTrigger > 0) {
-      activeTab = NavigationTab.MEDICINE
+  LaunchedEffect(initialTab, openRemindersTrigger, openPregnancyTrigger) {
+    when {
+      openPregnancyTrigger > 0 -> activeTab = NavigationTab.PREGNANCY
+      initialTab == NavigationTab.MEDICINE || openRemindersTrigger > 0 -> activeTab = NavigationTab.MEDICINE
     }
   }
 
