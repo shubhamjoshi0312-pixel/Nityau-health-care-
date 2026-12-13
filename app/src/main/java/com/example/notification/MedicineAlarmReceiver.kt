@@ -14,8 +14,12 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
+import com.example.data.local.NityaAyuDatabase
 import com.example.data.preferences.AppPreferencesRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 class MedicineAlarmReceiver : BroadcastReceiver() {
@@ -124,10 +128,33 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       notificationManager.notify(reminderId, reminderId.hashCode(), notification)
     }
 
+    // Reminders represent a daily schedule. Prepare and schedule the next day's
+    // dose only while the reminder still exists and remains enabled.
+    if (patientId.isNotBlank()) {
+      val rescheduleResult = goAsync()
+      CoroutineScope(Dispatchers.IO).launch {
+        try {
+          val dao = NityaAyuDatabase.getInstance(context).medicineReminderDao()
+          val updated = dao.prepareNextScheduledDose(patientId, reminderId)
+          if (updated > 0) {
+            dao.getReminderById(patientId, reminderId)?.let { reminder ->
+              if (reminder.isEnabled) {
+                MedicineAlarmScheduler.scheduleReminder(context, reminder)
+              }
+            }
+          }
+        } catch (_: Exception) {
+          // Keep the already-delivered reminder safe; the next app/boot sync can retry.
+        } finally {
+          rescheduleResult.finish()
+        }
+      }
+    }
+
     if (audioAlertsEnabled) {
-      val pendingResult = goAsync()
+      val speechResult = goAsync()
       MedicineReminderSpeech.speak(context.applicationContext, true) {
-        pendingResult.finish()
+        speechResult.finish()
       }
     }
   }
