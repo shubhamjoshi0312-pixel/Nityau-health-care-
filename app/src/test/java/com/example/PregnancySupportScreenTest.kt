@@ -16,7 +16,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,7 +88,7 @@ class PregnancySupportScreenTest {
     assertEquals("2026-01-01", saved.single().lmpDate)
     assertEquals("2026-10-08", saved.single().reportedClinicianEdd)
     assertFalse(saved.single().lmpDateCertain)
-    assertNotNull(saved.single().eddConfirmationSource.let { saved.single() })
+    assertEquals(null, saved.single().eddConfirmationSource)
   }
 
   @Test
