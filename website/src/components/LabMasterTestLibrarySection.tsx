@@ -555,11 +555,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                           className="btn btn-outline"
                           disabled={busyTestCode === item.testCode}
                           onClick={() =>
-                            void handleSelectOrUpdateTest(
-                              item.testCode,
-                              true,
-                              !cfg.isEnabled
-                            )
+                            void handleToggleTestAvailability(item.testCode, !cfg.isEnabled)
                           }
                         >
                           {cfg.isEnabled
