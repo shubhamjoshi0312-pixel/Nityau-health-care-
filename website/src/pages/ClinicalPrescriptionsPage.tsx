@@ -281,7 +281,8 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
               <button key={item.id} type="button" onClick={() => setSelectedId(item.id)}
                 aria-pressed={selectedId === item.id}
                 style={{ display: 'block', width: '100%', textAlign: 'left', padding: '0.8rem', marginBottom: '0.5rem', borderRadius: 10, border: selectedId === item.id ? '2px solid var(--nitya-deep-emerald)' : '1px solid #d8e2dc', background: selectedId === item.id ? '#edf7f2' : '#fff', color: 'inherit' }}>
-                <strong>{t('पर्ची', 'Prescription')} • v{item.currentVersion}</strong>
+                <strong>{item.patientDisplayName} • {t('पर्ची', 'Prescription')} v{item.currentVersion}</strong>
+                {item.patientCode && <div><small>{t('मरीज ID:', 'Patient ID:')} {item.patientCode}</small></div>}
                 <div>{item.status === 'DRAFT' ? t('ड्राफ्ट — पुष्टि बाकी', 'Draft — confirmation pending') : item.status}</div>
                 <small>{prettyDate(item.updatedAt)}</small>
               </button>
