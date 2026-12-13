@@ -1,5 +1,8 @@
 package com.example.data.local
 
+import android.content.Context
+import com.example.notification.PregnancyAppointmentAlarmScheduler
+
 import com.example.data.local.dao.EmergencyContactDao
 import com.example.data.local.dao.MedicineReminderDao
 import com.example.data.local.dao.PatientLocalProfileDao
@@ -22,7 +25,8 @@ class GuestSessionCleanupManager(
   private val profileDao: PatientLocalProfileDao? = null,
   private val vitalDao: SelfReportedVitalDao? = null,
   private val pregnancyDao: PregnancyProfileDao? = null,
-  private val appointmentDao: PregnancyAppointmentDao? = null
+  private val appointmentDao: PregnancyAppointmentDao? = null,
+  private val appContext: Context? = null
 ) {
 
   companion object {
@@ -39,7 +43,9 @@ class GuestSessionCleanupManager(
     val profilesDeleted = profileDao?.deleteExpiredGuestProfiles(cutoff, activeGuestSessionId) ?: 0
     val vitalsDeleted = vitalDao?.deleteExpiredGuestVitals(cutoff, activeGuestSessionId) ?: 0
     val pregnanciesDeleted = pregnancyDao?.deleteExpiredGuestPregnancies(cutoff, activeGuestSessionId) ?: 0
+    val expiredAppointmentIds = appointmentDao?.getExpiredGuestAppointmentIds(cutoff, activeGuestSessionId).orEmpty()
     val appointmentsDeleted = appointmentDao?.deleteExpiredGuestAppointments(cutoff, activeGuestSessionId) ?: 0
+    if (appContext != null) expiredAppointmentIds.forEach { id -> runCatching { PregnancyAppointmentAlarmScheduler.cancel(appContext, id) } }
     return GuestCleanupReport(
       contactsRemoved = contactsDeleted,
       remindersRemoved = remindersDeleted,
@@ -59,7 +65,9 @@ class GuestSessionCleanupManager(
     val profilesDeleted = profileDao?.deleteGuestProfileForSession(guestSessionId) ?: 0
     val vitalsDeleted = vitalDao?.deleteGuestVitalsForSession(guestSessionId) ?: 0
     val pregnanciesDeleted = pregnancyDao?.deleteGuestPregnanciesForSession(guestSessionId) ?: 0
+    val appointmentIds = appointmentDao?.getAppointmentIdsForPatient(guestSessionId).orEmpty()
     val appointmentsDeleted = appointmentDao?.deleteGuestAppointmentsForSession(guestSessionId) ?: 0
+    if (appContext != null) appointmentIds.forEach { id -> runCatching { PregnancyAppointmentAlarmScheduler.cancel(appContext, id) } }
     return GuestCleanupReport(
       contactsRemoved = contactsDeleted,
       remindersRemoved = remindersDeleted,
