@@ -109,6 +109,8 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       '20261023000000_phase10e_postgres_concurrency_indexes',
       '20261115000000_cp4_homecare_booking_active_unique_index',
       '20261119000000_cp45_partner_service_marketplace',
+      '20261208020000_cp46_marketplace_audit_columns',
+      '20261209000000_medical_records_google_drive',
       '20261213000000_lab_dual_fulfillment',
       '20261214000000_lab_clinical_specimen_review',
     ];
@@ -182,6 +184,10 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     assert.equal(regPatientA.status, 201);
     const tokenPatientA = regPatientA.body.data.accessToken as string;
     const patientAUserId = regPatientA.body.data.user.id as string;
+    const clinicalReviewDenied = await request(app)
+      .get('/api/v1/admin/marketplace/lab-master-tests/clinical-review')
+      .set('Authorization', `Bearer ${tokenPatientA}`);
+    assert.equal(clinicalReviewDenied.status, 403, 'Patients must never access internal diagnostic SOP review records.');
 
     const regPatientB = await request(app).post('/api/v1/auth/register').send({
       mobile: '9111100002',
