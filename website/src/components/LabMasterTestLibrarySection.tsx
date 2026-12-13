@@ -492,6 +492,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                     >
                       <input
                         type="checkbox"
+                        disabled={!item.homeCollectionSupported}
                         checked={draft.homeCollectionAvailable}
                         onChange={(e) =>
                           setDraftInputs((prev) => ({
@@ -505,6 +506,11 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                       />
                       <span>{t('होम सैंपल कलेक्शन उपलब्ध', 'Home Sample Collection')}</span>
                     </label>
+                    {!item.homeCollectionSupported && (
+                      <small style={{ color: 'var(--nitya-text-muted)' }}>
+                        {t('इस जाँच के लिए अभी सेंटर पर सेवा ही उपलब्ध रखें।', 'Keep this imaging/procedure service center-only unless a separately approved mobile service is configured.')}
+                      </small>
+                    )}
                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.83rem', cursor: 'pointer', paddingBottom: '0.35rem' }}>
                       <input type="checkbox" checked={draft.centerVisitAvailable}
                         onChange={(e) => setDraftInputs((prev) => ({
