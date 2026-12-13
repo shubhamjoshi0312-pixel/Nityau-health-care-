@@ -7,6 +7,24 @@ import { clinicalPrescriptionsService } from './clinical-prescriptions.service.j
 
 export const clinicalPrescriptionsRouter = Router();
 
+clinicalPrescriptionsRouter.get(
+  '/doctor/patients/:patientCode/consultation-access',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await clinicalPrescriptionsService.lookupPatientForConsultation(
+        req.user!.id,
+        req.user!.role,
+        req.params.patientCode as string
+      );
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 clinicalPrescriptionsRouter.post(
   '/doctor/consultations',
   authenticateToken,
