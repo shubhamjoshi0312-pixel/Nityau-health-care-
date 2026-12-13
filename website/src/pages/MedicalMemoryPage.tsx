@@ -6,6 +6,8 @@ import { useLanguage } from '../context/LanguageContext';
 
 interface Props { onNavigate: (route: { page: 'AUTH'; initialMode: 'LOGIN' }) => void; }
 
+const getLocalDateInputValue = (): string => { const now = new Date(); const month = String(now.getMonth() + 1).padStart(2, '0'); const day = String(now.getDate()).padStart(2, '0'); return `${now.getFullYear()}-${month}-${day}`; };
+
 const categoryLabel = (category: MedicalMemoryDocument['category'], t: (hi: string, en: string) => string) => {
   const labels: Record<MedicalMemoryDocument['category'], [string, string]> = {
     PRESCRIPTION: ['डॉक्टर की पर्ची', 'Prescription'],
@@ -37,7 +39,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
   const [uploadCategory, setUploadCategory] = useState<MedicalMemoryDocument['category']>('PRESCRIPTION');
   const [uploadDoctor, setUploadDoctor] = useState('');
   const [uploadFacility, setUploadFacility] = useState('');
-  const [uploadDate, setUploadDate] = useState(new Date().toLocaleDateString('en-CA'));
+  const [uploadDate, setUploadDate] = useState(getLocalDateInputValue());
   const [uploadNotes, setUploadNotes] = useState('');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadConsent, setUploadConsent] = useState(false);
@@ -87,11 +89,15 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
       });
       const input: UploadMedicalMemoryInput = { title: uploadTitle.trim(), category: uploadCategory, doctorName: uploadDoctor.trim() || undefined, hospitalOrLabName: uploadFacility.trim() || undefined, reportDate: uploadDate, notes: uploadNotes.trim() || undefined, fileName: uploadFile.name, mimeType: uploadFile.type as UploadMedicalMemoryInput['mimeType'], fileContentBase64, grantCareRecordConsent: true };
       await medicalMemoryApi.upload(input);
-      const result = await medicalMemoryApi.list();
-      setItems(result.items || []);
       setUploadSuccess(t('आपका मेडिकल रिकॉर्ड सुरक्षित रूप से अपलोड हो गया।', 'Your medical record was uploaded successfully.'));
       setUploadTitle(''); setUploadDoctor(''); setUploadFacility(''); setUploadNotes(''); setUploadFile(null); setUploadConsent(false);
       const fileInput = document.getElementById('medical-memory-file') as HTMLInputElement | null; if (fileInput) fileInput.value = '';
+      try {
+        const result = await medicalMemoryApi.list();
+        setItems(result.items || []);
+      } catch {
+        setError(t('रिकॉर्ड अपलोड हो गया है, लेकिन टाइमलाइन रीफ्रेश नहीं हो सकी। रीफ्रेश बटन दबाएँ।', 'The record was uploaded, but the timeline could not refresh. Use the refresh button.'));
+      }
     } catch (err) { setUploadError(err instanceof ApiClientError ? err.message : err instanceof Error ? err.message : t('रिकॉर्ड अपलोड नहीं हो सका। कृपया दोबारा कोशिश करें।', 'Could not upload the record. Please try again.')); }
     finally { setUploading(false); }
   };
