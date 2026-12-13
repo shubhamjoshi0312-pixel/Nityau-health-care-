@@ -33,6 +33,9 @@ const PatientProfilePage = lazy(() =>
 const MedicalRecordsPage = lazy(() =>
   import('./pages/MedicalRecordsPage').then((m) => ({ default: m.MedicalRecordsPage }))
 );
+const ClinicalPrescriptionsPage = lazy(() =>
+  import('./pages/ClinicalPrescriptionsPage').then((m) => ({ default: m.ClinicalPrescriptionsPage }))
+);
 
 function isAppPageRoute(value: unknown): value is AppPageRoute {
   if (!value || typeof value !== 'object' || !('page' in value)) return false;
@@ -45,6 +48,7 @@ function isAppPageRoute(value: unknown): value is AppPageRoute {
     case 'PRIVACY':
     case 'PATIENT_PROFILE':
     case 'MEDICAL_RECORDS':
+    case 'CLINICAL_PRESCRIPTIONS':
       return true;
     case 'AUTH':
       return route.initialMode === undefined || route.initialMode === 'LOGIN' || route.initialMode === 'REGISTER';
@@ -258,6 +262,7 @@ const AppContent: React.FC = () => {
           {activeRoute.page === 'PARTNER_ONBOARDING' && <PartnerOnboardingPage onNavigate={handleNavigate} />}
           {activeRoute.page === 'PRIVACY' && <PrivacyPage onNavigate={handleNavigate} />}
           {activeRoute.page === 'PATIENT_PROFILE' && <PatientProfilePage onNavigate={handleNavigate} />}
+          {activeRoute.page === 'CLINICAL_PRESCRIPTIONS' && <ClinicalPrescriptionsPage />}
           {activeRoute.page === 'MEDICAL_RECORDS' && (medicalRecordsEnabled ? (
             <MedicalRecordsPage onNavigate={handleNavigate} />
           ) : (
