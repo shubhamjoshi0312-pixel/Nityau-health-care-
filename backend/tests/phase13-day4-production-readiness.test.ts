@@ -439,7 +439,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     const enableLabBookingsRes = await request(app)
       .patch('/api/v1/partner/marketplace/profile')
       .set('Authorization', `Bearer ${tokenPartner}`)
-      .send({ isAcceptingBookings: true, isPubliclyListed: true });
+      .send({ isAcceptingBookings: true });
     assert.equal(enableLabBookingsRes.status, 200);
     assert.equal(enableLabBookingsRes.body.data.isAcceptingBookings, true);
     assert.equal(enableLabBookingsRes.body.data.isPubliclyListed, true);
