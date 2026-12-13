@@ -483,30 +483,45 @@ export const updateLabMasterTestSchema = z
 export const saveLabClinicalReviewSchema = z
   .object({
     status: z.enum(['VERIFIED', 'REJECTED']),
-    specimenType: z.string().trim().min(2).max(250),
-    tubeOrContainer: z.string().trim().min(2).max(250),
-    additive: z.string().trim().min(2).max(250),
-    requiredVolume: z.string().trim().min(2).max(150),
-    collectionMethod: z.string().trim().min(5).max(1000),
-    patientPreparation: z.string().trim().min(5).max(1000),
-    precautions: z.string().trim().min(5).max(1000),
-    storageAndTransport: z.string().trim().min(5).max(1000),
-    rejectionCriteria: z.string().trim().min(5).max(1000),
-    contraindications: z.string().trim().min(5).max(1000),
+    specimenType: z.string().trim().min(2).max(250).optional(),
+    tubeOrContainer: z.string().trim().min(2).max(250).optional(),
+    additive: z.string().trim().min(2).max(250).optional(),
+    requiredVolume: z.string().trim().min(2).max(150).optional(),
+    collectionMethod: z.string().trim().min(5).max(1000).optional(),
+    patientPreparation: z.string().trim().min(5).max(1000).optional(),
+    precautions: z.string().trim().min(5).max(1000).optional(),
+    storageAndTransport: z.string().trim().min(5).max(1000).optional(),
+    rejectionCriteria: z.string().trim().min(5).max(1000).optional(),
+    contraindications: z.string().trim().min(5).max(1000).optional(),
     methodNotes: z.string().trim().max(1000).optional(),
     reviewNotes: z.string().trim().min(5).max(1000),
   })
-  .strict();
+  .strict()
+  .superRefine((data, context) => {
+    if (data.status !== 'VERIFIED') return;
+    const requiredFields = [
+      'specimenType',
+      'tubeOrContainer',
+      'additive',
+      'requiredVolume',
+      'collectionMethod',
+      'patientPreparation',
+      'precautions',
+      'storageAndTransport',
+      'rejectionCriteria',
+      'contraindications',
+    ] as const;
+    for (const field of requiredFields) {
+      if (!data[field]) {
+        context.addIssue({
+          code: 'custom',
+          path: [field],
+          message: 'A qualified reviewer must supply this field before verification.',
+        });
+      }
+    }
+  });
 
-export const labMasterTestSearchQuerySchema = z
-  .object({
-    category: z.string().trim().max(60).optional(),
-    itemType: z.string().trim().max(40).optional(),
-    search: z.string().trim().max(120).optional(),
-    homeCollectionOnly: z.union([z.boolean(), z.string()]).optional()
-      .transform((value) => value === true || value === 'true'),
-  })
-  .strict();
 
 export const publicCatalogSearchQuerySchema = z
   .object({
