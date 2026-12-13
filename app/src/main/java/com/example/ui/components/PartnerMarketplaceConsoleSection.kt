@@ -264,6 +264,10 @@ fun PartnerMarketplaceConsoleSection(
             }
             DropdownMenu(expanded = isLabMenuExpanded, onDismissRequest = { isLabMenuExpanded = false }) {
               DropdownMenuItem(
+                text = { Text(if (isHindi) "मुख्य डैशबोर्ड" else "Main dashboard") },
+                onClick = { selectedLabTab = "BOOKINGS"; isLabMenuExpanded = false }
+              )
+              DropdownMenuItem(
                 text = { Text(if (isHindi) "प्रोफ़ाइल और KYC" else "Profile & KYC") },
                 onClick = { selectedLabTab = "PROFILE"; isLabMenuExpanded = false }
               )
@@ -287,7 +291,7 @@ fun PartnerMarketplaceConsoleSection(
         }
       }
 
-      if (isLabPartner) {
+      if (isLabPartner && selectedLabTab !in setOf("PROFILE", "PAYOUT_ACCOUNT")) {
         val labTabs = listOf(
           "BOOKINGS" to (if (isHindi) "बुकिंग" else "Bookings"),
           "SERVICES" to (if (isHindi) "जाँच और कीमत" else "Tests & Prices"),
