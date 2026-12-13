@@ -37,6 +37,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         basePriceRupees: string;
         homeVisitFeeRupees: string;
         homeCollectionAvailable: boolean;
+        centerVisitAvailable: boolean;
         turnaroundHours: string;
       }
     >
@@ -58,9 +59,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         for (const item of res.items) {
           const cfg = item.labConfiguration;
           next[item.testCode] = {
-            basePriceRupees: String(
-              Math.round((cfg ? cfg.basePricePaise : item.suggestedBasePricePaise) / 100)
-            ),
+            basePriceRupees: cfg ? String(Math.round(cfg.basePricePaise / 100)) : '',
             homeVisitFeeRupees: String(
               Math.round(
                 (cfg ? cfg.homeVisitFeePaise : item.suggestedHomeCollectionFeePaise) / 100
@@ -69,6 +68,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
             homeCollectionAvailable: cfg
               ? cfg.homeCollectionAvailable
               : item.homeCollectionSupported,
+            centerVisitAvailable: cfg ? cfg.centerVisitAvailable : true,
             turnaroundHours: String(item.defaultTurnaroundHours),
           };
         }
@@ -99,6 +99,11 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
     const homeVisitFeePaise = Math.round(Number(draft.homeVisitFeeRupees || '0') * 100);
     const turnaroundHours = Math.max(1, Number(draft.turnaroundHours || '12'));
 
+    if (!draft.homeCollectionAvailable && !draft.centerVisitAvailable) {
+      setErrorMsg(t('कम से कम एक सेवा विकल्प चुनें।', 'Choose at least one fulfillment option.'));
+      return;
+    }
+
     if (!Number.isInteger(basePricePaise) || basePricePaise < 100) {
       setErrorMsg(
         t(
@@ -118,6 +123,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
           testCode,
           basePricePaise,
           homeCollectionAvailable: draft.homeCollectionAvailable,
+          centerVisitAvailable: draft.centerVisitAvailable,
           homeVisitFeePaise: draft.homeCollectionAvailable ? homeVisitFeePaise : 0,
           turnaroundHours,
           isEnabled: true,
@@ -318,6 +324,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
               basePriceRupees: String(Math.round(item.suggestedBasePricePaise / 100)),
               homeVisitFeeRupees: String(Math.round(item.suggestedHomeCollectionFeePaise / 100)),
               homeCollectionAvailable: item.homeCollectionSupported,
+              centerVisitAvailable: true,
               turnaroundHours: String(item.defaultTurnaroundHours),
             };
 
@@ -482,6 +489,13 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                         }
                       />
                       <span>{t('होम सैंपल कलेक्शन उपलब्ध', 'Home Sample Collection')}</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.83rem', cursor: 'pointer', paddingBottom: '0.35rem' }}>
+                      <input type="checkbox" checked={draft.centerVisitAvailable}
+                        onChange={(e) => setDraftInputs((prev) => ({
+                          ...prev, [item.testCode]: { ...draft, centerVisitAvailable: e.target.checked },
+                        }))} />
+                      <span>{t('सेंटर पर जाँच उपलब्ध', 'Center Visit Available')}</span>
                     </label>
 
                     <div style={{ display: 'flex', gap: '0.45rem', marginLeft: 'auto' }}>
