@@ -321,6 +321,37 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('0c. Changing an approved partner service location pauses bookings until Owner re-verification', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+
+    const updateRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          servicePincode: '302002',
+        },
+      }
+    );
+
+    assert.equal(updateRes.status, 200);
+    assert.equal(updateRes.body.data.servicePincode, '302002');
+    assert.equal(updateRes.body.data.verificationStatus, PartnerVerificationStatus.PENDING_ADMIN_REVIEW);
+    assert.equal(updateRes.body.data.isAcceptingBookings, false);
+    assert.equal(updateRes.body.data.isPubliclyListed, false);
+
+    const catalogRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?pincode=302002',
+      { token: setup.partnerActor.token }
+    );
+    assert.equal(catalogRes.status, 200);
+    assert.deepEqual(catalogRes.body.data, []);
+  });
+
   it('0b. Inactive video consultation and medicine delivery service modes are rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     for (const deliveryMode of [
