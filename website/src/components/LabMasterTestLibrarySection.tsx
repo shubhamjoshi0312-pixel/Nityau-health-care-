@@ -390,26 +390,33 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    fontSize: '0.82rem',
-                    color: 'var(--nitya-text-secondary)',
-                    marginBottom: '0.6rem',
-                    padding: '0.65rem',
-                    border: '1px solid var(--nitya-border)',
-                    borderRadius: '8px',
-                    background: 'var(--nitya-ivory)',
-                  }}
-                >
-                  <strong>{t('क्लिनिकल कलेक्शन गाइड: विशेषज्ञ सत्यापन लंबित', 'Clinical collection guide: expert review pending')}</strong>
-                  <br />
-                  {t(
-                    'Vacutainer/कंटेनर, additive, सैंपल मात्रा, तैयारी, contraindications और transport नियम अभी मरीज को निर्देश के रूप में नहीं दिखाए जाएँगे। लैब अपनी मान्य SOP की पुष्टि करे।',
-                    'Tube/container, additive, sample volume, preparation, contraindications and transport rules are not published as patient instructions until a qualified laboratory professional verifies them. Follow your laboratory SOP.'
-                  )}
-                  <br />
-                  <small>{t('किसी मरीज को दवा बंद करने की सलाह न दें।', 'Never advise a patient to stop medication.')}</small>
-                </div>
+                {item.clinicalReviewStatus === 'VERIFIED' && item.specimenGuide?.status === 'VERIFIED' ? (
+                  <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem', padding: '0.65rem', border: '1px solid var(--nitya-border)', borderRadius: '8px', background: 'var(--nitya-ivory)' }}>
+                    <strong>{t('विशेषज्ञ द्वारा सत्यापित सैंपल गाइड', 'Clinically reviewed specimen guide')}</strong>
+                    <div>{t('सैंपल:', 'Specimen:')} {item.specimenGuide.specimenType}</div>
+                    <div>{t('वैक्यूटेनर / कंटेनर:', 'Vacutainer / container:')} {item.specimenGuide.vacutainerOrContainer}</div>
+                    <div>{t('Additive:', 'Additive:')} {item.specimenGuide.additive}</div>
+                    <div>{t('आवश्यक मात्रा:', 'Required volume:')} {item.specimenGuide.requiredVolume}</div>
+                    <div>{t('संग्रह विधि:', 'Collection method:')} {item.specimenGuide.collectionMethod}</div>
+                    <div>{t('मरीज की तैयारी:', 'Patient preparation:')} {item.specimenGuide.patientPreparation}</div>
+                    <div>{t('सावधानियाँ:', 'Precautions:')} {item.specimenGuide.precautions}</div>
+                    <div>{t('स्टोरेज / ट्रांसपोर्ट:', 'Storage / transport:')} {item.specimenGuide.storageAndTransport}</div>
+                    <div>{t('सैंपल रिजेक्शन नियम:', 'Sample rejection criteria:')} {item.specimenGuide.rejectionCriteria}</div>
+                    <div>{t('मतभेद / विशेष निषेध:', 'Contraindications:')} {item.specimenGuide.contraindications}</div>
+                    <small>{t('किसी मरीज को दवा बंद करने की सलाह न दें।', 'Never advise a patient to stop medication.')}</small>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem', padding: '0.65rem', border: '1px solid var(--nitya-border)', borderRadius: '8px', background: 'var(--nitya-ivory)' }}>
+                    <strong>{t('क्लिनिकल कलेक्शन गाइड: विशेषज्ञ सत्यापन लंबित', 'Clinical collection guide: expert review pending')}</strong>
+                    <br />
+                    {t(
+                      'Vacutainer/कंटेनर, additive, सैंपल मात्रा, तैयारी, contraindications और transport नियम अभी मरीज को निर्देश के रूप में नहीं दिखाए जाएँगे। लैब अपनी मान्य SOP की पुष्टि करे।',
+                      'Tube/container, additive, sample volume, preparation, contraindications and transport rules are not published as patient instructions until a qualified laboratory professional verifies them. Follow your laboratory SOP.'
+                    )}
+                    <br />
+                    <small>{t('किसी मरीज को दवा बंद करने की सलाह न दें।', 'Never advise a patient to stop medication.')}</small>
+                  </div>
+                )}
 
                 {isVerifiedApproved && (
                   <div
