@@ -32,7 +32,7 @@ internal object MedicineReminderSpeech {
     }
 
     // A receiver must not keep the process alive indefinitely if a device has no Hindi TTS engine.
-    mainHandler.postDelayed({ finish() }, 12_000L)
+    mainHandler.postDelayed({ finish() }, 8_000L)
 
     try {
       engine = TextToSpeech(context) { status ->
