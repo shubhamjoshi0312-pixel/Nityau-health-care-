@@ -54,6 +54,7 @@ fun DoctorConsultationScreen(
   var patientName by remember { mutableStateOf("") }
   var encounterId by remember { mutableStateOf<String?>(null) }
   var prescriptionId by remember { mutableStateOf<String?>(null) }
+  var encounterCompleted by remember { mutableStateOf(false) }
   var investigations by remember { mutableStateOf("") }
   var medicines by remember { mutableStateOf("") }
   var injectables by remember { mutableStateOf("") }
@@ -211,20 +212,24 @@ fun DoctorConsultationScreen(
     if (encounterId != null && prescriptionId == null) {
       Text(if (isHindi) "2. परामर्श समाप्त करें" else "2. Complete consultation", style = MaterialTheme.typography.titleMedium)
       Text(if (isHindi) "ऑडियो/वीडियो कॉल अभी इस ऐप में कनेक्ट नहीं हैं। यहाँ केवल आमने-सामने परामर्श दर्ज होगा।" else "Audio/video calling is not connected in this app yet. This records an in-clinic consultation only.")
-      Button(enabled = !busy, onClick = {
-        busy = true
-        scope.launch {
-          val result = backendClient.executeJsonRequest(
-            method = "POST", path = "/api/v1/doctor/consultations/$encounterId/complete",
-            responseParser = { it }
-          )
-          showResult(result) {
-            status = if (isHindi) "परामर्श पूरा हुआ। अब पर्ची भरें।" else "Consultation completed. Enter the prescription."
+      if (!encounterCompleted) {
+        Button(enabled = !busy, onClick = {
+          busy = true
+          scope.launch {
+            val result = backendClient.executeJsonRequest(
+              method = "POST", path = "/api/v1/doctor/consultations/$encounterId/complete",
+              responseParser = { it }
+            )
+            showResult(result) {
+              encounterCompleted = true
+              status = if (isHindi) "परामर्श पूरा हुआ। अब पर्ची भरें।" else "Consultation completed. Enter the prescription."
+            }
+            busy = false
           }
-          busy = false
-        }
-      }) { Text(if (isHindi) "परामर्श पूरा करें" else "Complete consultation") }
+        }) { Text(if (isHindi) "परामर्श पूरा करें" else "Complete consultation") }
+      }
 
+      if (encounterCompleted) {
       Text(if (isHindi) "3. जाँचें, दवाइयाँ और सलाह" else "3. Tests, medicines and advice", style = MaterialTheme.typography.titleMedium)
       OutlinedTextField(
         investigations, { investigations = it }, modifier = Modifier.fillMaxWidth(),
@@ -253,13 +258,22 @@ fun DoctorConsultationScreen(
           if (result.isFailure) {
             status = result.exceptionOrNull()?.message ?: "Invalid prescription"
           } else {
-            val body = JSONObject().put("encounterId", encounterId).put("content", result.getOrThrow())
-            val response = backendClient.executeJsonRequest(
-              method = "POST", path = "/api/v1/doctor/prescriptions/drafts",
-              requestBodyJson = body, responseParser = { it }
-            )
+            val content = result.getOrThrow()
+            val response = if (prescriptionId == null) {
+              backendClient.executeJsonRequest(
+                method = "POST", path = "/api/v1/doctor/prescriptions/drafts",
+                requestBodyJson = JSONObject().put("encounterId", encounterId).put("content", content),
+                responseParser = { it }
+              )
+            } else {
+              backendClient.executeJsonRequest(
+                method = "PATCH", path = "/api/v1/doctor/prescriptions/$prescriptionId",
+                requestBodyJson = JSONObject().put("content", content),
+                responseParser = { it }
+              )
+            }
             showResult(response) { data ->
-              prescriptionId = data.optString("id").takeIf { it.isNotBlank() }
+              if (prescriptionId == null) prescriptionId = data.optString("id").takeIf { it.isNotBlank() }
               status = if (prescriptionId != null) {
                 if (isHindi) "ड्राफ्ट सुरक्षित है। नीचे देखकर पुष्टि करें।" else "Draft saved. Review it below before confirmation."
               } else "Draft save response was incomplete."
@@ -267,18 +281,23 @@ fun DoctorConsultationScreen(
           }
           busy = false
         }
-      }) { Text(if (isHindi) "ड्राफ्ट सुरक्षित करें" else "Save prescription draft") }
+      }) { Text(if (prescriptionId == null) {
+        if (isHindi) "ड्राफ्ट सुरक्षित करें" else "Save prescription draft"
+      } else {
+        if (isHindi) "बदलाव सुरक्षित करें" else "Save changes"
+      }) }
+      }
     }
 
     if (prescriptionId != null && !issued) {
       Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text(if (isHindi) "अंतिम समीक्षा" else "Final review", style = MaterialTheme.typography.titleMedium)
-          Text(if (isHindi) "जाँचें: " else "Tests: " + investigations.ifBlank { "—" })
-          Text(if (isHindi) "दवाइयाँ: " else "Medicines: " + medicines.ifBlank { "—" })
-          Text(if (isHindi) "इंजेक्शन: " else "Injectables: " + injectables.ifBlank { "—" })
-          Text(if (isHindi) "फॉलोअप: " else "Follow-up: " + followUpReason.ifBlank { "Not required" })
-          Text(if (isHindi) "सलाह: " else "Advice: " + advice.ifBlank { "—" })
+          Text((if (isHindi) "जाँचें: " else "Tests: ") + investigations.ifBlank { "—" })
+          Text((if (isHindi) "दवाइयाँ: " else "Medicines: ") + medicines.ifBlank { "—" })
+          Text((if (isHindi) "इंजेक्शन: " else "Injectables: ") + injectables.ifBlank { "—" })
+          Text((if (isHindi) "फॉलोअप: " else "Follow-up: ") + followUpReason.ifBlank { if (isHindi) "जरूरी नहीं" else "Not required" })
+          Text((if (isHindi) "सलाह: " else "Advice: ") + advice.ifBlank { "—" })
         }
       }
       Text(if (isHindi) "पुष्टि करने पर पर्ची मरीज को दिखाई देगी। दवा और खुराक स्वयं जाँचें।" else "Confirming makes this prescription visible to the patient. Check every medicine and dose first.")
