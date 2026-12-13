@@ -43,6 +43,7 @@ export const marketplaceApi = {
     partnerProfileId: string;
     serviceCatalogId: string;
     availabilitySlotId: string;
+    fulfillmentMode?: 'HOME_SAMPLE_COLLECTION' | 'CENTER_VISIT';
     patientAddress?: string;
     clinicalNotes?: string;
   }): Promise<MarketplaceBookingRecord> {
@@ -53,6 +54,7 @@ export const marketplaceApi = {
         partnerProfileId: input.partnerProfileId,
         serviceCatalogId: input.serviceCatalogId,
         availabilitySlotId: input.availabilitySlotId,
+        ...(input.fulfillmentMode ? { fulfillmentMode: input.fulfillmentMode } : {}),
         ...(input.patientAddress ? { patientAddress: input.patientAddress } : {}),
         ...(input.clinicalNotes ? { clinicalNotes: input.clinicalNotes } : {}),
       },
