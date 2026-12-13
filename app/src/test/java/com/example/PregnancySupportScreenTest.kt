@@ -35,6 +35,8 @@ class PregnancySupportScreenTest {
 
   @After
   fun closeDatabase() {
+    composeRule.setContent { }
+    composeRule.waitForIdle()
     database?.close()
     database = null
   }
@@ -78,8 +80,10 @@ class PregnancySupportScreenTest {
       )
     }
 
-    composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput("2026-01-01")
-    composeRule.onNodeWithTag("pregnancy_reported_edd_input").performTextInput("2026-10-08")
+    val lmpDate = LocalDate.now().minusDays(80).toString()
+    val reportedEdd = LocalDate.now().plusDays(200).toString()
+    composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput(lmpDate)
+    composeRule.onNodeWithTag("pregnancy_reported_edd_input").performTextInput(reportedEdd)
     composeRule.onNodeWithTag("pregnancy_save_button").performClick()
     composeRule.onNodeWithText("गर्भावस्था रिकॉर्ड की सहमति").assertIsDisplayed()
     composeRule.onNodeWithText("सहमत हूँ और सेव करें").performClick()
@@ -87,8 +91,8 @@ class PregnancySupportScreenTest {
 
     val saved = runBlocking { db.pregnancyProfileDao().getPregnanciesForPatient("pregnancy_ui_patient").first() }
     assertEquals(1, saved.size)
-    assertEquals("2026-01-01", saved.single().lmpDate)
-    assertEquals("2026-10-08", saved.single().reportedClinicianEdd)
+    assertEquals(lmpDate, saved.single().lmpDate)
+    assertEquals(reportedEdd, saved.single().reportedClinicianEdd)
     assertFalse(saved.single().lmpDateCertain)
     assertEquals(null, saved.single().eddConfirmationSource)
   }
@@ -106,7 +110,7 @@ class PregnancySupportScreenTest {
       )
     }
 
-    composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput("2026-02-01")
+    composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput(LocalDate.now().minusDays(70).toString())
     composeRule.onNodeWithTag("pregnancy_save_button").performClick()
     composeRule.onNodeWithText("रद्द करें").performClick()
     composeRule.waitForIdle()
