@@ -23,13 +23,16 @@ interface PregnancyProfileDao {
   suspend fun upsert(profile: PregnancyProfileEntity)
 
   @Query("UPDATE pregnancy_profiles SET actual_delivery_date = :deliveryDate, pregnancy_status = 'POSTPARTUM', updated_at = :updatedAt WHERE patient_id = :patientId AND id = :pregnancyId")
-  suspend fun recordDelivery(patientId: String, pregnancyId: String, deliveryDate: String, updatedAt: Long = System.currentTimeMillis()): Int
+  suspend fun recordDelivery(patientId: String, pregnancyId: String, deliveryDate: String, updatedAt: Long): Int
 
   @Query("UPDATE pregnancy_profiles SET pregnancy_status = 'COMPLETED', updated_at = :updatedAt WHERE patient_id = :patientId AND id = :pregnancyId")
   suspend fun completePregnancy(patientId: String, pregnancyId: String, updatedAt: Long = System.currentTimeMillis()): Int
 
   @Query("DELETE FROM pregnancy_profiles WHERE patient_id = :patientId AND id = :pregnancyId")
   suspend fun delete(patientId: String, pregnancyId: String)
+
+  @Query("DELETE FROM pregnancy_profiles WHERE patient_id = :patientId")
+  suspend fun deleteAllForPatient(patientId: String)
 
   @Query("DELETE FROM pregnancy_profiles WHERE patient_id LIKE 'guest_session_%' AND updated_at < :cutoffTimestamp AND (:activeGuestSessionId IS NULL OR patient_id != :activeGuestSessionId)")
   suspend fun deleteExpiredGuestPregnancies(cutoffTimestamp: Long, activeGuestSessionId: String?): Int
