@@ -152,6 +152,13 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.equal(notifications.items.length, 1);
     assert.equal(notifications.unreadCount, 1);
 
+    const repeatedConfirmation = await clinicalPrescriptionsService.confirmPrescription(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      draft.id
+    );
+    assert.equal(repeatedConfirmation.alreadyConfirmed, true);
+
     const outbox = await prisma.clinicalNotificationOutbox.findMany({
       where: { idempotencyKey: `clinical-prescription:${confirmed.version.id}:push` },
     });
@@ -220,5 +227,53 @@ describe('Clinical encounter and prescription lifecycle', () => {
       ),
       (error: unknown) => error instanceof AppError && error.statusCode === 403
     );
+  });
+
+  it('prevents a different doctor from editing or confirming an assigned doctor\'s prescription', async () => {
+    const actors = await seedActors(true);
+    const encounter = await clinicalPrescriptionsService.createEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { patientId: actors.patient.id, mode: 'VIDEO' }
+    );
+    await clinicalPrescriptionsService.completeEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      encounter.id
+    );
+    const draft = await clinicalPrescriptionsService.createDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { encounterId: encounter.id, content: validContent }
+    );
+
+    const otherDoctorId = crypto.randomUUID();
+    testPrismaAdapter.seedTestUser({
+      id: otherDoctorId, mobile: '9000000204', role: UserRole.DOCTOR,
+    });
+
+    await assert.rejects(
+      clinicalPrescriptionsService.editDraft(
+        otherDoctorId,
+        UserRole.DOCTOR,
+        draft.id,
+        { content: validContent }
+      ),
+      (error: unknown) => error instanceof AppError && error.statusCode === 403
+    );
+    await assert.rejects(
+      clinicalPrescriptionsService.confirmPrescription(
+        otherDoctorId,
+        UserRole.DOCTOR,
+        draft.id
+      ),
+      (error: unknown) => error instanceof AppError && error.statusCode === 403
+    );
+
+    const patientView = await clinicalPrescriptionsService.listPatientPrescriptions(
+      actors.patientUserId,
+      UserRole.PATIENT
+    );
+    assert.equal(patientView.items.length, 0);
   });
 });
