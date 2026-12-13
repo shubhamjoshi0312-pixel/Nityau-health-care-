@@ -43,6 +43,7 @@ class GuestSessionCleanupManager(
     val profilesDeleted = profileDao?.deleteExpiredGuestProfiles(cutoff, activeGuestSessionId) ?: 0
     val vitalsDeleted = vitalDao?.deleteExpiredGuestVitals(cutoff, activeGuestSessionId) ?: 0
     val pregnanciesDeleted = pregnancyDao?.deleteExpiredGuestPregnancies(cutoff, activeGuestSessionId) ?: 0
+    pregnancyDao?.deleteExpiredGuestPregnancyHistory(cutoff, activeGuestSessionId)
     val expiredAppointmentIds = appointmentDao?.getExpiredGuestAppointmentIds(cutoff, activeGuestSessionId).orEmpty()
     val appointmentsDeleted = appointmentDao?.deleteExpiredGuestAppointments(cutoff, activeGuestSessionId) ?: 0
     val cleanupContext = appContext
@@ -66,6 +67,7 @@ class GuestSessionCleanupManager(
     val profilesDeleted = profileDao?.deleteGuestProfileForSession(guestSessionId) ?: 0
     val vitalsDeleted = vitalDao?.deleteGuestVitalsForSession(guestSessionId) ?: 0
     val pregnanciesDeleted = pregnancyDao?.deleteGuestPregnanciesForSession(guestSessionId) ?: 0
+    pregnancyDao?.deleteGuestPregnancyHistoryForSession(guestSessionId)
     val appointmentIds = appointmentDao?.getAppointmentIdsForPatient(guestSessionId).orEmpty()
     val appointmentsDeleted = appointmentDao?.deleteGuestAppointmentsForSession(guestSessionId) ?: 0
     val cleanupContext = appContext
