@@ -65,8 +65,16 @@ class VideoConsultationsService {
         !encounter.consentGrantedAtSnapshot ||
         consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()
       ) return null;
-      const doctor = await prisma.user.findUnique({ where: { id: encounter.doctorUserId } });
-      if (!doctor?.isActive) return null;
+      const [doctor, doctorProfile] = await Promise.all([
+        prisma.user.findUnique({ where: { id: encounter.doctorUserId } }),
+        prisma.partnerProfile.findUnique({ where: { userId: encounter.doctorUserId } }),
+      ]);
+      if (
+        !doctor?.isActive ||
+        !doctorProfile ||
+        doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+        doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
+      ) return null;
       return {
         encounterId: encounter.id,
         doctorDisplayName: doctor.fullName || 'AYUVDWAR Doctor',
@@ -99,21 +107,29 @@ class VideoConsultationsService {
       throw AppError.forbidden('This video consultation belongs to another patient.');
     }
 
-    const [user, consent, doctorProfile] = await Promise.all([
+    const [user, doctor, consent, doctorProfile] = await Promise.all([
       prisma.user.findUnique({ where: { id: userId } }),
+      prisma.user.findUnique({ where: { id: encounter.doctorUserId } }),
       prisma.patientConsent.findUnique({
         where: {
           patientUserId_purpose: {
-            patientUserId: encounter.patient.userId,
+            patientUserId: patient.userId,
             purpose: ConsentPurpose.CLINICAL_CONSULTATION,
           },
         },
       }),
-      role === UserRole.DOCTOR
-        ? prisma.partnerProfile.findUnique({ where: { userId } })
-        : Promise.resolve(null),
+      prisma.partnerProfile.findUnique({ where: { userId: encounter.doctorUserId } }),
     ]);
-    if (!user?.isActive) throw AppError.forbidden('This account is not active.');
+    if (!user?.isActive || !doctor?.isActive) {
+      throw AppError.forbidden('The patient or assigned doctor account is not active.');
+    }
+    if (
+      !doctorProfile ||
+      doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+      doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
+    ) {
+      throw AppError.forbidden('The assigned doctor must remain actively verified to join this consultation.');
+    }
     if (
       !consent ||
       !consent.isGranted ||
@@ -125,15 +141,6 @@ class VideoConsultationsService {
     ) {
       throw AppError.forbidden('Active patient clinical consultation consent is required to join.');
     }
-    if (
-      role === UserRole.DOCTOR &&
-      (!doctorProfile ||
-        doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
-        doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED)
-    ) {
-      throw AppError.forbidden('An actively verified doctor partner profile is required to join.');
-    }
-
     const { serverUrl, apiKey, apiSecret } = getLiveKitConfiguration();
     const roomName = `ayu-enc-${encounter.id}`;
     // LiveKit access tokens are signed JWTs. The API secret stays on the backend;
