@@ -479,6 +479,7 @@ export interface DatabaseClient {
   };
   partnerProfile: MarketplaceModelDelegate;
   partnerLabTestSelection: MarketplaceModelDelegate;
+  labClinicalReview: MarketplaceModelDelegate;
   partnerPayoutAccount: MarketplaceModelDelegate;
   partnerServiceCatalog: MarketplaceModelDelegate;
   partnerServicePriceHistory: MarketplaceModelDelegate;
@@ -524,6 +525,7 @@ export interface MarketplaceModelDelegate<T = any> {
   }): Promise<{ count: number }>;
   delete(args: { where: Record<string, unknown> }): Promise<T>;
   count(args?: { where?: Record<string, unknown> }): Promise<number>;
+  upsert(args: { where: Record<string, unknown>; create: Record<string, unknown>; update: Record<string, unknown> }): Promise<T>;
 }
 export const MarketplaceModelDelegate = {};
 
@@ -699,6 +701,9 @@ export const prisma: DatabaseClient = {
   },
   get partnerLabTestSelection() {
     return getActiveClient().partnerLabTestSelection;
+  },
+  get labClinicalReview() {
+    return getActiveClient().labClinicalReview;
   },
   get partnerPayoutAccount() {
     return getActiveClient().partnerPayoutAccount;
