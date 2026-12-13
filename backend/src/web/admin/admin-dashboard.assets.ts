@@ -89,8 +89,10 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <button type="button" id="nav-tab-bookings" class="nav-tab" data-screen="bookings">2. Booking Queue</button>
         <button type="button" id="nav-tab-booking-detail" class="nav-tab" data-screen="booking-detail">3. Booking &amp; Dispatch</button>
         <button type="button" id="nav-tab-users" class="nav-tab" data-screen="users">4. User Directory</button>
-        <button type="button" id="nav-tab-audit" class="nav-tab" data-screen="audit-logs">5. Audit Logs</button>
-        <button type="button" id="nav-tab-marketplace" class="nav-tab" data-screen="marketplace">6. Marketplace Operations</button>
+        <button type="button" id="nav-tab-clinical-staff" class="nav-tab" data-screen="users">5. Clinical Staff</button>
+        <button type="button" id="nav-tab-lab-doctor" class="nav-tab" data-screen="marketplace">6. Lab &amp; Doctor Partners</button>
+        <button type="button" id="nav-tab-audit" class="nav-tab" data-screen="audit-logs">7. Audit Logs</button>
+        <button type="button" id="nav-tab-marketplace" class="nav-tab" data-screen="marketplace">8. Marketplace &amp; Finance</button>
       </nav>
 
       <!-- SCREEN 2: OVERVIEW -->
@@ -1134,12 +1136,16 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (auditTab) {
       auditTab.classList.toggle('hidden', !caps || !caps.canViewAuditLogs);
     }
-    const marketplaceTab = document.getElementById('nav-tab-marketplace');
-    if (marketplaceTab) {
-      marketplaceTab.classList.toggle(
-        'hidden',
-        !caps || (!caps.canReviewMarketplacePartners && !caps.canManageMarketplaceFinance && !caps.canResolveDisputes)
-      );
+    const canViewPartnerOperations = Boolean(caps && (
+      caps.canReviewMarketplacePartners || caps.canManageMarketplaceFinance || caps.canResolveDisputes
+    ));
+    ['nav-tab-marketplace', 'nav-tab-lab-doctor'].forEach((id) => {
+      const tab = document.getElementById(id);
+      if (tab) tab.classList.toggle('hidden', !canViewPartnerOperations);
+    });
+    const clinicalStaffTab = document.getElementById('nav-tab-clinical-staff');
+    if (clinicalStaffTab) {
+      clinicalStaffTab.classList.toggle('hidden', !caps || !caps.canViewUsers || !caps.canViewClinicalDetails);
     }
     const recentBookingsCard = document.getElementById('overview-recent-card');
     if (recentBookingsCard) {
