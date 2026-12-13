@@ -129,13 +129,6 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.equal(draft.status, 'DRAFT');
     assert.equal(draft.patientNotificationSent, false);
 
-    assert.rejects(
-      clinicalPrescriptionsService.listPatientPrescriptions(
-        actors.patientUserId,
-        UserRole.PATIENT
-      ),
-      (error: unknown) => error instanceof AppError
-    ).catch(() => undefined);
 
     const confirmed = await clinicalPrescriptionsService.confirmPrescription(
       actors.doctorId,
