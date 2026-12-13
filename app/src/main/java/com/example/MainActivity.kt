@@ -951,10 +951,6 @@ class MainActivity : ComponentActivity() {
     if (isPregnancyAppointmentReminderIntent(intent)) {
       openPregnancyAppointmentTrigger.intValue++
     }
-
-    if (isPregnancyAppointmentReminderIntent(intent)) {
-      openPregnancyAppointmentTrigger.intValue++
-    }
     val extracted = extractAndStripExplicitNotificationIntent(intent)
     if (extracted != null) {
       val (explicitEventId, patientId) = extracted
