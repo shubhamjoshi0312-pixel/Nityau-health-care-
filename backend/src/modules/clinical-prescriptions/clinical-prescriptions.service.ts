@@ -249,9 +249,17 @@ export class ClinicalPrescriptionsService {
         },
         take: 1,
       });
+      const encounter = await prisma.consultationEncounter.findUnique({
+        where: { id: row.encounterId },
+      });
+      const patient = encounter
+        ? await prisma.patient.findUnique({ where: { id: encounter.patientId } })
+        : null;
       return {
         id: row.id,
         encounterId: row.encounterId,
+        patientDisplayName: patient?.fullName ?? 'Patient',
+        patientCode: patient?.patientId ?? null,
         status: row.status,
         currentVersion: row.currentVersion,
         updatedAt: row.updatedAt,
