@@ -1,25 +1,12 @@
-import { apiRequest } from './client';
+import { medicalRecordsApi, triggerBase64FileDownload, type DownloadedMedicalFilePayload, type MedicalDocumentRecord, type PatientMedicalRecordsListResponse } from './medicalRecords.api';
 
-export interface MedicalMemoryDocument {
-  id: string;
-  title: string;
-  category: 'PRESCRIPTION' | 'DISCHARGE_SUMMARY' | 'DIAGNOSTIC_REPORT' | 'LAB_REPORT' | 'IMAGING_SCAN' | 'VACCINATION_RECORD' | 'OTHER';
-  doctorName: string | null;
-  hospitalOrLabName: string | null;
-  reportDate: string;
-  notes: string | null;
-  originalFileName: string;
-  sourceType: 'PATIENT_UPLOADED' | 'LAB_PARTNER_UPLOADED';
-  partnerDisplayName: string | null;
-  isLabVerifiedReport: boolean;
-}
-
-export interface MedicalMemoryResponse {
-  patientId: string;
-  totalCount: number;
-  items: MedicalMemoryDocument[];
-}
+export type MedicalMemoryDocument = MedicalDocumentRecord;
+export type MedicalMemoryResponse = PatientMedicalRecordsListResponse;
 
 export const medicalMemoryApi = {
-  list: () => apiRequest<MedicalMemoryResponse>('/patient/medical-records'),
+  list: (): Promise<MedicalMemoryResponse> => medicalRecordsApi.listMyRecords(),
+  download: async (documentId: string): Promise<void> => {
+    const file: DownloadedMedicalFilePayload = await medicalRecordsApi.downloadMyRecord(documentId);
+    triggerBase64FileDownload(file.fileContentBase64, file.fileName, file.mimeType);
+  },
 };
