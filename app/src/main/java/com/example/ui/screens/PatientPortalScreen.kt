@@ -69,6 +69,7 @@ import java.util.UUID
 enum class NavigationTab {
   HOME,
   MEDICINE,
+  PREGNANCY,
   EMERGENCY,
   FAMILY,
   RECORDS
@@ -485,6 +486,12 @@ fun PatientPortalScreen(
           },
           actions = {
             IconButton(
+              onClick = { activeTab = NavigationTab.PREGNANCY },
+              modifier = Modifier.testTag("portal_pregnancy_btn")
+            ) {
+              Icon(Icons.Filled.Favorite, contentDescription = if (isHindi) "मातृ सहायता" else "Maternal support", tint = TealPrimary)
+            }
+            IconButton(
               onClick = { showVoiceModal = true },
               modifier = Modifier.testTag("portal_voice_btn")
             ) {
@@ -708,6 +715,15 @@ fun PatientPortalScreen(
             isHindi = isHindi,
             onBack = { activeTab = NavigationTab.HOME },
             isReadOnlyGuest = isReadOnlyGuest
+          )
+        }
+        NavigationTab.PREGNANCY -> {
+          PregnancySupportScreen(
+            patientId = effectivePatientId,
+            dao = db.pregnancyProfileDao(),
+            isHindi = isHindi,
+            canEdit = isServerAuthenticated && !isReadOnlyGuest,
+            onBack = { activeTab = NavigationTab.HOME }
           )
         }
         NavigationTab.EMERGENCY -> {
