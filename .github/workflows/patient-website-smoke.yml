@@ -1,6 +1,7 @@
 name: Patient website smoke checks
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/nityaayu-patient-website-mvp
@@ -8,10 +9,12 @@ on:
     paths:
       - "website/patient/**"
       - ".github/workflows/patient-website-smoke.yml"
+      - ".github/workflows/patient-website-pages.yml"
   pull_request:
     paths:
       - "website/patient/**"
       - ".github/workflows/patient-website-smoke.yml"
+      - ".github/workflows/patient-website-pages.yml"
 
 permissions:
   contents: read
