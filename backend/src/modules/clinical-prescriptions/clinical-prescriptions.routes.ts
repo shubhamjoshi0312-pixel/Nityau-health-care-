@@ -25,6 +25,23 @@ clinicalPrescriptionsRouter.get(
   }
 );
 
+clinicalPrescriptionsRouter.get(
+  '/doctor/consultations/active',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await clinicalPrescriptionsService.listActiveEncounters(
+        req.user!.id,
+        req.user!.role
+      );
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 clinicalPrescriptionsRouter.post(
   '/doctor/consultations',
   authenticateToken,
