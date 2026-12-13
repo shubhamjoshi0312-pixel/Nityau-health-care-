@@ -28,6 +28,10 @@ class BootAndRescheduleReceiver : BroadcastReceiver() {
         for (reminder in activeReminders) {
           MedicineAlarmScheduler.scheduleReminder(context, reminder)
         }
+        val appointments = db.pregnancyAppointmentDao().getAllFuturePlannedAppointments(System.currentTimeMillis())
+        for (appointment in appointments) {
+          PregnancyAppointmentAlarmScheduler.schedule(context, appointment)
+        }
       } catch (_: Exception) {
         // Safe no-op on exception
       } finally {
