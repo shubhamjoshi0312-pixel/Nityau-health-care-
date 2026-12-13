@@ -663,9 +663,9 @@ fun PartnerMedicalRecordsSection(
                   replaceExistingReport = false
                   statusBanner = true to (
                     if (isHindi)
-                      "लैब रिपोर्ट मरीज के निजी Google Drive वॉल्ट में अपलोड हो गई है और सैंपल स्थिति REPORT_READY हो गई है।"
+                      "लैब रिपोर्ट सुरक्षित निजी स्टोरेज में सेव हो गई है और सैंपल स्थिति REPORT_READY हो गई है।"
                     else
-                      "Lab report uploaded to patient's private Google Drive vault and sample status transitioned to REPORT_READY."
+                      "Lab report saved in secure private storage and sample status transitioned to REPORT_READY."
                     )
                   refreshPartnerClinicalRecords()
                 }
