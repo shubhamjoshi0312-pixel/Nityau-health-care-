@@ -1,0 +1,195 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.data.remote.BackendApiResult
+import com.example.data.remote.AppSessionState
+import com.example.data.remote.NityaAyuBackendClient
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+private data class PatientIssuedPrescription(
+  val id: String,
+  val status: String,
+  val version: Int,
+  val createdAt: String,
+  val confirmedAt: String?,
+  val amendmentReason: String?,
+  val investigations: List<String>,
+  val medicines: List<String>,
+  val injectables: List<String>,
+  val followUp: String?,
+  val advice: String
+)
+
+private fun parsePatientPrescription(json: JSONObject): PatientIssuedPrescription {
+  val version = json.optJSONObject("version") ?: JSONObject()
+  val content = version.optJSONObject("content") ?: JSONObject()
+  fun strings(key: String, format: (JSONObject) -> String): List<String> {
+    val array = content.optJSONArray(key) ?: JSONArray()
+    return (0 until array.length()).mapNotNull { index ->
+      array.optJSONObject(index)?.let(format)?.takeIf { it.isNotBlank() }
+    }
+  }
+  val follow = content.optJSONObject("followUp") ?: JSONObject()
+  val followText = if (follow.optBoolean("required")) {
+    listOfNotNull(
+      follow.optString("reason").takeIf { it.isNotBlank() && it != "null" },
+      follow.optString("facilityName").takeIf { it.isNotBlank() && it != "null" },
+      follow.optString("facilityAddress").takeIf { it.isNotBlank() && it != "null" },
+      follow.optString("appointmentAt").takeIf { it.isNotBlank() && it != "null" }
+    ).joinToString(" • ").ifBlank { "Doctor advised follow-up" }
+  } else null
+  return PatientIssuedPrescription(
+    id = json.optString("id"),
+    status = json.optString("status"),
+    version = version.optInt("version", 1),
+    createdAt = version.optString("createdAt"),
+    confirmedAt = version.optString("confirmedAt").takeIf { it.isNotBlank() && it != "null" },
+    amendmentReason = version.optString("amendmentReason").takeIf { it.isNotBlank() && it != "null" },
+    investigations = strings("investigations") { it.optString("name") + it.optString("instructions").takeIf(String::isNotBlank)?.let { note -> " — $note" }.orEmpty() },
+    medicines = strings("medicines") {
+      listOf(it.optString("name"), it.optString("strength"), it.optString("dose"), it.optString("route"), it.optString("frequency"), it.optString("duration"), it.optString("instructions"))
+        .filter(String::isNotBlank).joinToString(" • ")
+    },
+    injectables = strings("injectables") {
+      listOf(it.optString("name"), it.optString("strength"), it.optString("dose"), it.optString("route"), it.optString("frequency"), it.optString("duration"), it.optString("setting"), it.optString("instructions"))
+        .filter(String::isNotBlank).joinToString(" • ") + " • केवल योग्य स्वास्थ्यकर्मी द्वारा"
+    },
+    followUp = followText,
+    advice = content.optString("advice")
+  )
+}
+
+@Composable
+fun PatientIssuedPrescriptionsSection(
+  isHindi: Boolean,
+  appSessionState: AppSessionState,
+  backendClient: NityaAyuBackendClient,
+  onSessionExpiredOrRevoked: () -> Unit = {}
+) {
+  val scope = rememberCoroutineScope()
+  var items by remember { mutableStateOf<List<PatientIssuedPrescription>>(emptyList()) }
+  var loading by remember { mutableStateOf(false) }
+  var loaded by remember { mutableStateOf(false) }
+  var error by remember { mutableStateOf<String?>(null) }
+
+  suspend fun refresh() {
+    if (appSessionState != AppSessionState.SERVER_AUTHENTICATED) {
+      error = if (isHindi) "पर्चियाँ देखने के लिए ऑनलाइन मरीज खाते में लॉगिन करें।" else "Sign in to your online patient account to view prescriptions."
+      loaded = true
+      return
+    }
+    loading = true
+    error = null
+    when (val result = backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/patient/prescriptions",
+      requiresAuth = true,
+      responseParser = { response ->
+        val data = response.optJSONObject("data") ?: response
+        val array = data.optJSONArray("items") ?: JSONArray()
+        (0 until array.length()).mapNotNull { index ->
+          array.optJSONObject(index)?.let(::parsePatientPrescription)
+        }
+      }
+    )) {
+      is BackendApiResult.Success -> { items = result.data; loaded = true }
+      is BackendApiResult.Unauthorized -> { error = if (isHindi) result.messageHi else result.messageEn; onSessionExpiredOrRevoked() }
+      is BackendApiResult.OfflineMode -> error = if (isHindi) result.messageHi else result.messageEn
+      is BackendApiResult.ValidationError -> error = if (isHindi) result.messageHi else result.messageEn
+      is BackendApiResult.ApiError -> error = if (isHindi) result.messageHi else result.messageEn
+      is BackendApiResult.NetworkError -> error = if (isHindi) result.messageHi else result.messageEn
+    }
+    loading = false
+  }
+
+  LaunchedEffect(appSessionState) { refresh() }
+
+  Column(
+    modifier = Modifier.fillMaxWidth().testTag("patient_issued_prescriptions"),
+    verticalArrangement = Arrangement.spacedBy(10.dp)
+  ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+      Text(if (isHindi) "डॉक्टर की डिजिटल पर्चियाँ" else "Doctor-issued digital prescriptions", style = MaterialTheme.typography.titleMedium)
+      OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading) {
+        Text(if (isHindi) "रिफ्रेश" else "Refresh")
+      }
+    }
+    if (loading) CircularProgressIndicator()
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (loaded && !loading && error == null && items.isEmpty()) {
+      Text(if (isHindi) "अभी कोई डॉक्टर-पुष्टि की हुई पर्ची उपलब्ध नहीं है।" else "No doctor-confirmed prescriptions are available yet.")
+    }
+    items.forEach { prescription ->
+      Card(
+        modifier = Modifier.fillMaxWidth().testTag("issued_prescription_${prescription.id}"),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = if (isHindi) "पर्ची • संस्करण ${prescription.version}" else "Prescription • Version ${prescription.version}",
+            style = MaterialTheme.typography.titleSmall
+          )
+          Text(if (isHindi) "स्थिति: जारी" else "Status: Issued")
+          if (prescription.investigations.isNotEmpty()) {
+            Text(if (isHindi) "जाँचें" else "Investigations", style = MaterialTheme.typography.labelLarge)
+            prescription.investigations.forEach { Text("• $it") }
+          }
+          if (prescription.medicines.isNotEmpty()) {
+            Text(if (isHindi) "दवाइयाँ" else "Medicines", style = MaterialTheme.typography.labelLarge)
+            prescription.medicines.forEach { Text("• $it") }
+          }
+          if (prescription.injectables.isNotEmpty()) {
+            Text(if (isHindi) "इंजेक्शन / इंजेक्टेबल" else "Injectables", style = MaterialTheme.typography.labelLarge)
+            prescription.injectables.forEach { Text("• $it") }
+            Text(if (isHindi) "इंजेक्शन स्वयं न लगाएँ; डॉक्टर के निर्देशानुसार योग्य स्वास्थ्यकर्मी से ही लगवाएँ।" else "Do not self-administer injections; use a qualified healthcare professional.")
+          }
+          prescription.followUp?.let {
+            Text(if (isHindi) "फॉलो-अप" else "Follow-up", style = MaterialTheme.typography.labelLarge)
+            Text(it)
+          }
+          if (prescription.advice.isNotBlank()) {
+            Text(if (isHindi) "डॉक्टर की सलाह" else "Doctor's advice", style = MaterialTheme.typography.labelLarge)
+            Text(prescription.advice)
+          }
+          prescription.amendmentReason?.let {
+            Text((if (isHindi) "संशोधन का कारण: " else "Amendment reason: ") + it)
+          }
+          Text(
+            text = (if (isHindi) "डॉक्टर द्वारा पुष्टि: " else "Doctor confirmed: ") + (prescription.confirmedAt ?: prescription.createdAt),
+            style = MaterialTheme.typography.bodySmall
+          )
+        }
+      }
+    }
+    Spacer(modifier = Modifier.height(4.dp))
+  }
+}
