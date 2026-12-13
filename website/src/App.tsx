@@ -26,6 +26,9 @@ const PrivacyPage = lazy(() =>
 const PatientProfilePage = lazy(() =>
   import('./pages/PatientProfilePage').then((m) => ({ default: m.PatientProfilePage }))
 );
+const MedicalMemoryPage = lazy(() =>
+  import('./pages/MedicalMemoryPage').then((m) => ({ default: m.MedicalMemoryPage }))
+);
 
 export const App: React.FC = () => {
   const [route, setRoute] = useState<AppPageRoute>({ page: 'HOME' });
@@ -79,6 +82,9 @@ export const App: React.FC = () => {
               {route.page === 'PRIVACY' && <PrivacyPage onNavigate={handleNavigate} />}
               {route.page === 'PATIENT_PROFILE' && (
                 <PatientProfilePage onNavigate={handleNavigate} />
+              )}
+              {route.page === 'MEDICAL_MEMORY' && (
+                <MedicalMemoryPage onNavigate={handleNavigate} />
               )}
             </Suspense>
           </main>
