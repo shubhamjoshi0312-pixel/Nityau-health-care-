@@ -577,7 +577,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     // 1. Open database, write records, then close
     var fileDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4, NityaAyuDatabase.MIGRATION_4_5)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4, NityaAyuDatabase.MIGRATION_4_5, NityaAyuDatabase.MIGRATION_5_6)
       .build()
 
     fileDb.careTaskDao().insert(
@@ -1042,11 +1042,18 @@ class NityaAyuSecurityAndPersistenceTest {
       """.trimIndent()
     )
 
-    // Execute migrations 2 -> 3 -> 4 -> 5 and bump SQLite version so Room validates the complete schema.
+    // Add an existing pregnancy row before the v6 audit-history migration.
     NityaAyuDatabase.MIGRATION_2_3.migrate(sqliteDb)
     NityaAyuDatabase.MIGRATION_3_4.migrate(sqliteDb)
     NityaAyuDatabase.MIGRATION_4_5.migrate(sqliteDb)
-    sqliteDb.version = 5
+    sqliteDb.execSQL(
+      """
+      INSERT INTO `pregnancy_profiles` (`id`, `patient_id`, `lmp_date`, `lmp_date_certain`, `reported_clinician_edd`, `edd_confirmation_source`, `actual_delivery_date`, `pregnancy_status`, `created_at`, `updated_at`)
+      VALUES ('pregnancy_v5_keep', 'patient_v123', '2026-01-01', 1, '2026-10-08', 'Patient reported clinician advice', NULL, 'ACTIVE', 100000, 100000)
+      """.trimIndent()
+    )
+    NityaAyuDatabase.MIGRATION_5_6.migrate(sqliteDb)
+    sqliteDb.version = 6
     helper.close()
 
     // Open migrated DB via Room to trigger RoomOpenHelper's strict schema validation
@@ -1071,6 +1078,11 @@ class NityaAyuSecurityAndPersistenceTest {
     val handovers = migratedRoomDb.shiftHandoverDao().getHandoversForPatient("local_demo_staff_9811122233").first()
     assertEquals(1, handovers.size)
     assertEquals("Stable shift", handovers[0].handoverNotes)
+
+    val preservedPregnancy = migratedRoomDb.pregnancyProfileDao().getById("patient_v123", "pregnancy_v5_keep")
+    assertNotNull("V5 pregnancy data must survive the non-destructive v5->v6 migration", preservedPregnancy)
+    assertEquals("2026-01-01", preservedPregnancy?.lmpDate)
+    assertTrue("New audit history table must be readable after migration", migratedRoomDb.pregnancyProfileDao().getHistory("patient_v123", "pregnancy_v5_keep").first().isEmpty())
 
     // Verify V3 tables (`patient_profiles` and `self_reported_vitals`) work via Room DAOs
     migratedRoomDb.patientLocalProfileDao().upsert(
