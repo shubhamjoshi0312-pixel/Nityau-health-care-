@@ -212,6 +212,22 @@ export const partnerApi = {
       suggestedBasePricePaise: number;
       suggestedHomeCollectionFeePaise: number;
       homeCollectionSupported: boolean;
+      clinicalReviewStatus: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED';
+      specimenGuide: {
+        status: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED';
+        specimenType: string | null;
+        vacutainerOrContainer: string | null;
+        additive: string | null;
+        requiredVolume: string | null;
+        collectionMethod: string | null;
+        patientPreparation: string | null;
+        precautions: string | null;
+        storageAndTransport: string | null;
+        rejectionCriteria: string | null;
+        contraindications: string | null;
+        reviewedBy: string | null;
+        reviewedAt: string | null;
+      };
       labConfiguration: {
         serviceCatalogId: string;
         isSelectedByLab: boolean;
