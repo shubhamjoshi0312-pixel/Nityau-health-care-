@@ -1264,16 +1264,16 @@ model LabClinicalReview {
   id                    String                  @id @default(uuid())
   testCode              String                  @unique
   status                LabClinicalReviewStatus @default(PENDING_CLINICAL_REVIEW)
-  specimenType          String
-  tubeOrContainer       String
-  additive              String
-  requiredVolume        String
-  collectionMethod      String
-  patientPreparation    String
-  precautions           String
-  storageAndTransport   String
-  rejectionCriteria     String
-  contraindications     String
+  specimenType          String?
+  tubeOrContainer       String?
+  additive              String?
+  requiredVolume        String?
+  collectionMethod      String?
+  patientPreparation    String?
+  precautions           String?
+  storageAndTransport   String?
+  rejectionCriteria     String?
+  contraindications     String?
   methodNotes           String?
   reviewNotes           String?
   reviewerUserId        String?
