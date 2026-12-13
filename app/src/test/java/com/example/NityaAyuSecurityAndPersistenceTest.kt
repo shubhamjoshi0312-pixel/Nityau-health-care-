@@ -555,7 +555,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     // 1. Open database, write records, then close
     var fileDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4, NityaAyuDatabase.MIGRATION_4_5)
       .build()
 
     fileDb.careTaskDao().insert(
@@ -572,7 +572,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     // 2. Re-open database from the exact same file
     fileDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4, NityaAyuDatabase.MIGRATION_4_5)
       .build()
 
     val persistedTasks = fileDb.careTaskDao().getTasksForPatient("patient_disk").first()
@@ -1020,15 +1020,16 @@ class NityaAyuSecurityAndPersistenceTest {
       """.trimIndent()
     )
 
-    // Execute migrations 2 -> 3 -> 4 and bump SQLite version so Room validates the complete schema.
+    // Execute migrations 2 -> 3 -> 4 -> 5 and bump SQLite version so Room validates the complete schema.
     NityaAyuDatabase.MIGRATION_2_3.migrate(sqliteDb)
     NityaAyuDatabase.MIGRATION_3_4.migrate(sqliteDb)
-    sqliteDb.version = 4
+    NityaAyuDatabase.MIGRATION_4_5.migrate(sqliteDb)
+    sqliteDb.version = 5
     helper.close()
 
     // Open migrated DB via Room to trigger RoomOpenHelper's strict schema validation
     val migratedRoomDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4, NityaAyuDatabase.MIGRATION_4_5)
       .allowMainThreadQueries()
       .build()
 
@@ -1840,7 +1841,7 @@ class NityaAyuSecurityAndPersistenceTest {
       database = db
     )
 
-    // Test 6: All 7 tables for Patient A are completely empty
+    // Test 6: All 8 tables for Patient A are completely empty
     assertNull("Patient A profile must be deleted", profileDao.getProfileForPatientOnce(scopedA))
     assertTrue("Patient A self_reported_vitals must be deleted", vitalDao.getVitalsForPatientOnce(scopedA).isEmpty())
     assertTrue("Patient A medicine_reminders must be deleted", reminderDao.getRemindersForPatient(scopedA).first().isEmpty())
@@ -1949,7 +1950,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     val failingHandoverDao = object : com.example.data.local.dao.ShiftHandoverDao by handoverDao {
       override suspend fun deleteAllForPatient(patientId: String) {
-        throw IllegalStateException("Simulated SQLite failure on handover DAO inside 7-table transaction")
+        throw IllegalStateException("Simulated SQLite failure on handover DAO inside 8-table transaction")
       }
     }
 
@@ -1970,7 +1971,7 @@ class NityaAyuSecurityAndPersistenceTest {
     }
     assertTrue("Failing DAO inside database.withTransaction must propagate exception", transactionThrew)
 
-    // Because all 7 DAO deletions run inside db.withTransaction, the earlier 5 table deletions for Patient A must have rolled back!
+    // Because all 8 DAO deletions run inside db.withTransaction, the earlier 5 table deletions for Patient A must have rolled back!
     assertNotNull("Transaction rollback must preserve Patient A profile", profileDao.getProfileForPatientOnce(scopedA))
     assertEquals("Transaction rollback must preserve Patient A vitals", 1, vitalDao.getVitalsForPatientOnce(scopedA).size)
     assertEquals("Transaction rollback must preserve Patient A reminders", 1, reminderDao.getRemindersForPatient(scopedA).first().size)
