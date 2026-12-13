@@ -57,7 +57,7 @@ fun PregnancySupportScreen(
   var deliveryText by remember { mutableStateOf("") }
   var savedMessage by remember { mutableStateOf<String?>(null) }
   val lmp = PregnancyDateCalculator.parseLmp(lmpText)
-  val estimate = lmp?.let { PregnancyDateCalculator.estimate(it, LocalDate.now()) }
+  val estimate = if (lmpDateCertain) lmp?.let { PregnancyDateCalculator.estimate(it, LocalDate.now()) } else null
 
   Column(
     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -100,7 +100,15 @@ fun PregnancySupportScreen(
         }
       }
     } else if (lmpText.isNotBlank()) {
-      Text(if (isHindi) "इस तारीख से सुरक्षित अनुमान नहीं बन पाया। तारीख जाँचें या डॉक्टर से पुष्टि करें।" else "A safe estimate cannot be calculated from this date. Check it or ask a clinician.")
+      Text(
+        if (!lmpDateCertain) {
+          if (isHindi) "अंतिम माहवारी की तारीख निश्चित नहीं है। सही गर्भ-अवधि और प्रसव तारीख के लिए डॉक्टर/अल्ट्रासाउंड से पुष्टि करें।"
+          else "The last-period date is uncertain. Ask a clinician or use ultrasound dating to confirm gestational age and due date."
+        } else {
+          if (isHindi) "इस तारीख से सुरक्षित अनुमान नहीं बन पाया। तारीख जाँचें या डॉक्टर से पुष्टि करें।"
+          else "A safe estimate cannot be calculated from this date. Check it or ask a clinician."
+        }
+      )
     }
     OutlinedTextField(
       value = reportedEddText,
@@ -121,6 +129,8 @@ fun PregnancySupportScreen(
         val reported = if (reportedEddText.isBlank()) null else runCatching { LocalDate.parse(reportedEddText) }.getOrNull()
         if (lmpText.isNotBlank() && parsed == null) {
           dateError = if (isHindi) "तारीख YYYY-MM-DD में सही लिखें।" else "Enter a valid date in YYYY-MM-DD format."
+        } else if (parsed != null && parsed.isAfter(LocalDate.now())) {
+          dateError = if (isHindi) "अंतिम माहवारी की तारीख भविष्य की नहीं हो सकती।" else "The last-period date cannot be in the future."
         } else if (reportedEddText.isNotBlank() && reported == null) {
           dateError = if (isHindi) "डॉक्टर द्वारा बताई गई तारीख सही लिखें।" else "Enter a valid reported due date."
         } else {
@@ -197,7 +207,8 @@ fun PregnancySupportScreen(
         TextButton(onClick = {
           val parsed = runCatching { LocalDate.parse(deliveryText) }.getOrNull()
           val current = activePregnancy
-          if (parsed != null && current != null && !parsed.isAfter(LocalDate.now())) {
+          val lmpDate = current?.lmpDate?.let { PregnancyDateCalculator.parseLmp(it) }
+          if (parsed != null && current != null && !parsed.isAfter(LocalDate.now()) && (lmpDate == null || !parsed.isBefore(lmpDate))) {
             scope.launch {
               dao.recordDelivery(patientId, current.id, parsed.toString(), System.currentTimeMillis())
               savedMessage = if (isHindi) "प्रसव की तारीख सेव हो गई।" else "Delivery date saved."
