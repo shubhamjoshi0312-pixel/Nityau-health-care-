@@ -11,6 +11,7 @@ import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.CareTaskEntity
 import com.example.data.local.entity.EmergencyContactEntity
 import com.example.data.local.entity.MedicineReminderEntity
+import com.example.data.local.entity.PregnancyProfileEntity
 import com.example.data.local.entity.ShiftHandoverEntity
 import com.example.notification.BootAndRescheduleReceiver
 import com.example.notification.MedicineAlarmScheduler
@@ -205,6 +206,46 @@ class NityaAyuSecurityAndPersistenceTest {
   }
 
   // ==============================================================================
+  @Test
+  fun pregnancyProfilesArePatientScopedAndExpiredGuestDataIsPurged() = runBlocking {
+    val patientA = "patient_pregnancy_A"
+    val patientB = "patient_pregnancy_B"
+    val expiredGuest = "guest_session_pregnancy_expired"
+    val pregnancyDao = db.pregnancyProfileDao()
+
+    pregnancyDao.upsert(
+      PregnancyProfileEntity(
+        id = "preg_A",
+        patientId = patientA,
+        lmpDate = "2026-01-01",
+        lmpDateCertain = true
+      )
+    )
+    pregnancyDao.upsert(
+      PregnancyProfileEntity(
+        id = "preg_guest",
+        patientId = expiredGuest,
+        lmpDate = "2026-02-01",
+        lmpDateCertain = false,
+        updatedAt = System.currentTimeMillis() - (48 * 60 * 60 * 1000L)
+      )
+    )
+
+    assertEquals(1, pregnancyDao.getPregnanciesForPatient(patientA).first().size)
+    assertTrue("Another patient must not see pregnancy records", pregnancyDao.getPregnanciesForPatient(patientB).first().isEmpty())
+
+    val cleanup = GuestSessionCleanupManager(
+      contactDao = db.emergencyContactDao(),
+      reminderDao = db.medicineReminderDao(),
+      pregnancyDao = pregnancyDao
+    )
+    val report = cleanup.pruneExpiredGuestData(activeGuestSessionId = null)
+
+    assertEquals(1, report.pregnanciesRemoved)
+    assertTrue("Registered patient pregnancy history must remain intact", pregnancyDao.getPregnanciesForPatient(patientA).first().isNotEmpty())
+    assertTrue("Expired guest pregnancy data must be removed", pregnancyDao.getPregnanciesForPatient(expiredGuest).first().isEmpty())
+  }
+
   // 2. MEDICINE ALARMS & SCHEDULER TESTS
   // ==============================================================================
 
