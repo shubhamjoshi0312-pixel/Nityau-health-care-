@@ -42,6 +42,60 @@ videoConsultationsRouter.get(
 );
 
 videoConsultationsRouter.post(
+  '/doctor/consultations/:encounterId/video-call/accept',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await videoConsultationsService.acceptVideoCall(
+        req.user!.id,
+        req.user!.role,
+        req.params.encounterId as string
+      );
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+videoConsultationsRouter.post(
+  '/doctor/consultations/:encounterId/video-call/end',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await videoConsultationsService.endVideoCall(
+        req.user!.id,
+        req.user!.role,
+        req.params.encounterId as string
+      );
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+videoConsultationsRouter.post(
+  '/patient/video-consultations/:encounterId/video-call/end',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await videoConsultationsService.endVideoCall(
+        req.user!.id,
+        req.user!.role,
+        req.params.encounterId as string
+      );
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+videoConsultationsRouter.post(
   '/doctor/consultations/:encounterId/video-token',
   authenticateToken,
   requireRole(UserRole.DOCTOR),
