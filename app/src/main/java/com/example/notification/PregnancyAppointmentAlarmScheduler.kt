@@ -17,11 +17,12 @@ object PregnancyAppointmentAlarmScheduler {
       cancel(context, appointment.id)
       return
     }
-    val triggerAt = appointment.scheduledAt - appointment.reminderMinutesBefore.coerceIn(0, 10080) * 60_000L
-    if (triggerAt <= nowMillis || appointment.scheduledAt <= nowMillis) {
+    if (appointment.scheduledAt <= nowMillis) {
       cancel(context, appointment.id)
       return
     }
+    // If the appointment was entered less than its lead time before it starts, notify promptly.
+    val triggerAt = maxOf(nowMillis + 5_000L, appointment.scheduledAt - appointment.reminderMinutesBefore.coerceIn(0, 10080) * 60_000L)
     val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
     val intent = Intent(context, PregnancyAppointmentAlarmReceiver::class.java).apply {
       action = ACTION_APPOINTMENT_REMINDER
