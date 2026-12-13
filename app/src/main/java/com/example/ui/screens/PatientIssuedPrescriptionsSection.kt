@@ -27,6 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import com.example.data.remote.BackendApiResult
 import com.example.data.remote.AppSessionState
 import com.example.data.remote.NityaAyuBackendClient
@@ -48,9 +54,23 @@ private data class PatientIssuedPrescription(
   val advice: String
 )
 
-private fun parsePatientPrescription(json: JSONObject): PatientIssuedPrescription {
+
+private fun formatPrescriptionDate(raw: String?, isHindi: Boolean): String {
+  if (raw.isNullOrBlank() || raw == "null") return raw.orEmpty()
+  val instant = runCatching { OffsetDateTime.parse(raw).toInstant() }.getOrNull()
+    ?: runCatching { Instant.parse(raw) }.getOrNull()
+    ?: runCatching { LocalDateTime.parse(raw).atZone(ZoneId.systemDefault()).toInstant() }.getOrNull()
+    ?: return raw
+  val locale = if (isHindi) Locale.forLanguageTag("hi-IN") else Locale.US
+  val formatter = DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a", locale)
+  return runCatching { formatter.format(instant.atZone(ZoneId.systemDefault())) }.getOrDefault(raw)
+}
+
+private fun parsePatientPrescription(json: JSONObject, isHindi: Boolean): PatientIssuedPrescription {
   val version = json.optJSONObject("version") ?: JSONObject()
   val content = version.optJSONObject("content") ?: JSONObject()
+  fun JSONObject.value(key: String): String =
+    optString(key).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
   fun strings(key: String, format: (JSONObject) -> String): List<String> {
     val array = content.optJSONArray(key) ?: JSONArray()
     return (0 until array.length()).mapNotNull { index ->
@@ -70,17 +90,19 @@ private fun parsePatientPrescription(json: JSONObject): PatientIssuedPrescriptio
     id = json.optString("id"),
     status = json.optString("status"),
     version = version.optInt("version", 1),
-    createdAt = version.optString("createdAt"),
-    confirmedAt = version.optString("confirmedAt").takeIf { it.isNotBlank() && it != "null" },
+    createdAt = formatPrescriptionDate(version.optString("createdAt"), isHindi),
+    confirmedAt = version.optString("confirmedAt").takeIf { it.isNotBlank() && it != "null" }?.let { formatPrescriptionDate(it, isHindi) },
     amendmentReason = version.optString("amendmentReason").takeIf { it.isNotBlank() && it != "null" },
-    investigations = strings("investigations") { it.optString("name") + it.optString("instructions").takeIf(String::isNotBlank)?.let { note -> " — $note" }.orEmpty() },
+    investigations = strings("investigations") {
+      listOf(it.value("name"), it.value("instructions")).filter(String::isNotBlank).joinToString(" — ")
+    },
     medicines = strings("medicines") {
-      listOf(it.optString("name"), it.optString("strength"), it.optString("dose"), it.optString("route"), it.optString("frequency"), it.optString("duration"), it.optString("instructions"))
-        .filter(String::isNotBlank).joinToString(" • ")
+      listOf("name", "strength", "dose", "route", "frequency", "duration", "instructions")
+        .map(it::value).filter(String::isNotBlank).joinToString(" • ")
     },
     injectables = strings("injectables") {
-      listOf(it.optString("name"), it.optString("strength"), it.optString("dose"), it.optString("route"), it.optString("frequency"), it.optString("duration"), it.optString("setting"), it.optString("instructions"))
-        .filter(String::isNotBlank).joinToString(" • ") + " • केवल योग्य स्वास्थ्यकर्मी द्वारा"
+      listOf("name", "strength", "dose", "route", "frequency", "duration", "setting", "instructions")
+        .map(it::value).filter(String::isNotBlank).joinToString(" • ") + " • केवल योग्य स्वास्थ्यकर्मी द्वारा"
     },
     followUp = followText,
     advice = content.optString("advice")
@@ -116,7 +138,7 @@ fun PatientIssuedPrescriptionsSection(
         val data = response.optJSONObject("data") ?: response
         val array = data.optJSONArray("items") ?: JSONArray()
         (0 until array.length()).mapNotNull { index ->
-          array.optJSONObject(index)?.let(::parsePatientPrescription)
+          array.optJSONObject(index)?.let { parsePatientPrescription(it, isHindi) }
         }
       }
     )) {
