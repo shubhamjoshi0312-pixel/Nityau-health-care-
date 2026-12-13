@@ -404,19 +404,19 @@ class BackendPatientRepository(
       "FIND-CP4-002: NityaAyuDatabase must not be null during atomic 8-DAO session cleanup"
     }
     val nonNullProfileDao = checkNotNull(profileDao) {
-      "FIND-CP4-002: PatientLocalProfileDao must not be null during atomic 6-DAO session cleanup"
+      "FIND-CP4-002: PatientLocalProfileDao must not be null during atomic 8-DAO session cleanup"
     }
     val nonNullVitalDao = checkNotNull(vitalDao) {
-      "FIND-CP4-002: SelfReportedVitalDao must not be null during atomic 6-DAO session cleanup"
+      "FIND-CP4-002: SelfReportedVitalDao must not be null during atomic 8-DAO session cleanup"
     }
     val nonNullReminderDao = checkNotNull(reminderDao) {
-      "FIND-CP4-002: MedicineReminderDao must not be null during atomic 6-DAO session cleanup"
+      "FIND-CP4-002: MedicineReminderDao must not be null during atomic 8-DAO session cleanup"
     }
     val nonNullContactDao = checkNotNull(emergencyContactDao) {
-      "FIND-CP4-002: EmergencyContactDao must not be null during atomic 6-DAO session cleanup"
+      "FIND-CP4-002: EmergencyContactDao must not be null during atomic 8-DAO session cleanup"
     }
     val nonNullCareTaskDao = checkNotNull(careTaskDao) {
-      "FIND-CP4-002: CareTaskDao must not be null during atomic 6-DAO session cleanup"
+      "FIND-CP4-002: CareTaskDao must not be null during atomic 8-DAO session cleanup"
     }
     val nonNullHandoverDao = checkNotNull(shiftHandoverDao) {
       "FIND-CP4-002: ShiftHandoverDao must not be null during atomic patient session cleanup"
