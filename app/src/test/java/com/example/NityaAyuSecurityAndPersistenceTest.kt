@@ -232,6 +232,16 @@ class NityaAyuSecurityAndPersistenceTest {
     )
 
     assertEquals(1, pregnancyDao.getPregnanciesForPatient(patientA).first().size)
+    val deliveryUpdated = pregnancyDao.recordDelivery(
+      patientId = patientA,
+      pregnancyId = "preg_A",
+      deliveryDate = "2026-10-05",
+      updatedAt = System.currentTimeMillis()
+    )
+    assertEquals(1, deliveryUpdated)
+    val postpartumRecord = pregnancyDao.getById(patientA, "preg_A")
+    assertEquals("2026-10-05", postpartumRecord?.actualDeliveryDate)
+    assertEquals("POSTPARTUM", postpartumRecord?.pregnancyStatus)
     assertTrue("Another patient must not see pregnancy records", pregnancyDao.getPregnanciesForPatient(patientB).first().isEmpty())
 
     val cleanup = GuestSessionCleanupManager(
