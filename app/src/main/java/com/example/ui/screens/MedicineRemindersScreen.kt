@@ -658,7 +658,8 @@ fun MedicineRemindersScreen(
                         // restore the normal prescribed time for the following day.
                         MedicineAlarmScheduler.scheduleReminder(
                           context,
-                          reminder.copy(isTaken = false, snoozedUntil = null)
+                          reminder.copy(isTaken = false, snoozedUntil = null),
+                          forceNextDay = true
                         )
                       }
                     },
