@@ -84,7 +84,14 @@ fun PregnancySupportScreen(
   DisposableEffect(lifecycleOwner, context) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
-        hasNotificationPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+          ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (granted && !hasNotificationPermission && appointmentDao != null) {
+          scope.launch {
+            appointments.filter { it.status == "PLANNED" }.forEach { PregnancyAppointmentAlarmScheduler.schedule(context, it) }
+          }
+        }
+        hasNotificationPermission = granted
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
