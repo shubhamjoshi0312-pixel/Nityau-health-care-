@@ -27,16 +27,17 @@ Neon staging database only; it is not a production deployment procedure.
 5. `20261208020000_cp46_marketplace_audit_columns`
 6. `20261209000000_medical_records_google_drive`
 7. `20261213000000_lab_dual_fulfillment`
+8. `20261214000000_lab_clinical_specimen_review`
 
 The workflow performs database identity and read-only preflight checks,
 validates the Prisma schema, runs `prisma migrate deploy`, then checks that
-all seven migrations are recorded as finished and the required extension is
+all eight migrations are recorded as finished and the required extension is
 active. Do not bypass a failed preflight or manually execute migration SQL.
 
 ## After a successful run
 
 - Confirm `prisma migrate status` reports the database is up to date.
-- Independently verify the CP46 columns and Medical Records tables exist.
+- Independently verify the CP46 columns, LabClinicalReview table and columns, and Medical Records tables exist.
 - Deploy the staging backend only after the migration is successful.
 - Keep Google Drive uploads and real patient documents disabled until the
   Super Admin configures valid OAuth credentials and token encryption, and
