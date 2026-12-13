@@ -9,6 +9,8 @@ import com.example.notification.PregnancyAppointmentAlarmReceiver
 import com.example.notification.PregnancyAppointmentAlarmScheduler
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -69,4 +71,23 @@ class PregnancyAppointmentAlarmSchedulerTest {
     PregnancyAppointmentAlarmScheduler.schedule(context, appointment(pastId, System.currentTimeMillis() - 60_000L))
     assertNull("Past appointment must not retain an alarm", pendingIntent(pastId))
   }
+  @Test
+  fun cancelAlsoDismissesAlreadyVisibleAppointmentNotification() {
+    val id = "visible-appointment"
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+    val channelId = "appointment-test-channel"
+    if (android.os.Build.VERSION.SDK_INT >= 26) {
+      manager.createNotificationChannel(android.app.NotificationChannel(channelId, "Test", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+    }
+    val notification = androidx.core.app.NotificationCompat.Builder(context, channelId)
+      .setSmallIcon(com.example.R.drawable.ic_stat_ayuvdwar_reminder)
+      .setContentTitle("Health Reminder")
+      .setContentText("Appointment")
+      .build()
+    manager.notify(id, id.hashCode(), notification)
+    assertTrue(manager.activeNotifications.any { it.tag == id })
+    PregnancyAppointmentAlarmScheduler.cancel(context, id)
+    assertFalse("Cancelling an appointment must dismiss an already visible notification", manager.activeNotifications.any { it.tag == id })
+  }
+
 }
