@@ -629,8 +629,9 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         approvedPartner.body.data.verificationStatus,
         PartnerVerificationStatus.VERIFIED_APPROVED
       );
-      assert.equal(approvedPartner.body.data.isPubliclyListed, true);
-      assert.equal(approvedPartner.body.data.isAcceptingBookings, true);
+      const isLabWithoutApprovedTest = role === UserRole.LAB;
+      assert.equal(approvedPartner.body.data.isPubliclyListed, !isLabWithoutApprovedTest);
+      assert.equal(approvedPartner.body.data.isAcceptingBookings, !isLabWithoutApprovedTest);
     }
 
     // Duplicate license number across another partner account must return 409 CONFLICT
