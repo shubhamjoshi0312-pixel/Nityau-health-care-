@@ -4,6 +4,7 @@ import com.example.data.local.dao.EmergencyContactDao
 import com.example.data.local.dao.MedicineReminderDao
 import com.example.data.local.dao.PatientLocalProfileDao
 import com.example.data.local.dao.PregnancyProfileDao
+import com.example.data.local.dao.PregnancyAppointmentDao
 import com.example.data.local.dao.SelfReportedVitalDao
 
 data class GuestCleanupReport(
@@ -11,7 +12,8 @@ data class GuestCleanupReport(
   val remindersRemoved: Int,
   val profilesRemoved: Int = 0,
   val vitalsRemoved: Int = 0,
-  val pregnanciesRemoved: Int = 0
+  val pregnanciesRemoved: Int = 0,
+  val appointmentsRemoved: Int = 0
 )
 
 class GuestSessionCleanupManager(
@@ -19,7 +21,8 @@ class GuestSessionCleanupManager(
   private val reminderDao: MedicineReminderDao,
   private val profileDao: PatientLocalProfileDao? = null,
   private val vitalDao: SelfReportedVitalDao? = null,
-  private val pregnancyDao: PregnancyProfileDao? = null
+  private val pregnancyDao: PregnancyProfileDao? = null,
+  private val appointmentDao: PregnancyAppointmentDao? = null
 ) {
 
   companion object {
@@ -36,30 +39,34 @@ class GuestSessionCleanupManager(
     val profilesDeleted = profileDao?.deleteExpiredGuestProfiles(cutoff, activeGuestSessionId) ?: 0
     val vitalsDeleted = vitalDao?.deleteExpiredGuestVitals(cutoff, activeGuestSessionId) ?: 0
     val pregnanciesDeleted = pregnancyDao?.deleteExpiredGuestPregnancies(cutoff, activeGuestSessionId) ?: 0
+    val appointmentsDeleted = appointmentDao?.deleteExpiredGuestAppointments(cutoff, activeGuestSessionId) ?: 0
     return GuestCleanupReport(
       contactsRemoved = contactsDeleted,
       remindersRemoved = remindersDeleted,
       profilesRemoved = profilesDeleted,
       vitalsRemoved = vitalsDeleted,
-      pregnanciesRemoved = pregnanciesDeleted
+      pregnanciesRemoved = pregnanciesDeleted,
+      appointmentsRemoved = appointmentsDeleted
     )
   }
 
   suspend fun purgeGuestSession(guestSessionId: String): GuestCleanupReport {
     if (!guestSessionId.startsWith("guest_session_")) {
-      return GuestCleanupReport(0, 0, 0, 0)
+      return GuestCleanupReport(0, 0, 0, 0, 0, 0)
     }
     val contactsDeleted = contactDao.deleteGuestContactsForSession(guestSessionId)
     val remindersDeleted = reminderDao.deleteGuestRemindersForSession(guestSessionId)
     val profilesDeleted = profileDao?.deleteGuestProfileForSession(guestSessionId) ?: 0
     val vitalsDeleted = vitalDao?.deleteGuestVitalsForSession(guestSessionId) ?: 0
     val pregnanciesDeleted = pregnancyDao?.deleteGuestPregnanciesForSession(guestSessionId) ?: 0
+    val appointmentsDeleted = appointmentDao?.deleteGuestAppointmentsForSession(guestSessionId) ?: 0
     return GuestCleanupReport(
       contactsRemoved = contactsDeleted,
       remindersRemoved = remindersDeleted,
       profilesRemoved = profilesDeleted,
       vitalsRemoved = vitalsDeleted,
-      pregnanciesRemoved = pregnanciesDeleted
+      pregnanciesRemoved = pregnanciesDeleted,
+      appointmentsRemoved = appointmentsDeleted
     )
   }
 }
