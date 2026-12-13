@@ -217,6 +217,24 @@ export const partnerApi = {
     });
   },
 
+  async updateOwnLabTestSelection(selectionId: string, input: {
+    basePricePaise?: number | null;
+    preparationNotes?: string | null;
+    durationMinutes?: number | null;
+  }): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>(
+      `/partner/marketplace/lab-test-selections/${encodeURIComponent(selectionId)}`,
+      { method: 'PATCH', body: input }
+    );
+  },
+
+  async submitOwnLabTestSelectionForReview(selectionId: string): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>(
+      `/partner/marketplace/lab-test-selections/${encodeURIComponent(selectionId)}/submit`,
+      { method: 'POST' }
+    );
+  },
+
   async selectLabMasterTest(input: {
     testCode: string;
     basePricePaise: number;
