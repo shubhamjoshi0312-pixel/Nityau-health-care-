@@ -101,12 +101,15 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     const schemaPath = path.resolve(__dirname, '../prisma/schema.prisma');
     assert.ok(fs.existsSync(schemaPath), 'schema.prisma must exist');
     const schemaText = fs.readFileSync(schemaPath, 'utf8');
+    assert.match(schemaText, /homeCollectionAvailable\\s+Boolean/);
+    assert.match(schemaText, /centerVisitAvailable\\s+Boolean/);
 
     const expectedMigrations = [
       '20261022000000_phase8b_real_backend_foundation',
       '20261023000000_phase10e_postgres_concurrency_indexes',
       '20261115000000_cp4_homecare_booking_active_unique_index',
       '20261119000000_cp45_partner_service_marketplace',
+      '20261213000000_lab_dual_fulfillment',
     ];
 
     for (const dirName of expectedMigrations) {
