@@ -66,6 +66,9 @@ fun PregnancySupportScreen(
   val scope = rememberCoroutineScope()
   val context = LocalContext.current.applicationContext
   val lifecycleOwner = LocalLifecycleOwner.current
+  val appointments by remember(appointmentDao, patientId) {
+    appointmentDao?.getAppointmentsForPatient(patientId) ?: flowOf(emptyList<PregnancyAppointmentEntity>())
+  }.collectAsState(initial = emptyList())
   var hasNotificationPermission by remember {
     mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
   }
@@ -86,9 +89,6 @@ fun PregnancySupportScreen(
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
-  val appointments by remember(appointmentDao, patientId) {
-    appointmentDao?.getAppointmentsForPatient(patientId) ?: flowOf(emptyList<PregnancyAppointmentEntity>())
-  }.collectAsState(initial = emptyList())
   val pregnancies by dao.getPregnanciesForPatient(patientId).collectAsState(initial = emptyList())
   val activePregnancy by dao.getActivePregnancy(patientId).collectAsState(initial = null)
   var lmpText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.lmpDate.orEmpty()) }
