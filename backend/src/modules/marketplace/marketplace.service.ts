@@ -2428,8 +2428,11 @@ export class MarketplaceService {
           throw new AppError('Service catalog item is not approved or is inactive', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
         }
 
+        const isLabDiagnosticService =
+          partner.partnerCategory === PartnerCategory.LABORATORY &&
+          Boolean(getLabMasterTestByCode(String(service.serviceCode)));
         const bookingDeliveryMode =
-          partner.partnerCategory === PartnerCategory.LABORATORY
+          isLabDiagnosticService
             ? input.fulfillmentMode === 'CENTER_VISIT'
               ? ServiceDeliveryMode.CLINIC_OR_FACILITY
               : input.fulfillmentMode === 'HOME_SAMPLE_COLLECTION'
@@ -2437,7 +2440,7 @@ export class MarketplaceService {
                 : service.deliveryMode
             : service.deliveryMode;
 
-        if (partner.partnerCategory === PartnerCategory.LABORATORY) {
+        if (isLabDiagnosticService) {
           const isHomeSample = bookingDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP;
           const isCenterVisit = bookingDeliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY;
           const homeCollectionEnabled = service.homeCollectionAvailable ?? service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP;
