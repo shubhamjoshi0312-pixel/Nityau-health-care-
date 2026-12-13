@@ -143,6 +143,13 @@ enum AuditAction {
   STORAGE_INTEGRATION_CONNECTED
   STORAGE_INTEGRATION_REVOKED
   STORAGE_INTEGRATION_ERROR
+  LAB_CLINICAL_REVIEW_UPDATED
+}
+
+enum LabClinicalReviewStatus {
+  PENDING_CLINICAL_REVIEW
+  VERIFIED
+  REJECTED
 }
 
 enum PartnerCategory {
@@ -336,6 +343,7 @@ model User {
   verifiedPartnerProfiles               PartnerProfile[]              @relation("PartnerVerifiedByAdmin")
   verifiedPayoutAccounts                PartnerPayoutAccount[]        @relation("PayoutAccountVerifiedByAdmin")
   approvedServiceCatalogs               PartnerServiceCatalog[]       @relation("ServiceApprovedByAdmin")
+  reviewedLabClinicalGuides              LabClinicalReview[]            @relation("LabClinicalReviewByAdmin")
   changedServicePrices                  PartnerServicePriceHistory[]  @relation("ServicePriceChangedBy")
   configuredCommissions                 PlatformCommissionConfig[]    @relation("CommissionConfiguredByAdmin")
   bookedMarketplaceBookings             MarketplaceBooking[]          @relation("MarketplaceBookedByUser")
@@ -629,6 +637,32 @@ model PartnerPayoutAccount {
 
   @@unique([partnerProfileId, accountDestinationHash])
   @@index([partnerProfileId, verificationStatus])
+}
+
+model LabClinicalReview {
+  id                    String                  @id @default(uuid())
+  testCode              String                  @unique
+  status                LabClinicalReviewStatus @default(PENDING_CLINICAL_REVIEW)
+  specimenType          String
+  tubeOrContainer       String
+  additive              String
+  requiredVolume        String
+  collectionMethod      String
+  patientPreparation    String
+  precautions           String
+  storageAndTransport   String
+  rejectionCriteria     String
+  contraindications     String
+  methodNotes           String?
+  reviewNotes           String?
+  reviewerUserId        String?
+  reviewer              User?                   @relation("LabClinicalReviewByAdmin", fields: [reviewerUserId], references: [id], onDelete: SetNull)
+  reviewedAt            DateTime?               @db.Timestamptz(3)
+  reviewVersion         Int                     @default(1)
+  createdAt             DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime                @updatedAt @db.Timestamptz(3)
+
+  @@index([status, updatedAt])
 }
 
 model PartnerServiceCatalog {
