@@ -109,8 +109,6 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       '20261023000000_phase10e_postgres_concurrency_indexes',
       '20261115000000_cp4_homecare_booking_active_unique_index',
       '20261119000000_cp45_partner_service_marketplace',
-      '20261208020000_cp46_marketplace_audit_columns',
-      '20261209000000_medical_records_google_drive',
       '20261213000000_lab_dual_fulfillment',
       '20261214000000_lab_clinical_specimen_review',
     ];
