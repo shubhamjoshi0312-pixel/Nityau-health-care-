@@ -202,12 +202,25 @@ export class ClinicalPrescriptionsService {
           },
         },
       });
+      const issuedHistory = await prisma.clinicalPrescriptionVersion.findMany({
+        where: {
+          prescriptionId: row.id,
+          status: {
+            in: [
+              ClinicalPrescriptionVersionStatus.ISSUED,
+              ClinicalPrescriptionVersionStatus.SUPERSEDED,
+            ],
+          },
+        },
+        take: 1,
+      });
       return {
         id: row.id,
         encounterId: row.encounterId,
         status: row.status,
         currentVersion: row.currentVersion,
         updatedAt: row.updatedAt,
+        hasIssuedHistory: issuedHistory.length > 0,
         version: version ? serializeVersion(version) : null,
       };
     }));
