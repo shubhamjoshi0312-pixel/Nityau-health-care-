@@ -77,7 +77,8 @@ type MarketplaceTableKey =
   | 'medicalDocumentAccessLog'
   | 'googleDriveStorageConfig'
   | 'googleDriveOAuthStateNonce'
-  | 'labSampleTracking';
+  | 'labSampleTracking'
+  | 'labClinicalReview';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
@@ -222,6 +223,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     googleDriveStorageConfig: new Map(),
     googleDriveOAuthStateNonce: new Map(),
     labSampleTracking: new Map(),
+    labClinicalReview: new Map(),
   };
 
   /**
@@ -1581,6 +1583,29 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         return items.slice(start, end).map((item) => ({ ...item }));
       },
 
+      upsert: async ({
+        where,
+        create,
+        update,
+      }: {
+        where: Record<string, unknown>;
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      }) => {
+        const store = this.marketplaceStores[table];
+        let existingId: string | null = null;
+        for (const [id, item] of store.entries()) {
+          if (matchesWhereClause(item, where)) {
+            existingId = id;
+            break;
+          }
+        }
+        if (existingId) {
+          return this.createMarketplaceDelegate(table).update({ where: { id: existingId }, data: update });
+        }
+        return this.createMarketplaceDelegate(table).create({ data: create });
+      },
+
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const store = this.marketplaceStores[table];
         const now = new Date();
@@ -1795,6 +1820,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   googleDriveStorageConfig = this.createMarketplaceDelegate('googleDriveStorageConfig');
   googleDriveOAuthStateNonce = this.createMarketplaceDelegate('googleDriveOAuthStateNonce');
   labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
+  labClinicalReview = this.createMarketplaceDelegate('labClinicalReview');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
