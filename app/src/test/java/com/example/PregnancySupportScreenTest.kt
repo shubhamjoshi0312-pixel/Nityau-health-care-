@@ -111,8 +111,9 @@ class PregnancySupportScreenTest {
     }
 
     composeRule.onNodeWithTag("pregnancy_lmp_input").performTextInput(LocalDate.now().minusDays(70).toString())
-    composeRule.onNodeWithTag("pregnancy_save_button").performClick()
-    composeRule.onNodeWithText("रद्द करें").performScrollTo().performClick()
+    composeRule.onNodeWithTag("pregnancy_save_button").performScrollTo().performClick()
+    composeRule.onNodeWithText("गर्भावस्था रिकॉर्ड की सहमति").assertIsDisplayed()
+    composeRule.onNodeWithText("रद्द करें").performClick()
     composeRule.waitForIdle()
 
     val saved = runBlocking { db.pregnancyProfileDao().getPregnanciesForPatient("pregnancy_consent_cancel").first() }
