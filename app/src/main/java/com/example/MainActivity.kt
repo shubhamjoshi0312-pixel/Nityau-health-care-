@@ -1014,6 +1014,9 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    if (isPregnancyAppointmentReminderIntent(intent)) {
+      openPregnancyAppointmentTrigger.intValue++
+    }
     val extracted = extractAndStripExplicitNotificationIntent(intent)
     if (extracted != null) {
       val (explicitEventId, patientId) = extracted
