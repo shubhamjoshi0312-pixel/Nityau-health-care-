@@ -562,7 +562,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     // 2. Re-open database from the exact same file
     fileDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4)
       .build()
 
     val persistedTasks = fileDb.careTaskDao().getTasksForPatient("patient_disk").first()
@@ -1018,7 +1018,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     // Open migrated DB via Room to trigger RoomOpenHelper's strict schema validation
     val migratedRoomDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4)
       .allowMainThreadQueries()
       .build()
 
