@@ -378,6 +378,7 @@ class SessionLifecycleCoordinator(
       careTaskDao = careTaskDao ?: resolvedDb?.careTaskDao(),
       shiftHandoverDao = shiftHandoverDao ?: resolvedDb?.shiftHandoverDao(),
       pregnancyProfileDao = resolvedDb?.pregnancyProfileDao(),
+      pregnancyAppointmentDao = resolvedDb?.pregnancyAppointmentDao(),
       database = resolvedDb,
       context = appContext,
       alarmCanceller = alarmCanceller,
@@ -1029,6 +1030,7 @@ fun NityaAyuAppRoot(
   val emergencyContactDao = remember(db) { db.emergencyContactDao() }
   val careTaskDao = remember(db) { db.careTaskDao() }
   val shiftHandoverDao = remember(db) { db.shiftHandoverDao() }
+  val pregnancyAppointmentDao = remember(db) { db.pregnancyAppointmentDao() }
   val tokenStore = remember(context) { SecureSessionTokenStore(context.applicationContext) }
   val authRepository = remember(backendClient, tokenStore) {
     BackendAuthRepository(backendClient = backendClient, tokenStore = tokenStore)
