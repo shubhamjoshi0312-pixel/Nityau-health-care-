@@ -84,6 +84,65 @@ class VideoConsultationsService {
     return { items: invitations.filter((item): item is NonNullable<typeof item> => item !== null) };
   }
 
+  async listDoctorInvitations(doctorUserId: string, role: UserRole) {
+    if (role !== UserRole.DOCTOR) {
+      throw AppError.forbidden('Only the assigned doctor can view incoming video consultations.');
+    }
+    const [doctor, doctorProfile] = await Promise.all([
+      prisma.user.findUnique({ where: { id: doctorUserId } }),
+      prisma.partnerProfile.findUnique({ where: { userId: doctorUserId } }),
+    ]);
+    if (
+      !doctor?.isActive ||
+      !doctorProfile ||
+      doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+      doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
+    ) {
+      throw AppError.forbidden('An active, verified doctor account is required to view video consultations.');
+    }
+
+    const encounters = await prisma.consultationEncounter.findMany({
+      where: {
+        doctorUserId,
+        mode: ConsultationEncounterMode.VIDEO,
+        status: ConsultationEncounterStatus.IN_PROGRESS,
+      },
+      orderBy: { startedAt: 'asc' },
+      take: 20,
+    });
+
+    const invitations = await Promise.all(encounters.map(async (encounter) => {
+      const [patient, consent] = await Promise.all([
+        prisma.patient.findUnique({ where: { id: encounter.patientId } }),
+        prisma.patientConsent.findUnique({
+          where: {
+            patientUserId_purpose: {
+              patientUserId: (await prisma.patient.findUnique({ where: { id: encounter.patientId } }))?.userId ?? '',
+              purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+            },
+          },
+        }),
+      ]);
+      if (
+        !patient ||
+        !consent ||
+        !consent.isGranted ||
+        !consent.grantedAt ||
+        consent.revokedAt ||
+        consent.id !== encounter.consentId ||
+        !encounter.consentGrantedAtSnapshot ||
+        consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()
+      ) return null;
+      return {
+        encounterId: encounter.id,
+        patientDisplayName: patient.fullName,
+        requestedAt: encounter.startedAt,
+      };
+    }));
+
+    return { items: invitations.filter((item): item is NonNullable<typeof item> => item !== null) };
+  }
+
   async createParticipantToken(userId: string, role: UserRole, encounterId: string) {
     if (role !== UserRole.DOCTOR && role !== UserRole.PATIENT) {
       throw AppError.forbidden('Only the assigned doctor and patient can join a video consultation.');
