@@ -43,6 +43,7 @@ import org.json.JSONObject
 private data class PatientIssuedPrescription(
   val id: String,
   val status: String,
+  val isLatestIssuedVersion: Boolean,
   val version: Int,
   val createdAt: String,
   val confirmedAt: String?,
@@ -89,6 +90,7 @@ private fun parsePatientPrescription(json: JSONObject, isHindi: Boolean): Patien
   return PatientIssuedPrescription(
     id = json.optString("id"),
     status = json.optString("status"),
+    isLatestIssuedVersion = json.optBoolean("isLatestIssuedVersion", false),
     version = version.optInt("version", 1),
     createdAt = formatPrescriptionDate(version.optString("createdAt"), isHindi),
     confirmedAt = version.optString("confirmedAt").takeIf { it.isNotBlank() && it != "null" }?.let { formatPrescriptionDate(it, isHindi) },
@@ -180,7 +182,15 @@ fun PatientIssuedPrescriptionsSection(
             text = if (isHindi) "पर्ची • संस्करण ${prescription.version}" else "Prescription • Version ${prescription.version}",
             style = MaterialTheme.typography.titleSmall
           )
-          Text(if (isHindi) "स्थिति: जारी" else "Status: Issued")
+          Text(
+            text = when {
+              prescription.isLatestIssuedVersion -> if (isHindi) "स्थिति: वर्तमान जारी पर्ची" else "Status: Current issued prescription"
+              prescription.status == "SUPERSEDED" -> if (isHindi) "स्थिति: पुराना संस्करण (नई पर्ची से बदला गया)" else "Status: Previous version (superseded)"
+              prescription.status == "VOIDED" -> if (isHindi) "स्थिति: निरस्त" else "Status: Voided"
+              else -> if (isHindi) "स्थिति: " + prescription.status else "Status: " + prescription.status
+            },
+            style = MaterialTheme.typography.bodySmall
+          )
           if (prescription.investigations.isNotEmpty()) {
             Text(if (isHindi) "जाँचें" else "Investigations", style = MaterialTheme.typography.labelLarge)
             prescription.investigations.forEach { Text("• $it") }
