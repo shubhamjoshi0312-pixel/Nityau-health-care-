@@ -1216,7 +1216,14 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
-      if (table === 'partnerProfile') {
+      if (table === 'videoConsultationCallLock') {
+        if (row.doctorUserId === candidate.doctorUserId) {
+          throw createUniqueConstraintError(['doctorUserId']);
+        }
+        if (row.encounterId === candidate.encounterId) {
+          throw createUniqueConstraintError(['encounterId']);
+        }
+      } else if (table === 'partnerProfile') {
         if (row.userId === candidate.userId) {
           throw createUniqueConstraintError(['userId']);
         }
