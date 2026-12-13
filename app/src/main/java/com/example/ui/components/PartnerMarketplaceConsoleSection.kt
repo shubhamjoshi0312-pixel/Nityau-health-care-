@@ -658,7 +658,7 @@ fun PartnerMarketplaceConsoleSection(
                   fontSize = 13.sp,
                   color = TextDark
                 )
-                if (overview.services.isEmpty()) {
+                if (overview.services.isEmpty() && !isLabPartner) {
                   Text(
                     text = if (isHindi) "अभी कोई सेवा नहीं है। पहले वास्तविक सेवा जोड़ें।" else "No services yet. Add an actual service first.",
                     fontSize = 12.sp,
