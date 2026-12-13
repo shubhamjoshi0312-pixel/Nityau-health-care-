@@ -829,7 +829,7 @@ export class MarketplaceService {
     );
     const reviewInput = input.status === 'REJECTED'
       ? {
-          ...reviewInput,
+          ...input,
           specimenType: null,
           tubeOrContainer: null,
           additive: null,
@@ -849,13 +849,13 @@ export class MarketplaceService {
         where: { testCode },
         create: {
           testCode,
-          ...input,
+          ...reviewInput,
           reviewerUserId: actor.userId,
           reviewedAt,
           reviewVersion: 1,
         },
         update: {
-          ...input,
+          ...reviewInput,
           reviewerUserId: actor.userId,
           reviewedAt,
           reviewVersion: { increment: 1 },
