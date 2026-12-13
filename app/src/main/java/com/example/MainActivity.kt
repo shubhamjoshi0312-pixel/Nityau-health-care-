@@ -979,6 +979,7 @@ class MainActivity : ComponentActivity() {
                     reminderDao = db.medicineReminderDao(),
                     profileDao = db.patientLocalProfileDao(),
                     pregnancyDao = db.pregnancyProfileDao(),
+                    appointmentDao = db.pregnancyAppointmentDao(),
                     vitalDao = db.selfReportedVitalDao()
                   )
                   cleanupManager.pruneExpiredGuestData()
@@ -1046,6 +1047,7 @@ fun NityaAyuAppRoot(
       defaultEmergencyContactDao = emergencyContactDao,
       defaultCareTaskDao = careTaskDao,
       defaultShiftHandoverDao = shiftHandoverDao,
+      defaultPregnancyAppointmentDao = pregnancyAppointmentDao,
       appContext = context.applicationContext
     )
   }
