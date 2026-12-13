@@ -343,7 +343,7 @@ class BackendPatientRepository(
 
   /**
    * Clears in-memory profile state (cancelling any in-flight GET/PATCH profile requests) and
-   * atomically wipes all 6 patient-scoped Room tables (`patient_profiles`, `self_reported_vitals`,
+   * atomically wipes all 7 patient-scoped Room tables (`patient_profiles`, `self_reported_vitals`,
    * `medicine_reminders`, `emergency_contacts`, `care_tasks`, and `shift_handovers`) plus
    * scheduled OS `AlarmManager` medicine reminders for the exact [previousUserId].
    *
@@ -353,7 +353,7 @@ class BackendPatientRepository(
    * - If [previousUserId] is null or blank (e.g., entering Guest Preview or Debug Sandbox from an
    *   unauthenticated screen, or when no prior session identity exists), clears in-memory state only
    *   and performs NO broad database deletion so other patients' local records remain untouched.
-   * - Executes all 6 DAO deletions inside a single `database.withTransaction { ... }` block so any
+   * - Executes all 7 DAO deletions inside a single `database.withTransaction { ... }` block so any
    *   failure rolls back atomically without leaving partial state.
    * - Queries the patient's medicine reminder IDs before deletion and cancels their scheduled OS
    *   `AlarmManager` `PendingIntent`s via [MedicineAlarmScheduler.cancelReminder].
@@ -397,7 +397,7 @@ class BackendPatientRepository(
     // Strict fail-closed transaction: all patient-scoped DAOs, including pregnancy history,
     // and the Room database MUST be available before any deletion starts. Partial deletion is forbidden.
     val nonNullDb = checkNotNull(database) {
-      "FIND-CP4-002: NityaAyuDatabase must not be null during atomic 6-DAO session cleanup"
+      "FIND-CP4-002: NityaAyuDatabase must not be null during atomic 7-DAO session cleanup"
     }
     val nonNullProfileDao = checkNotNull(profileDao) {
       "FIND-CP4-002: PatientLocalProfileDao must not be null during atomic 6-DAO session cleanup"
