@@ -86,6 +86,7 @@ import {
   LAB_MASTER_CATEGORIES,
   LAB_MASTER_TEST_LIBRARY,
   searchLabMasterTestLibrary,
+  toPatientSafeLabMasterTest,
 } from './lab-master-library.js';
 import {
   ACTIVE_CAPACITY_BOOKING_STATUSES,
@@ -1510,15 +1511,7 @@ export class MarketplaceService {
         const verifiedLabOfferings =
           offeringsByTestCode.get(masterTest.testCode.toUpperCase()) ?? [];
         return {
-          testCode: masterTest.testCode,
-          standardName: masterTest.standardName,
-          englishName: masterTest.englishName,
-          hindiName: masterTest.hindiName,
-          aliases: masterTest.aliases,
-          category: masterTest.category,
-          itemType: masterTest.itemType,
-          clinicalReviewStatus: masterTest.clinicalReviewStatus ?? 'PENDING_CLINICAL_REVIEW',
-          patientInstructionNotice: 'Follow the ordering clinician and performing laboratory instructions. Test-specific collection details are published only after qualified review.',
+          ...toPatientSafeLabMasterTest(masterTest),
           availableLabCount: verifiedLabOfferings.length,
           verifiedLabOfferings: verifiedLabOfferings.map((offering) => ({
             ...offering,
@@ -2331,16 +2324,7 @@ export class MarketplaceService {
               ...svc,
               description: `${masterTest.englishName} — ${masterTest.category}. Test-specific collection instructions will be provided by the performing laboratory after SOP confirmation.`,
               preparationInstructions: 'Follow the performing laboratory instructions. Do not stop or change medicines unless the treating clinician instructs you.',
-              masterTestMetadata: {
-                testCode: masterTest.testCode,
-                standardName: masterTest.standardName,
-                englishName: masterTest.englishName,
-                hindiName: masterTest.hindiName,
-                category: masterTest.category,
-                itemType: masterTest.itemType,
-                clinicalReviewStatus: masterTest.clinicalReviewStatus ?? 'PENDING_CLINICAL_REVIEW',
-                patientInstructionNotice: 'Test-specific tube, specimen, preparation, stability and transport details are shown only after qualified laboratory review.',
-              },
+              masterTestMetadata: toPatientSafeLabMasterTest(masterTest),
             }
           : svc,
         partner: sanitizedPartner,
