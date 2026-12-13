@@ -52,11 +52,17 @@ export class ClinicalPrescriptionsService {
 
     const booking = await prisma.marketplaceBooking.findUnique({
       where: { id: input.bookingId },
-      include: { patient: true, partnerProfile: true },
     });
 
     if (!booking) {
       throw AppError.notFound('Consultation booking not found.');
+    }
+    const patient = await prisma.patient.findUnique({ where: { id: booking.patientId } });
+    const partnerProfile = await prisma.partnerProfile.findUnique({
+      where: { id: booking.partnerProfileId },
+    });
+    if (!patient || !partnerProfile) {
+      throw AppError.notFound('Consultation patient or doctor profile not found.');
     }
     if (
       booking.partnerCategorySnapshot !== PartnerCategory.DOCTOR ||
@@ -67,7 +73,7 @@ export class ClinicalPrescriptionsService {
         'A prescription can only be drafted for a completed doctor teleconsultation booking.'
       );
     }
-    if (booking.partnerProfile.userId !== doctorUserId) {
+    if (partnerProfile.userId !== doctorUserId) {
       throw AppError.forbidden('This consultation is not assigned to the signed-in doctor.');
     }
 
@@ -81,20 +87,20 @@ export class ClinicalPrescriptionsService {
     const created = await prisma.clinicalPrescription.create({
       data: {
         bookingId: booking.id,
-        patientUserId: booking.patient.userId,
+        patientUserId: patient.userId,
         doctorUserId,
         status: ClinicalPrescriptionStatus.DRAFT,
         currentVersion: 1,
-        versions: {
-          create: {
-            version: 1,
-            status: ClinicalPrescriptionVersionStatus.DRAFT,
-            contentJson: JSON.stringify(input.content),
-            createdByUserId: doctorUserId,
-          },
-        },
       },
-      include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
+    });
+    const firstVersion = await prisma.clinicalPrescriptionVersion.create({
+      data: {
+        prescriptionId: created.id,
+        version: 1,
+        status: ClinicalPrescriptionVersionStatus.DRAFT,
+        contentJson: JSON.stringify(input.content),
+        createdByUserId: doctorUserId,
+      },
     });
 
     return {
@@ -102,7 +108,7 @@ export class ClinicalPrescriptionsService {
       bookingId: created.bookingId,
       status: created.status,
       currentVersion: created.currentVersion,
-      version: serializeVersion(created.versions[0]),
+      version: serializeVersion(firstVersion),
       patientNotificationSent: false,
     };
   }
@@ -304,25 +310,28 @@ export class ClinicalPrescriptionsService {
     }
     const rows = await prisma.clinicalPrescriptionNotification.findMany({
       where: { patientUserId },
-      include: {
-        prescriptionVersion: {
-          include: { prescription: true },
-        },
-      },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
-    return {
-      items: rows.map((row) => ({
+    const items = await Promise.all(rows.map(async (row) => {
+      const version = await prisma.clinicalPrescriptionVersion.findUnique({
+        where: { id: row.prescriptionVersionId },
+      });
+      if (!version) return null;
+      return {
         id: row.id,
         type: 'CLINICAL_PRESCRIPTION_CONFIRMED',
         title: 'डॉक्टर ने आपकी पर्ची कन्फर्म कर दी है',
         message: 'आपकी नई डिजिटल पर्ची देखने के लिए AYUVDWAR खोलें।',
-        prescriptionId: row.prescriptionVersion.prescriptionId,
-        version: row.prescriptionVersion.version,
+        prescriptionId: version.prescriptionId,
+        version: version.version,
         readAt: row.readAt,
         createdAt: row.createdAt,
-      })),
+      };
+    }));
+    const visibleItems = items.filter(Boolean);
+    return {
+      items: visibleItems,
       unreadCount: rows.filter((row) => !row.readAt).length,
     };
   }
