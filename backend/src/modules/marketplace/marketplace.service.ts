@@ -2614,7 +2614,7 @@ export class MarketplaceService {
         approvalStatus: ServiceApprovalStatus.APPROVED,
         isActive: true,
         basePricePaise: { gte: 100 },
-        ...(query.deliveryMode ? { deliveryMode: query.deliveryMode } : {}),
+
       },
     });
 
@@ -2622,6 +2622,17 @@ export class MarketplaceService {
     for (const svc of approvedServices) {
       const partner = partnerMap.get(svc.partnerProfileId);
       if (!partner) continue;
+
+      if (query.deliveryMode) {
+        const matchesMode = partner.partnerCategory === PartnerCategory.LABORATORY
+          ? query.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP
+            ? Boolean(svc.homeCollectionAvailable)
+            : query.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY
+              ? Boolean(svc.centerVisitAvailable)
+              : svc.deliveryMode === query.deliveryMode
+          : svc.deliveryMode === query.deliveryMode;
+        if (!matchesMode) continue;
+      }
 
       const slots = await prisma.partnerAvailabilitySlot.findMany({
         where: {
@@ -2654,6 +2665,8 @@ export class MarketplaceService {
           titleHindi: svc.titleHindi,
           description: svc.description,
           deliveryMode: svc.deliveryMode,
+          homeCollectionAvailable: Boolean(svc.homeCollectionAvailable),
+          centerVisitAvailable: Boolean(svc.centerVisitAvailable),
           basePricePaise: svc.basePricePaise,
           homeVisitFeePaise: svc.homeVisitFeePaise,
           durationMinutes: svc.durationMinutes,
