@@ -1,6 +1,7 @@
 package com.example
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
@@ -34,12 +35,13 @@ class PregnancySupportScreenTest {
   val composeRule = createAndroidComposeRule<ComponentActivity>()
 
   private var database: NityaAyuDatabase? = null
+  private var showPregnancyContent by mutableStateOf(true)
 
   @After
   fun closeDatabase() {
     // Stop Compose collectors before closing the in-memory Room database.
     // Otherwise a final Flow emission can race database.close() on Robolectric.
-    composeRule.setContent { }
+    composeRule.runOnIdle { showPregnancyContent = false }
     composeRule.waitForIdle()
     database?.close()
     database = null
@@ -56,7 +58,7 @@ class PregnancySupportScreenTest {
   fun uncertainLastPeriodNeverShowsCalculatedGestationalAge() {
     val db = createDatabase()
     composeRule.setContent {
-      PregnancySupportScreen(
+      if (showPregnancyContent) PregnancySupportScreen(
         patientId = "pregnancy_ui_patient",
         dao = db.pregnancyProfileDao(),
         isHindi = true,
