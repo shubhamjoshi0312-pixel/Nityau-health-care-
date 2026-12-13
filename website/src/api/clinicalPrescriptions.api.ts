@@ -84,7 +84,7 @@ export const clinicalPrescriptionsApi = {
   completeEncounter(encounterId: string): Promise<{ id: string; status: 'COMPLETED'; endedAt: string; canCreatePrescriptionDraft: true }> {
     return apiRequest(`/doctor/consultations/${encodeURIComponent(encounterId)}/complete`, { method: 'POST' });
   },
-  createDraft(encounterId: string, content: PrescriptionContent): Promise<DoctorPrescription> {
+  createDraft(encounterId: string, content: PrescriptionContent): Promise<{ id: string; encounterId: string; status: 'DRAFT'; currentVersion: number; version: PrescriptionVersion; patientNotificationSent: false }> {
     return apiRequest('/doctor/prescriptions/drafts', { method: 'POST', body: { encounterId, content } });
   },
   listDoctor(): Promise<{ items: DoctorPrescription[]; totalCount: number }> {
