@@ -1061,6 +1061,30 @@ export class MarketplaceService {
           ? input.isAcceptingBookings
           : existing.isAcceptingBookings;
 
+      // A verified laboratory must have at least one admin-approved, priced test
+      // before it can appear open for patient bookings. Turning bookings OFF is
+      // always allowed so an existing profile can recover from an invalid ON state.
+      if (
+        existing.partnerCategory === PartnerCategory.LABORATORY &&
+        canEnableBookings &&
+        nextIsAccepting
+      ) {
+        const approvedPricedTestCount = await tx.partnerLabTestSelection.count({
+          where: {
+            partnerProfileId: existing.id,
+            status: LabTestSelectionStatus.APPROVED,
+            basePricePaise: { gt: 0 },
+          },
+        });
+        if (approvedPricedTestCount === 0) {
+          throw new AppError(
+            'Select at least one lab test, set its price, and get admin approval before accepting patient bookings.',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
+      }
+
       const record = await tx.partnerProfile.update({
         where: { id: existing.id },
         data: {

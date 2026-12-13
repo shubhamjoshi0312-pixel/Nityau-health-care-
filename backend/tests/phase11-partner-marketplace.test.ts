@@ -370,6 +370,65 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('verified laboratories cannot turn bookings ON until an approved priced test exists', async () => {
+    const labActor = seedActor(UserRole.LAB, 'LAB_NO_APPROVED_TEST');
+    const ownerActor = seedActor(UserRole.SUPER_ADMIN, 'LAB_TEST_OWNER');
+
+    const registration = await sendRequest(baseUrl, 'POST', '/api/v1/partner/marketplace/profile', {
+      token: labActor.token,
+      body: {
+        displayName: 'Test Laboratory',
+        legalBusinessName: 'Test Laboratory',
+        registrationNumber: `LAB-NO-TEST-${labActor.id.slice(0, 8)}`,
+        licenseAuthority: 'Rajasthan State Healthcare Council',
+        licenseExpiryDate: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString(),
+        qualificationSummary: 'Registered diagnostic laboratory',
+        yearsOfExperience: 5,
+        serviceCity: 'Jaipur',
+        servicePincode: '302001',
+        serviceRadiusKm: 10,
+        clinicAddress: 'Test address, Jaipur',
+        submitForVerification: true,
+      },
+    });
+    assert.equal(registration.status, 201);
+
+    const approval = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${registration.body.data.id}/verify`,
+      {
+        token: ownerActor.token,
+        body: {
+          verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+          isPubliclyListed: true,
+        },
+      }
+    );
+    assert.equal(approval.status, 200);
+
+    const enable = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      { token: labActor.token, body: { isAcceptingBookings: true } }
+    );
+    assert.equal(enable.status, 409);
+    assert.match(
+      String(enable.body.message ?? enable.body.error?.message ?? ''),
+      /at least one lab test.*set its price.*admin approval/i
+    );
+
+    const disable = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      { token: labActor.token, body: { isAcceptingBookings: false } }
+    );
+    assert.equal(disable.status, 200);
+    assert.equal(disable.body.data.isAcceptingBookings, false);
+  });
+
   it('admin marketplace routes reject roles outside their assigned permission boundaries', async () => {
     const operationsAdmin = seedActor(UserRole.OPERATIONS_ADMIN, 'ROLE_DENIAL_OPS');
     const financeAdmin = seedActor(UserRole.FINANCE_ADMIN, 'ROLE_DENIAL_FINANCE');
