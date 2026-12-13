@@ -208,7 +208,7 @@ export class ClinicalPrescriptionsService {
         },
       },
     });
-    if (!patient || !consent || !consent.isGranted || consent.id !== encounter.consentId || consent.revokedAt) {
+    if (!patient || !consent || !consent.isGranted || !consent.grantedAt || consent.id !== encounter.consentId || consent.revokedAt) {
       throw AppError.forbidden('Active patient clinical consultation consent is required.');
     }
 
@@ -216,7 +216,30 @@ export class ClinicalPrescriptionsService {
       where: { encounterId: encounter.id },
     });
     if (existing) {
-      throw AppError.conflict('A prescription record already exists for this consultation.');
+      if (existing.doctorUserId !== doctorUserId || existing.patientUserId !== patient.userId) {
+        throw AppError.forbidden('This consultation prescription belongs to a different clinical record.');
+      }
+      const existingVersion = await prisma.clinicalPrescriptionVersion.findUnique({
+        where: {
+          prescriptionId_version: {
+            prescriptionId: existing.id,
+            version: existing.currentVersion,
+          },
+        },
+      });
+      if (existing.status === ClinicalPrescriptionStatus.DRAFT &&
+          existingVersion?.status === ClinicalPrescriptionVersionStatus.DRAFT) {
+        return {
+          id: existing.id,
+          encounterId: existing.encounterId,
+          status: existing.status,
+          currentVersion: existing.currentVersion,
+          version: serializeVersion(existingVersion),
+          patientNotificationSent: false,
+          alreadyExists: true,
+        };
+      }
+      throw AppError.conflict('A prescription record has already been issued for this consultation.');
     }
 
     const { created, firstVersion } = await prisma.$transaction(async (tx) => {
