@@ -945,9 +945,15 @@ export class MarketplaceService {
       partnerVerificationStatus: profile.verificationStatus,
       categories: result.categories,
       totalMasterTestsCount: result.totalCount,
-      selectedByLabCount: ownServices.filter((service: any) =>
-        getLabMasterTestByCode(String(service.serviceCode))
-      ).length,
+      selectedByLabCount: new Set([
+        ...ownServices
+          .filter((service: any) => getLabMasterTestByCode(String(service.serviceCode)))
+          .map((service: any) => String(service.serviceCode).toUpperCase()),
+        ...legacySelections
+          .filter((selection: any) => selection.status !== LabTestSelectionStatus.REJECTED)
+          .filter((selection: any) => getLabMasterTestByCode(String(selection.serviceCode)))
+          .map((selection: any) => String(selection.serviceCode).toUpperCase()),
+      ]).size,
       items: result.items.map((item) => {
         const review = byCode.get(item.testCode.toUpperCase()) as any;
         const configured = ownServiceByCode.get(item.testCode.toUpperCase()) ?? null;
