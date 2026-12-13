@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,6 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.net.Uri
+import android.util.Base64
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -2900,7 +2905,32 @@ private fun SmartMedicalMemoryTimeline(
   var isLoading by remember { mutableStateOf(false) }
   var hasLoaded by remember { mutableStateOf(false) }
   var errorText by remember { mutableStateOf<String?>(null) }
+  var downloadMessage by remember { mutableStateOf<String?>(null) }
+  var isDownloading by remember { mutableStateOf<String?>(null) }
+  var pendingDownloadBytes by remember { mutableStateOf<ByteArray?>(null) }
+  var pendingDownloadName by remember { mutableStateOf("medical-record") }
+  val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val saveDownloadedFileLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.StartActivityForResult()
+  ) { result ->
+    val destination = result.data?.data
+    val bytes = pendingDownloadBytes
+    pendingDownloadBytes = null
+    if (destination != null && bytes != null) {
+      val saved = runCatching {
+        context.contentResolver.openOutputStream(destination)?.use { output -> output.write(bytes) }
+          ?: error("Unable to open the selected file location")
+      }.isSuccess
+      downloadMessage = if (saved) {
+        if (isHindi) "फाइल आपके चुने हुए स्थान पर सेव हो गई।" else "File saved to your selected location."
+      } else {
+        if (isHindi) "फाइल सेव नहीं हो सकी। दोबारा प्रयास करें।" else "Could not save the file. Please try again."
+      }
+    } else if (bytes != null) {
+      downloadMessage = if (isHindi) "डाउनलोड रद्द किया गया।" else "Download cancelled."
+    }
+  }
 
   val canReadServerRecords = !isGuest &&
     appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED
@@ -2973,6 +3003,53 @@ private fun SmartMedicalMemoryTimeline(
     if (canReadServerRecords) loadRecords("")
   }
 
+  val downloadRecord: (String) -> Unit = { documentId ->
+    if (canReadServerRecords && isDownloading == null) {
+      scope.launch {
+        isDownloading = documentId
+        downloadMessage = null
+        when (val result = backendClient.executeJsonRequest(
+          method = "GET",
+          path = "/api/v1/patient/medical-records/${java.net.URLEncoder.encode(documentId, "UTF-8")}/download",
+          requiresAuth = true,
+          responseParser = { json ->
+            Triple(
+              json.optString("fileName").ifBlank { "medical-record" },
+              json.optString("mimeType").ifBlank { "application/octet-stream" },
+              json.optString("fileContentBase64")
+            )
+          }
+        )) {
+          is BackendApiResult.Success -> {
+            val (fileName, mimeType, base64) = result.data
+            val bytes = runCatching { Base64.decode(base64, Base64.DEFAULT) }.getOrNull()
+            if (bytes == null || bytes.isEmpty()) {
+              downloadMessage = if (isHindi) "सर्वर से फाइल सही रूप में नहीं मिली।" else "The server returned an invalid file."
+            } else {
+              pendingDownloadBytes = bytes
+              pendingDownloadName = fileName
+              val createIntent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = mimeType
+                putExtra(Intent.EXTRA_TITLE, fileName)
+              }
+              saveDownloadedFileLauncher.launch(createIntent)
+            }
+          }
+          is BackendApiResult.Unauthorized -> {
+            downloadMessage = if (isHindi) "लॉगिन सत्र समाप्त हुआ है। दोबारा लॉगिन करें।" else "Your login session has expired. Please sign in again."
+            onSessionExpiredOrRevoked()
+          }
+          is BackendApiResult.OfflineMode -> downloadMessage = if (isHindi) "डाउनलोड के लिए इंटरनेट और लॉगिन जरूरी है।" else "Internet and sign-in are required to download."
+          is BackendApiResult.ValidationError -> downloadMessage = if (isHindi) result.messageHi else result.messageEn
+          is BackendApiResult.ApiError -> downloadMessage = if (isHindi) result.messageHi else result.messageEn
+          is BackendApiResult.NetworkError -> downloadMessage = if (isHindi) result.messageHi else result.messageEn
+        }
+        isDownloading = null
+      }
+    }
+  }
+
   Card(
     shape = RoundedCornerShape(16.dp),
     colors = CardDefaults.cardColors(containerColor = CardWhite),
@@ -3036,6 +3113,9 @@ private fun SmartMedicalMemoryTimeline(
         errorText?.let {
           Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
         }
+        downloadMessage?.let {
+          Text(it, color = if (it.contains("सेव हो गई") || it.contains("saved", ignoreCase = true)) StaffNavy else MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
         if (!isLoading && errorText == null && hasLoaded && rows.isEmpty()) {
           Text(
             if (isHindi) "अभी कोई मेडिकल रिकॉर्ड उपलब्ध नहीं है। आप पर्ची या रिपोर्ट जोड़ सकते हैं।" else "No medical records found yet. You can add a prescription or report.",
@@ -3055,6 +3135,19 @@ private fun SmartMedicalMemoryTimeline(
             )
             if (record.notes.isNotBlank()) {
               Text(record.notes, color = TextMuted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+            OutlinedButton(
+              onClick = { downloadRecord(record.id) },
+              enabled = isDownloading == null,
+              modifier = Modifier.testTag("medical_memory_download_${record.id}")
+            ) {
+              if (isDownloading == record.id) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+              } else {
+                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+              }
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(if (isHindi) "मूल फाइल डाउनलोड करें" else "Download original file")
             }
             Text(
               if (record.source == "LAB_PARTNER_UPLOADED") {
