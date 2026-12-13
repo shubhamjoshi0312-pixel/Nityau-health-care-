@@ -19,6 +19,10 @@ interface MedicineReminderDao {
   @Query("SELECT * FROM medicine_reminders WHERE patient_id = :patientId AND id = :id LIMIT 1")
   suspend fun getReminderById(patientId: String, id: String): MedicineReminderEntity?
 
+  /** Reset only the daily dose state after its scheduled alarm has fired. */
+  @Query("UPDATE medicine_reminders SET is_taken = 0, snoozed_until = NULL WHERE patient_id = :patientId AND id = :id AND is_enabled = 1")
+  suspend fun prepareNextScheduledDose(patientId: String, id: String): Int
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insert(reminder: MedicineReminderEntity)
 
