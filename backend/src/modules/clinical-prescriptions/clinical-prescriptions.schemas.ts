@@ -38,7 +38,15 @@ const followUpSchema = z.object({
   facilityName: z.string().trim().max(160).optional(),
   facilityAddress: z.string().trim().max(400).optional(),
   appointmentAt: z.string().datetime({ offset: true }).optional(),
-}).strict();
+}).strict().superRefine((value, context) => {
+  if (value.required && !value.reason?.trim()) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['reason'],
+      message: 'A reason is required when clinician follow-up is marked as required.',
+    });
+  }
+});
 
 export const prescriptionContentSchema = z.object({
   investigations: z.array(investigationSchema).max(40).default([]),
