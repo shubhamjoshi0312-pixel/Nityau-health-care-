@@ -175,6 +175,22 @@ data class RemoteLabMasterCategoryDto(
   val nameHi: String
 )
 
+data class RemoteLabSpecimenGuideDto(
+  val status: String,
+  val specimenType: String?,
+  val vacutainerOrContainer: String?,
+  val additive: String?,
+  val requiredVolume: String?,
+  val collectionMethod: String?,
+  val patientPreparation: String?,
+  val precautions: String?,
+  val storageAndTransport: String?,
+  val rejectionCriteria: String?,
+  val contraindications: String?,
+  val methodNotes: String?,
+  val reviewNotes: String?
+)
+
 data class RemoteLabMasterTestDto(
   val testCode: String,
   val standardName: String,
@@ -184,6 +200,7 @@ data class RemoteLabMasterTestDto(
   val itemType: String,
   val homeCollectionSupported: Boolean,
   val clinicalReviewStatus: String,
+  val specimenGuide: RemoteLabSpecimenGuideDto?,
   val patientPreparation: String?,
   val patientPrecautions: String?,
   val patientInstructionNotice: String,
@@ -730,6 +747,24 @@ class BackendMarketplaceRepository(
       val itemsArr = json.optJSONArray("items") ?: JSONArray()
       val items = (0 until itemsArr.length()).mapNotNull { i ->
         val obj = itemsArr.optJSONObject(i) ?: return@mapNotNull null
+        val guideObj = obj.optJSONObject("specimenGuide")
+        val specimenGuide = guideObj?.let { guide ->
+          RemoteLabSpecimenGuideDto(
+            status = guide.optString("status", "PENDING_CLINICAL_REVIEW"),
+            specimenType = guide.optString("specimenType").takeIf { it.isNotBlank() && it != "null" },
+            vacutainerOrContainer = guide.optString("vacutainerOrContainer").takeIf { it.isNotBlank() && it != "null" },
+            additive = guide.optString("additive").takeIf { it.isNotBlank() && it != "null" },
+            requiredVolume = guide.optString("requiredVolume").takeIf { it.isNotBlank() && it != "null" },
+            collectionMethod = guide.optString("collectionMethod").takeIf { it.isNotBlank() && it != "null" },
+            patientPreparation = guide.optString("patientPreparation").takeIf { it.isNotBlank() && it != "null" },
+            precautions = guide.optString("precautions").takeIf { it.isNotBlank() && it != "null" },
+            storageAndTransport = guide.optString("storageAndTransport").takeIf { it.isNotBlank() && it != "null" },
+            rejectionCriteria = guide.optString("rejectionCriteria").takeIf { it.isNotBlank() && it != "null" },
+            contraindications = guide.optString("contraindications").takeIf { it.isNotBlank() && it != "null" },
+            methodNotes = guide.optString("methodNotes").takeIf { it.isNotBlank() && it != "null" },
+            reviewNotes = guide.optString("reviewNotes").takeIf { it.isNotBlank() && it != "null" }
+          )
+        }
         RemoteLabMasterTestDto(
           testCode = obj.optString("testCode", ""),
           standardName = obj.optString("standardName", ""),
@@ -739,6 +774,7 @@ class BackendMarketplaceRepository(
           itemType = obj.optString("itemType", "INDIVIDUAL_TEST"),
           homeCollectionSupported = obj.optBoolean("homeCollectionSupported", false),
           clinicalReviewStatus = obj.optString("clinicalReviewStatus", "PENDING_CLINICAL_REVIEW"),
+          specimenGuide = specimenGuide,
           patientPreparation = obj.optString("patientPreparation").takeIf { it.isNotBlank() && it != "null" },
           patientPrecautions = obj.optString("patientPrecautions").takeIf { it.isNotBlank() && it != "null" },
           patientInstructionNotice = obj.optString("patientInstructionNotice", "Confirm preparation and collection instructions with the performing laboratory."),
