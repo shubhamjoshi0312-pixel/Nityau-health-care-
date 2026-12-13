@@ -29,6 +29,9 @@ interface PregnancyProfileDao {
   @Query("SELECT * FROM pregnancy_profile_history WHERE patient_id = :patientId AND pregnancy_id = :pregnancyId ORDER BY changed_at DESC")
   fun getHistory(patientId: String, pregnancyId: String): Flow<List<PregnancyProfileHistoryEntity>>
 
+  @Query("SELECT * FROM pregnancy_profile_history WHERE patient_id = :patientId ORDER BY changed_at DESC")
+  fun getHistoryForPatient(patientId: String): Flow<List<PregnancyProfileHistoryEntity>>
+
   @Insert(onConflict = OnConflictStrategy.ABORT)
   suspend fun insertHistory(entry: PregnancyProfileHistoryEntity)
 
