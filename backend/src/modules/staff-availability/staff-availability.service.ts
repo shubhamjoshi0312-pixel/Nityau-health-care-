@@ -32,6 +32,7 @@ const createAvailabilityZodSchema = z
       .string()
       .trim()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'serviceDate must be in YYYY-MM-DD format'),
+    servicePincode: z.string().trim().regex(/^[1-9][0-9]{5}$/, 'Invalid 6-digit Indian service PIN'),
     shiftType: z.nativeEnum(HomeCareShiftType),
     serviceType: z.nativeEnum(HomeCareServiceType),
   })
@@ -60,6 +61,7 @@ export class StaffAvailabilityService {
       shiftType: entity.shiftType,
       shiftTypeLabel: String(entity.shiftType),
       serviceDate: entity.serviceDate,
+      servicePincode: entity.servicePincode,
       startDateTime: entity.startDateTime.toISOString(),
       endDateTime: entity.endDateTime.toISOString(),
       shiftDisplay,
@@ -76,13 +78,15 @@ export class StaffAvailabilityService {
   static async findEligible(
     serviceType: HomeCareServiceType,
     shiftType: HomeCareShiftType,
-    serviceDate: string
+    serviceDate: string,
+    servicePincode: string
   ): Promise<StaffAvailabilityResponse[]> {
     const records = await prisma.staffAvailability.findMany({
       where: {
         serviceType,
         shiftType,
         serviceDate,
+        servicePincode,
         status: StaffAvailabilityStatus.AVAILABLE,
       },
       orderBy: { createdAt: 'asc' },
@@ -179,6 +183,7 @@ export class StaffAvailabilityService {
             serviceType: input.serviceType,
             shiftType: input.shiftType,
             serviceDate: input.serviceDate,
+            servicePincode: input.servicePincode,
             startDateTime,
             endDateTime,
             status: StaffAvailabilityStatus.AVAILABLE,

@@ -737,17 +737,53 @@ export class MarketplaceService {
       }
       tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', existing.id);
 
+      // Changes to a partner's service location invalidate the previous coverage review.
+      // Keep the profile hidden and bookings paused until the Owner reviews the new location.
+      let clinicAddressChanged = false;
+      if (input.clinicAddress !== undefined) {
+        let existingClinicAddress: string | null = null;
+        if (existing.clinicAddressEncrypted) {
+          try {
+            existingClinicAddress = decryptFieldAes256Gcm(existing.clinicAddressEncrypted);
+          } catch {
+            // A corrupt/unreadable encrypted address must fail closed and require review.
+            clinicAddressChanged = true;
+          }
+        }
+        if (!clinicAddressChanged) {
+          const normalizeAddress = (value: string | null | undefined) =>
+            typeof value === 'string'
+              ? value.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('en-IN')
+              : null;
+          clinicAddressChanged =
+            normalizeAddress(input.clinicAddress) !== normalizeAddress(existingClinicAddress);
+        }
+      }
+
+      const serviceLocationChanged =
+        (input.servicePincode !== undefined && input.servicePincode !== existing.servicePincode) ||
+        (input.serviceCity !== undefined && input.serviceCity !== existing.serviceCity) ||
+        clinicAddressChanged;
       const canEnableBookings =
-        existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED;
+        existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED &&
+        !serviceLocationChanged;
       if (input.isAcceptingBookings === true && !canEnableBookings) {
-        throw new AppError('Partner cannot accept bookings or list publicly before admin verification approval', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        throw new AppError(
+          serviceLocationChanged
+            ? 'Service location changes require Owner re-verification before accepting bookings'
+            : 'Partner cannot accept bookings or list publicly before admin verification approval',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
       }
 
       let nextVerificationStatus = existing.verificationStatus;
       if (
-        input.submitForVerification === true &&
-        (existing.verificationStatus === PartnerVerificationStatus.DRAFT ||
-          existing.verificationStatus === PartnerVerificationStatus.CHANGES_REQUESTED)
+        (serviceLocationChanged &&
+          existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED) ||
+        (input.submitForVerification === true &&
+          (existing.verificationStatus === PartnerVerificationStatus.DRAFT ||
+            existing.verificationStatus === PartnerVerificationStatus.CHANGES_REQUESTED))
       ) {
         nextVerificationStatus = PartnerVerificationStatus.PENDING_ADMIN_REVIEW;
       }
@@ -800,6 +836,7 @@ export class MarketplaceService {
             verificationStatus: record.verificationStatus,
             isAcceptingBookings: record.isAcceptingBookings,
             isPubliclyListed: record.isPubliclyListed,
+            serviceLocationChanged,
           },
         },
         tx
@@ -3994,6 +4031,19 @@ export class MarketplaceService {
     bookingId: string,
     nowOverride?: Date
   ) {
+    const allowedRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+    ]);
+    if (!allowedRoles.has(actor.role)) {
+      throw new AppError(
+        'Only SUPER_ADMIN, OPERATIONS_ADMIN, or CLINICAL_ADMIN can escalate unresponsive bookings',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
     const preBooking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId } });
     if (!preBooking) {
       throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
@@ -4117,6 +4167,28 @@ export class MarketplaceService {
             'High-value unresponsive booking (>= 500,000 paise) requires a distinct secondApproverAdminUserId (Dual Control)',
             400,
             ErrorCodes.VALIDATION_ERROR
+          );
+        }
+      }
+
+      if (input.secondApproverAdminUserId) {
+        const secondApprover = await tx.user.findUnique({
+          where: { id: input.secondApproverAdminUserId },
+        });
+        const allowedSecondApproverRoles = new Set<string>([
+          UserRole.SUPER_ADMIN,
+          UserRole.OPERATIONS_ADMIN,
+          UserRole.CLINICAL_ADMIN,
+        ]);
+        if (
+          !secondApprover ||
+          !secondApprover.isActive ||
+          !allowedSecondApproverRoles.has(secondApprover.role)
+        ) {
+          throw new AppError(
+            'secondApproverAdminUserId must belong to an active SUPER_ADMIN, OPERATIONS_ADMIN, or CLINICAL_ADMIN',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
           );
         }
       }
@@ -4261,10 +4333,11 @@ export class MarketplaceService {
           });
           if (
             !secondUser ||
+            !secondUser.isActive ||
             (secondUser.role !== UserRole.SUPER_ADMIN &&
               secondUser.role !== UserRole.FINANCE_ADMIN)
           ) {
-            throw new AppError('secondApproverAdminUserId must be a valid SUPER_ADMIN or FINANCE_ADMIN user', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+            throw new AppError('secondApproverAdminUserId must be an active SUPER_ADMIN or FINANCE_ADMIN user', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
           }
         }
 
@@ -5155,10 +5228,26 @@ export class MarketplaceService {
       rawPayload
     );
 
+    const actorProfile = await prisma.partnerProfile.findUnique({
+      where: { userId: partnerActor.userId },
+    });
+    if (!actorProfile) {
+      throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
     const existingByIdempotency = await prisma.partnerPayoutRequest.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      // Idempotency keys are globally unique. Never return another partner's
+      // payout request when a different account reuses or guesses the key.
+      if (existingByIdempotency.partnerProfileId !== actorProfile.id) {
+        throw new AppError(
+          'Idempotency key is already in use',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       return existingByIdempotency;
     }
 
@@ -5930,7 +6019,6 @@ export class MarketplaceService {
       UserRole.SUPER_ADMIN,
       UserRole.OPERATIONS_ADMIN,
       UserRole.CLINICAL_ADMIN,
-      UserRole.SUPPORT_ADMIN,
     ]);
     if (!allowedRoles.has(adminActor.role)) {
       throw new AppError('Not authorized to resolve service dispute tickets', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
@@ -6034,7 +6122,13 @@ export class MarketplaceService {
       rawPayload && typeof rawPayload === 'object'
         ? (rawPayload as Record<string, unknown>)
         : {};
-    const isGranted = body.isGranted === undefined ? true : Boolean(body.isGranted);
+    if (typeof body.isGranted !== 'boolean') {
+      throw AppError.badRequest(
+        'Explicit boolean isGranted is required; consent cannot be assumed or defaulted to granted',
+        ErrorCodes.BAD_REQUEST
+      );
+    }
+    const isGranted = body.isGranted;
     const consentVersion =
       typeof body.consentVersion === 'string' && body.consentVersion.trim().length > 0
         ? body.consentVersion.trim().slice(0, 32)
@@ -6056,9 +6150,6 @@ export class MarketplaceService {
             patientId: `NTA-2026-${Math.floor(100000 + Math.random() * 899999)}`,
             userId: patientActor.userId,
             fullName: userRecord?.fullName || 'AYUVDWAR Patient',
-            city: 'Todabhim',
-            state: 'Rajasthan',
-            pincode: '321611',
           },
         });
       }
@@ -6235,8 +6326,8 @@ export class MarketplaceService {
           ? {
               id: service.id,
               serviceCode: service.serviceCode,
-              serviceNameEn: service.serviceNameEn,
-              serviceNameHi: service.serviceNameHi,
+              serviceNameEn: service.title,
+              serviceNameHi: service.titleHindi,
               deliveryMode: service.deliveryMode,
               durationMinutes: service.durationMinutes,
             }
@@ -6349,8 +6440,8 @@ export class MarketplaceService {
           ? {
               id: svc.id,
               serviceCode: svc.serviceCode,
-              serviceNameEn: svc.serviceNameEn,
-              serviceNameHi: svc.serviceNameHi,
+              serviceNameEn: svc.title,
+              serviceNameHi: svc.titleHindi,
               deliveryMode: svc.deliveryMode,
               durationMinutes: svc.durationMinutes,
             }

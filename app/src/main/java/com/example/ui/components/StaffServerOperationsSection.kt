@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import java.time.ZoneId
 import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
@@ -69,7 +71,8 @@ fun StaffServerOperationsSection(
     )
   }
   var selectedShiftType by remember { mutableStateOf("MORNING") }
-  var serviceDateInput by remember { mutableStateOf("2027-08-20") }
+  var serviceDateInput by remember { mutableStateOf(LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1).toString()) }
+  var servicePincodeInput by remember { mutableStateOf("") }
 
   // Assignment rejection input
   var rejectionReasonInput by remember { mutableStateOf("") }
@@ -379,6 +382,14 @@ fun StaffServerOperationsSection(
         }
       }
 
+      OutlinedTextField(
+        value = servicePincodeInput,
+        onValueChange = { servicePincodeInput = it.filter(Char::isDigit).take(6) },
+        label = { Text(if (isHindi) "आपका सेवा PIN code (6 अंक)" else "Your service PIN code (6 digits)", fontSize = 11.sp) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("staff_avail_pincode_input")
+      )
+
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -394,11 +405,16 @@ fun StaffServerOperationsSection(
         Button(
           onClick = {
             if (isSubmitting) return@Button
+            if (!Regex("^[1-9][0-9]{5}$").matches(servicePincodeInput.trim())) {
+              feedbackBanner = false to (if (isHindi) "सही 6-अंकीय सेवा PIN code दर्ज करें।" else "Enter a valid 6-digit Indian service PIN code.")
+              return@Button
+            }
             isSubmitting = true
             coroutineScope.launch {
               val res = staffRepository.publishAvailability(
                 CreateStaffAvailabilityRequest(
                   serviceDate = serviceDateInput,
+                  servicePincode = servicePincodeInput.trim(),
                   shiftType = selectedShiftType,
                   serviceType = selectedServiceType
                 )
@@ -416,7 +432,7 @@ fun StaffServerOperationsSection(
               }
             }
           },
-          enabled = !isSubmitting && serviceDateInput.isNotBlank(),
+          enabled = !isSubmitting && serviceDateInput.isNotBlank() && Regex("^[1-9][0-9]{5}$").matches(servicePincodeInput.trim()),
           colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
           modifier = Modifier.testTag("staff_publish_avail_btn")
         ) {
@@ -434,9 +450,9 @@ fun StaffServerOperationsSection(
         is RemoteResourceState.Success -> {
           Text(
             text = if (isHindi)
-              "प्रकाशित स्लॉट (${avState.data.size}): " + avState.data.joinToString { "${it.serviceDate} ${it.shiftType} [${it.status}]" }
+              "प्रकाशित स्लॉट (${avState.data.size}): " + avState.data.joinToString { "${it.serviceDate} PIN ${it.servicePincode ?: "-"} ${it.shiftType} [${it.status}]" }
             else
-              "Published Slots (${avState.data.size}): " + avState.data.joinToString { "${it.serviceDate} ${it.shiftType} [${it.status}]" },
+              "Published Slots (${avState.data.size}): " + avState.data.joinToString { "${it.serviceDate} PIN ${it.servicePincode ?: "-"} ${it.shiftType} [${it.status}]" },
             fontSize = 11.sp,
             color = TextMuted
           )

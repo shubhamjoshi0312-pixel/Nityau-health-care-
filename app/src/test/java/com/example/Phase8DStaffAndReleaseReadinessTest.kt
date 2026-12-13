@@ -110,6 +110,7 @@ class Phase8DStaffAndReleaseReadinessTest {
         .put("shiftType", "MORNING")
         .put("shiftTypeLabel", "MORNING")
         .put("serviceDate", "2027-08-20")
+        .put("servicePincode", "321611")
         .put("startDateTime", "2027-08-20T08:00:00.000Z")
         .put("endDateTime", "2027-08-20T14:00:00.000Z")
         .put(
@@ -128,6 +129,7 @@ class Phase8DStaffAndReleaseReadinessTest {
     val pubRes = staffRepo.publishAvailability(
       CreateStaffAvailabilityRequest(
         serviceDate = "2027-08-20",
+        servicePincode = "321611",
         shiftType = "MORNING",
         serviceType = "STAFF_NURSE"
       )
@@ -135,6 +137,7 @@ class Phase8DStaffAndReleaseReadinessTest {
     assertTrue(pubRes is BackendApiResult.Success)
     assertEquals("POST", lastReceivedMethod)
     assertEquals("/api/v1/staff/home-care/availability", lastReceivedPath)
+    assertEquals("321611", JSONObject(lastReceivedBody!!).getString("servicePincode"))
     val availData = (pubRes as BackendApiResult.Success).data
     assertEquals("avail-101", availData.id)
     assertEquals("AVAILABLE", availData.status)

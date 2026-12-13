@@ -674,7 +674,7 @@ adminMarketplaceRouter.get(
 adminMarketplaceRouter.post(
   '/bookings/:bookingId/escalate-unresponsive',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN, UserRole.CLINICAL_ADMIN),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.escalateUnresponsiveBooking(
@@ -759,7 +759,7 @@ adminMarketplaceRouter.post(
 adminMarketplaceRouter.post(
   '/settlements/release-mature',
   authenticateToken,
-  requireRole(...ALL_ADMIN_ROLES),
+  requireRole(UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN),
   async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const result = await marketplaceService.releaseMatureSettlements();

@@ -82,7 +82,8 @@ export class HomeCareAssignmentService {
     const candidates = await StaffAvailabilityService.findEligible(
       booking.serviceType,
       booking.shiftType,
-      booking.serviceDate
+      booking.serviceDate,
+      booking.pincode
     );
 
     await auditService.record({
@@ -144,6 +145,12 @@ export class HomeCareAssignmentService {
           throw AppError.notFound(
             'Staff availability record not found',
             ErrorCodes.RESOURCE_NOT_FOUND
+          );
+        }
+        if (availability.servicePincode !== booking.pincode) {
+          throw AppError.forbidden(
+            'Staff availability does not cover the patient PIN code',
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
           );
         }
         if (availability.staffUserId !== input.staffUserId) {

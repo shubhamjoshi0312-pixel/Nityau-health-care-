@@ -590,7 +590,41 @@ fun MedicineRemindersScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalArrangement = Arrangement.Center
               ) {
-                if (!reminder.isTaken) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.padding(end = 4.dp)
+                ) {
+                  Text(
+                    text = if (isHindi) {
+                      if (reminder.isEnabled) "रिमाइंडर चालू" else "रिमाइंडर बंद"
+                    } else {
+                      if (reminder.isEnabled) "Reminder on" else "Reminder off"
+                    },
+                    fontSize = 11.sp,
+                    color = if (reminder.isEnabled) TealPrimary else TextMuted
+                  )
+                  Switch(
+                    checked = reminder.isEnabled,
+                    onCheckedChange = { enabled ->
+                      if (isReadOnlyGuest) return@Switch
+                      coroutineScope.launch {
+                        reminderDao.updateEnabled(patientId, reminder.id, enabled)
+                        if (enabled) {
+                          reminderDao.updateTakenStatus(patientId, reminder.id, false, null)
+                          MedicineAlarmScheduler.scheduleReminder(
+                            context,
+                            reminder.copy(isEnabled = true, isTaken = false, snoozedUntil = null, lastTakenTime = null)
+                          )
+                        } else {
+                          MedicineAlarmScheduler.cancelReminder(context, reminder.id)
+                        }
+                      }
+                    },
+                    modifier = Modifier.testTag("med_enabled_${reminder.id}")
+                  )
+                }
+
+                if (!reminder.isTaken && reminder.isEnabled) {
                   // Snooze 15m
                   OutlinedButton(
                     onClick = {
@@ -620,7 +654,13 @@ fun MedicineRemindersScreen(
                       coroutineScope.launch {
                         val nowTime = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
                         reminderDao.updateTakenStatus(patientId, reminder.id, true, nowTime)
-                        MedicineAlarmScheduler.cancelReminder(context, reminder.id)
+                        // Keep the next daily dose scheduled; if this dose was snoozed,
+                        // restore the normal prescribed time for the following day.
+                        MedicineAlarmScheduler.scheduleReminder(
+                          context,
+                          reminder.copy(isTaken = false, snoozedUntil = null),
+                          forceNextDay = true
+                        )
                       }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
@@ -631,7 +671,7 @@ fun MedicineRemindersScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(if (isHindi) "दवा ली" else "Take Dose", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                   }
-                } else {
+                } else if (reminder.isTaken) {
                   TextButton(
                     onClick = {
                       if (isReadOnlyGuest) return@TextButton

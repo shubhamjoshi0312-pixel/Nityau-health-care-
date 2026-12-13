@@ -115,6 +115,7 @@ export interface StaffAvailabilityEntity {
   serviceType: HomeCareServiceType;
   shiftType: HomeCareShiftType;
   serviceDate: string;
+  servicePincode: string | null;
   startDateTime: Date;
   endDateTime: Date;
   status: StaffAvailabilityStatus;
@@ -358,6 +359,7 @@ export interface DatabaseClient {
         serviceType?: HomeCareServiceType;
         shiftType?: HomeCareShiftType;
         serviceDate?: string;
+        servicePincode?: string | null;
         status?: StaffAvailabilityStatus;
       };
       orderBy?: { createdAt?: 'asc' | 'desc' };

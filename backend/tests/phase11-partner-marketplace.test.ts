@@ -210,6 +210,27 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(verifyRes.status, 200);
 
+    // Re-saving the exact same clinic address must not revoke Owner approval or pause bookings.
+    const sameAddressUpdate = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      {
+        token: partnerActor.token,
+        body: {
+          clinicAddress: '101 MI Road, Jaipur, Rajasthan 302001',
+          isAcceptingBookings: true,
+        },
+      }
+    );
+    assert.equal(sameAddressUpdate.status, 200);
+    assert.equal(
+      sameAddressUpdate.body.data.verificationStatus,
+      PartnerVerificationStatus.VERIFIED_APPROVED
+    );
+    assert.equal(sameAddressUpdate.body.data.isAcceptingBookings, true);
+    assert.equal(sameAddressUpdate.body.data.isPubliclyListed, true);
+
     const payoutAccRes = await sendRequest(
       baseUrl,
       'POST',
@@ -225,6 +246,22 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(payoutAccRes.status, 201);
     const payoutAccountId = payoutAccRes.body.data.id as string;
+
+    // Payout account verification is a finance-control action; operational/support roles are denied.
+    for (const deniedRole of [UserRole.OPERATIONS_ADMIN, UserRole.SUPPORT_ADMIN]) {
+      const deniedVerifyAccRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/admin/marketplace/payout-accounts/${payoutAccountId}/verify`,
+        {
+          token: seedActor(deniedRole).token,
+          body: {
+            verificationStatus: PayoutAccountVerificationStatus.VERIFIED,
+          },
+        }
+      );
+      assert.equal(deniedVerifyAccRes.status, 403);
+    }
 
     const verifyAccRes = await sendRequest(
       baseUrl,
@@ -305,6 +342,51 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('0c. Changing an approved partner service location pauses bookings until Owner re-verification', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+
+    const activateRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      {
+        token: setup.partnerActor.token,
+        body: { isAcceptingBookings: true },
+      }
+    );
+    assert.equal(activateRes.status, 200);
+    assert.equal(activateRes.body.data.isAcceptingBookings, true);
+    assert.equal(activateRes.body.data.isPubliclyListed, true);
+
+    const updateRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          servicePincode: '302002',
+        },
+      }
+    );
+
+    assert.equal(updateRes.status, 200);
+    assert.equal(updateRes.body.data.servicePincode, '302002');
+    assert.equal(updateRes.body.data.verificationStatus, PartnerVerificationStatus.PENDING_ADMIN_REVIEW);
+    assert.equal(updateRes.body.data.isAcceptingBookings, false);
+    assert.equal(updateRes.body.data.isPubliclyListed, false);
+
+    const patient = await seedPatientWithConsent('location-change');
+    const catalogRes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?pincode=302002',
+      { token: patient.token }
+    );
+    assert.equal(catalogRes.status, 200);
+    assert.deepEqual(catalogRes.body.data, []);
+  });
+
   it('0b. Inactive video consultation and medicine delivery service modes are rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     for (const deliveryMode of [
@@ -382,6 +464,40 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(blocked.status, 403);
     assert.match(String(blocked.body.message ?? blocked.body.error?.message ?? ''), /UPI VPA/i);
+  });
+
+  it('0c. payout idempotency keys cannot expose another partner payout request', async () => {
+    const owner = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const other = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+
+    const existing = await prisma.partnerPayoutRequest.create({
+      data: {
+        partnerProfileId: owner.profileId,
+        payoutAccountId: owner.payoutAccountId,
+        idempotencyKey: 'shared-payout-idempotency-key',
+        grossEligiblePayablePaise: 25000,
+        recoveryDeductedPaise: 0,
+        totalNetPayablePaise: 25000,
+        requestedByUserId: owner.partnerActor.id,
+      },
+    });
+
+    const reused = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-requests',
+      {
+        token: other.partnerActor.token,
+        body: {
+          idempotencyKey: 'shared-payout-idempotency-key',
+          payoutAccountId: other.payoutAccountId,
+        },
+      }
+    );
+
+    assert.equal(reused.status, 409);
+    assert.notEqual(reused.body.data?.id, existing.id);
+    assert.match(String(reused.body.message ?? reused.body.error?.message ?? ''), /already in use/i);
   });
 
   it('1. 11-Role Partner Onboarding, AES-256-GCM Encryption, License Hash Uniqueness, and Admin Approval Workflow', async () => {
@@ -1120,6 +1236,23 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       },
     });
 
+    // Finance and Support roles must not trigger operational/clinical escalation.
+    const financeEscalationAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/bookings/${bookingId}/escalate-unresponsive`,
+      { token: setup.financeAdmin.token }
+    );
+    assert.equal(financeEscalationAttempt.status, 403);
+    const supportEscalationActor = seedActor(UserRole.SUPPORT_ADMIN);
+    const supportEscalationAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/bookings/${bookingId}/escalate-unresponsive`,
+      { token: supportEscalationActor.token }
+    );
+    assert.equal(supportEscalationAttempt.status, 403);
+
     const escRes = await sendRequest(
       baseUrl,
       'POST',
@@ -1164,6 +1297,22 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       }
     );
     assert.equal(sameAdminApprove.status, 400);
+
+    // A distinct Finance Admin is not a valid second approver for clinical completion decisions.
+    const financeSecondApproverAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/bookings/${bookingId}/resolve-unresponsive`,
+      {
+        token: setup.opsAdmin.token,
+        body: {
+          decision: 'APPROVE_COMPLETION',
+          reason: 'Finance role must not second-approve clinical completion',
+          secondApproverAdminUserId: setup.financeAdmin.id,
+        },
+      }
+    );
+    assert.equal(financeSecondApproverAttempt.status, 403);
 
     // Dual-control approval with distinct SUPER_ADMIN succeeds
     const dualAdminApprove = await sendRequest(
@@ -1387,6 +1536,28 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(topUpFail.status, 400);
 
+    // An inactive Super Admin must not satisfy the reserve top-up dual-control requirement.
+    const inactiveSecondApprover = seedActor(UserRole.SUPER_ADMIN);
+    await prisma.user.update({
+      where: { id: inactiveSecondApprover.id },
+      data: { isActive: false },
+    });
+    const inactiveApproverTopUp = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/marketplace/refund-reserve/top-up',
+      {
+        token: setup.financeAdmin.token,
+        body: {
+          amountPaise: 15_000_000,
+          bankTreasuryReferenceUtr: 'UTRTREASURYINACTIVE150K',
+          secondApproverAdminUserId: inactiveSecondApprover.id,
+          reason: 'Inactive approver must be rejected',
+        },
+      }
+    );
+    assert.equal(inactiveApproverTopUp.status, 403);
+
     const topUpOk = await sendRequest(
       baseUrl,
       'POST',
@@ -1485,6 +1656,14 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       where: { bookingId: booking1Id },
       data: { eligibleForPayoutAt: new Date(Date.now() - 1000) },
     });
+
+    const supportReleaseAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/marketplace/settlements/release-mature',
+      { token: seedActor(UserRole.SUPPORT_ADMIN).token }
+    );
+    assert.equal(supportReleaseAttempt.status, 403);
 
     const relRes = await sendRequest(
       baseUrl,
@@ -1976,6 +2155,35 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(dispRes.status, 201);
     assert.deepEqual(dispRes.body.data.supersededPayoutIds, [unpaidPayoutId]);
 
+    // Finance and Support may access the admin route, but must not resolve clinical/service disputes.
+    const supportDisputeAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}/resolve`,
+      {
+        token: seedActor(UserRole.SUPPORT_ADMIN).token,
+        body: {
+          status: DisputeTicketStatus.RESOLVED_PARTNER_FAVOR,
+          resolutionNotes: 'Support role must not resolve this dispute',
+        },
+      }
+    );
+    assert.equal(supportDisputeAttempt.status, 403);
+
+    const financeDisputeAttempt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/disputes/${dispRes.body.data.ticket.id}/resolve`,
+      {
+        token: setup.financeAdmin.token,
+        body: {
+          status: DisputeTicketStatus.RESOLVED_PARTNER_FAVOR,
+          resolutionNotes: 'Finance role must not resolve this dispute',
+        },
+      }
+    );
+    assert.equal(financeDisputeAttempt.status, 403);
+
     const supersededPayout = await prisma.partnerPayoutRequest.findUnique({
       where: { id: unpaidPayoutId },
     });
@@ -2089,7 +2297,23 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const freshPatient = seedActor(UserRole.PATIENT, 'Day2Fresh');
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
 
-    // 9a. Patient grants MARKETPLACE_SERVICE_DELIVERY consent via POST /api/v1/patient/marketplace/consent
+    // 9a. Consent must never be inferred from an omitted or string-valued flag.
+    const missingConsentFlag = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/consent',
+      { token: freshPatient.token, body: {} }
+    );
+    assert.equal(missingConsentFlag.status, 400);
+    const stringConsentFlag = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/consent',
+      { token: freshPatient.token, body: { isGranted: 'false' } }
+    );
+    assert.equal(stringConsentFlag.status, 400);
+
+    // Patient explicitly grants MARKETPLACE_SERVICE_DELIVERY consent.
     const consentRes = await sendRequest(
       baseUrl,
       'POST',

@@ -31,7 +31,11 @@ object MedicineAlarmScheduler {
    * 4. WorkManager Note: WorkManager is intentionally NOT used as a replacement for time-sensitive
    *    medication alerts because WorkManager execution is deferrable and does not guarantee exact-minute delivery.
    */
-  fun scheduleReminder(context: Context, reminder: MedicineReminderEntity) {
+  fun scheduleReminder(
+    context: Context,
+    reminder: MedicineReminderEntity,
+    forceNextDay: Boolean = false
+  ) {
     if (!reminder.isEnabled || reminder.isTaken) {
       cancelReminder(context, reminder.id)
       return
@@ -39,7 +43,7 @@ object MedicineAlarmScheduler {
 
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
     val effectiveTime = reminder.snoozedUntil ?: reminder.scheduledTime
-    val triggerTime = calculateNextTriggerTime(effectiveTime)
+    val triggerTime = calculateNextTriggerTime(effectiveTime, forceNextDay = forceNextDay)
 
     val intent = Intent(context, MedicineAlarmReceiver::class.java).apply {
       action = ACTION_MEDICINE_REMINDER
@@ -92,12 +96,14 @@ object MedicineAlarmScheduler {
   /**
    * Computes the next epoch trigger timestamp from a human-readable scheduled time string
    * (e.g. "09:00 AM", "08:30 PM", "14:00"). If the time today has elapsed, rolls forward to tomorrow.
+   * forceNextDay is used after a patient confirms today's dose, so an early confirmation cannot
+   * accidentally schedule another alarm later on the same day.
    */
-  fun calculateNextTriggerTime(timeStr: String, nowMillis: Long = System.currentTimeMillis()): Long {
-    val calendar = Calendar.getInstance().apply {
-      timeInMillis = nowMillis
-    }
-
+  fun calculateNextTriggerTime(
+    timeStr: String,
+    nowMillis: Long = System.currentTimeMillis(),
+    forceNextDay: Boolean = false
+  ): Long {
     val parsedCalendar = Calendar.getInstance().apply {
       timeInMillis = nowMillis
     }
@@ -125,7 +131,7 @@ object MedicineAlarmScheduler {
       return nowMillis + 3600000L
     }
 
-    if (parsedCalendar.timeInMillis <= nowMillis) {
+    if (forceNextDay || parsedCalendar.timeInMillis <= nowMillis) {
       parsedCalendar.add(Calendar.DAY_OF_YEAR, 1)
     }
 

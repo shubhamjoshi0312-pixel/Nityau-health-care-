@@ -190,6 +190,8 @@ else:
     portal_script = portal_script_file.read_text(encoding="utf-8")
     if 'apiBaseUrl: ""' not in api_config:
         errors.append("Patient API URL must remain empty until HTTPS backend is deployed")
+    if "if (!apiBaseUrl) return false;" not in portal_script:
+        errors.append("Patient portal must stay disabled when no API endpoint is configured")
     for required in ('api.protocol === "https:"', 'api.hostname === "api.nityaayu.co.in"',
                      'credentials: "omit"', '"/api/v1/auth/login"', '"/api/v1/auth/register"',
                      'Authorization = "Bearer " + accessToken'):

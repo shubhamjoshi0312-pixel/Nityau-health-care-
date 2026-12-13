@@ -801,6 +801,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       if (where?.serviceDate) {
         items = items.filter((a) => a.serviceDate === where.serviceDate);
       }
+      if (where?.servicePincode) {
+        items = items.filter((a) => a.servicePincode === where.servicePincode);
+      }
       if (where?.status) {
         items = items.filter((a) => a.status === where.status);
       }
@@ -830,6 +833,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         serviceType: data.serviceType,
         shiftType: data.shiftType,
         serviceDate: data.serviceDate,
+        servicePincode: data.servicePincode ?? null,
         startDateTime: data.startDateTime,
         endDateTime: data.endDateTime,
         status: data.status ?? StaffAvailabilityStatus.AVAILABLE,

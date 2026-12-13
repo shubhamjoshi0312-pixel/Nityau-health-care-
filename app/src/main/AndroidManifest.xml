@@ -6,15 +6,14 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-
-    <!-- Runtime notification permission for Android 13+ (API 33+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- Exact alarm scheduling for timely healthcare medication reminders -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
-    <!-- Android 11+ (API 30+) explicit intent visibility for dialer, HTTPS privacy links, and PDF/image report viewers -->
+    <!-- Allow Android to discover an installed text-to-speech engine. -->
     <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.DIAL" />
             <data android:scheme="tel" />
@@ -55,7 +54,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Secure FileProvider for viewing downloaded medical records and verified lab reports -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -66,12 +64,10 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Broadcast receiver for medicine reminder alarm triggers -->
         <receiver
             android:name=".notification.MedicineAlarmReceiver"
             android:exported="false" />
 
-        <!-- Broadcast receiver for reboot, timezone change, and app update rescheduling -->
         <receiver
             android:name=".notification.BootAndRescheduleReceiver"
             android:exported="true">
@@ -84,5 +80,4 @@
         </receiver>
 
     </application>
-
 </manifest>

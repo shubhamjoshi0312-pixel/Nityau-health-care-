@@ -283,6 +283,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${gda1Login.body.data.accessToken}`)
       .send({
+         servicePincode: '321611',
         serviceDate: '2027-12-01',
         shiftType: 'MORNING',
         serviceType: 'GDA',
@@ -291,6 +292,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${gda1Login.body.data.accessToken}`)
       .send({
+         servicePincode: '321611',
         serviceDate: '2027-12-02',
         shiftType: 'NIGHT',
         serviceType: 'GDA',
@@ -299,6 +301,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${gda2Login.body.data.accessToken}`)
       .send({
+         servicePincode: '321611',
         serviceDate: '2027-12-01',
         shiftType: 'MORNING',
         serviceType: 'GDA',

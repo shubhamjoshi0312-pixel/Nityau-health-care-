@@ -1,25 +1,32 @@
 package com.example.notification
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
+import com.example.data.local.NityaAyuDatabase
 import com.example.data.preferences.AppPreferencesRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 class MedicineAlarmReceiver : BroadcastReceiver() {
 
   companion object {
-    const val CHANNEL_ID = "nitya_ayu_med_reminders"
+    const val CHANNEL_ID_AUDIO = "nitya_ayu_med_reminders_audio_v2"
+    const val CHANNEL_ID_SILENT = "nitya_ayu_med_reminders_silent_v2"
     const val ACTION_OPEN_MEDICINE_REMINDER_NOTIFICATION =
       "com.example.ACTION_OPEN_MEDICINE_REMINDER_NOTIFICATION"
     const val EXTRA_NOTIFICATION_EVENT_ID = "EXTRA_NOTIFICATION_EVENT_ID"
@@ -30,35 +37,50 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
 
     val reminderId = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_REMINDER_ID) ?: return
     val patientId = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_PATIENT_ID) ?: ""
-    val medName = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_MEDICINE_NAME) ?: "Prescribed Medication"
-    val dosage = intent.getStringExtra(MedicineAlarmScheduler.EXTRA_DOSAGE) ?: "Scheduled Dose"
-
     val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-    // Runtime permission guard for Android 13+ (API 33+)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      val hasPermission = ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.POST_NOTIFICATIONS
+    // Notification permission controls the visual notification only. Do not
+    // suppress the audible/TTS reminder when Android 13+ notification permission
+    // has not been granted.
+    val canPostNotification = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+      ContextCompat.checkSelfPermission(
+        context, Manifest.permission.POST_NOTIFICATIONS
       ) == PackageManager.PERMISSION_GRANTED
-      if (!hasPermission) return
+
+    val audioAlertsEnabled = try {
+      runBlocking {
+        AppPreferencesRepository.getInstance(context).preferencesFlow.first().audioAlertsEnabled
+      }
+    } catch (_: Exception) {
+      true
     }
 
-    // Ensure Notification Channel is created
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val alarmAudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+      val channelId = if (audioAlertsEnabled) CHANNEL_ID_AUDIO else CHANNEL_ID_SILENT
       val channel = NotificationChannel(
-        CHANNEL_ID,
-        "Medication Reminders (दवा अनुस्मारक)",
+        channelId,
+        if (audioAlertsEnabled) "दवाई रिमाइंडर — आवाज़ सहित" else "दवाई रिमाइंडर — बिना आवाज़",
         NotificationManager.IMPORTANCE_HIGH
       ).apply {
-        description = "Timely scheduled alerts for patient doses"
+        description = if (audioAlertsEnabled) {
+          "दवाई लेने के समय का अलार्म और आवाज़"
+        } else {
+          "दवाई लेने के समय की शांत सूचना"
+        }
         enableVibration(true)
+        if (audioAlertsEnabled) {
+          setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), alarmAudioAttributes)
+        } else {
+          setSound(null, null)
+        }
       }
       notificationManager.createNotificationChannel(channel)
     }
 
-    // Tap action opens MainActivity to Medicine Reminders screen with a unique event identity
-    // and unique encoded data URI per (patientId, reminderId) so colliding hashCodes never share a PendingIntent.
     val notificationEventId =
       "med_evt_${reminderId}_${System.currentTimeMillis()}_${java.util.UUID.randomUUID()}"
     val tapIntent = Intent(context, MainActivity::class.java).apply {
@@ -76,44 +98,66 @@ class MedicineAlarmReceiver : BroadcastReceiver() {
       putExtra(EXTRA_NOTIFICATION_EVENT_ID, notificationEventId)
     }
     val contentPendingIntent = PendingIntent.getActivity(
-      context,
-      reminderId.hashCode(),
-      tapIntent,
+      context, reminderId.hashCode(), tapIntent,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
-    // Check user preference for audio alerts
-    val audioAlertsEnabled = try {
-      runBlocking {
-        AppPreferencesRepository.getInstance(context).preferencesFlow.first().audioAlertsEnabled
-      }
-    } catch (_: Exception) {
-      true
-    }
-
-    // Build discreet notification to protect healthcare privacy on lock screens
+    val selectedChannelId = if (audioAlertsEnabled) CHANNEL_ID_AUDIO else CHANNEL_ID_SILENT
     val brandAccentColor = 0xFF087A55.toInt()
-    val publicNotification = NotificationCompat.Builder(context, CHANNEL_ID)
+    val publicNotification = NotificationCompat.Builder(context, selectedChannelId)
       .setSmallIcon(com.example.R.drawable.ic_stat_ayuvdwar_reminder)
       .setColor(brandAccentColor)
-      .setContentTitle("AYUVDWAR: Health Reminder")
-      .setContentText("A scheduled dose alert is due now.")
+      .setContentTitle("दवाई रिमाइंडर")
+      .setContentText("दवाई लेने का समय हो गया है")
       .setAutoCancel(true)
       .build()
 
-    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+    val notification = NotificationCompat.Builder(context, selectedChannelId)
       .setSmallIcon(com.example.R.drawable.ic_stat_ayuvdwar_reminder)
       .setColor(brandAccentColor)
-      .setContentTitle("AYUVDWAR: Scheduled Medication")
-      .setContentText("$medName ($dosage) — Scheduled dose due now.")
+      .setContentTitle("दवाई रिमाइंडर")
+      .setContentText("दवाई लेने का समय हो गया है")
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setPublicVersion(publicNotification)
       .setContentIntent(contentPendingIntent)
       .setAutoCancel(true)
-      .setSilent(!audioAlertsEnabled)
       .build()
 
-    notificationManager.notify(reminderId, reminderId.hashCode(), notification)
+    if (canPostNotification) {
+      notificationManager.notify(reminderId, reminderId.hashCode(), notification)
+    }
+
+    // Reminders represent a daily schedule. Prepare and schedule the next day's
+    // dose only while the reminder still exists and remains enabled.
+    if (patientId.isNotBlank()) {
+      val rescheduleResult = goAsync()
+      if (rescheduleResult != null) {
+        CoroutineScope(Dispatchers.IO).launch {
+          try {
+            val dao = NityaAyuDatabase.getInstance(context).medicineReminderDao()
+            val updated = dao.prepareNextScheduledDose(patientId, reminderId)
+            if (updated > 0) {
+              dao.getReminderById(patientId, reminderId)?.let { reminder ->
+                if (reminder.isEnabled) {
+                  MedicineAlarmScheduler.scheduleReminder(context, reminder)
+                }
+              }
+            }
+          } catch (_: Exception) {
+            // Keep the already-delivered reminder safe; the next app/boot sync can retry.
+          } finally {
+            rescheduleResult.finish()
+          }
+        }
+      }
+    }
+
+    if (audioAlertsEnabled) {
+      val speechResult = goAsync()
+      MedicineReminderSpeech.speak(context.applicationContext, true) {
+        speechResult.finish()
+      }
+    }
   }
 }

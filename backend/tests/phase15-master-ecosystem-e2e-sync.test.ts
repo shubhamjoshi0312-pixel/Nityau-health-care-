@@ -790,6 +790,33 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     );
     assert.equal(approveCbcRes.status, 200);
 
+    // Pausing/reactivating an approved test must not trigger a price re-approval.
+    const pauseCbcRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/lab-master-tests/LAB-HEM-CBC',
+      {
+        token: labToken,
+        body: { isEnabled: false, submitForApproval: false },
+      }
+    );
+    assert.equal(pauseCbcRes.status, 200);
+    assert.equal(pauseCbcRes.body.data.isActive, false);
+    assert.equal(pauseCbcRes.body.data.approvalStatus, 'APPROVED');
+
+    const reactivateCbcRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/lab-master-tests/LAB-HEM-CBC',
+      {
+        token: labToken,
+        body: { isEnabled: true, submitForApproval: false },
+      }
+    );
+    assert.equal(reactivateCbcRes.status, 200);
+    assert.equal(reactivateCbcRes.body.data.isActive, true);
+    assert.equal(reactivateCbcRes.body.data.approvalStatus, 'APPROVED');
+
     // Create availability slot for the approved test
     const slotRes = await sendRequest(
       baseUrl,
@@ -1221,7 +1248,6 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       'SAMPLE_COLLECTED',
       'RECEIVED_AT_LAB',
       'PROCESSING',
-      'REPORT_READY',
     ]) {
       const sampleRes = await sendRequest(
         baseUrl,
@@ -1315,6 +1341,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(uploadReportRes.status, 201);
+    assert.equal(uploadReportRes.body.data.sampleStatus, 'REPORT_READY');
     const reportDocId = uploadReportRes.body.data.id;
     assert.equal(uploadReportRes.body.data.checksumSha256, expectedSha256);
     assert.equal(uploadReportRes.body.data.bookingId, androidBookingId);
