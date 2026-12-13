@@ -211,7 +211,7 @@ fun DoctorConsultationScreen(
       ) { Text(if (isHindi) "सामने बैठकर परामर्श शुरू करें" else "Start in-clinic consultation") }
     }
 
-    if (encounterId != null && prescriptionId == null) {
+    if (encounterId != null && !issued) {
       Text(if (isHindi) "2. परामर्श समाप्त करें" else "2. Complete consultation", style = MaterialTheme.typography.titleMedium)
       Text(if (isHindi) "ऑडियो/वीडियो कॉल अभी इस ऐप में कनेक्ट नहीं हैं। यहाँ केवल आमने-सामने परामर्श दर्ज होगा।" else "Audio/video calling is not connected in this app yet. This records an in-clinic consultation only.")
       if (!encounterCompleted) {
