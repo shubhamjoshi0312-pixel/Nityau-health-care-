@@ -43,6 +43,41 @@ function serializeVersion(version: any) {
 }
 
 export class ClinicalPrescriptionsService {
+  async lookupPatientForConsultation(doctorUserId: string, role: UserRole, rawPatientCode: string) {
+    requireDoctor(role);
+    const doctorProfile = await prisma.partnerProfile.findUnique({ where: { userId: doctorUserId } });
+    if (
+      !doctorProfile ||
+      doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+      doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
+    ) {
+      throw AppError.forbidden('A verified doctor partner profile is required to start a consultation.');
+    }
+    const patientCode = rawPatientCode.trim().toUpperCase();
+    if (!/^NA-P-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/.test(patientCode)) {
+      throw AppError.validation('Enter the patient ID in the format NA-P-XXXXXXXX.');
+    }
+    const patient = await prisma.patient.findUnique({ where: { patientId: patientCode } });
+    if (!patient) throw AppError.notFound('Patient not found, or active consultation consent is unavailable.');
+    const consent = await prisma.patientConsent.findUnique({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: patient.userId,
+          purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+        },
+      },
+    });
+    if (!consent || !consent.isGranted || !consent.grantedAt || consent.revokedAt) {
+      throw AppError.notFound('Patient not found, or active consultation consent is unavailable.');
+    }
+    return {
+      patientId: patient.id,
+      patientCode: patient.patientId,
+      displayName: patient.fullName,
+      consentActive: true,
+    };
+  }
+
   async createEncounter(doctorUserId: string, role: UserRole, rawInput: unknown) {
     requireDoctor(role);
     const input = parsePrescriptionInput(createConsultationEncounterSchema, rawInput);
