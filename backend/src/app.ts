@@ -33,6 +33,7 @@ import {
   publicPrivacyRouter,
 } from './modules/privacy/privacy.routes.js';
 import { medicalRecordsRouter } from './modules/medical-records/medical-records.routes.js';
+import { clinicalPrescriptionsRouter } from './modules/clinical-prescriptions/clinical-prescriptions.routes.js';
 
 const CLINICAL_STAFF_ROLES = [
   UserRole.STAFF_NURSE,
@@ -620,6 +621,7 @@ export function createApp(): Express {
   // 10. SECURE MEDICAL RECORDS, LAB REPORTS & GOOGLE DRIVE PRIVATE STORAGE
   // =========================================================================
   app.use('/api/v1', medicalRecordsRouter);
+  app.use('/api/v1', clinicalPrescriptionsRouter);
 
   // =========================================================================
   // 11. UNIFIED PATIENT & PARTNER WEBSITE STATIC HOSTING (website/dist)
