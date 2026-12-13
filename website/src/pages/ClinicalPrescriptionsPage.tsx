@@ -93,6 +93,28 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
     setError('');
     setSuccess('');
     const parsed: PrescriptionContent = editorContent;
+    if (parsed.investigations.some((item) => !item.name.trim())) {
+      setError(t('हर जाँच का नाम भरें या खाली जाँच हटाएँ।', 'Enter a name for every test or remove the empty test.'));
+      return;
+    }
+    if (parsed.medicines.some((item) =>
+      !item.name.trim() || !item.strength.trim() || !item.dosageForm.trim() ||
+      !item.dose.trim() || !item.route.trim() || !item.frequency.trim() || !item.duration.trim()
+    )) {
+      setError(t('हर दवा के लिए नाम, ताकत, रूप, खुराक, तरीका, बारंबारता और अवधि भरें।', 'Complete medicine name, strength, form, dose, route, frequency and duration.'));
+      return;
+    }
+    if (parsed.injectables.some((item) =>
+      !item.name.trim() || !item.strength.trim() || !item.dose.trim() ||
+      !item.route.trim() || !item.frequency.trim() || !item.duration.trim()
+    )) {
+      setError(t('हर इंजेक्शन का नाम, ताकत, खुराक, तरीका, बारंबारता और अवधि भरें।', 'Complete injectable name, strength, dose, route, frequency and duration.'));
+      return;
+    }
+    if (parsed.followUp.required && !parsed.followUp.reason?.trim()) {
+      setError(t('फॉलो-अप जरूरी है तो उसका कारण लिखें।', 'Enter a reason when follow-up is required.'));
+      return;
+    }
     if (selected.hasIssuedHistory && amendmentReason.trim().length < 5) {
       setError(t('जारी पर्ची बदलने का कारण कम से कम 5 अक्षरों में लिखें।', 'Enter an amendment reason of at least 5 characters.'));
       return;
