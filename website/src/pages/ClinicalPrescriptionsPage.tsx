@@ -47,6 +47,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
   const [selectedId, setSelectedId] = useState('');
   const [editorContent, setEditorContent] = useState<PrescriptionContent>(EMPTY_CONTENT);
   const [voiceListening, setVoiceListening] = useState(false);
+  const [printingId, setPrintingId] = useState('');
   const [amendmentReason, setAmendmentReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -138,6 +139,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
 
   return (
     <section style={{ maxWidth: 1040, margin: '1.5rem auto', padding: '0 0.75rem' }}>
+      <style>{'@media print { body * { visibility: hidden !important; } .clinical-prescription-print-target, .clinical-prescription-print-target * { visibility: visible !important; } .clinical-prescription-print-target { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; max-width: none !important; box-shadow: none !important; border: 0 !important; } .clinical-prescription-print-target button { display: none !important; } }'}</style>
       <div className="card" style={{ marginBottom: '1rem' }}>
         <h1 style={{ marginTop: 0, color: 'var(--nitya-deep-emerald)' }}>
           {isDoctor ? t('डॉक्टर पर्ची समीक्षा', 'Doctor prescription review') : t('मेरी डिजिटल पर्चियाँ', 'My digital prescriptions')}
@@ -154,7 +156,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
       </div>
 
       {loading ? <div className="card">{t('पर्चियाँ लोड हो रही हैं…', 'Loading prescriptions…')}</div> : isDoctor ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 0.8fr) minmax(0, 1.7fr)', gap: '1rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '1rem' }}>
           <div className="card">
             <h2>{t('आपकी पर्चियाँ', 'Your prescriptions')}</h2>
             {doctorItems.length === 0 && <p>{t('अभी कोई पर्ची उपलब्ध नहीं है।', 'No prescriptions are available yet.')}</p>}
@@ -266,12 +268,17 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
             </div>)}
           </div>}
           {patientItems.length === 0 ? <div className="card"><p>{t('अभी डॉक्टर द्वारा पुष्टि की गई कोई डिजिटल पर्ची उपलब्ध नहीं है।', 'No doctor-confirmed digital prescriptions are available yet.')}</p></div> :
-            patientItems.map((item) => <article className="card" key={item.version.id}>
+            patientItems.map((item) => <article className={printingId === item.version.id ? "card clinical-prescription-print-target" : "card"} key={item.version.id}>
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <h2 style={{ marginTop: 0 }}>{t('डिजिटल पर्ची', 'Digital prescription')} • v{item.version.version}</h2>
                 <span className="badge">{item.isLatestIssuedVersion ? t('नवीनतम जारी', 'Latest issued') : t('पुराना संस्करण', 'Previous version')}</span>
               </div>
               <p>{t('डॉक्टर की पुष्टि:', 'Doctor confirmed:')} {prettyDate(item.version.confirmedAt)}</p>
+              <button type="button" className="btn btn-secondary" onClick={() => {
+                setPrintingId(item.version.id);
+                window.requestAnimationFrame(() => window.print());
+                window.onafterprint = () => setPrintingId('');
+              }}>{t('प्रिंट / PDF में सेव करें', 'Print / Save as PDF')}</button>
               <h3>{t('जाँचें', 'Investigations')}</h3>
               {item.version.content.investigations.length ? <ul>{item.version.content.investigations.map((x, i) => <li key={i}>{x.name}{x.instructions ? ` — ${x.instructions}` : ''}</li>)}</ul> : <p>—</p>}
               <h3>{t('दवाइयाँ', 'Medicines')}</h3>
