@@ -333,6 +333,7 @@ model User {
   lastLoginAt                           DateTime?
   patient                               Patient?
   clinicalEncountersAsDoctor            ConsultationEncounter[]           @relation("ConsultationEncounterDoctor")
+  activeVideoCallLock                   VideoConsultationCallLock?            @relation("VideoCallLockDoctor")
   clinicalPrescriptionsAsPatient        ClinicalPrescription[]              @relation("ClinicalPrescriptionPatient")
   clinicalPrescriptionsAsDoctor         ClinicalPrescription[]              @relation("ClinicalPrescriptionDoctor")
   createdPrescriptionVersions           ClinicalPrescriptionVersion[]       @relation("PrescriptionVersionCreatedBy")
@@ -1357,6 +1358,7 @@ model ConsultationEncounter {
   status        ConsultationEncounterStatus  @default(IN_PROGRESS)
   startedAt     DateTime                     @default(now()) @db.Timestamptz(3)
   endedAt       DateTime?                    @db.Timestamptz(3)
+  videoCallLock VideoConsultationCallLock?
   prescription ClinicalPrescription?
   createdAt     DateTime                     @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime                     @updatedAt @db.Timestamptz(3)
@@ -1364,6 +1366,17 @@ model ConsultationEncounter {
   @@index([patientId, status, startedAt])
   @@index([doctorUserId, status, startedAt])
   @@index([consentId])
+}
+
+model VideoConsultationCallLock {
+  id           String                 @id @default(uuid())
+  doctorUserId String                 @unique
+  doctor       User                   @relation("VideoCallLockDoctor", fields: [doctorUserId], references: [id], onDelete: Restrict)
+  encounterId  String                 @unique
+  encounter    ConsultationEncounter  @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  acceptedAt   DateTime               @default(now()) @db.Timestamptz(3)
+
+  @@index([acceptedAt])
 }
 
 model ClinicalPrescription {
