@@ -354,7 +354,13 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                     <strong>{item.englishName}</strong>
                     <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
                       {t('श्रेणी:', 'Category:')} <strong>{item.category}</strong> •{' '}
-                      <span className="badge badge-warning">{t('क्लिनिकल सत्यापन लंबित', 'Clinical review pending')}</span> •{' '}
+                      <span className={`badge ${item.clinicalReviewStatus === 'VERIFIED' ? 'badge-verified' : 'badge-warning'}`}>
+                        {item.clinicalReviewStatus === 'VERIFIED'
+                          ? t('विशेषज्ञ सत्यापित', 'Clinically verified')
+                          : item.clinicalReviewStatus === 'REJECTED'
+                            ? t('सत्यापन अस्वीकृत', 'Clinical review rejected')
+                            : t('क्लिनिकल सत्यापन लंबित', 'Clinical review pending')}
+                      </span> •{' '}
                       {t('प्रकार:', 'Type:')} {item.itemType} • {t('रिपोर्ट समय:', 'TAT:')}{' '}
                       {item.defaultTurnaroundHours}h
                     </div>
