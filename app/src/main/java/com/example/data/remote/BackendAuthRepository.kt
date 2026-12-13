@@ -134,6 +134,8 @@ class BackendAuthRepository(
       "ICU_NURSE",
       "DOCTOR",
       "PHYSIOTHERAPIST",
+      "LAB",
+      "PHLEBOTOMIST",
       "OPERATIONS_ADMIN",
       "SUPER_ADMIN"
     )
