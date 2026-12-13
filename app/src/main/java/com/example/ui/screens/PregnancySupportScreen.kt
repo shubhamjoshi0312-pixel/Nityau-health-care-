@@ -406,22 +406,23 @@ fun PregnancySupportScreen(
               updatedAt = now
             )
             scope.launch {
-              runCatching {
-                appointmentDao.upsert(appointment)
-                if (hasNotificationPermission) PregnancyAppointmentAlarmScheduler.schedule(context, appointment)
-              }.onSuccess {
-                appointmentSavedMessage = if (hasNotificationPermission) {
-                  if (isHindi) "मुलाकात सेव हो गई और रिमाइंडर लगाया गया।" else "Appointment saved and reminder scheduled."
-                } else {
-                  if (isHindi) "मुलाकात सेव हो गई। अलर्ट पाने के लिए सूचना अनुमति दें।" else "Appointment saved. Allow notifications to receive the reminder alert."
+              val saved = runCatching { appointmentDao.upsert(appointment) }
+              if (saved.isFailure) {
+                appointmentError = if (isHindi) "मुलाकात सेव नहीं हुई। कृपया दोबारा कोशिश करें।" else "Appointment could not be saved. Please try again."
+              } else {
+                val reminderScheduled = if (hasNotificationPermission) {
+                  runCatching { PregnancyAppointmentAlarmScheduler.schedule(context, appointment) }.isSuccess
+                } else false
+                appointmentSavedMessage = when {
+                  !hasNotificationPermission -> if (isHindi) "मुलाकात सेव हो गई। अलर्ट पाने के लिए सूचना अनुमति दें।" else "Appointment saved. Allow notifications to receive the reminder alert."
+                  reminderScheduled -> if (isHindi) "मुलाकात सेव हो गई और रिमाइंडर लगाया गया।" else "Appointment saved and reminder scheduled."
+                  else -> if (isHindi) "मुलाकात सेव हो गई, लेकिन रिमाइंडर नहीं लग पाया। ऐप में तारीख देखें।" else "Appointment saved, but its reminder could not be scheduled. Please check the date in the app."
                 }
                 appointmentDateText = ""
                 appointmentTimeText = ""
                 appointmentClinicianText = ""
                 appointmentLocationText = ""
                 appointmentNoteText = ""
-              }.onFailure {
-                appointmentError = if (isHindi) "मुलाकात सेव नहीं हुई। कृपया दोबारा कोशिश करें।" else "Appointment could not be saved. Please try again."
               }
             }
           } else {
