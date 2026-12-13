@@ -1,23 +1,20 @@
 import {
   ClinicalPrescriptionStatus,
   ClinicalPrescriptionVersionStatus,
-  MarketplaceBookingStatus,
+  ConsultationEncounterStatus,
+  ConsentPurpose,
   PartnerCategory,
-  ServiceDeliveryMode,
+  PartnerVerificationStatus,
 } from '@prisma/client';
 import { prisma } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import {
+  createConsultationEncounterSchema,
   createPrescriptionDraftSchema,
   editPrescriptionDraftSchema,
   parsePrescriptionInput,
 } from './clinical-prescriptions.schemas.js';
-
-const ISSUABLE_BOOKING_STATUSES = new Set<MarketplaceBookingStatus>([
-  MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
-  MarketplaceBookingStatus.COMPLETED,
-]);
 
 function requireDoctor(role: UserRole): void {
   if (role !== UserRole.DOCTOR) {
@@ -46,39 +43,112 @@ function serializeVersion(version: any) {
 }
 
 export class ClinicalPrescriptionsService {
+  async createEncounter(doctorUserId: string, role: UserRole, rawInput: unknown) {
+    requireDoctor(role);
+    const input = parsePrescriptionInput(createConsultationEncounterSchema, rawInput);
+    const [patient, doctorProfile, consent] = await Promise.all([
+      prisma.patient.findUnique({ where: { id: input.patientId } }),
+      prisma.partnerProfile.findUnique({ where: { userId: doctorUserId } }),
+      prisma.patient.findUnique({ where: { id: input.patientId } }),
+    ]);
+    if (!patient) throw AppError.notFound('Patient profile not found.');
+    if (
+      !doctorProfile ||
+      doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+      doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
+    ) {
+      throw AppError.forbidden('A verified doctor partner profile is required to start a consultation.');
+    }
+    const activeConsent = await prisma.patientConsent.findUnique({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: patient.userId,
+          purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+        },
+      },
+    });
+    if (!activeConsent || !activeConsent.isGranted || !activeConsent.grantedAt || activeConsent.revokedAt) {
+      throw AppError.forbidden('The patient must first grant active clinical consultation consent.');
+    }
+
+    const encounter = await prisma.consultationEncounter.create({
+      data: {
+        patientId: patient.id,
+        doctorUserId,
+        consentId: activeConsent.id,
+        mode: input.mode,
+        status: ConsultationEncounterStatus.IN_PROGRESS,
+      },
+    });
+    return {
+      id: encounter.id,
+      patientId: encounter.patientId,
+      doctorUserId: encounter.doctorUserId,
+      mode: encounter.mode,
+      status: encounter.status,
+      startedAt: encounter.startedAt,
+    };
+  }
+
+  async completeEncounter(doctorUserId: string, role: UserRole, encounterId: string) {
+    requireDoctor(role);
+    const encounter = await prisma.consultationEncounter.findUnique({
+      where: { id: encounterId },
+    });
+    if (!encounter) throw AppError.notFound('Consultation encounter not found.');
+    if (encounter.doctorUserId !== doctorUserId) {
+      throw AppError.forbidden('This consultation is assigned to another doctor.');
+    }
+    if (encounter.status !== ConsultationEncounterStatus.IN_PROGRESS) {
+      throw AppError.conflict('Only an in-progress consultation can be completed.');
+    }
+    const updated = await prisma.consultationEncounter.update({
+      where: { id: encounterId },
+      data: {
+        status: ConsultationEncounterStatus.COMPLETED,
+        endedAt: new Date(),
+      },
+    });
+    return {
+      id: updated.id,
+      status: updated.status,
+      endedAt: updated.endedAt,
+      canCreatePrescriptionDraft: true,
+    };
+  }
+
   async createDraft(doctorUserId: string, role: UserRole, rawInput: unknown) {
     requireDoctor(role);
     const input = parsePrescriptionInput(createPrescriptionDraftSchema, rawInput);
 
-    const booking = await prisma.marketplaceBooking.findUnique({
-      where: { id: input.bookingId },
+    const encounter = await prisma.consultationEncounter.findUnique({
+      where: { id: input.encounterId },
     });
-
-    if (!booking) {
-      throw AppError.notFound('Consultation booking not found.');
-    }
-    const patient = await prisma.patient.findUnique({ where: { id: booking.patientId } });
-    const partnerProfile = await prisma.partnerProfile.findUnique({
-      where: { id: booking.partnerProfileId },
-    });
-    if (!patient || !partnerProfile) {
-      throw AppError.notFound('Consultation patient or doctor profile not found.');
-    }
-    if (
-      booking.partnerCategorySnapshot !== PartnerCategory.DOCTOR ||
-      booking.deliveryMode !== ServiceDeliveryMode.TELECONSULTATION ||
-      !ISSUABLE_BOOKING_STATUSES.has(booking.bookingStatus)
-    ) {
-      throw AppError.forbidden(
-        'A prescription can only be drafted for a completed doctor teleconsultation booking.'
-      );
-    }
-    if (partnerProfile.userId !== doctorUserId) {
+    if (!encounter) throw AppError.notFound('Consultation encounter not found.');
+    if (encounter.doctorUserId !== doctorUserId) {
       throw AppError.forbidden('This consultation is not assigned to the signed-in doctor.');
+    }
+    if (encounter.status !== ConsultationEncounterStatus.COMPLETED || !encounter.endedAt) {
+      throw AppError.conflict('The consultation must be completed before creating a prescription draft.');
+    }
+
+    const [patient, consent] = await Promise.all([
+      prisma.patient.findUnique({ where: { id: encounter.patientId } }),
+      prisma.patientConsent.findUnique({
+        where: {
+          patientUserId_purpose: {
+            patientUserId: (await prisma.patient.findUnique({ where: { id: encounter.patientId } }))?.userId ?? '',
+            purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+          },
+        },
+      }),
+    ]);
+    if (!patient || !consent || !consent.isGranted || consent.id !== encounter.consentId || consent.revokedAt) {
+      throw AppError.forbidden('Active patient clinical consultation consent is required.');
     }
 
     const existing = await prisma.clinicalPrescription.findUnique({
-      where: { bookingId: booking.id },
+      where: { encounterId: encounter.id },
     });
     if (existing) {
       throw AppError.conflict('A prescription record already exists for this consultation.');
@@ -87,7 +157,7 @@ export class ClinicalPrescriptionsService {
     const { created, firstVersion } = await prisma.$transaction(async (tx) => {
       const created = await tx.clinicalPrescription.create({
         data: {
-          bookingId: booking.id,
+          encounterId: encounter.id,
           patientUserId: patient.userId,
           doctorUserId,
           status: ClinicalPrescriptionStatus.DRAFT,
@@ -108,7 +178,7 @@ export class ClinicalPrescriptionsService {
 
     return {
       id: created.id,
-      bookingId: created.bookingId,
+      encounterId: created.encounterId,
       status: created.status,
       currentVersion: created.currentVersion,
       version: serializeVersion(firstVersion),
@@ -136,7 +206,7 @@ export class ClinicalPrescriptionsService {
       });
       return {
         id: row.id,
-        bookingId: row.bookingId,
+        encounterId: row.encounterId,
         status: row.status,
         currentVersion: row.currentVersion,
         updatedAt: row.updatedAt,
@@ -165,6 +235,9 @@ export class ClinicalPrescriptionsService {
       }
       if (prescription.status === ClinicalPrescriptionStatus.VOIDED) {
         throw AppError.conflict('A voided prescription cannot be edited.');
+      }
+      if (prescription.status === ClinicalPrescriptionStatus.ISSUED && !input.amendmentReason) {
+        throw AppError.validation('An amendment reason is required when changing an issued prescription.');
       }
 
       const nextVersion = prescription.currentVersion + 1;
@@ -253,11 +326,20 @@ export class ClinicalPrescriptionsService {
         where: { id: prescriptionId },
         data: { status: ClinicalPrescriptionStatus.ISSUED },
       });
-      await tx.clinicalPrescriptionNotification.upsert({
+      const notification = await tx.clinicalPrescriptionNotification.upsert({
         where: { prescriptionVersionId: version.id },
         create: {
           prescriptionVersionId: version.id,
           patientUserId: prescription.patientUserId,
+        },
+        update: {},
+      });
+      await tx.clinicalNotificationOutbox.upsert({
+        where: { idempotencyKey: `clinical-prescription:${version.id}:push` },
+        create: {
+          notificationId: notification.id,
+          idempotencyKey: `clinical-prescription:${version.id}:push`,
+          status: 'PENDING',
         },
         update: {},
       });
@@ -301,7 +383,7 @@ export class ClinicalPrescriptionsService {
         const row = byPrescription.get(version.prescriptionId)!;
         return {
           id: row.id,
-          bookingId: row.bookingId,
+          encounterId: row.encounterId,
           status: version.status,
           isLatestIssuedVersion: version.version === row.currentVersion &&
             row.status === ClinicalPrescriptionStatus.ISSUED,
