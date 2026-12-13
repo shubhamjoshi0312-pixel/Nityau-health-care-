@@ -324,6 +324,19 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
   it('0c. Changing an approved partner service location pauses bookings until Owner re-verification', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
 
+    const activateRes = await sendRequest(
+      baseUrl,
+      'PATCH',
+      '/api/v1/partner/marketplace/profile',
+      {
+        token: setup.partnerActor.token,
+        body: { isAcceptingBookings: true },
+      }
+    );
+    assert.equal(activateRes.status, 200);
+    assert.equal(activateRes.body.data.isAcceptingBookings, true);
+    assert.equal(activateRes.body.data.isPubliclyListed, true);
+
     const updateRes = await sendRequest(
       baseUrl,
       'PATCH',
