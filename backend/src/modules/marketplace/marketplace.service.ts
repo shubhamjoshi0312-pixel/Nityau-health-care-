@@ -1103,7 +1103,7 @@ export class MarketplaceService {
         });
         if (existingForCode) {
           throw new AppError(
-            `Test ${masterTest.testCode} is already configured in your laboratory catalogue. Duplicate test entries are not permitted.`,
+            `Test ${masterTest.testCode} has already been added to your laboratory's test list. Duplicate test entries are not permitted.`,
             409,
             ErrorCodes.CONFLICT
           );
@@ -1160,7 +1160,7 @@ export class MarketplaceService {
     } catch (err) {
       if (isPrismaUniqueConstraintError(err)) {
         throw new AppError(
-          `Test ${masterTest.testCode} is already configured in your laboratory catalogue. Duplicate test entries are not permitted.`,
+          `Test ${masterTest.testCode} has already been added to your laboratory's test list. Duplicate test entries are not permitted.`,
           409,
           ErrorCodes.CONFLICT
         );
@@ -1231,7 +1231,7 @@ export class MarketplaceService {
       });
       if (!existing) {
         throw new AppError(
-          `Test ${masterTest.testCode} is not yet selected in your laboratory catalogue`,
+          `Test ${masterTest.testCode} has not been added to your laboratory's test list`,
           404,
           ErrorCodes.RESOURCE_NOT_FOUND
         );
