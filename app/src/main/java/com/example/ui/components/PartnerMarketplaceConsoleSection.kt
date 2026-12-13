@@ -65,6 +65,21 @@ fun PartnerMarketplaceConsoleSection(
   var labTestCenterVisitByCode by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
   var labTestHomeFeeRupeesByCode by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var isLoadingLabTests by remember { mutableStateOf(false) }
+  var labSearchQuery by remember { mutableStateOf("") }
+  var selectedLabCategory by remember { mutableStateOf("ALL") }
+  var isLabCategoryExpanded by remember { mutableStateOf(false) }
+  val labCategories = remember(labMasterTests) {
+    listOf("ALL") + labMasterTests.map { it.category }.distinct().sorted()
+  }
+  val filteredLabMasterTests = remember(labMasterTests, labSearchQuery, selectedLabCategory) {
+    labMasterTests.filter { test ->
+      val matchesCategory = selectedLabCategory == "ALL" || test.category == selectedLabCategory
+      val query = labSearchQuery.trim().lowercase()
+      val matchesSearch = query.isBlank() || listOf(test.testCode, test.englishName, test.hindiName, test.standardName, test.category)
+        .any { it.lowercase().contains(query) }
+      matchesCategory && matchesSearch
+    }
+  }
   val usesLabSelectionApi = staffRole.uppercase() == "LAB"
   val isServerSessionActive = backendClient.isBackendConfigured && backendClient.hasActiveSessionToken()
 
@@ -632,10 +647,13 @@ fun PartnerMarketplaceConsoleSection(
                 // 3. Service Catalog & Integer-Paise Pricing Management
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
-                  text = if (isHindi)
-                    "3. सेवा कैटलॉग और मूल्य प्रबंधन (Integer Paise)"
-                  else
-                    "3. Service Catalog & Integer-Paise Pricing",
+                  text = if (isLabPartner) {
+                    if (isHindi) "3. आपकी लैब की सेवाएँ" else "3. Your Laboratory Services"
+                  } else if (isHindi) {
+                    "3. सेवा और मूल्य प्रबंधन"
+                  } else {
+                    "3. Service & Pricing Management"
+                  },
                   fontWeight = FontWeight.Bold,
                   fontSize = 13.sp,
                   color = TextDark
@@ -709,9 +727,50 @@ fun PartnerMarketplaceConsoleSection(
                     )
                     Text(
                       text = if (isHindi)
-                        "अपनी लैब का शुल्क भरें और बताएं कि जाँच घर से सैंपल लेकर होगी या लैब सेंटर पर। ट्यूब और सैंपल निर्देश केवल विशेषज्ञ द्वारा सत्यापित होने पर दिखेंगे।"
+                        "नीचे दी गई केंद्रीय जाँच सूची से अपनी लैब की जाँच चुनें। केवल अपनी कीमत भरें और घर से सैंपल या लैब सेंटर का विकल्प चुनें। कैटलॉग बनाने की जरूरत नहीं है।"
                       else
-                        "Enter your laboratory's price and choose home sample collection, center visit, or both. Specimen SOP details appear only after qualified clinical review.",
+                        "Choose tests from the central list below. Enter only your laboratory's price and select home sample or lab center. You do not need to create a catalogue.",
+                      fontSize = 11.sp,
+                      color = TextMuted
+                    )
+                    OutlinedTextField(
+                      value = labSearchQuery,
+                      onValueChange = { labSearchQuery = it },
+                      label = { Text(if (isHindi) "जाँच खोजें — नाम या कोड" else "Search tests — name or code") },
+                      singleLine = true,
+                      modifier = Modifier.fillMaxWidth().testTag("partner_lab_test_search")
+                    )
+                    ExposedDropdownMenuBox(
+                      expanded = isLabCategoryExpanded,
+                      onExpandedChange = { isLabCategoryExpanded = it },
+                      modifier = Modifier.fillMaxWidth()
+                    ) {
+                      OutlinedTextField(
+                        value = if (selectedLabCategory == "ALL") (if (isHindi) "सभी श्रेणियाँ" else "All categories") else selectedLabCategory.replace('_', ' '),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(if (isHindi) "जाँच की श्रेणी" else "Test category") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isLabCategoryExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth().testTag("partner_lab_test_category")
+                      )
+                      ExposedDropdownMenu(
+                        expanded = isLabCategoryExpanded,
+                        onDismissRequest = { isLabCategoryExpanded = false }
+                      ) {
+                        labCategories.forEach { category ->
+                          DropdownMenuItem(
+                            text = { Text(if (category == "ALL") (if (isHindi) "सभी श्रेणियाँ" else "All categories") else category.replace('_', ' ')) },
+                            onClick = {
+                              selectedLabCategory = category
+                              isLabCategoryExpanded = false
+                            }
+                          )
+                        }
+                      }
+                    }
+                    Text(
+                      text = if (isHindi) "${filteredLabMasterTests.size} जाँच दिखाई जा रही हैं • ${labMasterTests.count { it.labConfiguration != null }} आपकी लैब में पहले से जोड़ी गई हैं"
+                      else "${filteredLabMasterTests.size} tests shown • ${labMasterTests.count { it.labConfiguration != null }} already added to your lab",
                       fontSize = 11.sp,
                       color = TextMuted
                     )
@@ -724,7 +783,14 @@ fun PartnerMarketplaceConsoleSection(
                         color = TextMuted
                       )
                     }
-                    labMasterTests.forEach { test ->
+                    if (!isLoadingLabTests && filteredLabMasterTests.isEmpty() && labMasterTests.isNotEmpty()) {
+                      Text(
+                        text = if (isHindi) "इस खोज में कोई जाँच नहीं मिली। दूसरा नाम या श्रेणी चुनें।" else "No tests match this search. Try another name or category.",
+                        fontSize = 12.sp,
+                        color = TextMuted
+                      )
+                    }
+                    filteredLabMasterTests.forEach { test ->
                       val configuration = test.labConfiguration
                       val legacySelection = test.legacySelection
                       val blockedByLegacy = configuration == null &&
@@ -792,8 +858,8 @@ fun PartnerMarketplaceConsoleSection(
                           }
                           if (blockedByLegacy) {
                             Text(
-                              text = if (isHindi) "इस जाँच का पुराना आवेदन पहले से ${legacySelection?.status} स्थिति में है। नया आवेदन बनाने से पहले उसका निपटारा करें।"
-                              else "An existing legacy submission for this test is ${legacySelection?.status}. Resolve it before creating a new entry.",
+                              text = if (isHindi) "यह जाँच पहले से जोड़ी गई है या समीक्षा में है (${legacySelection?.status})। इसे दोबारा जोड़ने की जरूरत नहीं है।"
+                              else "This test has already been added or is under review (${legacySelection?.status}). You do not need to add it again.",
                               fontSize = 10.sp,
                               color = WarningAmber
                             )
@@ -889,7 +955,14 @@ fun PartnerMarketplaceConsoleSection(
                             enabled = !isSubmitting && !isLoadingLabTests && !blockedByLegacy,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
                           ) {
-                            Text(if (configuration == null) (if (isHindi) "जाँच जोड़ें" else "Add test") else (if (isHindi) "सेटिंग अपडेट करें" else "Update settings"), fontSize = 11.sp)
+                            Text(
+                              when {
+                                blockedByLegacy -> if (isHindi) "पहले से जोड़ी गई" else "Already added"
+                                configuration == null -> if (isHindi) "मेरी लैब में जोड़ें" else "Add to my lab"
+                                else -> if (isHindi) "कीमत / विकल्प बदलें" else "Update price / options"
+                              },
+                              fontSize = 11.sp
+                            )
                           }
                         }
                       }
