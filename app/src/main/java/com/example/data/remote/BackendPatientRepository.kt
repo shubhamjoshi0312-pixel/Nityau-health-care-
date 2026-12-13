@@ -8,10 +8,12 @@ import com.example.data.local.dao.EmergencyContactDao
 import com.example.data.local.dao.MedicineReminderDao
 import com.example.data.local.dao.PatientLocalProfileDao
 import com.example.data.local.dao.PregnancyProfileDao
+import com.example.data.local.dao.PregnancyAppointmentDao
 import com.example.data.local.dao.SelfReportedVitalDao
 import com.example.data.local.dao.ShiftHandoverDao
 import com.example.data.local.entity.PatientLocalProfileEntity
 import com.example.notification.MedicineAlarmScheduler
+import com.example.notification.PregnancyAppointmentAlarmScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -49,6 +51,7 @@ class BackendPatientRepository(
   private val defaultCareTaskDao: CareTaskDao? = defaultDatabase?.careTaskDao(),
   private val defaultShiftHandoverDao: ShiftHandoverDao? = defaultDatabase?.shiftHandoverDao(),
   private val defaultPregnancyProfileDao: PregnancyProfileDao? = defaultDatabase?.pregnancyProfileDao(),
+  private val defaultPregnancyAppointmentDao: PregnancyAppointmentDao? = defaultDatabase?.pregnancyAppointmentDao(),
   private val appContext: Context? = null,
   private val reminderAlarmCanceller: ((String) -> Unit)? = null
 ) {
@@ -353,7 +356,7 @@ class BackendPatientRepository(
    * - If [previousUserId] is null or blank (e.g., entering Guest Preview or Debug Sandbox from an
    *   unauthenticated screen, or when no prior session identity exists), clears in-memory state only
    *   and performs NO broad database deletion so other patients' local records remain untouched.
-   * - Executes all 7 DAO deletions inside a single `database.withTransaction { ... }` block so any
+   * - Executes all 8 DAO deletions inside a single `database.withTransaction { ... }` block so any
    *   failure rolls back atomically without leaving partial state.
    * - Queries the patient's medicine reminder IDs before deletion and cancels their scheduled OS
    *   `AlarmManager` `PendingIntent`s via [MedicineAlarmScheduler.cancelReminder].
@@ -370,7 +373,8 @@ class BackendPatientRepository(
     context: Context? = appContext,
     alarmCanceller: ((String) -> Unit)? = reminderAlarmCanceller,
     preserveUnauthorizedState: Boolean = false,
-    pregnancyProfileDao: PregnancyProfileDao? = defaultPregnancyProfileDao
+    pregnancyProfileDao: PregnancyProfileDao? = defaultPregnancyProfileDao,
+    pregnancyAppointmentDao: PregnancyAppointmentDao? = defaultPregnancyAppointmentDao
   ) {
     if (preserveUnauthorizedState) {
       synchronized(profileCoordinationLock) {
@@ -397,7 +401,7 @@ class BackendPatientRepository(
     // Strict fail-closed transaction: all patient-scoped DAOs, including pregnancy history,
     // and the Room database MUST be available before any deletion starts. Partial deletion is forbidden.
     val nonNullDb = checkNotNull(database) {
-      "FIND-CP4-002: NityaAyuDatabase must not be null during atomic 7-DAO session cleanup"
+      "FIND-CP4-002: NityaAyuDatabase must not be null during atomic 8-DAO session cleanup"
     }
     val nonNullProfileDao = checkNotNull(profileDao) {
       "FIND-CP4-002: PatientLocalProfileDao must not be null during atomic 6-DAO session cleanup"
@@ -420,9 +424,13 @@ class BackendPatientRepository(
     val nonNullPregnancyDao = checkNotNull(pregnancyProfileDao) {
       "PregnancyProfileDao must not be null during atomic patient session cleanup"
     }
+    val nonNullAppointmentDao = checkNotNull(pregnancyAppointmentDao) {
+      "PregnancyAppointmentDao must not be null during atomic patient session cleanup"
+    }
 
-    val reminderIdsToCancel = nonNullDb.withTransaction {
-      val ids = nonNullReminderDao.getReminderIdsForPatient(scopedId)
+    val alarmIdsToCancel = nonNullDb.withTransaction {
+      val reminderIds = nonNullReminderDao.getReminderIdsForPatient(scopedId)
+      val appointmentIds = nonNullAppointmentDao.getAppointmentIdsForPatient(scopedId)
       nonNullProfileDao.deleteForPatient(scopedId)
       nonNullVitalDao.deleteAllForPatient(scopedId)
       nonNullReminderDao.deleteAllForPatient(scopedId)
@@ -430,12 +438,13 @@ class BackendPatientRepository(
       nonNullCareTaskDao.deleteAllForPatient(scopedId)
       nonNullHandoverDao.deleteAllForPatient(scopedId)
       nonNullPregnancyDao.deleteAllForPatient(scopedId)
-      ids
+      nonNullAppointmentDao.deleteAllForPatient(scopedId)
+      Pair(reminderIds, appointmentIds)
     }
 
     // Disarm scheduled OS AlarmManager PendingIntents ONLY after the Room transaction has committed,
     // so a rolled-back transaction never leaves existing reminder records without their scheduled alarms.
-    for (reminderId in reminderIdsToCancel) {
+    for (reminderId in alarmIdsToCancel.first) {
       if (reminderId.isNotBlank()) {
         if (context != null) {
           runCatching { MedicineAlarmScheduler.cancelReminder(context, reminderId) }
@@ -443,6 +452,11 @@ class BackendPatientRepository(
         if (alarmCanceller != null) {
           runCatching { alarmCanceller(reminderId) }
         }
+      }
+    }
+    for (appointmentId in alarmIdsToCancel.second) {
+      if (appointmentId.isNotBlank() && context != null) {
+        runCatching { PregnancyAppointmentAlarmScheduler.cancel(context, appointmentId) }
       }
     }
   }
