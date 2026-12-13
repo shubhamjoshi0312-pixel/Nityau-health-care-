@@ -6,7 +6,7 @@ import {
   PartnerVerificationStatus,
 } from '@prisma/client';
 import jwt from 'jsonwebtoken';
-import { prisma } from '../../database/prisma.js';
+import { isPrismaUniqueConstraintError, prisma } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { env } from '../../config/env.js';
@@ -75,10 +75,14 @@ class VideoConsultationsService {
         doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
         doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
       ) return null;
+      const activeCall = await prisma.videoConsultationCallLock.findUnique({
+        where: { encounterId: encounter.id },
+      });
       return {
         encounterId: encounter.id,
         doctorDisplayName: doctor.fullName || 'AYUVDWAR Doctor',
         startedAt: encounter.startedAt,
+        callStatus: activeCall ? 'IN_CALL' : 'WAITING_FOR_DOCTOR',
       };
     }));
     return { items: invitations.filter((item): item is NonNullable<typeof item> => item !== null) };
@@ -131,14 +135,114 @@ class VideoConsultationsService {
         !encounter.consentGrantedAtSnapshot ||
         consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()
       ) return null;
+      const activeCall = await prisma.videoConsultationCallLock.findUnique({
+        where: { encounterId: encounter.id },
+      });
       return {
         encounterId: encounter.id,
         patientDisplayName: patient.fullName,
         requestedAt: encounter.startedAt,
+        callStatus: activeCall ? 'IN_CALL' : 'WAITING_FOR_DOCTOR',
       };
     }));
 
     return { items: invitations.filter((item): item is NonNullable<typeof item> => item !== null) };
+  }
+
+  async acceptVideoCall(doctorUserId: string, role: UserRole, encounterId: string) {
+    if (role !== UserRole.DOCTOR) {
+      throw AppError.forbidden('Only the assigned doctor can accept a video consultation.');
+    }
+    const encounter = await prisma.consultationEncounter.findUnique({ where: { id: encounterId } });
+    if (
+      !encounter ||
+      encounter.doctorUserId !== doctorUserId ||
+      encounter.mode !== ConsultationEncounterMode.VIDEO ||
+      encounter.status !== ConsultationEncounterStatus.IN_PROGRESS
+    ) {
+      throw AppError.conflict('This video consultation is not available for acceptance.');
+    }
+    const [doctor, profile, patient] = await Promise.all([
+      prisma.user.findUnique({ where: { id: doctorUserId } }),
+      prisma.partnerProfile.findUnique({ where: { userId: doctorUserId } }),
+      prisma.patient.findUnique({ where: { id: encounter.patientId } }),
+    ]);
+    if (
+      !doctor?.isActive ||
+      !profile ||
+      profile.partnerCategory !== PartnerCategory.DOCTOR ||
+      profile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED ||
+      !patient
+    ) {
+      throw AppError.forbidden('An active, verified doctor and valid patient are required.');
+    }
+    const consent = await prisma.patientConsent.findUnique({
+      where: {
+        patientUserId_purpose: {
+          patientUserId: patient.userId,
+          purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+        },
+      },
+    });
+    if (
+      !consent ||
+      !consent.isGranted ||
+      !consent.grantedAt ||
+      consent.revokedAt ||
+      consent.id !== encounter.consentId ||
+      !encounter.consentGrantedAtSnapshot ||
+      consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()
+    ) {
+      throw AppError.forbidden('Active patient clinical consultation consent is required.');
+    }
+
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const existingForEncounter = await tx.videoConsultationCallLock.findUnique({
+          where: { encounterId },
+        });
+        if (existingForEncounter) {
+          if (existingForEncounter.doctorUserId === doctorUserId) {
+            return { encounterId, callStatus: 'IN_CALL' as const, acceptedAt: existingForEncounter.acceptedAt };
+          }
+          throw AppError.conflict('This consultation has already been accepted.');
+        }
+        const lock = await tx.videoConsultationCallLock.create({
+          data: { doctorUserId, encounterId },
+        });
+        return { encounterId, callStatus: 'IN_CALL' as const, acceptedAt: lock.acceptedAt };
+      }, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      if (isPrismaUniqueConstraintError(error)) {
+        const activeLock = await prisma.videoConsultationCallLock.findUnique({
+          where: { doctorUserId },
+        });
+        if (activeLock?.encounterId === encounterId) {
+          return { encounterId, callStatus: 'IN_CALL' as const, acceptedAt: activeLock.acceptedAt };
+        }
+        throw AppError.conflict('You are already in another video consultation. Finish it before accepting another patient.');
+      }
+      throw error;
+    }
+  }
+
+  async endVideoCall(userId: string, role: UserRole, encounterId: string) {
+    if (role !== UserRole.DOCTOR && role !== UserRole.PATIENT) {
+      throw AppError.forbidden('Only the assigned doctor or patient can end this video consultation.');
+    }
+    const encounter = await prisma.consultationEncounter.findUnique({ where: { id: encounterId } });
+    if (!encounter) throw AppError.notFound('Video consultation not found.');
+    const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
+    if (
+      (role === UserRole.DOCTOR && encounter.doctorUserId !== userId) ||
+      (role === UserRole.PATIENT && patient?.userId !== userId)
+    ) {
+      throw AppError.forbidden('You are not a participant in this video consultation.');
+    }
+    const lock = await prisma.videoConsultationCallLock.findUnique({ where: { encounterId } });
+    if (!lock) return { encounterId, callStatus: 'ENDED' as const };
+    await prisma.videoConsultationCallLock.delete({ where: { encounterId } });
+    return { encounterId, callStatus: 'ENDED' as const };
   }
 
   async createParticipantToken(userId: string, role: UserRole, encounterId: string) {
@@ -197,6 +301,12 @@ class VideoConsultationsService {
       consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()
     ) {
       throw AppError.forbidden('Active patient clinical consultation consent is required to join.');
+    }
+    const acceptedCall = await prisma.videoConsultationCallLock.findUnique({
+      where: { encounterId: encounter.id },
+    });
+    if (!acceptedCall || acceptedCall.doctorUserId !== encounter.doctorUserId) {
+      throw AppError.conflict('The doctor has not accepted this video consultation yet.');
     }
     const { serverUrl, apiKey, apiSecret } = getLiveKitConfiguration();
     const roomName = `ayu-enc-${encounter.id}`;
