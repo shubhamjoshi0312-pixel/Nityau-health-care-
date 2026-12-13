@@ -176,7 +176,7 @@ abstract class NityaAyuDatabase : RoomDatabase() {
             `patient_id` TEXT NOT NULL,
             `lmp_date` TEXT,
             `lmp_date_certain` INTEGER NOT NULL,
-            `clinician_confirmed_edd` TEXT,
+            `reported_clinician_edd` TEXT,
             `edd_confirmation_source` TEXT,
             `actual_delivery_date` TEXT,
             `pregnancy_status` TEXT NOT NULL,
