@@ -286,6 +286,35 @@ export class ClinicalPrescriptionsService {
         throw AppError.conflict('A voided prescription cannot be confirmed.');
       }
 
+      // Consent may have been revoked after draft creation. Re-check it inside
+      // the same transaction that issues the prescription and queues notice.
+      const encounter = await tx.consultationEncounter.findUnique({
+        where: { id: prescription.encounterId },
+      });
+      if (!encounter) throw AppError.notFound('Consultation encounter not found.');
+      if (encounter.doctorUserId !== doctorUserId ||
+          encounter.status !== ConsultationEncounterStatus.COMPLETED) {
+        throw AppError.forbidden('Only the assigned doctor can confirm a completed consultation.');
+      }
+      const patient = await tx.patient.findUnique({
+        where: { id: encounter.patientId },
+      });
+      if (!patient || patient.userId !== prescription.patientUserId) {
+        throw AppError.forbidden('Prescription patient ownership could not be verified.');
+      }
+      const consent = await tx.patientConsent.findUnique({
+        where: {
+          patientUserId_purpose: {
+            patientUserId: patient.userId,
+            purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+          },
+        },
+      });
+      if (!consent || consent.id !== encounter.consentId || !consent.isGranted ||
+          !consent.grantedAt || consent.revokedAt) {
+        throw AppError.forbidden('Active patient clinical consultation consent is required at confirmation.');
+      }
+
       const version = await tx.clinicalPrescriptionVersion.findUnique({
         where: {
           prescriptionId_version: {
