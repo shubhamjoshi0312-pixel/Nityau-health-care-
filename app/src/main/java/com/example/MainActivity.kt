@@ -33,6 +33,7 @@ import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.preferences.AppUserPreferences
 import com.example.data.remote.*
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.AdminPortalScreen
 import com.example.ui.screens.NavigationTab
 import com.example.ui.screens.PatientPortalScreen
 import com.example.ui.screens.StaffConsoleScreen
@@ -1239,14 +1240,22 @@ fun NityaAyuAppRoot(
         terminateSessionAndReturnToAuth()
       }
 
-      StaffConsoleScreen(
-        staffMobile = staffMobile,
-        staffRole = staffRole,
-        isHindi = userPreferences.isHindi,
-        onLogout = {
-          terminateSessionAndReturnToAuth()
-        }
-      )
+      val normalizedStaffRole = staffRole.trim().uppercase().replace('-', '_').replace(' ', '_')
+      if (normalizedStaffRole == "SUPER_ADMIN" || normalizedStaffRole == "SUPERADMIN") {
+        AdminPortalScreen(
+          isHindi = userPreferences.isHindi,
+          onLogout = { terminateSessionAndReturnToAuth() }
+        )
+      } else {
+        StaffConsoleScreen(
+          staffMobile = staffMobile,
+          staffRole = staffRole,
+          isHindi = userPreferences.isHindi,
+          onLogout = {
+            terminateSessionAndReturnToAuth()
+          }
+        )
+      }
     }
   }
 }
