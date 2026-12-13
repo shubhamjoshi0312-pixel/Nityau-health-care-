@@ -445,12 +445,12 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                             >
                               <div>
                                 <strong>
-                                  📹 {t('सुरक्षित वीडियो कॉल परामर्श तैयार है', 'Secure Video Consultation Room Ready')}
+                                  📹 {t('वीडियो कॉल परामर्श लिंक तैयार है', 'Video Consultation Room Link Ready')}
                                 </strong>
                                 <div style={{ fontSize: '0.82rem', marginTop: '0.2rem' }}>
                                   {t(
-                                    'अपने तय समय पर डॉक्टर के साथ एन्क्रिप्टेड वीडियो कॉल से जुड़ें।',
-                                    'Join your private encrypted video consultation room with your verified doctor.'
+                                    'यह लिंक बाहरी वीडियो सेवा में खुलेगा। इसे केवल अपनी तय डॉक्टर अपॉइंटमेंट के लिए उपयोग करें।',
+                                    'This link opens through the configured external video provider. Use it only for your scheduled appointment.'
                                   )}
                                 </div>
                               </div>
