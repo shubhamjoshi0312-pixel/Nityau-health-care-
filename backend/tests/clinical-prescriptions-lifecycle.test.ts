@@ -238,7 +238,7 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.ok(previous);
     assert.equal(latest!.status, 'ISSUED');
     assert.equal(latest!.isLatestIssuedVersion, true);
-    assert.equal(latest!.version.content.advice, revisedContent.advice);
+    assert.equal((latest!.version.content as { advice: string }).advice, revisedContent.advice);
     assert.equal(previous!.status, 'SUPERSEDED');
     assert.equal(previous!.isLatestIssuedVersion, false);
   });
