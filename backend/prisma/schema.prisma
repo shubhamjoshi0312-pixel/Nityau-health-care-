@@ -1351,6 +1351,7 @@ model ConsultationEncounter {
   doctorUserId  String
   doctor        User                         @relation("ConsultationEncounterDoctor", fields: [doctorUserId], references: [id], onDelete: Restrict)
   consentId     String
+  consentGrantedAtSnapshot DateTime? @db.Timestamptz(3)
   consent       PatientConsent               @relation(fields: [consentId], references: [id], onDelete: Restrict)
   mode          ConsultationEncounterMode
   status        ConsultationEncounterStatus  @default(IN_PROGRESS)
