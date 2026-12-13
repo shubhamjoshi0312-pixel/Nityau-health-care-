@@ -29,6 +29,14 @@ const EMPTY_CONTENT: PrescriptionContent = {
   advice: '',
 };
 
+function toLocalDateTimeInput(value?: string): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
 function prettyDate(value?: string | null): string {
   if (!value) return '—';
   const date = new Date(value);
@@ -242,7 +250,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
                     <label>{t('कारण (ज़रूरी)', 'Reason (required)')}<input value={editorContent.followUp.reason ?? ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, followUp: { ...prev.followUp, reason: e.target.value } }))} /></label>
                     <label>{t('क्लिनिक / अस्पताल', 'Clinic / hospital')}<input value={editorContent.followUp.facilityName ?? ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, followUp: { ...prev.followUp, facilityName: e.target.value } }))} /></label>
                     <label>{t('पता', 'Address')}<input value={editorContent.followUp.facilityAddress ?? ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, followUp: { ...prev.followUp, facilityAddress: e.target.value } }))} /></label>
-                    <label>{t('तारीख और समय', 'Date and time')}<input type="datetime-local" value={editorContent.followUp.appointmentAt ? new Date(editorContent.followUp.appointmentAt).toISOString().slice(0,16) : ''} onChange={(e) => setEditorContent((prev) => ({ ...prev, followUp: { ...prev.followUp, appointmentAt: e.target.value ? new Date(e.target.value).toISOString() : undefined } }))} /></label>
+                    <label>{t('तारीख और समय', 'Date and time')}<input type="datetime-local" value={toLocalDateTimeInput(editorContent.followUp.appointmentAt)} onChange={(e) => setEditorContent((prev) => ({ ...prev, followUp: { ...prev.followUp, appointmentAt: e.target.value ? new Date(e.target.value).toISOString() : undefined } }))} /></label>
                   </div>}
                 </section>
                 <section>
