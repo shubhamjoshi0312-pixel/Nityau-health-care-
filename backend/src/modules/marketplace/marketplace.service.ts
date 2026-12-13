@@ -2618,6 +2618,20 @@ export class MarketplaceService {
       },
     });
 
+    const labTestCodes = approvedServices
+      .filter((service: any) => {
+        const partner = partnerMap.get(service.partnerProfileId);
+        return partner?.partnerCategory === PartnerCategory.LABORATORY &&
+          Boolean(getLabMasterTestByCode(String(service.serviceCode)));
+      })
+      .map((service: any) => String(service.serviceCode).toUpperCase());
+    const clinicalReviews = labTestCodes.length > 0
+      ? await prisma.labClinicalReview.findMany({ where: { testCode: { in: labTestCodes } } })
+      : [];
+    const clinicalReviewByCode = new Map(
+      clinicalReviews.map((review: any) => [String(review.testCode).toUpperCase(), review])
+    );
+
     const catalogItems: Array<Record<string, any>> = [];
     for (const svc of approvedServices) {
       const partner = partnerMap.get(svc.partnerProfileId);
@@ -2657,20 +2671,63 @@ export class MarketplaceService {
         continue;
       }
 
+      const masterTest = partner.partnerCategory === PartnerCategory.LABORATORY
+        ? getLabMasterTestByCode(String(svc.serviceCode))
+        : null;
+      const review = masterTest
+        ? clinicalReviewByCode.get(masterTest.testCode.toUpperCase()) as any
+        : null;
+      const mergedMasterTest = masterTest
+        ? {
+            ...masterTest,
+            clinicalReviewStatus: review?.status ?? 'PENDING_CLINICAL_REVIEW',
+            specimenGuide: review
+              ? {
+                  status: review.status,
+                  specimenType: review.specimenType,
+                  vacutainerOrContainer: review.tubeOrContainer,
+                  additive: review.additive,
+                  requiredVolume: review.requiredVolume,
+                  collectionMethod: review.collectionMethod,
+                  patientPreparation: review.patientPreparation,
+                  precautions: review.precautions,
+                  storageAndTransport: review.storageAndTransport,
+                  rejectionCriteria: review.rejectionCriteria,
+                  contraindications: review.contraindications,
+                  reviewedBy: review.reviewerUserId,
+                  reviewedAt: review.reviewedAt?.toISOString() ?? null,
+                }
+              : undefined,
+          }
+        : null;
+      const safeMasterMetadata = mergedMasterTest
+        ? toPatientSafeLabMasterTest(mergedMasterTest)
+        : null;
+      const patientFacingLabDescription = masterTest
+        ? [
+            masterTest.englishName,
+            safeMasterMetadata?.patientPreparation ?? safeMasterMetadata?.patientInstructionNotice,
+            safeMasterMetadata?.patientPrecautions,
+          ].filter(Boolean).join(' | ')
+        : svc.description;
+
       catalogItems.push({
         service: {
           id: svc.id,
           serviceCode: svc.serviceCode,
           title: svc.title,
           titleHindi: svc.titleHindi,
-          description: svc.description,
+          description: patientFacingLabDescription,
           deliveryMode: svc.deliveryMode,
           homeCollectionAvailable: Boolean(svc.homeCollectionAvailable),
           centerVisitAvailable: Boolean(svc.centerVisitAvailable),
           basePricePaise: svc.basePricePaise,
           homeVisitFeePaise: svc.homeVisitFeePaise,
           durationMinutes: svc.durationMinutes,
-          preparationInstructions: svc.preparationInstructions,
+          preparationInstructions: safeMasterMetadata?.patientPreparation ??
+            safeMasterMetadata?.patientInstructionNotice ??
+            (masterTest ? 'Follow the performing laboratory instructions. Do not stop medicines unless the treating clinician instructs you.' : svc.preparationInstructions),
+          ...(safeMasterMetadata ? { masterTestMetadata: safeMasterMetadata } : {}),
           createdAt: svc.createdAt,
           updatedAt: svc.updatedAt,
         },
