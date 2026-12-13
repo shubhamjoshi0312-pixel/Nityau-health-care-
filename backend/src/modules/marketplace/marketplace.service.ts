@@ -827,6 +827,22 @@ export class MarketplaceService {
       saveLabClinicalReviewSchema,
       rawPayload
     );
+    const reviewInput = input.status === 'REJECTED'
+      ? {
+          ...reviewInput,
+          specimenType: null,
+          tubeOrContainer: null,
+          additive: null,
+          requiredVolume: null,
+          collectionMethod: null,
+          patientPreparation: null,
+          precautions: null,
+          storageAndTransport: null,
+          rejectionCriteria: null,
+          contraindications: null,
+          methodNotes: input.methodNotes ?? null,
+        }
+      : input;
     const reviewedAt = new Date();
     return runSerializableTransaction(async (tx) => {
       const review = await tx.labClinicalReview.upsert({
