@@ -1096,16 +1096,16 @@ class NityaAyuSecurityAndPersistenceTest {
         patientId = "patient_v123",
         lmpDate = "2026-01-01",
         lmpDateCertain = true,
-        clinicianConfirmedEdd = "2026-10-01",
-        eddConfirmationSource = "Clinician confirmed",
+        reportedClinicianEdd = "2026-10-01",
+        eddConfirmationSource = "Patient reported: clinician advised",
         pregnancyStatus = "ACTIVE"
       )
     )
     val savedPregnancy = migratedRoomDb.pregnancyProfileDao().getById("patient_v123", "pregnancy_v4_1")
     assertNotNull("V4 pregnancy timeline must be available after migration", savedPregnancy)
     assertEquals("2026-01-01", savedPregnancy?.lmpDate)
-    assertEquals("2026-10-01", savedPregnancy?.clinicianConfirmedEdd)
-    assertEquals("Clinician confirmed", savedPregnancy?.eddConfirmationSource)
+    assertEquals("2026-10-01", savedPregnancy?.reportedClinicianEdd)
+    assertEquals("Patient reported: clinician advised", savedPregnancy?.eddConfirmationSource)
 
     migratedRoomDb.close()
     dbFile.delete()
