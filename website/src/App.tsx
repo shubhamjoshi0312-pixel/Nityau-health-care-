@@ -59,7 +59,7 @@ export const App: React.FC = () => {
               fallback={
                 <div className="card" style={{ textAlign: 'center', padding: '2.5rem' }}>
                   <p style={{ fontWeight: 600, margin: 0 }}>
-                    पृष्ठ लोड हो रहा है... (Loading NityaAyu Healthcare portal...)
+                    पृष्ठ लोड हो रहा है... (Loading AYUVDWAR Healthcare portal...)
                   </p>
                 </div>
               }
