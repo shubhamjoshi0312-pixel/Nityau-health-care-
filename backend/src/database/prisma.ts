@@ -506,6 +506,8 @@ export interface DatabaseClient {
   clinicalPrescription: MarketplaceModelDelegate;
   clinicalPrescriptionVersion: MarketplaceModelDelegate;
   clinicalPrescriptionNotification: MarketplaceModelDelegate;
+  consultationEncounter: MarketplaceModelDelegate;
+  clinicalNotificationOutbox: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
@@ -810,6 +812,12 @@ export const prisma: DatabaseClient = {
   },
   get clinicalPrescriptionNotification() {
     return getActiveClient().clinicalPrescriptionNotification;
+  },
+  get consultationEncounter() {
+    return getActiveClient().consultationEncounter;
+  },
+  get clinicalNotificationOutbox() {
+    return getActiveClient().clinicalNotificationOutbox;
   },
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
