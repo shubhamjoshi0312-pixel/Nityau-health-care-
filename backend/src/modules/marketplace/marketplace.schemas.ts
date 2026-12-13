@@ -423,6 +423,24 @@ export const publicCatalogSearchQuerySchema = z
   })
   .strict();
 
+export const saveLabClinicalReviewSchema = z
+  .object({
+    status: z.enum(['VERIFIED', 'REJECTED']),
+    specimenType: z.string().trim().min(2).max(250),
+    tubeOrContainer: z.string().trim().min(2).max(250),
+    additive: z.string().trim().min(2).max(250),
+    requiredVolume: z.string().trim().min(2).max(150),
+    collectionMethod: z.string().trim().min(5).max(1000),
+    patientPreparation: z.string().trim().min(5).max(1000),
+    precautions: z.string().trim().min(5).max(1000),
+    storageAndTransport: z.string().trim().min(5).max(1000),
+    rejectionCriteria: z.string().trim().min(5).max(1000),
+    contraindications: z.string().trim().min(5).max(1000),
+    methodNotes: z.string().trim().max(1000).optional(),
+    reviewNotes: z.string().trim().min(5).max(1000),
+  })
+  .strict();
+
 export const labMasterTestSearchQuerySchema = z
   .object({
     category: z.string().trim().max(60).optional(),
