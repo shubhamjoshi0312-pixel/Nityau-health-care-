@@ -1214,6 +1214,8 @@ export class MarketplaceService {
             titleHindi: input.titleHindi ?? null,
             description: input.description,
             deliveryMode: input.deliveryMode,
+            homeCollectionAvailable: input.homeCollectionAvailable,
+            centerVisitAvailable: input.centerVisitAvailable,
             basePricePaise: input.basePricePaise,
             homeVisitFeePaise: input.homeVisitFeePaise,
             durationMinutes: input.durationMinutes,
@@ -1494,8 +1496,8 @@ export class MarketplaceService {
         pincode: lab.servicePincode,
         basePricePaise: svc.basePricePaise,
         homeVisitFeePaise: svc.homeVisitFeePaise,
-        homeCollectionAvailable:
-          svc.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP,
+        homeCollectionAvailable: Boolean(svc.homeCollectionAvailable),
+        centerVisitAvailable: Boolean(svc.centerVisitAvailable),
         deliveryMode: svc.deliveryMode,
         durationMinutes: svc.durationMinutes,
         preparationInstructions: svc.preparationInstructions,
@@ -1577,8 +1579,8 @@ export class MarketplaceService {
                 isEnabled: Boolean(configured.isActive),
                 basePricePaise: configured.basePricePaise,
                 homeVisitFeePaise: configured.homeVisitFeePaise,
-                homeCollectionAvailable:
-                  configured.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP,
+                homeCollectionAvailable: Boolean(configured.homeCollectionAvailable),
+                centerVisitAvailable: Boolean(configured.centerVisitAvailable),
                 deliveryMode: configured.deliveryMode,
                 durationMinutes: configured.durationMinutes,
                 preparationInstructions: configured.preparationInstructions,
@@ -1626,6 +1628,9 @@ export class MarketplaceService {
       );
     }
 
+    if (!input.homeCollectionAvailable && !input.centerVisitAvailable) {
+      throw new AppError('At least one fulfillment option must be enabled', 400, ErrorCodes.VALIDATION_ERROR);
+    }
     const deliveryMode = input.homeCollectionAvailable
       ? ServiceDeliveryMode.SAMPLE_PICKUP
       : ServiceDeliveryMode.CLINIC_OR_FACILITY;
@@ -1813,16 +1818,18 @@ export class MarketplaceService {
         existing.id
       );
 
-      const nextDeliveryMode =
-        input.homeCollectionAvailable !== undefined
-          ? input.homeCollectionAvailable
-            ? ServiceDeliveryMode.SAMPLE_PICKUP
-            : ServiceDeliveryMode.CLINIC_OR_FACILITY
-          : existing.deliveryMode;
+      const nextHomeCollectionAvailable = input.homeCollectionAvailable ?? Boolean(existing.homeCollectionAvailable);
+      const nextCenterVisitAvailable = input.centerVisitAvailable ?? Boolean(existing.centerVisitAvailable);
+      if (!nextHomeCollectionAvailable && !nextCenterVisitAvailable) {
+        throw new AppError('At least one fulfillment option must remain enabled', 400, ErrorCodes.VALIDATION_ERROR);
+      }
+      const nextDeliveryMode = nextHomeCollectionAvailable
+        ? ServiceDeliveryMode.SAMPLE_PICKUP
+        : ServiceDeliveryMode.CLINIC_OR_FACILITY;
 
       const nextBasePrice = input.basePricePaise ?? existing.basePricePaise;
       const nextHomeVisitFee =
-        nextDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP
+        nextHomeCollectionAvailable
           ? (input.homeVisitFeePaise ?? existing.homeVisitFeePaise)
           : 0;
       const priceChanged =
@@ -1851,6 +1858,8 @@ export class MarketplaceService {
         where: { id: existing.id },
         data: {
           deliveryMode: nextDeliveryMode,
+          homeCollectionAvailable: nextHomeCollectionAvailable,
+          centerVisitAvailable: nextCenterVisitAvailable,
           basePricePaise: nextBasePrice,
           homeVisitFeePaise: nextHomeVisitFee,
           description: nextDescription,
