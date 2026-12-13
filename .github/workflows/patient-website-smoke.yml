@@ -1,7 +1,7 @@
 name: Patient website smoke checks
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: {}
   push:
     branches:
       - feature/nityaayu-patient-website-mvp
