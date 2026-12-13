@@ -1949,7 +1949,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     val failingHandoverDao = object : com.example.data.local.dao.ShiftHandoverDao by handoverDao {
       override suspend fun deleteAllForPatient(patientId: String) {
-        throw IllegalStateException("Simulated SQLite failure on 6th DAO inside transaction")
+        throw IllegalStateException("Simulated SQLite failure on handover DAO inside 7-table transaction")
       }
     }
 
@@ -1970,7 +1970,7 @@ class NityaAyuSecurityAndPersistenceTest {
     }
     assertTrue("Failing DAO inside database.withTransaction must propagate exception", transactionThrew)
 
-    // Because all 6 DAO deletions run inside db.withTransaction, the earlier 5 table deletions for Patient A must have rolled back!
+    // Because all 7 DAO deletions run inside db.withTransaction, the earlier 5 table deletions for Patient A must have rolled back!
     assertNotNull("Transaction rollback must preserve Patient A profile", profileDao.getProfileForPatientOnce(scopedA))
     assertEquals("Transaction rollback must preserve Patient A vitals", 1, vitalDao.getVitalsForPatientOnce(scopedA).size)
     assertEquals("Transaction rollback must preserve Patient A reminders", 1, reminderDao.getRemindersForPatient(scopedA).first().size)
