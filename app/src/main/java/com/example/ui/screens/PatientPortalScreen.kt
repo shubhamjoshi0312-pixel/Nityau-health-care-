@@ -40,6 +40,7 @@ import com.example.data.local.entity.PatientLocalProfileEntity
 import com.example.data.local.entity.SelfReportedVitalEntity
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.BackendPrivacyRepository
+import com.example.data.remote.BackendApiResult
 import com.example.data.remote.MarketplacePartnerCategory
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.ui.components.HomeCareAndServerSyncSection
@@ -2845,54 +2846,14 @@ private fun AbhaRecordsContent(
       }
     }
 
-    item(key = "section_clinical_records_header") {
-      SectionHeader(
-        title = if (isHindi) "क्लिनिकल पर्चे एवं स्वास्थ्य रिकॉर्ड" else "Clinical Prescriptions & Health Records",
-        subtitle = if (isHindi) "कोई रिकॉर्ड नहीं" else "Empty"
+    item(key = "smart_medical_memory_timeline") {
+      SmartMedicalMemoryTimeline(
+        isHindi = isHindi,
+        isGuest = isGuest,
+        appSessionState = appSessionState,
+        backendClient = backendClient,
+        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
       )
-    }
-
-    item(key = "section_clinical_records_empty") {
-      // Truthful Empty State for Clinical Records — Never auto-populates fake prescriptions or lab results
-      Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth().testTag("records_empty_state")
-      ) {
-        Column(
-          modifier = Modifier.padding(24.dp).fillMaxWidth(),
-          horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-          Image(
-            painter = painterResource(id = R.drawable.ill_empty_reports),
-            contentDescription = if (isHindi) "कोई क्लिनिकल रिपोर्ट नहीं" else "Empty Medical Reports Illustration",
-            modifier = Modifier.size(72.dp)
-          )
-          Spacer(modifier = Modifier.height(10.dp))
-          Text(
-            text = if (isHindi)
-              "कोई क्लिनिकल रिकॉर्ड उपलब्ध नहीं है"
-            else
-              "No Clinical Records Available",
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
-            color = TextDark,
-            textAlign = TextAlign.Center
-          )
-          Spacer(modifier = Modifier.height(6.dp))
-          Text(
-            text = if (isHindi)
-              "इस खाते ($patientId) के लिए कोई डॉक्टर पर्चा, लैब रिपोर्ट या टीकाकरण रिकॉर्ड संग्रहीत नहीं है। प्रमाणित स्वास्थ्य केंद्र से जुड़ने के बाद ही वास्तविक रिकॉर्ड यहाँ दिखाई देंगे।"
-            else
-              "No OPD prescriptions, pathology lab reports, or immunization records exist for this account ($patientId). Clinical records are never invented or automatically populated.",
-            fontSize = 12.sp,
-            color = TextMuted,
-            textAlign = TextAlign.Center,
-            lineHeight = 17.sp
-          )
-        }
-      }
     }
 
     item(key = "section_central_privacy_rights") {
@@ -2905,6 +2866,213 @@ private fun AbhaRecordsContent(
         authRepository = authRepository,
         onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
       )
+    }
+  }
+}
+
+
+/**
+ * Server-backed Smart Medical Memory timeline.
+ * Records are fetched only for a verified server-authenticated patient session.
+ * No clinical data is cached locally and no medicine is inferred as currently active.
+ */
+@Composable
+private fun SmartMedicalMemoryTimeline(
+  isHindi: Boolean,
+  isGuest: Boolean,
+  appSessionState: com.example.data.remote.AppSessionState,
+  backendClient: NityaAyuBackendClient,
+  onSessionExpiredOrRevoked: () -> Unit
+) {
+  data class MedicalRecordRow(
+    val id: String,
+    val title: String,
+    val category: String,
+    val doctor: String,
+    val facility: String,
+    val reportDate: String,
+    val notes: String,
+    val source: String
+  )
+
+  var searchText by remember { mutableStateOf("") }
+  var rows by remember { mutableStateOf<List<MedicalRecordRow>>(emptyList()) }
+  var isLoading by remember { mutableStateOf(false) }
+  var hasLoaded by remember { mutableStateOf(false) }
+  var errorText by remember { mutableStateOf<String?>(null) }
+  val scope = rememberCoroutineScope()
+
+  val canReadServerRecords = !isGuest &&
+    appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED
+
+  val loadRecords: (String) -> Unit = { query ->
+    if (canReadServerRecords) {
+      scope.launch {
+        isLoading = true
+        errorText = null
+        val encodedQuery = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+        val path = if (encodedQuery.isBlank()) {
+          "/api/v1/patient/medical-records"
+        } else {
+          "/api/v1/patient/medical-records?search=$encodedQuery"
+        }
+        when (val result = backendClient.executeJsonRequest(
+          method = "GET",
+          path = path,
+          requiresAuth = true,
+          responseParser = { json ->
+            val items = json.optJSONArray("items")
+            buildList {
+              if (items != null) {
+                for (index in 0 until items.length()) {
+                  val item = items.optJSONObject(index) ?: continue
+                  add(
+                    MedicalRecordRow(
+                      id = item.optString("id"),
+                      title = item.optString("title").ifBlank { if (isHindi) "मेडिकल रिकॉर्ड" else "Medical record" },
+                      category = item.optString("category"),
+                      doctor = item.optString("doctorName"),
+                      facility = item.optString("hospitalOrLabName").ifBlank { item.optString("partnerDisplayName") },
+                      reportDate = item.optString("reportDate"),
+                      notes = item.optString("notes"),
+                      source = item.optString("sourceType")
+                    )
+                  )
+                }
+              }
+            }
+          }
+        )) {
+          is BackendApiResult.Success -> {
+            rows = result.data
+            hasLoaded = true
+          }
+          is BackendApiResult.Unauthorized -> {
+            errorText = if (isHindi) "लॉगिन सत्र समाप्त हुआ है। दोबारा लॉगिन करें।" else "Your login session has expired. Please sign in again."
+            onSessionExpiredOrRevoked()
+          }
+          is BackendApiResult.OfflineMode -> {
+            errorText = if (isHindi) "मेडिकल रिकॉर्ड देखने के लिए इंटरनेट और सर्वर लॉगिन जरूरी है।" else "Internet and a verified server login are required to view medical records."
+          }
+          is BackendApiResult.ValidationError -> {
+            errorText = if (isHindi) result.messageHi else result.messageEn
+          }
+          is BackendApiResult.ApiError -> {
+            errorText = if (isHindi) result.messageHi else result.messageEn
+          }
+          is BackendApiResult.NetworkError -> {
+            errorText = if (isHindi) result.messageHi else result.messageEn
+          }
+        }
+        isLoading = false
+      }
+    }
+  }
+
+  LaunchedEffect(canReadServerRecords) {
+    if (canReadServerRecords) loadRecords("")
+  }
+
+  Card(
+    shape = RoundedCornerShape(16.dp),
+    colors = CardDefaults.cardColors(containerColor = CardWhite),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    modifier = Modifier.fillMaxWidth().testTag("smart_medical_memory_timeline")
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.History, contentDescription = null, tint = StaffNavy)
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = if (isHindi) "मेरी मेडिकल हिस्ट्री" else "My Medical History",
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp,
+            color = TextDark
+          )
+          Text(
+            text = if (isHindi) "आपकी पर्चियाँ और जाँच रिपोर्ट तारीख के अनुसार" else "Your prescriptions and reports, ordered by date",
+            fontSize = 12.sp,
+            color = TextMuted
+          )
+        }
+        IconButton(
+          onClick = { loadRecords(searchText) },
+          enabled = canReadServerRecords && !isLoading
+        ) {
+          Icon(Icons.Filled.Refresh, contentDescription = if (isHindi) "रीफ्रेश" else "Refresh")
+        }
+      }
+
+      if (!canReadServerRecords) {
+        Text(
+          text = if (isHindi) "अपनी मेडिकल हिस्ट्री देखने के लिए मरीज के खाते से सुरक्षित सर्वर लॉगिन करें। गेस्ट मोड में निजी रिकॉर्ड नहीं दिखाए जाते।" else "Sign in to your patient account to view medical history. Private records are never shown in guest mode.",
+          color = TextMuted,
+          fontSize = 13.sp
+        )
+      } else {
+        OutlinedTextField(
+          value = searchText,
+          onValueChange = { searchText = it },
+          modifier = Modifier.fillMaxWidth().testTag("medical_memory_search"),
+          label = { Text(if (isHindi) "डॉक्टर, अस्पताल या रिपोर्ट खोजें" else "Search doctor, facility or record") },
+          singleLine = true,
+          trailingIcon = {
+            IconButton(onClick = { loadRecords(searchText) }, enabled = !isLoading) {
+              Icon(Icons.Filled.Search, contentDescription = if (isHindi) "खोजें" else "Search")
+            }
+          }
+        )
+        if (isLoading) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(if (isHindi) "मेडिकल रिकॉर्ड लोड हो रहे हैं…" else "Loading medical records…", fontSize = 13.sp, color = TextMuted)
+          }
+        }
+        errorText?.let {
+          Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+        }
+        if (!isLoading && errorText == null && hasLoaded && rows.isEmpty()) {
+          Text(
+            if (isHindi) "अभी कोई मेडिकल रिकॉर्ड उपलब्ध नहीं है। आप पर्ची या रिपोर्ट जोड़ सकते हैं।" else "No medical records found yet. You can add a prescription or report.",
+            color = TextMuted,
+            fontSize = 13.sp
+          )
+        }
+        rows.forEach { record ->
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(record.title, fontWeight = FontWeight.SemiBold, color = TextDark, fontSize = 14.sp)
+            Text(
+              listOf(record.reportDate, record.category, record.doctor.takeIf { it.isNotBlank() }, record.facility.takeIf { it.isNotBlank() })
+                .filterNotNull().filter { it.isNotBlank() }.joinToString(" • "),
+              color = TextMuted,
+              fontSize = 12.sp
+            )
+            if (record.notes.isNotBlank()) {
+              Text(record.notes, color = TextMuted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+            Text(
+              if (record.source == "LAB_PARTNER_UPLOADED") {
+                if (isHindi) "प्रयोगशाला द्वारा अपलोड" else "Uploaded by laboratory"
+              } else {
+                if (isHindi) "आपके द्वारा अपलोड" else "Uploaded by you"
+              },
+              color = StaffNavy,
+              fontSize = 11.sp
+            )
+          }
+        }
+        Text(
+          if (isHindi) "ध्यान दें: पुरानी पर्ची में लिखी दवा अपने-आप वर्तमान दवा नहीं मानी जाती।" else "Note: A medicine on an old prescription is not automatically treated as a current medicine.",
+          color = TextMuted,
+          fontSize = 11.sp
+        )
+      }
     }
   }
 }
