@@ -358,18 +358,24 @@ fun PregnancySupportScreen(
           showConsent = false
           scope.launch {
             val now = System.currentTimeMillis()
-            dao.upsert(PregnancyProfileEntity(
-              id = activePregnancy?.id ?: UUID.randomUUID().toString(),
-              patientId = patientId,
-              lmpDate = lmpText.takeIf { it.isNotBlank() },
-              lmpDateCertain = lmpDateCertain,
-              reportedClinicianEdd = reportedEddText.takeIf { it.isNotBlank() },
-              eddConfirmationSource = sourceText.takeIf { it.isNotBlank() },
-              pregnancyStatus = "ACTIVE",
-              createdAt = activePregnancy?.createdAt ?: now,
-              updatedAt = now
-            ))
-            savedMessage = if (isHindi) "गर्भावस्था रिकॉर्ड इस डिवाइस पर सेव हो गया।" else "Pregnancy record saved on this device."
+            val saveResult = runCatching {
+              dao.upsert(PregnancyProfileEntity(
+                id = activePregnancy?.id ?: UUID.randomUUID().toString(),
+                patientId = patientId,
+                lmpDate = lmpText.takeIf { it.isNotBlank() },
+                lmpDateCertain = lmpDateCertain,
+                reportedClinicianEdd = reportedEddText.takeIf { it.isNotBlank() },
+                eddConfirmationSource = sourceText.takeIf { it.isNotBlank() },
+                pregnancyStatus = "ACTIVE",
+                createdAt = activePregnancy?.createdAt ?: now,
+                updatedAt = now
+              ))
+            }
+            savedMessage = if (saveResult.isSuccess) {
+              if (isHindi) "गर्भावस्था रिकॉर्ड इस डिवाइस पर सेव हो गया।" else "Pregnancy record saved on this device."
+            } else {
+              if (isHindi) "रिकॉर्ड सेव नहीं हुआ। कृपया दोबारा कोशिश करें।" else "The record could not be saved. Please try again."
+            }
           }
         }) { Text(if (isHindi) "सहमत हूँ और सेव करें" else "Agree & save") }
       },
@@ -388,7 +394,10 @@ fun PregnancySupportScreen(
         TextButton(onClick = {
           showAppointmentConsent = false
           val parsed = runCatching {
-            LocalDateTime.parse("$appointmentDateText $appointmentTimeText", DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm"))
+            LocalDateTime.parse(
+              "$appointmentDateText $appointmentTimeText",
+              DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(ResolverStyle.STRICT)
+            )
           }.getOrNull()
           val scheduledAt = parsed?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
           if (scheduledAt != null && scheduledAt > System.currentTimeMillis()) {
