@@ -64,6 +64,7 @@ fun DoctorConsultationScreen(
   var busy by remember { mutableStateOf(false) }
   var issued by remember { mutableStateOf(false) }
   var savedDraftContent by remember { mutableStateOf<String?>(null) }
+  var recoverableEncounters by remember { mutableStateOf<JSONArray?>(null) }
 
   fun showResult(result: BackendApiResult<JSONObject>, onSuccess: (JSONObject) -> Unit) {
     when (result) {
@@ -153,6 +154,56 @@ fun DoctorConsultationScreen(
         }
       }
       return@Column
+    }
+
+    Text(if (isHindi) "पहले से शुरू परामर्श जारी रखें" else "Continue an unfinished consultation", style = MaterialTheme.typography.titleMedium)
+    Button(enabled = !busy, onClick = {
+      busy = true
+      scope.launch {
+        val result = backendClient.executeJsonRequest(
+          method = "GET", path = "/api/v1/doctor/consultations/active",
+          responseParser = { it }
+        )
+        showResult(result) { data ->
+          recoverableEncounters = data.optJSONArray("items") ?: JSONArray()
+          status = if (isHindi) "अधूरे परामर्श की सूची अपडेट हो गई।" else "Recoverable consultation list refreshed."
+        }
+        busy = false
+      }
+    }) { Text(if (isHindi) "अधूरे परामर्श देखें" else "Find unfinished consultations") }
+
+    recoverableEncounters?.let { items ->
+      if (items.length() == 0) {
+        Text(if (isHindi) "कोई अधूरा परामर्श नहीं मिला।" else "No unfinished consultations found.")
+      }
+      for (index in 0 until items.length()) {
+        val item = items.optJSONObject(index) ?: continue
+        val itemId = item.optString("id")
+        val itemStatus = item.optString("status")
+        Card(modifier = Modifier.fillMaxWidth()) {
+          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(item.optString("patientDisplayName", "Patient"), style = MaterialTheme.typography.titleMedium)
+            Text(item.optString("patientCode"))
+            Text(if (itemStatus == "COMPLETED") {
+              if (isHindi) "परामर्श पूरा — पर्ची बनाना बाकी" else "Consultation completed — prescription pending"
+            } else {
+              if (isHindi) "परामर्श अधूरा — पूरा करना बाकी" else "Consultation in progress — completion pending"
+            })
+            Button(enabled = !busy && itemId.isNotBlank() && encounterId == null, onClick = {
+              patientId = item.optString("patientId").takeIf { it.isNotBlank() }
+              patientCode = item.optString("patientCode")
+              patientName = item.optString("patientDisplayName", "Patient")
+              encounterId = itemId
+              encounterCompleted = itemStatus == "COMPLETED"
+              prescriptionId = null
+              issued = false
+              savedDraftContent = null
+              status = if (isHindi) "पुराना परामर्श खोल दिया गया। मरीज की पहचान और विवरण फिर जाँचें।"
+                else "Previous consultation reopened. Re-check patient identity and details."
+            }) { Text(if (isHindi) "यह परामर्श खोलें" else "Resume this consultation") }
+          }
+        }
+      }
     }
 
     Text(if (isHindi) "1. मरीज की AYUVDWAR ID" else "1. Patient AYUVDWAR ID", style = MaterialTheme.typography.titleMedium)
