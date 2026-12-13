@@ -2255,7 +2255,11 @@ export class MarketplaceService {
           partnerProfileId: { in: activePartnerIds },
           approvalStatus: ServiceApprovalStatus.APPROVED,
           isActive: true,
-          ...(query.deliveryMode ? { deliveryMode: query.deliveryMode } : {}),
+          ...(query.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP
+            ? { homeCollectionAvailable: true }
+            : query.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY
+              ? { centerVisitAvailable: true }
+              : query.deliveryMode ? { deliveryMode: query.deliveryMode } : {}),
         },
       }),
       prisma.partnerAvailabilitySlot.findMany({
@@ -2424,6 +2428,32 @@ export class MarketplaceService {
           throw new AppError('Service catalog item is not approved or is inactive', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
         }
 
+        const bookingDeliveryMode =
+          partner.partnerCategory === PartnerCategory.LABORATORY
+            ? input.fulfillmentMode === 'CENTER_VISIT'
+              ? ServiceDeliveryMode.CLINIC_OR_FACILITY
+              : input.fulfillmentMode === 'HOME_SAMPLE_COLLECTION'
+                ? ServiceDeliveryMode.SAMPLE_PICKUP
+                : service.deliveryMode
+            : service.deliveryMode;
+
+        if (partner.partnerCategory === PartnerCategory.LABORATORY) {
+          const isHomeSample = bookingDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP;
+          const isCenterVisit = bookingDeliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY;
+          if (isHomeSample && !service.homeCollectionAvailable) {
+            throw new AppError('This laboratory does not offer home sample collection for this test', 400, ErrorCodes.VALIDATION_ERROR);
+          }
+          if (isCenterVisit && !service.centerVisitAvailable) {
+            throw new AppError('This laboratory does not offer this test at its center', 400, ErrorCodes.VALIDATION_ERROR);
+          }
+          if (!isHomeSample && !isCenterVisit) {
+            throw new AppError('Choose either home sample collection or center visit', 400, ErrorCodes.VALIDATION_ERROR);
+          }
+          if (isHomeSample && (!input.patientAddress || input.patientAddress.trim().length < 5)) {
+            throw new AppError('A complete address is required for home sample collection', 400, ErrorCodes.VALIDATION_ERROR);
+          }
+        }
+
         const commissionConfig = await this.resolveEffectiveCommissionConfig(tx, {
           serviceCatalogId: service.id,
           partnerProfileId: partner.id,
@@ -2486,9 +2516,9 @@ export class MarketplaceService {
 
         // Server-side authoritative pricing & commission breakdown
         const quotedHomeVisitFeePaise =
-          service.deliveryMode === ServiceDeliveryMode.HOME_VISIT ||
-          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
-          service.deliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY
+          bookingDeliveryMode === ServiceDeliveryMode.HOME_VISIT ||
+          bookingDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
+          bookingDeliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY
             ? service.homeVisitFeePaise
             : 0;
 
@@ -2513,7 +2543,7 @@ export class MarketplaceService {
             partnerCategorySnapshot: partner.partnerCategory,
             serviceCatalogId: service.id,
             availabilitySlotId: slot.id,
-            deliveryMode: service.deliveryMode,
+            deliveryMode: bookingDeliveryMode,
             startDateTime: slot.slotStartTime,
             endDateTime: slot.slotEndTime,
             patientAddressEncrypted: input.patientAddress
