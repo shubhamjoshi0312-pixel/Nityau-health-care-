@@ -986,6 +986,27 @@ fun PartnerMarketplaceConsoleSection(
                               fontSize = 10.sp,
                               color = TextMuted
                             )
+                            val guide = test.specimenGuide
+                            Text(
+                              text = if (guide?.status == "VERIFIED") {
+                                listOfNotNull(
+                                  guide.specimenType?.let { "Specimen: $it" },
+                                  guide.vacutainerOrContainer?.let { "Tube: $it" },
+                                  guide.additive?.let { "Additive: $it" },
+                                  guide.requiredVolume?.let { "Volume: $it" },
+                                  guide.collectionMethod,
+                                  guide.patientPreparation,
+                                  guide.precautions,
+                                  guide.storageAndTransport,
+                                  guide.rejectionCriteria,
+                                  guide.contraindications
+                                ).joinToString(" • ")
+                              } else {
+                                if (isHindi) "क्लिनिकल सैंपल गाइड का विशेषज्ञ सत्यापन लंबित है।" else "Clinical specimen guide is awaiting qualified review."
+                              },
+                              fontSize = 9.sp,
+                              color = TextMuted
+                            )
                             Row(
                               modifier = Modifier.fillMaxWidth(),
                               horizontalArrangement = Arrangement.spacedBy(6.dp),
