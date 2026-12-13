@@ -7,7 +7,6 @@ import {
 } from '@prisma/client';
 import { prisma } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
-import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import {
   createPrescriptionDraftSchema,
@@ -112,13 +111,6 @@ export class ClinicalPrescriptionsService {
     requireDoctor(role);
     const rows = await prisma.clinicalPrescription.findMany({
       where: { doctorUserId },
-      include: {
-        versions: {
-          where: { version: { equals: undefined } },
-          orderBy: { version: 'desc' },
-          take: 1,
-        },
-      },
       orderBy: { updatedAt: 'desc' },
       take: 100,
     });
