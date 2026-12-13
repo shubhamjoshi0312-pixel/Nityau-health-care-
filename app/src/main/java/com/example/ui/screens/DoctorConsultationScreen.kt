@@ -63,6 +63,7 @@ fun DoctorConsultationScreen(
   var status by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
   var issued by remember { mutableStateOf(false) }
+  var savedDraftContent by remember { mutableStateOf<String?>(null) }
 
   fun showResult(result: BackendApiResult<JSONObject>, onSuccess: (JSONObject) -> Unit) {
     when (result) {
@@ -276,6 +277,7 @@ fun DoctorConsultationScreen(
             }
             showResult(response) { data ->
               if (prescriptionId == null) prescriptionId = data.optString("id").takeIf { it.isNotBlank() }
+              if (prescriptionId != null) savedDraftContent = content.toString()
               status = if (prescriptionId != null) {
                 if (isHindi) "ड्राफ्ट सुरक्षित है। नीचे देखकर पुष्टि करें।" else "Draft saved. Review it below before confirmation."
               } else "Draft save response was incomplete."
@@ -303,7 +305,15 @@ fun DoctorConsultationScreen(
         }
       }
       Text(if (isHindi) "पुष्टि करने पर पर्ची मरीज को दिखाई देगी। दवा और खुराक स्वयं जाँचें।" else "Confirming makes this prescription visible to the patient. Check every medicine and dose first.")
-      Button(enabled = !busy, onClick = {
+      val draftMatchesEditor = savedDraftContent != null &&
+        runCatching { contentJson().toString() == savedDraftContent }.getOrDefault(false)
+      if (!draftMatchesEditor) {
+        Text(
+          if (isHindi) "आपने ड्राफ्ट में बदलाव किया है। पर्ची जारी करने से पहले बदलाव सुरक्षित करें।"
+          else "The draft has changed. Save the latest edits before issuing the prescription."
+        )
+      }
+      Button(enabled = !busy && draftMatchesEditor, onClick = {
         busy = true
         scope.launch {
           val response = backendClient.executeJsonRequest(
