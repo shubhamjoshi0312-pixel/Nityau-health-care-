@@ -100,10 +100,7 @@ fun PregnancySupportScreen(
   }
   val pregnancies by dao.getPregnanciesForPatient(patientId).collectAsState(initial = emptyList())
   val activePregnancy by dao.getActivePregnancy(patientId).collectAsState(initial = null)
-  val pregnancyHistory by remember(activePregnancy?.id, patientId) {
-    if (activePregnancy == null) flowOf(emptyList<PregnancyProfileHistoryEntity>())
-    else dao.getHistory(patientId, activePregnancy!!.id)
-  }.collectAsState(initial = emptyList())
+  val pregnancyHistory by dao.getHistoryForPatient(patientId).collectAsState(initial = emptyList())
   var lmpText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.lmpDate.orEmpty()) }
   var reportedEddText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.reportedClinicianEdd.orEmpty()) }
   var sourceText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.eddConfirmationSource.orEmpty()) }
@@ -223,7 +220,7 @@ fun PregnancySupportScreen(
       Text(if (isHindi) "रिकॉर्ड बदलने के लिए सक्रिय सर्वर-प्रमाणित मरीज लॉगिन आवश्यक है।" else "An active server-authenticated patient session is required to edit this record.")
     }
     if (savedMessage != null) Text(savedMessage!!, color = MaterialTheme.colorScheme.primary)
-    if (activePregnancy != null && pregnancyHistory.isNotEmpty()) {
+    if (pregnancyHistory.isNotEmpty()) {
       Text(if (isHindi) "तारीखों में बदलाव का इतिहास" else "Date change history", style = MaterialTheme.typography.titleMedium)
       pregnancyHistory.forEach { entry ->
         Card {
