@@ -41,7 +41,8 @@ export type ConsentPurpose =
   | 'CARE_RECORD_PROCESSING'
   | 'HOME_CARE_CLINICAL_DELIVERY'
   | 'MARKETPLACE_SERVICE_DELIVERY'
-  | 'EMERGENCY_CONTACT_DISCLOSURE';
+  | 'EMERGENCY_CONTACT_DISCLOSURE'
+  | 'CLINICAL_CONSULTATION';
 
 export interface AuthenticatedUser {
   id: string;
