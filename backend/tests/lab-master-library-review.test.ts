@@ -6,6 +6,7 @@ import {
   searchLabMasterTestLibrary,
   toPatientSafeLabMasterTest,
 } from '../src/modules/marketplace/lab-master-library.js';
+import { saveLabClinicalReviewSchema } from '../src/modules/marketplace/marketplace.schemas.js';
 
 describe('AYUVDWAR diagnostic master library safety and coverage', () => {
   it('contains a broad searchable catalogue with unique stable test codes', () => {
@@ -48,6 +49,53 @@ describe('AYUVDWAR diagnostic master library safety and coverage', () => {
     assert.equal('referenceRangeSummary' in safe, false);
     assert.equal('specimenGuide' in safe, false);
     assert.ok(safe.patientInstructionNotice.includes('qualified review'));
+  });
+
+  it('reveals patient preparation only after a verified review and never exposes lab-only tube fields', () => {
+    const base = searchLabMasterTestLibrary().items[0];
+    const safe = toPatientSafeLabMasterTest({
+      ...base,
+      clinicalReviewStatus: 'VERIFIED',
+      specimenGuide: {
+        status: 'VERIFIED',
+        specimenType: 'Validated specimen',
+        vacutainerOrContainer: 'Lab-specific tube',
+        additive: 'Lab-specific additive',
+        requiredVolume: 'Method-specific amount',
+        collectionMethod: 'Follow the verified collection SOP.',
+        patientPreparation: 'Follow the verified patient preparation steps.',
+        precautions: 'Follow the verified precautions.',
+        storageAndTransport: 'Follow the validated transport conditions.',
+        rejectionCriteria: 'Reject samples meeting the documented rejection rules.',
+        contraindications: 'Follow documented clinical precautions.',
+        reviewedBy: 'clinical-admin-id',
+        reviewedAt: new Date().toISOString(),
+      },
+    });
+    assert.equal(safe.patientPreparation, 'Follow the verified patient preparation steps.');
+    assert.equal(safe.patientPrecautions, 'Follow the verified precautions.');
+    assert.equal('vacutainerOrContainer' in safe, false);
+    assert.equal('requiredVolume' in safe, false);
+  });
+
+  it('requires every critical SOP field before a clinical review can be saved', () => {
+    const valid = {
+      status: 'VERIFIED',
+      specimenType: 'Serum per validated method',
+      tubeOrContainer: 'SST tube per analyzer SOP',
+      additive: 'As specified by validated tube manufacturer',
+      requiredVolume: 'As specified by validated assay method',
+      collectionMethod: 'Qualified staff follow the current laboratory SOP.',
+      patientPreparation: 'Preparation is confirmed with the ordering clinician and laboratory.',
+      precautions: 'Apply patient-specific precautions and collection safety checks.',
+      storageAndTransport: 'Follow validated time and temperature limits from the method.',
+      rejectionCriteria: 'Reject clotted, leaking, mislabeled or unsuitable specimens per SOP.',
+      contraindications: 'Document test-specific contraindications; do not infer none.',
+      reviewNotes: 'Reviewed against current approved laboratory SOP and assay insert.',
+    };
+    assert.equal(saveLabClinicalReviewSchema.safeParse(valid).success, true);
+    const missingTube = { ...valid, tubeOrContainer: '' };
+    assert.equal(saveLabClinicalReviewSchema.safeParse(missingTube).success, false);
   });
 
   it('supports Hindi/English search across the expanded library', () => {
