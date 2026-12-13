@@ -58,7 +58,11 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         for (const item of res.items) {
           const cfg = item.labConfiguration;
           next[item.testCode] = {
-            basePriceRupees: cfg ? String(Math.round(cfg.basePricePaise / 100)) : '',
+            basePriceRupees: cfg
+              ? String(Math.round(cfg.basePricePaise / 100))
+              : item.legacySelection?.basePricePaise != null
+                ? String(Math.round(item.legacySelection.basePricePaise / 100))
+                : '',
             homeVisitFeeRupees: String(
               Math.round(
                 (cfg ? cfg.homeVisitFeePaise : 0) / 100
@@ -320,6 +324,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         >
           {libraryData.items.map((item) => {
             const cfg = item.labConfiguration;
+            const hasLegacySelection = Boolean(item.legacySelection && item.legacySelection.status !== 'REJECTED');
             const draft = draftInputs[item.testCode] || {
               basePriceRupees: '',
               homeVisitFeeRupees: '',
@@ -332,12 +337,12 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
               <div
                 key={item.testCode}
                 style={{
-                  border: cfg?.isSelectedByLab
+                  border: cfg?.isSelectedByLab || hasLegacySelection
                     ? '2px solid var(--nitya-deep-emerald)'
                     : '1px solid var(--nitya-border)',
                   borderRadius: 'var(--radius-sm)',
                   padding: '0.9rem 1rem',
-                  backgroundColor: cfg?.isSelectedByLab ? '#f2faf6' : 'var(--nitya-ivory)',
+                  backgroundColor: cfg?.isSelectedByLab || hasLegacySelection ? '#f2faf6' : 'var(--nitya-ivory)',
                 }}
               >
                 <div
@@ -388,6 +393,10 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                             : t('निष्क्रिय (Disabled)', 'Disabled')}
                         </span>
                       </>
+                    ) : hasLegacySelection ? (
+                      <span className="badge badge-warning">
+                        {t('पहले से जोड़ा गया', 'Already added')} · {item.legacySelection?.status}
+                      </span>
                     ) : (
                       <span className="badge badge-warning">
                         {t('अपनी लैब का शुल्क भरें', 'Enter your lab price')}
@@ -424,7 +433,14 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                   </div>
                 )}
 
-                {isVerifiedApproved && (
+                {hasLegacySelection ? (
+                  <div className="alert alert-warning" role="status" style={{ marginTop: '0.5rem' }}>
+                    <strong>{t('यह जाँच आपकी लैब में पहले से दर्ज है।', 'This test already exists in your laboratory records.')}</strong>
+                    <div>{t('पुरानी प्रविष्टि की स्थिति:', 'Existing entry status:')} {item.legacySelection?.status}</div>
+                    {item.legacySelection?.rejectionReason ? <div>{t('Admin टिप्पणी:', 'Admin note:')} {item.legacySelection.rejectionReason}</div> : null}
+                    <small>{t('दोबारा जोड़ने की जरूरत नहीं है। पहले से जमा प्रविष्टि का निपटारा Admin समीक्षा में होगा।', 'Do not add this test again. The existing entry must be resolved through the Admin review workflow.')}</small>
+                  </div>
+                ) : isVerifiedApproved && (
                   <div
                     style={{
                       display: 'flex',
