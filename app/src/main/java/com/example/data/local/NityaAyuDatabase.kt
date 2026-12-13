@@ -19,6 +19,7 @@ import com.example.data.local.entity.EmergencyContactEntity
 import com.example.data.local.entity.MedicineReminderEntity
 import com.example.data.local.entity.PatientLocalProfileEntity
 import com.example.data.local.entity.PregnancyProfileEntity
+import com.example.data.local.entity.PregnancyProfileHistoryEntity
 import com.example.data.local.entity.PregnancyAppointmentEntity
 import com.example.data.local.entity.SelfReportedVitalEntity
 import com.example.data.local.entity.ShiftHandoverEntity
@@ -45,9 +46,10 @@ import com.example.data.local.entity.ShiftHandoverEntity
     PatientLocalProfileEntity::class,
     SelfReportedVitalEntity::class,
     PregnancyProfileEntity::class,
+    PregnancyProfileHistoryEntity::class,
     PregnancyAppointmentEntity::class
   ],
-  version = 5,
+  version = 6,
   exportSchema = false
 )
 abstract class NityaAyuDatabase : RoomDatabase() {
@@ -222,6 +224,36 @@ abstract class NityaAyuDatabase : RoomDatabase() {
       }
     }
 
+
+    /** Non-destructive v5 to v6 migration for append-only pregnancy date audit history. */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `pregnancy_profile_history` (
+            `id` TEXT NOT NULL,
+            `patient_id` TEXT NOT NULL,
+            `pregnancy_id` TEXT NOT NULL,
+            `event_type` TEXT NOT NULL,
+            `previous_lmp_date` TEXT,
+            `new_lmp_date` TEXT,
+            `previous_lmp_certain` INTEGER,
+            `new_lmp_certain` INTEGER NOT NULL,
+            `previous_reported_edd` TEXT,
+            `new_reported_edd` TEXT,
+            `previous_edd_source` TEXT,
+            `new_edd_source` TEXT,
+            `change_reason` TEXT NOT NULL,
+            `changed_at` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_profile_history_patient_id_pregnancy_id` ON `pregnancy_profile_history` (`patient_id`, `pregnancy_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_profile_history_changed_at` ON `pregnancy_profile_history` (`changed_at`)")
+      }
+    }
+
     @Volatile
     private var INSTANCE: NityaAyuDatabase? = null
 
@@ -232,7 +264,7 @@ abstract class NityaAyuDatabase : RoomDatabase() {
           NityaAyuDatabase::class.java,
           DATABASE_NAME
         )
-          .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+          .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
           // Strictly non-destructive migration policy:
           // We intentionally avoid fallbackToDestructiveMigration() so patient records are never wiped.
           .build()
