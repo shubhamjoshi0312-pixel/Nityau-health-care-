@@ -86,10 +86,27 @@ interface PregnancyProfileDao {
   suspend fun completePregnancy(patientId: String, pregnancyId: String, updatedAt: Long = System.currentTimeMillis()): Int
 
   @Query("DELETE FROM pregnancy_profiles WHERE patient_id = :patientId AND id = :pregnancyId")
-  suspend fun delete(patientId: String, pregnancyId: String)
+  suspend fun deleteProfileRow(patientId: String, pregnancyId: String): Int
+
+  /** Remove one profile and its local audit snapshots atomically. */
+  @Transaction
+  suspend fun delete(patientId: String, pregnancyId: String) {
+    deletePregnancyHistory(patientId, pregnancyId)
+    deleteProfileRow(patientId, pregnancyId)
+  }
+
+  @Query("DELETE FROM pregnancy_profile_history WHERE patient_id = :patientId AND pregnancy_id = :pregnancyId")
+  suspend fun deletePregnancyHistory(patientId: String, pregnancyId: String): Int
+
+  /** Patient-wide deletion also removes the corresponding date history atomically. */
+  @Transaction
+  suspend fun deleteAllForPatient(patientId: String) {
+    deleteAllHistoryForPatient(patientId)
+    deleteAllPregnancyRowsForPatient(patientId)
+  }
 
   @Query("DELETE FROM pregnancy_profiles WHERE patient_id = :patientId")
-  suspend fun deleteAllForPatient(patientId: String)
+  suspend fun deleteAllPregnancyRowsForPatient(patientId: String): Int
 
   @Query("DELETE FROM pregnancy_profiles WHERE patient_id LIKE 'guest_session_%' AND updated_at < :cutoffTimestamp AND (:activeGuestSessionId IS NULL OR patient_id != :activeGuestSessionId)")
   suspend fun deleteExpiredGuestPregnancies(cutoffTimestamp: Long, activeGuestSessionId: String?): Int
