@@ -120,6 +120,47 @@ function parseZodOrThrow<T>(schema: { safeParse: (data: unknown) => any }, paylo
   return parsed.data as T;
 }
 
+function mergeLabClinicalReview(masterTest: any, review: any | null) {
+  const verified = review?.status === 'VERIFIED';
+  return {
+    ...masterTest,
+    clinicalReviewStatus: review?.status ?? 'PENDING_CLINICAL_REVIEW',
+    specimenGuide: verified
+      ? {
+          status: 'VERIFIED',
+          specimenType: review.specimenType,
+          vacutainerOrContainer: review.tubeOrContainer,
+          additive: review.additive,
+          requiredVolume: review.requiredVolume,
+          collectionMethod: review.collectionMethod,
+          patientPreparation: review.patientPreparation,
+          precautions: review.precautions,
+          storageAndTransport: review.storageAndTransport,
+          rejectionCriteria: review.rejectionCriteria,
+          contraindications: review.contraindications,
+          reviewedBy: review.reviewerUserId,
+          reviewedAt: review.reviewedAt?.toISOString() ?? null,
+          reviewVersion: review.reviewVersion,
+        }
+      : {
+          status: review?.status ?? 'PENDING_CLINICAL_REVIEW',
+          specimenType: null,
+          vacutainerOrContainer: null,
+          additive: null,
+          requiredVolume: null,
+          collectionMethod: null,
+          patientPreparation: null,
+          precautions: null,
+          storageAndTransport: null,
+          rejectionCriteria: null,
+          contraindications: null,
+          reviewedBy: review?.reviewerUserId ?? null,
+          reviewedAt: review?.reviewedAt?.toISOString() ?? null,
+          reviewVersion: review?.reviewVersion ?? 0,
+        },
+  };
+}
+
 export class MarketplaceService {
   private lastLockTrace: LockAcquisitionStep[] = [];
 
@@ -1568,6 +1609,10 @@ export class MarketplaceService {
       rawQuery ?? {}
     );
     const libraryResult = searchLabMasterTestLibrary(query);
+    const clinicalReviews = await prisma.labClinicalReview.findMany({
+      where: { testCode: { in: libraryResult.items.map((item) => item.testCode) } },
+    });
+    const clinicalReviewByCode = new Map(clinicalReviews.map((review) => [review.testCode.toUpperCase(), review]));
 
     const now = new Date();
     const verifiedLabs = await prisma.partnerProfile.findMany({
@@ -1624,7 +1669,7 @@ export class MarketplaceService {
         const verifiedLabOfferings =
           offeringsByTestCode.get(masterTest.testCode.toUpperCase()) ?? [];
         return {
-          ...toPatientSafeLabMasterTest(masterTest),
+          ...toPatientSafeLabMasterTest(mergeLabClinicalReview(masterTest, clinicalReviewByCode.get(masterTest.testCode.toUpperCase()) ?? null)),
           availableLabCount: verifiedLabOfferings.length,
           verifiedLabOfferings: verifiedLabOfferings.map((offering) => ({
             ...offering,
@@ -1660,6 +1705,10 @@ export class MarketplaceService {
       rawQuery ?? {}
     );
     const libraryResult = searchLabMasterTestLibrary(query);
+    const clinicalReviews = await prisma.labClinicalReview.findMany({
+      where: { testCode: { in: libraryResult.items.map((item) => item.testCode) } },
+    });
+    const clinicalReviewByCode = new Map(clinicalReviews.map((review) => [review.testCode.toUpperCase(), review]));
 
     const profile = await prisma.partnerProfile.findUnique({
       where: { userId: actor.userId },
@@ -1686,7 +1735,7 @@ export class MarketplaceService {
       items: libraryResult.items.map((masterTest) => {
         const configured = ownServiceByCode.get(masterTest.testCode.toUpperCase()) ?? null;
         return {
-          ...masterTest,
+          ...mergeLabClinicalReview(masterTest, clinicalReviewByCode.get(masterTest.testCode.toUpperCase()) ?? null),
           labConfiguration: configured
             ? {
                 serviceCatalogId: configured.id,
@@ -2391,6 +2440,11 @@ export class MarketplaceService {
       slotsByPartnerId.set(slot.partnerProfileId, list);
     }
 
+    const clinicalReviews = await prisma.labClinicalReview.findMany({
+      where: { testCode: { in: approvedServices.map((service) => String(service.serviceCode).toUpperCase()) } },
+    });
+    const clinicalReviewByCode = new Map(clinicalReviews.map((review) => [review.testCode.toUpperCase(), review]));
+
     const sanitizedPartnerMap = new Map<string, Record<string, any>>();
     for (const [partnerId, partner] of partnerMap.entries()) {
       sanitizedPartnerMap.set(partnerId, this.sanitizePartnerProfile(partner));
@@ -2437,7 +2491,7 @@ export class MarketplaceService {
               ...svc,
               description: `${masterTest.englishName} — ${masterTest.category}. Test-specific collection instructions will be provided by the performing laboratory after SOP confirmation.`,
               preparationInstructions: 'Follow the performing laboratory instructions. Do not stop or change medicines unless the treating clinician instructs you.',
-              masterTestMetadata: toPatientSafeLabMasterTest(masterTest),
+              masterTestMetadata: toPatientSafeLabMasterTest(mergeLabClinicalReview(masterTest, clinicalReviewByCode.get(masterTest.testCode.toUpperCase()) ?? null)),
             }
           : svc,
         partner: sanitizedPartner,
