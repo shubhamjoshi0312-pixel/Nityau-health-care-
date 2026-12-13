@@ -980,7 +980,8 @@ class MainActivity : ComponentActivity() {
                     profileDao = db.patientLocalProfileDao(),
                     pregnancyDao = db.pregnancyProfileDao(),
                     appointmentDao = db.pregnancyAppointmentDao(),
-                    vitalDao = db.selfReportedVitalDao()
+                    vitalDao = db.selfReportedVitalDao(),
+                    appContext = applicationContext
                   )
                   cleanupManager.pruneExpiredGuestData()
                 } catch (_: Exception) {}
