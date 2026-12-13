@@ -29,6 +29,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import com.example.data.local.dao.PregnancyProfileDao
 import com.example.data.local.dao.PregnancyAppointmentDao
@@ -56,6 +65,27 @@ fun PregnancySupportScreen(
 ) {
   val scope = rememberCoroutineScope()
   val context = LocalContext.current.applicationContext
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var hasNotificationPermission by remember {
+    mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+  }
+  val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    hasNotificationPermission = granted
+    if (granted && appointmentDao != null) {
+      scope.launch {
+        appointments.filter { it.status == "PLANNED" }.forEach { PregnancyAppointmentAlarmScheduler.schedule(context, it) }
+      }
+    }
+  }
+  DisposableEffect(lifecycleOwner, context) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        hasNotificationPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
   val appointments by remember(appointmentDao, patientId) {
     appointmentDao?.getAppointmentsForPatient(patientId) ?: flowOf(emptyList<PregnancyAppointmentEntity>())
   }.collectAsState(initial = emptyList())
@@ -183,6 +213,21 @@ fun PregnancySupportScreen(
       Text(if (isHindi) "डॉक्टर की तय मुलाकात और जाँच" else "Appointments and tests entered by your care team", style = MaterialTheme.typography.titleMedium)
       Text(if (isHindi)
         "यहाँ केवल डॉक्टर/मरीज द्वारा तय तारीख दर्ज करें। ऐप अपने-आप कोई गर्भावस्था जाँच या तारीख तय नहीं करता।"
+      if (!hasNotificationPermission && canEdit && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (isHindi)
+              "रिमाइंडर सूचना बंद है। अनुमति देने पर ही समय पर अलर्ट दिखाई देगा।"
+            else
+              "Appointment notifications are off. Allow notification permission to receive reminder alerts.")
+            Button(onClick = {
+              runCatching { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }) {
+              Text(if (isHindi) "सूचना अनुमति दें" else "Allow notifications")
+            }
+          }
+        }
+      }
       else
         "Enter only dates agreed with your clinician. The app does not invent or automatically prescribe an ANC schedule.")
       if (canEdit) {
@@ -355,9 +400,13 @@ fun PregnancySupportScreen(
             scope.launch {
               runCatching {
                 appointmentDao.upsert(appointment)
-                PregnancyAppointmentAlarmScheduler.schedule(context, appointment)
+                if (hasNotificationPermission) PregnancyAppointmentAlarmScheduler.schedule(context, appointment)
               }.onSuccess {
-                appointmentSavedMessage = if (isHindi) "मुलाकात सेव हो गई और रिमाइंडर लगाया गया।" else "Appointment saved and reminder scheduled."
+                appointmentSavedMessage = if (hasNotificationPermission) {
+                  if (isHindi) "मुलाकात सेव हो गई और रिमाइंडर लगाया गया।" else "Appointment saved and reminder scheduled."
+                } else {
+                  if (isHindi) "मुलाकात सेव हो गई। अलर्ट पाने के लिए सूचना अनुमति दें।" else "Appointment saved. Allow notifications to receive the reminder alert."
+                }
                 appointmentDateText = ""
                 appointmentTimeText = ""
                 appointmentClinicianText = ""
