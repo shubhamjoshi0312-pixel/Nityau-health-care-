@@ -1107,6 +1107,15 @@ class NityaAyuSecurityAndPersistenceTest {
     assertEquals("2026-01-01", savedPregnancy?.lmpDate)
     assertEquals("2026-10-01", savedPregnancy?.reportedClinicianEdd)
     assertEquals("Patient reported: clinician advised", savedPregnancy?.eddConfirmationSource)
+    migratedRoomDb.pregnancyAppointmentDao().upsert(
+      com.example.data.local.entity.PregnancyAppointmentEntity(
+        id = "appt_migration_1",
+        patientId = "patient_v123",
+        appointmentType = "Doctor visit",
+        scheduledAt = System.currentTimeMillis() + 86_400_000L
+      )
+    )
+    assertEquals(1, migratedRoomDb.pregnancyAppointmentDao().getAppointmentsForPatient("patient_v123").first().size)
 
     migratedRoomDb.close()
     dbFile.delete()
@@ -1722,6 +1731,14 @@ class NityaAyuSecurityAndPersistenceTest {
           lmpDateCertain = true
         )
       )
+      db.pregnancyAppointmentDao().upsert(
+        com.example.data.local.entity.PregnancyAppointmentEntity(
+          id = "appt_$suffix",
+          patientId = scopedId,
+          appointmentType = "ANC visit",
+          scheduledAt = System.currentTimeMillis() + 86_400_000L
+        )
+      )
       vitalDao.insert(
         com.example.data.local.entity.SelfReportedVitalEntity(
           id = "vital_$suffix",
@@ -1849,6 +1866,7 @@ class NityaAyuSecurityAndPersistenceTest {
     assertTrue("Patient A care_tasks must be deleted", careTaskDao.getTasksForShift(scopedA, "MORNING_8AM_2PM").first().isEmpty())
     assertTrue("Patient A shift_handovers must be deleted", handoverDao.getHandoversForPatient(scopedA).first().isEmpty())
     assertTrue("Patient A pregnancy_profiles must be deleted", db.pregnancyProfileDao().getPregnanciesForPatient(scopedA).first().isEmpty())
+    assertTrue("Patient A pregnancy_appointments must be deleted", db.pregnancyAppointmentDao().getAppointmentsForPatient(scopedA).first().isEmpty())
 
     // Test 8: Patient A's scheduled alarm is cancelled
     assertTrue("Patient A's reminder ID must be passed to alarmCanceller", cancelledAlarmIds.contains("rem_A"))
@@ -1863,6 +1881,7 @@ class NityaAyuSecurityAndPersistenceTest {
     assertEquals(1, careTaskDao.getTasksForShift(scopedB, "MORNING_8AM_2PM").first().size)
     assertEquals(1, handoverDao.getHandoversForPatient(scopedB).first().size)
     assertEquals(1, db.pregnancyProfileDao().getPregnanciesForPatient(scopedB).first().size)
+    assertEquals(1, db.pregnancyAppointmentDao().getAppointmentsForPatient(scopedB).first().size)
     assertTrue("Patient B alarm PendingIntent must remain active", hasScheduledAlarmPendingIntent("rem_B"))
 
     assertNotNull("Demo patient profile must remain intact", profileDao.getProfileForPatientOnce(demoScoped))
@@ -1978,6 +1997,7 @@ class NityaAyuSecurityAndPersistenceTest {
     assertEquals("Transaction rollback must preserve Patient A contacts", 1, contactDao.getContactsForPatient(scopedA).first().size)
     assertEquals("Transaction rollback must preserve Patient A care tasks", 1, careTaskDao.getTasksForShift(scopedA, "MORNING_8AM_2PM").first().size)
     assertEquals("Transaction rollback must preserve Patient A handovers", 1, handoverDao.getHandoversForPatient(scopedA).first().size)
+    assertEquals("Transaction rollback must preserve Patient A appointments", 1, db.pregnancyAppointmentDao().getAppointmentsForPatient(scopedA).first().size)
     // And because alarm cancellation runs ONLY after transaction commit, Patient A's scheduled alarm must still be active!
     assertTrue(
       "Transaction rollback must NOT cancel scheduled OS AlarmManager PendingIntent for rolled-back reminder",
