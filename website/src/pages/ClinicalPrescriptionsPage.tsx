@@ -105,6 +105,10 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
 
   const confirm = async () => {
     if (!selected) return;
+    if (editorText.trim() !== contentJson(selected.version?.content).trim()) {
+      setError(t('पहले बदलाव सेव करें। बिना सेव किए टेक्स्ट की पुष्टि नहीं होगी।', 'Save your edits first. Unsaved text cannot be confirmed.'));
+      return;
+    }
     if (!window.confirm(t('क्या आपने दवाइयाँ, खुराक, जांच और फॉलो-अप जाँच लिए हैं? पुष्टि के बाद मरीज को सूचना मिलेगी।', 'Have you checked medicines, doses, tests and follow-up? Confirming will notify the patient.'))) return;
     setBusy(true); setError(''); setSuccess('');
     try {
