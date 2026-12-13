@@ -1187,7 +1187,22 @@ export class MarketplaceService {
 
       const isApproved =
         input.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED;
-      const isPublic = isApproved ? (input.isPubliclyListed ?? true) : false;
+      let isPublic = isApproved ? (input.isPubliclyListed ?? true) : false;
+
+      // Admin approval must not publish a laboratory as bookable until its
+      // partner-selected test has a positive price and explicit admin approval.
+      if (profile.partnerCategory === PartnerCategory.LABORATORY && isPublic) {
+        const approvedPricedTestCount = await tx.partnerLabTestSelection.count({
+          where: {
+            partnerProfileId: profile.id,
+            status: LabTestSelectionStatus.APPROVED,
+            basePricePaise: { gt: 0 },
+          },
+        });
+        if (approvedPricedTestCount === 0) {
+          isPublic = false;
+        }
+      }
 
       const updatedProfile = await tx.partnerProfile.update({
         where: { id: partnerProfileId },
