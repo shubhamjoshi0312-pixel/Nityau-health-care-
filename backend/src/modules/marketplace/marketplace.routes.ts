@@ -114,6 +114,40 @@ partnerMarketplaceRouter.get(
   }
 );
 
+partnerMarketplaceRouter.post(
+  '/lab-master-library',
+  authenticateToken,
+  requireRole(UserRole.LAB, UserRole.HOSPITAL),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const service = await marketplaceService.selectLabMasterTestForPartner(getActor(req), req.body);
+      sendSuccess(res, service, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.patch(
+  '/lab-master-library/:testCode',
+  authenticateToken,
+  requireRole(UserRole.LAB, UserRole.HOSPITAL),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const service = await marketplaceService.updateLabMasterTestForPartner(
+        getActor(req),
+        req.params.testCode as string,
+        req.body
+      );
+      sendSuccess(res, service, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 partnerMarketplaceRouter.get(
   '/lab-test-master',
   authenticateToken,
