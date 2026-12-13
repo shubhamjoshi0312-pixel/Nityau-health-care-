@@ -545,7 +545,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     // 1. Open database, write records, then close
     var fileDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4)
       .build()
 
     fileDb.careTaskDao().insert(
@@ -1010,9 +1010,10 @@ class NityaAyuSecurityAndPersistenceTest {
       """.trimIndent()
     )
 
-    // Execute Migration 2 -> 3 and bump SQLite version to 3 so Room validates schema on open
+    // Execute migrations 2 -> 3 -> 4 and bump SQLite version so Room validates the complete schema.
     NityaAyuDatabase.MIGRATION_2_3.migrate(sqliteDb)
-    sqliteDb.version = 3
+    NityaAyuDatabase.MIGRATION_3_4.migrate(sqliteDb)
+    sqliteDb.version = 4
     helper.close()
 
     // Open migrated DB via Room to trigger RoomOpenHelper's strict schema validation
@@ -1078,6 +1079,23 @@ class NityaAyuSecurityAndPersistenceTest {
     assertEquals(98, savedVitals[0].spo2Percent)
     assertEquals(108, savedVitals[0].bloodGlucoseMgDl)
     assertFalse("Self-reported vital must never be marked clinician-verified", savedVitals[0].isClinicianVerified)
+
+    migratedRoomDb.pregnancyProfileDao().upsert(
+      PregnancyProfileEntity(
+        id = "pregnancy_v4_1",
+        patientId = "patient_v123",
+        lmpDate = "2026-01-01",
+        lmpDateCertain = true,
+        clinicianConfirmedEdd = "2026-10-01",
+        eddConfirmationSource = "Clinician confirmed",
+        pregnancyStatus = "ACTIVE"
+      )
+    )
+    val savedPregnancy = migratedRoomDb.pregnancyProfileDao().getById("patient_v123", "pregnancy_v4_1")
+    assertNotNull("V4 pregnancy timeline must be available after migration", savedPregnancy)
+    assertEquals("2026-01-01", savedPregnancy?.lmpDate)
+    assertEquals("2026-10-01", savedPregnancy?.clinicianConfirmedEdd)
+    assertEquals("Clinician confirmed", savedPregnancy?.eddConfirmationSource)
 
     migratedRoomDb.close()
     dbFile.delete()
