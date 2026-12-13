@@ -74,6 +74,8 @@ export interface ConsultationEncounter {
   mode: 'AUDIO' | 'VIDEO' | 'IN_CLINIC';
   status: 'IN_PROGRESS' | 'COMPLETED';
   startedAt: string;
+  patientCode?: string | null;
+  patientDisplayName?: string;
 }
 
 export const clinicalPrescriptionsApi = {
