@@ -98,6 +98,35 @@ describe('Clinical prescription API access control', () => {
     assert.equal(result.status, 403);
   });
 
+  it('prevents a patient from using the doctor consultation patient lookup', async () => {
+    const result = await request(
+      baseUrl,
+      'GET',
+      '/api/v1/doctor/patients/NA-P-ABCDEFGH/consultation-access',
+      patientToken
+    );
+    assert.equal(result.status, 403);
+  });
+
+  it('prevents a patient from reading the doctor active consultation worklist', async () => {
+    const result = await request(
+      baseUrl,
+      'GET',
+      '/api/v1/doctor/consultations/active',
+      patientToken
+    );
+    assert.equal(result.status, 403);
+  });
+
+  it('requires authentication for the doctor active consultation worklist', async () => {
+    const result = await request(
+      baseUrl,
+      'GET',
+      '/api/v1/doctor/consultations/active'
+    );
+    assert.equal(result.status, 401);
+  });
+
   it('validates the doctor draft payload before database writes', async () => {
     const result = await request(
       baseUrl, 'POST', '/api/v1/doctor/prescriptions/drafts', doctorToken, {}
