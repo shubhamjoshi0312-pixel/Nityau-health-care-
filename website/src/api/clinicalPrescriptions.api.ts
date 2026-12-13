@@ -32,6 +32,8 @@ export interface PrescriptionVersion {
 export interface DoctorPrescription {
   id: string;
   encounterId: string;
+  patientDisplayName: string;
+  patientCode: string | null;
   status: 'DRAFT' | 'ISSUED' | 'VOIDED';
   currentVersion: number;
   hasIssuedHistory: boolean;
