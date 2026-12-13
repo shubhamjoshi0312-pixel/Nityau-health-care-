@@ -7,6 +7,7 @@ import com.example.data.local.dao.CareTaskDao
 import com.example.data.local.dao.EmergencyContactDao
 import com.example.data.local.dao.MedicineReminderDao
 import com.example.data.local.dao.PatientLocalProfileDao
+import com.example.data.local.dao.PregnancyProfileDao
 import com.example.data.local.dao.SelfReportedVitalDao
 import com.example.data.local.dao.ShiftHandoverDao
 import com.example.data.local.entity.PatientLocalProfileEntity
@@ -47,6 +48,7 @@ class BackendPatientRepository(
   private val defaultEmergencyContactDao: EmergencyContactDao? = defaultDatabase?.emergencyContactDao(),
   private val defaultCareTaskDao: CareTaskDao? = defaultDatabase?.careTaskDao(),
   private val defaultShiftHandoverDao: ShiftHandoverDao? = defaultDatabase?.shiftHandoverDao(),
+  private val defaultPregnancyProfileDao: PregnancyProfileDao? = defaultDatabase?.pregnancyProfileDao(),
   private val appContext: Context? = null,
   private val reminderAlarmCanceller: ((String) -> Unit)? = null
 ) {
@@ -367,7 +369,8 @@ class BackendPatientRepository(
     database: NityaAyuDatabase? = defaultDatabase,
     context: Context? = appContext,
     alarmCanceller: ((String) -> Unit)? = reminderAlarmCanceller,
-    preserveUnauthorizedState: Boolean = false
+    preserveUnauthorizedState: Boolean = false,
+    pregnancyProfileDao: PregnancyProfileDao? = defaultPregnancyProfileDao
   ) {
     if (preserveUnauthorizedState) {
       synchronized(profileCoordinationLock) {
@@ -391,9 +394,8 @@ class BackendPatientRepository(
 
     val scopedId = BackendAuthRepository.scopedServerPatientId(cleanPreviousUserId)
 
-    // Strict Fail-Closed Transaction & 6-DAO Availability Verification (FIND-CP4-002):
-    // All 6 DAOs and the Room NityaAyuDatabase instance MUST be non-null before any deletion starts.
-    // Non-transactional or partial single-DAO deletion fallbacks are strictly prohibited.
+    // Strict fail-closed transaction: all patient-scoped DAOs, including pregnancy history,
+    // and the Room database MUST be available before any deletion starts. Partial deletion is forbidden.
     val nonNullDb = checkNotNull(database) {
       "FIND-CP4-002: NityaAyuDatabase must not be null during atomic 6-DAO session cleanup"
     }
@@ -413,7 +415,10 @@ class BackendPatientRepository(
       "FIND-CP4-002: CareTaskDao must not be null during atomic 6-DAO session cleanup"
     }
     val nonNullHandoverDao = checkNotNull(shiftHandoverDao) {
-      "FIND-CP4-002: ShiftHandoverDao must not be null during atomic 6-DAO session cleanup"
+      "FIND-CP4-002: ShiftHandoverDao must not be null during atomic patient session cleanup"
+    }
+    val nonNullPregnancyDao = checkNotNull(pregnancyProfileDao) {
+      "PregnancyProfileDao must not be null during atomic patient session cleanup"
     }
 
     val reminderIdsToCancel = nonNullDb.withTransaction {
@@ -424,6 +429,7 @@ class BackendPatientRepository(
       nonNullContactDao.deleteAllForPatient(scopedId)
       nonNullCareTaskDao.deleteAllForPatient(scopedId)
       nonNullHandoverDao.deleteAllForPatient(scopedId)
+      nonNullPregnancyDao.deleteAllForPatient(scopedId)
       ids
     }
 
