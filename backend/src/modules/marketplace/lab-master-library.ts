@@ -1384,7 +1384,15 @@ export const LAB_MASTER_TEST_LIBRARY: ReadonlyArray<LabMasterTestEntry> = [
 ];
 
 
-export function toPatientSafeLabMasterTest(masterTest: LabMasterTestEntry) {
+export function toPatientSafeLabMasterTest(
+  masterTest: LabMasterTestEntry & {
+    clinicalReviewStatus?: ClinicalReviewStatus;
+    specimenGuide?: SpecimenGuideReview;
+  }
+) {
+  const isClinicallyVerified =
+    masterTest.clinicalReviewStatus === 'VERIFIED' &&
+    masterTest.specimenGuide?.status === 'VERIFIED';
   return {
     testCode: masterTest.testCode,
     standardName: masterTest.standardName,
@@ -1394,8 +1402,11 @@ export function toPatientSafeLabMasterTest(masterTest: LabMasterTestEntry) {
     category: masterTest.category,
     itemType: masterTest.itemType,
     clinicalReviewStatus: masterTest.clinicalReviewStatus ?? 'PENDING_CLINICAL_REVIEW',
-    patientInstructionNotice:
-      'Follow the ordering clinician and performing laboratory instructions. Test-specific collection details are published only after qualified review.',
+    patientPreparation: isClinicallyVerified ? masterTest.specimenGuide?.patientPreparation : null,
+    patientPrecautions: isClinicallyVerified ? masterTest.specimenGuide?.precautions : null,
+    patientInstructionNotice: isClinicallyVerified
+      ? 'Follow the verified preparation and precaution details below. Do not stop or change medicines unless the treating clinician instructs you.'
+      : 'Follow the ordering clinician and performing laboratory instructions. Test-specific collection details are published only after qualified review.',
   };
 }
 
