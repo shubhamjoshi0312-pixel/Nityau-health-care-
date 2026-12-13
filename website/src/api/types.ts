@@ -139,6 +139,18 @@ export interface MarketplaceServiceListing {
   homeVisitFeePaise: number;
   durationMinutes: number;
   preparationInstructions?: string | null;
+  masterTestMetadata?: {
+    testCode: string;
+    standardName: string;
+    englishName: string;
+    hindiName: string;
+    category: string;
+    itemType: string;
+    clinicalReviewStatus: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED' | 'REJECTED';
+    patientPreparation?: string | null;
+    patientPrecautions?: string | null;
+    patientInstructionNotice: string;
+  };
   approvalStatus: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
   isActive: boolean;
 }
