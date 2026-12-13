@@ -28,13 +28,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.data.local.dao.PregnancyProfileDao
+import com.example.data.local.dao.PregnancyAppointmentDao
 import com.example.data.local.entity.PregnancyProfileEntity
+import com.example.data.local.entity.PregnancyAppointmentEntity
 import com.example.domain.PregnancyDateCalculator
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
+import com.example.notification.PregnancyAppointmentAlarmScheduler
 
 @Composable
 fun PregnancySupportScreen(
@@ -42,9 +50,14 @@ fun PregnancySupportScreen(
   dao: PregnancyProfileDao,
   isHindi: Boolean,
   canEdit: Boolean,
+  appointmentDao: PregnancyAppointmentDao? = null,
   onBack: () -> Unit
 ) {
   val scope = rememberCoroutineScope()
+  val context = LocalContext.current.applicationContext
+  val appointments by remember(appointmentDao, patientId) {
+    appointmentDao?.getAppointmentsForPatient(patientId) ?: flowOf(emptyList<PregnancyAppointmentEntity>())
+  }.collectAsState(initial = emptyList())
   val pregnancies by dao.getPregnanciesForPatient(patientId).collectAsState(initial = emptyList())
   val activePregnancy by dao.getActivePregnancy(patientId).collectAsState(initial = null)
   var lmpText by remember(activePregnancy?.id) { mutableStateOf(activePregnancy?.lmpDate.orEmpty()) }
@@ -56,6 +69,15 @@ fun PregnancySupportScreen(
   var showDeliveryEntry by remember { mutableStateOf(false) }
   var deliveryText by remember { mutableStateOf("") }
   var savedMessage by remember { mutableStateOf<String?>(null) }
+  var appointmentTypeText by remember { mutableStateOf(if (isHindi) "डॉक्टर से मिलना" else "Doctor visit") }
+  var appointmentDateText by remember { mutableStateOf("") }
+  var appointmentTimeText by remember { mutableStateOf("") }
+  var appointmentClinicianText by remember { mutableStateOf("") }
+  var appointmentLocationText by remember { mutableStateOf("") }
+  var appointmentNoteText by remember { mutableStateOf("") }
+  var appointmentError by remember { mutableStateOf<String?>(null) }
+  var appointmentSavedMessage by remember { mutableStateOf<String?>(null) }
+  var showAppointmentConsent by remember { mutableStateOf(false) }
   val lmp = PregnancyDateCalculator.parseLmp(lmpText)
   val estimate = if (lmpDateCertain) lmp?.let { PregnancyDateCalculator.estimate(it, LocalDate.now()) } else null
 
@@ -156,6 +178,112 @@ fun PregnancySupportScreen(
         Text("• " + (item.actualDeliveryDate ?: item.lmpDate ?: "") + " — " + item.pregnancyStatus)
       }
     }
+    if (appointmentDao != null) {
+      Text(if (isHindi) "डॉक्टर की तय मुलाकात और जाँच" else "Appointments and tests entered by your care team", style = MaterialTheme.typography.titleMedium)
+      Text(if (isHindi)
+        "यहाँ केवल डॉक्टर/मरीज द्वारा तय तारीख दर्ज करें। ऐप अपने-आप कोई गर्भावस्था जाँच या तारीख तय नहीं करता।"
+      else
+        "Enter only dates agreed with your clinician. The app does not invent or automatically prescribe an ANC schedule.")
+      if (canEdit) {
+        OutlinedTextField(
+          value = appointmentTypeText,
+          onValueChange = { appointmentTypeText = it; appointmentError = null },
+          label = { Text(if (isHindi) "मुलाकात / जाँच का नाम" else "Appointment / test name") },
+          modifier = Modifier.fillMaxWidth().testTag("pregnancy_appointment_type")
+        )
+        OutlinedTextField(
+          value = appointmentDateText,
+          onValueChange = { appointmentDateText = it; appointmentError = null },
+          label = { Text(if (isHindi) "तारीख (YYYY-MM-DD)" else "Date (YYYY-MM-DD)") },
+          modifier = Modifier.fillMaxWidth().testTag("pregnancy_appointment_date")
+        )
+        OutlinedTextField(
+          value = appointmentTimeText,
+          onValueChange = { appointmentTimeText = it; appointmentError = null },
+          label = { Text(if (isHindi) "समय (24 घंटे, HH:MM)" else "Time (24-hour, HH:MM)") },
+          modifier = Modifier.fillMaxWidth().testTag("pregnancy_appointment_time")
+        )
+        OutlinedTextField(
+          value = appointmentClinicianText,
+          onValueChange = { appointmentClinicianText = it },
+          label = { Text(if (isHindi) "डॉक्टर / स्टाफ (वैकल्पिक)" else "Doctor / staff (optional)") },
+          modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+          value = appointmentLocationText,
+          onValueChange = { appointmentLocationText = it },
+          label = { Text(if (isHindi) "अस्पताल / लैब (वैकल्पिक)" else "Hospital / lab (optional)") },
+          modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+          value = appointmentNoteText,
+          onValueChange = { appointmentNoteText = it },
+          label = { Text(if (isHindi) "नोट (वैकल्पिक)" else "Note (optional)") },
+          modifier = Modifier.fillMaxWidth()
+        )
+        if (appointmentError != null) Text(appointmentError!!, color = MaterialTheme.colorScheme.error)
+        Button(onClick = {
+          val parsed = runCatching {
+            LocalDateTime.parse(
+              "$appointmentDateText $appointmentTimeText",
+              DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
+            )
+          }.getOrNull()
+          val millis = parsed?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+          if (appointmentTypeText.isBlank()) {
+            appointmentError = if (isHindi) "मुलाकात या जाँच का नाम लिखें।" else "Enter an appointment or test name."
+          } else if (millis == null) {
+            appointmentError = if (isHindi) "तारीख और समय सही लिखें।" else "Enter a valid date and time."
+          } else if (millis <= System.currentTimeMillis()) {
+            appointmentError = if (isHindi) "मुलाकात की तारीख और समय भविष्य में होना चाहिए।" else "Appointment date and time must be in the future."
+          } else {
+            showAppointmentConsent = true
+          }
+        }, modifier = Modifier.fillMaxWidth().testTag("pregnancy_appointment_save")) {
+          Text(if (isHindi) "मुलाकात सेव करें" else "Save appointment")
+        }
+      }
+      if (appointmentSavedMessage != null) Text(appointmentSavedMessage!!, color = MaterialTheme.colorScheme.primary)
+      appointments.forEach { appointment ->
+        Card {
+          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val whenText = runCatching {
+              java.time.Instant.ofEpochMilli(appointment.scheduledAt).atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a"))
+            }.getOrDefault("")
+            Text(appointment.appointmentType, style = MaterialTheme.typography.titleSmall)
+            Text(whenText)
+            appointment.clinicianName?.takeIf { it.isNotBlank() }?.let { Text(it) }
+            appointment.location?.takeIf { it.isNotBlank() }?.let { Text(it) }
+            appointment.note?.takeIf { it.isNotBlank() }?.let { Text(it) }
+            Text(
+              when (appointment.status) {
+                "COMPLETED" -> if (isHindi) "पूरा हुआ" else "Completed"
+                "CANCELLED" -> if (isHindi) "रद्द" else "Cancelled"
+                "MISSED" -> if (isHindi) "छूट गया" else "Missed"
+                else -> if (isHindi) "बाकी" else "Planned"
+              }
+            )
+            if (canEdit && appointment.status == "PLANNED") {
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                  scope.launch {
+                    appointmentDao.updateStatus(patientId, appointment.id, "COMPLETED", System.currentTimeMillis())
+                    PregnancyAppointmentAlarmScheduler.cancel(context, appointment.id)
+                  }
+                }) { Text(if (isHindi) "पूरा हुआ" else "Completed") }
+                TextButton(onClick = {
+                  scope.launch {
+                    appointmentDao.updateStatus(patientId, appointment.id, "CANCELLED", System.currentTimeMillis())
+                    PregnancyAppointmentAlarmScheduler.cancel(context, appointment.id)
+                  }
+                }) { Text(if (isHindi) "रद्द करें" else "Cancel") }
+              }
+            }
+          }
+        }
+      }
+    }
     Text(if (isHindi)
       "अभी रिकॉर्ड इसी डिवाइस के ऐप डेटाबेस में रहता है; वेबसाइट/दूसरे डिवाइस से सिंक उपलब्ध नहीं है। फोन पर स्क्रीन लॉक रखें और साझा फोन पर यह रिकॉर्ड सेव न करें।"
     else
@@ -192,6 +320,58 @@ fun PregnancySupportScreen(
         }) { Text(if (isHindi) "सहमत हूँ और सेव करें" else "Agree & save") }
       },
       dismissButton = { TextButton(onClick = { showConsent = false }) { Text(if (isHindi) "रद्द करें" else "Cancel") } }
+    )
+  }
+  if (showAppointmentConsent && appointmentDao != null) {
+    AlertDialog(
+      onDismissRequest = { showAppointmentConsent = false },
+      title = { Text(if (isHindi) "मुलाकात रिमाइंडर की सहमति" else "Appointment reminder consent") },
+      text = { Text(if (isHindi)
+        "यह मुलाकात और इसकी तारीख इसी डिवाइस पर सेव होगी। ऐप तय समय से 2 घंटे पहले एक निजी, सामान्य रिमाइंडर देगा। लॉक स्क्रीन पर जाँच या गर्भावस्था का नाम नहीं दिखेगा। क्या आप सहमत हैं?"
+      else
+        "This appointment is stored on this device. A private, generic reminder is scheduled 2 hours before it. The lock screen will not show the test or pregnancy details. Do you consent?") },
+      confirmButton = {
+        TextButton(onClick = {
+          showAppointmentConsent = false
+          val parsed = runCatching {
+            LocalDateTime.parse("$appointmentDateText $appointmentTimeText", DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm"))
+          }.getOrNull()
+          val scheduledAt = parsed?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+          if (scheduledAt != null && scheduledAt > System.currentTimeMillis()) {
+            val now = System.currentTimeMillis()
+            val appointment = PregnancyAppointmentEntity(
+              id = UUID.randomUUID().toString(),
+              patientId = patientId,
+              appointmentType = appointmentTypeText.trim(),
+              scheduledAt = scheduledAt,
+              clinicianName = appointmentClinicianText.trim().takeIf { it.isNotBlank() },
+              location = appointmentLocationText.trim().takeIf { it.isNotBlank() },
+              note = appointmentNoteText.trim().takeIf { it.isNotBlank() },
+              reminderMinutesBefore = 120,
+              createdAt = now,
+              updatedAt = now
+            )
+            scope.launch {
+              runCatching {
+                appointmentDao.upsert(appointment)
+                PregnancyAppointmentAlarmScheduler.schedule(context, appointment)
+              }.onSuccess {
+                appointmentSavedMessage = if (isHindi) "मुलाकात सेव हो गई और रिमाइंडर लगाया गया।" else "Appointment saved and reminder scheduled."
+                appointmentDateText = ""
+                appointmentTimeText = ""
+                appointmentClinicianText = ""
+                appointmentLocationText = ""
+                appointmentNoteText = ""
+              }.onFailure {
+                appointmentError = if (isHindi) "मुलाकात सेव नहीं हुई। कृपया दोबारा कोशिश करें।" else "Appointment could not be saved. Please try again."
+              }
+            }
+          } else {
+            appointmentError = if (isHindi) "तारीख और समय अब भविष्य में नहीं हैं। दोबारा जाँचें।" else "The date and time are no longer in the future. Please check again."
+          }
+        }) { Text(if (isHindi) "सहमत हूँ और सेव करें" else "Agree & save") }
+      },
+      dismissButton = { TextButton(onClick = { showAppointmentConsent = false }) { Text(if (isHindi) "रद्द करें" else "Cancel") } }
     )
   }
   if (showDeliveryEntry) {
