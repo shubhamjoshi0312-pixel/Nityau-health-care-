@@ -123,3 +123,29 @@ Patient selection of which prescribed tests to book must not alter the clinician
 7. Add end-to-end tests and perform isolated staging migration rehearsal before deployment.
 
 This specification intentionally does not claim that voice transcription, doctor approval, push notifications, or prescription ordering are implemented.
+
+
+## Verified implementation boundary (PR #170)
+
+The following subset is implemented on the feature branch and covered by automated backend/website checks:
+
+- Consent-gated doctor patient lookup and active encounter recovery endpoints.
+- Encounter-linked draft creation, retry-safe draft save, doctor edit and explicit server-side confirmation.
+- Confirmation re-checks encounter ownership/status and active consultation consent, including a valid grant timestamp.
+- Issued prescription versions remain visible to the patient while a later amendment is still a draft; confirming the amendment supersedes the prior version.
+- Patient-facing issued prescription history and in-app notification records.
+- API role-guard tests cover unauthenticated access and patient attempts to call doctor-only lookup/worklist endpoints.
+
+The following are **not implemented or not enabled** and must not be represented as available clinical functionality:
+
+- Real-time audio/video call transport, call recording, audio storage, or recording consent UX.
+- Full consultation speech transcription, AI-generated clinical summary, or automatic extraction of tests/medicines/injectables/follow-up.
+- Full-field voice correction; browser speech input is limited to the advice field.
+- External push delivery worker/provider. An outbox record is not proof that a push notification reached a device.
+- Server-generated digitally signed prescription PDF; the current patient print/save option uses browser printing.
+- Lab/pharmacy/injectable booking integrations from the issued prescription.
+- Native Android prescription workflow UI.
+
+Audio/video visit mode values currently identify the consultation type only; they do not establish a live call. Do not enable recording or transcription until the product has explicit consent capture, vendor/privacy review, retention and deletion rules, secure private storage, and auditable access. Do not add a video provider until its account, credentials, data-processing terms, and deployment configuration are deliberately selected.
+
+The latest verified feature-branch commit before this documentation update passed Backend build/tests, Website typecheck/build, and Android unit tests/debug APK build. These checks do not constitute a staging deployment or clinical validation.
