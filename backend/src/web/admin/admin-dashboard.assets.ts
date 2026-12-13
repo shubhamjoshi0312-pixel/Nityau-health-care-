@@ -454,6 +454,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
               <label>Test code <select id="lab-review-test-code" required></select></label>
               <label>Review decision
                 <select id="lab-review-status" required>
+                  <option value="" selected>Select review decision…</option>
                   <option value="VERIFIED">Verified — publish approved guidance</option>
                   <option value="REJECTED">Rejected — keep guidance hidden</option>
                 </select>
@@ -2493,7 +2494,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       open.addEventListener('click', () => {
         select.value = item.testCode;
         const guide = item.specimenGuide || {};
-        document.getElementById('lab-review-status').value = guide.status === 'REJECTED' ? 'REJECTED' : 'VERIFIED';
+        document.getElementById('lab-review-status').value = guide.status === 'REJECTED' ? 'REJECTED' : guide.status === 'VERIFIED' ? 'VERIFIED' : '';
         document.getElementById('lab-review-specimen').value = guide.specimenType || '';
         document.getElementById('lab-review-tube').value = guide.vacutainerOrContainer || '';
         document.getElementById('lab-review-additive').value = guide.additive || '';
