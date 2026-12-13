@@ -159,6 +159,48 @@ describe('Clinical encounter and prescription lifecycle', () => {
     assert.equal(outbox[0].status, 'PENDING');
   });
 
+  it('blocks confirmation and notification if patient consent is revoked after draft creation', async () => {
+    const actors = await seedActors(true);
+    const encounter = await clinicalPrescriptionsService.createEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { patientId: actors.patient.id, mode: 'VIDEO' }
+    );
+    await clinicalPrescriptionsService.completeEncounter(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      encounter.id
+    );
+    const draft = await clinicalPrescriptionsService.createDraft(
+      actors.doctorId,
+      UserRole.DOCTOR,
+      { encounterId: encounter.id, content: validContent }
+    );
+
+    await prisma.patientConsent.updateMany!({
+      where: {
+        patientUserId: actors.patientUserId,
+        purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+      },
+      data: { isGranted: false, revokedAt: new Date() },
+    });
+
+    await assert.rejects(
+      clinicalPrescriptionsService.confirmPrescription(
+        actors.doctorId,
+        UserRole.DOCTOR,
+        draft.id
+      ),
+      (error: unknown) => error instanceof AppError && error.statusCode === 403
+    );
+    const notifications = await prisma.clinicalPrescriptionNotification.findMany({
+      where: { patientUserId: actors.patientUserId },
+    });
+    const outbox = await prisma.clinicalNotificationOutbox.findMany();
+    assert.equal(notifications.length, 0);
+    assert.equal(outbox.length, 0);
+  });
+
   it('does not let a different doctor complete another doctor\'s encounter', async () => {
     const actors = await seedActors(true);
     const encounter = await clinicalPrescriptionsService.createEncounter(
