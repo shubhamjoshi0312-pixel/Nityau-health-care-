@@ -2269,4 +2269,11 @@ class NityaAyuSecurityAndPersistenceTest {
     assertTrue("Patient logout cleanup must remove date history", dao.getHistory("patient_history_A", "preg_history_1").first().isEmpty())
   }
 
+
+  @Test
+  fun pregnancyAppointmentReminderIntentIsRecognizedOnlyForExactAction() {
+    assertTrue(MainActivity.isPregnancyAppointmentReminderIntent(Intent(MainActivity.ACTION_OPEN_PREGNANCY_APPOINTMENT)))
+    assertFalse(MainActivity.isPregnancyAppointmentReminderIntent(Intent("com.example.UNRELATED_ACTION")))
+    assertFalse(MainActivity.isPregnancyAppointmentReminderIntent(null))
+  }
 }
