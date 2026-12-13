@@ -133,6 +133,8 @@ export interface MarketplaceServiceListing {
   serviceNameHi?: string | null;
   description: string;
   deliveryMode: ServiceDeliveryMode;
+  homeCollectionAvailable?: boolean;
+  centerVisitAvailable?: boolean;
   basePricePaise: number;
   homeVisitFeePaise: number;
   durationMinutes: number;
