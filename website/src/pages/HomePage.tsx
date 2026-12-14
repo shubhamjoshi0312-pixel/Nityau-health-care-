@@ -14,7 +14,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
   const serviceKeys: ServiceRouteKey[] = [
     'LABORATORY',
-    'PHLEBOTOMIST',
   ];
 
   const handleOpenService = (key: ServiceRouteKey) => {
@@ -40,8 +39,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <h1 id="hero-heading" className="hero-title">
           {t(
-            'AYUVDWAR — भरोसेमंद लैब जांच और मरीज की देखभाल',
-            'AYUVDWAR Healthcare — Trusted Lab Testing & Patient Records'
+            'AYUVDWAR — भरोसेमंद लैब जांच और मरीज की रिपोर्ट',
+            'AYUVDWAR Healthcare — Trusted Lab Testing & Patient Reports'
           )}
         </h1>
 
@@ -65,9 +64,9 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             type="button"
             className="btn btn-outline"
             style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: '#ffffff', borderColor: '#ffffff' }}
-            onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'PHLEBOTOMIST' })}
+            onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' })}
           >
-            {t('घर से सैंपल कलेक्शन', 'Home Sample Collection')}
+            {t('घर से सैंपल कलेक्शन बुक करें', 'Book Home Sample Collection')}
           </button>
 
           {user && (
