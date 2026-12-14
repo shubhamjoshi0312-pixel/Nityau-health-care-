@@ -202,22 +202,54 @@ class VideoConsultationsService {
 
     try {
       return await prisma.$transaction(async (tx) => {
+        // Re-read the encounter inside the serializable transaction. The earlier
+        // read only validates the request; it must not authorize accepting a call
+        // that the patient cancelled (or the doctor rejected) in the meantime.
+        const currentEncounter = await tx.consultationEncounter.findUnique({
+          where: { id: encounterId },
+        });
+        if (
+          !currentEncounter ||
+          currentEncounter.doctorUserId !== doctorUserId ||
+          currentEncounter.mode !== ConsultationEncounterMode.VIDEO ||
+          currentEncounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
+          !['REQUESTED', 'ACCEPTED'].includes(currentEncounter.videoCallStatus)
+        ) {
+          throw AppError.conflict('This video consultation is no longer available for acceptance.');
+        }
+
         const existingForEncounter = await tx.videoConsultationCallLock.findUnique({
           where: { encounterId },
         });
         if (existingForEncounter) {
-          if (existingForEncounter.doctorUserId === doctorUserId) {
+          if (
+            existingForEncounter.doctorUserId === doctorUserId &&
+            currentEncounter.videoCallStatus === 'ACCEPTED'
+          ) {
             return { encounterId, callStatus: 'IN_CALL' as const, acceptedAt: existingForEncounter.acceptedAt };
           }
           throw AppError.conflict('This consultation has already been accepted.');
         }
+        if (currentEncounter.videoCallStatus !== 'REQUESTED') {
+          throw AppError.conflict('This video consultation is not waiting for acceptance.');
+        }
+
         const lock = await tx.videoConsultationCallLock.create({
           data: { doctorUserId, encounterId },
         });
-        await tx.consultationEncounter.update({
-          where: { id: encounterId },
+        const accepted = await tx.consultationEncounter.updateMany({
+          where: {
+            id: encounterId,
+            doctorUserId,
+            mode: ConsultationEncounterMode.VIDEO,
+            status: ConsultationEncounterStatus.IN_PROGRESS,
+            videoCallStatus: 'REQUESTED',
+          },
           data: { videoCallStatus: 'ACCEPTED' },
         });
+        if (accepted.count !== 1) {
+          throw AppError.conflict('This video consultation changed before it could be accepted.');
+        }
         return { encounterId, callStatus: 'IN_CALL' as const, acceptedAt: lock.acceptedAt };
       }, { isolationLevel: 'Serializable' });
     } catch (error) {
