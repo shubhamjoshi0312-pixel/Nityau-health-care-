@@ -174,9 +174,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         >
           ← {t('मुखपृष्ठ पर वापस जाएं', 'Back to Home')}
         </button>
-        <span className="badge badge-gold">
-          {t('सुरक्षित मेमोरी सत्र (Zero localStorage)', 'Volatile Memory Auth')}
-        </span>
       </div>
 
       <div className="card">
@@ -207,13 +204,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
         <h1 style={{ fontSize: '1.45rem', marginBottom: '0.35rem' }}>
           {mode === 'LOGIN'
-            ? t('अपने नित्यायु खाते में लॉगिन करें', 'Sign In to Your NityaAyu Account')
+            ? t('अपने आयुव्द्वार खाते में लॉगिन करें', 'Sign In to Your AYUVDWAR Account')
             : t('नया रोगी या पार्टनर खाता बनाएं', 'Create a Patient or Partner Account')}
         </h1>
         <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.92rem', marginBottom: '1.25rem' }}>
           {t(
-            'आपका सत्र टोकन केवल सुरक्षित मेमोरी और HttpOnly कुकी में रहता है — ब्राउज़र स्टोरेज में कभी सहेजा नहीं जाता।',
-            'Your session token is kept strictly in volatile memory and same-origin HttpOnly cookies — never stored in localStorage.'
+            'अपने मोबाइल नंबर और पासवर्ड से सुरक्षित रूप से लॉगिन करें। आपकी जानकारी की गोपनीयता और सुरक्षा हमारी प्राथमिकता है।',
+            'Sign in securely with your mobile number and password. Protecting your personal information is our priority.'
           )}
         </p>
 
