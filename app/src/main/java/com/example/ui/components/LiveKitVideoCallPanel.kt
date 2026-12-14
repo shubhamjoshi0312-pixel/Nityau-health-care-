@@ -204,6 +204,31 @@ fun LiveKitVideoCallPanel(
             }
           }
         ) { Text(if (isHindi) "वीडियो कॉल में जुड़ें" else "Join video call") }
+        Button(
+          enabled = !busy,
+          onClick = {
+            scope.launch {
+              busy = true
+              val endPath = if (role == "DOCTOR") {
+                "/api/v1/doctor/consultations/$encounterId/video-call/end"
+              } else {
+                "/api/v1/patient/video-consultations/$encounterId/video-call/end"
+              }
+              val result = backendClient.executeJsonRequest(
+                method = "POST",
+                path = endPath,
+                responseParser = { it }
+              )
+              if (result is BackendApiResult.Success) {
+                runCatching { room.disconnect() }
+                onCallEnded()
+              } else {
+                status = if (isHindi) "कॉल अनुरोध समाप्त नहीं हुआ। दोबारा कोशिश करें।" else "The call request could not be ended. Please retry."
+              }
+              busy = false
+            }
+          }
+        ) { Text(if (isHindi) "कॉल अनुरोध रद्द करें" else "Cancel call request") }
       }
     }
   }
