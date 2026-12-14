@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
 import { LabMasterTestLibrarySection } from '../components/LabMasterTestLibrarySection';
@@ -11,6 +11,12 @@ import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { formatPaiseToInr } from '../i18n/translations';
+
+const PartnerMedicalRecordsSection = lazy(() =>
+  import('../components/PartnerMedicalRecordsSection').then((m) => ({
+    default: m.PartnerMedicalRecordsSection,
+  }))
+);
 
 interface PartnerOnboardingPageProps {
   onNavigate: (route: AppPageRoute) => void;
@@ -1354,6 +1360,12 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   </div>
                 )}
               </section>}
+              <Suspense fallback={<div className="card">{t('मेडिकल रिकॉर्ड और लैब रिपोर्ट पैनल लोड हो रहा है…', 'Loading medical records and lab reports…')}</div>}>
+                <PartnerMedicalRecordsSection
+                  partnerCategory={workspace.profile.partnerCategory}
+                  isVerifiedApproved={workspace.profile.verificationStatus === 'VERIFIED_APPROVED'}
+                />
+              </Suspense>
                 </>
               )}
             </div>
