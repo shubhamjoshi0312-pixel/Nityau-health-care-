@@ -20,19 +20,20 @@ import kotlinx.coroutines.launch
 
 
 private fun partnerVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
+  "DRAFT" -> if (isHindi) "प्रोफ़ाइल अधूरी" else "Profile draft"
+  "PENDING_ADMIN_REVIEW" -> if (isHindi) "एडमिन सत्यापन लंबित" else "Awaiting administrator review"
   "VERIFIED_APPROVED" -> if (isHindi) "सत्यापित और स्वीकृत" else "Verified and approved"
-  "PENDING_VERIFICATION" -> if (isHindi) "सत्यापन लंबित" else "Verification pending"
+  "CHANGES_REQUESTED" -> if (isHindi) "सुधार आवश्यक" else "Changes requested"
   "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
-  "NEEDS_CORRECTION" -> if (isHindi) "सुधार आवश्यक" else "Correction required"
   "SUSPENDED" -> if (isHindi) "अस्थायी रूप से रोका गया" else "Suspended"
   else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
 }
 
 private fun partnerServiceApprovalLabel(value: String?, isHindi: Boolean): String = when (value) {
   "APPROVED" -> if (isHindi) "स्वीकृत" else "Approved"
-  "PENDING_APPROVAL", "READY_FOR_REVIEW" -> if (isHindi) "मंजूरी लंबित" else "Awaiting approval"
+  "PENDING_APPROVAL" -> if (isHindi) "मंजूरी लंबित" else "Awaiting approval"
   "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
-  "DRAFT" -> if (isHindi) "अधूरा मसौदा" else "Draft"
+  "SUSPENDED" -> if (isHindi) "अस्थायी रूप से रोका गया" else "Suspended"
   null -> if (isHindi) "अभी चयनित नहीं" else "Not selected"
   else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
 }
