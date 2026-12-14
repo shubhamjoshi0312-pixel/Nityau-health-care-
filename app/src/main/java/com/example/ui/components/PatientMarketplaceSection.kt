@@ -35,6 +35,22 @@ import kotlinx.coroutines.launch
  * 6. View booking status & history, submit Manual UTR payments (`PAYMENT_PENDING_VERIFICATION` until
  *    Finance Admin verification), and view patient-only 6-digit Completion OTP or confirm completion.
  */
+private fun paymentVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING" -> if (isHindi) "सत्यापन लंबित" else "Verification pending"
+  "VERIFIED" -> if (isHindi) "सत्यापित" else "Verified"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun marketplaceDeliveryModeLabel(value: String, isHindi: Boolean): String = when (value) {
+  "HOME_VISIT", "HOME_COLLECTION" -> if (isHindi) "घर पर सेवा / सैंपल कलेक्शन" else "Home visit / sample collection"
+  "CLINIC_OR_FACILITY", "CENTER_VISIT", "LAB_WALK_IN" -> if (isHindi) "केंद्र पर सेवा" else "At the centre"
+  "TELECONSULTATION" -> if (isHindi) "वीडियो परामर्श" else "Video consultation"
+  "SAMPLE_PICKUP" -> if (isHindi) "सैंपल कलेक्शन" else "Sample collection"
+  "MEDICINE_DELIVERY" -> if (isHindi) "दवा डिलीवरी" else "Medicine delivery"
+  else -> if (isHindi) "सेवा का तरीका" else "Service mode"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PatientMarketplaceSection(
@@ -1131,7 +1147,7 @@ fun PatientMarketplaceSection(
                       color = TextDark
                     )
                     StatusPill(
-                      text = booking.bookingStatus,
+                      text = marketplaceBookingStatusLabel(booking.bookingStatus, isHindi),
                       bg = if (booking.bookingStatus == "COMPLETED") SuccessLight else WarningLight,
                       textColor = if (booking.bookingStatus == "COMPLETED") SuccessGreen else WarningAmber
                     )
@@ -1148,9 +1164,9 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "भुगतान स्थिति: ${booking.paymentStatus} • रिफंड स्थिति: ${booking.refundStatus}"
+                      "भुगतान स्थिति: ${marketplacePaymentStatusLabel(booking.paymentStatus, true)} • रिफंड स्थिति: ${marketplaceRefundStatusLabel(booking.refundStatus, true)}"
                     else
-                      "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
+                      "Payment Status: ${marketplacePaymentStatusLabel(booking.paymentStatus, false)} • Refund Status: ${marketplaceRefundStatusLabel(booking.refundStatus, false)}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
