@@ -218,6 +218,26 @@ class VideoConsultationsService {
           throw AppError.conflict('This video consultation is no longer available for acceptance.');
         }
 
+        const currentConsent = await tx.patientConsent.findUnique({
+          where: {
+            patientUserId_purpose: {
+              patientUserId: patient.userId,
+              purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+            },
+          },
+        });
+        if (
+          !currentConsent ||
+          !currentConsent.isGranted ||
+          !currentConsent.grantedAt ||
+          currentConsent.revokedAt ||
+          currentConsent.id !== currentEncounter.consentId ||
+          !currentEncounter.consentGrantedAtSnapshot ||
+          currentConsent.grantedAt.getTime() !== currentEncounter.consentGrantedAtSnapshot.getTime()
+        ) {
+          throw AppError.forbidden('Active patient clinical consultation consent is required.');
+        }
+
         const existingForEncounter = await tx.videoConsultationCallLock.findUnique({
           where: { encounterId },
         });
