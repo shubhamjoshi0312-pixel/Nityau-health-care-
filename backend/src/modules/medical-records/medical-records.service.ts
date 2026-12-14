@@ -1910,8 +1910,12 @@ export class MedicalRecordsService {
     });
 
     let createdDoc: Awaited<ReturnType<typeof prisma.medicalDocument.create>>;
+    let updatedSampleRow: Record<string, any>;
+    let previousReports: Array<Record<string, any>>;
     try {
       const persisted = await runSerializableTransaction(async (tx) => {
+        // Recheck duplicates inside the serializable transaction. Concurrent
+        // uploads for one booking are ordered by PostgreSQL predicate locking.
         const activeReports = await tx.medicalDocument.findMany({
           where: {
             marketplaceBookingId: booking.id,
@@ -1920,7 +1924,6 @@ export class MedicalRecordsService {
           },
           orderBy: { createdAt: 'desc' },
         });
-
         const duplicateByChecksum = activeReports.find(
           (doc) => doc.checksumSha256 === checksumSha256
         );
@@ -1966,13 +1969,127 @@ export class MedicalRecordsService {
             status: MedicalDocumentStatus.ACTIVE,
           },
         });
-        return { document, activeReports };
+
+        const existingSample = await tx.labSampleTracking.findUnique({
+          where: { marketplaceBookingId: booking.id },
+        });
+        const now = new Date();
+        const resolvedBarcode = requestedBarcode;
+        const resolvedSampleType =
+          input.sampleType || existingSample?.sampleType || 'BLOOD';
+        const currentEvents = this.parseSampleEventHistory(
+          existingSample?.eventHistoryJson
+        );
+        const reportReadyEvent = {
+          id: crypto.randomUUID(),
+          status: 'REPORT_READY',
+          sampleBarcode: resolvedBarcode,
+          sampleType: resolvedSampleType,
+          reason: null,
+          notes: `Verified lab report uploaded: ${input.title} (${safeFileName})`,
+          actorUserId: userId,
+          actorName: labProfile.displayName,
+          timestamp: now.toISOString(),
+        };
+
+        const sampleRow = existingSample
+          ? await tx.labSampleTracking.update({
+              where: { id: existingSample.id },
+              data: {
+                sampleBarcode: resolvedBarcode,
+                sampleType: resolvedSampleType,
+                status: 'REPORT_READY',
+                statusReason: null,
+                collectedAt: existingSample.collectedAt ?? null,
+                reportReadyAt: existingSample.reportReadyAt ?? now,
+                eventHistoryJson: JSON.stringify([
+                  ...currentEvents,
+                  reportReadyEvent,
+                ]),
+                updatedByUserId: userId,
+              },
+            })
+          : await tx.labSampleTracking.create({
+              data: {
+                marketplaceBookingId: booking.id,
+                partnerProfileId: labProfile.id,
+                patientId: patient.id,
+                patientUserId: patient.userId,
+                sampleType: resolvedSampleType,
+                sampleBarcode: resolvedBarcode,
+                collectionMode: 'HOME_COLLECTION',
+                collectionAddress: booking.serviceAddressLine ?? null,
+                status: 'REPORT_READY',
+                collectedAt: null,
+                reportReadyAt: now,
+                eventHistoryJson: JSON.stringify([reportReadyEvent]),
+                updatedByUserId: userId,
+              },
+            });
+
+        await tx.medicalDocumentAccessLog.create({
+          data: {
+            documentId: document.id,
+            shareId: null,
+            accessorUserId: userId,
+            accessorRole: role,
+            accessorName: labProfile.displayName,
+            actionType: 'LAB_PARTNER_UPLOADED_REPORT',
+            ipAddress: trace?.ipAddress ?? null,
+            userAgent: trace?.userAgent ?? null,
+          },
+        });
+
+        await auditService.record(
+          {
+            actorId: userId,
+            action: AuditAction.LAB_REPORT_UPLOADED,
+            resourceType: 'MedicalDocument',
+            resourceId: document.id,
+            ipAddress: trace?.ipAddress,
+            userAgent: trace?.userAgent,
+            details: {
+              bookingId: booking.id,
+              partnerProfileId: labProfile.id,
+              patientId: patient.id,
+              mimeType: document.mimeType,
+              fileSizeBytes: document.fileSizeBytes,
+              checksumSha256: document.checksumSha256,
+              sampleBarcode: resolvedBarcode,
+              replacedExisting: Boolean(input.replaceExisting),
+            },
+          },
+          tx
+        );
+
+        const archivedReports = input.replaceExisting ? activeReports : [];
+        if (archivedReports.length > 0) {
+          const replaceCutoff = new Date();
+          for (const oldDoc of archivedReports) {
+            await tx.medicalDocument.update({
+              where: { id: oldDoc.id },
+              data: {
+                status: MedicalDocumentStatus.DELETED,
+                deletedAt: replaceCutoff,
+                deletedByUserId: userId,
+              },
+            });
+          }
+        }
+
+        return {
+          document,
+          sampleRow,
+          archivedReports,
+        };
       });
+
       createdDoc = persisted.document;
-      existingBookingReports = persisted.activeReports;
+      updatedSampleRow = persisted.sampleRow;
+      previousReports = persisted.archivedReports;
     } catch (persistError) {
-      // A concurrent duplicate or a DB failure must not leave an orphan Drive
-      // object. Preserve the original failure if best-effort cleanup also fails.
+      // Document, sample status, access log, audit record and report replacement
+      // are one DB transaction. If any step fails, remove the uploaded Drive file.
       try {
         await this.storageProvider.deletePatientDocument({
           driveFileId: uploadResult.driveFileId,
@@ -1983,158 +2100,15 @@ export class MedicalRecordsService {
       throw persistError;
     }
 
-    // Automatically advance or initialize the booking's LabSampleTracking to REPORT_READY
-    const existingSample = await prisma.labSampleTracking.findUnique({
-      where: { marketplaceBookingId: booking.id },
-    });
-    const now = new Date();
-    const resolvedBarcode = requestedBarcode;
-    const resolvedSampleType =
-      input.sampleType || existingSample?.sampleType || 'BLOOD';
-    const currentEvents = this.parseSampleEventHistory(
-      existingSample?.eventHistoryJson
-    );
-    const reportReadyEvent = {
-      id: crypto.randomUUID(),
-      status: 'REPORT_READY',
-      sampleBarcode: resolvedBarcode,
-      sampleType: resolvedSampleType,
-      reason: null,
-      notes: `Verified lab report uploaded: ${input.title} (${safeFileName})`,
-      actorUserId: userId,
-      actorName: labProfile.displayName,
-      timestamp: now.toISOString(),
-    };
-    let updatedSampleRow: Record<string, any>;
-    try {
-      updatedSampleRow = existingSample
-        ? await prisma.labSampleTracking.update({
-            where: { id: existingSample.id },
-            data: {
-              sampleBarcode: resolvedBarcode,
-              sampleType: resolvedSampleType,
-              status: 'REPORT_READY',
-              statusReason: null,
-              collectedAt: existingSample.collectedAt ?? null,
-              reportReadyAt: existingSample.reportReadyAt ?? now,
-              eventHistoryJson: JSON.stringify([
-                ...currentEvents,
-                reportReadyEvent,
-              ]),
-              updatedByUserId: userId,
-            },
-          })
-        : await prisma.labSampleTracking.create({
-            data: {
-              marketplaceBookingId: booking.id,
-              partnerProfileId: labProfile.id,
-              patientId: patient.id,
-              patientUserId: patient.userId,
-              sampleType: resolvedSampleType,
-              sampleBarcode: resolvedBarcode,
-              collectionMode: 'HOME_COLLECTION',
-              collectionAddress: booking.serviceAddressLine ?? null,
-              status: 'REPORT_READY',
-              collectedAt: null,
-              reportReadyAt: now,
-              eventHistoryJson: JSON.stringify([reportReadyEvent]),
-              updatedByUserId: userId,
-            },
-          });
-    } catch (samplePersistError) {
-      // Do not leave a patient-visible ACTIVE report when its sample tracking
-      // transition failed. Retire the new document first, then remove its
-      // private Drive object best-effort while preserving the original error.
-      try {
-        await prisma.medicalDocument.update({
-          where: { id: createdDoc.id },
-          data: {
-            status: MedicalDocumentStatus.DELETED,
-            deletedAt: new Date(),
-            deletedByUserId: userId,
-          },
-        });
-      } catch {
-        try {
-          await prisma.medicalDocument.delete({
-            where: { id: createdDoc.id },
-          });
-        } catch {
-          // A failed DB compensation is surfaced through reconciliation/audit.
-        }
-      }
+    // Delete superseded private Drive objects only after the DB transaction commits.
+    for (const oldDoc of previousReports) {
       try {
         await this.storageProvider.deletePatientDocument({
-          driveFileId: uploadResult.driveFileId,
+          driveFileId: oldDoc.driveFileId,
         });
       } catch {
-        // Private storage cleanup is best-effort; never mask the DB error.
-      }
-      throw samplePersistError;
-    }
-
-    await prisma.medicalDocumentAccessLog.create({
-      data: {
-        documentId: createdDoc.id,
-        shareId: null,
-        accessorUserId: userId,
-        accessorRole: role,
-        accessorName: labProfile.displayName,
-        actionType: 'LAB_PARTNER_UPLOADED_REPORT',
-        ipAddress: trace?.ipAddress ?? null,
-        userAgent: trace?.userAgent ?? null,
-      },
-    });
-
-    await auditService.record({
-      actorId: userId,
-      action: AuditAction.LAB_REPORT_UPLOADED,
-      resourceType: 'MedicalDocument',
-      resourceId: createdDoc.id,
-      ipAddress: trace?.ipAddress,
-      userAgent: trace?.userAgent,
-      details: {
-        bookingId: booking.id,
-        partnerProfileId: labProfile.id,
-        patientId: patient.id,
-        mimeType: createdDoc.mimeType,
-        fileSizeBytes: createdDoc.fileSizeBytes,
-        checksumSha256: createdDoc.checksumSha256,
-        sampleBarcode: resolvedBarcode,
-        replacedExisting: Boolean(input.replaceExisting),
-      },
-    });
-
-    // Archive old versions only after the new report and its sample/audit records
-    // have been persisted. A failed new upload must never remove the patient's last
-    // working report. Keep the Drive deletion best-effort after the DB archive.
-    if (input.replaceExisting && existingBookingReports.length > 0) {
-      const replaceCutoff = new Date();
-      // Archive all prior DB versions atomically. If any update fails, none of
-      // the old reports are hidden from the patient.
-      await prisma.$transaction(async (tx) => {
-        for (const oldDoc of existingBookingReports) {
-          await tx.medicalDocument.update({
-            where: { id: oldDoc.id },
-            data: {
-              status: MedicalDocumentStatus.DELETED,
-              deletedAt: replaceCutoff,
-              deletedByUserId: userId,
-            },
-          });
-        }
-      });
-
-      // External Drive cleanup happens only after the DB archive commits.
-      for (const oldDoc of existingBookingReports) {
-        try {
-          await this.storageProvider.deletePatientDocument({
-            driveFileId: oldDoc.driveFileId,
-          });
-        } catch {
-          // A stale private Drive object is safer than deleting the new report
-          // or making the replacement inaccessible.
-        }
+        // The old record is archived; a stale private Drive object is safer
+        // than deleting the newly committed report.
       }
     }
 
