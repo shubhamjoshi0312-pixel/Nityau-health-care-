@@ -363,7 +363,7 @@ fun AuthScreen(
   var hasAttemptedSubmit by remember { mutableStateOf(false) }
 
   // Staff role
-  val staffRoles = listOf("Staff Nurse (स्टाफ नर्स)", "Medical Officer (चिकित्सा अधिकारी)", "ANM / ASHA Worker")
+  val staffRoles = listOf("Staff Nurse (स्टाफ नर्स)", "Medical Officer (चिकित्सा अधिकारी)", "ANM / ASHA Worker", "Lab Partner (लैब पार्टनर)", "Phlebotomist (फ्लेबोटोमिस्ट)", "Super Admin (सुपर एडमिन)")
   var selectedStaffRole by remember { mutableStateOf(staffRoles[0]) }
 
   var errorMessage by remember(initialSessionNotice) { mutableStateOf(initialSessionNotice) }
