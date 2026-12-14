@@ -49,6 +49,15 @@ const sampleTypeLabel = (value: string, translate: (hi: string, en: string) => s
   return label ? translate(label[0], label[1]) : translate('अन्य नमूना', 'Other specimen');
 };
 
+
+const payoutVerificationLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    PENDING_VERIFICATION: ['सत्यापन लंबित', 'Verification pending'], VERIFIED: ['सत्यापित', 'Verified'], REJECTED: ['अस्वीकृत', 'Rejected'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
+};
+
 const SAMPLE_STATUS_OPTIONS: Array<{
   value: LabSampleStatusType;
   hi: string;
@@ -1510,7 +1519,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   {payoutSummary.upiPayoutAccounts
                     .map(
                       (a) =>
-                        `${a.beneficiaryName} (${a.upiVpaMasked} • ${a.verificationStatus})`
+                        `${a.beneficiaryName} (${a.upiVpaMasked} • ${payoutVerificationLabel(a.verificationStatus, t)})`
                     )
                     .join(' | ')}
                 </div>
