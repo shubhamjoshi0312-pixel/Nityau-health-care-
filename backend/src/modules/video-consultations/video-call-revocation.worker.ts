@@ -152,6 +152,7 @@ export async function reconcileInvalidVideoCalls(): Promise<{ scanned: number; r
     try {
       if (call.videoCallStatus === 'ACCEPTED') {
         await markCallEndedAwaitingRevocation(call.encounterId);
+      }
       const roomName = `ayu-enc-${call.encounterId}`;
       await removeCallParticipants(roomName, call.patientUserId, call.doctorUserId);
       await closeCallAfterRemoteRemoval(call.encounterId);
