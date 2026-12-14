@@ -60,7 +60,6 @@ async function findInvalidAcceptedVideoCalls() {
   const encounters = await prisma.consultationEncounter.findMany({
     where: {
       mode: ConsultationEncounterMode.VIDEO,
-      status: ConsultationEncounterStatus.IN_PROGRESS,
       videoCallStatus: 'ACCEPTED',
     },
     orderBy: { startedAt: 'asc' },
@@ -92,7 +91,12 @@ async function findInvalidAcceptedVideoCalls() {
       consent.grantedAt.getTime() === encounter.consentGrantedAtSnapshot.getTime()
     );
 
-    if (!consentSnapshotMatches || !doctor?.isActive || !patientUser?.isActive) {
+    if (
+      encounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
+      !consentSnapshotMatches ||
+      !doctor?.isActive ||
+      !patientUser?.isActive
+    ) {
       invalid.push({
         encounterId: encounter.id,
         patientUserId: patient?.userId ?? null,
@@ -110,7 +114,8 @@ async function closeCallAfterRemoteRemoval(encounterId: string): Promise<void> {
       data: { videoCallStatus: 'ENDED' },
     });
     if (changed.count > 0) {
-      await tx.videoConsultationCallLock.delete({ where: { encounterId } });
+      const lock = await tx.videoConsultationCallLock.findUnique({ where: { encounterId } });
+      if (lock) await tx.videoConsultationCallLock.delete({ where: { encounterId } });
     }
   });
 }
@@ -146,7 +151,12 @@ export function startVideoCallRevocationReconciler(): () => void {
   const run = async () => {
     if (stopped || running) return;
     running = true;
-    try { await reconcileInvalidVideoCalls(); } catch {
+    try {
+      const result = await reconcileInvalidVideoCalls();
+      if (result.scanned > 0) {
+        console.info(JSON.stringify({ event: 'video_call_revocation_reconciled', ...result }));
+      }
+    } catch {
       // Transient database/configuration errors must not crash the HTTP server.
     } finally { running = false; }
   };
