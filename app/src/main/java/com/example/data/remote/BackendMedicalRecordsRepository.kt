@@ -239,7 +239,7 @@ class BackendMedicalRecordsRepository(
         status = json.optString("status", "SAMPLE_COLLECTED"),
         timestamp = json.optString("timestamp"),
         actorUserId = json.optString("actorUserId"),
-        barcode = json.optString("barcode"),
+        barcode = json.optString("sampleBarcode", json.optString("barcode")),
         sampleType = json.optString("sampleType", "BLOOD"),
         reason = json.optString("reason").takeIf { it.isNotBlank() && it != "null" },
         notes = json.optString("notes").takeIf { it.isNotBlank() && it != "null" }
@@ -670,6 +670,7 @@ class BackendMedicalRecordsRepository(
     sampleBarcode: String,
     status: String,
     reason: String? = null,
+    collectionMode: String = "HOME_COLLECTION",
     collectorName: String? = null,
     notes: String? = null,
     collectorPhone: String? = null
@@ -678,6 +679,7 @@ class BackendMedicalRecordsRepository(
       put("sampleType", sampleType.trim().uppercase())
       put("sampleBarcode", sampleBarcode.trim().uppercase())
       put("status", status.trim().uppercase())
+      put("collectionMode", collectionMode.trim().uppercase())
       if (!reason.isNullOrBlank()) put("reason", reason.trim())
       if (!collectorName.isNullOrBlank()) put("collectorName", collectorName.trim())
       if (!collectorPhone.isNullOrBlank()) put("collectorPhone", collectorPhone.trim())
