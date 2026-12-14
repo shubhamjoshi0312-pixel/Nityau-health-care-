@@ -1537,6 +1537,63 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       'A failed replacement must not append an access log for the rolled-back report'
     );
 
+    // Two simultaneous first uploads must not both become active reports.
+    // Clear the prior report so both requests pass the preflight read before their
+    // serialized database transactions re-check the committed active-report state.
+    await prisma.medicalDocument.update({
+      where: { id: activeReportBeforeFailure!.id },
+      data: { status: 'DELETED' },
+    });
+    const driveFileCountBeforeConcurrent = driveFilesById.size;
+    const concurrentUploadBodies = [
+      {
+        bookingId: booking.id,
+        title: 'Concurrent Lab Report A',
+        reportDate: '2026-11-23',
+        fileName: 'concurrent_report_a.pdf',
+        mimeType: 'application/pdf',
+        fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+        sampleBarcode: 'NA-HBA1C-7701',
+        sampleType: 'BLOOD',
+      },
+      {
+        bookingId: booking.id,
+        title: 'Concurrent Lab Report B',
+        reportDate: '2026-11-23',
+        fileName: 'concurrent_report_b.pdf',
+        mimeType: 'application/pdf',
+        fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+        sampleBarcode: 'NA-HBA1C-7701',
+        sampleType: 'BLOOD',
+      },
+    ];
+    const concurrentUploads = await Promise.all(
+      concurrentUploadBodies.map((body) =>
+        sendRequest(baseUrl, 'POST', '/api/v1/partner/medical-records/lab-reports', {
+          token: labUser.token,
+          body,
+        })
+      )
+    );
+    assert.deepEqual(
+      concurrentUploads.map((response) => response.status).sort(),
+      [201, 409],
+      'Only one concurrent first report upload may win; the other must see the committed active report'
+    );
+    const activeReportsAfterConcurrentUploads = await prisma.medicalDocument.findMany({
+      where: {
+        marketplaceBookingId: booking.id,
+        sourceType: 'LAB_PARTNER_UPLOADED',
+        status: 'ACTIVE',
+      },
+    });
+    assert.equal(activeReportsAfterConcurrentUploads.length, 1);
+    assert.equal(
+      driveFilesById.size,
+      driveFileCountBeforeConcurrent + 1,
+      'The losing concurrent upload must clean up its private Drive file'
+    );
+
     // Duplicate upload with same booking + title/checksum when replaceExisting=false -> 409 CONFLICT
     const duplicateUpload = await sendRequest(
       baseUrl,
