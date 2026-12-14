@@ -178,9 +178,10 @@ fun LiveKitVideoCallPanel(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Button(onClick = {
             if (!busy) {
+              busy = true
               scope.launch {
-                val nextEnabled = !microphoneEnabled
                 try {
+                  val nextEnabled = !microphoneEnabled
                   room.localParticipant.setMicrophoneEnabled(nextEnabled)
                   microphoneEnabled = nextEnabled
                   status = if (nextEnabled) {
@@ -190,15 +191,18 @@ fun LiveKitVideoCallPanel(
                   }
                 } catch (_: Exception) {
                   status = if (isHindi) "माइक्रोफोन सेटिंग नहीं बदल सकी। दोबारा कोशिश करें।" else "Could not change microphone setting. Please retry."
+                } finally {
+                  busy = false
                 }
               }
             }
           }, enabled = !busy) { Text(if (microphoneEnabled) if (isHindi) "माइक बंद" else "Mute mic" else if (isHindi) "माइक चालू" else "Unmute mic") }
           Button(onClick = {
             if (!busy) {
+              busy = true
               scope.launch {
-                val nextEnabled = !cameraEnabled
                 try {
+                  val nextEnabled = !cameraEnabled
                   room.localParticipant.setCameraEnabled(nextEnabled)
                   cameraEnabled = nextEnabled
                   status = if (nextEnabled) {
@@ -208,6 +212,8 @@ fun LiveKitVideoCallPanel(
                   }
                 } catch (_: Exception) {
                   status = if (isHindi) "कैमरा सेटिंग नहीं बदल सकी। दोबारा कोशिश करें।" else "Could not change camera setting. Please retry."
+                } finally {
+                  busy = false
                 }
               }
             }
