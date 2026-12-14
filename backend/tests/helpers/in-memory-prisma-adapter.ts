@@ -115,6 +115,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'clinicalPrescriptionVersion',
   'clinicalPrescriptionNotification',
   'consultationEncounter',
+  'videoConsultationCallLock',
   'clinicalNotificationOutbox',
 ];
 
