@@ -43,6 +43,23 @@ const sampleStatusLabel = (value: string, translate: (hi: string, en: string) =>
   return label ? translate(label[0], label[1]) : translate('अपडेट आवश्यक', 'Update required');
 };
 
+function nextLabSampleStatuses(currentStatus?: string | null): LabSampleStatusType[] {
+  switch (currentStatus || 'PENDING_COLLECTION') {
+    case 'PENDING_COLLECTION':
+      return ['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED', 'REJECTED'];
+    case 'SAMPLE_COLLECTED':
+      return ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'];
+    case 'RECEIVED_AT_LAB':
+      return ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'];
+    case 'PROCESSING':
+      return ['RECOLLECTION_REQUIRED', 'REJECTED'];
+    case 'RECOLLECTION_REQUIRED':
+      return ['SAMPLE_COLLECTED', 'REJECTED'];
+    default:
+      return [];
+  }
+}
+
 const SAMPLE_STATUS_OPTIONS: Array<{
   value: LabSampleStatusType;
   hi: string;
@@ -223,14 +240,27 @@ export const PartnerMedicalRecordsSection: React.FC<
     [eligibleBookings, selectedBookingId]
   );
 
+  const allowedSampleStatuses = useMemo(
+    () =>
+      nextLabSampleStatuses(
+        selectedBooking?.sampleTracking?.status ?? selectedBooking?.sampleStatus
+      ),
+    [selectedBooking]
+  );
+  const canUpdateSample = allowedSampleStatuses.length > 0;
+
   // Sync sample tracking form fields whenever selected booking changes
   useEffect(() => {
     if (!selectedBooking) return;
     const tracking = selectedBooking.sampleTracking;
     if (tracking) {
       setSampleType(tracking.sampleType || 'BLOOD');
-      setSampleBarcode(tracking.sampleBarcode || '');
-      setSampleStatus(tracking.status || 'SAMPLE_COLLECTED');
+      setSampleBarcode(
+        tracking.status === 'RECOLLECTION_REQUIRED'
+          ? `AYU-LAB-${selectedBooking.bookingId.slice(0, 8).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`
+          : tracking.sampleBarcode || ''
+      );
+      setSampleStatus(allowedSampleStatuses[0] ?? 'SAMPLE_COLLECTED');
       setCollectionMode(
         tracking.collectionMode === 'LAB_WALK_IN'
           ? 'LAB_WALK_IN'
@@ -241,7 +271,7 @@ export const PartnerMedicalRecordsSection: React.FC<
       setCollectionAddress(
         tracking.collectionAddress || selectedBooking.serviceAddressLine || ''
       );
-      setSampleReason(tracking.statusReason || '');
+      setSampleReason('');
       setSampleNotes(tracking.collectionNotes || '');
     } else {
       const defaultBarcode = `AYU-LAB-${selectedBooking.bookingId
@@ -249,7 +279,7 @@ export const PartnerMedicalRecordsSection: React.FC<
         .toUpperCase()}`;
       setSampleType('BLOOD');
       setSampleBarcode(defaultBarcode);
-      setSampleStatus('SAMPLE_COLLECTED');
+      setSampleStatus(allowedSampleStatuses[0] ?? 'SAMPLE_COLLECTED');
       setCollectionMode(
         selectedBooking.deliveryMode === 'CLINIC_OR_FACILITY'
           ? 'LAB_WALK_IN'
@@ -260,7 +290,7 @@ export const PartnerMedicalRecordsSection: React.FC<
       setSampleReason('');
       setSampleNotes('');
     }
-  }, [selectedBooking]);
+  }, [selectedBooking, allowedSampleStatuses]);
 
   const handleUpdateSampleStatus = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -992,7 +1022,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                           setSampleStatus(e.target.value as LabSampleStatusType)
                         }
                       >
-                        {SAMPLE_STATUS_OPTIONS.map((opt) => (
+                        {SAMPLE_STATUS_OPTIONS.filter((opt) => allowedSampleStatuses.includes(opt.value)).map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
                           </option>
@@ -1082,7 +1112,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={isUpdatingSample}
+                    disabled={!canUpdateSample || isUpdatingSample}
                   >
                     {isUpdatingSample
                       ? t('सैंपल स्थिति सहेजी जा रही है...', 'Saving sample status...')
