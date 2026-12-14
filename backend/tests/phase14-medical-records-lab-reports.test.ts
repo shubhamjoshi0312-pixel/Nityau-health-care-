@@ -1311,7 +1311,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         token: labUserA.token,
         body: {
           sampleType: 'BLOOD',
-          sampleBarcode: 'NA-BC-90003',
+          sampleBarcode: 'NA-BC-REJECT-02',
           status: 'SAMPLE_COLLECTED',
         },
       }
@@ -1325,7 +1325,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         token: labUserA.token,
         body: {
           sampleType: 'BLOOD',
-          sampleBarcode: 'NA-BC-90003',
+          sampleBarcode: 'NA-BC-REJECT-02',
           status: 'REJECTED',
           reason: 'Specimen integrity compromised; unsafe to process',
         },
@@ -1340,7 +1340,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         token: labUserA.token,
         body: {
           sampleType: 'BLOOD',
-          sampleBarcode: 'NA-BC-90003',
+          sampleBarcode: 'NA-BC-REJECT-02',
           status: 'PROCESSING',
         },
       }
