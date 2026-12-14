@@ -89,9 +89,11 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         return next;
       });
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('टेस्ट सूची लोड नहीं हो सकी। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The test library could not be loaded. Check your connection and try again.')
+      );
     } finally {
       setIsLoading(false);
     }
@@ -186,9 +188,11 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         onCatalogChanged();
       }
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('टेस्ट सेव नहीं हुआ। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The test could not be saved. Check your connection and try again.')
+      );
     } finally {
       setBusyTestCode(null);
     }
@@ -251,7 +255,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         <div className="alert alert-warning" role="status" style={{ marginBottom: '1rem' }}>
           {t(
             'आप अभी केंद्रीय मास्टर टेस्ट लाइब्रेरी और संदर्भ श्रेणियाँ देख सकते हैं। आपकी लैब प्रोफ़ाइल Owner द्वारा KYC Verified होने के तुरंत बाद आप टेस्ट चुनकर मूल्य सबमिट कर सकेंगे।',
-            'You can browse the full Central Master Test Library and reference ranges now. Once your Lab KYC profile is KYC verification by the Owner, you can select tests and submit your lab-specific pricing.'
+            'You can browse the full Central Master Test Library and reference ranges now. Once the Owner verifies your Lab KYC profile, you can select tests and submit your lab-specific pricing.'
           )}
         </div>
       )}
