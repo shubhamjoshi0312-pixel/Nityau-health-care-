@@ -2077,22 +2077,30 @@ export class MedicalRecordsService {
     // working report. Keep the Drive deletion best-effort after the DB archive.
     if (input.replaceExisting && existingBookingReports.length > 0) {
       const replaceCutoff = new Date();
+      // Archive all prior DB versions atomically. If any update fails, none of
+      // the old reports are hidden from the patient.
+      await prisma.$transaction(async (tx) => {
+        for (const oldDoc of existingBookingReports) {
+          await tx.medicalDocument.update({
+            where: { id: oldDoc.id },
+            data: {
+              status: MedicalDocumentStatus.DELETED,
+              deletedAt: replaceCutoff,
+              deletedByUserId: userId,
+            },
+          });
+        }
+      });
+
+      // External Drive cleanup happens only after the DB archive commits.
       for (const oldDoc of existingBookingReports) {
-        await prisma.medicalDocument.update({
-          where: { id: oldDoc.id },
-          data: {
-            status: MedicalDocumentStatus.DELETED,
-            deletedAt: replaceCutoff,
-            deletedByUserId: userId,
-          },
-        });
         try {
           await this.storageProvider.deletePatientDocument({
             driveFileId: oldDoc.driveFileId,
           });
         } catch {
-          // The DB record is archived; a stale private Drive object is safer than
-          // deleting the new report or making the old report inaccessible early.
+          // A stale private Drive object is safer than deleting the new report
+          // or making the replacement inaccessible.
         }
       }
     }
