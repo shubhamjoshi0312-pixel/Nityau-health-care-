@@ -16,6 +16,13 @@ export const partnerApi = {
     });
   },
 
+  async updateOwnProfile(input: { isAcceptingBookings?: boolean }): Promise<MarketplacePartnerSummary> {
+    return apiRequest<MarketplacePartnerSummary>('/partner/marketplace/profile', {
+      method: 'PATCH',
+      body: input,
+    });
+  },
+
   async getWorkspace(): Promise<PartnerWorkspaceOverview> {
     return apiRequest<PartnerWorkspaceOverview>('/partner/marketplace/workspace', {
       method: 'GET',
@@ -82,6 +89,23 @@ export const partnerApi = {
     maxConcurrentCapacity: number;
   }): Promise<MarketplaceAvailabilitySlot> {
     return apiRequest<MarketplaceAvailabilitySlot>('/partner/marketplace/availability-slots', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  async updateAvailabilitySlot(
+    slotId: string,
+    input: { isBlocked?: boolean; maxConcurrentCapacity?: number }
+  ): Promise<MarketplaceAvailabilitySlot> {
+    return apiRequest<MarketplaceAvailabilitySlot>(`/partner/marketplace/availability-slots/${slotId}`, {
+      method: 'PATCH',
+      body: input,
+    });
+  },
+
+  async createPayoutRequest(input: { idempotencyKey: string; payoutAccountId: string }): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>('/partner/marketplace/payout-requests', {
       method: 'POST',
       body: input,
     });
