@@ -3,6 +3,7 @@ import {
   AuditAction,
   ConsentPurpose,
   MarketplaceBookingStatus,
+  LabSampleStatus,
   MedicalDocumentCategory,
   MedicalDocumentSourceType,
   MedicalDocumentStatus,
@@ -1262,6 +1263,17 @@ export class MedicalRecordsService {
       );
     }
 
+    const sampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    if (sampleTracking && sampleTracking.status !== LabSampleStatus.PROCESSING) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'Move the sample to PROCESSING before uploading the final laboratory report.',
+        409
+      );
+    }
+
     const safeFileName = sanitizeMedicalFileName(input.fileName, input.mimeType);
     const { fileBuffer, fileSizeBytes, checksumSha256 } =
       decodeAndVerifyMedicalFileBytes(input.fileContentBase64, input.mimeType);
@@ -1328,6 +1340,33 @@ export class MedicalRecordsService {
         userAgent: trace?.userAgent ?? null,
       },
     });
+
+    if (sampleTracking) {
+      const now = new Date();
+      let eventHistory: Array<Record<string, unknown>> = [];
+      try {
+        const parsed = JSON.parse(sampleTracking.eventHistoryJson ?? '[]');
+        if (Array.isArray(parsed)) eventHistory = parsed;
+      } catch {
+        eventHistory = [];
+      }
+      eventHistory.push({
+        status: LabSampleStatus.REPORT_READY,
+        at: now.toISOString(),
+        actorUserId: userId,
+        actorRole: role,
+      });
+      await prisma.labSampleTracking.update({
+        where: { id: sampleTracking.id },
+        data: {
+          status: LabSampleStatus.REPORT_READY,
+          reportReadyAt: now,
+          statusReason: null,
+          eventHistoryJson: JSON.stringify(eventHistory),
+          updatedByUserId: userId,
+        },
+      });
+    }
 
     await auditService.record({
       actorId: userId,
