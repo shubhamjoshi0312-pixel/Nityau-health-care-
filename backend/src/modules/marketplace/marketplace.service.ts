@@ -5799,13 +5799,6 @@ export class MarketplaceService {
       rawPayload
     );
 
-    const existingByIdempotency = await prisma.partnerPayoutRequest.findUnique({
-      where: { idempotencyKey: input.idempotencyKey },
-    });
-    if (existingByIdempotency) {
-      return existingByIdempotency;
-    }
-
     const tracker = new LockOrderTracker();
     const result = await runSerializableTransaction(async (tx) => {
       tracker.acquire(LockLevel.L1_USER, 'User', partnerActor.userId);
@@ -5816,6 +5809,19 @@ export class MarketplaceService {
         throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
       tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
+
+      // Idempotency keys are client-supplied. Scope retries to the authenticated
+      // partner before returning any existing payout request.
+      const existingByIdempotency = await tx.partnerPayoutRequest.findUnique({
+        where: { idempotencyKey: input.idempotencyKey },
+      });
+      if (existingByIdempotency) {
+        if (existingByIdempotency.partnerProfileId !== profile.id) {
+          throw new AppError('Payout request idempotency key conflict', 409, ErrorCodes.CONFLICT);
+        }
+        return { payoutRequest: existingByIdempotency, deductions: [] };
+      }
+
       tracker.acquire(
         LockLevel.L5_PARTNER_PAYOUT_ACCOUNT,
         'PartnerPayoutAccount',
