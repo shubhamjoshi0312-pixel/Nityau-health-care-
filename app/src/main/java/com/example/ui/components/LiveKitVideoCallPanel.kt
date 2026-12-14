@@ -97,7 +97,7 @@ fun LiveKitVideoCallPanel(
             return@launch
           }
           try {
-            launch {
+            scope.launch {
               room.events.collect { event ->
                 if (event is RoomEvent.TrackSubscribed && event.track is VideoTrack) {
                   event.track.addRenderer(remoteRenderer)
