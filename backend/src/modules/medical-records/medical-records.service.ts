@@ -1577,30 +1577,33 @@ export class MedicalRecordsService {
     };
     const updatedEvents = [...currentEvents, newEvent];
 
+    // Preserve the first timestamp for each milestone. Re-saving the same
+    // status (for example, correcting collector notes) must not rewrite the
+    // original collection/processing/report time in the patient's history.
     const statusTimestamps: Record<string, Date | null> = {
       collectedAt:
         input.status === 'SAMPLE_COLLECTED'
-          ? now
+          ? existingSample?.collectedAt ?? now
           : existingSample?.collectedAt ?? null,
       receivedAtLabAt:
         input.status === 'RECEIVED_AT_LAB'
-          ? now
+          ? existingSample?.receivedAtLabAt ?? now
           : existingSample?.receivedAtLabAt ?? null,
       processingStartedAt:
         input.status === 'PROCESSING'
-          ? now
+          ? existingSample?.processingStartedAt ?? now
           : existingSample?.processingStartedAt ?? null,
       reportReadyAt:
         input.status === 'REPORT_READY'
-          ? now
+          ? existingSample?.reportReadyAt ?? now
           : existingSample?.reportReadyAt ?? null,
       recollectionRequiredAt:
         input.status === 'RECOLLECTION_REQUIRED'
-          ? now
+          ? existingSample?.recollectionRequiredAt ?? now
           : existingSample?.recollectionRequiredAt ?? null,
       rejectedAt:
         input.status === 'REJECTED'
-          ? now
+          ? existingSample?.rejectedAt ?? now
           : existingSample?.rejectedAt ?? null,
     };
 
