@@ -93,7 +93,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   ), [masterTests, category, search]);
   const selectionByCode = useMemo(() => new Map(selections.map((item) => [item.serviceCode, item])), [selections]);
 
-  const runAction = async (id: string, action: () => Promise<unknown>, message: string) => {
+  const runAction = async (id: string, action: () => Promise<unknown>, message: string): Promise<boolean> => {
     setBusyId(id);
     setError('');
     setSuccess('');
@@ -101,8 +101,10 @@ export const LabPartnerWorkspace: React.FC = () => {
       await action();
       setSuccess(message);
       await loadAll();
+      return true;
     } catch (err) {
       setError(errorText(err));
+      return false;
     } finally {
       setBusyId('');
     }
@@ -224,12 +226,12 @@ export const LabPartnerWorkspace: React.FC = () => {
       setError(t('लाभार्थी का नाम और सही UPI ID भरें।', 'Enter the beneficiary name and a valid UPI ID.'));
       return;
     }
-    await runAction('payout-account', () => partnerApi.createPayoutAccount({
+    const saved = await runAction('payout-account', () => partnerApi.createPayoutAccount({
       payoutMethod: 'UPI_VPA',
       beneficiaryName: beneficiaryName.trim(),
       upiId: upiId.trim(),
     }), t('UPI पेआउट खाता सत्यापन के लिए जमा हो गया।', 'UPI payout account submitted for verification.'));
-    setUpiId('');
+    if (saved) setUpiId('');
   };
 
   const requestPayout = async (accountId: string) => {
