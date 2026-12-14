@@ -61,6 +61,7 @@ import com.example.ui.components.VoiceAssistantActionType
 import com.example.ui.components.VoiceAssistantContextSummary
 import com.example.ui.components.VoiceAssistantDialog
 import com.example.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -2790,6 +2791,12 @@ private fun PatientVideoConsultationSection(
   LaunchedEffect(appSessionState) {
     if (appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED) {
       refreshInvitations()
+      // Keep the waiting room current while this section is visible. This is a
+      // lightweight fallback until server push notifications are configured.
+      while (true) {
+        delay(5_000)
+        refreshInvitations()
+      }
     }
   }
 
