@@ -14,6 +14,11 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
 
+function toLocalDateTimeInput(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -26,6 +31,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export const LabPartnerWorkspace: React.FC = () => {
   const { t } = useLanguage();
   const [tab, setTab] = useState<Tab>('bookings');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [workspace, setWorkspace] = useState<PartnerWorkspaceOverview | null>(null);
   const [masterTests, setMasterTests] = useState<LabMasterTest[]>([]);
   const [selections, setSelections] = useState<LabTestSelection[]>([]);
@@ -41,8 +47,9 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [slotDraft, setSlotDraft] = useState<SlotDraft>(() => {
     const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
     start.setMinutes(0, 0, 0);
-    return { start: start.toISOString().slice(0, 16), end: new Date(start.getTime() + 60 * 60 * 1000).toISOString().slice(0, 16) };
+    return { start: toLocalDateTimeInput(start), end: toLocalDateTimeInput(new Date(start.getTime() + 60 * 60 * 1000)) };
   });
+  const [slotCapacity, setSlotCapacity] = useState(5);
   const [beneficiaryName, setBeneficiaryName] = useState('');
   const [upiId, setUpiId] = useState('');
   const [reportBookingId, setReportBookingId] = useState('');
@@ -173,7 +180,7 @@ export const LabPartnerWorkspace: React.FC = () => {
     await runAction('slot-create', () => partnerApi.createAvailabilitySlot({
       slotStartTime: start.toISOString(),
       slotEndTime: end.toISOString(),
-      maxConcurrentCapacity: 1,
+      maxConcurrentCapacity: slotCapacity,
     }), t('समय स्लॉट जोड़ दिया गया।', 'Availability slot added.'));
   };
 
@@ -291,9 +298,14 @@ export const LabPartnerWorkspace: React.FC = () => {
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {success && <div className="alert alert-success" role="status">{success}</div>}
 
-      <nav aria-label="Lab partner sections" className="lab-tabs" style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem', marginBottom: '1rem' }}>
-        {tabs.map((item) => <button key={item.id} type="button" className={tab === item.id ? 'btn btn-primary' : 'btn btn-outline'} aria-current={tab === item.id ? 'page' : undefined} onClick={() => setTab(item.id)}>{t(item.hi, item.en)} ({item.count})</button>)}
-      </nav>
+      <details className="lab-tabs-menu" style={{ marginBottom: '1rem' }}>
+        <summary style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '.6rem', padding: '.7rem 1rem', border: '1px solid var(--nitya-border)', borderRadius: '10px', fontWeight: 700, background: 'var(--nitya-card, #fff)' }}>
+          ☰ {t('मेन्यू', 'Menu')} · {t(tabs.find((item) => item.id === tab)?.hi ?? 'बुकिंग', tabs.find((item) => item.id === tab)?.en ?? 'Bookings')}
+        </summary>
+        <nav aria-label="Lab partner sections" className="lab-tabs" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '.5rem', marginTop: '.65rem' }}>
+          {tabs.map((item) => <button key={item.id} type="button" className={tab === item.id ? 'btn btn-primary' : 'btn btn-outline'} aria-current={tab === item.id ? 'page' : undefined} onClick={(event) => { setTab(item.id); setMenuOpen(false); const details = event.currentTarget.closest('details'); if (details) details.open = false; }}>{t(item.hi, item.en)} ({item.count})</button>)}
+        </nav>
+      </details>
 
       {tab === 'bookings' && (
         <section className="card">
@@ -331,7 +343,7 @@ export const LabPartnerWorkspace: React.FC = () => {
                   {eligibleBookings.map((b) => <option key={b.bookingId} value={b.bookingId}>{b.patientFullName} · {b.patientCode} · {b.serviceTitle}</option>)}
                 </select>
               </div>
-              <div className="grid-2">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
                 <div className="form-group"><label className="form-label" htmlFor="lab-report-title">{t('रिपोर्ट का नाम', 'Report title')}</label><input id="lab-report-title" className="form-input" value={reportTitle} onChange={(e) => setReportTitle(e.target.value)} placeholder="CBC Report" required /></div>
                 <div className="form-group"><label className="form-label" htmlFor="lab-report-date">{t('रिपोर्ट की तारीख', 'Report date')}</label><input id="lab-report-date" type="date" className="form-input" value={reportDate} onChange={(e) => setReportDate(e.target.value)} required /></div>
               </div>
@@ -362,7 +374,7 @@ export const LabPartnerWorkspace: React.FC = () => {
                 </div>
                 {chosen && <div style={{ marginTop: '.75rem' }}>
                   {chosen.status === 'DRAFT' || chosen.status === 'REJECTED' ? <>
-                    <div className="grid-3">
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '.75rem' }}>
                       <div className="form-group"><label className="form-label" htmlFor={`price-${chosen.id}`}>{t('आपकी कीमत (₹)', 'Your price (₹)')}</label><input id={`price-${chosen.id}`} type="number" min="1" step="0.01" className="form-input" value={editValues[chosen.id]?.price ?? ''} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', duration: '30', notes: '' }), price: e.target.value } }))} /></div>
                       <div className="form-group"><label className="form-label" htmlFor={`duration-${chosen.id}`}>{t('समय (मिनट)', 'Duration (minutes)')}</label><input id={`duration-${chosen.id}`} type="number" min="10" max="720" className="form-input" value={editValues[chosen.id]?.duration ?? '30'} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', duration: '30', notes: '' }), duration: e.target.value } }))} /></div>
                       <div className="form-group"><label className="form-label" htmlFor={`notes-${chosen.id}`}>{t('तैयारी निर्देश', 'Preparation notes')}</label><input id={`notes-${chosen.id}`} className="form-input" value={editValues[chosen.id]?.notes ?? ''} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', duration: '30', notes: '' }), notes: e.target.value } }))} /></div>
@@ -385,6 +397,7 @@ export const LabPartnerWorkspace: React.FC = () => {
             <div className="grid-2">
               <div className="form-group"><label className="form-label" htmlFor="lab-slot-start">{t('शुरू होने का समय', 'Start time')}</label><input id="lab-slot-start" type="datetime-local" className="form-input" value={slotDraft.start} onChange={(e) => setSlotDraft((v) => ({ ...v, start: e.target.value }))} required /></div>
               <div className="form-group"><label className="form-label" htmlFor="lab-slot-end">{t('समाप्ति का समय', 'End time')}</label><input id="lab-slot-end" type="datetime-local" className="form-input" value={slotDraft.end} onChange={(e) => setSlotDraft((v) => ({ ...v, end: e.target.value }))} required /></div>
+              <div className="form-group"><label className="form-label" htmlFor="lab-slot-capacity">{t('एक स्लॉट में मरीजों की संख्या', 'Patients per time slot')}</label><input id="lab-slot-capacity" type="number" className="form-input" min={1} max={50} step={1} value={slotCapacity} onChange={(e) => setSlotCapacity(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} required /></div>
             </div>
             <button type="submit" className="btn btn-primary" disabled={busyId === 'slot-create'}>{t('समय स्लॉट जोड़ें', 'Add time slot')}</button>
           </form>
