@@ -1360,12 +1360,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   </div>
                 )}
               </section>}
-              <Suspense fallback={<div className="card">{t('मेडिकल रिकॉर्ड और लैब रिपोर्ट पैनल लोड हो रहा है…', 'Loading medical records and lab reports…')}</div>}>
-                <PartnerMedicalRecordsSection
-                  partnerCategory={workspace.profile.partnerCategory}
-                  isVerifiedApproved={workspace.profile.verificationStatus === 'VERIFIED_APPROVED'}
-                />
-              </Suspense>
+              {(user?.role !== 'LAB' || activeLabTab === 'BOOKINGS') && (
+                <Suspense fallback={<div className="card">{t('मेडिकल रिकॉर्ड और लैब रिपोर्ट पैनल लोड हो रहा है…', 'Loading medical records and lab reports…')}</div>}>
+                  <PartnerMedicalRecordsSection
+                    partnerCategory={workspace.profile.partnerCategory}
+                    isVerifiedApproved={workspace.profile.verificationStatus === 'VERIFIED_APPROVED'}
+                  />
+                </Suspense>
+              )}
                 </>
               )}
             </div>
