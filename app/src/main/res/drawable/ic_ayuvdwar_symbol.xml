@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Outer Trust Medallion (#064B38 Deep Green framed by #D7B66D Gold) -->
+    <path
+        android:fillColor="#064B38"
+        android:strokeColor="#D7B66D"
+        android:strokeWidth="3"
+        android:pathData="M36,6 L92,6 A30,30 0 0,1 122,36 L122,92 A30,30 0 0,1 92,122 L36,122 A30,30 0 0,1 6,92 L6,36 A30,30 0 0,1 36,6 Z" />
+
+    <!-- Open Arched Doorway / Gateway (द्वार) in Soft Mint (#E9F3ED) -->
+    <path
+        android:fillColor="#E9F3ED"
+        android:pathData="M30,102 L30,56 C30,35 45,20 64,20 C83,20 98,35 98,56 L98,102 L86,102 L86,56 C86,42 76,32 64,32 C52,32 42,42 42,56 L42,102 Z" />
+
+    <!-- Inner Illuminated Gateway Portal in Warm White (#F7F9F7) -->
+    <path
+        android:fillColor="#F7F9F7"
+        android:pathData="M44,102 L44,57 C44,45 53,36 64,36 C75,36 84,45 84,57 L84,102 Z" />
+
+    <!-- Doorway Threshold Step (स्वास्थ्य सेवा, आपके द्वार) -->
+    <path
+        android:fillColor="#D7B66D"
+        android:pathData="M25,100 L103,100 A3,3 0 0,1 106,103 A3,3 0 0,1 103,106 L25,106 A3,3 0 0,1 22,103 A3,3 0 0,1 25,100 Z" />
+
+    <!-- Rising Life & Healing Leaves (आयु) in Primary Emerald (#087A55) -->
+    <path
+        android:fillColor="#087A55"
+        android:pathData="M64,95 C64,74 47,64 47,51 C60,51 64,63 64,76 C64,60 70,46 83,45 C83,61 64,73 64,95 Z" />
+
+    <!-- Leaf Central Stem -->
+    <path
+        android:strokeColor="#064B38"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M64,96 L64,54" />
+
+    <!-- Healthcare Cross Beacon at the Top of the Doorway -->
+    <path
+        android:fillColor="#087A55"
+        android:pathData="M61,40 L67,40 L67,45 L72,45 L72,51 L67,51 L67,56 L61,56 L61,51 L56,51 L56,45 L61,45 Z" />
+</vector>
