@@ -13,11 +13,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const { t, tb } = useLanguage();
 
   const serviceKeys: ServiceRouteKey[] = [
-    'DOCTOR',
     'LABORATORY',
     'PHLEBOTOMIST',
-    'PHARMACY',
-    'HOME_CARE',
   ];
 
   const handleOpenService = (key: ServiceRouteKey) => {
@@ -50,8 +47,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <p className="hero-subtitle">
           {t(
-            'डॉक्टर से सलाह लें, लैब जांच बुक करें, घर से सैंपल मंगाएं और नर्सिंग या होम-केयर सेवा पाएं। जरूरी स्वास्थ्य सेवाएं अब एक ही जगह।',
-            'Book doctor consultations, lab tests, home sample collection, pharmacy and nursing or home-care services — all in one place.'
+            'लैब जांच बुक करें, घर से सैंपल कलेक्शन करवाएं और अपनी रिपोर्ट सुरक्षित मेडिकल रिकॉर्ड में देखें।',
+            'Book diagnostic lab tests, request home sample collection, and access your reports in your secure medical records.'
           )}
         </p>
 
@@ -59,19 +56,30 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <button
             type="button"
             className="btn btn-gold"
-            onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}
+            onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' })}
           >
-            {t('डॉक्टर परामर्श बुक करें', 'Book Doctor Consultation')}
+            {t('लैब जांच देखें', 'Explore Lab Tests')}
           </button>
 
           <button
             type="button"
             className="btn btn-outline"
             style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: '#ffffff', borderColor: '#ffffff' }}
-            onClick={() => onNavigate({ page: 'HOME_CARE' })}
+            onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'PHLEBOTOMIST' })}
           >
-            {t('होम-केयर नर्सिंग / GDA बुक करें', 'Book Home-Care Nursing / GDA')}
+            {t('घर से सैंपल कलेक्शन', 'Home Sample Collection')}
           </button>
+
+          {user && (
+            <>
+              <button type="button" className="btn btn-outline" onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}>
+                {t('मेरी लैब बुकिंग', 'My Bookings')}
+              </button>
+              <button type="button" className="btn btn-outline" onClick={() => onNavigate({ page: 'MEDICAL_MEMORY' })}>
+                {t('मेरी मेडिकल रिपोर्ट', 'My Medical Reports')}
+              </button>
+            </>
+          )}
 
           {!user && (
             <button
@@ -140,7 +148,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 </span>
               </div>
               <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>
-                {t('चिकित्सक, लैब एवं फार्मेसी पार्टनर जुड़ें', 'Partner Onboarding & KYC Portal')}
+                {t('लैब पार्टनर पोर्टल', 'Laboratory Partner Portal')}
               </h3>
               <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.95rem' }}>
                 {t(
@@ -167,8 +175,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       <section aria-labelledby="trust-heading" className="card" style={{ backgroundColor: 'var(--nitya-soft-sage)' }}>
         <h2 id="trust-heading" style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
           {t(
-            'आयुव्द्वार की पारदर्शिता, सुरक्षा और क्लिनिकल प्रोटोकॉल (Clinical & Financial Integrity)',
-            'AYUVDWAR Clinical, Financial & Data Privacy Standards'
+            'लैब जांच और मरीज की रिपोर्ट — सुरक्षित और पारदर्शी',
+            'Trusted Lab Testing and Secure Patient Records'
           )}
         </h2>
         <div className="grid-3">
@@ -233,7 +241,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             <p style={{ fontSize: '0.92rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
                 'आपका एक ही 10-अंकीय मोबाइल नंबर और पासवर्ड AYUVDWAR वेबसाइट और आधिकारिक Android ऐप दोनों पर काम करता है। आपकी बुकिंग और भुगतान की जानकारी सुरक्षित रूप से एक ही सिस्टम में जुड़ी रहती है।',
-                'Your single 10-digit mobile number and password work across both this website (NityaAyu.co.in) and the official AYUVDWAR Android app. All bookings, UTR payments, and DPDP consents sync centrally through PostgreSQL.'
+                'Your single 10-digit mobile number and password work across the AYUVDWAR website and official Android app. All bookings, UTR payments, and DPDP consents sync centrally through PostgreSQL.'
               )}
             </p>
             {import.meta.env.VITE_ANDROID_APK_SHA256 && (
