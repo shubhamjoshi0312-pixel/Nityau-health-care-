@@ -19,7 +19,7 @@ class AppError extends BaseAppError {
 }
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
-import { prisma } from '../../database/prisma.js';
+import { prisma, runSerializableTransaction } from '../../database/prisma.js';
 import { patientService } from '../patient/patient.service.js';
 import { googleDriveStorageProvider } from './google-drive-storage.provider.js';
 import {
@@ -1863,7 +1863,7 @@ export class MedicalRecordsService {
     }
 
     // Duplicate Upload Protection: check existing active reports for this booking
-    const existingBookingReports = await prisma.medicalDocument.findMany({
+    let existingBookingReports = await prisma.medicalDocument.findMany({
       where: {
         marketplaceBookingId: booking.id,
         partnerProfileId: labProfile.id,
@@ -1897,7 +1897,9 @@ export class MedicalRecordsService {
 
     const documentId = crypto.randomUUID();
 
-    // Store in the patient's private opaque folder inside "AYUVDWAR Medical Reports"
+    // Upload bytes first, then serialize the final duplicate check + DB insert at
+    // PostgreSQL SERIALIZABLE isolation. Concurrent requests for the same booking
+    // cannot both pass the duplicate check and publish two active reports.
     const uploadResult = await this.storageProvider.uploadPatientDocument({
       opaquePatientUuid: patient.id,
       documentId,
@@ -1909,43 +1911,74 @@ export class MedicalRecordsService {
 
     let createdDoc: Awaited<ReturnType<typeof prisma.medicalDocument.create>>;
     try {
-      createdDoc = await prisma.medicalDocument.create({
-        data: {
-          id: documentId,
-          patientId: patient.id,
-          patientUserId: patient.userId,
-          uploadedByUserId: userId,
-          uploadedByRole: role,
-          sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
-          marketplaceBookingId: booking.id,
-          partnerProfileId: labProfile.id,
-          partnerDisplayName: labProfile.displayName,
-          title: input.title,
-          category: input.category ?? MedicalDocumentCategory.LAB_REPORT,
-          hospitalOrLabName: labProfile.displayName,
-          doctorName: input.doctorName ?? null,
-          reportDate: parsedReportDate,
-          notes: input.notes ?? null,
-          originalFileName: input.fileName.slice(0, 200),
-          safeFileName,
-          mimeType: input.mimeType,
-          fileSizeBytes,
-          checksumSha256,
-          storageProvider: uploadResult.storageProvider,
-          driveFileId: uploadResult.driveFileId,
-          driveFolderId: uploadResult.driveFolderId,
-          status: MedicalDocumentStatus.ACTIVE,
-        },
+      const persisted = await runSerializableTransaction(async (tx) => {
+        const activeReports = await tx.medicalDocument.findMany({
+          where: {
+            marketplaceBookingId: booking.id,
+            partnerProfileId: labProfile.id,
+            status: MedicalDocumentStatus.ACTIVE,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+
+        const duplicateByChecksum = activeReports.find(
+          (doc) => doc.checksumSha256 === checksumSha256
+        );
+        const duplicateByTitle = activeReports.find(
+          (doc) =>
+            doc.title.trim().toLowerCase() === input.title.trim().toLowerCase()
+        );
+        if (!input.replaceExisting && (duplicateByChecksum || duplicateByTitle)) {
+          throw new AppError(
+            ErrorCodes.CONFLICT,
+            duplicateByChecksum
+              ? 'Duplicate lab report upload blocked: This exact report file has already been uploaded for this booking.'
+              : `A lab report titled "${input.title}" is already active for this booking. Enable "Replace existing report" to upload a revised report version.`,
+            409
+          );
+        }
+
+        const document = await tx.medicalDocument.create({
+          data: {
+            id: documentId,
+            patientId: patient.id,
+            patientUserId: patient.userId,
+            uploadedByUserId: userId,
+            uploadedByRole: role,
+            sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+            marketplaceBookingId: booking.id,
+            partnerProfileId: labProfile.id,
+            partnerDisplayName: labProfile.displayName,
+            title: input.title,
+            category: input.category ?? MedicalDocumentCategory.LAB_REPORT,
+            hospitalOrLabName: labProfile.displayName,
+            doctorName: input.doctorName ?? null,
+            reportDate: parsedReportDate,
+            notes: input.notes ?? null,
+            originalFileName: input.fileName.slice(0, 200),
+            safeFileName,
+            mimeType: input.mimeType,
+            fileSizeBytes,
+            checksumSha256,
+            storageProvider: uploadResult.storageProvider,
+            driveFileId: uploadResult.driveFileId,
+            driveFolderId: uploadResult.driveFolderId,
+            status: MedicalDocumentStatus.ACTIVE,
+          },
+        });
+        return { document, activeReports };
       });
+      createdDoc = persisted.document;
+      existingBookingReports = persisted.activeReports;
     } catch (persistError) {
-      // Compensate for a successful Drive upload whose database record failed.
-      // Never mask the original persistence error if cleanup also fails.
+      // A concurrent duplicate or a DB failure must not leave an orphan Drive
+      // object. Preserve the original failure if best-effort cleanup also fails.
       try {
         await this.storageProvider.deletePatientDocument({
           driveFileId: uploadResult.driveFileId,
         });
       } catch {
-        // A private orphan may require later storage reconciliation.
+        // A private orphan may require storage reconciliation.
       }
       throw persistError;
     }
