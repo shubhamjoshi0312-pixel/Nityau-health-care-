@@ -508,6 +508,43 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(bookings.length, 0);
   });
 
+  it('rejects future availability slots whose end time is not after the start time', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+    const patient = await seedPatientWithConsent('INVERTED_SLOT');
+    const futureStart = new Date(Date.now() + 3 * 60 * 60 * 1000);
+    const earlierEnd = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    await prisma.partnerAvailabilitySlot.update({
+      where: { id: setup.slotId },
+      data: { slotStartTime: futureStart, slotEndTime: earlierEnd },
+    });
+
+    const rejected = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `inverted_slot_${crypto.randomUUID()}`,
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: 'House 42, Todabhim, Rajasthan 321611',
+        },
+      }
+    );
+
+    assert.equal(rejected.status, 400);
+    assert.match(
+      String(rejected.body.message ?? rejected.body.error?.message ?? ''),
+      /valid future availability slot/i
+    );
+    assert.equal(
+      await prisma.marketplaceBooking.count({ where: { partnerProfileId: setup.profileId } }),
+      0
+    );
+  });
+
   it('admin marketplace routes reject roles outside their assigned permission boundaries', async () => {
     const operationsAdmin = seedActor(UserRole.OPERATIONS_ADMIN, 'ROLE_DENIAL_OPS');
     const financeAdmin = seedActor(UserRole.FINANCE_ADMIN, 'ROLE_DENIAL_FINANCE');
