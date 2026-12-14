@@ -18,6 +18,25 @@ import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 
+
+private fun partnerVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
+  "VERIFIED_APPROVED" -> if (isHindi) "सत्यापित और स्वीकृत" else "Verified and approved"
+  "PENDING_VERIFICATION" -> if (isHindi) "सत्यापन लंबित" else "Verification pending"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  "NEEDS_CORRECTION" -> if (isHindi) "सुधार आवश्यक" else "Correction required"
+  "SUSPENDED" -> if (isHindi) "अस्थायी रूप से रोका गया" else "Suspended"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun partnerServiceApprovalLabel(value: String?, isHindi: Boolean): String = when (value) {
+  "APPROVED" -> if (isHindi) "स्वीकृत" else "Approved"
+  "PENDING_APPROVAL", "READY_FOR_REVIEW" -> if (isHindi) "मंजूरी लंबित" else "Awaiting approval"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  "DRAFT" -> if (isHindi) "अधूरा मसौदा" else "Draft"
+  null -> if (isHindi) "अभी चयनित नहीं" else "Not selected"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
 /**
  * Partner Marketplace Console Section (Day 2 / Checkpoint 4.5-B1).
  *
@@ -537,7 +556,7 @@ fun PartnerMarketplaceConsoleSection(
                     )
                   }
                   StatusPill(
-                    text = profile.verificationStatus,
+                    text = partnerVerificationLabel(profile.verificationStatus, isHindi),
                     bg = if (profile.verificationStatus == "VERIFIED_APPROVED") SuccessLight else WarningLight,
                     textColor = if (profile.verificationStatus == "VERIFIED_APPROVED") SuccessGreen else WarningAmber
                   )
@@ -819,7 +838,7 @@ fun PartnerMarketplaceConsoleSection(
                           )
                         }
                         Text(
-                          text = config?.approvalStatus ?: if (isHindi) "अभी चयनित नहीं" else "Not selected",
+                          text = partnerServiceApprovalLabel(config?.approvalStatus, isHindi),
                           fontSize = 10.sp,
                           color = if (config?.approvalStatus == "APPROVED") SuccessGreen else WarningAmber
                         )
@@ -905,9 +924,9 @@ fun PartnerMarketplaceConsoleSection(
                 overview.services.forEach { svc ->
                   Text(
                     text = if (isHindi)
-                      "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क (Base): ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट (Visit): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]"
+                      "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क (Base): ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट (Visit): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • ${partnerServiceApprovalLabel(svc.approvalStatus, true)}"
                     else
-                      "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
+                      "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • ${partnerServiceApprovalLabel(svc.approvalStatus, false)}",
                     fontSize = 12.sp,
                     color = TextDark,
                     modifier = Modifier.testTag("partner_service_row_${svc.id}")
