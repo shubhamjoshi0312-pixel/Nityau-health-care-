@@ -67,31 +67,23 @@ async function findInvalidAcceptedVideoCalls() {
         },
       ],
     },
+    include: {
+      patient: { include: { user: true } },
+      doctor: { include: { partnerProfile: true } },
+      consent: true,
+    },
     orderBy: { startedAt: 'asc' },
   });
 
-  const invalid = [];
-  for (const encounter of encounters) {
-    const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
-    const [consent, doctor, patientUser, doctorProfile] = await Promise.all([
-      patient ? prisma.patientConsent.findUnique({
-        where: {
-          patientUserId_purpose: {
-            patientUserId: patient.userId,
-            purpose: ConsentPurpose.CLINICAL_CONSULTATION,
-          },
-        },
-      }) : Promise.resolve(null),
-      prisma.user.findUnique({ where: { id: encounter.doctorUserId } }),
-      patient ? prisma.user.findUnique({ where: { id: patient.userId } }) : Promise.resolve(null),
-      prisma.partnerProfile.findUnique({ where: { userId: encounter.doctorUserId } }),
-    ]);
-
+  return encounters.flatMap((encounter) => {
+    const consent = encounter.consent;
+    const doctorProfile = encounter.doctor.partnerProfile;
     const consentSnapshotMatches = Boolean(
       consent &&
       consent.id === encounter.consentId &&
       consent.isGranted &&
       consent.grantedAt &&
+      !consent.revokedAt &&
       encounter.consentGrantedAtSnapshot &&
       consent.grantedAt.getTime() === encounter.consentGrantedAtSnapshot.getTime()
     );
@@ -101,22 +93,22 @@ async function findInvalidAcceptedVideoCalls() {
       terminalCallAwaitingRevocation ||
       encounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
       !consentSnapshotMatches ||
-      !doctor?.isActive ||
+      !encounter.doctor.isActive ||
       !doctorProfile ||
       doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
       doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED ||
-      !patientUser?.isActive
+      !encounter.patient.user.isActive
     ) {
-      invalid.push({
+      return [{
         encounterId: encounter.id,
-        patientUserId: patient?.userId ?? null,
+        patientUserId: encounter.patient.userId,
         doctorUserId: encounter.doctorUserId,
         videoCallStatus: encounter.videoCallStatus,
         updatedAt: encounter.updatedAt,
-      });
+      }];
     }
-  }
-  return invalid;
+    return [];
+  });
 }
 
 export async function removeCallParticipants(
