@@ -5,8 +5,6 @@ import { env } from '../../config/env.js';
 
 const POLL_INTERVAL_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 8_000;
-const PARTICIPANT_TOKEN_TTL_MS = 10 * 60 * 1000;
-const REVOCATION_FALLBACK_GRACE_MS = 60_000;
 
 type LiveKitConfig = { serverUrl: string; apiKey: string; apiSecret: string };
 
@@ -55,10 +53,6 @@ export async function removeLiveKitParticipant(
   });
 
   if (!response.ok) throw new Error(`LIVEKIT_REMOVE_FAILED_${response.status}`);
-}
-
-export function canReleaseCallLockAfterTokenExpiry(updatedAt: Date, now = Date.now()): boolean {
-  return now >= updatedAt.getTime() + PARTICIPANT_TOKEN_TTL_MS + REVOCATION_FALLBACK_GRACE_MS;
 }
 
 async function findInvalidAcceptedVideoCalls() {
@@ -146,8 +140,7 @@ async function closeCallAfterRemoteRemoval(encounterId: string): Promise<void> {
 
 /**
  * Accepted invalid calls and terminal calls with a retained call lock are durable retry
- * sources. The lock is retained after hang-up until LiveKit confirms both participant
- * removals, or the 10-minute participant tokens have expired with a 60-second grace.
+ * sources. Keep the lock until LiveKit confirms both participant removals and token revocation.
  */
 export async function reconcileInvalidVideoCalls(): Promise<{ scanned: number; revoked: number; failed: number }> {
   const invalidCalls = await findInvalidAcceptedVideoCalls();
@@ -159,13 +152,6 @@ export async function reconcileInvalidVideoCalls(): Promise<{ scanned: number; r
     try {
       if (call.videoCallStatus === 'ACCEPTED') {
         await markCallEndedAwaitingRevocation(call.encounterId);
-      } else if (canReleaseCallLockAfterTokenExpiry(call.updatedAt)) {
-        // If LiveKit has no room to remove, the lock must not block the doctor forever.
-        // The API issues 10-minute tokens and ENDED prevents any further token issuance.
-        await closeCallAfterRemoteRemoval(call.encounterId);
-        revoked += 1;
-        continue;
-      }
       const roomName = `ayu-enc-${call.encounterId}`;
       await removeCallParticipants(roomName, call.patientUserId, call.doctorUserId);
       await closeCallAfterRemoteRemoval(call.encounterId);
