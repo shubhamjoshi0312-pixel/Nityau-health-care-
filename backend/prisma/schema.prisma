@@ -193,6 +193,26 @@ enum LabTestSelectionStatus {
   REJECTED
 }
 
+enum LabSampleType {
+  BLOOD
+  URINE
+  SWAB
+  STOOL
+  SPUTUM
+  BIOPSY
+  OTHER
+}
+
+enum LabSampleStatus {
+  AWAITING_COLLECTION
+  SAMPLE_COLLECTED
+  RECEIVED_AT_LAB
+  PROCESSING
+  REPORT_READY
+  RECOLLECTION_REQUIRED
+  REJECTED
+}
+
 enum ServiceDeliveryMode {
   HOME_VISIT
   CLINIC_OR_FACILITY
@@ -730,6 +750,37 @@ model PartnerAvailabilitySlot {
 
   @@unique([partnerProfileId, slotStartTime, slotEndTime])
   @@index([partnerProfileId, slotStartTime, isBlocked])
+}
+
+model LabSampleTracking {
+  id                       String          @id
+  marketplaceBookingId     String          @unique
+  partnerProfileId         String
+  patientId                String
+  patientUserId            String
+  sampleType               LabSampleType   @default(BLOOD)
+  sampleBarcode            String          @unique
+  collectionMode           String          @default("HOME_COLLECTION")
+  collectorName            String?
+  collectionAddress        String?
+  collectionNotes          String?
+  status                   LabSampleStatus @default(AWAITING_COLLECTION)
+  statusReason             String?
+  collectedAt              DateTime?       @db.Timestamptz(3)
+  receivedAtLabAt          DateTime?       @db.Timestamptz(3)
+  processingStartedAt      DateTime?       @db.Timestamptz(3)
+  reportReadyAt            DateTime?       @db.Timestamptz(3)
+  recollectionRequiredAt   DateTime?       @db.Timestamptz(3)
+  rejectedAt               DateTime?       @db.Timestamptz(3)
+  eventHistoryJson         String          @default("[]")
+  updatedByUserId          String
+  createdAt                DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime        @updatedAt @db.Timestamptz(3)
+  collectorMobile          String?
+
+  @@index([partnerProfileId, status, updatedAt])
+  @@index([patientUserId, updatedAt])
+  @@index([sampleBarcode])
 }
 
 model PlatformCommissionConfig {
