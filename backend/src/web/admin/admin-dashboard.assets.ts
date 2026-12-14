@@ -2419,7 +2419,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
   function renderMarketplaceLabTestSelections(container, selections) {
     clearNode(container);
-    const items = Array.isArray(selections) ? selections : [];
+    const items = Array.isArray(selections)
+      ? selections.filter((item) => (item.status || item.approvalStatus) === 'READY_FOR_REVIEW')
+      : [];
     if (!items.length) {
       container.appendChild(el('div', 'empty-state', 'No lab test selections are awaiting review.'));
       return;
