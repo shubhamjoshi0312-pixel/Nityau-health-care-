@@ -245,6 +245,13 @@ export const PartnerMedicalRecordsSection: React.FC<
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
+      } else {
+        setErrorMsg(
+          t(
+            'रिपोर्ट अपलोड नहीं हो सकी। कृपया इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।',
+            'The report could not be uploaded. Check your connection and try again.'
+          )
+        );
       }
     } finally {
       setIsLoading(false);
