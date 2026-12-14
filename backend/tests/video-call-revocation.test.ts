@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import jwt from 'jsonwebtoken';
-import { removeCallParticipants, removeLiveKitParticipant } from '../src/modules/video-consultations/video-call-revocation.worker.js';
+import { canReleaseCallLockAfterTokenExpiry, removeCallParticipants, removeLiveKitParticipant } from '../src/modules/video-consultations/video-call-revocation.worker.js';
 import { shouldRetainVideoCallLockForRevocation } from '../src/modules/video-consultations/video-call-lifecycle.js';
 
 test('LiveKit participant removal uses a room-scoped roomAdmin token and explicit revocation cutoff', async () => {
@@ -65,4 +65,12 @@ test('an accepted call retains its doctor lock until remote token revocation suc
   assert.equal(shouldRetainVideoCallLockForRevocation('ENDED'), false);
   assert.equal(shouldRetainVideoCallLockForRevocation('CANCELLED'), false);
   assert.equal(shouldRetainVideoCallLockForRevocation('REJECTED'), false);
+});
+
+test('a retained call lock can be released after participant tokens expire with clock-skew grace', () => {
+  const endedAt = new Date('2026-12-14T10:00:00.000Z');
+  const beforeExpiry = endedAt.getTime() + (10 * 60 * 1000) + 59_999;
+  const afterExpiry = endedAt.getTime() + (10 * 60 * 1000) + 60_000;
+  assert.equal(canReleaseCallLockAfterTokenExpiry(endedAt, beforeExpiry), false);
+  assert.equal(canReleaseCallLockAfterTokenExpiry(endedAt, afterExpiry), true);
 });

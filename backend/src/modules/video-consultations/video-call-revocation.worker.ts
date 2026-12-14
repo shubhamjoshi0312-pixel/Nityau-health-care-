@@ -5,6 +5,8 @@ import { env } from '../../config/env.js';
 
 const POLL_INTERVAL_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 8_000;
+const PARTICIPANT_TOKEN_TTL_MS = 10 * 60 * 1000;
+const REVOCATION_FALLBACK_GRACE_MS = 60_000;
 
 type LiveKitConfig = { serverUrl: string; apiKey: string; apiSecret: string };
 
@@ -53,6 +55,10 @@ export async function removeLiveKitParticipant(
   });
 
   if (!response.ok) throw new Error(`LIVEKIT_REMOVE_FAILED_${response.status}`);
+}
+
+export function canReleaseCallLockAfterTokenExpiry(updatedAt: Date, now = Date.now()): boolean {
+  return now >= updatedAt.getTime() + PARTICIPANT_TOKEN_TTL_MS + REVOCATION_FALLBACK_GRACE_MS;
 }
 
 async function findInvalidAcceptedVideoCalls() {
@@ -107,6 +113,8 @@ async function findInvalidAcceptedVideoCalls() {
         encounterId: encounter.id,
         patientUserId: patient?.userId ?? null,
         doctorUserId: encounter.doctorUserId,
+        videoCallStatus: encounter.videoCallStatus,
+        updatedAt: encounter.updatedAt,
       });
     }
   }
@@ -123,22 +131,23 @@ export async function removeCallParticipants(
   await removeParticipant(roomName, doctorUserId);
 }
 
-async function closeCallAfterRemoteRemoval(encounterId: string): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    await tx.consultationEncounter.updateMany({
-      where: { id: encounterId, videoCallStatus: 'ACCEPTED' },
-      data: { videoCallStatus: 'ENDED' },
-    });
-    // The lock is also the durable retry marker for an already-ended room.
-    // Release it only after both LiveKit participant removals have succeeded.
-    await tx.videoConsultationCallLock.deleteMany({ where: { encounterId } });
+async function markCallEndedAwaitingRevocation(encounterId: string): Promise<void> {
+  // Stop any new participant-token issuance immediately, but keep the lock as
+  // a durable retry marker until remote removal succeeds or all tokens expire.
+  await prisma.consultationEncounter.updateMany({
+    where: { id: encounterId, videoCallStatus: 'ACCEPTED' },
+    data: { videoCallStatus: 'ENDED' },
   });
+}
+
+async function closeCallAfterRemoteRemoval(encounterId: string): Promise<void> {
+  await prisma.videoConsultationCallLock.deleteMany({ where: { encounterId } });
 }
 
 /**
  * Accepted invalid calls and terminal calls with a retained call lock are durable retry
  * sources. The lock is retained after hang-up until LiveKit confirms both participant
- * removals, so retries survive transient failures and process restarts.
+ * removals, or the 10-minute participant tokens have expired with a 60-second grace.
  */
 export async function reconcileInvalidVideoCalls(): Promise<{ scanned: number; revoked: number; failed: number }> {
   const invalidCalls = await findInvalidAcceptedVideoCalls();
@@ -147,13 +156,22 @@ export async function reconcileInvalidVideoCalls(): Promise<{ scanned: number; r
 
   for (const call of invalidCalls) {
     if (!call.patientUserId) { failed += 1; continue; }
-    const roomName = `ayu-enc-${call.encounterId}`;
     try {
+      if (call.videoCallStatus === 'ACCEPTED') {
+        await markCallEndedAwaitingRevocation(call.encounterId);
+      } else if (canReleaseCallLockAfterTokenExpiry(call.updatedAt)) {
+        // If LiveKit has no room to remove, the lock must not block the doctor forever.
+        // The API issues 10-minute tokens and ENDED prevents any further token issuance.
+        await closeCallAfterRemoteRemoval(call.encounterId);
+        revoked += 1;
+        continue;
+      }
+      const roomName = `ayu-enc-${call.encounterId}`;
       await removeCallParticipants(roomName, call.patientUserId, call.doctorUserId);
       await closeCallAfterRemoteRemoval(call.encounterId);
       revoked += 1;
     } catch {
-      // Keep the call accepted and retry. Do not expose upstream room/participant metadata.
+      // Keep the lock as a durable retry marker. Never expose upstream metadata.
       failed += 1;
     }
   }
