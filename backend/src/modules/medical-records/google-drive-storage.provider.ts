@@ -239,7 +239,7 @@ export class GoogleDrivePrivateStorageProvider
     return this.formatStatusSummary(row);
   }
 
-  async checkConnectionHealth(input: { adminUserId: string }): Promise<StorageProviderStatusSummary> {
+  async checkConnectionHealth(_input: { adminUserId: string }): Promise<StorageProviderStatusSummary> {
     const row = await this.getOrInitConfigRow();
     if (
       row.status !== StorageConnectionStatus.CONNECTED ||
@@ -278,13 +278,6 @@ export class GoogleDrivePrivateStorageProvider
           lastErrorMessage: null,
           lastErrorAt: null,
         },
-      });
-      await auditService.record({
-        actorId: input.adminUserId,
-        action: AuditAction.STORAGE_INTEGRATION_CONNECTED,
-        resourceType: 'GoogleDriveStorageConfig',
-        resourceId: row.id,
-        details: { healthCheckStatus: 'HEALTHY' },
       });
       return this.formatStatusSummary(updated);
     } catch (err) {
