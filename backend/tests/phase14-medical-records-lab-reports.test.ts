@@ -1456,6 +1456,19 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     const documentCountBeforeFailure = await prisma.medicalDocument.count({
       where: { marketplaceBookingId: booking.id },
     });
+    const activeReportBeforeFailure = await prisma.medicalDocument.findFirst({
+      where: {
+        marketplaceBookingId: booking.id,
+        sourceType: 'LAB_PARTNER_UPLOADED',
+        status: 'ACTIVE',
+      },
+    });
+    const sampleTrackingBeforeFailure = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    const accessLogCountBeforeFailure = await prisma.medicalDocumentAccessLog.count({
+      where: { documentId: activeReportBeforeFailure?.id },
+    });
     testPrismaAdapter.failNextMedicalDocumentAccessLogCreate = true;
     const failedLateWriteUpload = await sendRequest(
       baseUrl,
@@ -1495,6 +1508,33 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       await prisma.medicalDocument.count({ where: { marketplaceBookingId: booking.id } }),
       documentCountBeforeFailure,
       'Database transaction should roll back the newly created report document'
+    );
+    const activeReportAfterFailure = await prisma.medicalDocument.findFirst({
+      where: {
+        marketplaceBookingId: booking.id,
+        sourceType: 'LAB_PARTNER_UPLOADED',
+        status: 'ACTIVE',
+      },
+    });
+    assert.equal(
+      activeReportAfterFailure?.id,
+      activeReportBeforeFailure?.id,
+      'A failed replacement must leave the previously active patient report unchanged'
+    );
+    const sampleTrackingAfterFailure = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.deepEqual(
+      sampleTrackingAfterFailure,
+      sampleTrackingBeforeFailure,
+      'A failed report upload must roll back sample status, barcode, and event history'
+    );
+    assert.equal(
+      await prisma.medicalDocumentAccessLog.count({
+        where: { documentId: activeReportBeforeFailure?.id },
+      }),
+      accessLogCountBeforeFailure,
+      'A failed replacement must not append an access log for the rolled-back report'
     );
 
     // Duplicate upload with same booking + title/checksum when replaceExisting=false -> 409 CONFLICT
