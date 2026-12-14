@@ -277,7 +277,7 @@ fun DoctorConsultationScreen(
                   }
                 }) { Text(if (isHindi) "कॉल स्वीकार करें" else "Accept call") }
               }
-              if (acceptedVideoEncounterId == itemId) {
+              if (acceptedVideoEncounterId == itemId || item.optString("callStatus") == "IN_CALL") {
                 LiveKitVideoCallPanel(
                   backendClient = backendClient,
                   encounterId = itemId,
