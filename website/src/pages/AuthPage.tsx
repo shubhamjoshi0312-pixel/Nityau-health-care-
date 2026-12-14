@@ -24,7 +24,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('PATIENT');
-  const [acceptedPrivacyNotice, setAcceptedPrivacyNotice] = useState(true);
+  const [acceptedPrivacyNotice, setAcceptedPrivacyNotice] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -330,8 +330,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               />
               <label htmlFor="auth-dpdp-consent" style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
                 {t(
-                  'मैं डिजिटल व्यक्तिगत डेटा संरक्षण अधिनियम (DPDP Act 2023) के अंतर्गत स्वास्थ्य सेवा प्रसंस्करण हेतु नित्यायु की गोपनीयता नीति से सहमत हूँ।',
-                  'I acknowledge NityaAyu’s Privacy Policy under the Digital Personal Data Protection Act (DPDP 2023) for clinical service delivery.'
+                  'मैं डिजिटल व्यक्तिगत डेटा संरक्षण अधिनियम (DPDP Act 2023) के अंतर्गत स्वास्थ्य सेवा प्रसंस्करण हेतु आयुव्द्वार की गोपनीयता नीति पढ़कर स्वीकार करता/करती हूँ।',
+                  'I have read and acknowledge AYUVDWAR’s Privacy Policy under the Digital Personal Data Protection Act (DPDP 2023) for clinical service delivery.'
                 )}
               </label>
             </div>
