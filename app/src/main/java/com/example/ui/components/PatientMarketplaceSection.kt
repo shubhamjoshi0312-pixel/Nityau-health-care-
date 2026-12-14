@@ -35,6 +35,45 @@ import kotlinx.coroutines.launch
  * 6. View booking status & history, submit Manual UTR payments (`PAYMENT_PENDING_VERIFICATION` until
  *    Finance Admin verification), and view patient-only 6-digit Completion OTP or confirm completion.
  */
+
+private fun marketplaceBookingStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING_PAYMENT" -> if (isHindi) "भुगतान बाकी" else "Payment pending"
+  "CONFIRMED" -> if (isHindi) "नई बुकिंग" else "New booking"
+  "PARTNER_ACCEPTED" -> if (isHindi) "पार्टनर ने स्वीकार किया" else "Accepted by provider"
+  "IN_PROGRESS" -> if (isHindi) "सेवा जारी" else "In progress"
+  "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" -> if (isHindi) "आपकी पुष्टि बाकी" else "Awaiting your confirmation"
+  "COMPLETED" -> if (isHindi) "पूर्ण" else "Completed"
+  "CANCELLED_BY_PATIENT" -> if (isHindi) "आपने रद्द की" else "Cancelled by you"
+  "CANCELLED_BY_PARTNER" -> if (isHindi) "पार्टनर ने रद्द की" else "Cancelled by provider"
+  "CANCELLED_BY_ADMIN" -> if (isHindi) "एडमिन ने रद्द की" else "Cancelled by administrator"
+  "PARTNER_REJECTED" -> if (isHindi) "पार्टनर ने अस्वीकार की" else "Declined by provider"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun marketplacePaymentStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "UNPAID" -> if (isHindi) "भुगतान बाकी" else "Unpaid"
+  "PAYMENT_PENDING_VERIFICATION" -> if (isHindi) "भुगतान सत्यापन बाकी" else "Payment verification pending"
+  "PAID_VERIFIED" -> if (isHindi) "भुगतान सत्यापित" else "Payment verified"
+  "PAYMENT_REJECTED" -> if (isHindi) "भुगतान अस्वीकार" else "Payment rejected"
+  "PAYMENT_FAILED" -> if (isHindi) "भुगतान विफल" else "Payment failed"
+  "PARTIALLY_REFUNDED" -> if (isHindi) "आंशिक रिफंड" else "Partially refunded"
+  "REFUNDED" -> if (isHindi) "रिफंड पूरा" else "Refunded"
+  else -> if (isHindi) "भुगतान स्थिति अपडेट आवश्यक" else "Payment status update required"
+}
+
+private fun marketplaceRefundStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "NONE" -> if (isHindi) "रिफंड नहीं" else "No refund"
+  "REQUESTED" -> if (isHindi) "रिफंड अनुरोध भेजा गया" else "Refund requested"
+  "APPROVED" -> if (isHindi) "रिफंड स्वीकृत" else "Refund approved"
+  "REJECTED" -> if (isHindi) "रिफंड अस्वीकार" else "Refund rejected"
+  "PROCESSING" -> if (isHindi) "रिफंड प्रक्रिया में" else "Refund processing"
+  "PROCESSED" -> if (isHindi) "रिफंड भेज दिया गया" else "Refund processed"
+  "FAILED" -> if (isHindi) "रिफंड विफल" else "Refund failed"
+  "PARTIALLY_REFUNDED" -> if (isHindi) "आंशिक रिफंड" else "Partially refunded"
+  "FULLY_REFUNDED" -> if (isHindi) "पूरा रिफंड" else "Fully refunded"
+  else -> if (isHindi) "रिफंड स्थिति अपडेट आवश्यक" else "Refund status update required"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PatientMarketplaceSection(
@@ -1074,7 +1113,7 @@ fun PatientMarketplaceSection(
                       color = TextDark
                     )
                     StatusPill(
-                      text = booking.bookingStatus,
+                      text = marketplaceBookingStatusLabel(booking.bookingStatus, isHindi),
                       bg = if (booking.bookingStatus == "COMPLETED") SuccessLight else WarningLight,
                       textColor = if (booking.bookingStatus == "COMPLETED") SuccessGreen else WarningAmber
                     )
@@ -1091,9 +1130,9 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "भुगतान स्थिति: ${booking.paymentStatus} • रिफंड स्थिति: ${booking.refundStatus}"
+                      "भुगतान स्थिति: ${marketplacePaymentStatusLabel(booking.paymentStatus, true)} • रिफंड स्थिति: ${marketplaceRefundStatusLabel(booking.refundStatus, true)}"
                     else
-                      "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
+                      "Payment Status: ${marketplacePaymentStatusLabel(booking.paymentStatus, false)} • Refund Status: ${marketplaceRefundStatusLabel(booking.refundStatus, false)}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (booking.paymentStatus == "PAID_VERIFIED") SuccessGreen else WarningAmber,
@@ -1190,9 +1229,9 @@ fun PatientMarketplaceSection(
                    } else if (booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
                      Text(
                        text = if (isHindi)
-                         "UTR संदर्भ (${booking.latestPayment?.utrOrBankReference ?: "--"}) वित्त एडमिन सत्यापन की प्रतीक्षा में है (PAYMENT_PENDING_VERIFICATION)।"
+                         "UTR संदर्भ (${booking.latestPayment?.utrOrBankReference ?: "--"}) वित्त एडमिन के सत्यापन की प्रतीक्षा में है।"
                        else
-                         "UTR Reference (${booking.latestPayment?.utrOrBankReference ?: "--"}) is awaiting Finance Admin verification (PAYMENT_PENDING_VERIFICATION).",
+                         "UTR Reference (${booking.latestPayment?.utrOrBankReference ?: "--"}) is awaiting Finance Admin verification.",
                        fontSize = 12.sp,
                        color = WarningAmber,
                        modifier = Modifier.testTag("marketplace_utr_pending_notice_${booking.id}")
