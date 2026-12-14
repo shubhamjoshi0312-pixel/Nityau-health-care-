@@ -308,22 +308,36 @@ class VideoConsultationsService {
     // Ending a pending invitation has a different meaning from hanging up an
     // accepted call. Keep both separate from the clinical encounter status.
     const terminalStatus = getVideoCallTerminalStatus(encounter.videoCallStatus, role === UserRole.PATIENT ? 'PATIENT' : 'DOCTOR');
-    const result = await prisma.$transaction(async (tx) => {
-      const updated = await tx.consultationEncounter.updateMany({
-        where: {
-          id: encounterId,
-          videoCallStatus: encounter.videoCallStatus,
-          status: ConsultationEncounterStatus.IN_PROGRESS,
-        },
-        data: { videoCallStatus: terminalStatus },
-      });
-      if (updated.count === 0) {
-        const latest = await tx.consultationEncounter.findUnique({ where: { id: encounterId } });
-        return latest?.videoCallStatus ?? terminalStatus;
+    let result: string;
+    try {
+      result = await prisma.$transaction(async (tx) => {
+        const updated = await tx.consultationEncounter.updateMany({
+          where: {
+            id: encounterId,
+            videoCallStatus: encounter.videoCallStatus,
+            status: ConsultationEncounterStatus.IN_PROGRESS,
+          },
+          data: { videoCallStatus: terminalStatus },
+        });
+        if (updated.count === 0) {
+          const latest = await tx.consultationEncounter.findUnique({ where: { id: encounterId } });
+          return latest?.videoCallStatus ?? terminalStatus;
+        }
+        await tx.videoConsultationCallLock.deleteMany({ where: { encounterId } });
+        return terminalStatus;
+      }, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      // Accept and end must serialize against each other. If another request won,
+      // report its persisted state rather than claiming this request ended the call.
+      if (isPrismaSerializationError(error)) {
+        const latest = await prisma.consultationEncounter.findUnique({ where: { id: encounterId } });
+        if (latest && ['ENDED', 'CANCELLED', 'REJECTED'].includes(latest.videoCallStatus)) {
+          return { encounterId, callStatus: latest.videoCallStatus };
+        }
+        throw AppError.conflict('The video consultation changed at the same time. Please refresh and try again.');
       }
-      await tx.videoConsultationCallLock.deleteMany({ where: { encounterId } });
-      return terminalStatus;
-    });
+      throw error;
+    }
     return { encounterId, callStatus: result };
   }
 
