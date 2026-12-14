@@ -32,6 +32,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private fun allowedNextLabSampleStatuses(currentStatus: String?): List<String> {
+  return when (currentStatus ?: "PENDING_COLLECTION") {
+    "PENDING_COLLECTION" -> listOf("SAMPLE_COLLECTED", "RECOLLECTION_REQUIRED", "REJECTED")
+    "SAMPLE_COLLECTED" -> listOf("RECEIVED_AT_LAB", "RECOLLECTION_REQUIRED", "REJECTED")
+    "RECEIVED_AT_LAB" -> listOf("PROCESSING", "RECOLLECTION_REQUIRED", "REJECTED")
+    "PROCESSING" -> listOf("RECOLLECTION_REQUIRED", "REJECTED")
+    "RECOLLECTION_REQUIRED" -> listOf("SAMPLE_COLLECTED", "REJECTED")
+    else -> emptyList()
+  }
+}
+
 @Composable
 fun PartnerMedicalRecordsSection(
   partnerCategory: String,
@@ -86,18 +97,31 @@ fun PartnerMedicalRecordsSection(
     eligibleBookings.firstOrNull { it.bookingId == selectedBookingId }
   }
 
-  LaunchedEffect(selectedBooking?.bookingId, selectedBooking?.sampleTracking?.updatedAt) {
+  val allowedSampleStatuses = remember(selectedBooking) {
+    allowedNextLabSampleStatuses(
+      selectedBooking?.sampleTracking?.status ?: selectedBooking?.sampleStatus
+    )
+  }
+  val canUpdateSample = allowedSampleStatuses.isNotEmpty()
+
+  LaunchedEffect(selectedBooking?.bookingId, selectedBooking?.sampleTracking?.updatedAt, allowedSampleStatuses) {
     selectedBooking?.sampleTracking?.let { tr ->
       sampleType = tr.sampleType.ifBlank { "BLOOD" }
-      sampleBarcode = tr.sampleBarcode
-      sampleStatus = tr.status.ifBlank { "SAMPLE_COLLECTED" }
+      sampleBarcode = if (tr.status == "RECOLLECTION_REQUIRED") {
+        "AYU-LAB-${selectedBooking.bookingId.take(6).uppercase()}-${System.currentTimeMillis().toString(36).uppercase()}"
+      } else {
+        tr.sampleBarcode
+      }
+      sampleStatus = allowedSampleStatuses.firstOrNull() ?: "SAMPLE_COLLECTED"
       collectorName = tr.collectorName.orEmpty()
       collectorPhone = tr.collectorPhone.orEmpty()
-      sampleReason = tr.statusReason.orEmpty()
+      sampleReason = ""
       sampleNotes = tr.notes.orEmpty()
     } ?: run {
-      if (selectedBooking != null && sampleBarcode.isBlank()) {
-        sampleBarcode = "NA-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
+      if (selectedBooking != null) {
+        sampleBarcode = "AYU-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
+        sampleStatus = allowedSampleStatuses.firstOrNull() ?: "SAMPLE_COLLECTED"
+        sampleReason = ""
       }
     }
   }
@@ -419,7 +443,14 @@ fun PartnerMedicalRecordsSection(
               "RECOLLECTION_REQUIRED" to (if (isHindi) "5. पुनः सैंपल आवश्यक" else "5. Recollection"),
               "REJECTED" to (if (isHindi) "6. सैंपल अस्वीकृत" else "6. Rejected")
             )
-            lifecycleStages.chunked(2).forEach { pairRow ->
+            if (!canUpdateSample) {
+              Text(
+                text = if (isHindi) "यह सैंपल स्थिति अंतिम है। रिपोर्ट सुधारने के लिए रिपोर्ट रिप्लेसमेंट विकल्प इस्तेमाल करें।" else "This sample is in a final state. Use the report replacement option to correct an uploaded report.",
+                fontSize = 11.sp,
+                color = TextMuted
+              )
+            }
+            lifecycleStages.filter { it.first in allowedSampleStatuses }.chunked(2).forEach { pairRow ->
               Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 pairRow.forEach { (stageCode, stageLabel) ->
                   FilterChip(
@@ -504,7 +535,7 @@ fun PartnerMedicalRecordsSection(
                   }
                 }
               },
-              enabled = !isSubmitting,
+              enabled = !isSubmitting && canUpdateSample,
               colors = ButtonDefaults.buttonColors(containerColor = StaffNavy),
               modifier = Modifier
                 .fillMaxWidth()
