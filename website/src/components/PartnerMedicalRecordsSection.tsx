@@ -29,6 +29,17 @@ const payoutVerificationLabel = (value: string, translate: (hi: string, en: stri
   return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
 };
 
+
+const sampleDeliveryModeLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    HOME_VISIT: ['घर पर सेवा', 'Home visit'], HOME_COLLECTION: ['घर से सैंपल कलेक्शन', 'Home sample collection'],
+    CLINIC_OR_FACILITY: ['केंद्र पर सेवा', 'At the centre'], CENTER_VISIT: ['लैब केंद्र पर', 'At the lab centre'],
+    LAB_WALK_IN: ['लैब में जाकर', 'Walk-in at lab'], SAMPLE_PICKUP: ['सैंपल कलेक्शन', 'Sample collection'],
+    TELECONSULTATION: ['वीडियो परामर्श', 'Video consultation'], MEDICINE_DELIVERY: ['दवा डिलीवरी', 'Medicine delivery'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('सेवा का तरीका', 'Service mode');
+};
 interface PartnerMedicalRecordsSectionProps {
   partnerCategory: string;
   isVerifiedApproved: boolean;
@@ -871,7 +882,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                           <strong>
                             {b.bookingReference || b.bookingId.slice(0, 8)}
                           </strong>{' '}
-                          • {t('माध्यम:', 'Mode:')} {b.deliveryMode} •{' '}
+                          • {t('माध्यम:', 'Mode:')} {sampleDeliveryModeLabel(b.deliveryMode, t)} •{' '}
                           {new Date(b.startDateTime).toLocaleString('en-IN', {
                             dateStyle: 'medium',
                             timeStyle: 'short',
@@ -948,7 +959,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                       <strong>
                         {t('सैंपल कलेक्शन माध्यम:', 'Collection Mode:')}
                       </strong>{' '}
-                      {selectedBooking.deliveryMode}
+                      {sampleDeliveryModeLabel(selectedBooking.deliveryMode, t)}
                       <br />
                       <strong>
                         {t('कलेक्शन पता / शहर:', 'Collection Address / City:')}
