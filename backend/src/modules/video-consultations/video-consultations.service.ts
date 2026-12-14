@@ -144,7 +144,7 @@ class VideoConsultationsService {
         encounterId: encounter.id,
         patientDisplayName: patient.fullName,
         requestedAt: encounter.startedAt,
-        callStatus: activeCall ? 'IN_CALL' : 'WAITING_FOR_DOCTOR',
+        callStatus: encounter.videoCallStatus === 'ACCEPTED' && activeCall ? 'IN_CALL' : 'WAITING_FOR_DOCTOR',
       };
     }));
 
