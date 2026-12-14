@@ -3419,14 +3419,24 @@ private fun SmartMedicalMemoryTimeline(
               "REPORT_READY" -> if (isHindi) "रिपोर्ट तैयार" else "Report ready"
               "RECOLLECTION_REQUIRED" -> if (isHindi) "दोबारा सैंपल देना होगा" else "Recollection required"
               "REJECTED" -> if (isHindi) "सैंपल अस्वीकृत" else "Sample rejected"
-              else -> sample.status
+              else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+            }
+            val sampleTypeLabel = when (sample.sampleType) {
+              "BLOOD" -> if (isHindi) "रक्त" else "Blood"
+              "URINE" -> if (isHindi) "मूत्र" else "Urine"
+              "SWAB" -> if (isHindi) "स्वाब" else "Swab"
+              "STOOL" -> if (isHindi) "मल" else "Stool"
+              "SPUTUM" -> if (isHindi) "बलगम" else "Sputum"
+              "BIOPSY" -> if (isHindi) "बायोप्सी / ऊतक" else "Biopsy / tissue"
+              "OTHER" -> if (isHindi) "अन्य नमूना" else "Other specimen"
+              else -> if (isHindi) "अन्य नमूना" else "Other specimen"
             }
             Column(
               modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
               verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
               Text(
-                text = "${sample.sampleBarcode} • ${sample.sampleType}",
+                text = "${sample.sampleBarcode} • $sampleTypeLabel",
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 12.sp,
                 color = TextDark
