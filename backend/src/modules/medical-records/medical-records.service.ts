@@ -19,7 +19,7 @@ class AppError extends BaseAppError {
 }
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
-import { prisma } from '../../database/prisma.js';
+import { prisma, runSerializableTransaction } from '../../database/prisma.js';
 import { patientService } from '../patient/patient.service.js';
 import { decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
 import { googleDriveStorageProvider } from './google-drive-storage.provider.js';
@@ -1869,9 +1869,49 @@ export class MedicalRecordsService {
       updatedSampleRow:
         | Awaited<ReturnType<typeof prisma.labSampleTracking.create>>
         | Awaited<ReturnType<typeof prisma.labSampleTracking.update>>;
+      replacedExisting: boolean;
+      sampleBarcode: string;
     };
     try {
-      transactionResult = await prisma.$transaction(async (tx) => {
+      transactionResult = await runSerializableTransaction(async (tx) => {
+        // Re-read mutable state under Serializable isolation. Preflight reads only
+        // provide fast feedback and cannot coordinate simultaneous uploads.
+        const activeReportAtCommit = await tx.medicalDocument.findFirst({
+          where: {
+            marketplaceBookingId: booking.id,
+            partnerProfileId: labProfile.id,
+            sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+            status: MedicalDocumentStatus.ACTIVE,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (activeReportAtCommit && !input.replaceExisting) {
+          throw new AppError(
+            ErrorCodes.CONFLICT,
+            'An active lab report already exists for this booking. Confirm replacement before uploading another report.',
+            409
+          );
+        }
+        const sampleAtCommit = await tx.labSampleTracking.findUnique({
+          where: { marketplaceBookingId: booking.id },
+        });
+        if (sampleAtCommit?.status === 'REJECTED' || sampleAtCommit?.status === 'RECOLLECTION_REQUIRED') {
+          throw new AppError(
+            ErrorCodes.CONFLICT,
+            'A rejected or recollection-required sample cannot receive a report. Record a new collected sample first.',
+            409
+          );
+        }
+        const barcodeAtCommit = (input.sampleBarcode || sampleAtCommit?.sampleBarcode || generatedBarcode)
+          .trim()
+          .toUpperCase();
+        const barcodeOwnerAtCommit = await tx.labSampleTracking.findUnique({
+          where: { sampleBarcode: barcodeAtCommit },
+        });
+        if (barcodeOwnerAtCommit && barcodeOwnerAtCommit.marketplaceBookingId !== booking.id) {
+          throw new AppError(ErrorCodes.CONFLICT, 'This sample barcode is already assigned to another booking.', 409);
+        }
+        const sampleTypeAtCommit = input.sampleType || sampleAtCommit?.sampleType || 'BLOOD';
         const createdDoc = await tx.medicalDocument.create({
           data: {
             id: documentId,
@@ -1913,16 +1953,16 @@ export class MedicalRecordsService {
         const reportReadyEvent = {
           id: crypto.randomUUID(),
           status: 'REPORT_READY',
-          sampleBarcode: resolvedBarcode,
-          sampleType: resolvedSampleType,
+          sampleBarcode: barcodeAtCommit,
+          sampleType: sampleTypeAtCommit,
           notesEncrypted: this.encryptSampleField(input.title),
           actorUserId: userId,
           actorName: labProfile.displayName,
           timestamp: now.toISOString(),
         };
         const sampleData = {
-          sampleBarcode: resolvedBarcode,
-          sampleType: resolvedSampleType,
+          sampleBarcode: barcodeAtCommit,
+          sampleType: sampleTypeAtCommit,
           status: 'REPORT_READY' as const,
           statusReasonEncrypted: null,
           collectorNameEncrypted:
@@ -1956,7 +1996,7 @@ export class MedicalRecordsService {
                 patientId: patient.id,
                 patientUserId: patient.userId,
                 sampleType: resolvedSampleType,
-                sampleBarcode: resolvedBarcode,
+                sampleBarcode,
                 collectionMode: booking.deliveryMode === 'CLINIC_OR_FACILITY' ? 'LAB_WALK_IN' : 'HOME_COLLECTION',
                 collectionAddressEncrypted: this.encryptSampleField(booking.serviceAddressLine ?? null),
                 status: 'REPORT_READY',
@@ -1979,7 +2019,7 @@ export class MedicalRecordsService {
             userAgent: trace?.userAgent ?? null,
           },
         });
-          return { createdDoc, updatedSampleRow };
+          return { createdDoc, updatedSampleRow, replacedExisting: Boolean(activeReportAtCommit && input.replaceExisting), sampleBarcode: barcodeAtCommit };
       });
     } catch (databaseError) {
       // The private file was uploaded before the DB transaction. Remove it if the
@@ -1998,7 +2038,7 @@ export class MedicalRecordsService {
       throw databaseError;
     }
 
-    const { createdDoc, updatedSampleRow } = transactionResult;
+    const { createdDoc, updatedSampleRow, replacedExisting, sampleBarcode } = transactionResult;
 
     await auditService.record({
       actorId: userId,
@@ -2015,7 +2055,7 @@ export class MedicalRecordsService {
         fileSizeBytes: createdDoc.fileSizeBytes,
         checksumSha256: createdDoc.checksumSha256,
         sampleBarcode: resolvedBarcode,
-        replacedExisting: Boolean(existingActiveReport && input.replaceExisting),
+        replacedExisting,
       },
     });
 
