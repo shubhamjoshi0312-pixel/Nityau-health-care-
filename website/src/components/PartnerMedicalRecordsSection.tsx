@@ -13,6 +13,22 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
+const sampleTypeLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    BLOOD: ['रक्त', 'Blood'], URINE: ['मूत्र', 'Urine'], SWAB: ['स्वाब', 'Swab'], STOOL: ['मल', 'Stool'], SPUTUM: ['बलगम', 'Sputum'], BIOPSY: ['बायोप्सी / ऊतक', 'Biopsy / tissue'], OTHER: ['अन्य नमूना', 'Other specimen'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('अन्य नमूना', 'Other specimen');
+};
+
+const payoutVerificationLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    PENDING_VERIFICATION: ['सत्यापन लंबित', 'Verification pending'], VERIFIED: ['सत्यापित', 'Verified'], REJECTED: ['अस्वीकृत', 'Rejected'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
+};
+
 interface PartnerMedicalRecordsSectionProps {
   partnerCategory: string;
   isVerifiedApproved: boolean;
@@ -1151,7 +1167,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                                     '3px solid var(--nitya-deep-emerald)',
                                 }}
                               >
-                                <strong>{ev.status}</strong> • Barcode:{' '}
+                                <strong>{sampleStatusLabel(ev.status, t)}</strong> • Barcode:{' '}
                                 <code>{ev.sampleBarcode}</code> ({ev.sampleType})
                                 •{' '}
                                 {new Date(ev.timestamp).toLocaleString(
@@ -1530,7 +1546,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   {payoutSummary.upiPayoutAccounts
                     .map(
                       (a) =>
-                        `${a.beneficiaryName} (${a.upiVpaMasked} • ${a.verificationStatus})`
+                        `${a.beneficiaryName} (${a.upiVpaMasked} • ${payoutVerificationLabel(a.verificationStatus, t)})`
                     )
                     .join(' | ')}
                 </div>
