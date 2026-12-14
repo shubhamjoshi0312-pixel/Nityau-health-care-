@@ -14,7 +14,8 @@ export type AppPageRoute =
   | { page: 'PARTNER_ONBOARDING' }
   | { page: 'PRIVACY' }
   | { page: 'PATIENT_PROFILE' }
-  | { page: 'MEDICAL_MEMORY' };
+  | { page: 'MEDICAL_MEMORY' }
+  | { page: 'MEDICAL_RECORDS' };
 
 interface NavbarProps {
   currentRoute: AppPageRoute;
@@ -148,6 +149,16 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
                 onClick={() => onNavigate({ page: 'MEDICAL_MEMORY' })}
               >
                 {t('मेडिकल हिस्ट्री', 'Medical History')}
+              </button>
+            )}
+
+            {user?.role === 'PATIENT' && (
+              <button
+                type="button"
+                className={`nav-link-btn ${currentRoute.page === 'MEDICAL_RECORDS' ? 'active' : ''}`}
+                onClick={() => onNavigate({ page: 'MEDICAL_RECORDS' })}
+              >
+                {t('मेडिकल रिकॉर्ड', 'Medical Records')}
               </button>
             )}
 
