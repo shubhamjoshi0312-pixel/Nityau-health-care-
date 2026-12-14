@@ -191,6 +191,7 @@ function sortItems(
  * Supports full relational constraints, unique indexes, and atomic $transaction rollback.
  */
 export class InMemoryPrismaAdapter implements DatabaseClient {
+  failNextMedicalDocumentAccessLogCreate = false;
   private usersById = new Map<string, UserEntity>();
   private revokedTokensByJti = new Map<string, RevokedTokenEntity>();
   private patientsById = new Map<string, PatientEntity>();
@@ -249,6 +250,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     this.auditLogs = [];
     this.googleDriveOAuthStates.clear();
     this.googleDriveStorageConfigs.clear();
+    this.failNextMedicalDocumentAccessLogCreate = false;
     for (const key of MARKETPLACE_TABLE_KEYS) {
       this.marketplaceStores[key].clear();
     }
@@ -1650,6 +1652,10 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       },
 
       create: async ({ data }: { data: Record<string, unknown> }) => {
+        if (table === 'medicalDocumentAccessLog' && this.failNextMedicalDocumentAccessLogCreate) {
+          this.failNextMedicalDocumentAccessLogCreate = false;
+          throw new Error('Injected medical document access-log write failure');
+        }
         const store = this.marketplaceStores[table];
         const now = new Date();
         const id = (data.id as string) || crypto.randomUUID();
