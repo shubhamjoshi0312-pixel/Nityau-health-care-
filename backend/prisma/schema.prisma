@@ -1315,12 +1315,18 @@ model LabSampleTracking {
   patientUserId          String
   sampleType             LabSampleType   @default(BLOOD)
   sampleBarcode          String          @unique
-  collectionMode         String          @default("HOME_COLLECTION")
-  collectorNameEncrypted String?
+  collectionMode           String          @default("HOME_COLLECTION")
+  // Legacy nullable fields remain mapped until any existing staging records are encrypted and verified.
+  collectorName            String?
+  collectorMobile          String?
+  collectionAddress        String?
+  collectionNotes          String?
+  status                   LabSampleStatus @default(SAMPLE_COLLECTED)
+  statusReason             String?
+  collectorNameEncrypted   String?
   collectorMobileEncrypted String?
   collectionAddressEncrypted String?
   collectionNotesEncrypted String?
-  status                 LabSampleStatus @default(SAMPLE_COLLECTED)
   statusReasonEncrypted    String?
   collectedAt            DateTime?       @db.Timestamptz(3)
   receivedAtLabAt        DateTime?       @db.Timestamptz(3)
