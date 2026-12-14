@@ -110,6 +110,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <div id="storage-status-details" class="detail-grid"></div>
           <div class="filter-actions">
             <button type="button" id="storage-refresh-btn" class="btn btn-secondary">Refresh Status</button>
+            <button type="button" id="storage-health-check-btn" class="btn btn-secondary">Run Health Check</button>
             <button type="button" id="storage-connect-btn" class="btn btn-primary">Connect Owner Google Drive</button>
           </div>
           <p class="section-note">Connection requires Google OAuth credentials configured by the owner in Render. Do not paste Google secrets into this dashboard or chat. Uploads remain unavailable until the status reports READY.</p>
@@ -1943,6 +1944,32 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
     const storageRefresh = document.getElementById('storage-refresh-btn');
     if (storageRefresh) storageRefresh.addEventListener('click', () => loadMedicalStorageStatus());
+    const storageHealthCheck = document.getElementById('storage-health-check-btn');
+    if (storageHealthCheck) storageHealthCheck.addEventListener('click', async () => {
+      if (!state.currentUser || state.currentUser.role !== 'SUPER_ADMIN') {
+        showInlineAlert('storage-feedback', 'Only the active Super Admin can verify private medical storage.', 'error');
+        return;
+      }
+      storageHealthCheck.disabled = true;
+      showInlineAlert('storage-feedback', 'Verifying Google Drive token, private folder access, and upload readiness…', 'info');
+      try {
+        const status = await apiRequest('/api/v1/admin/storage/google-drive/health-check', { method: 'POST' });
+        showInlineAlert(
+          'storage-feedback',
+          status.lastHealthCheckStatus === 'HEALTHY'
+            ? 'Google Drive health check passed. Private report storage is reachable.'
+            : 'Google Drive health check did not confirm a healthy connection.',
+          status.lastHealthCheckStatus === 'HEALTHY' ? 'success' : 'error'
+        );
+        await loadMedicalStorageStatus();
+      } catch (err) {
+        showInlineAlert('storage-feedback', err.message, 'error');
+        await loadMedicalStorageStatus();
+      } finally {
+        storageHealthCheck.disabled = false;
+      }
+    });
+
     const storageConnect = document.getElementById('storage-connect-btn');
     if (storageConnect) storageConnect.addEventListener('click', async () => {
       if (!state.currentUser || state.currentUser.role !== 'SUPER_ADMIN') {
@@ -2128,6 +2155,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const label = document.getElementById('storage-status-label');
     const details = document.getElementById('storage-status-details');
     const connectButton = document.getElementById('storage-connect-btn');
+    const healthCheckButton = document.getElementById('storage-health-check-btn');
     if (!state.currentUser || state.currentUser.role !== 'SUPER_ADMIN') {
       showInlineAlert('storage-feedback', 'Access denied: private medical storage is restricted to SUPER_ADMIN.', 'error');
       return;
@@ -2146,6 +2174,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         ['Connected Google account', status.connectedAccountEmail || 'Not connected'],
         ['Private folder', status.rootFolderName || 'AYUVDWAR Medical Reports'],
         ['Last connection time', status.connectedAt ? new Date(status.connectedAt).toLocaleString() : '—'],
+        ['Last health check', status.lastHealthCheckAt ? new Date(status.lastHealthCheckAt).toLocaleString() : 'Not checked'],
+        ['Health check result', status.lastHealthCheckStatus || 'NOT_CHECKED'],
         ['Upload failures recorded', String(status.uploadFailureCount || 0)],
       ];
       rows.forEach(([name, value]) => {
@@ -2162,6 +2192,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       if (connectButton) {
         connectButton.disabled = !status.isConfiguredInEnv || !status.hasEncryptionKeyConfigured || status.isReadyForUploads;
         connectButton.textContent = status.isReadyForUploads ? 'Google Drive Connected' : 'Connect Owner Google Drive';
+      }
+      if (healthCheckButton) {
+        healthCheckButton.disabled = !status.isReadyForUploads;
       }
       if (!status.isConfiguredInEnv || !status.hasEncryptionKeyConfigured) {
         showInlineAlert('storage-feedback', 'Server setup is incomplete. Configure the required Google OAuth credentials and token encryption key in Render before connecting.', 'error');
