@@ -365,95 +365,126 @@ class VideoConsultationsService {
     if (role !== UserRole.DOCTOR && role !== UserRole.PATIENT) {
       throw AppError.forbidden('Only the assigned doctor and patient can join a video consultation.');
     }
-    const encounter = await prisma.consultationEncounter.findUnique({
-      where: { id: encounterId },
-    });
-    if (!encounter) throw AppError.notFound('Video consultation not found.');
-    const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
-    if (!patient) throw AppError.notFound('Video consultation patient profile not found.');
-    if (
-      encounter.mode !== ConsultationEncounterMode.VIDEO ||
-      encounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
-      encounter.videoCallStatus !== 'ACCEPTED'
-    ) {
-      throw AppError.conflict('This video consultation is not currently active.');
-    }
-    if (role === UserRole.DOCTOR && encounter.doctorUserId !== userId) {
-      throw AppError.forbidden('This video consultation is assigned to another doctor.');
-    }
-    if (role === UserRole.PATIENT && patient.userId !== userId) {
-      throw AppError.forbidden('This video consultation belongs to another patient.');
-    }
 
-    const [user, doctor, consent, doctorProfile] = await Promise.all([
-      prisma.user.findUnique({ where: { id: userId } }),
-      prisma.user.findUnique({ where: { id: encounter.doctorUserId } }),
-      prisma.patientConsent.findUnique({
+    // Serialize token issuance against endVideoCall: both operations must write
+    // the encounter row. If ending wins first, the conditional update affects
+    // zero rows. If token issuance wins, ending waits until this transaction
+    // commits and the revocation worker then removes any token just issued.
+    return prisma.$transaction(async (tx) => {
+      const encounter = await tx.consultationEncounter.findUnique({
+        where: { id: encounterId },
+      });
+      if (!encounter) throw AppError.notFound('Video consultation not found.');
+      const patient = await tx.patient.findUnique({ where: { id: encounter.patientId } });
+      if (!patient) throw AppError.notFound('Video consultation patient profile not found.');
+      if (
+        encounter.mode !== ConsultationEncounterMode.VIDEO ||
+        encounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
+        encounter.videoCallStatus !== 'ACCEPTED'
+      ) {
+        throw AppError.conflict('This video consultation is not currently active.');
+      }
+      if (role === UserRole.DOCTOR && encounter.doctorUserId !== userId) {
+        throw AppError.forbidden('This video consultation is assigned to another doctor.');
+      }
+      if (role === UserRole.PATIENT && patient.userId !== userId) {
+        throw AppError.forbidden('This video consultation belongs to another patient.');
+      }
+
+      const guarded = await tx.consultationEncounter.updateMany({
         where: {
-          patientUserId_purpose: {
-            patientUserId: patient.userId,
-            purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+          id: encounter.id,
+          doctorUserId: encounter.doctorUserId,
+          mode: ConsultationEncounterMode.VIDEO,
+          status: ConsultationEncounterStatus.IN_PROGRESS,
+          videoCallStatus: 'ACCEPTED',
+        },
+        // Explicitly preserve the business timestamp while taking a row write
+        // lock that conflicts with the end-call update.
+        data: { updatedAt: encounter.updatedAt },
+      });
+      if (guarded.count !== 1) {
+        throw AppError.conflict('This video consultation is no longer currently active.');
+      }
+
+      const currentEncounter = await tx.consultationEncounter.findUnique({
+        where: { id: encounterId },
+      });
+      if (
+        !currentEncounter ||
+        currentEncounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
+        currentEncounter.videoCallStatus !== 'ACCEPTED'
+      ) {
+        throw AppError.conflict('This video consultation is not currently active.');
+      }
+
+      const [user, doctor, consent, doctorProfile, acceptedCall] = await Promise.all([
+        tx.user.findUnique({ where: { id: userId } }),
+        tx.user.findUnique({ where: { id: currentEncounter.doctorUserId } }),
+        tx.patientConsent.findUnique({
+          where: {
+            patientUserId_purpose: {
+              patientUserId: patient.userId,
+              purpose: ConsentPurpose.CLINICAL_CONSULTATION,
+            },
+          },
+        }),
+        tx.partnerProfile.findUnique({ where: { userId: currentEncounter.doctorUserId } }),
+        tx.videoConsultationCallLock.findUnique({ where: { encounterId: currentEncounter.id } }),
+      ]);
+      if (!user?.isActive || !doctor?.isActive) {
+        throw AppError.forbidden('The patient or assigned doctor account is not active.');
+      }
+      if (
+        !doctorProfile ||
+        doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+        doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
+      ) {
+        throw AppError.forbidden('The assigned doctor must remain actively verified to join this consultation.');
+      }
+      if (
+        !consent ||
+        !consent.isGranted ||
+        !consent.grantedAt ||
+        consent.revokedAt ||
+        consent.id !== currentEncounter.consentId ||
+        !currentEncounter.consentGrantedAtSnapshot ||
+        consent.grantedAt.getTime() !== currentEncounter.consentGrantedAtSnapshot.getTime()
+      ) {
+        throw AppError.forbidden('Active patient clinical consultation consent is required to join.');
+      }
+      if (!acceptedCall || acceptedCall.doctorUserId !== currentEncounter.doctorUserId) {
+        throw AppError.conflict('The doctor has not accepted this video consultation yet.');
+      }
+
+      const { serverUrl, apiKey, apiSecret } = getLiveKitConfiguration();
+      const roomName = `ayu-enc-${currentEncounter.id}`;
+      const token = jwt.sign(
+        {
+          video: {
+            roomJoin: true,
+            room: roomName,
+            canPublish: true,
+            canSubscribe: true,
+            canPublishData: false,
           },
         },
-      }),
-      prisma.partnerProfile.findUnique({ where: { userId: encounter.doctorUserId } }),
-    ]);
-    if (!user?.isActive || !doctor?.isActive) {
-      throw AppError.forbidden('The patient or assigned doctor account is not active.');
-    }
-    if (
-      !doctorProfile ||
-      doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
-      doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
-    ) {
-      throw AppError.forbidden('The assigned doctor must remain actively verified to join this consultation.');
-    }
-    if (
-      !consent ||
-      !consent.isGranted ||
-      !consent.grantedAt ||
-      consent.revokedAt ||
-      consent.id !== encounter.consentId ||
-      !encounter.consentGrantedAtSnapshot ||
-      consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()
-    ) {
-      throw AppError.forbidden('Active patient clinical consultation consent is required to join.');
-    }
-    const acceptedCall = await prisma.videoConsultationCallLock.findUnique({
-      where: { encounterId: encounter.id },
-    });
-    if (!acceptedCall || acceptedCall.doctorUserId !== encounter.doctorUserId) {
-      throw AppError.conflict('The doctor has not accepted this video consultation yet.');
-    }
-    const { serverUrl, apiKey, apiSecret } = getLiveKitConfiguration();
-    const roomName = `ayu-enc-${encounter.id}`;
-    // LiveKit access tokens are signed JWTs. The API secret stays on the backend;
-    // the client receives only a short-lived, room-scoped participant token.
-    const token = jwt.sign(
-      {
-        video: {
-          roomJoin: true,
-          room: roomName,
-          canPublish: true,
-          canSubscribe: true,
-          canPublishData: false,
-        },
-      },
-      apiSecret,
-      {
-        algorithm: 'HS256',
-        issuer: apiKey,
-        subject: userId,
-        expiresIn: VIDEO_TOKEN_TTL,
-      }
-    );
-    return {
-      serverUrl,
-      token,
-      roomName,
-      expiresInSeconds: 600,
-      encounterId: encounter.id,
-    };
+        apiSecret,
+        {
+          algorithm: 'HS256',
+          issuer: apiKey,
+          subject: userId,
+          expiresIn: VIDEO_TOKEN_TTL,
+        }
+      );
+      return {
+        serverUrl,
+        token,
+        roomName,
+        expiresInSeconds: 600,
+        encounterId: currentEncounter.id,
+      };
+    }, { isolationLevel: 'Serializable' });
   }
 }
 
