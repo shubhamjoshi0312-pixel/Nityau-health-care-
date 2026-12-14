@@ -1341,8 +1341,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   <div className="grid-2">
                     {workspace.bookings.map((b) => {
                       const canRespond = b.bookingStatus === 'CONFIRMED';
-                      const canStart =
-                        b.bookingStatus === 'PARTNER_ACCEPTED' || b.bookingStatus === 'CONFIRMED';
+                      const canStart = b.bookingStatus === 'PARTNER_ACCEPTED';
                       const canComplete = b.bookingStatus === 'IN_PROGRESS';
                       const canVerifyOtp =
                         b.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION';
