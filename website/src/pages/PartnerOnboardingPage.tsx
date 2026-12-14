@@ -81,6 +81,10 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
   const [partnerOtpInputs, setPartnerOtpInputs] = useState<Record<string, string>>({});
 
+  const [activeLabTab, setActiveLabTab] = useState<'BOOKINGS' | 'SERVICES' | 'SLOTS' | 'EARNINGS'>('BOOKINGS');
+  const [isUpdatingBookingAvailability, setIsUpdatingBookingAvailability] = useState(false);
+  const [busyPayoutAccountId, setBusyPayoutAccountId] = useState<string | null>(null);
+
   const isEligiblePartner = Boolean(user && PARTNER_ROLES.has(user.role));
 
   const loadWorkspace = useCallback(async () => {
@@ -264,6 +268,44 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
     }
   };
 
+
+  const handleToggleAcceptingBookings = async (enabled: boolean) => {
+    setIsUpdatingBookingAvailability(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await partnerApi.updateOwnProfile({ isAcceptingBookings: enabled });
+      setSuccessMsg(
+        enabled
+          ? t('नई बुकिंग चालू कर दी गई हैं।', 'New patient bookings are now enabled.')
+          : t('नई बुकिंग रोक दी गई हैं।', 'New patient bookings are now paused.')
+      );
+      await loadWorkspace();
+    } catch (err) {
+      if (err instanceof ApiClientError) setErrorMsg(err.message);
+    } finally {
+      setIsUpdatingBookingAvailability(false);
+    }
+  };
+
+  const handleCreatePayoutRequest = async (payoutAccountId: string) => {
+    setBusyPayoutAccountId(payoutAccountId);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await partnerApi.createPayoutRequest({
+        idempotencyKey: window.crypto.randomUUID(),
+        payoutAccountId,
+      });
+      setSuccessMsg(t('पेआउट अनुरोध भेज दिया गया है।', 'Payout request submitted successfully.'));
+      await loadWorkspace();
+    } catch (err) {
+      if (err instanceof ApiClientError) setErrorMsg(err.message);
+    } finally {
+      setBusyPayoutAccountId(null);
+    }
+  };
+
   const handlePartnerRespond = async (
     bookingId: string,
     decision: 'ACCEPT' | 'REJECT'
@@ -380,7 +422,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
           </button>
           <div>
             <h1 style={{ fontSize: '1.35rem', margin: 0 }}>
-              {t('नित्यायु पार्टनर ऑनबोर्डिंग एवं वर्कस्पेस', 'NityaAyu Healthcare Partner Onboarding & Workspace')}
+              {t('आयुव्द्वार पार्टनर कार्यक्षेत्र', 'AYUVDWAR Healthcare Partner Workspace')}
             </h1>
             <span style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
               {t(
@@ -677,7 +719,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 <div className="card" role="status" aria-live="polite">
                   <h3 style={{ fontSize: '1.12rem', marginTop: 0 }}>
                     {workspace.profile.verificationStatus === 'PENDING_ADMIN_REVIEW'
-                      ? t('आपकी प्रोफ़ाइल Owner की जाँच में है', 'Your profile is awaiting NityaAyu Owner review')
+                      ? t('आपकी प्रोफ़ाइल Owner की जाँच में है', 'Your profile is awaiting AYUVDWAR Owner review')
                       : workspace.profile.verificationStatus === 'CHANGES_REQUESTED'
                         ? t('प्रोफ़ाइल में सुधार आवश्यक है', 'Changes are requested on your profile')
                         : workspace.profile.verificationStatus === 'REJECTED'
@@ -688,8 +730,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   </h3>
                   <p style={{ color: 'var(--nitya-text-secondary)', marginBottom: '0.5rem' }}>
                     {t(
-                      'आपकी KYC जानकारी सुरक्षित रूप से जमा है। NityaAyu Owner की मंज़ूरी मिलने तक सेवा, स्लॉट, बुकिंग और पेआउट सुविधाएँ बंद रहेंगी।',
-                      'Your KYC profile has been received. Service listings, availability, bookings, and payout actions remain disabled until the NityaAyu Owner approves your profile.'
+                      'आपकी KYC जानकारी सुरक्षित रूप से जमा है। AYUVDWAR Owner की मंज़ूरी मिलने तक सेवा, स्लॉट, बुकिंग और पेआउट सुविधाएँ बंद रहेंगी।',
+                      'Your KYC profile has been received. Service listings, availability, bookings, and payout actions remain disabled until the AYUVDWAR Owner approves your profile.'
                     )}
                   </p>
                   {workspace.profile.rejectionReason && (
@@ -709,7 +751,55 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 </div>
               ) : (
                 <>
+
               {user?.role === 'LAB' && (
+                <>
+                  <section className="card" aria-label={t('बुकिंग उपलब्धता', 'Booking availability')}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                      <div>
+                        <h3 style={{ margin: '0 0 0.25rem', fontSize: '1.05rem' }}>
+                          {t('मरीजों से नई बुकिंग लें', 'Accept patient bookings')}
+                        </h3>
+                        <p style={{ margin: 0, color: 'var(--nitya-text-secondary)', fontSize: '0.88rem' }}>
+                          {workspace.profile.isAcceptingBookings
+                            ? t('चालू — मरीज आपकी उपलब्ध जाँच बुक कर सकते हैं।', 'ON — patients can book your available tests.')
+                            : t('बंद — नई बुकिंग नहीं आएँगी।', 'OFF — new bookings are paused.')}
+                        </p>
+                      </div>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 600 }}>
+                        <input
+                          type="checkbox"
+                          checked={workspace.profile.isAcceptingBookings}
+                          disabled={isUpdatingBookingAvailability || workspace.profile.verificationStatus !== 'VERIFIED_APPROVED'}
+                          onChange={(event) => void handleToggleAcceptingBookings(event.target.checked)}
+                          aria-label={t('नई बुकिंग चालू या बंद करें', 'Toggle accepting new bookings')}
+                        />
+                        {workspace.profile.isAcceptingBookings ? t('चालू', 'ON') : t('बंद', 'OFF')}
+                      </label>
+                    </div>
+                  </section>
+                  <nav aria-label={t('लैब पार्टनर मेनू', 'Lab partner workspace tabs')} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
+                    {([
+                      ['BOOKINGS', t('बुकिंग', 'Bookings')],
+                      ['SERVICES', t('जाँच और कीमत', 'Tests & Prices')],
+                      ['SLOTS', t('समय स्लॉट', 'Time Slots')],
+                      ['EARNINGS', t('कमाई / पेआउट', 'Earnings / Payout')],
+                    ] as const).map(([tab, label]) => (
+                      <button
+                        key={tab}
+                        type="button"
+                        className={activeLabTab === tab ? 'btn btn-primary' : 'btn btn-outline'}
+                        aria-pressed={activeLabTab === tab}
+                        onClick={() => setActiveLabTab(tab)}
+                        style={{ flex: '1 1 135px' }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </nav>
+                </>
+              )}
+              {user?.role === 'LAB' && activeLabTab === 'SERVICES' && (
                 <LabMasterTestLibrarySection
                   isVerifiedApproved={workspace.profile.verificationStatus === 'VERIFIED_APPROVED'}
                   onCatalogChanged={loadWorkspace}
@@ -852,7 +942,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 </div>}
 
                 {/* 2. Create Availability Slot */}
-                <div className="card">
+                {(user?.role !== 'LAB' || activeLabTab === 'SLOTS') && <div className="card">
                   <div>
                     <h3 style={{ fontSize: '1.12rem', marginBottom: '0.85rem' }}>
                       {t('2. समय स्लॉट जोड़ें', '2. Publish Availability Slot')}
@@ -931,10 +1021,31 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       </div>
                     ))}
                   </div>
-                </div>
+                  <div style={{ marginTop: '1.5rem' }}>
+                    <h4 style={{ fontSize: '0.98rem', marginBottom: '0.5rem' }}>
+                      {t(`प्रकाशित समय स्लॉट (${workspace.availabilitySlots.length})`, `Published Time Slots (${workspace.availabilitySlots.length})`)}
+                    </h4>
+                    {workspace.availabilitySlots.length === 0 ? (
+                      <p style={{ margin: 0, color: 'var(--nitya-text-secondary)' }}>
+                        {t('अभी कोई समय स्लॉट प्रकाशित नहीं है।', 'No time slots have been published yet.')}
+                      </p>
+                    ) : workspace.availabilitySlots.map((slot) => (
+                      <div key={slot.id} style={{ padding: '0.65rem 0.8rem', border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', marginBottom: '0.5rem' }}>
+                        <strong>{new Date(slot.slotStartTime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
+                        {' – '}
+                        {new Date(slot.slotEndTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                        <div style={{ fontSize: '0.84rem', color: 'var(--nitya-text-secondary)' }}>
+                          {t('बुकिंग क्षमता:', 'Capacity:')} {slot.bookedCount}/{slot.maxConcurrentCapacity}
+                          {' • '}
+                          {slot.isBlocked ? t('रोक दिया गया', 'Blocked') : t('उपलब्ध', 'Available')}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>}
 
                 {/* 3. Partner Payout Account Form (F-07) */}
-                <div className="card">
+                {(user?.role !== 'LAB' || activeLabTab === 'EARNINGS') && <div className="card">
                   <div>
                     <h3 style={{ fontSize: '1.12rem', marginBottom: '0.85rem' }}>
                       {t('3. पेआउट खाता पंजीकरण (UPI VPA)', '3. Register UPI Payout Account')}
@@ -999,11 +1110,71 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       </div>
                     ))}
                   </div>
-                </div>
+                  <div style={{ marginTop: '1.5rem' }}>
+                    <h4 style={{ fontSize: '0.98rem', marginBottom: '0.5rem' }}>
+                      {t('पेआउट अनुरोध', 'Payout requests')}
+                    </h4>
+                    {workspace.payoutAccounts.map((acc) => (
+                      acc.isActive && acc.verificationStatus === 'VERIFIED' && (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={busyPayoutAccountId !== null || !workspace.settlements.some((entry) => entry.settlementStatus === 'ELIGIBLE_FOR_PAYOUT')}
+                          onClick={() => void handleCreatePayoutRequest(acc.id)}
+                          style={{ width: '100%', marginBottom: '0.5rem' }}
+                        >
+                          {busyPayoutAccountId === acc.id
+                            ? t('अनुरोध भेज रहे हैं…', 'Submitting request…')
+                            : t('उपलब्ध कमाई का पेआउट माँगें', 'Request payout of eligible earnings')}
+                        </button>
+                      )
+                    ))}
+                    {!workspace.payoutAccounts.some((acc) => acc.isActive && acc.verificationStatus === 'VERIFIED') && (
+                      <p style={{ margin: 0, color: 'var(--nitya-text-secondary)', fontSize: '0.86rem' }}>
+                        {t('पेआउट माँगने से पहले UPI खाते का Admin सत्यापन जरूरी है।', 'A verified and active UPI payout account is required before requesting a payout.')}
+                      </p>
+                    )}
+                    {workspace.payoutRequests.length === 0 ? (
+                      <p style={{ margin: '0.5rem 0 0', color: 'var(--nitya-text-secondary)' }}>
+                        {t('अभी कोई पेआउट अनुरोध नहीं है।', 'No payout requests yet.')}
+                      </p>
+                    ) : workspace.payoutRequests.map((request, index) => (
+                      <div key={String(request.id ?? index)} style={{ padding: '0.65rem 0.8rem', border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', marginTop: '0.5rem' }}>
+                        <strong>{String(request.payoutStatus ?? '—')}</strong>
+                        {' • '}
+                        {formatPaiseToInr(Number(request.totalNetPayablePaise ?? 0))}
+                        <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
+                          {request.createdAt ? new Date(String(request.createdAt)).toLocaleString('en-IN') : ''}
+                          {request.bankReferenceUtr ? ` • UTR: ${String(request.bankReferenceUtr)}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ marginTop: '1.5rem' }}>
+                    <h4 style={{ fontSize: '0.98rem', marginBottom: '0.5rem' }}>
+                      {t('कमाई और सेटलमेंट', 'Earnings and settlements')}
+                    </h4>
+                    {workspace.settlements.length === 0 ? (
+                      <p style={{ margin: 0, color: 'var(--nitya-text-secondary)' }}>
+                        {t('अभी कोई सेटलमेंट दर्ज नहीं है।', 'No settlements have been recorded yet.')}
+                      </p>
+                    ) : workspace.settlements.map((settlement, index) => (
+                      <div key={String(settlement.id ?? index)} style={{ padding: '0.65rem 0.8rem', border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', marginTop: '0.5rem' }}>
+                        <strong>{formatPaiseToInr(Number(settlement.finalPartnerPayablePaise ?? 0))}</strong>
+                        {' • '}
+                        {String(settlement.settlementStatus ?? '—')}
+                        <div style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
+                          {settlement.createdAt ? new Date(String(settlement.createdAt)).toLocaleString('en-IN') : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>}
               </div>
 
               {/* 4. Partner Assigned Bookings Lifecycle Workspace (F-07) */}
-              <section className="card">
+              {(user?.role !== 'LAB' || activeLabTab === 'BOOKINGS') && <section className="card">
                 <h3 style={{ fontSize: '1.2rem', marginBottom: '0.85rem' }}>
                   {t(
                     `4. पार्टनर बुकिंग कार्यप्रवाह और सेवा निष्पादन (${workspace.bookings.length})`,
@@ -1152,7 +1323,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                     })}
                   </div>
                 )}
-              </section>
+              </section>}
                 </>
               )}
             </div>
