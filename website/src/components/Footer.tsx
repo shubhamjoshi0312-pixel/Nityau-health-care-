@@ -28,8 +28,8 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
           </div>
           <p style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.85)' }}>
             {t(
-              'टोडाभीम और करौली क्षेत्र के परिवारों के लिए सत्यापित डॉक्टर, पैथोलॉजी लैब, घर से सैंपल कलेक्शन, फार्मेसी और होम-केयर नर्सिंग सेवा।',
-              'Connecting families in Todabhim and Karauli district with verified doctors, pathology labs, home sample collection, pharmacies, and clinical home-care nursing.'
+              'टोडाभीम और आसपास के परिवारों के लिए सत्यापित लैब जांच, घर से सैंपल कलेक्शन और सुरक्षित मेडिकल रिपोर्ट सुविधा।',
+              'Connecting families in Todabhim with verified diagnostic labs, home sample collection, and secure medical reports.'
             )}
           </p>
         </div>
@@ -39,15 +39,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             {t('स्वास्थ्य सेवाएं (Healthcare Services)', 'Healthcare Services')}
           </h3>
           <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.45rem' }}>
-            <li>
-              <button
-                type="button"
-                className="footer-link-btn"
-                onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}
-              >
-                {t('डॉक्टर परामर्श', 'Doctor Consultation')}
-              </button>
-            </li>
+            
             <li>
               <button
                 type="button"
@@ -66,24 +58,8 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 {t('घर से सैंपल कलेक्शन', 'Home Sample Collection')}
               </button>
             </li>
-            <li>
-              <button
-                type="button"
-                className="footer-link-btn"
-                onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'PHARMACY' })}
-              >
-                {t('दवा एवं फार्मेसी ऑर्डर', 'Pharmacy & Medicines')}
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className="footer-link-btn"
-                onClick={() => onNavigate({ page: 'HOME_CARE' })}
-              >
-                {t('होम-केयर नर्सिंग एवं GDA', 'Home-Care Nursing & GDA')}
-              </button>
-            </li>
+            
+            
           </ul>
         </div>
 
@@ -107,7 +83,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 className="footer-link-btn"
                 onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
               >
-                {t('चिकित्सक / लैब पार्टनर पंजीकरण', 'Healthcare Partner Onboarding')}
+                {t('लैब पार्टनर पोर्टल', 'Laboratory Partner Portal')}
               </button>
             </li>
             <li>
@@ -118,8 +94,8 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
           </ul>
           <p style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.72)', marginTop: '0.9rem' }}>
             {t(
-              'सुरक्षा सूचना: एक्सेस टोकन कभी भी ब्राउज़र के localStorage या sessionStorage में संग्रहीत नहीं किए जाते हैं।',
-              'Security Notice: Access tokens are held exclusively in volatile memory and never persisted in localStorage or sessionStorage.'
+              'आपकी मेडिकल रिपोर्ट निजी रहती हैं और केवल आपकी अनुमति से साझा की जाती हैं।',
+              'Your medical reports remain private and are shared only with your permission.'
             )}
           </p>
         </div>

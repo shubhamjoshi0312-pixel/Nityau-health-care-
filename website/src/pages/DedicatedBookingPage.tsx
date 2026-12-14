@@ -30,7 +30,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const meta = DEDICATED_SERVICES[serviceKey];
 
   const [pincodeFilter, setPincodeFilter] = useState('321611');
-  const [deliveryModeFilter, setDeliveryModeFilter] = useState<ServiceDeliveryMode | ''>('');
+  const [deliveryModeFilter, setDeliveryModeFilter] = useState<ServiceDeliveryMode | ''>('SAMPLE_PICKUP');
   const [keywordFilter, setKeywordFilter] = useState('');
 
   const [catalogItems, setCatalogItems] = useState<PublicCatalogItem[]>([]);
@@ -212,7 +212,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
       {/* Category Switcher Tabs for quick dedicated full-page navigation */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.5rem' }}>
-        {(['DOCTOR', 'LABORATORY', 'PHLEBOTOMIST', 'PHARMACY'] as ServiceRouteKey[]).map((key) => (
+        {(['LABORATORY'] as ServiceRouteKey[]).map((key) => (
           <button
             key={key}
             type="button"
@@ -222,13 +222,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
             {tb(DEDICATED_SERVICES[key].title)}
           </button>
         ))}
-        <button
-          type="button"
-          className="btn btn-outline"
-          onClick={() => onNavigate({ page: 'HOME_CARE' })}
-        >
-          {tb(DEDICATED_SERVICES.HOME_CARE.title)}
-        </button>
       </div>
 
       {!user ? (
@@ -244,8 +237,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
           </h2>
           <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 600, margin: '0 auto 1.5rem' }}>
             {t(
-              'नित्यायु बैकएंड सुरक्षा नीति के अनुसार, लाइव मार्केटप्लेस कैटलॉग (/api/v1/patient/marketplace/catalog) केवल प्रमाणित उपयोगकर्ताओं के लिए उपलब्ध है। हम कभी भी नकली डॉक्टर या डमी डेटा नहीं दिखाते।',
-              'Per NityaAyu backend security policy, the live marketplace catalog (/api/v1/patient/marketplace/catalog) requires an authenticated session. We never display fake doctors or placeholder listings.'
+              'सत्यापित लैब, उपलब्ध जांच और वास्तविक समय स्लॉट देखने के लिए मरीज खाते से लॉगिन करें। हम नकली लैब या डमी उपलब्धता नहीं दिखाते।',
+              'Sign in with a patient account to see verified laboratories, approved tests, and real availability. We never show fake labs or placeholder slots.'
             )}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
@@ -295,12 +288,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   value={deliveryModeFilter}
                   onChange={(e) => setDeliveryModeFilter(e.target.value as ServiceDeliveryMode | '')}
                 >
-                  <option value="">{t('सभी माध्यम (All Modes)', 'All Delivery Modes')}</option>
-                  <option value="CLINIC_VISIT">{t('क्लिनिक विज़िट (CLINIC_VISIT)', 'Clinic Visit')}</option>
-                  <option value="HOME_VISIT">{t('गृह विज़िट (HOME_VISIT)', 'Home Visit')}</option>
-                  <option value="TELECONSULTATION">{t('टेली-परामर्श (TELECONSULTATION)', 'Teleconsultation')}</option>
-                  <option value="SAMPLE_COLLECTION">{t('घर से सैंपल (SAMPLE_COLLECTION)', 'Home Sample Collection')}</option>
-                  <option value="MEDICINE_DELIVERY">{t('दवा डिलीवरी (MEDICINE_DELIVERY)', 'Medicine Delivery')}</option>
+                  <option value="SAMPLE_PICKUP">{t('घर से सैंपल कलेक्शन', 'Home Sample Collection')}</option>
                 </select>
               </div>
 
@@ -315,7 +303,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     className="form-input"
                     value={keywordFilter}
                     onChange={(e) => setKeywordFilter(e.target.value)}
-                    placeholder={t('डॉक्टर, जांच या दवा खोजें...', 'Search provider or test...')}
+                    placeholder={t('जांच या लैब का नाम लिखें...', 'Search for a test or laboratory...')}
                   />
                   <button
                     type="button"
@@ -384,8 +372,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               </h2>
               <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 640, margin: '0 auto 1.25rem' }}>
                 {t(
-                  'नित्यायु कभी भी काल्पनिक डॉक्टर या नकली लैब प्रदर्शित नहीं करता। जब कोई पार्टनर पंजीकृत होता है और प्रशासन द्वारा उसका लाइसेंस VERIFIED_APPROVED किया जाता है, तभी वह यहाँ दिखाई देता है।',
-                  'NityaAyu never displays fake doctors or mock laboratories. Listings appear here only after a partner registers and an Administrator approves their license (VERIFIED_APPROVED) and service catalog.'
+                  'यहाँ केवल सत्यापित लैब और प्रशासन द्वारा मंजूर की गई जांचें दिखाई जाती हैं। बुकिंग तभी खुलेगी जब लैब कीमत और उपलब्ध समय दर्ज कर देगी।',
+                  'Only verified laboratories and admin-approved tests appear here. Bookings open only after a lab sets prices and publishes available slots.'
                 )}
               </p>
               <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>

@@ -142,7 +142,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     try {
       await marketplaceApi.cancelBooking(
         bookingId,
-        'Cancelled by patient from NityaAyu web portal'
+        'Cancelled by patient from AYUVDWAR website'
       );
       setActionSuccess(
         t('मार्केटप्लेस बुकिंग रद्द कर दी गई है।', 'Marketplace booking has been cancelled.')
@@ -164,7 +164,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     try {
       await patientApi.cancelHomeCareBooking(
         bookingId,
-        'Cancelled by patient from NityaAyu web portal'
+        'Cancelled by patient from AYUVDWAR website'
       );
       setActionSuccess(
         t('होम-केयर शिफ्ट बुकिंग रद्द कर दी गई है।', 'Home-care shift booking cancelled.')
@@ -265,8 +265,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           <section style={{ marginBottom: '2.5rem' }}>
             <h2 style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
               {t(
-                `1. डॉक्टर, लैब एवं फार्मेसी बुकिंग (${marketplaceBookings.length})`,
-                `1. Doctor, Lab, Sample Collection & Pharmacy Bookings (${marketplaceBookings.length})`
+                `1. लैब जांच और सैंपल कलेक्शन बुकिंग (${marketplaceBookings.length})`,
+                `1. Lab Tests & Sample Collection Bookings (${marketplaceBookings.length})`
               )}
             </h2>
 
@@ -283,13 +283,6 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                   )}
                 </p>
                 <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}
-                  >
-                    {t('डॉक्टर परामर्श बुक करें', 'Book Doctor Consultation')}
-                  </button>
                   <button
                     type="button"
                     className="btn btn-outline"

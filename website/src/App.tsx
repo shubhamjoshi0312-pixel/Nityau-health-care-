@@ -58,10 +58,10 @@ export const App: React.FC = () => {
   return (
     <LanguageProvider>
       <AuthProvider>
-        <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+        <div className={route.page === 'AUTH' ? 'app-root auth-route' : 'app-root'} style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
           <Navbar currentRoute={route} onNavigate={handleNavigate} />
 
-          <main className="main-container" style={{ flex: 1, width: '100%' }}>
+          <main className={route.page === 'AUTH' ? 'main-container auth-main' : 'main-container'} style={{ flex: 1, width: '100%' }}>
             <Suspense
               fallback={
                 <div className="card" style={{ textAlign: 'center', padding: '2.5rem' }}>
@@ -96,7 +96,7 @@ export const App: React.FC = () => {
             </Suspense>
           </main>
 
-          <Footer onNavigate={handleNavigate} />
+          {route.page !== 'AUTH' && <Footer onNavigate={handleNavigate} />}
         </div>
       </AuthProvider>
     </LanguageProvider>

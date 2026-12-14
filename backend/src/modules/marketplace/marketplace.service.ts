@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   AuditAction,
   CommissionScopeType,
@@ -7,6 +8,8 @@ import {
   MarketplacePaymentStatus,
   MarketplaceRefundStatus,
   MarketplaceSettlementStatus,
+  LabSampleStatus,
+  LabSampleType,
   PartnerCategory,
   PartnerRecoveryStatus,
   PartnerVerificationStatus,
@@ -71,6 +74,7 @@ import {
   createPartnerServiceCatalogSchema,
   createLabTestSelectionSchema,
   updateLabTestSelectionSchema,
+  updateLabSampleStatusSchema,
   createPayoutAccountSchema,
   createPayoutRequestSchema,
   createRefundRequestSchema,
@@ -110,6 +114,36 @@ const BOOKING_PAYMENT_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
 const COMPLETION_OTP_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
 const COMPLETION_OTP_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_OTP_FAILED_ATTEMPTS = 5;
+
+const LAB_SAMPLE_ALLOWED_TRANSITIONS: Record<LabSampleStatus, LabSampleStatus[]> = {
+  AWAITING_COLLECTION: [LabSampleStatus.SAMPLE_COLLECTED, LabSampleStatus.REJECTED],
+  SAMPLE_COLLECTED: [LabSampleStatus.RECEIVED_AT_LAB, LabSampleStatus.RECOLLECTION_REQUIRED, LabSampleStatus.REJECTED],
+  RECEIVED_AT_LAB: [LabSampleStatus.PROCESSING, LabSampleStatus.RECOLLECTION_REQUIRED, LabSampleStatus.REJECTED],
+  PROCESSING: [LabSampleStatus.RECOLLECTION_REQUIRED, LabSampleStatus.REJECTED],
+  REPORT_READY: [],
+  RECOLLECTION_REQUIRED: [LabSampleStatus.SAMPLE_COLLECTED, LabSampleStatus.REJECTED],
+  REJECTED: [],
+};
+
+function resolveLabSampleType(specimen: string | undefined): LabSampleType {
+  const value = (specimen ?? '').toLowerCase();
+  if (value.includes('urine')) return LabSampleType.URINE;
+  if (value.includes('swab')) return LabSampleType.SWAB;
+  if (value.includes('stool')) return LabSampleType.STOOL;
+  if (value.includes('sputum')) return LabSampleType.SPUTUM;
+  if (value.includes('biopsy') || value.includes('tissue')) return LabSampleType.BIOPSY;
+  if (value.includes('blood') || value.includes('serum') || value.includes('plasma')) return LabSampleType.BLOOD;
+  return LabSampleType.OTHER;
+}
+
+function parseLabSampleEventHistory(raw: string | null | undefined): Array<Record<string, unknown>> {
+  try {
+    const parsed = JSON.parse(raw ?? '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function parseZodOrThrow<T>(schema: { safeParse: (data: unknown) => any }, payload: unknown): T {
   const parsed = schema.safeParse(payload);
@@ -2363,6 +2397,34 @@ export class MarketplaceService {
           booking.id
         );
 
+        if (
+          partner.partnerCategory === PartnerCategory.LABORATORY &&
+          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP
+        ) {
+          const masterTest = findLabMasterTest(service.serviceCode);
+          const createdAt = new Date();
+          await tx.labSampleTracking.create({
+            data: {
+              id: randomUUID(),
+              marketplaceBookingId: booking.id,
+              partnerProfileId: partner.id,
+              patientId: patient.id,
+              patientUserId: patientActor.userId,
+              sampleType: resolveLabSampleType(masterTest?.specimen),
+              sampleBarcode: `AYU-${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`,
+              collectionMode: 'HOME_COLLECTION',
+              status: LabSampleStatus.AWAITING_COLLECTION,
+              eventHistoryJson: JSON.stringify([{
+                status: LabSampleStatus.AWAITING_COLLECTION,
+                at: createdAt.toISOString(),
+                actorUserId: patientActor.userId,
+                actorRole: 'PATIENT',
+              }]),
+              updatedByUserId: patientActor.userId,
+            },
+          });
+        }
+
         await auditService.record(
           {
             actorId: patientActor.userId,
@@ -3432,6 +3494,159 @@ export class MarketplaceService {
   // 10. PARTNER ACCEPTANCE, IN-PROGRESS, COMPLETION OTP & 48H ESCALATION
   // ==========================================================================
 
+  async updateLabSampleStatus(
+    partnerActor: { userId: string; role: UserRole },
+    bookingId: string,
+    rawPayload: unknown
+  ) {
+    if (partnerActor.role !== UserRole.LAB) {
+      throw new AppError('Only verified laboratory partners can update lab sample status', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const input = parseZodOrThrow<ReturnType<typeof updateLabSampleStatusSchema.parse>>(
+      updateLabSampleStatusSchema,
+      rawPayload
+    );
+    const preBooking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId } });
+    if (!preBooking) {
+      throw new AppError('Laboratory booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    const tracker = new LockOrderTracker();
+    const updated = await runSerializableTransaction(async (tx) => {
+      tracker.acquire(LockLevel.L1_USER, 'User', partnerActor.userId);
+      tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', preBooking.partnerProfileId);
+      tracker.acquire(LockLevel.L10_MARKETPLACE_BOOKING, 'MarketplaceBooking', bookingId);
+
+      const partner = await tx.partnerProfile.findUnique({ where: { id: preBooking.partnerProfileId } });
+      const booking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
+      if (
+        !partner ||
+        !booking ||
+        partner.userId !== partnerActor.userId ||
+        partner.partnerCategory !== PartnerCategory.LABORATORY ||
+        partner.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
+      ) {
+        throw new AppError('Only the assigned verified laboratory can update this sample', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      if (
+        booking.partnerCategorySnapshot !== PartnerCategory.LABORATORY ||
+        booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP
+      ) {
+        throw new AppError('Sample tracking is available only for laboratory home-sample bookings', 409, ErrorCodes.CONFLICT);
+      }
+      if (
+        booking.bookingStatus !== MarketplaceBookingStatus.PARTNER_ACCEPTED &&
+        booking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS
+      ) {
+        throw new AppError('The laboratory must accept the booking before updating sample collection', 409, ErrorCodes.CONFLICT);
+      }
+
+      const service = await tx.partnerServiceCatalog.findUnique({ where: { id: booking.serviceCatalogId } });
+      const patient = await tx.patient.findUnique({ where: { id: booking.patientId } });
+      if (!service || !patient) {
+        throw new AppError('Booking service or patient record was not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+
+      let sample = await tx.labSampleTracking.findUnique({
+        where: { marketplaceBookingId: bookingId },
+      });
+      if (!sample) {
+        const now = new Date();
+        sample = await tx.labSampleTracking.create({
+          data: {
+            id: randomUUID(),
+            marketplaceBookingId: booking.id,
+            partnerProfileId: partner.id,
+            patientId: patient.id,
+            patientUserId: booking.bookedByUserId,
+            sampleType: resolveLabSampleType(findLabMasterTest(service.serviceCode)?.specimen),
+            sampleBarcode: `AYU-${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`,
+            collectionMode: 'HOME_COLLECTION',
+            status: LabSampleStatus.AWAITING_COLLECTION,
+            eventHistoryJson: JSON.stringify([{
+              status: LabSampleStatus.AWAITING_COLLECTION,
+              at: now.toISOString(),
+              actorUserId: booking.bookedByUserId,
+              actorRole: 'PATIENT',
+            }]),
+            updatedByUserId: booking.bookedByUserId,
+          },
+        });
+      }
+
+      const nextStatus = input.status as LabSampleStatus;
+      const allowed = LAB_SAMPLE_ALLOWED_TRANSITIONS[sample.status] ?? [];
+      if (!allowed.includes(nextStatus)) {
+        throw new AppError(
+          `Invalid lab sample status transition: ${sample.status} -> ${nextStatus}`,
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+
+      const now = new Date();
+      const history = parseLabSampleEventHistory(sample.eventHistoryJson);
+      history.push({
+        status: nextStatus,
+        at: now.toISOString(),
+        actorUserId: partnerActor.userId,
+        actorRole: partnerActor.role,
+        reason: input.statusReason ?? null,
+      });
+      const updateData: Record<string, unknown> = {
+        status: nextStatus,
+        statusReason: input.statusReason ?? null,
+        eventHistoryJson: JSON.stringify(history),
+        updatedByUserId: partnerActor.userId,
+      };
+      if (nextStatus === LabSampleStatus.SAMPLE_COLLECTED) {
+        updateData.collectedAt = now;
+        updateData.collectorName = input.collectorName;
+        updateData.collectorMobile = input.collectorMobile ?? null;
+      } else if (nextStatus === LabSampleStatus.RECEIVED_AT_LAB) {
+        updateData.receivedAtLabAt = now;
+      } else if (nextStatus === LabSampleStatus.PROCESSING) {
+        updateData.processingStartedAt = now;
+      } else if (nextStatus === LabSampleStatus.RECOLLECTION_REQUIRED) {
+        updateData.recollectionRequiredAt = now;
+      } else if (nextStatus === LabSampleStatus.REJECTED) {
+        updateData.rejectedAt = now;
+      }
+
+      const record = await tx.labSampleTracking.update({
+        where: { id: sample.id },
+        data: updateData,
+      });
+      await auditService.record(
+        {
+          actorId: partnerActor.userId,
+          action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+          resourceType: 'LabSampleTracking',
+          resourceId: record.id,
+          details: {
+            bookingId,
+            fromStatus: sample.status,
+            toStatus: nextStatus,
+            sampleBarcode: record.sampleBarcode,
+          },
+        },
+        tx
+      );
+      return record;
+    });
+    this.recordLockTrace(tracker);
+    return {
+      bookingId: updated.marketplaceBookingId,
+      status: updated.status,
+      sampleBarcode: updated.sampleBarcode,
+      collectedAt: updated.collectedAt,
+      receivedAtLabAt: updated.receivedAtLabAt,
+      processingStartedAt: updated.processingStartedAt,
+      reportReadyAt: updated.reportReadyAt,
+      statusReason: updated.statusReason,
+    };
+  }
+
   async partnerRespondToBooking(
     partnerActor: { userId: string; role: UserRole },
     bookingId: string,
@@ -3642,6 +3857,21 @@ export class MarketplaceService {
 
       if (booking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS) {
         throw new AppError(`Service must be IN_PROGRESS before provider completion (current: ${booking.bookingStatus})`, 409, ErrorCodes.CONFLICT);
+      }
+      if (
+        partner.partnerCategory === PartnerCategory.LABORATORY &&
+        booking.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP
+      ) {
+        const sample = await tx.labSampleTracking.findUnique({
+          where: { marketplaceBookingId: bookingId },
+        });
+        if (!sample || sample.status !== LabSampleStatus.REPORT_READY) {
+          throw new AppError(
+            'Upload the completed lab report before marking the laboratory service complete.',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
       }
 
       const now = new Date();
@@ -6096,6 +6326,12 @@ export class MarketplaceService {
       where: { bookedByUserId: patientActor.userId },
       orderBy: { createdAt: 'desc' },
     });
+    const sampleRows = bookings.length
+      ? await prisma.labSampleTracking.findMany({
+          where: { marketplaceBookingId: { in: bookings.map((booking) => booking.id) } },
+        })
+      : [];
+    const sampleByBookingId = new Map(sampleRows.map((sample) => [sample.marketplaceBookingId, sample]));
 
     const items: Array<Record<string, any>> = [];
     for (const b of bookings) {
@@ -6122,8 +6358,22 @@ export class MarketplaceService {
         orderBy: { createdAt: 'desc' },
       });
 
+      const sample = sampleByBookingId.get(b.id);
       items.push({
         ...sanitized,
+        sampleTracking: sample
+          ? {
+              status: sample.status,
+              sampleBarcode: sample.sampleBarcode,
+              collectionMode: sample.collectionMode,
+              collectedAt: sample.collectedAt,
+              receivedAtLabAt: sample.receivedAtLabAt,
+              processingStartedAt: sample.processingStartedAt,
+              reportReadyAt: sample.reportReadyAt,
+              recollectionRequiredAt: sample.recollectionRequiredAt,
+              rejectedAt: sample.rejectedAt,
+            }
+          : null,
         partnerSummary: partner
           ? {
               id: partner.id,

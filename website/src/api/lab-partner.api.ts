@@ -20,6 +20,28 @@ export interface LabTestSelection extends LabMasterTest {
   submittedAt?: string | null;
 }
 
+export type LabSampleStatus =
+  | 'AWAITING_COLLECTION'
+  | 'SAMPLE_COLLECTED'
+  | 'RECEIVED_AT_LAB'
+  | 'PROCESSING'
+  | 'REPORT_READY'
+  | 'RECOLLECTION_REQUIRED'
+  | 'REJECTED';
+
+export interface LabSampleTrackingSummary {
+  status: LabSampleStatus;
+  sampleBarcode: string;
+  collectionMode: string;
+  collectorName?: string | null;
+  collectorMobile?: string | null;
+  statusReason?: string | null;
+  collectedAt?: string | null;
+  receivedAtLabAt?: string | null;
+  processingStartedAt?: string | null;
+  reportReadyAt?: string | null;
+}
+
 export interface LabEligibleBooking {
   bookingId: string;
   bookingStatus: string;
@@ -30,6 +52,7 @@ export interface LabEligibleBooking {
   patientFullName: string;
   serviceTitle: string;
   serviceCode: string;
+  sampleTracking?: LabSampleTrackingSummary | null;
   uploadedReportCount: number;
   uploadedReports: Array<{ id: string; title: string; safeFileName: string; reportDate: string; createdAt: string }>;
 }
@@ -72,6 +95,16 @@ export const labPartnerApi = {
     }),
   getEligibleBookings: () =>
     apiRequest<LabEligibleBookingsResponse>('/partner/medical-records/eligible-bookings'),
+  updateSampleStatus: (bookingId: string, input: {
+    status: Exclude<LabSampleStatus, 'AWAITING_COLLECTION' | 'REPORT_READY'>;
+    statusReason?: string;
+    collectorName?: string;
+    collectorMobile?: string;
+  }) =>
+    apiRequest<{ bookingId: string; status: LabSampleStatus; sampleBarcode: string }>(
+      `/partner/marketplace/bookings/${bookingId}/sample-status`,
+      { method: 'POST', body: input }
+    ),
   getUploadedReports: () =>
     apiRequest<LabUploadedReportsResponse>('/partner/medical-records/lab-reports'),
   uploadReport: (input: {
