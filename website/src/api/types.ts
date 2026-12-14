@@ -158,6 +158,27 @@ export interface PublicCatalogItem {
   availableSlots: MarketplaceAvailabilitySlot[];
 }
 
+export type LabSampleStatus =
+  | 'AWAITING_COLLECTION'
+  | 'SAMPLE_COLLECTED'
+  | 'RECEIVED_AT_LAB'
+  | 'PROCESSING'
+  | 'REPORT_READY'
+  | 'RECOLLECTION_REQUIRED'
+  | 'REJECTED';
+
+export interface PatientLabSampleTracking {
+  status: LabSampleStatus;
+  sampleBarcode: string;
+  collectionMode: string;
+  collectedAt?: string | null;
+  receivedAtLabAt?: string | null;
+  processingStartedAt?: string | null;
+  reportReadyAt?: string | null;
+  recollectionRequiredAt?: string | null;
+  rejectedAt?: string | null;
+}
+
 export interface MarketplaceBookingRecord {
   id: string;
   idempotencyKey: string;
@@ -186,6 +207,7 @@ export interface MarketplaceBookingRecord {
   patientAddress?: string | null;
   clinicalNotes?: string | null;
   createdAt: string;
+  sampleTracking?: PatientLabSampleTracking | null;
   partnerSummary?: {
     id: string;
     displayName: string;
