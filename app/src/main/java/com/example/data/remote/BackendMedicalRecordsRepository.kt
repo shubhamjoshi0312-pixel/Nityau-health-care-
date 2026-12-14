@@ -190,6 +190,7 @@ data class RemoteLabEligibleBooking(
   val totalPayablePaise: Long = 0L,
   val partnerNetPayoutPaise: Long = 0L,
   val uploadedReportCount: Int,
+  val sampleStatus: String = "PENDING_COLLECTION",
   val sampleTracking: RemoteLabSampleTracking? = null,
   val latestSampleStatus: String? = null,
   val latestSampleBarcode: String? = null,
@@ -587,6 +588,8 @@ class BackendMedicalRecordsRepository(
       totalPayablePaise = b.optLong("totalPayablePaise", 0L),
       partnerNetPayoutPaise = b.optLong("partnerNetPayoutPaise", 0L),
       uploadedReportCount = b.optInt("uploadedReportCount", 0),
+      sampleStatus = b.optString("sampleStatus").takeIf { it.isNotBlank() && it != "null" }
+        ?: parsedTracking?.status ?: "PENDING_COLLECTION",
       sampleTracking = parsedTracking,
       latestSampleStatus = b.optString("latestSampleStatus").takeIf { it.isNotBlank() && it != "null" } ?: parsedTracking?.status,
       latestSampleBarcode = b.optString("latestSampleBarcode").takeIf { it.isNotBlank() && it != "null" } ?: parsedTracking?.sampleBarcode,
