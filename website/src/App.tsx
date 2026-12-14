@@ -34,18 +34,25 @@ const MedicalRecordsPage = lazy(() =>
 );
 
 export const App: React.FC = () => {
-  const [route, setRoute] = useState<AppPageRoute>({ page: 'HOME' });
+  const [route, setRoute] = useState<AppPageRoute>(() => {
+    if (typeof window !== 'undefined' && window.history.state?.ayuvdwarRoute) {
+      return window.history.state.ayuvdwarRoute as AppPageRoute;
+    }
+    return { page: 'HOME' };
+  });
 
   const handleNavigate = (nextRoute: AppPageRoute) => {
     setRoute(nextRoute);
     if (typeof window !== 'undefined') {
+      window.history.pushState({ ayuvdwarRoute: nextRoute }, '', window.location.href);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   useEffect(() => {
     const handlePopState = () => {
-      setRoute({ page: 'HOME' });
+      const previousRoute = window.history.state?.ayuvdwarRoute as AppPageRoute | undefined;
+      setRoute(previousRoute || { page: 'HOME' });
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
