@@ -176,6 +176,21 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     const isLabBooking = selectedIsLab;
     const requiresAddress = selectedBookingRequiresAddress;
 
+    if (
+      isLabBooking &&
+      (!selectedLabHomeAvailable && !selectedLabCenterAvailable ||
+        selectedLabFulfillmentMode === 'HOME_SAMPLE_COLLECTION' && !selectedLabHomeAvailable ||
+        selectedLabFulfillmentMode === 'CENTER_VISIT' && !selectedLabCenterAvailable)
+    ) {
+      setBookingError(
+        t(
+          'इस लैब सेवा के लिए कोई मान्य सैंपल देने का विकल्प उपलब्ध नहीं है। कृपया दूसरी सेवा चुनें।',
+          'This laboratory service has no valid sample fulfillment option. Please choose another service.'
+        )
+      );
+      return;
+    }
+
     if (requiresAddress && patientAddress.trim().length < 5) {
       setBookingError(
         t(
