@@ -32,9 +32,9 @@ export type PartnerCategory =
 
 export type ServiceDeliveryMode =
   | 'HOME_VISIT'
-  | 'CLINIC_VISIT'
+  | 'CLINIC_OR_FACILITY'
   | 'TELECONSULTATION'
-  | 'SAMPLE_COLLECTION'
+  | 'SAMPLE_PICKUP'
   | 'MEDICINE_DELIVERY';
 
 export type ConsentPurpose =
