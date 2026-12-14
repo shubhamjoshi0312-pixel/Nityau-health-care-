@@ -107,6 +107,15 @@ fun DoctorConsultationScreen(
       )
       showResult(result) { data ->
         incomingVideoConsultations = data.optJSONArray("items") ?: JSONArray()
+        // If the patient or server ended the call elsewhere, the active invitation
+        // disappears from this authoritative list. Clear the local call panel too.
+        acceptedVideoEncounterId?.let { acceptedId ->
+          val stillActive = (0 until (incomingVideoConsultations?.length() ?: 0)).any { index ->
+            incomingVideoConsultations?.optJSONObject(index)?.optString("encounterId") == acceptedId &&
+              incomingVideoConsultations?.optJSONObject(index)?.optString("callStatus") == "IN_CALL"
+          }
+          if (!stillActive) acceptedVideoEncounterId = null
+        }
         status = if (isHindi) "आने वाली वीडियो कॉल की सूची अपडेट हो गई।" else "Incoming video consultation list refreshed."
       }
       busy = false
