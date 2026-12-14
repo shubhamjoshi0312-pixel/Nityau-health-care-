@@ -1252,6 +1252,8 @@ model GoogleDriveStorageConfig {
   connectedAt            DateTime?               @db.Timestamptz(3)
   revokedByAdminUserId   String?
   revokedAt              DateTime?               @db.Timestamptz(3)
+  lastHealthCheckAt      DateTime?               @db.Timestamptz(3)
+  lastHealthCheckStatus  String?
   uploadFailureCount     Int                     @default(0)
   lastErrorCode          String?
   lastErrorMessage       String?
