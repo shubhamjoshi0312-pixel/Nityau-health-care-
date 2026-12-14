@@ -1204,6 +1204,10 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.notEqual(encryptedSampleRow?.collectorMobileEncrypted, '9876543210');
     assert.notEqual(encryptedSampleRow?.collectionAddressEncrypted, 'Private Home Collection Address');
     assert.notEqual(encryptedSampleRow?.collectionNotesEncrypted, 'Fasting sample received in cold-chain box');
+    assert.equal(encryptedSampleRow?.collectorName, null);
+    assert.equal(encryptedSampleRow?.collectorMobile, null);
+    assert.equal(encryptedSampleRow?.collectionAddress, null);
+    assert.equal(encryptedSampleRow?.collectionNotes, null);
     assert.ok(!String(encryptedSampleRow?.eventHistoryJson).includes('Private Home Collection Address'));
     assert.ok(!String(encryptedSampleRow?.eventHistoryJson).includes('Fasting sample received in cold-chain box'));
 
@@ -1290,6 +1294,17 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(
       validRecollectionRes.body.data.status,
       'RECOLLECTION_REQUIRED'
+    );
+    const encryptedReasonRow = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking2.id },
+    });
+    assert.notEqual(
+      encryptedReasonRow?.statusReasonEncrypted,
+      'Sample hemolyzed during transit; fresh fasting draw required'
+    );
+    assert.equal(encryptedReasonRow?.statusReason, null);
+    assert.ok(
+      !String(encryptedReasonRow?.eventHistoryJson).includes('Sample hemolyzed during transit')
     );
 
     // Verify Lab Dashboard Overview returns summary counts, UPI VPA-only payout mode, and barcode search filter
