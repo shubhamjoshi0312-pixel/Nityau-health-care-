@@ -249,7 +249,7 @@ fun LiveKitVideoCallPanel(
               busy = false
             }
           }
-        ) { Text(if (isHindi) "कॉल अनुरोध रद्द करें" else "Cancel call request") }
+        ) { Text(if (isHindi) "कॉल समाप्त करें" else "End call") }
       }
     }
   }
