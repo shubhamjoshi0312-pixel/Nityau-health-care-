@@ -3858,6 +3858,21 @@ export class MarketplaceService {
       if (booking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS) {
         throw new AppError(`Service must be IN_PROGRESS before provider completion (current: ${booking.bookingStatus})`, 409, ErrorCodes.CONFLICT);
       }
+      if (
+        partner.partnerCategory === PartnerCategory.LABORATORY &&
+        booking.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP
+      ) {
+        const sample = await tx.labSampleTracking.findUnique({
+          where: { marketplaceBookingId: bookingId },
+        });
+        if (!sample || sample.status !== LabSampleStatus.REPORT_READY) {
+          throw new AppError(
+            'Upload the completed lab report before marking the laboratory service complete.',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
+      }
 
       const now = new Date();
       const record = await tx.marketplaceBooking.update({
