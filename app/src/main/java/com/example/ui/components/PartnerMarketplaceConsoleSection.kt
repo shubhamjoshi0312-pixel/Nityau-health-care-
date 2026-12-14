@@ -19,6 +19,37 @@ import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 
 
+private fun partnerBookingStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING_PAYMENT" -> if (isHindi) "भुगतान बाकी" else "Payment pending"
+  "PAYMENT_SUBMITTED_AWAITING_VERIFICATION" -> if (isHindi) "भुगतान सत्यापन बाकी" else "Payment awaiting verification"
+  "CONFIRMED" -> if (isHindi) "नई बुकिंग" else "New booking"
+  "PARTNER_ACCEPTED" -> if (isHindi) "स्वीकृत" else "Accepted"
+  "PARTNER_REJECTED" -> if (isHindi) "अस्वीकृत" else "Declined"
+  "IN_PROGRESS" -> if (isHindi) "सेवा जारी" else "In progress"
+  "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" -> if (isHindi) "मरीज की पुष्टि बाकी" else "Awaiting patient confirmation"
+  "UNRESPONSIVE_ESCALATED_ADMIN_REVIEW" -> if (isHindi) "एडमिन समीक्षा में" else "Under administrator review"
+  "COMPLETED" -> if (isHindi) "पूर्ण" else "Completed"
+  "CANCELLED_BY_PATIENT" -> if (isHindi) "मरीज ने रद्द की" else "Cancelled by patient"
+  "CANCELLED_BY_PARTNER" -> if (isHindi) "आपने रद्द की" else "Cancelled by you"
+  "CANCELLED_BY_ADMIN" -> if (isHindi) "एडमिन ने रद्द की" else "Cancelled by administrator"
+  "EXPIRED_UNPAID" -> if (isHindi) "भुगतान न होने से समाप्त" else "Expired — payment not received"
+  "DISPUTED" -> if (isHindi) "विवाद समीक्षा में" else "Under dispute review"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun payoutVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING_VERIFICATION" -> if (isHindi) "सत्यापन लंबित" else "Verification pending"
+  "VERIFIED" -> if (isHindi) "सत्यापित" else "Verified"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun payoutMethodLabel(value: String, isHindi: Boolean): String = when (value) {
+  "UPI_VPA" -> if (isHindi) "UPI ID" else "UPI ID"
+  "BANK_IMPS_NEFT" -> if (isHindi) "बैंक ट्रांसफर" else "Bank transfer"
+  else -> if (isHindi) "भुगतान तरीका" else "Payout method"
+}
+
 private fun partnerVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
   "DRAFT" -> if (isHindi) "प्रोफ़ाइल अधूरी" else "Profile draft"
   "PENDING_ADMIN_REVIEW" -> if (isHindi) "एडमिन सत्यापन लंबित" else "Awaiting administrator review"
@@ -510,8 +541,8 @@ fun PartnerMarketplaceConsoleSection(
                       when (res) {
                         is BackendApiResult.Success -> {
                           feedbackBanner = true to (
-                            if (isHindi) "पार्टनर प्रोफ़ाइल सत्यापन के लिए जमा किया गया (${res.data.verificationStatus})।"
-                            else "Partner profile submitted for verification (${res.data.verificationStatus})."
+                            if (isHindi) "पार्टनर प्रोफ़ाइल सत्यापन के लिए जमा कर दी गई है।"
+                            else "Partner profile submitted for verification."
                             )
                           refreshPartnerWorkspace()
                         }
@@ -616,7 +647,7 @@ fun PartnerMarketplaceConsoleSection(
                 )
                 overview.payoutAccounts.forEach { acc ->
                   Text(
-                    text = "${acc.beneficiaryName} • ${acc.payoutMethod} • ${acc.maskedAccountDisplay} • ${acc.verificationStatus}",
+                    text = "${acc.beneficiaryName} • ${payoutMethodLabel(acc.payoutMethod, isHindi)} • ${acc.maskedAccountDisplay} • ${payoutVerificationLabel(acc.verificationStatus, isHindi)}",
                     fontSize = 12.sp,
                     color = TextDark,
                     modifier = Modifier.testTag("partner_payout_account_row_${acc.id}")
@@ -1148,9 +1179,9 @@ fun PartnerMarketplaceConsoleSection(
                     ) {
                       Text(
                         text = if (isHindi)
-                          "#${b.id.take(8)} • ${b.bookingStatus} • शुद्ध देय राशि (Net Receivable): ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}"
+                          "#${b.id.take(8)} • ${partnerBookingStatusLabel(b.bookingStatus, true)} • शुद्ध देय राशि (Net Receivable): ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}"
                         else
-                          "#${b.id.take(8)} • ${b.bookingStatus} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
+                          "#${b.id.take(8)} • ${partnerBookingStatusLabel(b.bookingStatus, false)} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = TextDark
