@@ -2753,8 +2753,16 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       });
 
       if (canApprovePartners) {
-        bar.appendChild(approveBtn);
-        bar.appendChild(suspendBtn);
+        if (p.verificationStatus === 'PENDING_ADMIN_REVIEW') {
+          bar.appendChild(approveBtn);
+        } else if (p.verificationStatus === 'VERIFIED_APPROVED') {
+          bar.appendChild(el('span', 'status-pill', 'Approved'));
+          bar.appendChild(suspendBtn);
+        } else if (p.verificationStatus === 'SUSPENDED') {
+          bar.appendChild(el('span', 'status-pill', 'Suspended'));
+        } else {
+          bar.appendChild(el('span', 'status-pill', p.verificationStatus || 'Under review'));
+        }
       } else {
         actionTd.appendChild(
           el('span', 'status-pill', 'Owner approval required')
