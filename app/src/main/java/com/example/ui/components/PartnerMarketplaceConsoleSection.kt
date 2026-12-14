@@ -1052,7 +1052,7 @@ fun PartnerMarketplaceConsoleSection(
                           configuration?.let {
                             Text(
                               text = if (isHindi) "स्थिति: ${labTestSelectionStatusLabel(it.approvalStatus, isHindi)}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}"
-                              else "Status: ${it.approvalStatus}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}",
+                              else "Status: ${labTestSelectionStatusLabel(it.approvalStatus, isHindi)}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}",
                               fontSize = 10.sp,
                               color = if (it.approvalStatus == "REJECTED") WarningAmber else TextMuted
                             )
