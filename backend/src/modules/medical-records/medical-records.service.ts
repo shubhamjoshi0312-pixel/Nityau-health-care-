@@ -1613,7 +1613,7 @@ export class MedicalRecordsService {
     const isRecollectionCycle =
       existingSample?.status === 'RECOLLECTION_REQUIRED' &&
       input.status === 'SAMPLE_COLLECTED';
-    const previousEvents = this.parseSampleEventHistory(existingSample?.eventHistoryJson);
+    const previousEvents = this.parseSampleEventHistory(sampleAtCommit?.eventHistoryJson);
     const event = {
       id: crypto.randomUUID(),
       status: input.status,
@@ -1941,9 +1941,9 @@ export class MedicalRecordsService {
           },
         });
     
-        if (existingActiveReport && input.replaceExisting) {
+        if (activeReportAtCommit && input.replaceExisting) {
           await tx.medicalDocument.update({
-            where: { id: existingActiveReport.id },
+            where: { id: activeReportAtCommit.id },
             data: { status: MedicalDocumentStatus.DELETED },
           });
         }
@@ -1966,27 +1966,27 @@ export class MedicalRecordsService {
           status: 'REPORT_READY' as const,
           statusReasonEncrypted: null,
           collectorNameEncrypted:
-            existingSample?.collectorNameEncrypted ?? this.encryptSampleField(existingSample?.collectorName),
+            sampleAtCommit?.collectorNameEncrypted ?? this.encryptSampleField(sampleAtCommit?.collectorName),
           collectorMobileEncrypted:
-            existingSample?.collectorMobileEncrypted ?? this.encryptSampleField(existingSample?.collectorMobile),
+            sampleAtCommit?.collectorMobileEncrypted ?? this.encryptSampleField(sampleAtCommit?.collectorMobile),
           collectionAddressEncrypted:
-            existingSample?.collectionAddressEncrypted ??
-            this.encryptSampleField(existingSample?.collectionAddress ?? booking.serviceAddressLine ?? null),
+            sampleAtCommit?.collectionAddressEncrypted ??
+            this.encryptSampleField(sampleAtCommit?.collectionAddress ?? booking.serviceAddressLine ?? null),
           collectionNotesEncrypted:
-            existingSample?.collectionNotesEncrypted ?? this.encryptSampleField(existingSample?.collectionNotes),
+            sampleAtCommit?.collectionNotesEncrypted ?? this.encryptSampleField(sampleAtCommit?.collectionNotes),
           collectorName: null,
           collectorMobile: null,
           collectionAddress: null,
           collectionNotes: null,
           statusReason: null,
-          collectedAt: existingSample?.collectedAt ?? now,
+          collectedAt: sampleAtCommit?.collectedAt ?? now,
           reportReadyAt: now,
           eventHistoryJson: JSON.stringify([...previousEvents, reportReadyEvent]),
           updatedByUserId: userId,
         };
-        const updatedSampleRow = existingSample
+        const updatedSampleRow = sampleAtCommit
           ? await tx.labSampleTracking.update({
-              where: { id: existingSample.id },
+              where: { id: sampleAtCommit.id }, 
               data: sampleData,
             })
           : await tx.labSampleTracking.create({
@@ -1995,8 +1995,8 @@ export class MedicalRecordsService {
                 partnerProfileId: labProfile.id,
                 patientId: patient.id,
                 patientUserId: patient.userId,
-                sampleType: resolvedSampleType,
-                sampleBarcode,
+                sampleType: sampleTypeAtCommit,
+                sampleBarcode: barcodeAtCommit,
                 collectionMode: booking.deliveryMode === 'CLINIC_OR_FACILITY' ? 'LAB_WALK_IN' : 'HOME_COLLECTION',
                 collectionAddressEncrypted: this.encryptSampleField(booking.serviceAddressLine ?? null),
                 status: 'REPORT_READY',
