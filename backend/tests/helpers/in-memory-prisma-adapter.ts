@@ -1879,6 +1879,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   partnerServiceCatalog = this.createMarketplaceDelegate('partnerServiceCatalog');
   partnerLabTestSelection = this.createMarketplaceDelegate('partnerLabTestSelection');
   labClinicalReview = this.createMarketplaceDelegate('labClinicalReview');
+  labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
   partnerServicePriceHistory = this.createMarketplaceDelegate('partnerServicePriceHistory');
   partnerAvailabilitySlot = this.createMarketplaceDelegate('partnerAvailabilitySlot');
   platformCommissionConfig = this.createMarketplaceDelegate('platformCommissionConfig');
