@@ -31,7 +31,6 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export const LabPartnerWorkspace: React.FC = () => {
   const { t } = useLanguage();
   const [tab, setTab] = useState<Tab>('bookings');
-  const [menuOpen, setMenuOpen] = useState(false);
   const [workspace, setWorkspace] = useState<PartnerWorkspaceOverview | null>(null);
   const [masterTests, setMasterTests] = useState<LabMasterTest[]>([]);
   const [selections, setSelections] = useState<LabTestSelection[]>([]);
@@ -303,7 +302,7 @@ export const LabPartnerWorkspace: React.FC = () => {
           ☰ {t('मेन्यू', 'Menu')} · {t(tabs.find((item) => item.id === tab)?.hi ?? 'बुकिंग', tabs.find((item) => item.id === tab)?.en ?? 'Bookings')}
         </summary>
         <nav aria-label="Lab partner sections" className="lab-tabs" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '.5rem', marginTop: '.65rem' }}>
-          {tabs.map((item) => <button key={item.id} type="button" className={tab === item.id ? 'btn btn-primary' : 'btn btn-outline'} aria-current={tab === item.id ? 'page' : undefined} onClick={(event) => { setTab(item.id); setMenuOpen(false); const details = event.currentTarget.closest('details'); if (details) details.open = false; }}>{t(item.hi, item.en)} ({item.count})</button>)}
+          {tabs.map((item) => <button key={item.id} type="button" className={tab === item.id ? 'btn btn-primary' : 'btn btn-outline'} aria-current={tab === item.id ? 'page' : undefined} onClick={(event) => { setTab(item.id); const details = event.currentTarget.closest('details'); if (details) details.open = false; }}>{t(item.hi, item.en)} ({item.count})</button>)}
         </nav>
       </details>
 
@@ -360,7 +359,7 @@ export const LabPartnerWorkspace: React.FC = () => {
         <section className="card">
           <h3>{t('टेस्ट लाइब्रेरी और अपनी कीमत तय करें', 'Test library & set your prices')}</h3>
           <p>{t('लिस्ट में से वही जाँच चुनें जो आपकी लैब वास्तव में करती है। कीमत और समय भरकर समीक्षा के लिए भेजें।', 'Choose only tests your lab can actually perform. Set your price and duration, then submit for review.')}</p>
-          <div className="grid-2">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
             <div className="form-group"><label className="form-label" htmlFor="lab-test-search">{t('टेस्ट खोजें', 'Search tests')}</label><input id="lab-test-search" className="form-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('टेस्ट का नाम लिखें...', 'Search by test name...')} /></div>
             <div className="form-group"><label className="form-label" htmlFor="lab-test-category">{t('श्रेणी', 'Category')}</label><select id="lab-test-category" className="form-input" value={category} onChange={(e) => setCategory(e.target.value)}>{categories.map((c) => <option key={c} value={c}>{c === 'ALL' ? t('सभी श्रेणियाँ', 'All categories') : c}</option>)}</select></div>
           </div>
@@ -394,7 +393,7 @@ export const LabPartnerWorkspace: React.FC = () => {
         <section className="card">
           <h3>{t('लैब के समय स्लॉट', 'Laboratory time slots')}</h3>
           <form onSubmit={createSlot}>
-            <div className="grid-2">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
               <div className="form-group"><label className="form-label" htmlFor="lab-slot-start">{t('शुरू होने का समय', 'Start time')}</label><input id="lab-slot-start" type="datetime-local" className="form-input" value={slotDraft.start} onChange={(e) => setSlotDraft((v) => ({ ...v, start: e.target.value }))} required /></div>
               <div className="form-group"><label className="form-label" htmlFor="lab-slot-end">{t('समाप्ति का समय', 'End time')}</label><input id="lab-slot-end" type="datetime-local" className="form-input" value={slotDraft.end} onChange={(e) => setSlotDraft((v) => ({ ...v, end: e.target.value }))} required /></div>
               <div className="form-group"><label className="form-label" htmlFor="lab-slot-capacity">{t('एक स्लॉट में मरीजों की संख्या', 'Patients per time slot')}</label><input id="lab-slot-capacity" type="number" className="form-input" min={1} max={50} step={1} value={slotCapacity} onChange={(e) => setSlotCapacity(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} required /></div>
@@ -414,13 +413,13 @@ export const LabPartnerWorkspace: React.FC = () => {
       {tab === 'earnings' && (
         <section className="card">
           <h3>{t('कमाई और पेआउट', 'Earnings & Payout')}</h3>
-          <div className="grid-2">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
             <div className="card"><strong>{t('सेटलमेंट रिकॉर्ड', 'Settlement records')}</strong><p>{workspace?.settlements.length ?? 0}</p>{(workspace?.settlements ?? []).slice(0, 8).map((item: any) => <p key={item.id ?? JSON.stringify(item)}>{item.settlementStatus ?? '—'} · {item.finalPartnerPayablePaise == null ? '—' : formatPaiseToInr(Number(item.finalPartnerPayablePaise))}</p>)}</div>
             <div className="card"><strong>{t('पेआउट अनुरोध', 'Payout requests')}</strong><p>{workspace?.payoutRequests.length ?? 0}</p>{(workspace?.payoutRequests ?? []).slice(0, 8).map((item: any) => <p key={item.id ?? JSON.stringify(item)}>{item.status ?? item.payoutRequestStatus ?? '—'} · {item.amountPaise == null ? '—' : formatPaiseToInr(Number(item.amountPaise))}</p>)}</div>
           </div>
           <h4>{t('UPI पेआउट खाता', 'UPI payout account')}</h4>
           <form onSubmit={createPayoutAccount}>
-            <div className="grid-2">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
               <div className="form-group"><label className="form-label" htmlFor="lab-pay-name">{t('लाभार्थी का नाम', 'Beneficiary name')}</label><input id="lab-pay-name" className="form-input" value={beneficiaryName} onChange={(e) => setBeneficiaryName(e.target.value)} required /></div>
               <div className="form-group"><label className="form-label" htmlFor="lab-pay-upi">{t('UPI ID', 'UPI ID')}</label><input id="lab-pay-upi" className="form-input" value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="clinic@upi" required /></div>
             </div>
