@@ -6,6 +6,44 @@ import type {
   ServiceDeliveryMode,
 } from './types';
 
+function toBackendDeliveryMode(mode?: ServiceDeliveryMode): string | undefined {
+  if (!mode) return undefined;
+  if (mode === 'CLINIC_VISIT') return 'CLINIC_OR_FACILITY';
+  if (mode === 'SAMPLE_COLLECTION') return 'SAMPLE_PICKUP';
+  return mode;
+}
+
+function fromBackendDeliveryMode(mode: string): ServiceDeliveryMode {
+  if (mode === 'CLINIC_OR_FACILITY') return 'CLINIC_VISIT';
+  if (mode === 'SAMPLE_PICKUP') return 'SAMPLE_COLLECTION';
+  return mode as ServiceDeliveryMode;
+}
+
+function normalizeCatalogItem(item: PublicCatalogItem): PublicCatalogItem {
+  return {
+    ...item,
+    service: {
+      ...item.service,
+      deliveryMode: fromBackendDeliveryMode(String(item.service.deliveryMode)),
+    },
+  };
+}
+
+function normalizeBooking(record: MarketplaceBookingRecord): MarketplaceBookingRecord {
+  return {
+    ...record,
+    deliveryMode: fromBackendDeliveryMode(String(record.deliveryMode)),
+    ...(record.serviceSummary
+      ? {
+          serviceSummary: {
+            ...record.serviceSummary,
+            deliveryMode: fromBackendDeliveryMode(String(record.serviceSummary.deliveryMode)),
+          },
+        }
+      : {}),
+  };
+}
+
 export const marketplaceApi = {
   /**
    * Queries GET /api/v1/patient/marketplace/catalog.
@@ -18,15 +56,16 @@ export const marketplaceApi = {
     pincode?: string;
     deliveryMode?: ServiceDeliveryMode;
   }): Promise<PublicCatalogItem[]> {
-    return apiRequest<PublicCatalogItem[]>('/patient/marketplace/catalog', {
+    const items = await apiRequest<PublicCatalogItem[]>('/patient/marketplace/catalog', {
       method: 'GET',
       query: {
         category: filters?.category,
         city: filters?.city,
         pincode: filters?.pincode,
-        deliveryMode: filters?.deliveryMode,
+        deliveryMode: toBackendDeliveryMode(filters?.deliveryMode),
       },
     });
+    return items.map(normalizeCatalogItem);
   },
 
   async grantMarketplaceConsent(): Promise<Record<string, unknown>> {
@@ -43,20 +82,23 @@ export const marketplaceApi = {
     partnerProfileId: string;
     serviceCatalogId: string;
     availabilitySlotId: string;
+    fulfillmentMode?: 'HOME_SAMPLE_COLLECTION' | 'CENTER_VISIT';
     patientAddress?: string;
     clinicalNotes?: string;
   }): Promise<MarketplaceBookingRecord> {
-    return apiRequest<MarketplaceBookingRecord>('/patient/marketplace/bookings', {
+    const booking = await apiRequest<MarketplaceBookingRecord>('/patient/marketplace/bookings', {
       method: 'POST',
       body: {
         idempotencyKey: generateIdempotencyKey('web-bkg'),
         partnerProfileId: input.partnerProfileId,
         serviceCatalogId: input.serviceCatalogId,
         availabilitySlotId: input.availabilitySlotId,
+        ...(input.fulfillmentMode ? { fulfillmentMode: input.fulfillmentMode } : {}),
         ...(input.patientAddress ? { patientAddress: input.patientAddress } : {}),
         ...(input.clinicalNotes ? { clinicalNotes: input.clinicalNotes } : {}),
       },
     });
+    return normalizeBooking(booking);
   },
 
   async listPatientBookings(): Promise<MarketplaceBookingRecord[]> {
@@ -65,9 +107,9 @@ export const marketplaceApi = {
       { method: 'GET' }
     );
     if (Array.isArray(res)) {
-      return res;
+      return res.map(normalizeBooking);
     }
-    return res.items ?? [];
+    return (res.items ?? []).map(normalizeBooking);
   },
 
   async submitManualUtrPayment(
