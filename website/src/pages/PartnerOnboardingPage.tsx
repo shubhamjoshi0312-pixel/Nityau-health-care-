@@ -18,6 +18,51 @@ const PartnerMedicalRecordsSection = lazy(() =>
   }))
 );
 
+
+const partnerVerificationLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    DRAFT: ['प्रोफ़ाइल अधूरी', 'Profile draft'],
+    PENDING_ADMIN_REVIEW: ['एडमिन सत्यापन लंबित', 'Awaiting administrator review'],
+    VERIFIED_APPROVED: ['सत्यापित और स्वीकृत', 'Verified and approved'],
+    CHANGES_REQUESTED: ['सुधार आवश्यक', 'Changes requested'],
+    REJECTED: ['अस्वीकृत', 'Rejected'],
+    SUSPENDED: ['अस्थायी रूप से रोका गया', 'Suspended'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
+};
+
+const partnerPayoutVerificationLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    PENDING_VERIFICATION: ['सत्यापन लंबित', 'Verification pending'],
+    VERIFIED: ['सत्यापित', 'Verified'],
+    REJECTED: ['अस्वीकृत', 'Rejected'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
+};
+
+const partnerBookingStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    PENDING_PAYMENT: ['भुगतान बाकी', 'Payment pending'],
+    PAYMENT_SUBMITTED_AWAITING_VERIFICATION: ['भुगतान सत्यापन बाकी', 'Payment awaiting verification'],
+    CONFIRMED: ['नई बुकिंग', 'New booking'],
+    PARTNER_ACCEPTED: ['स्वीकृत', 'Accepted'],
+    PARTNER_REJECTED: ['अस्वीकृत', 'Declined'],
+    IN_PROGRESS: ['सेवा जारी', 'In progress'],
+    SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['मरीज की पुष्टि बाकी', 'Awaiting patient confirmation'],
+    UNRESPONSIVE_ESCALATED_ADMIN_REVIEW: ['एडमिन समीक्षा में', 'Under administrator review'],
+    COMPLETED: ['पूर्ण', 'Completed'],
+    CANCELLED_BY_PATIENT: ['मरीज ने रद्द की', 'Cancelled by patient'],
+    CANCELLED_BY_PARTNER: ['पार्टनर ने रद्द की', 'Cancelled by provider'],
+    CANCELLED_BY_ADMIN: ['एडमिन ने रद्द की', 'Cancelled by administrator'],
+    EXPIRED_UNPAID: ['भुगतान न होने से समाप्त', 'Expired — payment not received'],
+    DISPUTED: ['विवाद समीक्षा में', 'Under dispute review'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
+};
+
 interface PartnerOnboardingPageProps {
   onNavigate: (route: AppPageRoute) => void;
 }
@@ -162,8 +207,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       });
       setSuccessMsg(
         t(
-          'पार्टनर KYC प्रोफ़ाइल सफलतापूर्वक जमा हो गई है! प्रशासन सत्यापन (VERIFIED_APPROVED) के बाद यह कैटलॉग में लाइव होगी।',
-          'Partner KYC profile submitted for Admin verification (PENDING_ADMIN_REVIEW -> VERIFIED_APPROVED).'
+          'पार्टनर KYC प्रोफ़ाइल जमा हो गई है। प्रशासन की जाँच और स्वीकृति के बाद यह कैटलॉग में दिखाई देगी।',
+          'Partner KYC profile submitted for administrator review.'
         )
       );
       await loadWorkspace();
@@ -197,8 +242,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       });
       setSuccessMsg(
         t(
-          'पेआउट खाता सफलतापूर्वक पंजीकृत हो गया है (वित्त प्रशासन सत्यापन हेतु PENDING_VERIFICATION)।',
-          'Payout account registered (status: PENDING_VERIFICATION until approved by Finance Admin).'
+          'पेआउट खाता पंजीकृत हो गया है। भुगतान से पहले वित्त प्रशासन इसका सत्यापन करेगा।',
+          'Payout account registered. Finance Admin verification is required before payout.'
         )
       );
       setUpiId('');
@@ -240,8 +285,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       });
       setSuccessMsg(
         t(
-          'नई सेवा सफलतापूर्वक जोड़ी गई है (प्रशासन अनुमोदन हेतु PENDING_APPROVAL)।',
-          'Service listing created (status: PENDING_APPROVAL until verified by Admin).'
+          'नई सेवा जमा कर दी गई है। प्रशासन की मंजूरी के बाद यह बुकिंग के लिए उपलब्ध होगी।',
+          'Service listing submitted. It will become available for booking after administrator approval.'
         )
       );
       await loadWorkspace();
@@ -338,8 +383,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       });
       setSuccessMsg(
         decision === 'ACCEPT'
-          ? t('बुकिंग स्वीकार कर ली गई है (PARTNER_ACCEPTED)।', 'Booking accepted (PARTNER_ACCEPTED).')
-          : t('बुकिंग अस्वीकार कर दी गई है (PARTNER_REJECTED)।', 'Booking rejected (PARTNER_REJECTED).')
+          ? t('बुकिंग स्वीकार कर ली गई है।', 'Booking accepted.')
+          : t('बुकिंग अस्वीकार कर दी गई है।', 'Booking rejected.')
       );
       await loadWorkspace();
     } catch (err) {
@@ -358,7 +403,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
     try {
       await partnerApi.startService(bookingId);
       setSuccessMsg(
-        t('सेवा प्रारंभ कर दी गई है (IN_PROGRESS)।', 'Service marked as started (IN_PROGRESS).')
+        t('सेवा प्रारंभ कर दी गई है।', 'Service marked as started.')
       );
       await loadWorkspace();
     } catch (err) {
@@ -379,7 +424,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       setSuccessMsg(
         t(
           'सेवा पूर्ण चिह्नित हो गई है! रोगी के खाते में 6-अंकीय पूर्णता OTP जारी कर दिया गया है।',
-          'Service marked completed (SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION). A 6-digit completion OTP is now visible to the patient.'
+          'Service marked completed. A 6-digit completion OTP is now visible to the patient.'
         )
       );
       await loadWorkspace();
@@ -411,8 +456,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await partnerApi.confirmCompletionWithOtp(booking.id, rawOtp);
       setSuccessMsg(
         t(
-          '6-अंकीय OTP सत्यापित! बुकिंग COMPLETED स्थिति में पहुँच गई है।',
-          '6-digit OTP verified! Booking is now COMPLETED.'
+          '6-अंकीय OTP सत्यापित! बुकिंग पूर्ण हो गई है।',
+          '6-digit OTP verified! Booking is now complete.'
         )
       );
       await loadWorkspace();
@@ -726,7 +771,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         : 'badge-warning'
                     }`}
                   >
-                    KYC Status: {workspace.profile.verificationStatus}
+                    KYC स्थिति: {partnerVerificationLabel(workspace.profile.verificationStatus, t)}
                   </span>
                 </div>
               </div>
@@ -1163,7 +1208,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         }}
                       >
                         <strong>{acc.beneficiaryName}</strong> ({acc.payoutMethod}) —{' '}
-                        {acc.maskedDestination} • <span>{acc.verificationStatus}</span>
+                        {acc.maskedDestination} • <span>{partnerPayoutVerificationLabel(acc.verificationStatus, t)}</span>
                       </div>
                     ))}
                   </div>
@@ -1267,7 +1312,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.6rem' }}>
-                            <span className="badge badge-gold">{b.bookingStatus}</span>
+                            <span className="badge badge-gold">{partnerBookingStatusLabel(b.bookingStatus, t)}</span>
                             <span className="badge badge-verified">
                               {t('नेट देय:', 'Partner Share:')}{' '}
                               {formatPaiseToInr(b.partnerNetPayablePaise)}
