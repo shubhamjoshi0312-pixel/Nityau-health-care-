@@ -11,7 +11,7 @@ interface LabMasterTestLibrarySectionProps {
 }
 const approvalStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
   const labels: Record<string, [string, string]> = {
-    APPROVED: ['स्वीकृत', 'Approved'], PENDING_APPROVAL: ['मंजूरी लंबित', 'Awaiting approval'], READY_FOR_REVIEW: ['जाँच के लिए भेजा गया', 'Submitted for review'], DRAFT: ['अधूरा मसौदा', 'Draft'], REJECTED: ['अस्वीकृत', 'Rejected'], NOT_SELECTED: ['अभी नहीं चुना', 'Not selected'],
+    APPROVED: ['स्वीकृत', 'Approved'], PENDING_APPROVAL: ['मंजूरी लंबित', 'Awaiting approval'], REJECTED: ['अस्वीकृत', 'Rejected'], SUSPENDED: ['अस्थायी रूप से रोका गया', 'Suspended'], NOT_SELECTED: ['अभी नहीं चुना', 'Not selected'],
   };
   const label = labels[value];
   return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
@@ -228,8 +228,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
       {!isVerifiedApproved && (
         <div className="alert alert-warning" role="status" style={{ marginBottom: '1rem' }}>
           {t(
-            'आप अभी केंद्रीय मास्टर टेस्ट लाइब्रेरी और संदर्भ श्रेणियाँ देख सकते हैं। आपकी पार्टनर प्रोफ़ाइल Owner द्वारा VERIFIED_APPROVED होने के बाद आप टेस्ट चुनकर अपना मूल्य सबमिट कर सकेंगे।',
-            'You can browse the full Central Master Test Library and reference ranges now. Once your partner profile is VERIFIED_APPROVED by the Owner, you can select tests and submit facility-specific pricing.'
+            'आप अभी केंद्रीय मास्टर टेस्ट लाइब्रेरी और संदर्भ श्रेणियाँ देख सकते हैं। आपकी पार्टनर प्रोफ़ाइल Owner द्वारा सत्यापित और स्वीकृत होने के बाद आप टेस्ट चुनकर अपना मूल्य सबमिट कर सकेंगे।',
+            'You can browse the full Central Master Test Library and reference ranges now. Once your partner profile is verified and approved by the Owner, you can select tests and submit facility-specific pricing.'
           )}
         </div>
       )}
