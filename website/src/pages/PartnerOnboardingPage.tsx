@@ -42,6 +42,20 @@ const partnerPayoutVerificationLabel = (value: string, translate: (hi: string, e
   return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
 };
 
+const partnerServiceApprovalLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    APPROVED: ['स्वीकृत', 'Approved'], PENDING_APPROVAL: ['मंजूरी लंबित', 'Awaiting approval'], REJECTED: ['अस्वीकृत', 'Rejected'], SUSPENDED: ['अस्थायी रूप से रोका गया', 'Suspended'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
+};
+
+const partnerPayoutMethodLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  if (value === 'UPI_VPA') return translate('UPI ID', 'UPI ID');
+  if (value === 'BANK_IMPS_NEFT') return translate('बैंक ट्रांसफर', 'Bank transfer');
+  return translate('भुगतान तरीका', 'Payout method');
+};
+
 const partnerBookingStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
   const labels: Record<string, [string, string]> = {
     PENDING_PAYMENT: ['भुगतान बाकी', 'Payment pending'],
@@ -1119,7 +1133,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         }}
                       >
                         <strong>{svc.title || svc.serviceNameEn || svc.serviceCode}</strong> —{' '}
-                        {formatPaiseToInr(svc.basePricePaise)} ({svc.approvalStatus})
+                        {formatPaiseToInr(svc.basePricePaise)} ({partnerServiceApprovalLabel(svc.approvalStatus, t)})
                       </div>
                     ))}
                   </div>
@@ -1207,7 +1221,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                           fontSize: '0.86rem',
                         }}
                       >
-                        <strong>{acc.beneficiaryName}</strong> ({acc.payoutMethod}) —{' '}
+                        <strong>{acc.beneficiaryName}</strong> ({partnerPayoutMethodLabel(acc.payoutMethod, t)}) —{' '}
                         {acc.maskedDestination} • <span>{partnerPayoutVerificationLabel(acc.verificationStatus, t)}</span>
                       </div>
                     ))}
