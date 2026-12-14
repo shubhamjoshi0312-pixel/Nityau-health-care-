@@ -2962,6 +2962,17 @@ export class MarketplaceService {
         if (!slot || slot.partnerProfileId !== partner.id) {
           throw new AppError('Availability slot not found for this partner', 404, ErrorCodes.RESOURCE_NOT_FOUND);
         }
+        const slotStartAt = new Date(slot.slotStartTime).getTime();
+        const slotEndAt = new Date(slot.slotEndTime).getTime();
+        if (
+          !Number.isFinite(slotStartAt) ||
+          !Number.isFinite(slotEndAt) ||
+          slotStartAt <= Date.now() ||
+          slotEndAt <= Date.now() ||
+          slotEndAt <= slotStartAt
+        ) {
+          throw new AppError('Choose a valid future availability slot', 400, ErrorCodes.VALIDATION_ERROR);
+        }
         if (slot.isBlocked) {
           throw new AppError('Availability slot is blocked', 409, ErrorCodes.CONFLICT);
         }
