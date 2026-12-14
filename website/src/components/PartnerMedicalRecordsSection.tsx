@@ -20,8 +20,13 @@ interface PartnerMedicalRecordsSectionProps {
 
 const bookingStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
   const labels: Record<string, [string, string]> = {
-    CONFIRMED: ['नई बुकिंग', 'New booking'], PARTNER_ACCEPTED: ['लैब ने स्वीकार किया', 'Accepted by laboratory'], IN_PROGRESS: ['जाँच जारी', 'In progress'],
-    SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['मरीज की पुष्टि बाकी', 'Awaiting patient confirmation'], COMPLETED: ['पूर्ण', 'Completed'], CANCELLED: ['रद्द', 'Cancelled'], PARTNER_REJECTED: ['लैब ने अस्वीकार किया', 'Declined by laboratory'],
+    PENDING_PAYMENT: ['भुगतान बाकी', 'Payment pending'], PAYMENT_SUBMITTED_AWAITING_VERIFICATION: ['भुगतान सत्यापन बाकी', 'Payment awaiting verification'],
+    CONFIRMED: ['नई बुकिंग', 'New booking'], PARTNER_ACCEPTED: ['लैब ने स्वीकार किया', 'Accepted by laboratory'], PARTNER_REJECTED: ['लैब ने अस्वीकार किया', 'Declined by laboratory'],
+    IN_PROGRESS: ['जाँच जारी', 'In progress'], SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['मरीज की पुष्टि बाकी', 'Awaiting patient confirmation'],
+    UNRESPONSIVE_ESCALATED_ADMIN_REVIEW: ['एडमिन समीक्षा में', 'Under administrator review'], COMPLETED: ['पूर्ण', 'Completed'],
+    CANCELLED_BY_PATIENT: ['मरीज ने रद्द की', 'Cancelled by patient'], CANCELLED_BY_PARTNER: ['लैब ने रद्द की', 'Cancelled by laboratory'],
+    CANCELLED_BY_ADMIN: ['एडमिन ने रद्द की', 'Cancelled by administrator'], EXPIRED_UNPAID: ['भुगतान न होने से समाप्त', 'Expired — payment not received'], DISPUTED: ['विवाद समीक्षा में', 'Under dispute review'],
+    CANCELLED: ['रद्द', 'Cancelled'],
   };
   const label = labels[value];
   return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
