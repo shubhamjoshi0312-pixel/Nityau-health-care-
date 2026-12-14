@@ -176,4 +176,59 @@ describe('Clinical prescription API access control', () => {
     );
     assert.equal(result.status, 422);
   });
+  it('prevents a patient from accepting a doctor video invitation', async () => {
+    const result = await request(
+      baseUrl,
+      'POST',
+      `/api/v1/doctor/consultations/${crypto.randomUUID()}/video-call/accept`,
+      patientToken
+    );
+    assert.equal(result.status, 403);
+  });
+
+  it('requires authentication before accepting a doctor video invitation', async () => {
+    const result = await request(
+      baseUrl,
+      'POST',
+      `/api/v1/doctor/consultations/${crypto.randomUUID()}/video-call/accept`
+    );
+    assert.equal(result.status, 401);
+  });
+
+  it('prevents a patient from ending a call through the doctor endpoint', async () => {
+    const result = await request(
+      baseUrl,
+      'POST',
+      `/api/v1/doctor/consultations/${crypto.randomUUID()}/video-call/end`,
+      patientToken
+    );
+    assert.equal(result.status, 403);
+  });
+
+  it('prevents a doctor from ending a call through the patient endpoint', async () => {
+    const result = await request(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/video-consultations/${crypto.randomUUID()}/video-call/end`,
+      doctorToken
+    );
+    assert.equal(result.status, 403);
+  });
+
+  it('requires authentication before ending a patient video call', async () => {
+    const result = await request(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/video-consultations/${crypto.randomUUID()}/video-call/end`
+    );
+    assert.equal(result.status, 401);
+  });
+
+  it('prevents a patient from reading doctor video invitations', async () => {
+    const result = await request(
+      baseUrl, 'GET', '/api/v1/doctor/video-consultations/invitations', patientToken
+    );
+    assert.equal(result.status, 403);
+  });
+
 });
