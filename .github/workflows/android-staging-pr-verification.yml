@@ -3,7 +3,7 @@ name: Android Staging Pull Request Verification
 on:
   pull_request:
     branches:
-      - staging/render-free-backend
+      - '**'
     paths:
       - 'app/**'
       - 'gradle/**'
