@@ -76,6 +76,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [slotStartIso, setSlotStartIso] = useState(defaultStart.toISOString().slice(0, 16));
   const [slotEndIso, setSlotEndIso] = useState(defaultEnd.toISOString().slice(0, 16));
   const [maxCapacity, setMaxCapacity] = useState(1);
+  const [selectedSlotServiceId, setSelectedSlotServiceId] = useState('');
 
   // Partner Booking Action State (F-07)
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
@@ -248,8 +249,16 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+    const selectedService = workspace?.services.find(
+      (service) => service.id === selectedSlotServiceId && service.isActive && service.approvalStatus === 'APPROVED'
+    );
+    if (!selectedService) {
+      setErrorMsg(t('कृपया सक्रिय और Admin-अनुमोदित सेवा चुनें।', 'Please select an active, Admin-approved service.'));
+      return;
+    }
     try {
       await partnerApi.createAvailabilitySlot({
+        serviceCatalogId: selectedService.id,
         slotStartTime: new Date(slotStartIso).toISOString(),
         slotEndTime: new Date(slotEndIso).toISOString(),
         maxConcurrentCapacity: Number(maxCapacity),
@@ -948,6 +957,27 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       {t('2. समय स्लॉट जोड़ें', '2. Publish Availability Slot')}
                     </h3>
                     <form onSubmit={handleCreateSlot}>
+                      <div className="form-group">
+                        <label htmlFor="slot-service" className="form-label">
+                          {t('किस सेवा के लिए स्लॉट है? *', 'Which approved service is this slot for? *')}
+                        </label>
+                        <select
+                          id="slot-service"
+                          className="form-select"
+                          value={selectedSlotServiceId}
+                          onChange={(event) => setSelectedSlotServiceId(event.target.value)}
+                          required
+                        >
+                          <option value="">{t('सेवा चुनें', 'Select a service')}</option>
+                          {workspace.services
+                            .filter((service) => service.isActive && service.approvalStatus === 'APPROVED')
+                            .map((service) => (
+                              <option key={service.id} value={service.id}>
+                                {service.serviceNameHi || service.serviceNameEn || service.title || service.serviceCode}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
                       <div className="form-group">
                         <label htmlFor="slot-start" className="form-label">
                           {t('प्रारंभ समय (Slot Start Time) *', 'Slot Start Date & Time *')}
