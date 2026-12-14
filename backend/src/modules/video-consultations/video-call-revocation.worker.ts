@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { ConsentPurpose, ConsultationEncounterMode, ConsultationEncounterStatus } from '@prisma/client';
+import { ConsentPurpose, ConsultationEncounterMode, ConsultationEncounterStatus, PartnerCategory, PartnerVerificationStatus } from '@prisma/client';
 import { prisma } from '../../database/prisma.js';
 import { env } from '../../config/env.js';
 
@@ -73,7 +73,7 @@ async function findInvalidAcceptedVideoCalls() {
   const invalid = [];
   for (const encounter of encounters) {
     const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
-    const [consent, doctor, patientUser] = await Promise.all([
+    const [consent, doctor, patientUser, doctorProfile] = await Promise.all([
       patient ? prisma.patientConsent.findUnique({
         where: {
           patientUserId_purpose: {
@@ -84,6 +84,7 @@ async function findInvalidAcceptedVideoCalls() {
       }) : Promise.resolve(null),
       prisma.user.findUnique({ where: { id: encounter.doctorUserId } }),
       patient ? prisma.user.findUnique({ where: { id: patient.userId } }) : Promise.resolve(null),
+      prisma.partnerProfile.findUnique({ where: { userId: encounter.doctorUserId } }),
     ]);
 
     const consentSnapshotMatches = Boolean(
@@ -101,6 +102,9 @@ async function findInvalidAcceptedVideoCalls() {
       encounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
       !consentSnapshotMatches ||
       !doctor?.isActive ||
+      !doctorProfile ||
+      doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
+      doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED ||
       !patientUser?.isActive
     ) {
       invalid.push({
