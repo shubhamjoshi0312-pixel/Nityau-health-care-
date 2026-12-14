@@ -188,9 +188,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       const data = await partnerApi.getWorkspace();
       setWorkspace(data);
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('अनुरोध पूरा नहीं हुआ। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The request could not be completed. Check your connection and try again.')
+      );
     } finally {
       setIsLoading(false);
     }
@@ -227,9 +229,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       );
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('अनुरोध पूरा नहीं हुआ। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The request could not be completed. Check your connection and try again.')
+      );
     }
   };
 
@@ -263,9 +267,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       setUpiId('');
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('अनुरोध पूरा नहीं हुआ। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The request could not be completed. Check your connection and try again.')
+      );
     }
   };
 
@@ -305,9 +311,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       );
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('अनुरोध पूरा नहीं हुआ। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The request could not be completed. Check your connection and try again.')
+      );
     }
   };
 
@@ -412,9 +420,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       );
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('अनुरोध पूरा नहीं हुआ। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The request could not be completed. Check your connection and try again.')
+      );
     } finally {
       setBusyBookingId(null);
     }
@@ -431,9 +441,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       );
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('अनुरोध पूरा नहीं हुआ। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The request could not be completed. Check your connection and try again.')
+      );
     } finally {
       setBusyBookingId(null);
     }
@@ -453,9 +465,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       );
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('अनुरोध पूरा नहीं हुआ। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The request could not be completed. Check your connection and try again.')
+      );
     } finally {
       setBusyBookingId(null);
     }
@@ -486,9 +500,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       );
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('अनुरोध पूरा नहीं हुआ। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The request could not be completed. Check your connection and try again.')
+      );
     } finally {
       setBusyBookingId(null);
     }
