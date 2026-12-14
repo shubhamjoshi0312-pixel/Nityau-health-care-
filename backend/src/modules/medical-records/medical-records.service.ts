@@ -1714,25 +1714,12 @@ export class MedicalRecordsService {
   ) {
     this.assertNotFinanceAdmin(role);
     const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
-    const input = parseOrThrowMedicalValidation(
-      uploadLabPartnerReportSchema,
-      rawBody
-    );
+    const input = parseOrThrowMedicalValidation(uploadLabPartnerReportSchema, rawBody);
 
-    const booking = await prisma.marketplaceBooking.findUnique({
-      where: { id: input.bookingId },
-    });
-
+    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: input.bookingId } });
     if (!booking) {
-      throw new AppError(
-        ErrorCodes.RESOURCE_NOT_FOUND,
-        'Referenced laboratory booking was not found.',
-        404
-      );
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Referenced laboratory booking was not found.', 404);
     }
-
-    // Strict Isolation Rule: Lab Partner A can NEVER upload or associate a report
-    // with Lab Partner B's booking or an unrelated patient.
     if (booking.partnerProfileId !== labProfile.id) {
       await auditService.record({
         actorId: userId,
@@ -1742,39 +1729,24 @@ export class MedicalRecordsService {
         ipAddress: trace?.ipAddress,
         userAgent: trace?.userAgent,
         details: {
-          reason:
-            'Cross-laboratory booking report upload attempt blocked (booking belongs to another partner)',
+          reason: 'Cross-laboratory booking report upload attempt blocked',
           attemptingPartnerProfileId: labProfile.id,
         },
       });
       throw new AppError(
         ErrorCodes.INSUFFICIENT_PERMISSIONS,
-        'Access denied: You can only upload lab reports for bookings assigned to your own verified laboratory.',
+        'You can only upload lab reports for bookings assigned to your own verified laboratory.',
         403
       );
     }
-
     if (!ELIGIBLE_LAB_REPORT_BOOKING_STATUSES.has(booking.bookingStatus)) {
-      throw new AppError(
-        ErrorCodes.VALIDATION_ERROR,
-        `Booking status ${booking.bookingStatus} is not eligible for lab report upload. Booking must be confirmed, accepted, in-progress, or completed.`,
-        422
-      );
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'This booking is not eligible for lab report upload.', 422);
     }
 
-    const patient = await prisma.patient.findUnique({
-      where: { id: booking.patientId },
-    });
-
+    const patient = await prisma.patient.findUnique({ where: { id: booking.patientId } });
     if (!patient) {
-      throw new AppError(
-        ErrorCodes.RESOURCE_NOT_FOUND,
-        'Patient record associated with this booking was not found.',
-        404
-      );
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Patient record associated with this booking was not found.', 404);
     }
-
-    // Verify optional patientId parameter matches the booking's actual patient
     if (
       input.patientId &&
       input.patientId !== patient.id &&
@@ -1789,8 +1761,7 @@ export class MedicalRecordsService {
         ipAddress: trace?.ipAddress,
         userAgent: trace?.userAgent,
         details: {
-          reason:
-            'Laboratory report upload patient identity mismatch against booking patient',
+          reason: 'Laboratory report upload patient identity mismatch against booking patient',
           bookingId: booking.id,
         },
       });
@@ -1801,22 +1772,54 @@ export class MedicalRecordsService {
       );
     }
 
-    const safeFileName = sanitizeMedicalFileName(input.fileName, input.mimeType);
-    const { fileBuffer, fileSizeBytes, checksumSha256 } =
-      decodeAndVerifyMedicalFileBytes(input.fileContentBase64, input.mimeType);
-
-    const parsedReportDate = new Date(input.reportDate);
-    if (Number.isNaN(parsedReportDate.getTime())) {
+    const [existingSample, existingActiveReport] = await Promise.all([
+      prisma.labSampleTracking.findUnique({ where: { marketplaceBookingId: booking.id } }),
+      prisma.medicalDocument.findFirst({
+        where: {
+          marketplaceBookingId: booking.id,
+          partnerProfileId: labProfile.id,
+          sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+          status: MedicalDocumentStatus.ACTIVE,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    if (existingActiveReport && !input.replaceExisting) {
       throw new AppError(
-        ErrorCodes.VALIDATION_ERROR,
-        'Invalid reportDate value.',
-        422
+        ErrorCodes.CONFLICT,
+        'An active lab report already exists for this booking. Confirm replacement before uploading another report.',
+        409
+      );
+    }
+    if (existingSample?.status === 'REJECTED' || existingSample?.status === 'RECOLLECTION_REQUIRED') {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'A rejected or recollection-required sample cannot receive a report. Record a new collected sample first.',
+        409
       );
     }
 
-    const documentId = crypto.randomUUID();
+    const safeFileName = sanitizeMedicalFileName(input.fileName, input.mimeType);
+    const { fileBuffer, fileSizeBytes, checksumSha256 } =
+      decodeAndVerifyMedicalFileBytes(input.fileContentBase64, input.mimeType);
+    const parsedReportDate = new Date(input.reportDate);
+    if (Number.isNaN(parsedReportDate.getTime())) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid reportDate value.', 422);
+    }
 
-    // Store in the patient's private opaque folder inside "AYUVDWAR Medical Reports"
+    const generatedBarcode = `AYU-LAB-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const resolvedBarcode = (input.sampleBarcode || existingSample?.sampleBarcode || generatedBarcode)
+      .trim()
+      .toUpperCase();
+    const resolvedSampleType = input.sampleType || existingSample?.sampleType || 'BLOOD';
+    const barcodeOwner = await prisma.labSampleTracking.findUnique({
+      where: { sampleBarcode: resolvedBarcode },
+    });
+    if (barcodeOwner && barcodeOwner.marketplaceBookingId !== booking.id) {
+      throw new AppError(ErrorCodes.CONFLICT, 'This sample barcode is already assigned to another booking.', 409);
+    }
+
+    const documentId = crypto.randomUUID();
     const uploadResult = await this.storageProvider.uploadPatientDocument({
       opaquePatientUuid: patient.id,
       documentId,
@@ -1825,6 +1828,13 @@ export class MedicalRecordsService {
       fileBuffer,
       checksumSha256,
     });
+
+    if (existingActiveReport && input.replaceExisting) {
+      await prisma.medicalDocument.update({
+        where: { id: existingActiveReport.id },
+        data: { status: MedicalDocumentStatus.DELETED },
+      });
+    }
 
     const createdDoc = await prisma.medicalDocument.create({
       data: {
@@ -1855,6 +1865,51 @@ export class MedicalRecordsService {
       },
     });
 
+    const now = new Date();
+    const previousEvents = this.parseSampleEventHistory(existingSample?.eventHistoryJson);
+    const reportReadyEvent = {
+      id: crypto.randomUUID(),
+      status: 'REPORT_READY',
+      sampleBarcode: resolvedBarcode,
+      sampleType: resolvedSampleType,
+      notesEncrypted: this.encryptSampleField(input.title),
+      actorUserId: userId,
+      actorName: labProfile.displayName,
+      timestamp: now.toISOString(),
+    };
+    const sampleData = {
+      sampleBarcode: resolvedBarcode,
+      sampleType: resolvedSampleType,
+      status: 'REPORT_READY' as const,
+      statusReasonEncrypted: null,
+      collectedAt: existingSample?.collectedAt ?? now,
+      reportReadyAt: now,
+      eventHistoryJson: JSON.stringify([...previousEvents, reportReadyEvent]),
+      updatedByUserId: userId,
+    };
+    const updatedSampleRow = existingSample
+      ? await prisma.labSampleTracking.update({
+          where: { id: existingSample.id },
+          data: sampleData,
+        })
+      : await prisma.labSampleTracking.create({
+          data: {
+            marketplaceBookingId: booking.id,
+            partnerProfileId: labProfile.id,
+            patientId: patient.id,
+            patientUserId: patient.userId,
+            sampleType: resolvedSampleType,
+            sampleBarcode: resolvedBarcode,
+            collectionMode: booking.deliveryMode === 'CLINIC_OR_FACILITY' ? 'LAB_WALK_IN' : 'HOME_COLLECTION',
+            collectionAddressEncrypted: this.encryptSampleField(booking.serviceAddressLine ?? null),
+            status: 'REPORT_READY',
+            collectedAt: now,
+            reportReadyAt: now,
+            eventHistoryJson: JSON.stringify([reportReadyEvent]),
+            updatedByUserId: userId,
+          },
+        });
+
     await prisma.medicalDocumentAccessLog.create({
       data: {
         documentId: createdDoc.id,
@@ -1867,7 +1922,6 @@ export class MedicalRecordsService {
         userAgent: trace?.userAgent ?? null,
       },
     });
-
     await auditService.record({
       actorId: userId,
       action: AuditAction.LAB_REPORT_UPLOADED,
@@ -1882,11 +1936,13 @@ export class MedicalRecordsService {
         mimeType: createdDoc.mimeType,
         fileSizeBytes: createdDoc.fileSizeBytes,
         checksumSha256: createdDoc.checksumSha256,
+        sampleBarcode: resolvedBarcode,
+        replacedExisting: Boolean(existingActiveReport && input.replaceExisting),
       },
     });
 
     return {
-      ...this.formatDocumentResponse(createdDoc),
+      ...this.formatDocumentResponse(createdDoc, [], [], updatedSampleRow),
       patientNotificationStatus: 'DELIVERED_TO_PATIENT_RECORDS',
       patientCode: patient.patientId,
       patientFullName: patient.fullName,
