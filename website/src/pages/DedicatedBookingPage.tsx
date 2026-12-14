@@ -501,7 +501,14 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                             color: 'var(--nitya-deep-emerald)',
                           }}
                         >
-                          <strong>{t('कुल देय राशि (Total INR):', 'Total Payable:')}</strong>
+                          <strong>{t(
+                            item.partner.partnerCategory === 'LABORATORY' && item.service.homeCollectionAvailable
+                              ? 'घर से सैंपल कलेक्शन सहित कुल शुल्क:'
+                              : 'कुल देय राशि (Total INR):',
+                            item.partner.partnerCategory === 'LABORATORY' && item.service.homeCollectionAvailable
+                              ? 'Total with home sample collection:'
+                              : 'Total Payable:'
+                          )}</strong>
                           <strong>{formatPaiseToInr(totalPaise)}</strong>
                         </div>
                       </div>
