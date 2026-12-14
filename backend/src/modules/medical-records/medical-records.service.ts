@@ -1822,6 +1822,26 @@ export class MedicalRecordsService {
       );
     }
 
+    // Resolve the barcode before storing the file. A barcode already owned by
+    // another booking must be rejected before a private Drive object is created.
+    const requestedBarcode = (
+      input.sampleBarcode ||
+      (await prisma.labSampleTracking.findUnique({
+        where: { marketplaceBookingId: booking.id },
+      }))?.sampleBarcode ||
+      `AYUVDWAR-LAB-${booking.id.slice(0, 8).toUpperCase()}`
+    ).trim().toUpperCase();
+    const barcodeOwner = await prisma.labSampleTracking.findUnique({
+      where: { sampleBarcode: requestedBarcode },
+    });
+    if (barcodeOwner && barcodeOwner.marketplaceBookingId !== booking.id) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        `Sample barcode ${requestedBarcode} is already assigned to another laboratory booking. Use a unique barcode.`,
+        409
+      );
+    }
+
     // Duplicate Upload Protection: check existing active reports for this booking
     const existingBookingReports = await prisma.medicalDocument.findMany({
       where: {
@@ -1915,13 +1935,7 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
     const now = new Date();
-    const resolvedBarcode = (
-      input.sampleBarcode ||
-      existingSample?.sampleBarcode ||
-      `AYUVDWAR-LAB-${booking.id.slice(0, 8).toUpperCase()}`
-    )
-      .trim()
-      .toUpperCase();
+    const resolvedBarcode = requestedBarcode;
     const resolvedSampleType =
       input.sampleType || existingSample?.sampleType || 'BLOOD';
     const currentEvents = this.parseSampleEventHistory(
