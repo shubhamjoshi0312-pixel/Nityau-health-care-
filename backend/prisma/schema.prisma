@@ -351,6 +351,8 @@ model User {
   isActive                              Boolean                       @default(true)
   lastLoginAt                           DateTime?
   patient                               Patient?
+  labSamplesForPatients                 LabSampleTracking[]            @relation("LabSampleTrackingPatientUser")
+  labSamplesUpdated                     LabSampleTracking[]            @relation("LabSampleTrackingUpdatedBy")
   revokedTokens                         RevokedToken[]
   patientConsents                       PatientConsent[]
   patientBookings                       HomeCareBooking[]             @relation("PatientUserBookings")
@@ -430,6 +432,7 @@ model Patient {
   abhaLinked                  Boolean              @default(false)
   consents                    PatientConsent[]
   marketplaceBookings         MarketplaceBooking[]
+  labSampleTrackings          LabSampleTracking[]
   createdAt                   DateTime             @default(now())
   updatedAt                   DateTime             @updatedAt
 
@@ -626,6 +629,7 @@ model PartnerProfile {
   availabilitySlots           PartnerAvailabilitySlot[]
   commissionOverrides         PlatformCommissionConfig[]
   bookings                    MarketplaceBooking[]
+  labSampleTrackings           LabSampleTracking[]
   settlements                 PartnerSettlementLedger[]
   payoutRequests              PartnerPayoutRequest[]
   recoveryLedgers             PartnerRecoveryLedger[]
@@ -755,9 +759,13 @@ model PartnerAvailabilitySlot {
 model LabSampleTracking {
   id                       String          @id
   marketplaceBookingId     String          @unique
+  marketplaceBooking       MarketplaceBooking @relation(fields: [marketplaceBookingId], references: [id], onDelete: Restrict)
   partnerProfileId         String
+  partnerProfile           PartnerProfile  @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
   patientId                String
+  patient                  Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
   patientUserId            String
+  patientUser              User            @relation("LabSampleTrackingPatientUser", fields: [patientUserId], references: [id], onDelete: Restrict)
   sampleType               LabSampleType   @default(BLOOD)
   sampleBarcode            String          @unique
   collectionMode           String          @default("HOME_COLLECTION")
@@ -774,6 +782,7 @@ model LabSampleTracking {
   rejectedAt               DateTime?       @db.Timestamptz(3)
   eventHistoryJson         String          @default("[]")
   updatedByUserId          String
+  updatedByUser            User            @relation("LabSampleTrackingUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
   createdAt                DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt                DateTime        @updatedAt @db.Timestamptz(3)
   collectorMobile          String?
@@ -821,6 +830,7 @@ model MarketplaceBooking {
   partnerProfileId                    String
   partnerProfile                      PartnerProfile               @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
   partnerCategorySnapshot             PartnerCategory
+  labSampleTracking                   LabSampleTracking?
   serviceCatalogId                    String
   serviceCatalog                      PartnerServiceCatalog        @relation(fields: [serviceCatalogId], references: [id], onDelete: Restrict)
   availabilitySlotId                  String
