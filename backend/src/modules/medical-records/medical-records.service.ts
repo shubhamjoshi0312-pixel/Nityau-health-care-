@@ -1846,7 +1846,6 @@ export class MedicalRecordsService {
     const resolvedBarcode = (input.sampleBarcode || existingSample?.sampleBarcode || generatedBarcode)
       .trim()
       .toUpperCase();
-    const resolvedSampleType = input.sampleType || existingSample?.sampleType || 'BLOOD';
     const barcodeOwner = await prisma.labSampleTracking.findUnique({
       where: { sampleBarcode: resolvedBarcode },
     });
@@ -1986,7 +1985,7 @@ export class MedicalRecordsService {
         };
         const updatedSampleRow = sampleAtCommit
           ? await tx.labSampleTracking.update({
-              where: { id: sampleAtCommit.id }, 
+              where: { id: sampleAtCommit.id },
               data: sampleData,
             })
           : await tx.labSampleTracking.create({
@@ -2019,7 +2018,12 @@ export class MedicalRecordsService {
             userAgent: trace?.userAgent ?? null,
           },
         });
-          return { createdDoc, updatedSampleRow, replacedExisting: Boolean(activeReportAtCommit && input.replaceExisting), sampleBarcode: barcodeAtCommit };
+        return {
+          createdDoc,
+          updatedSampleRow,
+          replacedExisting: Boolean(activeReportAtCommit && input.replaceExisting),
+          sampleBarcode: barcodeAtCommit,
+        };
       });
     } catch (databaseError) {
       // The private file was uploaded before the DB transaction. Remove it if the
