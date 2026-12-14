@@ -152,13 +152,13 @@ enum class ContextualConsentPurpose(
     titleHi = "स्वयं दर्ज स्वास्थ्य प्रोफ़ाइल एवं वाइटल्स सहमति",
     whatInformationEn = "Self-reported blood group, known allergies, city/PIN code, and self-reported vitals (BP, pulse, SpO2, blood glucose).",
     whatInformationHi = "स्वयं दर्ज रक्त समूह, ज्ञात एलर्जी, शहर/पिनकोड और स्वयं मापे गए वाइटल्स (BP, पल्स, SpO2, शुगर)।",
-    whyRequiredEn = "To store your health profile on your device and optionally synchronize your profile with your authenticated NityaAyu account.",
-    whyRequiredHi = "आपकी स्वास्थ्य प्रोफ़ाइल को सुरक्षित रखने और आपके प्रमाणित नित्यायु खाते के साथ सिंक करने के लिए।",
+    whyRequiredEn = "To store your health profile on your device and optionally synchronize your profile with your authenticated AYUVDWAR account.",
+    whyRequiredHi = "आपकी स्वास्थ्य प्रोफ़ाइल को सुरक्षित रखने और आपके प्रमाणित आयुव्द्वार खाते के साथ सिंक करने के लिए।",
     whoReceivesEn = "Your authenticated patient account and, only during active consented bookings, your assigned clinician.",
     whoReceivesHi = "आपका प्रमाणित मरीज खाता और केवल सक्रिय बुकिंग के दौरान नियुक्त चिकित्सक/नर्स।",
     purposeServedEn = "Maintaining your patient-reported health summary (always labeled PATIENT_REPORTED).",
     purposeServedHi = "आपका स्वयं दर्ज स्वास्थ्य विवरण सुरक्षित रखना (हमेशा PATIENT_REPORTED के रूप में चिह्नित)।",
-    optionalOrNecessaryEn = "Completely optional. You can use NityaAyu without entering blood group, allergies, or vitals.",
+    optionalOrNecessaryEn = "Completely optional. You can use AYUVDWAR without entering blood group, allergies, or vitals.",
     optionalOrNecessaryHi = "पूर्णतः वैकल्पिक। आप रक्त समूह, एलर्जी या वाइटल्स दर्ज किए बिना भी ऐप का उपयोग कर सकते हैं।",
     howToWithdrawEn = "Withdraw anytime in Records -> Privacy & Permissions -> Consents or delete individual vital entries directly.",
     howToWithdrawHi = "'रिकॉर्ड्स -> गोपनीयता एवं सहमति' में जाकर कभी भी सहमति वापस लें या वाइटल्स प्रविष्टि हटाएं।"
@@ -186,12 +186,12 @@ enum class ContextualConsentPurpose(
     purposeCode = "VOICE_ASSISTANT_DISCLOSURE",
     isBackendSyncedPatientPurpose = false,
     defaultVersion = "2026.11-DPDP-v1",
-    titleEn = "NityaAyu Voice Assistant Status Access Consent",
-    titleHi = "नित्यायु वाणी सहायक स्थिति उपयोग सहमति",
+    titleEn = "AYUVDWAR Voice Assistant Status Access Consent",
+    titleHi = "आयुव्द्वार वाणी सहायक स्थिति उपयोग सहमति",
     whatInformationEn = "Read-only summary counts of your local medicine reminders, self-reported vitals count, and saved emergency contacts count (no audio recording is uploaded).",
     whatInformationHi = "आपके स्थानीय दवा रिमाइंडर, स्वयं दर्ज वाइटल्स और आपातकालीन संपर्कों की संख्या का सारांश (कोई ऑडियो रिकॉर्डिंग सर्वर पर नहीं भेजी जाती)।",
-    whyRequiredEn = "To generate truthful bilingual (Hindi/English) status summaries and quick navigation prompts inside the NityaAyu Voice Assistant.",
-    whyRequiredHi = "नित्यायु वाणी सहायक में आपकी वास्तविक स्थानीय स्थिति और त्वरित नेविगेशन विकल्प दिखाने के लिए।",
+    whyRequiredEn = "To generate truthful bilingual (Hindi/English) status summaries and quick navigation prompts inside the AYUVDWAR Voice Assistant.",
+    whyRequiredHi = "आयुव्द्वार वाणी सहायक में आपकी वास्तविक स्थानीय स्थिति और त्वरित नेविगेशन विकल्प दिखाने के लिए।",
     whoReceivesEn = "Processed strictly on your device inside the app. No external AI or third-party voice server receives your data.",
     whoReceivesHi = "केवल आपके डिवाइस के भीतर प्रोसेस किया जाता है। किसी बाहरी सर्वर को डेटा नहीं भेजा जाता।",
     purposeServedEn = "Assisting rural and bilingual users in checking dose reminders and opening SOS or records.",
@@ -230,8 +230,8 @@ enum class ContextualConsentPurpose(
     whatInformationHi = "पार्टनर पंजीकरण/लाइसेंस विवरण, बैंक/UPI पेआउट खाता, सेवा शुल्क (पैसे में), और आवंटित बुकिंग का पता/नोट्स।",
     whyRequiredEn = "To verify your clinical credentials (VERIFIED_APPROVED) before public listing and enforce strict confidentiality of assigned patient visit information.",
     whyRequiredHi = "सार्वजनिक सूचीकरण से पहले आपकी योग्यता सत्यापित करने और मरीज की जानकारी की गोपनीयता सुनिश्चित करने के लिए।",
-    whoReceivesEn = "NityaAyu Operations Admin (for credential verification) and Finance Admin (for settlement payouts only).",
-    whoReceivesHi = "नित्यायु ऑपरेशंस एडमिन (योग्यता सत्यापन हेतु) और फाइनेंस एडमिन (केवल पेआउट निपटान हेतु)।",
+    whoReceivesEn = "AYUVDWAR Operations Admin (for credential verification) and Finance Admin (for settlement payouts only).",
+    whoReceivesHi = "आयुव्द्वार ऑपरेशंस एडमिन (योग्यता सत्यापन हेतु) और फाइनेंस एडमिन (केवल पेआउट निपटान हेतु)।",
     purposeServedEn = "Partner onboarding verification, service catalog publication, and lawful service fulfillment.",
     purposeServedHi = "पार्टनर सत्यापन, सेवा कैटलॉग प्रकाशन और विधिसम्मत स्वास्थ्य सेवा वितरण।",
     optionalOrNecessaryEn = "Mandatory for Healthcare Partners submitting onboarding credentials or accepting patient bookings.",
@@ -597,9 +597,9 @@ fun CentralizedFirstLaunchConsentGateCard(
                 "Updated Terms & Privacy Policy — Renewed Acceptance Required"
             } else {
               if (isHindi)
-                "नित्यायु नियम, गोपनीयता एवं स्वास्थ्य डेटा सहमति"
+                "आयुव्द्वार नियम, गोपनीयता एवं स्वास्थ्य डेटा सहमति"
               else
-                "NityaAyu Terms, Privacy Policy & Healthcare Data Notice"
+                "AYUVDWAR Terms, Privacy Policy & Healthcare Data Notice"
             },
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
