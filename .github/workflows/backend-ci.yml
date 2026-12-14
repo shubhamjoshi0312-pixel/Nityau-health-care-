@@ -6,7 +6,7 @@ on:
       - staging/render-free-backend
   pull_request:
     branches:
-      - staging/render-free-backend
+      - '**'
   workflow_dispatch:
 
 permissions:

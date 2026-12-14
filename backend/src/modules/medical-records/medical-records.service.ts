@@ -1864,7 +1864,8 @@ export class MedicalRecordsService {
       checksumSha256,
     });
 
-    const createdDoc = await prisma.medicalDocument.create({
+    const { createdDoc, updatedSampleRow } = await prisma.$transaction(async (tx) => {
+    const createdDoc = await tx.medicalDocument.create({
       data: {
         id: documentId,
         patientId: patient.id,
@@ -1894,7 +1895,7 @@ export class MedicalRecordsService {
     });
 
     if (existingActiveReport && input.replaceExisting) {
-      await prisma.medicalDocument.update({
+      await tx.medicalDocument.update({
         where: { id: existingActiveReport.id },
         data: { status: MedicalDocumentStatus.DELETED },
       });
@@ -1937,11 +1938,11 @@ export class MedicalRecordsService {
       updatedByUserId: userId,
     };
     const updatedSampleRow = existingSample
-      ? await prisma.labSampleTracking.update({
+      ? await tx.labSampleTracking.update({
           where: { id: existingSample.id },
           data: sampleData,
         })
-      : await prisma.labSampleTracking.create({
+      : await tx.labSampleTracking.create({
           data: {
             marketplaceBookingId: booking.id,
             partnerProfileId: labProfile.id,
@@ -1959,7 +1960,7 @@ export class MedicalRecordsService {
           },
         });
 
-    await prisma.medicalDocumentAccessLog.create({
+    await tx.medicalDocumentAccessLog.create({
       data: {
         documentId: createdDoc.id,
         shareId: null,
@@ -1971,6 +1972,9 @@ export class MedicalRecordsService {
         userAgent: trace?.userAgent ?? null,
       },
     });
+      return { createdDoc, updatedSampleRow };
+    });
+
     await auditService.record({
       actorId: userId,
       action: AuditAction.LAB_REPORT_UPLOADED,
