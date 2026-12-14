@@ -1314,12 +1314,12 @@ model LabSampleTracking {
   sampleType             LabSampleType   @default(BLOOD)
   sampleBarcode          String          @unique
   collectionMode         String          @default("HOME_COLLECTION")
-  collectorName          String?
-  collectorMobile        String?
-  collectionAddress      String?
-  collectionNotes        String?
+  collectorNameEncrypted String?
+  collectorMobileEncrypted String?
+  collectionAddressEncrypted String?
+  collectionNotesEncrypted String?
   status                 LabSampleStatus @default(SAMPLE_COLLECTED)
-  statusReason           String?
+  statusReasonEncrypted    String?
   collectedAt            DateTime?       @db.Timestamptz(3)
   receivedAtLabAt        DateTime?       @db.Timestamptz(3)
   processingStartedAt    DateTime?       @db.Timestamptz(3)
