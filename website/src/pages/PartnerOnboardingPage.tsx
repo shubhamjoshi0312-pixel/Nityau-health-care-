@@ -19,6 +19,12 @@ const PartnerMedicalRecordsSection = lazy(() =>
 );
 
 
+// datetime-local inputs represent the browser's local wall-clock time, not UTC.
+const toLocalDateTimeInputValue = (date: Date): string => {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
 const partnerVerificationLabel = (value: string, translate: (hi: string, en: string) => string) => {
   const labels: Record<string, [string, string]> = {
     DRAFT: ['प्रोफ़ाइल अधूरी', 'Profile draft'],
@@ -138,8 +144,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   defaultStart.setMinutes(0, 0, 0);
   const defaultEnd = new Date(defaultStart.getTime() + 60 * 60 * 1000);
 
-  const [slotStartIso, setSlotStartIso] = useState(defaultStart.toISOString().slice(0, 16));
-  const [slotEndIso, setSlotEndIso] = useState(defaultEnd.toISOString().slice(0, 16));
+  const [slotStartIso, setSlotStartIso] = useState(toLocalDateTimeInputValue(defaultStart));
+  const [slotEndIso, setSlotEndIso] = useState(toLocalDateTimeInputValue(defaultEnd));
   const [maxCapacity, setMaxCapacity] = useState(1);
   const [selectedSlotServiceId, setSelectedSlotServiceId] = useState('');
 
