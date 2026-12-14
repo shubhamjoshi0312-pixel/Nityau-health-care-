@@ -1835,28 +1835,6 @@ export class MedicalRecordsService {
       checksumSha256,
     });
 
-    // If replaceExisting was requested, archive replaced active report(s) for this booking
-    if (input.replaceExisting && existingBookingReports.length > 0) {
-      const replaceCutoff = new Date();
-      for (const oldDoc of existingBookingReports) {
-        try {
-          await this.storageProvider.deletePatientDocument({
-            driveFileId: oldDoc.driveFileId,
-          });
-        } catch {
-          // Best-effort cleanup of replaced Drive object
-        }
-        await prisma.medicalDocument.update({
-          where: { id: oldDoc.id },
-          data: {
-            status: MedicalDocumentStatus.DELETED,
-            deletedAt: replaceCutoff,
-            deletedByUserId: userId,
-          },
-        });
-      }
-    }
-
     const createdDoc = await prisma.medicalDocument.create({
       data: {
         id: documentId,
@@ -1980,6 +1958,31 @@ export class MedicalRecordsService {
         replacedExisting: Boolean(input.replaceExisting),
       },
     });
+
+    // Archive old versions only after the new report and its sample/audit records
+    // have been persisted. A failed new upload must never remove the patient's last
+    // working report. Keep the Drive deletion best-effort after the DB archive.
+    if (input.replaceExisting && existingBookingReports.length > 0) {
+      const replaceCutoff = new Date();
+      for (const oldDoc of existingBookingReports) {
+        await prisma.medicalDocument.update({
+          where: { id: oldDoc.id },
+          data: {
+            status: MedicalDocumentStatus.DELETED,
+            deletedAt: replaceCutoff,
+            deletedByUserId: userId,
+          },
+        });
+        try {
+          await this.storageProvider.deletePatientDocument({
+            driveFileId: oldDoc.driveFileId,
+          });
+        } catch {
+          // The DB record is archived; a stale private Drive object is safer than
+          // deleting the new report or making the old report inaccessible early.
+        }
+      }
+    }
 
     return {
       ...this.formatDocumentResponse(createdDoc, [], [], updatedSampleRow),
