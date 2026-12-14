@@ -244,7 +244,7 @@ export const PartnerMedicalRecordsSection: React.FC<
       setSampleReason(tracking.statusReason || '');
       setSampleNotes(tracking.collectionNotes || '');
     } else {
-      const defaultBarcode = `NITYA-LAB-${selectedBooking.bookingId
+      const defaultBarcode = `AYU-LAB-${selectedBooking.bookingId
         .slice(0, 8)
         .toUpperCase()}`;
       setSampleType('BLOOD');
@@ -729,7 +729,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t(
-                      'उदा. LAB-12AB34CD, NITYA-PAT-..., या बारकोड',
+                      'उदा. LAB-12AB34CD, AYU-PAT-..., या बारकोड',
                       'e.g. LAB-12AB34CD, Patient ID, or Sample Barcode'
                     )}
                   />
@@ -955,7 +955,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                         maxLength={64}
                         value={sampleBarcode}
                         onChange={(e) => setSampleBarcode(e.target.value)}
-                        placeholder="e.g. NITYA-LAB-89AF12"
+                        placeholder="e.g. AYU-LAB-89AF12"
                       />
                     </div>
 
