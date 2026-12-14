@@ -4,6 +4,7 @@ import {
   ConsultationEncounterStatus,
   PartnerCategory,
   PartnerVerificationStatus,
+  Prisma,
 } from '@prisma/client';
 import jwt from 'jsonwebtoken';
 import { isPrismaSerializationError, isPrismaUniqueConstraintError, prisma } from '../../database/prisma.js';
@@ -50,10 +51,10 @@ class VideoConsultationsService {
         consent: true,
         doctor: { include: { partnerProfile: true } },
         videoCallLock: true,
-      },
+      } satisfies Prisma.ConsultationEncounterInclude,
       orderBy: { startedAt: 'desc' },
       take: 10,
-    } as unknown as Parameters<typeof prisma.consultationEncounter.findMany>[0]);
+    });
 
     const invitations = encounters.map((encounter) => {
       const consent = encounter.consent;
@@ -113,10 +114,10 @@ class VideoConsultationsService {
         patient: true,
         consent: true,
         videoCallLock: true,
-      },
+      } satisfies Prisma.ConsultationEncounterInclude,
       orderBy: { startedAt: 'asc' },
       take: 20,
-    } as unknown as Parameters<typeof prisma.consultationEncounter.findMany>[0]);
+    });
 
     const invitations = encounters.map((encounter) => {
       const patient = encounter.patient;
