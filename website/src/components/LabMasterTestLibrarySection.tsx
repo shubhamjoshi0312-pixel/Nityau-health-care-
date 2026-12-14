@@ -354,6 +354,9 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
           {libraryData.items.map((item) => {
             const cfg = item.labConfiguration;
             const hasLegacySelection = Boolean(item.legacySelection && item.legacySelection.status !== 'REJECTED');
+            const isLegacyDraft = Boolean(
+              item.legacySelection?.status === 'DRAFT' && !cfg?.isSelectedByLab
+            );
             const draft = draftInputs[item.testCode] || {
               basePriceRupees: '',
               homeVisitFeeRupees: '',
@@ -462,6 +465,18 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                   </div>
                 )}
 
+                {isLegacyDraft && (
+                  <div className="alert alert-warning" role="status" style={{ marginTop: '0.5rem' }}>
+                    <strong>{t('पुरानी टेस्ट प्रविष्टि', 'Legacy test entry')}</strong>
+                    <div>
+                      {t(
+                        'इस पुरानी ड्राफ्ट प्रविष्टि में अभी केवल मूल्य और पहले से दर्ज अवधि अपडेट हो सकती है। होम कलेक्शन और सेंटर विकल्प इस रिकॉर्ड पर लागू नहीं होंगे। इन्हें बदलने के लिए Admin से इस पुरानी प्रविष्टि का समाधान/माइग्रेशन कराएँ।',
+                        'This legacy draft supports price updates only; its existing duration is retained. Home-collection and center-visit settings cannot be changed on this record. Ask the Admin to resolve or migrate this legacy entry before changing fulfillment options.'
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {hasLegacySelection && item.legacySelection?.status !== 'DRAFT' ? (
                   <div className="alert alert-warning" role="status" style={{ marginTop: '0.5rem' }}>
                     <strong>{t('यह जाँच आपकी लैब में पहले से दर्ज है।', 'This test already exists in your laboratory records.')}</strong>
@@ -511,7 +526,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                         min={0}
                         className="form-input"
                         style={{ width: '125px', padding: '0.35rem 0.5rem' }}
-                        disabled={!draft.homeCollectionAvailable}
+                        disabled={!draft.homeCollectionAvailable || isLegacyDraft}
                         value={draft.homeVisitFeeRupees}
                         onChange={(e) =>
                           setDraftInputs((prev) => ({
@@ -537,7 +552,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                     >
                       <input
                         type="checkbox"
-                        disabled={!item.homeCollectionSupported}
+                        disabled={!item.homeCollectionSupported || isLegacyDraft}
                         checked={draft.homeCollectionAvailable}
                         onChange={(e) =>
                           setDraftInputs((prev) => ({
@@ -558,6 +573,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                     )}
                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.83rem', cursor: 'pointer', paddingBottom: '0.35rem' }}>
                       <input type="checkbox" checked={draft.centerVisitAvailable}
+                        disabled={isLegacyDraft}
                         onChange={(e) => setDraftInputs((prev) => ({
                           ...prev, [item.testCode]: { ...draft, centerVisitAvailable: e.target.checked },
                         }))} />
