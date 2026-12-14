@@ -525,6 +525,7 @@ export interface MarketplaceModelDelegate<T = any> {
   }): Promise<T | null>;
   findMany(args?: {
     where?: Record<string, unknown>;
+    include?: Record<string, unknown>;
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
     take?: number;
     skip?: number;
