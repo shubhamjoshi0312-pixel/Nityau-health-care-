@@ -35,6 +35,15 @@ const sampleStatusLabel = (value: string, translate: (hi: string, en: string) =>
   return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
 };
 
+
+const sampleTypeLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    BLOOD: ['रक्त', 'Blood'], URINE: ['मूत्र', 'Urine'], SWAB: ['स्वाब', 'Swab'], STOOL: ['मल', 'Stool'], SPUTUM: ['बलगम', 'Sputum'], BIOPSY: ['बायोप्सी / ऊतक', 'Biopsy / tissue'], OTHER: ['अन्य', 'Other'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('अन्य नमूना', 'Other specimen');
+};
+
 const SAMPLE_STATUS_OPTIONS: Array<{
   value: LabSampleStatusType;
   hi: string;
@@ -1117,8 +1126,8 @@ export const PartnerMedicalRecordsSection: React.FC<
                                     '3px solid var(--nitya-deep-emerald)',
                                 }}
                               >
-                                <strong>{ev.status}</strong> • Barcode:{' '}
-                                <code>{ev.sampleBarcode}</code> ({ev.sampleType})
+                                <strong>{sampleStatusLabel(ev.status, t)}</strong> • Barcode:{' '}
+                                <code>{ev.sampleBarcode}</code> ({sampleTypeLabel(ev.sampleType, t)})
                                 •{' '}
                                 {new Date(ev.timestamp).toLocaleString(
                                   'en-IN',
