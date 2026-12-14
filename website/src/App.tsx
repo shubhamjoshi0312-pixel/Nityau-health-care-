@@ -35,7 +35,7 @@ export const App: React.FC = () => {
     if (typeof window !== 'undefined' && window.history.state?.ayuvdwarRoute) {
       return window.history.state.ayuvdwarRoute as AppPageRoute;
     }
-    return { page: 'HOME' };
+    return { page: 'AUTH', initialMode: 'LOGIN' };
   });
 
   const handleNavigate = (nextRoute: AppPageRoute) => {
