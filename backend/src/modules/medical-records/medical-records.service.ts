@@ -1973,26 +1973,41 @@ export class MedicalRecordsService {
     this.assertNotFinanceAdmin(role);
     const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
 
-    const docs = await prisma.medicalDocument.findMany({
-      where: {
-        partnerProfileId: labProfile.id,
-        sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
-        status: MedicalDocumentStatus.ACTIVE,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [docs, sampleRows] = await Promise.all([
+      prisma.medicalDocument.findMany({
+        where: {
+          partnerProfileId: labProfile.id,
+          sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+          status: MedicalDocumentStatus.ACTIVE,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.labSampleTracking.findMany({
+        where: { partnerProfileId: labProfile.id },
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
 
-    const items = [];
-    for (const doc of docs) {
-      const patient = await prisma.patient.findUnique({
-        where: { id: doc.patientId },
-      });
-      items.push({
-        ...this.formatDocumentResponse(doc),
-        patientCode: patient?.patientId ?? 'PATIENT',
-        patientFullName: patient?.fullName ?? 'Patient',
-      });
+    const patientIds = Array.from(new Set(docs.map((doc) => doc.patientId)));
+    const patientRows: Array<Record<string, any>> = [];
+    for (let offset = 0; offset < patientIds.length; offset += 25) {
+      const batch = patientIds.slice(offset, offset + 25);
+      const rows = await prisma.patient.findMany({ where: { id: { in: batch } } });
+      patientRows.push(...rows as Array<Record<string, any>>);
     }
+    const patientById = new Map(patientRows.map((patient) => [String(patient.id), patient]));
+    const sampleByBookingId = new Map(sampleRows.map((sample) => [sample.marketplaceBookingId, sample]));
+
+    const items = docs.map((doc) => ({
+      ...this.formatDocumentResponse(
+        doc,
+        [],
+        [],
+        doc.marketplaceBookingId ? sampleByBookingId.get(doc.marketplaceBookingId) ?? null : null
+      ),
+      patientCode: patientById.get(doc.patientId)?.patientId ?? 'PATIENT',
+      patientFullName: patientById.get(doc.patientId)?.fullName ?? 'Patient',
+    }));
 
     return {
       labPartnerProfileId: labProfile.id,
