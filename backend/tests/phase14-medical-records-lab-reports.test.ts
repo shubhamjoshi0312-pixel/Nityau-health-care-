@@ -1294,6 +1294,66 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       dashboardRes.body.data.items[0].sampleTracking.sampleBarcode,
       'NA-BC-90001'
     );
+
+    // Recollection starts a fresh sample cycle: old milestones are cleared,
+    // while the immutable event history keeps the previous sample's journey.
+    const recollectBooking1 = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'RECOLLECTION_REQUIRED',
+          reason: 'Original sample was insufficient for analysis; fresh sample required',
+        },
+      }
+    );
+    assert.equal(recollectBooking1.status, 200);
+    assert.equal(recollectBooking1.body.data.collectedAt, null);
+    assert.equal(recollectBooking1.body.data.receivedAtLabAt, null);
+    assert.equal(recollectBooking1.body.data.processingStartedAt, null);
+    assert.equal(recollectBooking1.body.data.reportReadyAt, null);
+    assert.ok(recollectBooking1.body.data.recollectionRequiredAt);
+    assert.equal(recollectBooking1.body.data.eventHistory.length, 4);
+
+    const sameBarcodeRetry = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(sameBarcodeRetry.status, 422);
+
+    const freshSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(freshSample.status, 200);
+    assert.equal(freshSample.body.data.sampleBarcode, 'NA-BC-90003');
+    assert.equal(freshSample.body.data.status, 'SAMPLE_COLLECTED');
+    assert.ok(freshSample.body.data.collectedAt);
+    assert.ok(freshSample.body.data.recollectionRequiredAt);
+    assert.equal(freshSample.body.data.eventHistory.length, 5);
   });
 
   it('7. Duplicate Lab Report Upload Protection, Explicit Replacement & Automatic REPORT_READY Transition', async () => {
