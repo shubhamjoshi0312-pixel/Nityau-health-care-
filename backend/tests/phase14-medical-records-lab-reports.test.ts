@@ -1420,6 +1420,11 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(firstUpload.status, 201);
     assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
     assert.equal(firstUpload.body.data.sampleBarcode, 'NA-HBA1C-7701');
+    const firstSampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.ok(firstSampleTracking?.reportReadyAt);
+    const originalReportReadyAt = firstSampleTracking.reportReadyAt;
 
     // Duplicate upload with same booking + title/checksum when replaceExisting=false -> 409 CONFLICT
     const duplicateUpload = await sendRequest(
@@ -1462,6 +1467,14 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       }
     );
     assert.equal(replacementUpload.status, 201);
+    const replacedSampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.equal(
+      replacedSampleTracking?.reportReadyAt?.toISOString(),
+      originalReportReadyAt.toISOString(),
+      'Replacing a report must preserve the original REPORT_READY milestone timestamp.'
+    );
 
     // Patient sees exactly 1 active lab report with REPORT_READY sample status
     const patientList = await sendRequest(
