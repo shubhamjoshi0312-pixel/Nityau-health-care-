@@ -73,7 +73,7 @@ async function findInvalidAcceptedVideoCalls() {
       consent: true,
     },
     orderBy: { startedAt: 'asc' },
-  });
+  } as unknown as Parameters<typeof prisma.consultationEncounter.findMany>[0]);
 
   return encounters.flatMap((encounter) => {
     const consent = encounter.consent;
