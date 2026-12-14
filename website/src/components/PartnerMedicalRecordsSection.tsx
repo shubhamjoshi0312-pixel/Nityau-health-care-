@@ -18,6 +18,23 @@ interface PartnerMedicalRecordsSectionProps {
   isVerifiedApproved: boolean;
 }
 
+const bookingStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    CONFIRMED: ['नई बुकिंग', 'New booking'], PARTNER_ACCEPTED: ['लैब ने स्वीकार किया', 'Accepted by laboratory'], IN_PROGRESS: ['जाँच जारी', 'In progress'],
+    SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['मरीज की पुष्टि बाकी', 'Awaiting patient confirmation'], COMPLETED: ['पूर्ण', 'Completed'], CANCELLED: ['रद्द', 'Cancelled'], PARTNER_REJECTED: ['लैब ने अस्वीकार किया', 'Declined by laboratory'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
+};
+
+const sampleStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    PENDING_COLLECTION: ['सैंपल लेना बाकी', 'Awaiting sample collection'], SAMPLE_COLLECTED: ['सैंपल एकत्र', 'Sample collected'], RECEIVED_AT_LAB: ['लैब में प्राप्त', 'Received at laboratory'], PROCESSING: ['जाँच जारी', 'Testing in progress'], REPORT_READY: ['रिपोर्ट तैयार', 'Report ready'], RECOLLECTION_REQUIRED: ['दोबारा सैंपल आवश्यक', 'New sample required'], REJECTED: ['सैंपल अस्वीकृत', 'Sample rejected'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
+};
+
 const SAMPLE_STATUS_OPTIONS: Array<{
   value: LabSampleStatusType;
   hi: string;
@@ -25,28 +42,28 @@ const SAMPLE_STATUS_OPTIONS: Array<{
 }> = [
   {
     value: 'SAMPLE_COLLECTED',
-    hi: '1. सैंपल एकत्र किया गया (SAMPLE_COLLECTED)',
-    en: '1. Sample Collected (SAMPLE_COLLECTED)',
+    hi: '1. सैंपल एकत्र किया गया',
+    en: '1. Sample Collected',
   },
   {
     value: 'RECEIVED_AT_LAB',
-    hi: '2. लैब में प्राप्त हुआ (RECEIVED_AT_LAB)',
-    en: '2. Received at Lab (RECEIVED_AT_LAB)',
+    hi: '2. लैब में प्राप्त हुआ',
+    en: '2. Received at Lab',
   },
   {
     value: 'PROCESSING',
-    hi: '3. जांच प्रक्रिया में (PROCESSING)',
-    en: '3. Processing in Lab (PROCESSING)',
+    hi: '3. जाँच प्रक्रिया में',
+    en: '3. Processing in Lab',
   },
   {
     value: 'RECOLLECTION_REQUIRED',
-    hi: '4. पुनः सैंपल आवश्यक (RECOLLECTION_REQUIRED)',
-    en: '4. Recollection Required (RECOLLECTION_REQUIRED)',
+    hi: '4. पुनः सैंपल आवश्यक',
+    en: '4. Recollection Required',
   },
   {
     value: 'REJECTED',
-    hi: '5. सैंपल अस्वीकृत (REJECTED)',
-    en: '5. Sample Rejected (REJECTED)',
+    hi: '5. सैंपल अस्वीकृत',
+    en: '5. Sample Rejected',
   },
 ];
 
@@ -251,8 +268,8 @@ export const PartnerMedicalRecordsSection: React.FC<
     ) {
       setErrorMsg(
         t(
-          'पुनः सैंपल (RECOLLECTION_REQUIRED) या अस्वीकृत (REJECTED) स्थिति के लिए न्यूनतम 5 अक्षरों का कारण देना अनिवार्य है।',
-          'A mandatory clinical reason (at least 5 characters) is required when sample status is RECOLLECTION_REQUIRED or REJECTED.'
+          'दोबारा सैंपल लेने या सैंपल अस्वीकार करने का कारण (कम से कम 5 अक्षर) देना अनिवार्य है।',
+          'Please provide a clinical reason of at least 5 characters when requesting a new sample or rejecting a sample.'
         )
       );
       return;
@@ -274,8 +291,8 @@ export const PartnerMedicalRecordsSection: React.FC<
 
       setSuccessMsg(
         t(
-          `सैंपल स्थिति (${sampleStatus}) और बारकोड (${sampleBarcode.toUpperCase()}) टाइमस्टैम्प सहित अपडेट कर दिए गए हैं।`,
-          `Sample status (${sampleStatus}) and barcode (${sampleBarcode.toUpperCase()}) recorded with timestamp in event history.`
+          `सैंपल की स्थिति ${sampleStatusLabel(sampleStatus, t)} और बारकोड (${sampleBarcode.toUpperCase()}) समय सहित अपडेट कर दिए गए हैं।`,
+          `Sample status ${sampleStatusLabel(sampleStatus, t)} and barcode (${sampleBarcode.toUpperCase()}) recorded in the event history.`
         )
       );
       await loadPartnerClinicalData();
@@ -373,8 +390,8 @@ export const PartnerMedicalRecordsSection: React.FC<
 
       setSuccessMsg(
         t(
-          'लैब रिपोर्ट निजी Google Drive में सुरक्षित रूप से अपलोड हो गई है, सैंपल स्थिति REPORT_READY हो गई है, और मरीज को रिपोर्ट उपलब्ध करा दी गई है।',
-          'Lab report uploaded to Private Google Drive, sample status updated to REPORT_READY, and report delivered to the linked patient account.'
+          'लैब रिपोर्ट सुरक्षित रूप से अपलोड हो गई है और मरीज के खाते में उपलब्ध करा दी गई है।',
+          'Lab report uploaded securely and made available in the linked patient account.'
         )
       );
       await loadPartnerClinicalData();
@@ -587,7 +604,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                   }}
                 >
                   <small style={{ color: 'var(--nitya-text-secondary)' }}>
-                    {t('रिपोर्ट तैयार (REPORT_READY)', 'Reports Ready')}
+                    {t('रिपोर्ट तैयार', 'Reports Ready')}
                   </small>
                   <div
                     style={{
@@ -651,22 +668,22 @@ export const PartnerMedicalRecordsSection: React.FC<
                   },
                   {
                     key: 'CONFIRMED',
-                    hi: 'नई बुकिंग (CONFIRMED)',
-                    en: 'New (CONFIRMED)',
+                    hi: 'नई बुकिंग',
+                    en: 'New booking',
                   },
                   {
                     key: 'PARTNER_ACCEPTED',
-                    hi: 'स्वीकृत (ACCEPTED)',
-                    en: 'Accepted (PARTNER_ACCEPTED)',
+                    hi: 'लैब ने स्वीकार किया',
+                    en: 'Accepted by laboratory',
                   },
                   {
                     key: 'IN_PROGRESS',
-                    hi: 'प्रगति में (IN_PROGRESS)',
+                    hi: 'जाँच जारी',
                     en: 'In Progress',
                   },
                   {
                     key: 'COMPLETED_GROUP',
-                    hi: 'पूर्ण बुकिंग (COMPLETED)',
+                    hi: 'पूर्ण बुकिंग',
                     en: 'Completed',
                   },
                 ].map((tab) => (
@@ -813,10 +830,10 @@ export const PartnerMedicalRecordsSection: React.FC<
                         }}
                       >
                         <span className="badge badge-gold">
-                          {b.bookingStatus}
+                          {bookingStatusLabel(b.bookingStatus, t)}
                         </span>
                         <span className="badge badge-verified">
-                          {b.sampleStatus || 'PENDING_COLLECTION'}
+                          {sampleStatusLabel(b.sampleStatus || 'PENDING_COLLECTION', t)}
                         </span>
                       </div>
                     </div>
@@ -965,7 +982,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                       >
                         {sampleStatus === 'REPORT_READY' && (
                           <option value="REPORT_READY" disabled>
-                            {t('4. रिपोर्ट तैयार (रिपोर्ट अपलोड हो चुकी है)', '4. Report Ready (report uploaded)')}
+                            {t('4. रिपोर्ट तैयार (रिपोर्ट अपलोड हो चुकी है)', '4. Report ready (report uploaded)')}
                           </option>
                         )}
                         {SAMPLE_STATUS_OPTIONS.map((opt) => (
@@ -1164,8 +1181,8 @@ export const PartnerMedicalRecordsSection: React.FC<
                     }}
                   >
                     {t(
-                      'केवल PDF, PNG या JPEG (अधिकतम 10 MB)। अपलोड सफल होते ही सैंपल स्थिति स्वतः REPORT_READY हो जाएगी और मरीज को रिपोर्ट दिखने लगेगी।',
-                      'Only PDF, PNG, or JPEG (max 10 MB). Upon upload, sample status automatically transitions to REPORT_READY and the report appears in the patient’s Medical Records.'
+                      'केवल PDF, PNG या JPEG (अधिकतम 10 MB)। अपलोड सफल होते ही रिपोर्ट मरीज के खाते में उपलब्ध हो जाएगी।',
+                      'Only PDF, PNG, or JPEG (max 10 MB). After a successful upload, the report becomes available in the patient’s account.'
                     )}
                   </p>
 
@@ -1363,7 +1380,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                           : ''}
                       </span>
                       <span className="badge badge-verified">
-                        {t('REPORT_READY • मरीज को वितरित', 'REPORT_READY • DELIVERED')}
+                        {t('रिपोर्ट तैयार • मरीज को उपलब्ध', 'Report ready • Delivered')}
                       </span>
                     </div>
                   ))}
