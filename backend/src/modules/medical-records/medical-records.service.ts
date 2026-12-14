@@ -1558,6 +1558,18 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
 
+    if (
+      existingSample?.status === 'RECOLLECTION_REQUIRED' &&
+      input.status === 'SAMPLE_COLLECTED' &&
+      normalizedBarcode === existingSample.sampleBarcode
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A recollected sample must use a new barcode so the previous sample cannot be confused with the replacement.',
+        422
+      );
+    }
+
     const now = new Date();
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
@@ -1582,21 +1594,29 @@ export class MedicalRecordsService {
     // original collection/processing/report time in the patient's history.
     const statusTimestamps: Record<string, Date | null> = {
       collectedAt:
-        input.status === 'SAMPLE_COLLECTED'
-          ? existingSample?.collectedAt ?? now
-          : existingSample?.collectedAt ?? null,
+        input.status === 'RECOLLECTION_REQUIRED'
+          ? null
+          : input.status === 'SAMPLE_COLLECTED'
+            ? existingSample?.collectedAt ?? now
+            : existingSample?.collectedAt ?? null,
       receivedAtLabAt:
-        input.status === 'RECEIVED_AT_LAB'
-          ? existingSample?.receivedAtLabAt ?? now
-          : existingSample?.receivedAtLabAt ?? null,
+        input.status === 'RECOLLECTION_REQUIRED'
+          ? null
+          : input.status === 'RECEIVED_AT_LAB'
+            ? existingSample?.receivedAtLabAt ?? now
+            : existingSample?.receivedAtLabAt ?? null,
       processingStartedAt:
-        input.status === 'PROCESSING'
-          ? existingSample?.processingStartedAt ?? now
-          : existingSample?.processingStartedAt ?? null,
+        input.status === 'RECOLLECTION_REQUIRED'
+          ? null
+          : input.status === 'PROCESSING'
+            ? existingSample?.processingStartedAt ?? now
+            : existingSample?.processingStartedAt ?? null,
       reportReadyAt:
-        input.status === 'REPORT_READY'
-          ? existingSample?.reportReadyAt ?? now
-          : existingSample?.reportReadyAt ?? null,
+        input.status === 'RECOLLECTION_REQUIRED'
+          ? null
+          : input.status === 'REPORT_READY'
+            ? existingSample?.reportReadyAt ?? now
+            : existingSample?.reportReadyAt ?? null,
       recollectionRequiredAt:
         input.status === 'RECOLLECTION_REQUIRED'
           ? existingSample?.recollectionRequiredAt ?? now
