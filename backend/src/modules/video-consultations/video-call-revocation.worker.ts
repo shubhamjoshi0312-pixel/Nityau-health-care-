@@ -5,7 +5,6 @@ import { env } from '../../config/env.js';
 
 const POLL_INTERVAL_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 8_000;
-const BATCH_SIZE = 100;
 
 type LiveKitConfig = { serverUrl: string; apiKey: string; apiSecret: string };
 
@@ -63,7 +62,6 @@ async function findInvalidAcceptedVideoCalls() {
       videoCallStatus: 'ACCEPTED',
     },
     orderBy: { startedAt: 'asc' },
-    take: BATCH_SIZE,
   });
 
   const invalid = [];
@@ -107,6 +105,16 @@ async function findInvalidAcceptedVideoCalls() {
   return invalid;
 }
 
+export async function removeCallParticipants(
+  roomName: string,
+  patientUserId: string,
+  doctorUserId: string,
+  removeParticipant: typeof removeLiveKitParticipant = removeLiveKitParticipant
+): Promise<void> {
+  await removeParticipant(roomName, patientUserId);
+  await removeParticipant(roomName, doctorUserId);
+}
+
 async function closeCallAfterRemoteRemoval(encounterId: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const changed = await tx.consultationEncounter.updateMany({
@@ -133,8 +141,7 @@ export async function reconcileInvalidVideoCalls(): Promise<{ scanned: number; r
     if (!call.patientUserId) { failed += 1; continue; }
     const roomName = `ayu-enc-${call.encounterId}`;
     try {
-      await removeLiveKitParticipant(roomName, call.patientUserId);
-      await removeLiveKitParticipant(roomName, call.doctorUserId);
+      await removeCallParticipants(roomName, call.patientUserId, call.doctorUserId);
       await closeCallAfterRemoteRemoval(call.encounterId);
       revoked += 1;
     } catch {

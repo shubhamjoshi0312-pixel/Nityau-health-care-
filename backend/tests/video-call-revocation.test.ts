@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import jwt from 'jsonwebtoken';
-import { removeLiveKitParticipant } from '../src/modules/video-consultations/video-call-revocation.worker.js';
+import { removeCallParticipants, removeLiveKitParticipant } from '../src/modules/video-consultations/video-call-revocation.worker.js';
 
 test('LiveKit participant removal uses a room-scoped roomAdmin token and explicit revocation cutoff', async () => {
   process.env.LIVEKIT_URL = 'wss://example.livekit.cloud';
@@ -38,4 +38,22 @@ test('LiveKit participant removal surfaces upstream failures so the reconciler c
     removeLiveKitParticipant('ayu-enc-456', 'doctor-user-456', async () => new Response('{}', { status: 503 })),
     /LIVEKIT_REMOVE_FAILED_503/
   );
+});
+
+test('revocation removes both patient and doctor identities independently', async () => {
+  const removed: string[] = [];
+  await removeCallParticipants('ayu-enc-call-1', 'patient-1', 'doctor-1', async (room, identity) => {
+    assert.equal(room, 'ayu-enc-call-1');
+    removed.push(identity);
+  });
+  assert.deepEqual(removed, ['patient-1', 'doctor-1']);
+});
+
+test('a failed second participant removal rejects so a later poll retries both safely', async () => {
+  const attempts: string[] = [];
+  await assert.rejects(removeCallParticipants('ayu-enc-call-2', 'patient-2', 'doctor-2', async (_room, identity) => {
+    attempts.push(identity);
+    if (identity === 'doctor-2') throw new Error('temporary upstream failure');
+  }), /temporary upstream failure/);
+  assert.deepEqual(attempts, ['patient-2', 'doctor-2']);
 });
