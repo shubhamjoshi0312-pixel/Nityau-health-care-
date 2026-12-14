@@ -91,6 +91,13 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            all {
+                // Robolectric fetches Android framework jars at test runtime, outside Gradle's
+                // dependency resolver. Use Maven Central's canonical endpoint instead of repo1.
+                systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+                systemProperty("robolectric.dependency.repo.id", "maven-central")
+                systemProperty("robolectric.logging.enabled", "true")
+            }
         }
     }
 }
