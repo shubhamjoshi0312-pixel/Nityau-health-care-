@@ -837,7 +837,7 @@ fun PartnerMarketplaceConsoleSection(
                       text = if (isHindi)
                         "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क: ${if (svc.basePricePaise < 100L) (if (isHindi) "कीमत तय नहीं" else "Price not set") else BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${partnerServiceApprovalLabel(svc.approvalStatus, isHindi)}]"
                       else
-                        "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${if (svc.basePricePaise < 100L) (if (isHindi) "कीमत तय नहीं" else "Price not set") else BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
+                        "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${if (svc.basePricePaise < 100L) (if (isHindi) "कीमत तय नहीं" else "Price not set") else BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${partnerServiceApprovalLabel(svc.approvalStatus, isHindi)}]",
                       fontSize = 12.sp,
                       color = TextDark
                     )
@@ -1598,7 +1598,7 @@ fun PartnerMarketplaceConsoleSection(
                         text = if (isHindi)
                           "#${b.id.take(8)} • ${partnerBookingStatusLabel(b.bookingStatus, isHindi)} • शुद्ध देय राशि (Net Receivable): ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}"
                         else
-                          "#${b.id.take(8)} • ${b.bookingStatus} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
+                          "#${b.id.take(8)} • ${partnerBookingStatusLabel(b.bookingStatus, isHindi)} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = TextDark
