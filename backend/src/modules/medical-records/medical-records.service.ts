@@ -1476,6 +1476,236 @@ export class MedicalRecordsService {
     };
   }
 
+  async updateLabSampleStatus(
+    userId: string,
+    role: UserRole,
+    bookingId: string,
+    rawBody: unknown,
+    trace?: RequestTraceContext
+  ) {
+    this.assertNotFinanceAdmin(role);
+    const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
+    const input = parseOrThrowMedicalValidation(updateLabSampleStatusSchema, rawBody);
+
+    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId } });
+    if (!booking) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Referenced laboratory booking was not found.', 404);
+    }
+    if (booking.partnerProfileId !== labProfile.id) {
+      await auditService.record({
+        actorId: userId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'MarketplaceBooking',
+        resourceId: bookingId,
+        ipAddress: trace?.ipAddress,
+        userAgent: trace?.userAgent,
+        details: {
+          reason: 'Cross-laboratory sample status update attempt blocked',
+          attemptingPartnerProfileId: labProfile.id,
+        },
+      });
+      throw new AppError(
+        ErrorCodes.INSUFFICIENT_PERMISSIONS,
+        'You can only update sample status for bookings assigned to your own verified laboratory.',
+        403
+      );
+    }
+    if (!ELIGIBLE_LAB_REPORT_BOOKING_STATUSES.has(booking.bookingStatus)) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'This booking is not eligible for sample tracking.', 422);
+    }
+
+    const patient = await prisma.patient.findUnique({ where: { id: booking.patientId } });
+    if (!patient) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Patient record associated with this booking was not found.', 404);
+    }
+
+    const normalizedBarcode = input.sampleBarcode.trim().toUpperCase();
+    const [existingBarcodeRow, existingSample] = await Promise.all([
+      prisma.labSampleTracking.findUnique({ where: { sampleBarcode: normalizedBarcode } }),
+      prisma.labSampleTracking.findUnique({ where: { marketplaceBookingId: booking.id } }),
+    ]);
+    if (existingBarcodeRow && existingBarcodeRow.marketplaceBookingId !== booking.id) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'This sample barcode is already assigned to another booking. Every sample must have a unique barcode.',
+        409
+      );
+    }
+
+    const allowedNext: Record<string, string[]> = {
+      SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
+      REPORT_READY: [],
+      REJECTED: [],
+    };
+    if (!existingSample && input.status !== 'SAMPLE_COLLECTED') {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'A new sample must first be recorded as SAMPLE_COLLECTED.',
+        409
+      );
+    }
+    if (existingSample && !allowedNext[String(existingSample.status)]?.includes(input.status)) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        `Invalid sample status transition from ${existingSample.status} to ${input.status}.`,
+        409
+      );
+    }
+    if (
+      existingSample?.status === 'RECOLLECTION_REQUIRED' &&
+      input.status === 'SAMPLE_COLLECTED' &&
+      normalizedBarcode === existingSample.sampleBarcode
+    ) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'A recollected sample must use a new barcode.',
+        409
+      );
+    }
+    if (input.status === 'REPORT_READY') {
+      const activeReport = await prisma.medicalDocument.findFirst({
+        where: {
+          marketplaceBookingId: booking.id,
+          partnerProfileId: labProfile.id,
+          sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+          status: MedicalDocumentStatus.ACTIVE,
+        },
+      });
+      if (!activeReport) {
+        throw new AppError(
+          ErrorCodes.CONFLICT,
+          'Upload and verify the lab report before marking the sample as REPORT_READY.',
+          409
+        );
+      }
+    }
+
+    const now = new Date();
+    const isRecollectionCycle =
+      existingSample?.status === 'RECOLLECTION_REQUIRED' &&
+      input.status === 'SAMPLE_COLLECTED';
+    const previousEvents = this.parseSampleEventHistory(existingSample?.eventHistoryJson);
+    const event = {
+      id: crypto.randomUUID(),
+      status: input.status,
+      sampleBarcode: normalizedBarcode,
+      sampleType: input.sampleType,
+      reasonEncrypted: this.encryptSampleField(input.reason),
+      notesEncrypted: this.encryptSampleField(input.notes),
+      collectorNameEncrypted: this.encryptSampleField(input.collectorName),
+      actorUserId: userId,
+      actorName: labProfile.displayName,
+      timestamp: now.toISOString(),
+    };
+    const eventHistoryJson = JSON.stringify([...previousEvents, event]);
+
+    const encryptedCollectorName =
+      input.collectorName !== undefined
+        ? this.encryptSampleField(input.collectorName)
+        : existingSample?.collectorNameEncrypted ?? null;
+    const encryptedCollectorMobile =
+      input.collectorMobile !== undefined
+        ? this.encryptSampleField(input.collectorMobile)
+        : existingSample?.collectorMobileEncrypted ?? null;
+    const encryptedCollectionAddress =
+      input.collectionAddress !== undefined
+        ? this.encryptSampleField(input.collectionAddress)
+        : existingSample?.collectionAddressEncrypted ??
+          this.encryptSampleField(booking.serviceAddressLine ?? null);
+    const encryptedCollectionNotes =
+      input.notes !== undefined
+        ? this.encryptSampleField(input.notes)
+        : existingSample?.collectionNotesEncrypted ?? null;
+
+    const statusTimestamps = {
+      collectedAt:
+        input.status === 'SAMPLE_COLLECTED'
+          ? now
+          : existingSample?.collectedAt ?? null,
+      receivedAtLabAt:
+        isRecollectionCycle
+          ? null
+          : input.status === 'RECEIVED_AT_LAB'
+            ? now
+            : existingSample?.receivedAtLabAt ?? null,
+      processingStartedAt:
+        isRecollectionCycle
+          ? null
+          : input.status === 'PROCESSING'
+            ? now
+            : existingSample?.processingStartedAt ?? null,
+      reportReadyAt:
+        isRecollectionCycle
+          ? null
+          : input.status === 'REPORT_READY'
+            ? now
+            : existingSample?.reportReadyAt ?? null,
+      recollectionRequiredAt:
+        input.status === 'RECOLLECTION_REQUIRED'
+          ? now
+          : isRecollectionCycle
+            ? null
+            : existingSample?.recollectionRequiredAt ?? null,
+      rejectedAt:
+        input.status === 'REJECTED'
+          ? now
+          : isRecollectionCycle
+            ? null
+            : existingSample?.rejectedAt ?? null,
+    };
+
+    const data = {
+      sampleType: input.sampleType,
+      sampleBarcode: normalizedBarcode,
+      collectionMode: input.collectionMode ?? existingSample?.collectionMode ?? 'HOME_COLLECTION',
+      collectorNameEncrypted: encryptedCollectorName,
+      collectorMobileEncrypted: encryptedCollectorMobile,
+      collectionAddressEncrypted: encryptedCollectionAddress,
+      collectionNotesEncrypted: encryptedCollectionNotes,
+      status: input.status,
+      statusReasonEncrypted:
+        input.status === 'RECOLLECTION_REQUIRED' || input.status === 'REJECTED'
+          ? this.encryptSampleField(input.reason)
+          : null,
+      ...statusTimestamps,
+      eventHistoryJson,
+      updatedByUserId: userId,
+    };
+
+    const savedRow = existingSample
+      ? await prisma.labSampleTracking.update({ where: { id: existingSample.id }, data })
+      : await prisma.labSampleTracking.create({
+          data: {
+            marketplaceBookingId: booking.id,
+            partnerProfileId: labProfile.id,
+            patientId: patient.id,
+            patientUserId: patient.userId,
+            ...data,
+          },
+        });
+
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+      resourceType: 'LabSampleTracking',
+      resourceId: savedRow.id,
+      ipAddress: trace?.ipAddress,
+      userAgent: trace?.userAgent,
+      details: {
+        bookingId: booking.id,
+        partnerProfileId: labProfile.id,
+        sampleBarcode: normalizedBarcode,
+        sampleType: input.sampleType,
+        status: input.status,
+      },
+    });
+
+    return this.formatSampleTrackingResponse(savedRow);
+  }
+
   async uploadLabReportForBooking(
     userId: string,
     role: UserRole,
