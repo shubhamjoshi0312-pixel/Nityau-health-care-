@@ -2328,7 +2328,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         try {
           await apiRequest('/api/v1/admin/marketplace/lab-test-selections/' + encodeURIComponent(item.id) + '/review', {
             method: 'PATCH',
-            body: JSON.stringify({ decision: 'APPROVE' }),
+            body: { decision: 'APPROVE' },
           });
           showInlineAlert('marketplace-feedback', 'Lab test approved and published.', 'success');
           await loadMarketplaceOperations();
@@ -2346,7 +2346,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         try {
           await apiRequest('/api/v1/admin/marketplace/lab-test-selections/' + encodeURIComponent(item.id) + '/review', {
             method: 'PATCH',
-            body: JSON.stringify({ decision: 'REJECT', rejectionReason: reason.trim() }),
+            body: { decision: 'REJECT', rejectionReason: reason.trim() },
           });
           showInlineAlert('marketplace-feedback', 'Lab test selection rejected.', 'success');
           await loadMarketplaceOperations();
