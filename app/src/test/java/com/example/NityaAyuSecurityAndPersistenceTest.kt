@@ -1383,6 +1383,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
       val loginDemoCallbackCount = java.util.concurrent.atomic.AtomicInteger(0)
       val verifiedCallbackCount = java.util.concurrent.atomic.AtomicInteger(0)
+      val verifiedSessionUserIds = java.util.concurrent.CopyOnWriteArrayList<String>()
       var currentModeIsRelease by androidx.compose.runtime.mutableStateOf(false)
 
       composeTestRule.setContent {
@@ -1397,12 +1398,16 @@ class NityaAyuSecurityAndPersistenceTest {
               }
             },
             onPatientBackendSessionVerified = { verifiedSession ->
-              verifiedCallbackCount.incrementAndGet()
+              // Count completion only after the coordinator has committed the verified session.
+              // Incrementing before runBlocking allowed the test thread to observe the count while
+              // the account-switch handoff was still in progress, producing a false stale-ID failure.
               kotlinx.coroutines.runBlocking {
                 if (!currentModeIsRelease) {
                   debugCoordinator.onVerifiedPatientSessionHandoff(verifiedSession)
                 }
               }
+              verifiedSessionUserIds.add(verifiedSession.user.id)
+              verifiedCallbackCount.incrementAndGet()
             },
             onStaffLoginSuccess = { _, _ -> },
             onExploreGuest = {},
@@ -1482,6 +1487,11 @@ class NityaAyuSecurityAndPersistenceTest {
       composeTestRule.waitForIdle()
 
       assertEquals("onPatientBackendSessionVerified must be called on Real Signup", 2, verifiedCallbackCount.get())
+      assertEquals(
+        "Verified callback must receive the server user identity for both login and signup",
+        listOf("usr-ui-cp4-login", "usr-ui-cp4-signup"),
+        verifiedSessionUserIds.toList()
+      )
       assertEquals("onPatientLoginSuccess (demo callback) must NEVER be called on Real Signup", 0, loginDemoCallbackCount.get())
       assertEquals(
         "Session state after Real Signup must remain SERVER_AUTHENTICATED",
