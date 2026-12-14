@@ -1179,7 +1179,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                                 }}
                               >
                                 <strong>{sampleStatusLabel(ev.status, t)}</strong> • Barcode:{' '}
-                                <code>{ev.sampleBarcode}</code> ({ev.sampleType})
+                                <code>{ev.sampleBarcode}</code> ({sampleTypeLabel(ev.sampleType, t)})
                                 •{' '}
                                 {new Date(ev.timestamp).toLocaleString(
                                   'en-IN',
