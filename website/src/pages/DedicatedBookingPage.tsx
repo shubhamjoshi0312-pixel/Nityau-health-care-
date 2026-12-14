@@ -212,7 +212,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
       {/* Category Switcher Tabs for quick dedicated full-page navigation */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.5rem' }}>
-        {(['LABORATORY', 'PHLEBOTOMIST'] as ServiceRouteKey[]).map((key) => (
+        {(['LABORATORY'] as ServiceRouteKey[]).map((key) => (
           <button
             key={key}
             type="button"
