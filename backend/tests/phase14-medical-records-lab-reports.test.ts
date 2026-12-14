@@ -114,6 +114,11 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
   >();
   const driveFoldersByName = new Map<string, string>();
   let simulateDriveFailure = false;
+  let concurrentDriveUploadGate: {
+    count: number;
+    promise: Promise<void>;
+    release: () => void;
+  } | null = null;
 
   before(async () => {
     process.env.GOOGLE_DRIVE_CLIENT_ID = 'test-gdrive-client-id.apps.googleusercontent.com';
@@ -146,6 +151,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     driveFilesById.clear();
     driveFoldersByName.clear();
     simulateDriveFailure = false;
+    concurrentDriveUploadGate = null;
 
     googleDriveStorageProvider.setCustomHttpTransportForTesting(
       async (url, init) => {
@@ -193,6 +199,15 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
           url.startsWith('https://www.googleapis.com/upload/drive/v3/files') &&
           init.method === 'POST'
         ) {
+          const gate = concurrentDriveUploadGate;
+          if (gate) {
+            gate.count += 1;
+            if (gate.count === 2) {
+              concurrentDriveUploadGate = null;
+              gate.release();
+            }
+            await gate.promise;
+          }
           const rawBuf = Buffer.isBuffer(init.body)
             ? init.body
             : Buffer.from(String(init.body || ''), 'utf8');
@@ -1545,6 +1560,15 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       data: { status: 'DELETED' },
     });
     const driveFileCountBeforeConcurrent = driveFilesById.size;
+    let releaseConcurrentUploads!: () => void;
+    const concurrentUploadGatePromise = new Promise<void>((resolve) => {
+      releaseConcurrentUploads = resolve;
+    });
+    concurrentDriveUploadGate = {
+      count: 0,
+      promise: concurrentUploadGatePromise,
+      release: releaseConcurrentUploads,
+    };
     const concurrentUploadBodies = [
       {
         bookingId: booking.id,
