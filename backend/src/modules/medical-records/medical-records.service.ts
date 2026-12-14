@@ -1558,6 +1558,35 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
 
+    // Enforce the sample journey on the server. A first status may be recorded
+    // directly for legacy/imported workflows; once tracking exists, ordinary
+    // progress must move one stage forward. Recollection/rejection are explicit
+    // exception paths and cannot silently move a rejected sample back into use.
+    if (existingSample) {
+      const current = existingSample.status;
+      const next = input.status;
+      const forward: Record<string, string> = {
+        SAMPLE_COLLECTED: 'RECEIVED_AT_LAB',
+        RECEIVED_AT_LAB: 'PROCESSING',
+        PROCESSING: 'REPORT_READY',
+      };
+      const allowed =
+        next === current ||
+        (current === 'RECOLLECTION_REQUIRED' && next === 'SAMPLE_COLLECTED') ||
+        (current !== 'REJECTED' &&
+          (next === 'RECOLLECTION_REQUIRED' || next === 'REJECTED')) ||
+        forward[current] === next;
+      if (!allowed) {
+        throw new AppError(
+          ErrorCodes.VALIDATION_ERROR,
+          current === 'REJECTED'
+            ? 'This sample was rejected. Create a new booking for a new sample journey.'
+            : `Invalid sample status transition: ${current} → ${next}. Move through the sample stages in order, or record recollection/rejection with a reason.`,
+          422
+        );
+      }
+    }
+
     if (
       existingSample?.status === 'RECOLLECTION_REQUIRED' &&
       input.status === 'SAMPLE_COLLECTED' &&
