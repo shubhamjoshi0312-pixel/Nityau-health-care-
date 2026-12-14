@@ -99,8 +99,9 @@ fun LiveKitVideoCallPanel(
           try {
             scope.launch {
               room.events.collect { event ->
-                if (event is RoomEvent.TrackSubscribed && event.track is VideoTrack) {
-                  event.track.addRenderer(remoteRenderer)
+                if (event is RoomEvent.TrackSubscribed) {
+                  val subscribedVideoTrack = event.track as? VideoTrack
+                  subscribedVideoTrack?.addRenderer(remoteRenderer)
                 }
               }
             }
