@@ -1581,7 +1581,7 @@ export class MedicalRecordsService {
       collectedAt:
         input.status === 'SAMPLE_COLLECTED'
           ? now
-          : existingSample?.collectedAt ?? now,
+          : existingSample?.collectedAt ?? null,
       receivedAtLabAt:
         input.status === 'RECEIVED_AT_LAB'
           ? now
