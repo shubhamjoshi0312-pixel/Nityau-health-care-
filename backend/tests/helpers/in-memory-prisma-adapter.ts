@@ -62,6 +62,7 @@ type MarketplaceTableKey =
   | 'partnerAvailabilitySlot'
   | 'platformCommissionConfig'
   | 'marketplaceBooking'
+  | 'labSampleTracking'
   | 'bookingRescheduleReceipt'
   | 'paymentLedgerEntry'
   | 'paymentWebhookEventReceipt'
@@ -88,6 +89,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerAvailabilitySlot',
   'platformCommissionConfig',
   'marketplaceBooking',
+  'labSampleTracking',
   'bookingRescheduleReceipt',
   'paymentLedgerEntry',
   'paymentWebhookEventReceipt',
@@ -209,6 +211,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     partnerAvailabilitySlot: new Map(),
     platformCommissionConfig: new Map(),
     marketplaceBooking: new Map(),
+    labSampleTracking: new Map(),
     bookingRescheduleReceipt: new Map(),
     paymentLedgerEntry: new Map(),
     paymentWebhookEventReceipt: new Map(),
@@ -1266,6 +1269,13 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         if (row.partnerProfileId === candidate.partnerProfileId && row.serviceCode === candidate.serviceCode) {
           throw createUniqueConstraintError(['partnerProfileId', 'serviceCode']);
         }
+      } else if (table === 'labSampleTracking') {
+        if (row.marketplaceBookingId === candidate.marketplaceBookingId) {
+          throw createUniqueConstraintError(['marketplaceBookingId']);
+        }
+        if (row.sampleBarcode === candidate.sampleBarcode) {
+          throw createUniqueConstraintError(['sampleBarcode']);
+        }
       } else if (table === 'partnerServiceCatalog') {
         if (
           row.partnerProfileId === candidate.partnerProfileId &&
@@ -1530,6 +1540,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       checkRef('partnerAvailabilitySlot', 'partnerProfileId');
       checkRef('platformCommissionConfig', 'partnerProfileId');
       checkRef('marketplaceBooking', 'partnerProfileId');
+      checkRef('labSampleTracking', 'partnerProfileId');
       checkRef('partnerSettlementLedger', 'partnerProfileId');
       checkRef('partnerPayoutRequest', 'partnerProfileId');
       checkRef('partnerRecoveryLedger', 'partnerProfileId');
@@ -1553,6 +1564,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       checkRef('refundRequest', 'bookingId');
       checkRef('partnerSettlementLedger', 'bookingId');
       checkRef('serviceDisputeTicket', 'bookingId');
+      checkRef('labSampleTracking', 'marketplaceBookingId');
       checkRef('partnerRecoveryLedger', 'bookingId');
     } else if (table === 'paymentLedgerEntry') {
       checkRef('paymentWebhookEventReceipt', 'paymentLedgerEntryId');
@@ -1828,6 +1840,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   partnerAvailabilitySlot = this.createMarketplaceDelegate('partnerAvailabilitySlot');
   platformCommissionConfig = this.createMarketplaceDelegate('platformCommissionConfig');
   marketplaceBooking = this.createMarketplaceDelegate('marketplaceBooking');
+  labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
   bookingRescheduleReceipt = this.createMarketplaceDelegate('bookingRescheduleReceipt');
   paymentLedgerEntry = this.createMarketplaceDelegate('paymentLedgerEntry');
   paymentWebhookEventReceipt = this.createMarketplaceDelegate('paymentWebhookEventReceipt');
