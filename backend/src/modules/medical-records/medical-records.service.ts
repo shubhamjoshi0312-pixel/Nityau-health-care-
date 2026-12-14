@@ -1864,10 +1864,14 @@ export class MedicalRecordsService {
       checksumSha256,
     });
 
-    let createdDoc: any;
-    let updatedSampleRow: any;
+    let transactionResult: {
+      createdDoc: Awaited<ReturnType<typeof prisma.medicalDocument.create>>;
+      updatedSampleRow:
+        | Awaited<ReturnType<typeof prisma.labSampleTracking.create>>
+        | Awaited<ReturnType<typeof prisma.labSampleTracking.update>>;
+    };
     try {
-      ({ createdDoc, updatedSampleRow } = await prisma.$transaction(async (tx) => {
+      transactionResult = await prisma.$transaction(async (tx) => {
       const createdDoc = await tx.medicalDocument.create({
         data: {
           id: documentId,
@@ -1994,6 +1998,7 @@ export class MedicalRecordsService {
       throw databaseError;
     }
 
+    const { createdDoc, updatedSampleRow } = transactionResult;
 
     await auditService.record({
       actorId: userId,
