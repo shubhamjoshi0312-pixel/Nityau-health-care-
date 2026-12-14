@@ -1631,21 +1631,24 @@ export class MedicalRecordsService {
     const encryptedCollectorName =
       input.collectorName !== undefined
         ? this.encryptSampleField(input.collectorName)
-        : existingSample?.collectorNameEncrypted ?? null;
+        : existingSample?.collectorNameEncrypted ??
+          this.encryptSampleField(existingSample?.collectorName);
     const collectorMobileInput = input.collectorMobile ?? input.collectorPhone;
     const encryptedCollectorMobile =
       collectorMobileInput !== undefined
         ? this.encryptSampleField(collectorMobileInput)
-        : existingSample?.collectorMobileEncrypted ?? null;
+        : existingSample?.collectorMobileEncrypted ??
+          this.encryptSampleField(existingSample?.collectorMobile);
     const encryptedCollectionAddress =
       input.collectionAddress !== undefined
         ? this.encryptSampleField(input.collectionAddress)
         : existingSample?.collectionAddressEncrypted ??
-          this.encryptSampleField(booking.serviceAddressLine ?? null);
+          this.encryptSampleField(existingSample?.collectionAddress ?? booking.serviceAddressLine ?? null);
     const encryptedCollectionNotes =
       input.notes !== undefined
         ? this.encryptSampleField(input.notes)
-        : existingSample?.collectionNotesEncrypted ?? null;
+        : existingSample?.collectionNotesEncrypted ??
+          this.encryptSampleField(existingSample?.collectionNotes);
 
     const statusTimestamps = {
       collectedAt:
@@ -1697,6 +1700,11 @@ export class MedicalRecordsService {
         input.status === 'RECOLLECTION_REQUIRED' || input.status === 'REJECTED'
           ? this.encryptSampleField(input.reason)
           : null,
+      collectorName: null,
+      collectorMobile: null,
+      collectionAddress: null,
+      collectionNotes: null,
+      statusReason: null,
       ...statusTimestamps,
       eventHistoryJson,
       updatedByUserId: userId,
@@ -1909,6 +1917,20 @@ export class MedicalRecordsService {
       sampleType: resolvedSampleType,
       status: 'REPORT_READY' as const,
       statusReasonEncrypted: null,
+      collectorNameEncrypted:
+        existingSample?.collectorNameEncrypted ?? this.encryptSampleField(existingSample?.collectorName),
+      collectorMobileEncrypted:
+        existingSample?.collectorMobileEncrypted ?? this.encryptSampleField(existingSample?.collectorMobile),
+      collectionAddressEncrypted:
+        existingSample?.collectionAddressEncrypted ??
+        this.encryptSampleField(existingSample?.collectionAddress ?? booking.serviceAddressLine ?? null),
+      collectionNotesEncrypted:
+        existingSample?.collectionNotesEncrypted ?? this.encryptSampleField(existingSample?.collectionNotes),
+      collectorName: null,
+      collectorMobile: null,
+      collectionAddress: null,
+      collectionNotes: null,
+      statusReason: null,
       collectedAt: existingSample?.collectedAt ?? now,
       reportReadyAt: now,
       eventHistoryJson: JSON.stringify([...previousEvents, reportReadyEvent]),
