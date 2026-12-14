@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { ConsentPurpose, ConsultationEncounterMode, ConsultationEncounterStatus, PartnerCategory, PartnerVerificationStatus } from '@prisma/client';
+import { ConsultationEncounterMode, ConsultationEncounterStatus, PartnerCategory, PartnerVerificationStatus } from '@prisma/client';
 import { prisma } from '../../database/prisma.js';
 import { env } from '../../config/env.js';
 
