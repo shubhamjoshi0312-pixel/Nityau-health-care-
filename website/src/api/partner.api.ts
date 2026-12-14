@@ -22,6 +22,23 @@ export const partnerApi = {
     });
   },
 
+  async updateOwnProfile(input: { isAcceptingBookings?: boolean }): Promise<MarketplacePartnerSummary> {
+    return apiRequest<MarketplacePartnerSummary>('/partner/marketplace/profile', {
+      method: 'PATCH',
+      body: input,
+    });
+  },
+
+  async createPayoutRequest(input: {
+    idempotencyKey: string;
+    payoutAccountId: string;
+  }): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>('/partner/marketplace/payout-requests', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
   async registerProfile(input: {
     displayName: string;
     legalBusinessName?: string;
