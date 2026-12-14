@@ -1476,6 +1476,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
           ]).toString('base64'),
           sampleBarcode: 'NA-HBA1C-7702',
           sampleType: 'BLOOD',
+          replaceExisting: true,
         },
       }
     );
