@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import jwt from 'jsonwebtoken';
 import { removeCallParticipants, removeLiveKitParticipant } from '../src/modules/video-consultations/video-call-revocation.worker.js';
+import { shouldRetainVideoCallLockForRevocation } from '../src/modules/video-consultations/video-call-lifecycle.js';
 
 test('LiveKit participant removal uses a room-scoped roomAdmin token and explicit revocation cutoff', async () => {
   process.env.LIVEKIT_URL = 'wss://example.livekit.cloud';
@@ -56,4 +57,12 @@ test('a failed second participant removal rejects so a later poll retries both s
     if (identity === 'doctor-2') throw new Error('temporary upstream failure');
   }), /temporary upstream failure/);
   assert.deepEqual(attempts, ['patient-2', 'doctor-2']);
+});
+
+test('an accepted call retains its doctor lock until remote token revocation succeeds', () => {
+  assert.equal(shouldRetainVideoCallLockForRevocation('ACCEPTED'), true);
+  assert.equal(shouldRetainVideoCallLockForRevocation('REQUESTED'), false);
+  assert.equal(shouldRetainVideoCallLockForRevocation('ENDED'), false);
+  assert.equal(shouldRetainVideoCallLockForRevocation('CANCELLED'), false);
+  assert.equal(shouldRetainVideoCallLockForRevocation('REJECTED'), false);
 });

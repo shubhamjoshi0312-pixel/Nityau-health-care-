@@ -10,7 +10,7 @@ import { isPrismaSerializationError, isPrismaUniqueConstraintError, prisma } fro
 import { AppError } from '../../common/errors/app-error.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { env } from '../../config/env.js';
-import { getVideoCallTerminalStatus } from './video-call-lifecycle.js';
+import { getVideoCallTerminalStatus, shouldRetainVideoCallLockForRevocation } from './video-call-lifecycle.js';
 
 const VIDEO_TOKEN_TTL = '10m';
 
@@ -348,7 +348,9 @@ class VideoConsultationsService {
           const latest = await tx.consultationEncounter.findUnique({ where: { id: encounterId } });
           return latest?.videoCallStatus ?? terminalStatus;
         }
-        await tx.videoConsultationCallLock.deleteMany({ where: { encounterId } });
+        if (!shouldRetainVideoCallLockForRevocation(encounter.videoCallStatus)) {
+          await tx.videoConsultationCallLock.deleteMany({ where: { encounterId } });
+        }
         return terminalStatus;
       }, { isolationLevel: 'Serializable' });
     } catch (error) {

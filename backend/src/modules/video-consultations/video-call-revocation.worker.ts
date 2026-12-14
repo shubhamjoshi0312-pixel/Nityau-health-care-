@@ -59,7 +59,13 @@ async function findInvalidAcceptedVideoCalls() {
   const encounters = await prisma.consultationEncounter.findMany({
     where: {
       mode: ConsultationEncounterMode.VIDEO,
-      videoCallStatus: 'ACCEPTED',
+      OR: [
+        { videoCallStatus: 'ACCEPTED' },
+        {
+          videoCallStatus: { in: ['ENDED', 'CANCELLED', 'REJECTED'] },
+          videoCallLock: { isNot: null },
+        },
+      ],
     },
     orderBy: { startedAt: 'asc' },
   });
@@ -89,7 +95,9 @@ async function findInvalidAcceptedVideoCalls() {
       consent.grantedAt.getTime() === encounter.consentGrantedAtSnapshot.getTime()
     );
 
+    const terminalCallAwaitingRevocation = ['ENDED', 'CANCELLED', 'REJECTED'].includes(encounter.videoCallStatus);
     if (
+      terminalCallAwaitingRevocation ||
       encounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
       !consentSnapshotMatches ||
       !doctor?.isActive ||
@@ -117,20 +125,20 @@ export async function removeCallParticipants(
 
 async function closeCallAfterRemoteRemoval(encounterId: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    const changed = await tx.consultationEncounter.updateMany({
+    await tx.consultationEncounter.updateMany({
       where: { id: encounterId, videoCallStatus: 'ACCEPTED' },
       data: { videoCallStatus: 'ENDED' },
     });
-    if (changed.count > 0) {
-      const lock = await tx.videoConsultationCallLock.findUnique({ where: { encounterId } });
-      if (lock) await tx.videoConsultationCallLock.delete({ where: { encounterId } });
-    }
+    // The lock is also the durable retry marker for an already-ended room.
+    // Release it only after both LiveKit participant removals have succeeded.
+    await tx.videoConsultationCallLock.deleteMany({ where: { encounterId } });
   });
 }
 
 /**
- * The accepted encounter rows are the durable retry source. If LiveKit is unavailable,
- * no DB state is marked ended; the next poll (including after a process restart) retries.
+ * Accepted invalid calls and terminal calls with a retained call lock are durable retry
+ * sources. The lock is retained after hang-up until LiveKit confirms both participant
+ * removals, so retries survive transient failures and process restarts.
  */
 export async function reconcileInvalidVideoCalls(): Promise<{ scanned: number; revoked: number; failed: number }> {
   const invalidCalls = await findInvalidAcceptedVideoCalls();

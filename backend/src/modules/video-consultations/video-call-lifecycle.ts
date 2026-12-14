@@ -14,3 +14,9 @@ export function getVideoCallTerminalStatus(
   if (status === 'REQUESTED') return role === 'PATIENT' ? 'CANCELLED' : 'REJECTED';
   return 'ENDED';
 }
+
+/** An accepted room may have issued participant tokens; retain its lock until LiveKit
+ * confirms both participants have been removed and the tokens are revoked. */
+export function shouldRetainVideoCallLockForRevocation(status: VideoCallStatus): boolean {
+  return status === 'ACCEPTED';
+}
