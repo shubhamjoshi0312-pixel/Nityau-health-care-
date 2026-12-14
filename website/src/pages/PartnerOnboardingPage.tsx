@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
+import { LabPartnerWorkspace } from '../components/LabPartnerWorkspace';
 import type {
   MarketplaceBookingRecord,
   PartnerWorkspaceOverview,
@@ -366,6 +367,10 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       setBusyBookingId(null);
     }
   };
+
+  if (user?.role === 'LAB' && workspace?.profile?.verificationStatus === 'VERIFIED_APPROVED') {
+    return <LabPartnerWorkspace />;
+  }
 
   return (
     <div>
