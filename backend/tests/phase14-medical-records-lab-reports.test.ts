@@ -1451,6 +1451,43 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
     assert.equal(firstUpload.body.data.sampleBarcode, 'NA-HBA1C-7701');
 
+    // A late DB write failure must roll back the report/sample transaction and remove the uploaded Drive file.
+    const driveFileCountBeforeFailure = driveFilesById.size;
+    const documentCountBeforeFailure = await prisma.medicalDocument.count({
+      where: { marketplaceBookingId: booking.id },
+    });
+    testPrismaAdapter.failNextMedicalDocumentAccessLogCreate = true;
+    const failedLateWriteUpload = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: booking.id,
+          title: 'HbA1c Late Write Failure Test',
+          doctorName: 'Dr. Test',
+          reportDate: '2026-11-23',
+          fileName: 'hba1c_late_write_failure.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+          sampleBarcode: 'NA-HBA1C-7701',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.notEqual(failedLateWriteUpload.status, 201);
+    assert.equal(
+      driveFilesById.size,
+      driveFileCountBeforeFailure,
+      'Uploaded Drive file should be deleted after a late database transaction failure'
+    );
+    assert.equal(
+      await prisma.medicalDocument.count({ where: { marketplaceBookingId: booking.id } }),
+      documentCountBeforeFailure,
+      'Database transaction should roll back the newly created report document'
+    );
+
     // Duplicate upload with same booking + title/checksum when replaceExisting=false -> 409 CONFLICT
     const duplicateUpload = await sendRequest(
       baseUrl,
