@@ -166,6 +166,7 @@ export const updateLabSampleStatusSchema = z.object({
   collectionMode: z.enum(['HOME_COLLECTION', 'LAB_WALK_IN']).optional().default('HOME_COLLECTION'),
   collectorName: z.string().trim().max(120).optional().nullable(),
   collectorMobile: z.string().trim().regex(/^[6-9][0-9]{9}$/).optional().nullable(),
+  collectorPhone: z.string().trim().regex(/^[6-9][0-9]{9}$/).optional().nullable(),
   collectionAddress: z.string().trim().max(300).optional().nullable(),
   notes: z.string().trim().max(500).optional().nullable(),
 }).superRefine((data, ctx) => {
