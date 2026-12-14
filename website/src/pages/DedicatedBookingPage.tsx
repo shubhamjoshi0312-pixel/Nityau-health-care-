@@ -42,7 +42,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
   const [patientAddress, setPatientAddress] = useState('Todabhim, District Karauli, Rajasthan - 321611');
   const [clinicalNotes, setClinicalNotes] = useState('');
-  const [consentChecked, setConsentChecked] = useState(true);
+  const [consentChecked, setConsentChecked] = useState(false);
   const [isBookingSubmitting, setIsBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = useState<MarketplaceBookingRecord | null>(null);
@@ -93,6 +93,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     setSelectedItem(null);
     setCreatedBooking(null);
     setBookingError(null);
+    setConsentChecked(false);
     void loadCatalog();
   }, [serviceKey, loadCatalog]);
 
@@ -114,6 +115,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const handleSelectListing = (item: PublicCatalogItem) => {
     setSelectedItem(item);
     setSelectedSlotId(item.availableSlots[0]?.id || '');
+    setConsentChecked(false);
     setBookingError(null);
     setCreatedBooking(null);
   };
@@ -169,6 +171,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
       setCreatedBooking(booking);
+      setConsentChecked(false);
       await loadCatalog();
     } catch (err) {
       if (err instanceof ApiClientError) {
