@@ -1952,40 +1952,73 @@ export class MedicalRecordsService {
       actorName: labProfile.displayName,
       timestamp: now.toISOString(),
     };
-    const updatedSampleRow = existingSample
-      ? await prisma.labSampleTracking.update({
-          where: { id: existingSample.id },
+    let updatedSampleRow: Record<string, any>;
+    try {
+      updatedSampleRow = existingSample
+        ? await prisma.labSampleTracking.update({
+            where: { id: existingSample.id },
+            data: {
+              sampleBarcode: resolvedBarcode,
+              sampleType: resolvedSampleType,
+              status: 'REPORT_READY',
+              statusReason: null,
+              collectedAt: existingSample.collectedAt ?? null,
+              reportReadyAt: existingSample.reportReadyAt ?? now,
+              eventHistoryJson: JSON.stringify([
+                ...currentEvents,
+                reportReadyEvent,
+              ]),
+              updatedByUserId: userId,
+            },
+          })
+        : await prisma.labSampleTracking.create({
+            data: {
+              marketplaceBookingId: booking.id,
+              partnerProfileId: labProfile.id,
+              patientId: patient.id,
+              patientUserId: patient.userId,
+              sampleType: resolvedSampleType,
+              sampleBarcode: resolvedBarcode,
+              collectionMode: 'HOME_COLLECTION',
+              collectionAddress: booking.serviceAddressLine ?? null,
+              status: 'REPORT_READY',
+              collectedAt: null,
+              reportReadyAt: now,
+              eventHistoryJson: JSON.stringify([reportReadyEvent]),
+              updatedByUserId: userId,
+            },
+          });
+    } catch (samplePersistError) {
+      // Do not leave a patient-visible ACTIVE report when its sample tracking
+      // transition failed. Retire the new document first, then remove its
+      // private Drive object best-effort while preserving the original error.
+      try {
+        await prisma.medicalDocument.update({
+          where: { id: createdDoc.id },
           data: {
-            sampleBarcode: resolvedBarcode,
-            sampleType: resolvedSampleType,
-            status: 'REPORT_READY',
-            statusReason: null,
-            collectedAt: existingSample.collectedAt ?? null,
-            reportReadyAt: existingSample.reportReadyAt ?? now,
-            eventHistoryJson: JSON.stringify([
-              ...currentEvents,
-              reportReadyEvent,
-            ]),
-            updatedByUserId: userId,
-          },
-        })
-      : await prisma.labSampleTracking.create({
-          data: {
-            marketplaceBookingId: booking.id,
-            partnerProfileId: labProfile.id,
-            patientId: patient.id,
-            patientUserId: patient.userId,
-            sampleType: resolvedSampleType,
-            sampleBarcode: resolvedBarcode,
-            collectionMode: 'HOME_COLLECTION',
-            collectionAddress: booking.serviceAddressLine ?? null,
-            status: 'REPORT_READY',
-            collectedAt: null,
-            reportReadyAt: now,
-            eventHistoryJson: JSON.stringify([reportReadyEvent]),
-            updatedByUserId: userId,
+            status: MedicalDocumentStatus.DELETED,
+            deletedAt: new Date(),
+            deletedByUserId: userId,
           },
         });
+      } catch {
+        try {
+          await prisma.medicalDocument.delete({
+            where: { id: createdDoc.id },
+          });
+        } catch {
+          // A failed DB compensation is surfaced through reconciliation/audit.
+        }
+      }
+      try {
+        await this.storageProvider.deletePatientDocument({
+          driveFileId: uploadResult.driveFileId,
+        });
+      } catch {
+        // Private storage cleanup is best-effort; never mask the DB error.
+      }
+      throw samplePersistError;
+    }
 
     await prisma.medicalDocumentAccessLog.create({
       data: {
