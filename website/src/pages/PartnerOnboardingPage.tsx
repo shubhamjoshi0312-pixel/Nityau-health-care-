@@ -337,9 +337,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       );
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('समय स्लॉट नहीं बन सका। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'The time slot could not be created. Check your connection and try again.')
+      );
     }
   };
 
@@ -357,7 +359,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       );
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) setErrorMsg(err.message);
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('बुकिंग उपलब्धता अपडेट नहीं हुई। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'Booking availability could not be updated. Check your connection and try again.')
+      );
     } finally {
       setIsUpdatingBookingAvailability(false);
     }
@@ -375,7 +381,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       setSuccessMsg(t('पेआउट अनुरोध भेज दिया गया है।', 'Payout request submitted successfully.'));
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) setErrorMsg(err.message);
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : t('पेआउट अनुरोध नहीं भेजा जा सका। इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।', 'Payout request could not be submitted. Check your connection and try again.')
+      );
     } finally {
       setBusyPayoutAccountId(null);
     }
