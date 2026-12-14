@@ -204,6 +204,7 @@ export class MedicalRecordsService {
       collectionMode: row.collectionMode ?? 'HOME_COLLECTION',
       collectorName: this.decryptSampleField(row.collectorNameEncrypted ?? row.collectorName),
       collectorMobile: this.decryptSampleField(row.collectorMobileEncrypted ?? row.collectorMobile),
+      collectorPhone: this.decryptSampleField(row.collectorMobileEncrypted ?? row.collectorMobile),
       collectionAddress: this.decryptSampleField(row.collectionAddressEncrypted ?? row.collectionAddress),
       collectionNotes: this.decryptSampleField(row.collectionNotesEncrypted ?? row.collectionNotes),
       status: row.status,
@@ -1629,9 +1630,10 @@ export class MedicalRecordsService {
       input.collectorName !== undefined
         ? this.encryptSampleField(input.collectorName)
         : existingSample?.collectorNameEncrypted ?? null;
+    const collectorMobileInput = input.collectorMobile ?? input.collectorPhone;
     const encryptedCollectorMobile =
-      input.collectorMobile !== undefined
-        ? this.encryptSampleField(input.collectorMobile)
+      collectorMobileInput !== undefined
+        ? this.encryptSampleField(collectorMobileInput)
         : existingSample?.collectorMobileEncrypted ?? null;
     const encryptedCollectionAddress =
       input.collectionAddress !== undefined
