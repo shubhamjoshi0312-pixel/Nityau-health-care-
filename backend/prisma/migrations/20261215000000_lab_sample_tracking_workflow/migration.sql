@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS "LabSampleTracking" (
   "collectorName" TEXT,
   "collectionAddress" TEXT,
   "collectionNotes" TEXT,
-  "status" "LabSampleStatus" NOT NULL DEFAULT 'AWAITING_COLLECTION',
+  "status" "LabSampleStatus" NOT NULL DEFAULT 'SAMPLE_COLLECTED',
   "statusReason" TEXT,
   "collectedAt" TIMESTAMPTZ(3),
   "receivedAtLabAt" TIMESTAMPTZ(3),
@@ -50,7 +50,6 @@ CREATE TABLE IF NOT EXISTS "LabSampleTracking" (
   CONSTRAINT "LabSampleTracking_pkey" PRIMARY KEY ("id")
 );
 
-ALTER TABLE "LabSampleTracking" ALTER COLUMN "status" SET DEFAULT 'AWAITING_COLLECTION';
 
 CREATE UNIQUE INDEX IF NOT EXISTS "LabSampleTracking_marketplaceBookingId_key" ON "LabSampleTracking"("marketplaceBookingId");
 CREATE UNIQUE INDEX IF NOT EXISTS "LabSampleTracking_sampleBarcode_key" ON "LabSampleTracking"("sampleBarcode");
