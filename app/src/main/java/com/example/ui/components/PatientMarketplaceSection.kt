@@ -35,6 +35,47 @@ import kotlinx.coroutines.launch
  * 6. View booking status & history, submit Manual UTR payments (`PAYMENT_PENDING_VERIFICATION` until
  *    Finance Admin verification), and view patient-only 6-digit Completion OTP or confirm completion.
  */
+private fun marketplaceBookingStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING_PAYMENT" -> if (isHindi) "भुगतान बाकी" else "Payment pending"
+  "PAYMENT_SUBMITTED_AWAITING_VERIFICATION" -> if (isHindi) "भुगतान सत्यापन बाकी" else "Payment awaiting verification"
+  "CONFIRMED" -> if (isHindi) "नई बुकिंग" else "New booking"
+  "PARTNER_ACCEPTED" -> if (isHindi) "पार्टनर ने स्वीकार किया" else "Accepted by provider"
+  "PARTNER_REJECTED" -> if (isHindi) "पार्टनर ने अस्वीकार की" else "Declined by provider"
+  "IN_PROGRESS" -> if (isHindi) "सेवा जारी" else "In progress"
+  "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" -> if (isHindi) "आपकी पुष्टि बाकी" else "Awaiting your confirmation"
+  "UNRESPONSIVE_ESCALATED_ADMIN_REVIEW" -> if (isHindi) "एडमिन समीक्षा में" else "Under administrator review"
+  "COMPLETED" -> if (isHindi) "पूर्ण" else "Completed"
+  "CANCELLED_BY_PATIENT" -> if (isHindi) "आपने रद्द की" else "Cancelled by you"
+  "CANCELLED_BY_PARTNER" -> if (isHindi) "पार्टनर ने रद्द की" else "Cancelled by provider"
+  "CANCELLED_BY_ADMIN" -> if (isHindi) "एडमिन ने रद्द की" else "Cancelled by administrator"
+  "EXPIRED_UNPAID" -> if (isHindi) "भुगतान न होने से समाप्त" else "Expired — payment not received"
+  "DISPUTED" -> if (isHindi) "विवाद समीक्षा में" else "Under dispute review"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun marketplacePaymentStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "UNPAID" -> if (isHindi) "भुगतान बाकी" else "Unpaid"
+  "PAYMENT_PENDING_VERIFICATION" -> if (isHindi) "भुगतान सत्यापन बाकी" else "Payment verification pending"
+  "PAID_VERIFIED" -> if (isHindi) "भुगतान सत्यापित" else "Payment verified"
+  "PAYMENT_FAILED" -> if (isHindi) "भुगतान विफल" else "Payment failed"
+  "REFUND_PENDING" -> if (isHindi) "रिफंड लंबित" else "Refund pending"
+  "PARTIALLY_REFUNDED" -> if (isHindi) "आंशिक रिफंड" else "Partially refunded"
+  "FULLY_REFUNDED" -> if (isHindi) "पूरा रिफंड" else "Fully refunded"
+  else -> if (isHindi) "भुगतान स्थिति अपडेट आवश्यक" else "Payment status update required"
+}
+
+private fun marketplaceRefundStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "NONE" -> if (isHindi) "रिफंड नहीं" else "No refund"
+  "REFUND_REQUESTED" -> if (isHindi) "रिफंड अनुरोध भेजा गया" else "Refund requested"
+  "REFUND_APPROVED" -> if (isHindi) "रिफंड स्वीकृत" else "Refund approved"
+  "REFUND_PROCESSING" -> if (isHindi) "रिफंड प्रक्रिया में" else "Refund processing"
+  "REFUND_GATEWAY_RECONCILIATION_REQUIRED" -> if (isHindi) "रिफंड जाँच लंबित" else "Refund reconciliation required"
+  "REFUND_COMPLETED" -> if (isHindi) "रिफंड पूरा" else "Refund completed"
+  "REFUND_REJECTED" -> if (isHindi) "रिफंड अस्वीकार" else "Refund rejected"
+  "REFUND_FAILED" -> if (isHindi) "रिफंड विफल" else "Refund failed"
+  else -> if (isHindi) "रिफंड स्थिति अपडेट आवश्यक" else "Refund status update required"
+}
+
 private fun paymentVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
   "PENDING" -> if (isHindi) "सत्यापन लंबित" else "Verification pending"
   "VERIFIED" -> if (isHindi) "सत्यापित" else "Verified"
