@@ -1966,7 +1966,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         showInlineAlert('storage-feedback', err.message, 'error');
         await loadMedicalStorageStatus();
       } finally {
-        storageHealthCheck.disabled = false;
+        // loadMedicalStorageStatus sets the button state from the authoritative server status.
       }
     });
 
@@ -2163,6 +2163,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     clearNode(details);
     if (label) label.textContent = 'Checking private storage configuration…';
     if (connectButton) connectButton.disabled = true;
+    if (healthCheckButton) healthCheckButton.disabled = true;
     showInlineAlert('storage-feedback', '', 'info');
     try {
       const status = await apiRequest('/api/v1/admin/storage/google-drive/status');
@@ -2207,6 +2208,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       if (label) label.textContent = 'Unable to read storage status.';
       showInlineAlert('storage-feedback', err.message, 'error');
       if (connectButton) connectButton.disabled = true;
+      if (healthCheckButton) healthCheckButton.disabled = true;
     }
   }
 
