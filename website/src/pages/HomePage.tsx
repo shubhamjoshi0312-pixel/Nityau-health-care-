@@ -43,7 +43,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <h1 id="hero-heading" className="hero-title">
           {t(
-            'आयुव्द्वार — आपके परिवार की भरोसेमंद स्वास्थ्य सेवा',
+            'AYUVDWAR — आपके परिवार की भरोसेमंद स्वास्थ्य सेवा',
             'AYUVDWAR Healthcare — Trusted Clinical & Home-Care Portal for Your Family'
           )}
         </h1>
@@ -232,7 +232,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </h2>
             <p style={{ fontSize: '0.92rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'आपका एक ही 10-अंकीय मोबाइल नंबर और पासवर्ड इस वेबसाइट (NityaAyu.co.in) और आधिकारिक आयुव्द्वार एंड्रॉइड ऐप दोनों पर काम करता है। सभी बुकिंग, UTR भुगतान और DPDP सहमतियां केंद्रीय PostgreSQL डेटाबेस में तुरंत सिंक होती हैं।',
+                'आपका एक ही 10-अंकीय मोबाइल नंबर और पासवर्ड AYUVDWAR वेबसाइट और आधिकारिक Android ऐप दोनों पर काम करता है। आपकी बुकिंग और भुगतान की जानकारी सुरक्षित रूप से एक ही सिस्टम में जुड़ी रहती है।',
                 'Your single 10-digit mobile number and password work across both this website (NityaAyu.co.in) and the official AYUVDWAR Android app. All bookings, UTR payments, and DPDP consents sync centrally through PostgreSQL.'
               )}
             </p>
