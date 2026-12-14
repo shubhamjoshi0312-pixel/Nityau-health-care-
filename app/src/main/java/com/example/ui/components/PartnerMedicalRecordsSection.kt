@@ -32,6 +32,28 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private fun labSampleStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING_COLLECTION" -> if (isHindi) "सैंपल लेना बाकी" else "Awaiting sample collection"
+  "SAMPLE_COLLECTED" -> if (isHindi) "सैंपल एकत्र" else "Sample collected"
+  "RECEIVED_AT_LAB" -> if (isHindi) "लैब में प्राप्त" else "Received at laboratory"
+  "PROCESSING" -> if (isHindi) "जाँच जारी" else "Testing in progress"
+  "REPORT_READY" -> if (isHindi) "रिपोर्ट तैयार" else "Report ready"
+  "RECOLLECTION_REQUIRED" -> if (isHindi) "दोबारा सैंपल आवश्यक" else "New sample required"
+  "REJECTED" -> if (isHindi) "सैंपल अस्वीकृत" else "Sample rejected"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun labSampleTypeLabel(value: String, isHindi: Boolean): String = when (value) {
+  "BLOOD" -> if (isHindi) "रक्त" else "Blood"
+  "URINE" -> if (isHindi) "मूत्र" else "Urine"
+  "SWAB" -> if (isHindi) "स्वाब" else "Swab"
+  "STOOL" -> if (isHindi) "मल" else "Stool"
+  "SPUTUM" -> if (isHindi) "बलगम" else "Sputum"
+  "BIOPSY" -> if (isHindi) "बायोप्सी / ऊतक" else "Biopsy / tissue"
+  "OTHER" -> if (isHindi) "अन्य नमूना" else "Other specimen"
+  else -> if (isHindi) "अन्य नमूना" else "Other specimen"
+}
+
 private fun allowedNextLabSampleStatuses(currentStatus: String?): List<String> {
   return when (currentStatus ?: "PENDING_COLLECTION") {
     "PENDING_COLLECTION" -> listOf("SAMPLE_COLLECTED", "RECOLLECTION_REQUIRED", "REJECTED")
@@ -520,9 +542,9 @@ fun PartnerMedicalRecordsSection(
                     is BackendApiResult.Success -> {
                       statusBanner = true to (
                         if (isHindi)
-                          "सैंपल स्थिति अपडेट की गई: ${res.data.status} (${res.data.sampleBarcode})"
+                          "सैंपल की स्थिति ${labSampleStatusLabel(res.data.status, true)} अपडेट की गई (${res.data.sampleBarcode})"
                         else
-                          "Sample status updated: ${res.data.status} (${res.data.sampleBarcode})"
+                          "Sample status updated to ${labSampleStatusLabel(res.data.status, false)} (${res.data.sampleBarcode})"
                         )
                       refreshPartnerClinicalRecords()
                     }
@@ -562,7 +584,7 @@ fun PartnerMedicalRecordsSection(
               )
               history.takeLast(5).forEach { ev ->
                 Text(
-                  text = "• ${ev.status} (${ev.barcode} • ${ev.sampleType}) — ${ev.timestamp.take(19).replace('T', ' ')}" +
+                  text = "• ${labSampleStatusLabel(ev.status, isHindi)} (${ev.barcode} • ${labSampleTypeLabel(ev.sampleType, isHindi)}) — ${ev.timestamp.take(19).replace('T', ' ')}" +
                     (ev.reason?.let { " | Reason: $it" } ?: ""),
                   fontSize = 10.sp,
                   color = TextDark
