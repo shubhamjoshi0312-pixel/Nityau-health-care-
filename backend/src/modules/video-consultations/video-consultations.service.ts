@@ -370,7 +370,8 @@ class VideoConsultationsService {
     // the encounter row. If ending wins first, the conditional update affects
     // zero rows. If token issuance wins, ending waits until this transaction
     // commits and the revocation worker then removes any token just issued.
-    return prisma.$transaction(async (tx) => {
+    try {
+      return await prisma.$transaction(async (tx) => {
       const encounter = await tx.consultationEncounter.findUnique({
         where: { id: encounterId },
       });
@@ -484,7 +485,13 @@ class VideoConsultationsService {
         expiresInSeconds: 600,
         encounterId: currentEncounter.id,
       };
-    }, { isolationLevel: 'Serializable' });
+      }, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      if (isPrismaSerializationError(error)) {
+        throw AppError.conflict('The video consultation ended or changed while joining. Refresh the call and try again.');
+      }
+      throw error;
+    }
   }
 }
 
