@@ -9,6 +9,14 @@ interface LabMasterTestLibrarySectionProps {
   isVerifiedApproved: boolean;
   onCatalogChanged?: () => void;
 }
+const approvalStatusLabel = (value: string, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    APPROVED: ['स्वीकृत', 'Approved'], PENDING_APPROVAL: ['मंजूरी लंबित', 'Awaiting approval'], READY_FOR_REVIEW: ['जाँच के लिए भेजा गया', 'Submitted for review'], DRAFT: ['अधूरा मसौदा', 'Draft'], REJECTED: ['अस्वीकृत', 'Rejected'], NOT_SELECTED: ['अभी नहीं चुना', 'Not selected'],
+  };
+  const label = labels[value];
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
+};
+
 
 export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionProps> = ({
   isVerifiedApproved,
@@ -130,8 +138,8 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
         });
         setSuccessMsg(
           t(
-            `टेस्ट ${testCode} आपके केंद्र की सूची में चुना गया और Admin अनुमोदन (PENDING_APPROVAL) हेतु भेजा गया।`,
-            `Test ${testCode} selected for your facility and submitted for Admin approval (PENDING_APPROVAL).`
+            `टेस्ट ${testCode} आपके केंद्र की सूची में चुना गया और व्यवस्थापक की मंजूरी के लिए भेजा गया।`,
+            `Test ${testCode} selected for your facility and submitted for administrator approval.`
           )
         );
       } else {
@@ -371,7 +379,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                               : 'badge-warning'
                           }`}
                         >
-                          {cfg.approvalStatus}
+                          {approvalStatusLabel(cfg.approvalStatus, t)}
                         </span>
                         <span
                           className={`badge ${
