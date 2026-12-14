@@ -97,14 +97,6 @@ fun LiveKitVideoCallPanel(
             return@launch
           }
           try {
-            scope.launch {
-              room.events.collect { event ->
-                if (event is RoomEvent.TrackSubscribed) {
-                  val subscribedVideoTrack = event.track as? VideoTrack
-                  subscribedVideoTrack?.addRenderer(remoteRenderer)
-                }
-              }
-            }
             room.connect(serverUrl, token)
             room.localParticipant.setMicrophoneEnabled(true)
             room.localParticipant.setCameraEnabled(true)
@@ -127,6 +119,34 @@ fun LiveKitVideoCallPanel(
         is BackendApiResult.NetworkError -> status = if (isHindi) tokenResult.messageHi else tokenResult.messageEn
       }
       busy = false
+    }
+  }
+
+  // Keep one lifecycle-aware collector for the room. LiveKit automatically attempts
+  // reconnection; expose its state and attach video tracks after initial join/rejoin.
+  LaunchedEffect(room, remoteRenderer) {
+    room.events.collect { event ->
+      when (event) {
+        is RoomEvent.TrackSubscribed -> {
+          (event.track as? VideoTrack)?.addRenderer(remoteRenderer)
+        }
+        is RoomEvent.Reconnecting -> {
+          status = if (isHindi) "इंटरनेट कनेक्शन वापस जोड़ रहे हैं…" else "Reconnecting to the video call…"
+        }
+        is RoomEvent.Reconnected -> {
+          joined = true
+          status = if (isHindi) "कॉल फिर से जुड़ गई।" else "Video call reconnected."
+        }
+        is RoomEvent.Disconnected -> {
+          joined = false
+          status = if (isHindi) "कॉल डिस्कनेक्ट हो गई। दोबारा जुड़ने के लिए Join दबाएँ।" else "Call disconnected. Press Join to reconnect."
+        }
+        is RoomEvent.FailedToConnect -> {
+          joined = false
+          status = if (isHindi) "कॉल कनेक्ट नहीं हुई। इंटरनेट जाँचकर फिर कोशिश करें।" else "Could not connect. Check your internet and try again."
+        }
+        else -> Unit
+      }
     }
   }
 
