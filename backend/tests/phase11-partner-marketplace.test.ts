@@ -835,6 +835,24 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
   });
 
+  it('1c-1. Home Sample Collection discovery includes approved lab sample-pickup services', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const patient = await seedPatientWithConsent('LAB_HOME_SAMPLE_DISCOVERY');
+
+    const catalog = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?category=PHLEBOTOMIST&city=Jaipur',
+      { token: patient.token }
+    );
+
+    assert.equal(catalog.status, 200);
+    assert.ok(
+      catalog.body.data.some((item: any) => item.service.id === setup.serviceId),
+      'An approved laboratory SAMPLE_PICKUP service must appear in Home Sample Collection discovery'
+    );
+  });
+
   it('1d. Lab test selections are isolated to the owning laboratory', async () => {
     const labA = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
     const labB = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
