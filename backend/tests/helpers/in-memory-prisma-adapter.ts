@@ -59,6 +59,7 @@ type MarketplaceTableKey =
   | 'partnerServiceCatalog'
   | 'partnerLabTestSelection'
   | 'labClinicalReview'
+  | 'labSampleTracking'
   | 'partnerServicePriceHistory'
   | 'partnerAvailabilitySlot'
   | 'platformCommissionConfig'
@@ -86,6 +87,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerServiceCatalog',
   'partnerLabTestSelection',
   'labClinicalReview',
+  'labSampleTracking',
   'partnerServicePriceHistory',
   'partnerAvailabilitySlot',
   'platformCommissionConfig',
@@ -208,6 +210,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     partnerServiceCatalog: new Map(),
     partnerLabTestSelection: new Map(),
     labClinicalReview: new Map(),
+    labSampleTracking: new Map(),
     partnerServicePriceHistory: new Map(),
     partnerAvailabilitySlot: new Map(),
     platformCommissionConfig: new Map(),
@@ -1268,6 +1271,13 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       } else if (table === 'partnerLabTestSelection') {
         if (row.partnerProfileId === candidate.partnerProfileId && row.serviceCode === candidate.serviceCode) {
           throw createUniqueConstraintError(['partnerProfileId', 'serviceCode']);
+        }
+      } else if (table === 'labSampleTracking') {
+        if (row.marketplaceBookingId === candidate.marketplaceBookingId) {
+          throw createUniqueConstraintError(['marketplaceBookingId']);
+        }
+        if (row.sampleBarcode === candidate.sampleBarcode) {
+          throw createUniqueConstraintError(['sampleBarcode']);
         }
       } else if (table === 'partnerServiceCatalog') {
         if (
