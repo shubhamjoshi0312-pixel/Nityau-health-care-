@@ -273,7 +273,32 @@ class VideoConsultationsService {
         return { encounterId, callStatus: 'IN_CALL' as const, acceptedAt: lock.acceptedAt };
       }, { isolationLevel: 'Serializable' });
     } catch (error) {
-      if (isPrismaUniqueConstraintError(error) || isPrismaSerializationError(error)) {
+      if (isPrismaSerializationError(error)) {
+        const [latestEncounter, activeLock] = await Promise.all([
+          prisma.consultationEncounter.findUnique({ where: { id: encounterId } }),
+          prisma.videoConsultationCallLock.findUnique({ where: { doctorUserId } }),
+        ]);
+        if (
+          latestEncounter?.doctorUserId === doctorUserId &&
+          latestEncounter.status === ConsultationEncounterStatus.IN_PROGRESS &&
+          latestEncounter.videoCallStatus === 'ACCEPTED' &&
+          activeLock?.encounterId === encounterId
+        ) {
+          return { encounterId, callStatus: 'IN_CALL' as const, acceptedAt: activeLock.acceptedAt };
+        }
+        if (
+          !latestEncounter ||
+          latestEncounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
+          !['REQUESTED', 'ACCEPTED'].includes(latestEncounter.videoCallStatus)
+        ) {
+          throw AppError.conflict('This video consultation is no longer available for acceptance.');
+        }
+        if (activeLock && activeLock.encounterId !== encounterId) {
+          throw AppError.conflict('You are already in another video consultation. Finish it before accepting another patient.');
+        }
+        throw AppError.conflict('The video consultation changed at the same time. Refresh the invitation list and try again.');
+      }
+      if (isPrismaUniqueConstraintError(error)) {
         const activeLock = await prisma.videoConsultationCallLock.findUnique({
           where: { doctorUserId },
         });
