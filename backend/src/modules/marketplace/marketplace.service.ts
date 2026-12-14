@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   AuditAction,
   CommissionScopeType,
@@ -7,6 +8,8 @@ import {
   MarketplacePaymentStatus,
   MarketplaceRefundStatus,
   MarketplaceSettlementStatus,
+  LabSampleStatus,
+  LabSampleType,
   PartnerCategory,
   PartnerRecoveryStatus,
   PartnerVerificationStatus,
@@ -71,6 +74,7 @@ import {
   createPartnerServiceCatalogSchema,
   createLabTestSelectionSchema,
   updateLabTestSelectionSchema,
+  updateLabSampleStatusSchema,
   createPayoutAccountSchema,
   createPayoutRequestSchema,
   createRefundRequestSchema,
@@ -110,6 +114,36 @@ const BOOKING_PAYMENT_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
 const COMPLETION_OTP_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
 const COMPLETION_OTP_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_OTP_FAILED_ATTEMPTS = 5;
+
+const LAB_SAMPLE_ALLOWED_TRANSITIONS: Record<LabSampleStatus, LabSampleStatus[]> = {
+  AWAITING_COLLECTION: [LabSampleStatus.SAMPLE_COLLECTED, LabSampleStatus.REJECTED],
+  SAMPLE_COLLECTED: [LabSampleStatus.RECEIVED_AT_LAB, LabSampleStatus.RECOLLECTION_REQUIRED, LabSampleStatus.REJECTED],
+  RECEIVED_AT_LAB: [LabSampleStatus.PROCESSING, LabSampleStatus.RECOLLECTION_REQUIRED, LabSampleStatus.REJECTED],
+  PROCESSING: [LabSampleStatus.RECOLLECTION_REQUIRED, LabSampleStatus.REJECTED],
+  REPORT_READY: [],
+  RECOLLECTION_REQUIRED: [LabSampleStatus.SAMPLE_COLLECTED, LabSampleStatus.REJECTED],
+  REJECTED: [],
+};
+
+function resolveLabSampleType(specimen: string | undefined): LabSampleType {
+  const value = (specimen ?? '').toLowerCase();
+  if (value.includes('urine')) return LabSampleType.URINE;
+  if (value.includes('swab')) return LabSampleType.SWAB;
+  if (value.includes('stool')) return LabSampleType.STOOL;
+  if (value.includes('sputum')) return LabSampleType.SPUTUM;
+  if (value.includes('biopsy') || value.includes('tissue')) return LabSampleType.BIOPSY;
+  if (value.includes('blood') || value.includes('serum') || value.includes('plasma')) return LabSampleType.BLOOD;
+  return LabSampleType.OTHER;
+}
+
+function parseLabSampleEventHistory(raw: string | null | undefined): Array<Record<string, unknown>> {
+  try {
+    const parsed = JSON.parse(raw ?? '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function parseZodOrThrow<T>(schema: { safeParse: (data: unknown) => any }, payload: unknown): T {
   const parsed = schema.safeParse(payload);
@@ -2362,6 +2396,34 @@ export class MarketplaceService {
           'MarketplaceBooking',
           booking.id
         );
+
+        if (
+          partner.partnerCategory === PartnerCategory.LABORATORY &&
+          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP
+        ) {
+          const masterTest = findLabMasterTest(service.serviceCode);
+          const createdAt = new Date();
+          await tx.labSampleTracking.create({
+            data: {
+              id: randomUUID(),
+              marketplaceBookingId: booking.id,
+              partnerProfileId: partner.id,
+              patientId: patient.id,
+              patientUserId: patientActor.userId,
+              sampleType: resolveLabSampleType(masterTest?.specimen),
+              sampleBarcode: `AYU-${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`,
+              collectionMode: 'HOME_COLLECTION',
+              status: LabSampleStatus.AWAITING_COLLECTION,
+              eventHistoryJson: JSON.stringify([{
+                status: LabSampleStatus.AWAITING_COLLECTION,
+                at: createdAt.toISOString(),
+                actorUserId: patientActor.userId,
+                actorRole: 'PATIENT',
+              }]),
+              updatedByUserId: patientActor.userId,
+            },
+          });
+        }
 
         await auditService.record(
           {
