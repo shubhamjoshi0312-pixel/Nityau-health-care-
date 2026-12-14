@@ -78,7 +78,56 @@ export interface ConsultationEncounter {
   patientDisplayName?: string;
 }
 
+
+export interface VideoConsultationInvitation {
+  encounterId: string;
+  startedAt?: string;
+  requestedAt?: string;
+  doctorDisplayName?: string;
+  patientDisplayName?: string;
+  callStatus: 'WAITING_FOR_DOCTOR' | 'IN_CALL';
+}
+
+export interface VideoConsultationToken {
+  serverUrl: string;
+  token: string;
+  roomName: string;
+  expiresInSeconds: number;
+  encounterId: string;
+}
+
 export const clinicalPrescriptionsApi = {
+  listPatientVideoInvitations(): Promise<{ items: VideoConsultationInvitation[] }> {
+    return apiRequest('/patient/video-consultations/invitations', { method: 'GET' });
+  },
+  listDoctorVideoInvitations(): Promise<{ items: VideoConsultationInvitation[] }> {
+    return apiRequest('/doctor/video-consultations/invitations', { method: 'GET' });
+  },
+  acceptVideoCall(encounterId: string) {
+    return apiRequest<{ encounterId: string; callStatus: 'IN_CALL'; acceptedAt: string }>(
+      `/doctor/consultations/${encodeURIComponent(encounterId)}/video-call/accept`,
+      { method: 'POST' }
+    );
+  },
+  getVideoCallToken(encounterId: string): Promise<VideoConsultationToken> {
+    const rolePath = '/doctor/consultations/';
+    return apiRequest(`${rolePath}${encodeURIComponent(encounterId)}/video-token`, { method: 'POST' });
+  },
+  getPatientVideoCallToken(encounterId: string): Promise<VideoConsultationToken> {
+    return apiRequest(`/patient/video-consultations/${encodeURIComponent(encounterId)}/video-token`, { method: 'POST' });
+  },
+  endDoctorVideoCall(encounterId: string) {
+    return apiRequest<{ encounterId: string; callStatus: string }>(
+      `/doctor/consultations/${encodeURIComponent(encounterId)}/video-call/end`,
+      { method: 'POST' }
+    );
+  },
+  endPatientVideoCall(encounterId: string) {
+    return apiRequest<{ encounterId: string; callStatus: string }>(
+      `/patient/video-consultations/${encodeURIComponent(encounterId)}/video-call/end`,
+      { method: 'POST' }
+    );
+  },
   lookupPatient(patientCode: string): Promise<ConsultationPatientMatch> {
     return apiRequest(`/doctor/patients/${encodeURIComponent(patientCode)}/consultation-access`, { method: 'GET' });
   },
