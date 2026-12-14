@@ -1727,6 +1727,12 @@ fun PartnerMarketplaceConsoleSection(
                   }
                 }
 
+                PartnerMedicalRecordsSection(
+                  partnerCategory = profile.partnerCategory,
+                  isVerifiedApproved = profile.verificationStatus == "VERIFIED_APPROVED",
+                  isHindi = isHindi,
+                  backendClient = backendClient
+                )
                 }
 
                 if (!isLabPartner || selectedLabTab == "EARNINGS") {
