@@ -10,6 +10,7 @@ import { isPrismaSerializationError, isPrismaUniqueConstraintError, prisma } fro
 import { AppError } from '../../common/errors/app-error.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { env } from '../../config/env.js';
+import { getVideoCallTerminalStatus } from './video-call-lifecycle.js';
 
 const VIDEO_TOKEN_TTL = '10m';
 
@@ -254,10 +255,7 @@ class VideoConsultationsService {
     }
     // Ending a pending invitation has a different meaning from hanging up an
     // accepted call. Keep both separate from the clinical encounter status.
-    const terminalStatus =
-      encounter.videoCallStatus === 'REQUESTED'
-        ? (role === UserRole.PATIENT ? 'CANCELLED' : 'REJECTED')
-        : 'ENDED';
+    const terminalStatus = getVideoCallTerminalStatus(encounter.videoCallStatus, role);
     const result = await prisma.$transaction(async (tx) => {
       const updated = await tx.consultationEncounter.updateMany({
         where: {
