@@ -130,6 +130,30 @@ fun DoctorConsultationScreen(
     }
   }
 
+  fun rejectVideoCall(itemId: String) {
+    if (busy || itemId.isBlank()) return
+    busy = true
+    scope.launch {
+      val result = backendClient.executeJsonRequest(
+        method = "POST",
+        path = "/api/v1/doctor/consultations/$itemId/video-call/end",
+        responseParser = { it }
+      )
+      showResult(result) {
+        status = if (isHindi) "वीडियो कॉल अनुरोध अस्वीकार कर दिया गया।" else "Video call request rejected."
+        incomingVideoConsultations = incomingVideoConsultations?.let { current ->
+          JSONArray().apply {
+            for (index in 0 until current.length()) {
+              val item = current.optJSONObject(index)
+              if (item?.optString("encounterId") != itemId && item != null) put(item)
+            }
+          }
+        }
+      }
+      busy = false
+    }
+  }
+
   val videoPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestMultiplePermissions()
   ) { grants ->
@@ -276,6 +300,9 @@ fun DoctorConsultationScreen(
                     )
                   }
                 }) { Text(if (isHindi) "कॉल स्वीकार करें" else "Accept call") }
+                Button(enabled = !busy, onClick = { rejectVideoCall(itemId) }) {
+                  Text(if (isHindi) "अनुरोध अस्वीकार करें" else "Reject request")
+                }
               }
               if (acceptedVideoEncounterId == itemId || item.optString("callStatus") == "IN_CALL") {
                 LiveKitVideoCallPanel(
