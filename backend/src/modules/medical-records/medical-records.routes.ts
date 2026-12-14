@@ -510,6 +510,23 @@ medicalRecordsRouter.post(
 
 
 medicalRecordsRouter.post(
+  '/admin/storage/google-drive/health-check',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const status = await medicalRecordsService.checkSuperAdminGoogleDriveHealth(
+        req.user!.id,
+        req.user!.role
+      );
+      sendSuccess(res, status);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+medicalRecordsRouter.post(
   '/admin/storage/google-drive/revoke',
   authenticateToken,
   requireRole(UserRole.SUPER_ADMIN),
