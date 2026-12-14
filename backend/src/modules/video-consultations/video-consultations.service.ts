@@ -46,18 +46,19 @@ class VideoConsultationsService {
         status: ConsultationEncounterStatus.IN_PROGRESS,
         videoCallStatus: { in: ['REQUESTED', 'ACCEPTED'] },
       },
+      include: {
+        consent: true,
+        doctor: { include: { partnerProfile: true } },
+        videoCallLock: true,
+      },
       orderBy: { startedAt: 'desc' },
       take: 10,
-    });
-    const invitations = await Promise.all(encounters.map(async (encounter) => {
-      const consent = await prisma.patientConsent.findUnique({
-        where: {
-          patientUserId_purpose: {
-            patientUserId,
-            purpose: ConsentPurpose.CLINICAL_CONSULTATION,
-          },
-        },
-      });
+    } as unknown as Parameters<typeof prisma.consultationEncounter.findMany>[0]);
+
+    const invitations = encounters.map((encounter) => {
+      const consent = encounter.consent;
+      const doctor = encounter.doctor;
+      const doctorProfile = doctor.partnerProfile;
       if (
         !consent ||
         !consent.isGranted ||
@@ -65,28 +66,22 @@ class VideoConsultationsService {
         consent.revokedAt ||
         consent.id !== encounter.consentId ||
         !encounter.consentGrantedAtSnapshot ||
-        consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()
-      ) return null;
-      const [doctor, doctorProfile] = await Promise.all([
-        prisma.user.findUnique({ where: { id: encounter.doctorUserId } }),
-        prisma.partnerProfile.findUnique({ where: { userId: encounter.doctorUserId } }),
-      ]);
-      if (
+        consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime() ||
         !doctor?.isActive ||
         !doctorProfile ||
         doctorProfile.partnerCategory !== PartnerCategory.DOCTOR ||
         doctorProfile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
       ) return null;
-      const activeCall = await prisma.videoConsultationCallLock.findUnique({
-        where: { encounterId: encounter.id },
-      });
+
       return {
         encounterId: encounter.id,
         doctorDisplayName: doctor.fullName || 'AYUVDWAR Doctor',
         startedAt: encounter.startedAt,
-        callStatus: encounter.videoCallStatus === 'ACCEPTED' && activeCall ? 'IN_CALL' : 'WAITING_FOR_DOCTOR',
+        callStatus: encounter.videoCallStatus === 'ACCEPTED' && encounter.videoCallLock
+          ? 'IN_CALL' as const
+          : 'WAITING_FOR_DOCTOR' as const,
       };
-    }));
+    });
     return { items: invitations.filter((item): item is NonNullable<typeof item> => item !== null) };
   }
 
@@ -114,22 +109,20 @@ class VideoConsultationsService {
         status: ConsultationEncounterStatus.IN_PROGRESS,
         videoCallStatus: { in: ['REQUESTED', 'ACCEPTED'] },
       },
+      include: {
+        patient: true,
+        consent: true,
+        videoCallLock: true,
+      },
       orderBy: { startedAt: 'asc' },
       take: 20,
-    });
+    } as unknown as Parameters<typeof prisma.consultationEncounter.findMany>[0]);
 
-    const invitations = await Promise.all(encounters.map(async (encounter) => {
-      const patient = await prisma.patient.findUnique({ where: { id: encounter.patientId } });
-      if (!patient) return null;
-      const consent = await prisma.patientConsent.findUnique({
-        where: {
-          patientUserId_purpose: {
-            patientUserId: patient.userId,
-            purpose: ConsentPurpose.CLINICAL_CONSULTATION,
-          },
-        },
-      });
+    const invitations = encounters.map((encounter) => {
+      const patient = encounter.patient;
+      const consent = encounter.consent;
       if (
+        !patient ||
         !consent ||
         !consent.isGranted ||
         !consent.grantedAt ||
@@ -138,17 +131,16 @@ class VideoConsultationsService {
         !encounter.consentGrantedAtSnapshot ||
         consent.grantedAt.getTime() !== encounter.consentGrantedAtSnapshot.getTime()
       ) return null;
-      const activeCall = await prisma.videoConsultationCallLock.findUnique({
-        where: { encounterId: encounter.id },
-      });
+
       return {
         encounterId: encounter.id,
         patientDisplayName: patient.fullName,
         requestedAt: encounter.startedAt,
-        callStatus: encounter.videoCallStatus === 'ACCEPTED' && activeCall ? 'IN_CALL' : 'WAITING_FOR_DOCTOR',
+        callStatus: encounter.videoCallStatus === 'ACCEPTED' && encounter.videoCallLock
+          ? 'IN_CALL' as const
+          : 'WAITING_FOR_DOCTOR' as const,
       };
-    }));
-
+    });
     return { items: invitations.filter((item): item is NonNullable<typeof item> => item !== null) };
   }
 
