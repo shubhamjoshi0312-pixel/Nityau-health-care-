@@ -65,6 +65,7 @@ export const marketplaceApi = {
         deliveryMode: toBackendDeliveryMode(filters?.deliveryMode),
       },
     });
+    return items.map(normalizeCatalogItem);
   },
 
   async grantMarketplaceConsent(): Promise<Record<string, unknown>> {
@@ -81,6 +82,7 @@ export const marketplaceApi = {
     partnerProfileId: string;
     serviceCatalogId: string;
     availabilitySlotId: string;
+    fulfillmentMode?: 'HOME_SAMPLE_COLLECTION' | 'CENTER_VISIT';
     patientAddress?: string;
     clinicalNotes?: string;
   }): Promise<MarketplaceBookingRecord> {
@@ -91,10 +93,12 @@ export const marketplaceApi = {
         partnerProfileId: input.partnerProfileId,
         serviceCatalogId: input.serviceCatalogId,
         availabilitySlotId: input.availabilitySlotId,
+        ...(input.fulfillmentMode ? { fulfillmentMode: input.fulfillmentMode } : {}),
         ...(input.patientAddress ? { patientAddress: input.patientAddress } : {}),
         ...(input.clinicalNotes ? { clinicalNotes: input.clinicalNotes } : {}),
       },
     });
+    return normalizeBooking(booking);
   },
 
   async listPatientBookings(): Promise<MarketplaceBookingRecord[]> {
@@ -103,9 +107,9 @@ export const marketplaceApi = {
       { method: 'GET' }
     );
     if (Array.isArray(res)) {
-      return res;
+      return res.map(normalizeBooking);
     }
-    return res.items ?? [];
+    return (res.items ?? []).map(normalizeBooking);
   },
 
   async submitManualUtrPayment(
