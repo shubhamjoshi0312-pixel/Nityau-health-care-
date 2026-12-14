@@ -510,6 +510,7 @@ fun PartnerMedicalRecordsSection(
                     sampleBarcode = sampleBarcode,
                     status = sampleStatus,
                     reason = sampleReason.takeIf { it.isNotBlank() },
+                    collectionMode = if (selectedBooking?.deliveryMode == "CLINIC_OR_FACILITY") "LAB_WALK_IN" else "HOME_COLLECTION",
                     collectorName = collectorName.takeIf { it.isNotBlank() },
                     collectorPhone = collectorPhone.takeIf { it.length == 10 },
                     notes = sampleNotes.takeIf { it.isNotBlank() }
