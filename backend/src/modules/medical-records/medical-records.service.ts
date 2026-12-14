@@ -2054,7 +2054,7 @@ export class MedicalRecordsService {
         mimeType: createdDoc.mimeType,
         fileSizeBytes: createdDoc.fileSizeBytes,
         checksumSha256: createdDoc.checksumSha256,
-        sampleBarcode: resolvedBarcode,
+        sampleBarcode,
         replacedExisting,
       },
     });
