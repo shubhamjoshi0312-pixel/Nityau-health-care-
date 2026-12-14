@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.remote.BackendApiResult
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.ui.components.LiveKitVideoCallPanel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -95,6 +96,22 @@ fun DoctorConsultationScreen(
   }
 
 
+  fun refreshIncomingVideoConsultations() {
+    if (busy) return
+    busy = true
+    scope.launch {
+      val result = backendClient.executeJsonRequest(
+        method = "GET", path = "/api/v1/doctor/video-consultations/invitations",
+        responseParser = { it }
+      )
+      showResult(result) { data ->
+        incomingVideoConsultations = data.optJSONArray("items") ?: JSONArray()
+        status = if (isHindi) "आने वाली वीडियो कॉल की सूची अपडेट हो गई।" else "Incoming video consultation list refreshed."
+      }
+      busy = false
+    }
+  }
+
   fun acceptVideoCall(itemId: String) {
     busy = true
     scope.launch {
@@ -126,6 +143,18 @@ fun DoctorConsultationScreen(
         "वीडियो कॉल स्वीकार करने के लिए कैमरा और माइक्रोफोन दोनों की अनुमति जरूरी है। अनुमति दें और फिर दोबारा कोशिश करें।"
       } else {
         "Camera and microphone permissions are both required to accept a video call. Grant them, then try again."
+      }
+    }
+  }
+
+  LaunchedEffect(authorized) {
+    if (authorized) {
+      refreshIncomingVideoConsultations()
+      // Poll only while the verified doctor portal is visible. Push call alerts
+      // remain a separate server/provider integration.
+      while (true) {
+        delay(8_000)
+        refreshIncomingVideoConsultations()
       }
     }
   }
@@ -210,20 +239,9 @@ fun DoctorConsultationScreen(
     }
 
     Text(if (isHindi) "आने वाली वीडियो कॉल" else "Incoming video consultations", style = MaterialTheme.typography.titleMedium)
-    Button(enabled = !busy, onClick = {
-      busy = true
-      scope.launch {
-        val result = backendClient.executeJsonRequest(
-          method = "GET", path = "/api/v1/doctor/video-consultations/invitations",
-          responseParser = { it }
-        )
-        showResult(result) { data ->
-          incomingVideoConsultations = data.optJSONArray("items") ?: JSONArray()
-          status = if (isHindi) "आने वाली वीडियो कॉल की सूची अपडेट हो गई।" else "Incoming video consultation list refreshed."
-        }
-        busy = false
-      }
-    }) { Text(if (isHindi) "आने वाली कॉल देखें" else "Refresh incoming calls") }
+    Button(enabled = !busy, onClick = { refreshIncomingVideoConsultations() }) {
+      Text(if (isHindi) "आने वाली कॉल देखें" else "Refresh incoming calls")
+    }
 
     incomingVideoConsultations?.let { items ->
       if (items.length() == 0) {
