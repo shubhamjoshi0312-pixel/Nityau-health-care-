@@ -253,7 +253,7 @@ export const LabPartnerWorkspace: React.FC = () => {
 
   const confirmBookingOtp = async (bookingId: string) => {
     const otp = (otpInputs[bookingId] ?? '').trim();
-    if (!/^\\d{6}$/.test(otp)) {
+    if (!/^\d{6}$/.test(otp)) {
       setError(t('मरीज का 6 अंकों का OTP दर्ज करें।', 'Enter the patient 6-digit OTP.'));
       return;
     }
