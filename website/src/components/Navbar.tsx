@@ -63,9 +63,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
           </button>
           <nav id="primary-navigation" className={`nav-links ${menuOpen ? 'nav-links-open' : ''}`} aria-label="Primary Navigation">
             <button type="button" className={`nav-link-btn ${active('HOME')}`} onClick={() => navigate({ page: 'HOME' })}>{t('मुखपृष्ठ', 'Home')}</button>
-            <button type="button" className={`nav-link-btn ${currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'DOCTOR' ? 'active' : ''}`} onClick={() => navigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}>{t('डॉक्टर', 'Doctors')}</button>
             <button type="button" className={`nav-link-btn ${currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'LABORATORY' ? 'active' : ''}`} onClick={() => navigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' })}>{t('लैब जांच', 'Lab Tests')}</button>
-            <button type="button" className={`nav-link-btn ${active('HOME_CARE')}`} onClick={() => navigate({ page: 'HOME_CARE' })}>{t('होम-केयर', 'Home Care')}</button>
+            <button type="button" className={`nav-link-btn ${currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'PHLEBOTOMIST' ? 'active' : ''}`} onClick={() => navigate({ page: 'SERVICE_BOOKING', serviceKey: 'PHLEBOTOMIST' })}>{t('घर से सैंपल', 'Home Sample')}</button>
             <button type="button" className={`nav-link-btn ${active('MY_BOOKINGS')}`} onClick={() => navigate({ page: 'MY_BOOKINGS' })}>{t('मेरी बुकिंग', 'My Bookings')}</button>
             {user?.role === 'PATIENT' && <button type="button" className={`nav-link-btn ${active('PATIENT_PROFILE')}`} onClick={() => navigate({ page: 'PATIENT_PROFILE' })}>{t('मेरी प्रोफ़ाइल', 'My Profile')}</button>}
             {user?.role === 'PATIENT' && <button type="button" className={`nav-link-btn ${active('MEDICAL_MEMORY')}`} onClick={() => navigate({ page: 'MEDICAL_MEMORY' })}>{t('मेडिकल हिस्ट्री', 'Medical History')}</button>}
