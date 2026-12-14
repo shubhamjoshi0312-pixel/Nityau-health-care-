@@ -35,8 +35,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <span>★</span>
           <span>
             {t(
-              'टोडाभीम पायलट (PIN 321611) • 100% सत्यापित स्वास्थ्य प्रदाता',
-              'Todabhim Pilot (PIN 321611) • 100% Admin-Verified Healthcare Providers'
+              'टोडाभीम से शुरुआत • भरोसेमंद स्वास्थ्य सेवाएं',
+              'Starting in Todabhim • Trusted Healthcare Services'
             )}
           </span>
         </div>
@@ -50,8 +50,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <p className="hero-subtitle">
           {t(
-            'पंजीकृत डॉक्टर परामर्श, पैथोलॉजी लैब जांच, घर से ब्लड सैंपल कलेक्शन, लाइसेंस प्राप्त फार्मेसी और प्रशिक्षित होम-केयर नर्सिंग व GDA सेवाएं — अब टोडाभीम (राजस्थान) में सीधे ऑनलाइन बुक करें।',
-            'Book registered doctor consultations, diagnostic lab tests, doorstep sample collection, licensed pharmacy orders, and shift-based clinical home-care nursing in Todabhim, Rajasthan.'
+            'डॉक्टर से सलाह लें, लैब जांच बुक करें, घर से सैंपल मंगाएं और नर्सिंग या होम-केयर सेवा पाएं। जरूरी स्वास्थ्य सेवाएं अब एक ही जगह।',
+            'Book doctor consultations, lab tests, home sample collection, pharmacy and nursing or home-care services — all in one place.'
           )}
         </p>
 
@@ -89,14 +89,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <div style={{ marginBottom: '1.25rem' }}>
           <h2 id="services-heading" style={{ fontSize: '1.5rem', marginBottom: '0.35rem' }}>
             {t(
-              'समर्पित स्वास्थ्य सेवाएं चुनें (Dedicated Full-Page Booking Services)',
-              'Select a Dedicated Healthcare Service'
+              'आपको कौन-सी स्वास्थ्य सेवा चाहिए?',
+              'Choose a Healthcare Service'
             )}
           </h2>
           <p style={{ color: 'var(--nitya-text-secondary)', margin: 0 }}>
             {t(
-              'प्रत्येक सेवा का अपना अलग पूर्ण-स्क्रीन बुकिंग पृष्ठ है जिसमें केवल प्रशासन द्वारा सत्यापित (VERIFIED_APPROVED) प्रदाता और वास्तविक समय स्लॉट दिखते हैं।',
-              'Each service opens a dedicated full-screen booking page connected directly to verified providers and live PostgreSQL availability slots.'
+              'अपनी जरूरत की सेवा चुनें और उपलब्ध विकल्प व समय देखकर आगे बढ़ें।',
+              'Choose a service to see available providers and booking times.'
             )}
           </p>
         </div>
@@ -125,7 +125,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     style={{ width: '100%' }}
                     onClick={() => handleOpenService(key)}
                   >
-                    {t('समर्पित बुकिंग पृष्ठ खोलें →', 'Open Dedicated Booking Page →')}
+                    {t('सेवा देखें और बुक करें →', 'View Service & Book →')}
                   </button>
                 </div>
               </article>
