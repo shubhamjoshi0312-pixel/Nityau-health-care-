@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { env, validateRuntimeEnvironment } from './config/env.js';
 import { disconnectDatabase, prewarmDatabaseConnection } from './database/prisma.js';
 import { redactSensitiveText } from './common/utils/logger.util.js';
+import { startVideoCallRevocationReconciler } from './modules/video-consultations/video-call-revocation.worker.js';
 
 export interface RunningServerHandle {
   server: http.Server;
@@ -70,6 +71,7 @@ export async function startServer(options?: {
       }
 
       try {
+        stopVideoCallRevocationReconciler();
         await new Promise<void>((resolve) => {
           const forceTimer = setTimeout(() => {
             resolve();
