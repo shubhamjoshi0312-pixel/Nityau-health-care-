@@ -131,6 +131,41 @@ export const adminReviewLabTestSelectionSchema = z
     }
   });
 
+export const updateLabSampleStatusSchema = z
+  .object({
+    status: z.enum([
+      'SAMPLE_COLLECTED',
+      'RECEIVED_AT_LAB',
+      'PROCESSING',
+      'RECOLLECTION_REQUIRED',
+      'REJECTED',
+    ]),
+    statusReason: z.string().trim().min(3).max(500).optional(),
+    collectorName: z.string().trim().min(2).max(120).optional(),
+    collectorMobile: z.string().trim().regex(/^[6-9][0-9]{9}$/, 'Enter a valid 10-digit Indian mobile number').optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.status === 'SAMPLE_COLLECTED' && !data.collectorName) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Collector name is required when marking a sample as collected',
+        path: ['collectorName'],
+      });
+    }
+    if (
+      (data.status === 'RECOLLECTION_REQUIRED' || data.status === 'REJECTED') &&
+      !data.statusReason
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'A reason is required for recollection or sample rejection',
+        path: ['statusReason'],
+      });
+    }
+  });
+
+
 export const createPartnerServiceCatalogSchema = z
   .object({
     serviceCode: z
