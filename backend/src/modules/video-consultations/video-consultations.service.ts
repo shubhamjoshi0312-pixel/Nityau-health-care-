@@ -43,6 +43,7 @@ class VideoConsultationsService {
         patientId: patient.id,
         mode: ConsultationEncounterMode.VIDEO,
         status: ConsultationEncounterStatus.IN_PROGRESS,
+        videoCallStatus: { in: ['REQUESTED', 'ACCEPTED'] },
       },
       orderBy: { startedAt: 'desc' },
       take: 10,
@@ -82,7 +83,7 @@ class VideoConsultationsService {
         encounterId: encounter.id,
         doctorDisplayName: doctor.fullName || 'AYUVDWAR Doctor',
         startedAt: encounter.startedAt,
-        callStatus: activeCall ? 'IN_CALL' : 'WAITING_FOR_DOCTOR',
+        callStatus: encounter.videoCallStatus === 'ACCEPTED' && activeCall ? 'IN_CALL' : 'WAITING_FOR_DOCTOR',
       };
     }));
     return { items: invitations.filter((item): item is NonNullable<typeof item> => item !== null) };
@@ -110,6 +111,7 @@ class VideoConsultationsService {
         doctorUserId,
         mode: ConsultationEncounterMode.VIDEO,
         status: ConsultationEncounterStatus.IN_PROGRESS,
+        videoCallStatus: { in: ['REQUESTED', 'ACCEPTED'] },
       },
       orderBy: { startedAt: 'asc' },
       take: 20,
@@ -158,7 +160,8 @@ class VideoConsultationsService {
       !encounter ||
       encounter.doctorUserId !== doctorUserId ||
       encounter.mode !== ConsultationEncounterMode.VIDEO ||
-      encounter.status !== ConsultationEncounterStatus.IN_PROGRESS
+      encounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
+      !['REQUESTED', 'ACCEPTED'].includes(encounter.videoCallStatus)
     ) {
       throw AppError.conflict('This video consultation is not available for acceptance.');
     }
@@ -210,6 +213,10 @@ class VideoConsultationsService {
         const lock = await tx.videoConsultationCallLock.create({
           data: { doctorUserId, encounterId },
         });
+        await tx.consultationEncounter.update({
+          where: { id: encounterId },
+          data: { videoCallStatus: 'ACCEPTED' },
+        });
         return { encounterId, callStatus: 'IN_CALL' as const, acceptedAt: lock.acceptedAt };
       }, { isolationLevel: 'Serializable' });
     } catch (error) {
@@ -239,7 +246,19 @@ class VideoConsultationsService {
     ) {
       throw AppError.forbidden('You are not a participant in this video consultation.');
     }
-    await prisma.videoConsultationCallLock.deleteMany({ where: { encounterId } });
+    if (encounter.mode !== ConsultationEncounterMode.VIDEO) {
+      throw AppError.conflict('This is not a video consultation.');
+    }
+    if (encounter.videoCallStatus === 'ENDED' || encounter.videoCallStatus === 'CANCELLED') {
+      return { encounterId, callStatus: encounter.videoCallStatus };
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.consultationEncounter.update({
+        where: { id: encounterId },
+        data: { videoCallStatus: 'ENDED' },
+      });
+      await tx.videoConsultationCallLock.deleteMany({ where: { encounterId } });
+    });
     return { encounterId, callStatus: 'ENDED' as const };
   }
 
@@ -255,7 +274,8 @@ class VideoConsultationsService {
     if (!patient) throw AppError.notFound('Video consultation patient profile not found.');
     if (
       encounter.mode !== ConsultationEncounterMode.VIDEO ||
-      encounter.status !== ConsultationEncounterStatus.IN_PROGRESS
+      encounter.status !== ConsultationEncounterStatus.IN_PROGRESS ||
+      encounter.videoCallStatus !== 'ACCEPTED'
     ) {
       throw AppError.conflict('This video consultation is not currently active.');
     }
