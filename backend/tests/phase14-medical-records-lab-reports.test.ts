@@ -1451,6 +1451,92 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
     assert.equal(firstUpload.body.data.sampleBarcode, 'NA-HBA1C-7701');
 
+    // A late DB write failure must roll back the report/sample transaction and remove the uploaded Drive file.
+    const driveFileCountBeforeFailure = driveFilesById.size;
+    const documentCountBeforeFailure = await prisma.medicalDocument.count({
+      where: { marketplaceBookingId: booking.id },
+    });
+    const activeReportBeforeFailure = await prisma.medicalDocument.findFirst({
+      where: {
+        marketplaceBookingId: booking.id,
+        sourceType: 'LAB_PARTNER_UPLOADED',
+        status: 'ACTIVE',
+      },
+    });
+    const sampleTrackingBeforeFailure = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    const accessLogCountBeforeFailure = await prisma.medicalDocumentAccessLog.count({
+      where: { documentId: activeReportBeforeFailure?.id },
+    });
+    testPrismaAdapter.failNextMedicalDocumentAccessLogCreate = true;
+    const failedLateWriteUpload = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: booking.id,
+          title: 'HbA1c Late Write Failure Test',
+          doctorName: 'Dr. Test',
+          reportDate: '2026-11-23',
+          fileName: 'hba1c_late_write_failure.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: Buffer.concat([
+            VALID_SAMPLE_PDF_BUFFER,
+            Buffer.from('% late database write failure\n', 'utf8'),
+          ]).toString('base64'),
+          sampleBarcode: 'NA-HBA1C-7702',
+          sampleType: 'BLOOD',
+          replaceExisting: true,
+        },
+      }
+    );
+    assert.equal(failedLateWriteUpload.status, 500);
+    assert.equal(
+      failedLateWriteUpload.body.error?.message,
+      'Injected medical document access-log write failure',
+      'The failure injection must reach the final access-log write inside the transaction'
+    );
+    assert.equal(
+      driveFilesById.size,
+      driveFileCountBeforeFailure,
+      'Uploaded Drive file should be deleted after a late database transaction failure'
+    );
+    assert.equal(
+      await prisma.medicalDocument.count({ where: { marketplaceBookingId: booking.id } }),
+      documentCountBeforeFailure,
+      'Database transaction should roll back the newly created report document'
+    );
+    const activeReportAfterFailure = await prisma.medicalDocument.findFirst({
+      where: {
+        marketplaceBookingId: booking.id,
+        sourceType: 'LAB_PARTNER_UPLOADED',
+        status: 'ACTIVE',
+      },
+    });
+    assert.equal(
+      activeReportAfterFailure?.id,
+      activeReportBeforeFailure?.id,
+      'A failed replacement must leave the previously active patient report unchanged'
+    );
+    const sampleTrackingAfterFailure = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.deepEqual(
+      sampleTrackingAfterFailure,
+      sampleTrackingBeforeFailure,
+      'A failed report upload must roll back sample status, barcode, and event history'
+    );
+    assert.equal(
+      await prisma.medicalDocumentAccessLog.count({
+        where: { documentId: activeReportBeforeFailure?.id },
+      }),
+      accessLogCountBeforeFailure,
+      'A failed replacement must not append an access log for the rolled-back report'
+    );
+
     // Duplicate upload with same booking + title/checksum when replaceExisting=false -> 409 CONFLICT
     const duplicateUpload = await sendRequest(
       baseUrl,
@@ -1491,7 +1577,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         },
       }
     );
-    assert.equal(replacementUpload.status, 201);
+    assert.equal(replacementUpload.status, 201, `Replacement upload failed: ${JSON.stringify(replacementUpload.body)}`);
 
     // Patient sees exactly 1 active lab report with REPORT_READY sample status
     const patientList = await sendRequest(
