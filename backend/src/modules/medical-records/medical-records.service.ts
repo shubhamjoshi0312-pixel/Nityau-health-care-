@@ -1560,10 +1560,13 @@ export class MedicalRecordsService {
       REPORT_READY: [],
       REJECTED: [],
     };
-    if (!existingSample && input.status !== 'SAMPLE_COLLECTED') {
+    if (
+      !existingSample &&
+      !['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED', 'REJECTED'].includes(input.status)
+    ) {
       throw new AppError(
         ErrorCodes.CONFLICT,
-        'A new sample must first be recorded as SAMPLE_COLLECTED.',
+        'A new sample must be recorded as collected, recollection-required, or rejected with a clinical reason.',
         409
       );
     }
@@ -1849,13 +1852,6 @@ export class MedicalRecordsService {
       checksumSha256,
     });
 
-    if (existingActiveReport && input.replaceExisting) {
-      await prisma.medicalDocument.update({
-        where: { id: existingActiveReport.id },
-        data: { status: MedicalDocumentStatus.DELETED },
-      });
-    }
-
     const createdDoc = await prisma.medicalDocument.create({
       data: {
         id: documentId,
@@ -1884,6 +1880,13 @@ export class MedicalRecordsService {
         status: MedicalDocumentStatus.ACTIVE,
       },
     });
+
+    if (existingActiveReport && input.replaceExisting) {
+      await prisma.medicalDocument.update({
+        where: { id: existingActiveReport.id },
+        data: { status: MedicalDocumentStatus.DELETED },
+      });
+    }
 
     const now = new Date();
     const previousEvents = this.parseSampleEventHistory(existingSample?.eventHistoryJson);
