@@ -299,7 +299,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   <option value="CLINIC_VISIT">{t('क्लिनिक विज़िट (CLINIC_VISIT)', 'Clinic Visit')}</option>
                   <option value="HOME_VISIT">{t('गृह विज़िट (HOME_VISIT)', 'Home Visit')}</option>
                   <option value="TELECONSULTATION">{t('टेली-परामर्श (TELECONSULTATION)', 'Teleconsultation')}</option>
-                  <option value="SAMPLE_COLLECTION">{t('घर से सैंपल (SAMPLE_COLLECTION)', 'Home Sample Collection')}</option>
+                  <option value="SAMPLE_PICKUP">{t('घर से सैंपल (SAMPLE_PICKUP)', 'Home Sample Collection')}</option>
                   <option value="MEDICINE_DELIVERY">{t('दवा डिलीवरी (MEDICINE_DELIVERY)', 'Medicine Delivery')}</option>
                 </select>
               </div>
