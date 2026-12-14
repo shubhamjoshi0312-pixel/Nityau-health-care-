@@ -1470,7 +1470,10 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
           reportDate: '2026-11-23',
           fileName: 'hba1c_late_write_failure.pdf',
           mimeType: 'application/pdf',
-          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+          fileContentBase64: Buffer.concat([
+            VALID_SAMPLE_PDF_BUFFER,
+            Buffer.from('% late database write failure\n', 'utf8'),
+          ]).toString('base64'),
           sampleBarcode: 'NA-HBA1C-7701',
           sampleType: 'BLOOD',
         },
