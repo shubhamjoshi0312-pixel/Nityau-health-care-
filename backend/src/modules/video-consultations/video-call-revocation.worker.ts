@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { ConsultationEncounterMode, ConsultationEncounterStatus, PartnerCategory, PartnerVerificationStatus } from '@prisma/client';
+import { ConsultationEncounterMode, ConsultationEncounterStatus, PartnerCategory, PartnerVerificationStatus, Prisma } from '@prisma/client';
 import { prisma } from '../../database/prisma.js';
 import { env } from '../../config/env.js';
 
@@ -71,9 +71,9 @@ async function findInvalidAcceptedVideoCalls() {
       patient: { include: { user: true } },
       doctor: { include: { partnerProfile: true } },
       consent: true,
-    },
+    } satisfies Prisma.ConsultationEncounterInclude,
     orderBy: { startedAt: 'asc' },
-  } as unknown as Parameters<typeof prisma.consultationEncounter.findMany>[0]);
+  });
 
   return encounters.flatMap((encounter) => {
     const consent = encounter.consent;
