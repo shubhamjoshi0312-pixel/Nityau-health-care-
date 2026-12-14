@@ -89,6 +89,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [partnerOtpInputs, setPartnerOtpInputs] = useState<Record<string, string>>({});
 
   const [activeLabTab, setActiveLabTab] = useState<'BOOKINGS' | 'SERVICES' | 'SLOTS' | 'EARNINGS'>('BOOKINGS');
+  const [isLabMenuOpen, setIsLabMenuOpen] = useState(false);
   const [isUpdatingBookingAvailability, setIsUpdatingBookingAvailability] = useState(false);
   const [busyPayoutAccountId, setBusyPayoutAccountId] = useState<string | null>(null);
 
@@ -793,24 +794,44 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       </label>
                     </div>
                   </section>
-                  <nav aria-label={t('लैब पार्टनर मेनू', 'Lab partner workspace tabs')} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
-                    {([
-                      ['BOOKINGS', t('बुकिंग', 'Bookings')],
-                      ['SERVICES', t('जाँच और कीमत', 'Tests & Prices')],
-                      ['SLOTS', t('समय स्लॉट', 'Time Slots')],
-                      ['EARNINGS', t('कमाई / पेआउट', 'Earnings / Payout')],
-                    ] as const).map(([tab, label]) => (
-                      <button
-                        key={tab}
-                        type="button"
-                        className={activeLabTab === tab ? 'btn btn-primary' : 'btn btn-outline'}
-                        aria-pressed={activeLabTab === tab}
-                        onClick={() => setActiveLabTab(tab)}
-                        style={{ flex: '1 1 135px' }}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                  <nav className="lab-partner-nav" aria-label={t('लैब पार्टनर मेनू', 'Lab partner workspace tabs')}>
+                    <button
+                      type="button"
+                      className="btn btn-outline lab-partner-menu-toggle"
+                      aria-expanded={isLabMenuOpen}
+                      aria-controls="lab-partner-nav-items"
+                      onClick={() => setIsLabMenuOpen((open) => !open)}
+                    >
+                      <span aria-hidden="true">☰</span>
+                      {t('मेन्यू', 'Menu')} · {activeLabTab === 'BOOKINGS'
+                        ? t('बुकिंग', 'Bookings')
+                        : activeLabTab === 'SERVICES'
+                          ? t('जाँच और कीमत', 'Tests & Prices')
+                          : activeLabTab === 'SLOTS'
+                            ? t('समय स्लॉट', 'Time Slots')
+                            : t('कमाई / पेआउट', 'Earnings / Payout')}
+                    </button>
+                    <div id="lab-partner-nav-items" className={`lab-partner-nav-items ${isLabMenuOpen ? 'is-open' : ''}`}>
+                      {([
+                        ['BOOKINGS', t('बुकिंग', 'Bookings')],
+                        ['SERVICES', t('जाँच और कीमत', 'Tests & Prices')],
+                        ['SLOTS', t('समय स्लॉट', 'Time Slots')],
+                        ['EARNINGS', t('कमाई / पेआउट', 'Earnings / Payout')],
+                      ] as const).map(([tab, label]) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          className={activeLabTab === tab ? 'btn btn-primary' : 'btn btn-outline'}
+                          aria-pressed={activeLabTab === tab}
+                          onClick={() => {
+                            setActiveLabTab(tab);
+                            setIsLabMenuOpen(false);
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                   </nav>
                 </>
               )}
