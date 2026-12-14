@@ -1949,7 +1949,7 @@ export class MedicalRecordsService {
         }
     
         const now = new Date();
-        const previousEvents = this.parseSampleEventHistory(existingSample?.eventHistoryJson);
+        const previousEvents = this.parseSampleEventHistory(sampleAtCommit?.eventHistoryJson);
         const reportReadyEvent = {
           id: crypto.randomUUID(),
           status: 'REPORT_READY',
