@@ -19,6 +19,14 @@ import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 
+private fun labTestSelectionStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "DRAFT" -> if (isHindi) "मसौदा अधूरा" else "Draft incomplete"
+  "READY_FOR_REVIEW" -> if (isHindi) "मंजूरी के लिए भेजा गया" else "Submitted for approval"
+  "APPROVED" -> if (isHindi) "स्वीकृत" else "Approved"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
 private fun partnerVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
   "DRAFT" -> if (isHindi) "प्रोफ़ाइल अधूरी" else "Profile draft"
   "PENDING_ADMIN_REVIEW" -> if (isHindi) "एडमिन सत्यापन लंबित" else "Awaiting administrator review"
@@ -1043,7 +1051,7 @@ fun PartnerMarketplaceConsoleSection(
                           }
                           configuration?.let {
                             Text(
-                              text = if (isHindi) "स्थिति: ${it.approvalStatus}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}"
+                              text = if (isHindi) "स्थिति: ${labTestSelectionStatusLabel(it.approvalStatus, isHindi)}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}"
                               else "Status: ${it.approvalStatus}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}",
                               fontSize = 10.sp,
                               color = if (it.approvalStatus == "REJECTED") WarningAmber else TextMuted
