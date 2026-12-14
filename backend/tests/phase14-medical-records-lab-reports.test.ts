@@ -1528,7 +1528,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         },
       }
     );
-    assert.equal(replacementUpload.status, 201);
+    assert.equal(replacementUpload.status, 201, `Replacement upload failed: ${JSON.stringify(replacementUpload.body)}`);
 
     // Patient sees exactly 1 active lab report with REPORT_READY sample status
     const patientList = await sendRequest(
