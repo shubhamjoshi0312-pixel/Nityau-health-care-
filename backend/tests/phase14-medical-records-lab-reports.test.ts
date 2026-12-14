@@ -1474,12 +1474,17 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
             VALID_SAMPLE_PDF_BUFFER,
             Buffer.from('% late database write failure\n', 'utf8'),
           ]).toString('base64'),
-          sampleBarcode: 'NA-HBA1C-7701',
+          sampleBarcode: 'NA-HBA1C-7702',
           sampleType: 'BLOOD',
         },
       }
     );
-    assert.notEqual(failedLateWriteUpload.status, 201);
+    assert.equal(failedLateWriteUpload.status, 500);
+    assert.equal(
+      failedLateWriteUpload.body.error?.message,
+      'Injected medical document access-log write failure',
+      'The failure injection must reach the final access-log write inside the transaction'
+    );
     assert.equal(
       driveFilesById.size,
       driveFileCountBeforeFailure,
