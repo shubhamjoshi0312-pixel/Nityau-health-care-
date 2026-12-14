@@ -201,20 +201,6 @@ fun NityaAyuOfficialBrandHeroCard(
                         .testTag("nityaayu_full_logo_image")
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "AYUVDWAR",
-                color = NityaDeepEmerald,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 22.sp,
-                letterSpacing = 1.5.sp
-            )
-            Text(
-                text = if (isHindi) "आयुव्द्वार • CARE WITH TRUST" else "CARE WITH TRUST",
-                color = NityaEmerald,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 11.sp
-            )
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
                 shape = RoundedCornerShape(50),
