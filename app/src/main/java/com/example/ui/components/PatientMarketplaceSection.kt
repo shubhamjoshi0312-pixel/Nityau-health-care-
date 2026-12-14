@@ -722,9 +722,9 @@ fun PatientMarketplaceSection(
                       if (isHindi) "मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • घर से सैंपल लेने पर अतिरिक्त शुल्क लागू"
                       else "Base price: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Home collection fee applies only if selected"
                     else if (isHindi)
-                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • मोड: ${svc.deliveryMode}"
+                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • मोड: ${marketplaceDeliveryModeLabel(svc.deliveryMode, true)}"
                     else
-                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: ${svc.deliveryMode}",
+                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: ${marketplaceDeliveryModeLabel(svc.deliveryMode, false)}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = TealPrimary
@@ -1229,9 +1229,9 @@ fun PatientMarketplaceSection(
                                    is BackendApiResult.Success -> {
                                      actionFeedbackBanner = true to (
                                        if (isHindi)
-                                         "UTR (${payRes.data.utrOrBankReference}) जमा किया गया। स्थिति: ${payRes.data.verificationStatus} (Finance Admin सत्यापन प्रतीक्षित)।"
+                                         "UTR (${payRes.data.utrOrBankReference}) जमा किया गया। स्थिति: ${paymentVerificationLabel(payRes.data.verificationStatus, true)}।"
                                        else
-                                         "UTR (${payRes.data.utrOrBankReference}) submitted. Status: ${payRes.data.verificationStatus} (Awaiting Finance Admin verification)."
+                                         "UTR (${payRes.data.utrOrBankReference}) submitted. Status: ${paymentVerificationLabel(payRes.data.verificationStatus, false)}."
                                        )
                                      loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                                    }
