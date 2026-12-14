@@ -63,10 +63,19 @@ jobs:
           npm audit --json > /tmp/nityaayu-npm-audit.json || true
           node -e "const r=require('/tmp/nityaayu-npm-audit.json'); for (const [name,v] of Object.entries(r.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable})); console.log('Totals:', JSON.stringify(r.metadata?.vulnerabilities||{}));"
 
-      - name: Apply Prisma migrations to disposable CI database only
+      - name: Reconcile the known split/combined medical-record migration history in disposable CI only
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nityaayu_ephemeral_ci?schema=public
-        run: npm run migrate:deploy
+        run: |
+          set -euo pipefail
+          # The staging lineage already applied the consolidated 20261209000000 migration.
+          # The two earlier 20261208 files were restored later to match existing staging
+          # checksums, but duplicate the same MedicalDocument / GoogleDriveOAuthStateNonce
+          # DDL. Mark only those two legacy split entries as applied in this EMPTY CI DB;
+          # the canonical 20261209000000 migration then creates the schema exactly once.
+          npx --no-install prisma migrate resolve --applied 20261208000000_medical_records_and_google_drive_storage --schema ./prisma/schema.prisma
+          npx --no-install prisma migrate resolve --applied 20261208010000_google_drive_oauth_one_time_state --schema ./prisma/schema.prisma
+          npm run migrate:deploy
 
       - name: Generate Prisma Client from the checked-in staging schema
         env:
