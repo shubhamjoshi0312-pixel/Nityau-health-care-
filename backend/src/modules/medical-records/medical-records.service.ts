@@ -1604,7 +1604,9 @@ export class MedicalRecordsService {
           : existingSample?.rejectedAt ?? null,
     };
 
-    const savedRow = existingSample
+    let savedRow: Record<string, any>;
+    try {
+      savedRow = existingSample
       ? await prisma.labSampleTracking.update({
           where: { id: existingSample.id },
           data: {
@@ -1661,6 +1663,33 @@ export class MedicalRecordsService {
             updatedByUserId: userId,
           },
         });
+    } catch (error) {
+      // The preflight lookup above is not enough under concurrent requests.
+      // PostgreSQL's unique index is the final authority for barcode ownership.
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'P2002'
+      ) {
+        const barcodeOwner = await prisma.labSampleTracking.findUnique({
+          where: { sampleBarcode: normalizedBarcode },
+        });
+        if (barcodeOwner && barcodeOwner.marketplaceBookingId !== booking.id) {
+          throw new AppError(
+            ErrorCodes.CONFLICT,
+            `Sample barcode ${normalizedBarcode} was assigned to another booking by a concurrent request. Use a unique barcode.`,
+            409
+          );
+        }
+        throw new AppError(
+          ErrorCodes.CONFLICT,
+          'This sample tracking record changed during the update. Refresh the booking and try again.',
+          409
+        );
+      }
+      throw error;
+    }
 
     await auditService.record({
       actorId: userId,
