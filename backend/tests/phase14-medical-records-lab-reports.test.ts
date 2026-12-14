@@ -669,7 +669,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
   it('4. Authorized Laboratory Partner Workflow & Cross-Lab Isolation (Lab A vs Lab B)', async () => {
     await connectGoogleDriveAsSuperAdmin();
     const patient = await seedUserAndPatient('Kailash Meena');
-    const labUserA = await seedRoleActor(UserRole.STAFF_NURSE, 'Todabhim PathLab A');
+    const labUserA = await seedRoleActor(UserRole.LAB, 'Todabhim PathLab A');
     const labUserB = await seedRoleActor(UserRole.STAFF_NURSE, 'Jaipur PathLab B');
 
     const labProfileA = await prisma.partnerProfile.create({
