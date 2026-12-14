@@ -1915,7 +1915,7 @@ export class MedicalRecordsService {
     const resolvedBarcode = (
       input.sampleBarcode ||
       existingSample?.sampleBarcode ||
-      `NITYA-LAB-${booking.id.slice(0, 8).toUpperCase()}`
+      `AYUVDWAR-LAB-${booking.id.slice(0, 8).toUpperCase()}`
     )
       .trim()
       .toUpperCase();
