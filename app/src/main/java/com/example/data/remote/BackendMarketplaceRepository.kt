@@ -124,6 +124,8 @@ data class RemotePartnerServiceCatalogDto(
   val serviceNameHi: String,
   val descriptionEn: String?,
   val descriptionHi: String?,
+  val homeCollectionAvailable: Boolean,
+  val centerVisitAvailable: Boolean,
   val deliveryMode: String,
   val durationMinutes: Int,
   val basePricePaise: Long,
@@ -165,6 +167,76 @@ data class RemoteMarketplaceCatalogItemDto(
   val service: RemotePartnerServiceCatalogDto,
   val partner: RemotePartnerProfileDto,
   val availableSlots: List<RemotePartnerAvailabilitySlotDto>
+)
+
+data class RemoteLabMasterCategoryDto(
+  val code: String,
+  val nameEn: String,
+  val nameHi: String
+)
+
+data class RemoteLabSpecimenGuideDto(
+  val status: String,
+  val specimenType: String?,
+  val vacutainerOrContainer: String?,
+  val additive: String?,
+  val requiredVolume: String?,
+  val collectionMethod: String?,
+  val patientPreparation: String?,
+  val precautions: String?,
+  val storageAndTransport: String?,
+  val rejectionCriteria: String?,
+  val contraindications: String?,
+  val methodNotes: String?,
+  val reviewNotes: String?
+)
+
+data class RemoteLabConfigurationDto(
+  val serviceCatalogId: String,
+  val isSelectedByLab: Boolean,
+  val isEnabled: Boolean,
+  val basePricePaise: Long,
+  val homeVisitFeePaise: Long,
+  val homeCollectionAvailable: Boolean,
+  val centerVisitAvailable: Boolean,
+  val deliveryMode: String,
+  val durationMinutes: Int,
+  val preparationInstructions: String?,
+  val approvalStatus: String,
+  val rejectionReason: String?,
+  val updatedAt: String?
+)
+
+data class RemoteLabLegacySelectionDto(
+  val id: String,
+  val status: String,
+  val basePricePaise: Long?,
+  val durationMinutes: Int?,
+  val rejectionReason: String?
+)
+
+data class RemoteLabMasterTestDto(
+  val testCode: String,
+  val standardName: String,
+  val englishName: String,
+  val hindiName: String,
+  val category: String,
+  val itemType: String,
+  val homeCollectionSupported: Boolean,
+  val clinicalReviewStatus: String,
+  val specimenGuide: RemoteLabSpecimenGuideDto?,
+  val patientPreparation: String?,
+  val patientPrecautions: String?,
+  val patientInstructionNotice: String,
+  val availableLabCount: Int,
+  val labConfiguration: RemoteLabConfigurationDto? = null,
+  val legacySelection: RemoteLabLegacySelectionDto? = null
+)
+
+data class RemoteLabMasterLibraryDto(
+  val categories: List<RemoteLabMasterCategoryDto>,
+  val totalCount: Int,
+  val items: List<RemoteLabMasterTestDto>
 )
 
 data class RemoteMarketplacePaymentDto(
@@ -308,6 +380,7 @@ data class CreateMarketplaceBookingInput(
   val partnerProfileId: String,
   val serviceCatalogId: String,
   val availabilitySlotId: String,
+  val fulfillmentMode: String? = null,
   val patientAddress: String? = null,
   val clinicalNotes: String? = null
 )
@@ -439,6 +512,8 @@ class BackendMarketplaceRepository(
         descriptionEn = json.optString("descriptionEn").takeIf { it.isNotBlank() && it != "null" }
           ?: json.optString("description").takeIf { it.isNotBlank() && it != "null" },
         descriptionHi = json.optString("descriptionHi").takeIf { it.isNotBlank() && it != "null" },
+        homeCollectionAvailable = json.optBoolean("homeCollectionAvailable", json.optString("deliveryMode") == "SAMPLE_PICKUP"),
+        centerVisitAvailable = json.optBoolean("centerVisitAvailable", json.optString("deliveryMode") == "CLINIC_OR_FACILITY"),
         deliveryMode = json.optString("deliveryMode", "HOME_VISIT"),
         durationMinutes = json.optInt("durationMinutes", 30),
         basePricePaise = json.optLong("basePricePaise", 0L),
@@ -719,6 +794,89 @@ class BackendMarketplaceRepository(
         recoveries = recoveries
       )
     }
+    fun parseLabMasterLibraryJson(json: JSONObject): RemoteLabMasterLibraryDto {
+      val categoryArray = json.optJSONArray("categories") ?: JSONArray()
+      val categories = (0 until categoryArray.length()).mapNotNull { index ->
+        val item = categoryArray.optJSONObject(index) ?: return@mapNotNull null
+        RemoteLabMasterCategoryDto(
+          code = item.optString("code", ""),
+          nameEn = item.optString("nameEn", ""),
+          nameHi = item.optString("nameHi", "")
+        )
+      }
+      val itemArray = json.optJSONArray("items") ?: JSONArray()
+      val items = (0 until itemArray.length()).mapNotNull { index ->
+        val item = itemArray.optJSONObject(index) ?: return@mapNotNull null
+        val guide = item.optJSONObject("specimenGuide")?.let { value ->
+          RemoteLabSpecimenGuideDto(
+            status = value.optString("status", "PENDING_CLINICAL_REVIEW"),
+            specimenType = value.optString("specimenType").takeIf { it.isNotBlank() && it != "null" },
+            vacutainerOrContainer = value.optString("vacutainerOrContainer").takeIf { it.isNotBlank() && it != "null" },
+            additive = value.optString("additive").takeIf { it.isNotBlank() && it != "null" },
+            requiredVolume = value.optString("requiredVolume").takeIf { it.isNotBlank() && it != "null" },
+            collectionMethod = value.optString("collectionMethod").takeIf { it.isNotBlank() && it != "null" },
+            patientPreparation = value.optString("patientPreparation").takeIf { it.isNotBlank() && it != "null" },
+            precautions = value.optString("precautions").takeIf { it.isNotBlank() && it != "null" },
+            storageAndTransport = value.optString("storageAndTransport").takeIf { it.isNotBlank() && it != "null" },
+            rejectionCriteria = value.optString("rejectionCriteria").takeIf { it.isNotBlank() && it != "null" },
+            contraindications = value.optString("contraindications").takeIf { it.isNotBlank() && it != "null" },
+            methodNotes = value.optString("methodNotes").takeIf { it.isNotBlank() && it != "null" },
+            reviewNotes = value.optString("reviewNotes").takeIf { it.isNotBlank() && it != "null" }
+          )
+        }
+        RemoteLabMasterTestDto(
+          testCode = item.optString("testCode", ""),
+          standardName = item.optString("standardName", ""),
+          englishName = item.optString("englishName", item.optString("standardName", "")),
+          hindiName = item.optString("hindiName", item.optString("standardName", "")),
+          category = item.optString("category", ""),
+          itemType = item.optString("itemType", "INDIVIDUAL_TEST"),
+          homeCollectionSupported = item.optBoolean("homeCollectionSupported", false),
+          clinicalReviewStatus = item.optString("clinicalReviewStatus", "PENDING_CLINICAL_REVIEW"),
+          specimenGuide = guide,
+          patientPreparation = item.optString("patientPreparation").takeIf { it.isNotBlank() && it != "null" },
+          patientPrecautions = item.optString("patientPrecautions").takeIf { it.isNotBlank() && it != "null" },
+          patientInstructionNotice = item.optString(
+            "patientInstructionNotice",
+            "Confirm preparation and collection instructions with the performing laboratory."
+          ),
+          availableLabCount = item.optInt("availableLabCount", 0),
+          labConfiguration = item.optJSONObject("labConfiguration")?.let { configuration ->
+            RemoteLabConfigurationDto(
+              serviceCatalogId = configuration.optString("serviceCatalogId", ""),
+              isSelectedByLab = configuration.optBoolean("isSelectedByLab", false),
+              isEnabled = configuration.optBoolean("isEnabled", false),
+              basePricePaise = configuration.optLong("basePricePaise", 0L),
+              homeVisitFeePaise = configuration.optLong("homeVisitFeePaise", 0L),
+              homeCollectionAvailable = configuration.optBoolean("homeCollectionAvailable", false),
+              centerVisitAvailable = configuration.optBoolean("centerVisitAvailable", true),
+              deliveryMode = configuration.optString("deliveryMode", "CLINIC_OR_FACILITY"),
+              durationMinutes = configuration.optInt("durationMinutes", 30),
+              preparationInstructions = configuration.optString("preparationInstructions").takeIf { it.isNotBlank() && it != "null" },
+              approvalStatus = configuration.optString("approvalStatus", "PENDING_APPROVAL"),
+              rejectionReason = configuration.optString("rejectionReason").takeIf { it.isNotBlank() && it != "null" },
+              updatedAt = configuration.optString("updatedAt").takeIf { it.isNotBlank() && it != "null" }
+            )
+          }
+          ,
+          legacySelection = item.optJSONObject("legacySelection")?.let { legacy ->
+            RemoteLabLegacySelectionDto(
+              id = legacy.optString("id", ""),
+              status = legacy.optString("status", ""),
+              basePricePaise = if (legacy.has("basePricePaise") && !legacy.isNull("basePricePaise")) legacy.optLong("basePricePaise") else null,
+              durationMinutes = if (legacy.has("durationMinutes") && !legacy.isNull("durationMinutes")) legacy.optInt("durationMinutes") else null,
+              rejectionReason = legacy.optString("rejectionReason").takeIf { it.isNotBlank() && it != "null" }
+            )
+          }
+        )
+      }
+      return RemoteLabMasterLibraryDto(
+        categories = categories,
+        totalCount = json.optInt("totalCount", items.size),
+        items = items
+      )
+    }
+
   }
 
   private fun checkProtectedSessionGuard(): BackendApiResult<Nothing>? {
@@ -826,6 +984,27 @@ class BackendMarketplaceRepository(
     )
   }
 
+  suspend fun listLabMasterTests(
+    category: String? = null,
+    searchQuery: String? = null
+  ): BackendApiResult<RemoteLabMasterLibraryDto> {
+    checkProtectedSessionGuard()?.let { return it }
+    val params = mutableListOf<String>()
+    if (!category.isNullOrBlank()) {
+      params.add("category=${URLEncoder.encode(category.trim(), StandardCharsets.UTF_8.name())}")
+    }
+    if (!searchQuery.isNullOrBlank()) {
+      params.add("search=${URLEncoder.encode(searchQuery.trim(), StandardCharsets.UTF_8.name())}")
+    }
+    val querySuffix = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/patient/marketplace/lab-master-tests$querySuffix",
+      requiresAuth = true,
+      responseParser = ::parseLabMasterLibraryJson
+    )
+  }
+
   suspend fun createBooking(
     input: CreateMarketplaceBookingInput
   ): BackendApiResult<RemoteMarketplaceBookingDto> {
@@ -835,6 +1014,9 @@ class BackendMarketplaceRepository(
       put("partnerProfileId", input.partnerProfileId.trim())
       put("serviceCatalogId", input.serviceCatalogId.trim())
       put("availabilitySlotId", input.availabilitySlotId.trim())
+      if (!input.fulfillmentMode.isNullOrBlank()) {
+        put("fulfillmentMode", input.fulfillmentMode.trim())
+      }
       if (!input.patientAddress.isNullOrBlank()) {
         put("patientAddress", input.patientAddress.trim())
       }
@@ -1090,6 +1272,18 @@ class BackendMarketplaceRepository(
     )
   }
 
+  suspend fun updateAcceptingBookings(enabled: Boolean): BackendApiResult<RemotePartnerProfileDto> {
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().put("isAcceptingBookings", enabled)
+    return backendClient.executeJsonRequest(
+      method = "PATCH",
+      path = "/api/v1/partner/marketplace/profile",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = ::parsePartnerProfileJson
+    )
+  }
+
   suspend fun createPayoutAccount(
     input: CreatePartnerPayoutAccountInput
   ): BackendApiResult<RemotePartnerPayoutAccountDto> {
@@ -1199,6 +1393,77 @@ class BackendMarketplaceRepository(
       requiresAuth = true,
       requestBodyJson = body,
       responseParser = ::parseAvailabilitySlotJson
+    )
+  }
+
+  suspend fun getPartnerLabMasterTests(
+    searchQuery: String? = null
+  ): BackendApiResult<RemoteLabMasterLibraryDto> {
+    checkProtectedSessionGuard()?.let { return it }
+    val querySuffix = if (searchQuery.isNullOrBlank()) "" else
+      "?search=${URLEncoder.encode(searchQuery.trim(), StandardCharsets.UTF_8.name())}"
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/partner/marketplace/lab-master-tests$querySuffix",
+      requiresAuth = true,
+      responseParser = ::parseLabMasterLibraryJson
+    )
+  }
+
+  suspend fun updatePartnerLabMasterTest(
+    testCode: String,
+    basePricePaise: Long,
+    homeCollectionAvailable: Boolean,
+    centerVisitAvailable: Boolean,
+    homeVisitFeePaise: Long,
+    durationMinutes: Int? = null,
+    isEnabled: Boolean = true
+  ): BackendApiResult<Boolean> {
+    require(testCode.isNotBlank()) { "testCode must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      put("basePricePaise", basePricePaise)
+      put("homeCollectionAvailable", homeCollectionAvailable)
+      put("centerVisitAvailable", centerVisitAvailable)
+      put("homeVisitFeePaise", if (homeCollectionAvailable) homeVisitFeePaise else 0L)
+      if (durationMinutes != null) put("durationMinutes", durationMinutes)
+      put("isEnabled", isEnabled)
+      put("submitForApproval", true)
+      put("priceChangeReason", "Laboratory updated its master test configuration")
+    }
+    return backendClient.executeJsonRequest(
+      method = "PATCH",
+      path = "/api/v1/partner/marketplace/lab-master-tests/${URLEncoder.encode(testCode.trim().uppercase(Locale.ROOT), StandardCharsets.UTF_8.name())}",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = { true }
+    )
+  }
+
+  suspend fun selectPartnerLabMasterTest(
+    testCode: String,
+    basePricePaise: Long,
+    homeCollectionAvailable: Boolean,
+    centerVisitAvailable: Boolean,
+    homeVisitFeePaise: Long
+  ): BackendApiResult<Boolean> {
+    require(testCode.isNotBlank()) { "testCode must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      put("testCode", testCode.trim().uppercase(Locale.ROOT))
+      put("basePricePaise", basePricePaise)
+      put("homeCollectionAvailable", homeCollectionAvailable)
+      put("centerVisitAvailable", centerVisitAvailable)
+      put("homeVisitFeePaise", if (homeCollectionAvailable) homeVisitFeePaise else 0L)
+      put("isEnabled", true)
+      put("submitForApproval", true)
+    }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/partner/marketplace/lab-master-tests",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = { true }
     )
   }
 

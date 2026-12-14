@@ -170,7 +170,18 @@ jobs:
           test -f backend/prisma/migrations/20261023000000_phase10e_postgres_concurrency_indexes/migration.sql
           test -f backend/prisma/migrations/20261115000000_cp4_homecare_booking_active_unique_index/migration.sql
           test -f backend/prisma/migrations/20261119000000_cp45_partner_service_marketplace/migration.sql
-          echo "Verified Prisma schema and all 4 migration SQL files."
+          test -f backend/prisma/migrations/20261208000000_medical_records_and_google_drive_storage/migration.sql
+          test -f backend/prisma/migrations/20261208010000_google_drive_oauth_one_time_state/migration.sql
+          test -f backend/prisma/migrations/20261208020000_cp46_marketplace_audit_columns/migration.sql
+          test -f backend/prisma/migrations/20261209000000_medical_records_google_drive/migration.sql
+          test -f backend/prisma/migrations/20261210000000_lab_test_selection_drafts/migration.sql
+          test -f backend/prisma/migrations/20261210010000_lab_sample_tracking_and_storage_health/migration.sql
+          test -f backend/prisma/migrations/20261211000000_lab_weekly_schedule_collector_contact/migration.sql
+          test -f backend/prisma/migrations/20261212000000_staff_availability_service_pincode/migration.sql
+          test -f backend/prisma/migrations/20261213000000_lab_dual_fulfillment/migration.sql
+          test -f backend/prisma/migrations/20261214000000_lab_clinical_specimen_review/migration.sql
+          test -f backend/prisma/migrations/20261215000000_encrypt_lab_sample_pii/migration.sql
+          echo "Verified Prisma schema and all 15 migration SQL files."
 
       - name: Install locked backend dependencies (including devDependencies)
         working-directory: backend
@@ -397,7 +408,18 @@ jobs:
             '20261022000000_phase8b_real_backend_foundation',
             '20261023000000_phase10e_postgres_concurrency_indexes',
             '20261115000000_cp4_homecare_booking_active_unique_index',
-            '20261119000000_cp45_partner_service_marketplace'
+            '20261119000000_cp45_partner_service_marketplace',
+            '20261208000000_medical_records_and_google_drive_storage',
+            '20261208010000_google_drive_oauth_one_time_state',
+            '20261208020000_cp46_marketplace_audit_columns',
+            '20261209000000_medical_records_google_drive',
+            '20261210000000_lab_test_selection_drafts',
+            '20261210010000_lab_sample_tracking_and_storage_health',
+            '20261211000000_lab_weekly_schedule_collector_contact',
+            '20261212000000_staff_availability_service_pincode',
+            '20261213000000_lab_dual_fulfillment',
+            '20261214000000_lab_clinical_specimen_review',
+            '20261215000000_encrypt_lab_sample_pii'
           ];
 
           try {
@@ -425,8 +447,64 @@ jobs:
               process.exitCode = 1;
             }
 
+            const requiredColumns = [
+              ['PartnerServiceCatalog', 'homeCollectionAvailable', 'boolean', 'NO'],
+              ['PartnerServiceCatalog', 'centerVisitAvailable', 'boolean', 'NO'],
+              ['LabSampleTracking', 'collectorMobile', 'text', 'YES'],
+              ['LabSampleTracking', 'collectorNameEncrypted', 'text', 'YES'],
+              ['LabSampleTracking', 'collectorMobileEncrypted', 'text', 'YES'],
+              ['LabSampleTracking', 'collectionAddressEncrypted', 'text', 'YES'],
+              ['LabSampleTracking', 'collectionNotesEncrypted', 'text', 'YES'],
+              ['LabSampleTracking', 'statusReasonEncrypted', 'text', 'YES'],
+              ['PartnerProfile', 'weeklyScheduleJson', 'text', 'YES'],
+              ['StaffAvailability', 'servicePincode', 'text', 'YES'],
+              ['LabClinicalReview', 'testCode', 'text', 'NO'],
+              ['LabClinicalReview', 'status', 'USER-DEFINED', 'NO'],
+              ['GoogleDriveStorageConfig', 'lastHealthCheckAt', 'timestamp with time zone', 'YES'],
+              ['GoogleDriveStorageConfig', 'lastHealthCheckStatus', 'text', 'YES']
+            ];
+            const columnRows = await prisma.$queryRaw`
+              SELECT table_name, column_name, data_type, is_nullable
+              FROM information_schema.columns
+              WHERE table_schema = current_schema()
+            `;
+            for (const [tableName, columnName, dataType, nullable] of requiredColumns) {
+              const found = columnRows.find((row) =>
+                row.table_name === tableName &&
+                row.column_name === columnName &&
+                row.data_type === dataType &&
+                row.is_nullable === nullable
+              );
+              if (!found) {
+                console.error(`Post-migration check failed: expected column ${tableName}.${columnName} with correct type/nullability is missing.`);
+                process.exitCode = 1;
+              }
+            }
+
+            const requiredTables = [
+              'LabSampleTracking',
+              'PartnerLabTestSelection',
+              'LabClinicalReview',
+              'MedicalDocument',
+              'MedicalDocumentShare',
+              'MedicalDocumentAccessLog',
+              'GoogleDriveStorageConfig',
+              'GoogleDriveOAuthStateNonce'
+            ];
+            const tableRows = await prisma.$queryRaw`
+              SELECT table_name FROM information_schema.tables
+              WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
+            `;
+            const existingTables = new Set(tableRows.map((row) => String(row.table_name)));
+            for (const tableName of requiredTables) {
+              if (!existingTables.has(tableName)) {
+                console.error(`Post-migration check failed: required table ${tableName} is missing.`);
+                process.exitCode = 1;
+              }
+            }
+
             if (!process.exitCode) {
-              console.log('Verified all 4 Prisma migrations and btree_gist extension are active in staging.');
+              console.log('Verified all 15 Prisma migrations, btree_gist, lab fulfillment/encryption/clinical review schema, and medical records tables in staging.');
             }
           } finally {
             await prisma.$disconnect();

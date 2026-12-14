@@ -110,6 +110,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <div id="storage-status-details" class="detail-grid"></div>
           <div class="filter-actions">
             <button type="button" id="storage-refresh-btn" class="btn btn-secondary">Refresh Status</button>
+            <button type="button" id="storage-health-check-btn" class="btn btn-secondary">Run Health Check</button>
             <button type="button" id="storage-connect-btn" class="btn btn-primary">Connect Owner Google Drive</button>
           </div>
           <p class="section-note">Connection requires Google OAuth credentials configured by the owner in Render. Do not paste Google secrets into this dashboard or chat. Uploads remain unavailable until the status reports READY.</p>
@@ -457,6 +458,40 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <p class="section-note">Only submitted lab tests appear here. Approval requires a verified lab, a valid partner-entered price and duration. Approval publishes the test to the patient catalog.</p>
           <div id="marketplace-lab-tests-container" class="table-responsive"></div>
         </div>
+        <div id="marketplace-clinical-review-card" class="card hidden">
+          <h3 class="subsection-title">3. Diagnostic Specimen &amp; Collection SOP Review</h3>
+          <p class="section-note">SUPER_ADMIN / CLINICAL_ADMIN only. Enter values from the performing laboratory's validated method and SOP. Do not guess tube colours, additives, volumes, stability or contraindications.</p>
+          <div id="lab-clinical-review-summary" class="metrics-grid"></div>
+          <div id="lab-clinical-review-queue" class="table-responsive"></div>
+          <form id="lab-clinical-review-form" class="card" style="margin-top:1rem;">
+            <h4 class="subsection-title">Review selected diagnostic test</h4>
+            <div class="form-grid">
+              <label>Test code <select id="lab-review-test-code" required></select></label>
+              <label>Review decision
+                <select id="lab-review-status" required>
+                  <option value="" selected>Select review decision…</option>
+                  <option value="VERIFIED">Verified — publish approved guidance</option>
+                  <option value="REJECTED">Rejected — keep guidance hidden</option>
+                </select>
+              </label>
+              <label>Specimen type <input id="lab-review-specimen" required maxlength="250" /></label>
+              <label>Vacutainer / container <input id="lab-review-tube" required maxlength="250" /></label>
+              <label>Additive <input id="lab-review-additive" required maxlength="250" /></label>
+              <label>Required volume / amount <input id="lab-review-volume" required maxlength="150" /></label>
+            </div>
+            <label>Collection method <textarea id="lab-review-collection" required maxlength="1000" rows="3"></textarea></label>
+            <label>Patient preparation <textarea id="lab-review-preparation" required maxlength="1000" rows="3"></textarea></label>
+            <label>Precautions / special patient considerations <textarea id="lab-review-precautions" required maxlength="1000" rows="3"></textarea></label>
+            <label>Storage and transport requirements <textarea id="lab-review-transport" required maxlength="1000" rows="3"></textarea></label>
+            <label>Sample rejection / recollection criteria <textarea id="lab-review-rejection" required maxlength="1000" rows="3"></textarea></label>
+            <label>Contraindications (write “None identified” only if the validated SOP confirms this) <textarea id="lab-review-contraindications" required maxlength="1000" rows="3"></textarea></label>
+            <label>Method / analyzer notes (optional) <textarea id="lab-review-method-notes" maxlength="1000" rows="2"></textarea></label>
+            <label>Review rationale and source SOP reference <textarea id="lab-review-notes" required minlength="5" maxlength="1000" rows="3"></textarea></label>
+            <div class="action-bar">
+              <button type="submit" id="lab-clinical-review-submit" class="btn btn-primary">Save audited clinical review</button>
+            </div>
+          </form>
+        </div>
         <div id="marketplace-disputes-card" class="card hidden">
           <h3 class="subsection-title">3. Service Disputes &amp; Support Resolution</h3>
           <p class="section-note">Queue overview only. Case descriptions are encrypted at rest and are not exposed in this list; resolution controls remain unavailable until a dedicated, audited case-detail view is implemented.</p>
@@ -470,7 +505,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
 
         <!-- 7C. Manual UTR Payment Verification (SUPER_ADMIN, FINANCE_ADMIN) -->
         <div id="marketplace-payout-accounts-card" class="card hidden">
-          <h3 class="subsection-title">5. Partner Bank Account Verification</h3>
+          <h3 class="subsection-title">5. Partner UPI Payout Account Verification</h3>
           <p class="section-note">Verify beneficiary details before partner payouts. Only masked destination details are displayed.</p>
           <div id="marketplace-payout-accounts-container" class="table-responsive"></div>
         </div>
@@ -982,6 +1017,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       canResolveDisputes:
         role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN' || role === 'CLINICAL_ADMIN' || role === 'SUPPORT_ADMIN',
       canManageMarketplaceFinance: role === 'SUPER_ADMIN' || role === 'FINANCE_ADMIN',
+      canReviewClinicalSops: role === 'SUPER_ADMIN' || role === 'CLINICAL_ADMIN',
       canViewPrivacyRequests: role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN',
       canViewClinicalDetails: !isFinanceOnly,
     };
@@ -1181,6 +1217,10 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const servicesCard = document.getElementById('marketplace-services-card');
     if (servicesCard) {
       servicesCard.classList.toggle('hidden', !caps || !caps.canVerifyMarketplaceServices);
+    }
+    const clinicalReviewCard = document.getElementById('marketplace-clinical-review-card');
+    if (clinicalReviewCard) {
+      clinicalReviewCard.classList.toggle('hidden', !caps || !caps.canReviewClinicalSops);
     }
     const paymentsCard = document.getElementById('marketplace-payments-card');
     if (paymentsCard) {
@@ -1904,6 +1944,32 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
     const storageRefresh = document.getElementById('storage-refresh-btn');
     if (storageRefresh) storageRefresh.addEventListener('click', () => loadMedicalStorageStatus());
+    const storageHealthCheck = document.getElementById('storage-health-check-btn');
+    if (storageHealthCheck) storageHealthCheck.addEventListener('click', async () => {
+      if (!state.currentUser || state.currentUser.role !== 'SUPER_ADMIN') {
+        showInlineAlert('storage-feedback', 'Only the active Super Admin can verify private medical storage.', 'error');
+        return;
+      }
+      storageHealthCheck.disabled = true;
+      showInlineAlert('storage-feedback', 'Verifying Google Drive token, private folder access, and upload readiness…', 'info');
+      try {
+        const status = await apiRequest('/api/v1/admin/storage/google-drive/health-check', { method: 'POST' });
+        showInlineAlert(
+          'storage-feedback',
+          status.lastHealthCheckStatus === 'HEALTHY'
+            ? 'Google Drive health check passed. Private report storage is reachable.'
+            : 'Google Drive health check did not confirm a healthy connection.',
+          status.lastHealthCheckStatus === 'HEALTHY' ? 'success' : 'error'
+        );
+        await loadMedicalStorageStatus();
+      } catch (err) {
+        showInlineAlert('storage-feedback', err.message, 'error');
+        await loadMedicalStorageStatus();
+      } finally {
+        // loadMedicalStorageStatus sets the button state from the authoritative server status.
+      }
+    });
+
     const storageConnect = document.getElementById('storage-connect-btn');
     if (storageConnect) storageConnect.addEventListener('click', async () => {
       if (!state.currentUser || state.currentUser.role !== 'SUPER_ADMIN') {
@@ -1937,6 +2003,47 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         if (screen) switchScreen(screen);
       });
     });
+
+    const clinicalReviewForm = document.getElementById('lab-clinical-review-form');
+    if (clinicalReviewForm) {
+      clinicalReviewForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const testCode = document.getElementById('lab-review-test-code').value;
+        if (!testCode) {
+          showInlineAlert('marketplace-feedback', 'Select a diagnostic test first.', 'error');
+          return;
+        }
+        const body = {
+          status: document.getElementById('lab-review-status').value,
+          specimenType: document.getElementById('lab-review-specimen').value.trim(),
+          tubeOrContainer: document.getElementById('lab-review-tube').value.trim(),
+          additive: document.getElementById('lab-review-additive').value.trim(),
+          requiredVolume: document.getElementById('lab-review-volume').value.trim(),
+          collectionMethod: document.getElementById('lab-review-collection').value.trim(),
+          patientPreparation: document.getElementById('lab-review-preparation').value.trim(),
+          precautions: document.getElementById('lab-review-precautions').value.trim(),
+          storageAndTransport: document.getElementById('lab-review-transport').value.trim(),
+          rejectionCriteria: document.getElementById('lab-review-rejection').value.trim(),
+          contraindications: document.getElementById('lab-review-contraindications').value.trim(),
+          methodNotes: document.getElementById('lab-review-method-notes').value.trim() || undefined,
+          reviewNotes: document.getElementById('lab-review-notes').value.trim(),
+        };
+        const submit = document.getElementById('lab-clinical-review-submit');
+        submit.disabled = true;
+        try {
+          await apiRequest('/api/v1/admin/marketplace/lab-master-tests/' + encodeURIComponent(testCode) + '/clinical-review', {
+            method: 'PATCH',
+            body,
+          });
+          showInlineAlert('marketplace-feedback', 'Clinical SOP review saved and audited for ' + testCode + '.', 'success');
+          await loadMarketplaceOperations();
+        } catch (err) {
+          showInlineAlert('marketplace-feedback', err.message, 'error');
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
 
     // Bookings events
     document.getElementById('bookings-filter-form').addEventListener('submit', (ev) => {
@@ -2048,6 +2155,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const label = document.getElementById('storage-status-label');
     const details = document.getElementById('storage-status-details');
     const connectButton = document.getElementById('storage-connect-btn');
+    const healthCheckButton = document.getElementById('storage-health-check-btn');
     if (!state.currentUser || state.currentUser.role !== 'SUPER_ADMIN') {
       showInlineAlert('storage-feedback', 'Access denied: private medical storage is restricted to SUPER_ADMIN.', 'error');
       return;
@@ -2055,6 +2163,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     clearNode(details);
     if (label) label.textContent = 'Checking private storage configuration…';
     if (connectButton) connectButton.disabled = true;
+    if (healthCheckButton) healthCheckButton.disabled = true;
     showInlineAlert('storage-feedback', '', 'info');
     try {
       const status = await apiRequest('/api/v1/admin/storage/google-drive/status');
@@ -2066,6 +2175,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         ['Connected Google account', status.connectedAccountEmail || 'Not connected'],
         ['Private folder', status.rootFolderName || 'AYUVDWAR Medical Reports'],
         ['Last connection time', status.connectedAt ? new Date(status.connectedAt).toLocaleString() : '—'],
+        ['Last health check', status.lastHealthCheckAt ? new Date(status.lastHealthCheckAt).toLocaleString() : 'Not checked'],
+        ['Health check result', status.lastHealthCheckStatus || 'NOT_CHECKED'],
         ['Upload failures recorded', String(status.uploadFailureCount || 0)],
       ];
       rows.forEach(([name, value]) => {
@@ -2083,6 +2194,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         connectButton.disabled = !status.isConfiguredInEnv || !status.hasEncryptionKeyConfigured || status.isReadyForUploads;
         connectButton.textContent = status.isReadyForUploads ? 'Google Drive Connected' : 'Connect Owner Google Drive';
       }
+      if (healthCheckButton) {
+        healthCheckButton.disabled = !status.isReadyForUploads;
+      }
       if (!status.isConfiguredInEnv || !status.hasEncryptionKeyConfigured) {
         showInlineAlert('storage-feedback', 'Server setup is incomplete. Configure the required Google OAuth credentials and token encryption key in Render before connecting.', 'error');
       } else if (status.isReadyForUploads) {
@@ -2094,6 +2208,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       if (label) label.textContent = 'Unable to read storage status.';
       showInlineAlert('storage-feedback', err.message, 'error');
       if (connectButton) connectButton.disabled = true;
+      if (healthCheckButton) healthCheckButton.disabled = true;
     }
   }
 
@@ -2274,6 +2389,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         const labSelections = await apiRequest('/api/v1/admin/marketplace/lab-test-selections');
         renderMarketplaceLabTestSelections(labTestsBox, labSelections);
       }
+      if (caps && caps.canReviewClinicalSops) {
+        try {
+          const clinicalReviewData = await apiRequest('/api/v1/admin/marketplace/lab-master-tests/clinical-review');
+          renderLabClinicalReviewQueue(clinicalReviewData);
+        } catch (reviewErr) {
+          showInlineAlert('marketplace-feedback', 'Clinical SOP review queue: ' + reviewErr.message, 'error');
+        }
+      }
       if (caps && caps.canResolveDisputes) {
         renderMarketplaceDisputesTable(disputesBox, data ? data.disputes : []);
       }
@@ -2296,7 +2419,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
   function renderMarketplaceLabTestSelections(container, selections) {
     clearNode(container);
-    const items = Array.isArray(selections) ? selections : [];
+    const items = Array.isArray(selections)
+      ? selections.filter((item) => (item.status || item.approvalStatus) === 'READY_FOR_REVIEW')
+      : [];
     if (!items.length) {
       container.appendChild(el('div', 'empty-state', 'No lab test selections are awaiting review.'));
       return;
@@ -2364,6 +2489,79 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     container.appendChild(table);
   }
 
+  function renderLabClinicalReviewQueue(data) {
+    const queue = document.getElementById('lab-clinical-review-queue');
+    const summary = document.getElementById('lab-clinical-review-summary');
+    const select = document.getElementById('lab-review-test-code');
+    clearNode(queue);
+    clearNode(summary);
+    clearNode(select);
+    const items = data && Array.isArray(data.items) ? data.items : [];
+    [
+      ['Total tests', data ? data.totalCount : 0],
+      ['Pending review', data ? data.pendingCount : 0],
+      ['Verified', data ? data.verifiedCount : 0],
+      ['Rejected', data ? data.rejectedCount : 0],
+    ].forEach(([label, value]) => {
+      const card = el('div', 'metric-card');
+      card.appendChild(el('div', 'metric-label', label));
+      card.appendChild(el('div', 'metric-value', value));
+      summary.appendChild(card);
+    });
+    const placeholder = el('option', '', 'Select a test to review');
+    placeholder.value = '';
+    select.appendChild(placeholder);
+    items.forEach((item) => {
+      const option = el('option', '', item.testCode + ' — ' + item.englishName);
+      option.value = item.testCode;
+      select.appendChild(option);
+    });
+    if (!items.length) {
+      queue.appendChild(el('div', 'empty-state', 'No diagnostic tests are configured in the master library.'));
+      return;
+    }
+    const table = el('table', 'data-table');
+    const head = el('thead');
+    const header = el('tr');
+    ['Test code', 'Test', 'Category', 'Clinical status', 'Review'].forEach((label) => header.appendChild(el('th', '', label)));
+    head.appendChild(header);
+    table.appendChild(head);
+    const body = el('tbody');
+    items.forEach((item) => {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', item.testCode));
+      tr.appendChild(el('td', '', item.englishName));
+      tr.appendChild(el('td', '', item.category));
+      tr.appendChild(el('td', '', item.clinicalReviewStatus));
+      const actionCell = el('td');
+      const open = el('button', 'btn btn-secondary', 'Open SOP review');
+      open.type = 'button';
+      open.addEventListener('click', () => {
+        select.value = item.testCode;
+        const guide = item.specimenGuide || {};
+        document.getElementById('lab-review-status').value = guide.status === 'REJECTED' ? 'REJECTED' : guide.status === 'VERIFIED' ? 'VERIFIED' : '';
+        document.getElementById('lab-review-specimen').value = guide.specimenType || '';
+        document.getElementById('lab-review-tube').value = guide.vacutainerOrContainer || '';
+        document.getElementById('lab-review-additive').value = guide.additive || '';
+        document.getElementById('lab-review-volume').value = guide.requiredVolume || '';
+        document.getElementById('lab-review-collection').value = guide.collectionMethod || '';
+        document.getElementById('lab-review-preparation').value = guide.patientPreparation || '';
+        document.getElementById('lab-review-precautions').value = guide.precautions || '';
+        document.getElementById('lab-review-transport').value = guide.storageAndTransport || '';
+        document.getElementById('lab-review-rejection').value = guide.rejectionCriteria || '';
+        document.getElementById('lab-review-contraindications').value = guide.contraindications || '';
+        document.getElementById('lab-review-method-notes').value = guide.methodNotes || '';
+        document.getElementById('lab-review-notes').value = guide.reviewNotes || '';
+        document.getElementById('lab-clinical-review-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      actionCell.appendChild(open);
+      tr.appendChild(actionCell);
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    queue.appendChild(table);
+  }
+
   function renderMarketplaceDisputesTable(container, disputes) {
     clearNode(container);
     const pending = (disputes || []).filter((item) => item.status === 'OPEN' || item.status === 'UNDER_ADMIN_REVIEW');
@@ -2396,7 +2594,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     clearNode(container);
     const pending = (accounts || []).filter((account) => account.verificationStatus === 'PENDING_VERIFICATION');
     if (!pending.length) {
-      container.appendChild(el('div', 'empty-state', 'No partner bank accounts are awaiting verification.'));
+      container.appendChild(el('div', 'empty-state', 'No partner UPI payout accounts are awaiting verification.'));
       return;
     }
     const table = el('table', 'data-table');
@@ -2557,8 +2755,16 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       });
 
       if (canApprovePartners) {
-        bar.appendChild(approveBtn);
-        bar.appendChild(suspendBtn);
+        if (p.verificationStatus === 'PENDING_ADMIN_REVIEW') {
+          bar.appendChild(approveBtn);
+        } else if (p.verificationStatus === 'VERIFIED_APPROVED') {
+          bar.appendChild(el('span', 'status-pill', 'Approved'));
+          bar.appendChild(suspendBtn);
+        } else if (p.verificationStatus === 'SUSPENDED') {
+          bar.appendChild(el('span', 'status-pill', 'Suspended'));
+        } else {
+          bar.appendChild(el('span', 'status-pill', p.verificationStatus || 'Under review'));
+        }
       } else {
         actionTd.appendChild(
           el('span', 'status-pill', 'Owner approval required')
@@ -2877,7 +3083,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             showInlineAlert('marketplace-feedback', 'A valid actual bank UTR is required.', 'error');
             return;
           }
-          if (!window.confirm('Confirm the payout has actually been transferred to the partner bank account?')) return;
+          if (!window.confirm('Confirm the payout has actually been transferred to the partner's verified UPI destination?')) return;
           try {
             await apiRequest('/api/v1/admin/marketplace/payout-requests/' + encodeURIComponent(pr.id) + '/settle', {
               method: 'POST',

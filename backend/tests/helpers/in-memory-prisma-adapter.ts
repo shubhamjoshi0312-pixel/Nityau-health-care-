@@ -58,6 +58,8 @@ type MarketplaceTableKey =
   | 'partnerPayoutAccount'
   | 'partnerServiceCatalog'
   | 'partnerLabTestSelection'
+  | 'labClinicalReview'
+  | 'labSampleTracking'
   | 'partnerServicePriceHistory'
   | 'partnerAvailabilitySlot'
   | 'platformCommissionConfig'
@@ -84,6 +86,8 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerPayoutAccount',
   'partnerServiceCatalog',
   'partnerLabTestSelection',
+  'labClinicalReview',
+  'labSampleTracking',
   'partnerServicePriceHistory',
   'partnerAvailabilitySlot',
   'platformCommissionConfig',
@@ -205,6 +209,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     partnerPayoutAccount: new Map(),
     partnerServiceCatalog: new Map(),
     partnerLabTestSelection: new Map(),
+    labClinicalReview: new Map(),
+    labSampleTracking: new Map(),
     partnerServicePriceHistory: new Map(),
     partnerAvailabilitySlot: new Map(),
     platformCommissionConfig: new Map(),
@@ -489,6 +495,13 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       const user = this.usersById.get(found.userId);
       if (!user) return null;
       return { ...found, user: { ...user } };
+    },
+
+    findMany: async ({ where }) => {
+      const ids = where?.id?.in ? new Set(where.id.in) : null;
+      return Array.from(this.patientsById.values())
+        .filter((patient) => !ids || ids.has(patient.id))
+        .map((patient) => ({ ...patient }));
     },
 
     create: async ({ data }) => {
@@ -1266,6 +1279,13 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         if (row.partnerProfileId === candidate.partnerProfileId && row.serviceCode === candidate.serviceCode) {
           throw createUniqueConstraintError(['partnerProfileId', 'serviceCode']);
         }
+      } else if (table === 'labSampleTracking') {
+        if (row.marketplaceBookingId === candidate.marketplaceBookingId) {
+          throw createUniqueConstraintError(['marketplaceBookingId']);
+        }
+        if (row.sampleBarcode === candidate.sampleBarcode) {
+          throw createUniqueConstraintError(['sampleBarcode']);
+        }
       } else if (table === 'partnerServiceCatalog') {
         if (
           row.partnerProfileId === candidate.partnerProfileId &&
@@ -1817,6 +1837,47 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
           matchesWhereClause(item, args?.where)
         ).length;
       },
+
+      upsert: async ({
+        where,
+        create,
+        update,
+      }: {
+        where: Record<string, unknown>;
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      }) => {
+        const store = this.marketplaceStores[table];
+        const existing = Array.from(store.values()).find((item) =>
+          matchesWhereClause(item, where)
+        );
+        if (!existing) {
+          const id = (create.id as string | undefined) ?? crypto.randomUUID();
+          const now = new Date();
+          const record = {
+            ...create,
+            id,
+            createdAt: (create.createdAt as Date | undefined) ?? now,
+            updatedAt: (create.updatedAt as Date | undefined) ?? now,
+          };
+          this.enforceMarketplaceConstraints(table, record);
+          store.set(id, record);
+          return { ...record };
+        }
+        const patch: Record<string, any> = {};
+        for (const [key, value] of Object.entries(update)) {
+          if (value === undefined) continue;
+          if (value && typeof value === 'object' && !(value instanceof Date) && 'increment' in value) {
+            patch[key] = (typeof existing[key] === 'number' ? existing[key] : 0) + Number((value as any).increment);
+          } else {
+            patch[key] = value;
+          }
+        }
+        const updated = { ...existing, ...patch, updatedAt: new Date() };
+        this.enforceMarketplaceConstraints(table, updated, existing.id);
+        store.set(existing.id, updated);
+        return { ...updated };
+      },
     };
   }
 
@@ -1824,6 +1885,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   partnerPayoutAccount = this.createMarketplaceDelegate('partnerPayoutAccount');
   partnerServiceCatalog = this.createMarketplaceDelegate('partnerServiceCatalog');
   partnerLabTestSelection = this.createMarketplaceDelegate('partnerLabTestSelection');
+  labClinicalReview = this.createMarketplaceDelegate('labClinicalReview');
+  labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
   partnerServicePriceHistory = this.createMarketplaceDelegate('partnerServicePriceHistory');
   partnerAvailabilitySlot = this.createMarketplaceDelegate('partnerAvailabilitySlot');
   platformCommissionConfig = this.createMarketplaceDelegate('platformCommissionConfig');

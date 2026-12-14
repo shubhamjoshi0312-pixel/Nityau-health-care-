@@ -80,6 +80,29 @@ export const uploadPatientMedicalRecordSchema = z.object({
   grantCareRecordConsent: z.boolean().optional(),
 });
 
+export const LAB_SAMPLE_STATUSES = [
+  'SAMPLE_COLLECTED',
+  'RECEIVED_AT_LAB',
+  'PROCESSING',
+  'REPORT_READY',
+  'RECOLLECTION_REQUIRED',
+  'REJECTED',
+] as const;
+
+export type LabSampleStatusType = (typeof LAB_SAMPLE_STATUSES)[number];
+
+export const LAB_SAMPLE_TYPES = [
+  'BLOOD',
+  'URINE',
+  'SWAB',
+  'STOOL',
+  'SPUTUM',
+  'BIOPSY',
+  'OTHER',
+] as const;
+
+export type LabSampleTypeValue = (typeof LAB_SAMPLE_TYPES)[number];
+
 export const uploadLabPartnerReportSchema = z.object({
   bookingId: z.string().uuid('bookingId must be a valid UUID'),
   patientId: z.string().trim().optional(),
@@ -118,6 +141,51 @@ export const uploadLabPartnerReportSchema = z.object({
     .string()
     .trim()
     .min(8, 'Lab report file content is required'),
+  sampleBarcode: z
+    .string()
+    .trim()
+    .min(4, 'Sample barcode must be at least 4 characters')
+    .max(64, 'Sample barcode must not exceed 64 characters')
+    .regex(/^[A-Za-z0-9._-]+$/, 'Sample barcode may only contain letters, digits, dots, underscores, and hyphens')
+    .optional()
+    .nullable(),
+  sampleType: z.enum(LAB_SAMPLE_TYPES).optional().nullable(),
+  replaceExisting: z.boolean().optional().default(false),
+});
+
+export const updateLabSampleStatusSchema = z.object({
+  sampleType: z.enum(LAB_SAMPLE_TYPES).optional().default('BLOOD'),
+  sampleBarcode: z
+    .string()
+    .trim()
+    .min(4, 'Sample barcode must be at least 4 characters')
+    .max(64, 'Sample barcode must not exceed 64 characters')
+    .regex(/^[A-Za-z0-9._-]+$/, 'Sample barcode may only contain letters, digits, dots, underscores, and hyphens'),
+  status: z.enum(LAB_SAMPLE_STATUSES),
+  reason: z.string().trim().max(400).optional().nullable(),
+  collectionMode: z.enum(['HOME_COLLECTION', 'LAB_WALK_IN']).optional().default('HOME_COLLECTION'),
+  collectorName: z.string().trim().max(120).optional().nullable(),
+  collectorMobile: z.string().trim().regex(/^[6-9][0-9]{9}$/).optional().nullable(),
+  collectorPhone: z.string().trim().regex(/^[6-9][0-9]{9}$/).optional().nullable(),
+  collectionAddress: z.string().trim().max(300).optional().nullable(),
+  notes: z.string().trim().max(500).optional().nullable(),
+}).superRefine((data, ctx) => {
+  if (
+    (data.status === 'RECOLLECTION_REQUIRED' || data.status === 'REJECTED') &&
+    (!data.reason || data.reason.trim().length < 5)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['reason'],
+      message: 'A clinical reason of at least 5 characters is required for recollection or rejection.',
+    });
+  }
+});
+
+export const listLabPartnerDashboardQuerySchema = z.object({
+  bookingStatus: z.string().trim().max(80).optional(),
+  sampleStatus: z.enum(LAB_SAMPLE_STATUSES).optional(),
+  search: z.string().trim().max(120).optional(),
 });
 
 export const createMedicalDocumentShareSchema = z.object({

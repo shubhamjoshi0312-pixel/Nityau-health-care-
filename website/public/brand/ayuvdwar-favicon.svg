@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AYUVDWAR Favicon">
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#064B38" stroke="#D7B66D" stroke-width="2"/>
+  <path d="M15 51 V28 C15 17.5 22.5 10 32 10 C41.5 10 49 17.5 49 28 V51 H43 V28 C43 21 38 16 32 16 C26 16 21 21 21 28 V51 Z" fill="#E9F3ED"/>
+  <path d="M22 51 V28.5 C22 22.5 26.5 18 32 18 C37.5 18 42 22.5 42 28.5 V51 Z" fill="#F7F9F7"/>
+  <rect x="11" y="50" width="42" height="3.5" rx="1.75" fill="#D7B66D"/>
+  <path d="M32 47 C32 37 23.5 32 23.5 25.5 C30 25.5 32 31.5 32 38 C32 30 35 23 41.5 22.5 C41.5 30.5 32 36.5 32 47 Z" fill="#087A55"/>
+  <path d="M30.5 19.5 H33.5 V22 H36 V25 H33.5 V27.5 H30.5 V25 H28 V22 H30.5 Z" fill="#087A55"/>
+</svg>

@@ -16,6 +16,8 @@ export interface StorageProviderStatusSummary {
   connectedAt: string | null;
   revokedByAdminUserId: string | null;
   revokedAt: string | null;
+  lastHealthCheckAt: string | null;
+  lastHealthCheckStatus: string | null;
   uploadFailureCount: number;
   lastErrorCode: string | null;
   lastErrorMessage: string | null;
@@ -56,6 +58,8 @@ export interface IPrivateMedicalStorageProvider {
   readonly providerType: StorageProviderKind;
 
   getConnectionStatus(): Promise<StorageProviderStatusSummary>;
+
+  checkConnectionHealth(input: { adminUserId: string }): Promise<StorageProviderStatusSummary>;
 
   createAuthorizationUrl(adminUserId: string): Promise<{
     authorizationUrl: string;

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-labelledby="ayuvdwar-og-title">
+  <title id="ayuvdwar-og-title">AYUVDWAR (आयुव्द्वार) — स्वास्थ्य सेवा, आपके द्वार | NityaAyu.co.in</title>
+  <defs>
+    <linearGradient id="og-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#064B38"/>
+      <stop offset="100%" stop-color="#087A55"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#og-bg)"/>
+  <circle cx="1060" cy="110" r="240" fill="#E9F3ED" fill-opacity="0.06"/>
+  <circle cx="140" cy="540" r="210" fill="#D7B66D" fill-opacity="0.08"/>
+  <rect x="44" y="44" width="1112" height="542" rx="32" fill="none" stroke="#D7B66D" stroke-width="2" stroke-opacity="0.55"/>
+  <!-- Emblem on Left -->
+  <g transform="translate(110, 155) scale(2.4)">
+    <rect x="6" y="6" width="116" height="116" rx="30" fill="#064B38" stroke="#D7B66D" stroke-width="3.5"/>
+    <path d="M30 102 V56 C30 35 45 20 64 20 C83 20 98 35 98 56 V102 H86 V56 C86 42 76 32 64 32 C52 32 42 42 42 56 V102 Z" fill="#E9F3ED"/>
+    <path d="M44 102 V57 C44 45 53 36 64 36 C75 36 84 45 84 57 V102 Z" fill="#F7F9F7"/>
+    <rect x="22" y="100" width="84" height="6" rx="3" fill="#D7B66D"/>
+    <path d="M64 95 C64 74 47 64 47 51 C60 51 64 63 64 76 C64 60 70 46 83 45 C83 61 64 73 64 95 Z" fill="#087A55"/>
+    <path d="M64 96 V54" stroke="#064B38" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M61 40 H67 V45 H72 V51 H67 V56 H61 V51 H56 V45 H61 Z" fill="#087A55"/>
+  </g>
+  <!-- Brand Typography on Right -->
+  <text x="460" y="225" fill="#F7F9F7" font-family="'Plus Jakarta Sans', 'Segoe UI', sans-serif" font-size="76" font-weight="800" letter-spacing="2">AYUVDWAR</text>
+  <text x="460" y="295" fill="#D7B66D" font-family="'Noto Sans Devanagari', sans-serif" font-size="48" font-weight="700">आयुव्द्वार हेल्थकेयर</text>
+  <rect x="460" y="324" width="610" height="3" rx="1.5" fill="#D7B66D" opacity="0.7"/>
+  <text x="460" y="382" fill="#E9F3ED" font-family="'Noto Sans Devanagari', sans-serif" font-size="36" font-weight="700">स्वास्थ्य सेवा, आपके द्वार</text>
+  <text x="460" y="434" fill="#F7F9F7" font-family="'Plus Jakarta Sans', sans-serif" font-size="22" font-weight="600" opacity="0.92">Doctor Consultations • Diagnostic Labs • Home Nursing • Medical Records</text>
+  <rect x="460" y="468" width="350" height="44" rx="22" fill="#F7F9F7" fill-opacity="0.14" stroke="#D7B66D" stroke-width="1.5"/>
+  <text x="635" y="497" text-anchor="middle" fill="#D7B66D" font-family="'Plus Jakarta Sans', sans-serif" font-size="18" font-weight="700" letter-spacing="1.2">NityaAyu.co.in</text>
+</svg>

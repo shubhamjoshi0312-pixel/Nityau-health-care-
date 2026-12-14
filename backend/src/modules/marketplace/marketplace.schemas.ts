@@ -263,6 +263,7 @@ export const createMarketplaceBookingSchema = z
     partnerProfileId: z.string().uuid(),
     serviceCatalogId: z.string().uuid(),
     availabilitySlotId: z.string().uuid(),
+    fulfillmentMode: z.enum(['HOME_SAMPLE_COLLECTION', 'CENTER_VISIT']).optional(),
     patientAddress: z.string().trim().min(5).max(500).optional(),
     clinicalNotes: z.string().trim().max(1000).optional(),
   })
@@ -445,6 +446,92 @@ export const adminResolveDisputeTicketSchema = z
       DisputeTicketStatus.CLOSED,
     ]),
     resolutionNotes: z.string().trim().min(5).max(800),
+  })
+  .strict();
+
+
+export const selectLabMasterTestSchema = z
+  .object({
+    testCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9_\-]{3,40}$/, 'Invalid master test code format'),
+    basePricePaise: z.number().int().min(100).max(50_000_000),
+    homeCollectionAvailable: z.boolean().default(false),
+    centerVisitAvailable: z.boolean().default(true),
+    homeVisitFeePaise: z.number().int().min(0).max(5_000_000).default(0),
+    turnaroundHours: z.number().int().min(1).max(720).optional(),
+    durationMinutes: z.number().int().min(10).max(720).optional(),
+    customPreparationInstructions: z.string().trim().max(500).optional(),
+    isEnabled: z.boolean().default(true),
+    submitForApproval: z.boolean().default(true),
+  })
+  .strict();
+
+export const updateLabMasterTestSchema = z
+  .object({
+    basePricePaise: z.number().int().min(100).max(50_000_000).optional(),
+    homeCollectionAvailable: z.boolean().optional(),
+    centerVisitAvailable: z.boolean().optional(),
+    homeVisitFeePaise: z.number().int().min(0).max(5_000_000).optional(),
+    turnaroundHours: z.number().int().min(1).max(720).optional(),
+    durationMinutes: z.number().int().min(10).max(720).optional(),
+    customPreparationInstructions: z.string().trim().max(500).nullable().optional(),
+    isEnabled: z.boolean().optional(),
+    submitForApproval: z.boolean().optional(),
+    priceChangeReason: z.string().trim().min(3).max(300).optional(),
+  })
+  .strict();
+
+export const saveLabClinicalReviewSchema = z
+  .object({
+    status: z.enum(['VERIFIED', 'REJECTED']),
+    specimenType: z.string().trim().min(2).max(250).optional(),
+    tubeOrContainer: z.string().trim().min(2).max(250).optional(),
+    additive: z.string().trim().min(2).max(250).optional(),
+    requiredVolume: z.string().trim().min(2).max(150).optional(),
+    collectionMethod: z.string().trim().min(5).max(1000).optional(),
+    patientPreparation: z.string().trim().min(5).max(1000).optional(),
+    precautions: z.string().trim().min(5).max(1000).optional(),
+    storageAndTransport: z.string().trim().min(5).max(1000).optional(),
+    rejectionCriteria: z.string().trim().min(5).max(1000).optional(),
+    contraindications: z.string().trim().min(5).max(1000).optional(),
+    methodNotes: z.string().trim().max(1000).optional(),
+    reviewNotes: z.string().trim().min(5).max(1000),
+  })
+  .strict()
+  .superRefine((data, context) => {
+    if (data.status !== 'VERIFIED') return;
+    const requiredFields = [
+      'specimenType',
+      'tubeOrContainer',
+      'additive',
+      'requiredVolume',
+      'collectionMethod',
+      'patientPreparation',
+      'precautions',
+      'storageAndTransport',
+      'rejectionCriteria',
+      'contraindications',
+    ] as const;
+    for (const field of requiredFields) {
+      if (!data[field]) {
+        context.addIssue({
+          code: 'custom',
+          path: [field],
+          message: 'A qualified reviewer must supply this field before verification.',
+        });
+      }
+    }
+  });
+
+
+export const labMasterTestSearchQuerySchema = z
+  .object({
+    category: z.string().trim().max(60).optional(),
+    itemType: z.string().trim().max(40).optional(),
+    search: z.string().trim().max(120).optional(),
+    homeCollectionOnly: z
+      .union([z.boolean(), z.string()])
+      .optional()
+      .transform((value) => value === true || value === 'true'),
   })
   .strict();
 

@@ -35,6 +35,63 @@ import kotlinx.coroutines.launch
  * 6. View booking status & history, submit Manual UTR payments (`PAYMENT_PENDING_VERIFICATION` until
  *    Finance Admin verification), and view patient-only 6-digit Completion OTP or confirm completion.
  */
+private fun marketplaceBookingStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING_PAYMENT" -> if (isHindi) "भुगतान बाकी" else "Payment pending"
+  "PAYMENT_SUBMITTED_AWAITING_VERIFICATION" -> if (isHindi) "भुगतान सत्यापन बाकी" else "Payment awaiting verification"
+  "CONFIRMED" -> if (isHindi) "नई बुकिंग" else "New booking"
+  "PARTNER_ACCEPTED" -> if (isHindi) "पार्टनर ने स्वीकार किया" else "Accepted by provider"
+  "PARTNER_REJECTED" -> if (isHindi) "पार्टनर ने अस्वीकार की" else "Declined by provider"
+  "IN_PROGRESS" -> if (isHindi) "सेवा जारी" else "In progress"
+  "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" -> if (isHindi) "आपकी पुष्टि बाकी" else "Awaiting your confirmation"
+  "UNRESPONSIVE_ESCALATED_ADMIN_REVIEW" -> if (isHindi) "एडमिन समीक्षा में" else "Under administrator review"
+  "COMPLETED" -> if (isHindi) "पूर्ण" else "Completed"
+  "CANCELLED_BY_PATIENT" -> if (isHindi) "आपने रद्द की" else "Cancelled by you"
+  "CANCELLED_BY_PARTNER" -> if (isHindi) "पार्टनर ने रद्द की" else "Cancelled by provider"
+  "CANCELLED_BY_ADMIN" -> if (isHindi) "एडमिन ने रद्द की" else "Cancelled by administrator"
+  "EXPIRED_UNPAID" -> if (isHindi) "भुगतान न होने से समाप्त" else "Expired — payment not received"
+  "DISPUTED" -> if (isHindi) "विवाद समीक्षा में" else "Under dispute review"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun marketplacePaymentStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "UNPAID" -> if (isHindi) "भुगतान बाकी" else "Unpaid"
+  "PAYMENT_PENDING_VERIFICATION" -> if (isHindi) "भुगतान सत्यापन बाकी" else "Payment verification pending"
+  "PAID_VERIFIED" -> if (isHindi) "भुगतान सत्यापित" else "Payment verified"
+  "PAYMENT_FAILED" -> if (isHindi) "भुगतान विफल" else "Payment failed"
+  "REFUND_PENDING" -> if (isHindi) "रिफंड लंबित" else "Refund pending"
+  "PARTIALLY_REFUNDED" -> if (isHindi) "आंशिक रिफंड" else "Partially refunded"
+  "FULLY_REFUNDED" -> if (isHindi) "पूरा रिफंड" else "Fully refunded"
+  else -> if (isHindi) "भुगतान स्थिति अपडेट आवश्यक" else "Payment status update required"
+}
+
+private fun marketplaceRefundStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "NONE" -> if (isHindi) "रिफंड नहीं" else "No refund"
+  "REFUND_REQUESTED" -> if (isHindi) "रिफंड अनुरोध भेजा गया" else "Refund requested"
+  "REFUND_APPROVED" -> if (isHindi) "रिफंड स्वीकृत" else "Refund approved"
+  "REFUND_PROCESSING" -> if (isHindi) "रिफंड प्रक्रिया में" else "Refund processing"
+  "REFUND_GATEWAY_RECONCILIATION_REQUIRED" -> if (isHindi) "रिफंड जाँच लंबित" else "Refund reconciliation required"
+  "REFUND_COMPLETED" -> if (isHindi) "रिफंड पूरा" else "Refund completed"
+  "REFUND_REJECTED" -> if (isHindi) "रिफंड अस्वीकार" else "Refund rejected"
+  "REFUND_FAILED" -> if (isHindi) "रिफंड विफल" else "Refund failed"
+  else -> if (isHindi) "रिफंड स्थिति अपडेट आवश्यक" else "Refund status update required"
+}
+
+private fun paymentVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING" -> if (isHindi) "सत्यापन लंबित" else "Verification pending"
+  "VERIFIED" -> if (isHindi) "सत्यापित" else "Verified"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun marketplaceDeliveryModeLabel(value: String, isHindi: Boolean): String = when (value) {
+  "HOME_VISIT", "HOME_COLLECTION" -> if (isHindi) "घर पर सेवा / सैंपल कलेक्शन" else "Home visit / sample collection"
+  "CLINIC_OR_FACILITY", "CENTER_VISIT", "LAB_WALK_IN" -> if (isHindi) "केंद्र पर सेवा" else "At the centre"
+  "TELECONSULTATION" -> if (isHindi) "वीडियो परामर्श" else "Video consultation"
+  "SAMPLE_PICKUP" -> if (isHindi) "सैंपल कलेक्शन" else "Sample collection"
+  "MEDICINE_DELIVERY" -> if (isHindi) "दवा डिलीवरी" else "Medicine delivery"
+  else -> if (isHindi) "सेवा का तरीका" else "Service mode"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PatientMarketplaceSection(
@@ -119,6 +176,7 @@ fun PatientMarketplaceSection(
 
   var selectedCatalogItemForBooking by remember { mutableStateOf<RemoteMarketplaceCatalogItemDto?>(null) }
   var selectedSlotIdForBooking by remember { mutableStateOf<String?>(null) }
+  var selectedLabFulfillmentMode by remember { mutableStateOf("HOME_SAMPLE_COLLECTION") }
   var bookingAddressInput by remember { mutableStateOf("") }
   var bookingClinicalNotesInput by remember { mutableStateOf("") }
 
@@ -129,8 +187,8 @@ fun PatientMarketplaceSection(
   fun loadCatalogAndBookings(categoryOverride: String? = selectedCategoryCode) {
     if (!isServerSessionActive) {
       catalogState = RemoteResourceState.OfflineLocalOnly(
-        noticeEn = "Local Offline / Sandbox Mode: Connect to the NityaAyu backend server and sign in to browse verified partners.",
-        noticeHi = "लोकल ऑफ़लाइन / सैंडबॉक्स मोड: सत्यापित पार्टनर्स देखने के लिए नित्यायु सर्वर से जुड़ें और लॉगिन करें।"
+        noticeEn = "Local Offline / Sandbox Mode: Connect to the AYUVDWAR backend server and sign in to browse verified partners.",
+        noticeHi = "लोकल ऑफ़लाइन / सैंडबॉक्स मोड: सत्यापित पार्टनर्स देखने के लिए आयुव्द्वार सर्वर से जुड़ें और लॉगिन करें।"
       )
       bookingsState = RemoteResourceState.OfflineLocalOnly(
         noticeEn = "No server marketplace bookings loaded in offline mode.",
@@ -701,10 +759,13 @@ fun PatientMarketplaceSection(
                   }
 
                   Text(
-                    text = if (isHindi)
-                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • मोड: ${svc.deliveryMode}"
+                    text = if (partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode)
+                      if (isHindi) "मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • घर से सैंपल लेने पर अतिरिक्त शुल्क लागू"
+                      else "Base price: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Home collection fee applies only if selected"
+                    else if (isHindi)
+                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • मोड: ${marketplaceDeliveryModeLabel(svc.deliveryMode, true)}"
                     else
-                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: ${svc.deliveryMode}",
+                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: ${marketplaceDeliveryModeLabel(svc.deliveryMode, false)}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = TealPrimary
@@ -729,6 +790,7 @@ fun PatientMarketplaceSection(
                       onClick = {
                         selectedCatalogItemForBooking = item
                         selectedSlotIdForBooking = item.availableSlots.first().id
+                        selectedLabFulfillmentMode = if (svc.homeCollectionAvailable) "HOME_SAMPLE_COLLECTION" else "CENTER_VISIT"
                       },
                       colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                       shape = RoundedCornerShape(8.dp),
@@ -736,9 +798,9 @@ fun PatientMarketplaceSection(
                     ) {
                       Text(
                         text = if (isHindi)
-                          "स्लॉट चुनें और बुक करें (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})"
+                          "स्लॉट चुनें और बुक करें (${BackendMarketplaceRepository.formatPaiseToInr(if (partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode) svc.basePricePaise else svc.totalIndicativePricePaise)})"
                         else
-                          "Select Slot & Book (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})",
+                          "Select Slot & Book (${BackendMarketplaceRepository.formatPaiseToInr(if (partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode) svc.basePricePaise else svc.totalIndicativePricePaise)})",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                       )
@@ -764,6 +826,15 @@ fun PatientMarketplaceSection(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
           ) {
+            val isLabBooking = partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode
+            val isHomeSampleCollection = isLabBooking && selectedLabFulfillmentMode == "HOME_SAMPLE_COLLECTION"
+            val quotedHomeFee = if (isLabBooking) {
+              if (isHomeSampleCollection) svc.homeVisitFeePaise else 0L
+            } else if (svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")) {
+              svc.homeVisitFeePaise
+            } else {
+              0L
+            }
             Text(
               text = if (isHindi)
                 "बुकिंग विवरण और मूल्य विभाजन (Booking Breakdown)"
@@ -773,17 +844,57 @@ fun PatientMarketplaceSection(
               fontSize = 14.sp,
               color = TealDark
             )
+            if (isLabBooking) {
+              Text(
+                text = if (isHindi) "जाँच कहाँ करवानी है?" else "Where would you like the test?",
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                color = TextDark
+              )
+              if (svc.homeCollectionAvailable) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  RadioButton(
+                    selected = isHomeSampleCollection,
+                    onClick = { selectedLabFulfillmentMode = "HOME_SAMPLE_COLLECTION" }
+                  )
+                  Text(if (isHindi) "घर से सैंपल कलेक्शन" else "Home sample collection", fontSize = 12.sp)
+                }
+              }
+              if (svc.centerVisitAvailable) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  RadioButton(
+                    selected = selectedLabFulfillmentMode == "CENTER_VISIT",
+                    onClick = { selectedLabFulfillmentMode = "CENTER_VISIT" }
+                  )
+                  Text(if (isHindi) "लैब सेंटर पर जाँच" else "Visit laboratory center", fontSize = 12.sp)
+                }
+              }
+              if (selectedLabFulfillmentMode == "CENTER_VISIT" && !partner.clinicAddress.isNullOrBlank()) {
+                Text(
+                  text = if (isHindi) "लैब का पता: ${partner.clinicAddress}" else "Laboratory address: ${partner.clinicAddress}",
+                  fontSize = 11.sp,
+                  color = TextDark
+                )
+              }
+            }
             Text(
               text = "${if (isHindi) svc.serviceNameHi else svc.serviceNameEn} • ${partner.displayName} (VERIFIED_APPROVED)",
               fontSize = 12.sp,
               fontWeight = FontWeight.SemiBold,
               color = TextDark
             )
+            if (!svc.preparationInstructionsEn.isNullOrBlank()) {
+              Text(
+                text = svc.preparationInstructionsEn,
+                fontSize = 11.sp,
+                color = TextMuted
+              )
+            }
             Text(
               text = if (isHindi)
-                "सेवा शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise, true)} = कुल अंतिम राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)}"
+                "सेवा शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + लागू होम कलेक्शन शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(quotedHomeFee, true)} = कुल: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise + quotedHomeFee, true)}"
               else
-                "Base Service: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise, true)} = Final Payable Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)}",
+                "Base Service: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + Applicable Home Collection Fee: ${BackendMarketplaceRepository.formatPaiseToInr(quotedHomeFee, true)} = Total: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise + quotedHomeFee, true)}",
               fontSize = 12.sp,
               color = TextDark
             )
@@ -814,18 +925,20 @@ fun PatientMarketplaceSection(
               }
             }
 
-            OutlinedTextField(
-              value = bookingAddressInput,
-              onValueChange = { bookingAddressInput = it },
-              label = {
-                Text(
-                  if (isHindi) "सेवा का पता (Address for Home Visit / Delivery)" else "Service / Home Visit Address",
-                  fontSize = 12.sp
-                )
-              },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth().testTag("marketplace_booking_address_input")
-            )
+            if (!isLabBooking || isHomeSampleCollection) {
+              OutlinedTextField(
+                value = bookingAddressInput,
+                onValueChange = { bookingAddressInput = it },
+                label = {
+                  Text(
+                    if (isHindi) "मरीज का पूरा पता ${if (isHomeSampleCollection) "*" else "(यदि लागू हो)"}" else "Patient service address ${if (isHomeSampleCollection) "*" else "(if applicable)"}",
+                    fontSize = 12.sp
+                  )
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("marketplace_booking_address_input")
+              )
+            }
 
             OutlinedTextField(
               value = bookingClinicalNotesInput,
@@ -841,13 +954,18 @@ fun PatientMarketplaceSection(
             )
 
             suspend fun executeConfirmedMarketplaceBooking(slotId: String) {
+              if (isHomeSampleCollection && bookingAddressInput.trim().length < 5) {
+                actionFeedbackBanner = false to (if (isHindi) "घर से सैंपल कलेक्शन के लिए पूरा पता आवश्यक है।" else "A complete address is required for home sample collection.")
+                return
+              }
               isSubmittingAction = true
               val res = resolvedRepository.createBooking(
                 CreateMarketplaceBookingInput(
                   partnerProfileId = partner.id,
                   serviceCatalogId = svc.id,
                   availabilitySlotId = slotId,
-                  patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() },
+                  fulfillmentMode = if (isLabBooking) selectedLabFulfillmentMode else null,
+                  patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() && (!isLabBooking || isHomeSampleCollection) },
                   clinicalNotes = bookingClinicalNotesInput.trim().takeIf { it.isNotEmpty() }
                 )
               )
@@ -893,8 +1011,8 @@ fun PatientMarketplaceSection(
                 purpose = "MARKETPLACE_SERVICE_DELIVERY",
                 titleEn = "Partner Healthcare Data-Sharing Consent",
                 titleHi = "स्वास्थ्य पार्टनर डेटा साझाकरण सहमति",
-                explanationEn = "To confirm your booking with ${partner.displayName}, NityaAyu must share your booking details, service address, and optional clinical notes with this verified healthcare partner.",
-                explanationHi = "${partner.displayName} के साथ आपकी बुकिंग की पुष्टि करने के लिए, नित्यायु को आपका बुकिंग विवरण, सेवा पता और क्लिनिकल नोट्स इस सत्यापित स्वास्थ्य पार्टनर के साथ साझा करने की अनुमति चाहिए।",
+                explanationEn = "To confirm your booking with ${partner.displayName}, AYUVDWAR must share your booking details, service address, and optional clinical notes with this verified healthcare partner.",
+                explanationHi = "${partner.displayName} के साथ आपकी बुकिंग की पुष्टि करने के लिए, आयुव्द्वार को आपका बुकिंग विवरण, सेवा पता और क्लिनिकल नोट्स इस सत्यापित स्वास्थ्य पार्टनर के साथ साझा करने की अनुमति चाहिए।",
                 dataSharedSummaryEn = "Data shared: Patient name/contact, selected service (${svc.serviceNameEn}), address, and optional clinical notes. You can withdraw this consent anytime.",
                 dataSharedSummaryHi = "साझा डेटा: मरीज का नाम/संपर्क, चयनित सेवा (${svc.serviceNameHi.ifBlank { svc.serviceNameEn }}), सेवा का पता और ऐच्छिक क्लिनिकल नोट्स। आप इस सहमति को कभी भी वापस ले सकते हैं।",
                 onGrantConsent = {
@@ -1070,7 +1188,7 @@ fun PatientMarketplaceSection(
                       color = TextDark
                     )
                     StatusPill(
-                      text = booking.bookingStatus,
+                      text = marketplaceBookingStatusLabel(booking.bookingStatus, isHindi),
                       bg = if (booking.bookingStatus == "COMPLETED") SuccessLight else WarningLight,
                       textColor = if (booking.bookingStatus == "COMPLETED") SuccessGreen else WarningAmber
                     )
@@ -1087,9 +1205,9 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "भुगतान स्थिति: ${booking.paymentStatus} • रिफंड स्थिति: ${booking.refundStatus}"
+                      "भुगतान स्थिति: ${marketplacePaymentStatusLabel(booking.paymentStatus, true)} • रिफंड स्थिति: ${marketplaceRefundStatusLabel(booking.refundStatus, true)}"
                     else
-                      "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
+                      "Payment Status: ${marketplacePaymentStatusLabel(booking.paymentStatus, false)} • Refund Status: ${marketplaceRefundStatusLabel(booking.refundStatus, false)}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
@@ -1152,9 +1270,9 @@ fun PatientMarketplaceSection(
                                    is BackendApiResult.Success -> {
                                      actionFeedbackBanner = true to (
                                        if (isHindi)
-                                         "UTR (${payRes.data.utrOrBankReference}) जमा किया गया। स्थिति: ${payRes.data.verificationStatus} (Finance Admin सत्यापन प्रतीक्षित)।"
+                                         "UTR (${payRes.data.utrOrBankReference}) जमा किया गया। स्थिति: ${paymentVerificationLabel(payRes.data.verificationStatus, true)}।"
                                        else
-                                         "UTR (${payRes.data.utrOrBankReference}) submitted. Status: ${payRes.data.verificationStatus} (Awaiting Finance Admin verification)."
+                                         "UTR (${payRes.data.utrOrBankReference}) submitted. Status: ${paymentVerificationLabel(payRes.data.verificationStatus, false)}."
                                        )
                                      loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                                    }
@@ -1232,7 +1350,7 @@ fun PatientMarketplaceSection(
                         coroutineScope.launch {
                           val confRes = resolvedRepository.confirmServiceCompletionByPatient(
                             bookingId = booking.id,
-                            confirmationNotes = "Confirmed directly by patient in NityaAyu Android app"
+                            confirmationNotes = "Confirmed directly by patient in AYUVDWAR Android app"
                           )
                           isSubmittingAction = false
                           if (confRes is BackendApiResult.Success) {

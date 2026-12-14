@@ -2903,9 +2903,23 @@ private fun SmartMedicalMemoryTimeline(
     val notes: String,
     val source: String
   )
+  data class LabSampleRow(
+    val id: String,
+    val bookingId: String,
+    val sampleBarcode: String,
+    val sampleType: String,
+    val status: String,
+    val statusReason: String,
+    val updatedAt: String
+  )
+  data class MedicalRecordsPayload(
+    val items: List<MedicalRecordRow>,
+    val sampleTrackings: List<LabSampleRow>
+  )
 
   var searchText by remember { mutableStateOf("") }
   var rows by remember { mutableStateOf<List<MedicalRecordRow>>(emptyList()) }
+  var sampleRows by remember { mutableStateOf<List<LabSampleRow>>(emptyList()) }
   var isLoading by remember { mutableStateOf(false) }
   var hasLoaded by remember { mutableStateOf(false) }
   var errorText by remember { mutableStateOf<String?>(null) }
@@ -3021,7 +3035,7 @@ private fun SmartMedicalMemoryTimeline(
           requiresAuth = true,
           responseParser = { json ->
             val items = json.optJSONArray("items")
-            buildList {
+            val parsedItems = buildList {
               if (items != null) {
                 for (index in 0 until items.length()) {
                   val item = items.optJSONObject(index) ?: continue
@@ -3040,10 +3054,31 @@ private fun SmartMedicalMemoryTimeline(
                 }
               }
             }
+            val sampleTrackingJson = json.optJSONArray("sampleTrackings")
+            val parsedSamples = buildList {
+              if (sampleTrackingJson != null) {
+                for (index in 0 until sampleTrackingJson.length()) {
+                  val item = sampleTrackingJson.optJSONObject(index) ?: continue
+                  add(
+                    LabSampleRow(
+                      id = item.optString("id"),
+                      bookingId = item.optString("bookingId").ifBlank { item.optString("marketplaceBookingId") },
+                      sampleBarcode = item.optString("sampleBarcode"),
+                      sampleType = item.optString("sampleType"),
+                      status = item.optString("status"),
+                      statusReason = item.optString("statusReason"),
+                      updatedAt = item.optString("updatedAt")
+                    )
+                  )
+                }
+              }
+            }
+            MedicalRecordsPayload(parsedItems, parsedSamples)
           }
         )) {
           is BackendApiResult.Success -> {
-            rows = result.data
+            rows = result.data.items
+            sampleRows = result.data.sampleTrackings
             hasLoaded = true
           }
           is BackendApiResult.Unauthorized -> {
@@ -3367,6 +3402,62 @@ private fun SmartMedicalMemoryTimeline(
         }
         downloadMessage?.let {
           Text(it, color = if (it.contains("सेव हो गई") || it.contains("saved", ignoreCase = true)) StaffNavy else MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+        if (sampleRows.isNotEmpty()) {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          Text(
+            if (isHindi) "लैब सैंपल की स्थिति" else "Lab Sample Tracking",
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            color = TextDark
+          )
+          sampleRows.forEach { sample ->
+            val statusLabel = when (sample.status) {
+              "SAMPLE_COLLECTED" -> if (isHindi) "सैंपल ले लिया गया" else "Sample collected"
+              "RECEIVED_AT_LAB" -> if (isHindi) "लैब में पहुँच गया" else "Received at lab"
+              "PROCESSING" -> if (isHindi) "जाँच चल रही है" else "Processing"
+              "REPORT_READY" -> if (isHindi) "रिपोर्ट तैयार" else "Report ready"
+              "RECOLLECTION_REQUIRED" -> if (isHindi) "दोबारा सैंपल देना होगा" else "Recollection required"
+              "REJECTED" -> if (isHindi) "सैंपल अस्वीकृत" else "Sample rejected"
+              else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+            }
+            val sampleTypeLabel = when (sample.sampleType) {
+              "BLOOD" -> if (isHindi) "रक्त" else "Blood"
+              "URINE" -> if (isHindi) "मूत्र" else "Urine"
+              "SWAB" -> if (isHindi) "स्वाब" else "Swab"
+              "STOOL" -> if (isHindi) "मल" else "Stool"
+              "SPUTUM" -> if (isHindi) "बलगम" else "Sputum"
+              "BIOPSY" -> if (isHindi) "बायोप्सी / ऊतक" else "Biopsy / tissue"
+              "OTHER" -> if (isHindi) "अन्य नमूना" else "Other specimen"
+              else -> if (isHindi) "अन्य नमूना" else "Other specimen"
+            }
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+              verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+              Text(
+                text = "${sample.sampleBarcode} • $sampleTypeLabel",
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                color = TextDark
+              )
+              Text(
+                text = statusLabel,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = if (sample.status == "RECOLLECTION_REQUIRED" || sample.status == "REJECTED") EmergencyRed else StaffNavy
+              )
+              if (sample.statusReason.isNotBlank()) {
+                Text(sample.statusReason, fontSize = 11.sp, color = TextMuted)
+              }
+              Text(
+                text = if (isHindi) "बुकिंग: ${sample.bookingId.take(8)}" else "Booking: ${sample.bookingId.take(8)}",
+                fontSize = 10.sp,
+                color = TextMuted
+              )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          }
         }
         if (!isLoading && errorText == null && hasLoaded && rows.isEmpty()) {
           Text(

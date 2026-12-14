@@ -511,3 +511,55 @@ textarea {
     padding: 1.25rem 0.95rem 3rem;
   }
 }
+
+
+/* Compact lab-partner navigation: keep the four workspace sections in a mobile menu. */
+.lab-partner-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.lab-partner-nav-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.lab-partner-nav-items .btn {
+  flex: 1 1 135px;
+}
+
+.lab-partner-menu-toggle {
+  display: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+@media (max-width: 640px) {
+  .lab-partner-menu-toggle {
+    display: inline-flex;
+  }
+
+  .lab-partner-nav-items {
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.55rem;
+    border: 1px solid var(--nitya-border, #dce7e1);
+    border-radius: 0.8rem;
+    background: var(--nitya-surface, #fff);
+  }
+
+  .lab-partner-nav-items.is-open {
+    display: flex;
+  }
+
+  .lab-partner-nav-items .btn {
+    width: 100%;
+    flex: 0 0 auto;
+    justify-content: flex-start;
+  }
+}

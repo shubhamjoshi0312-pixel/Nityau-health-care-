@@ -19,6 +19,73 @@ import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 
+private fun labTestSelectionStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "DRAFT" -> if (isHindi) "मसौदा अधूरा" else "Draft incomplete"
+  "READY_FOR_REVIEW" -> if (isHindi) "मंजूरी के लिए भेजा गया" else "Submitted for approval"
+  "APPROVED" -> if (isHindi) "स्वीकृत" else "Approved"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun partnerVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
+  "DRAFT" -> if (isHindi) "प्रोफ़ाइल अधूरी" else "Profile draft"
+  "PENDING_ADMIN_REVIEW" -> if (isHindi) "एडमिन सत्यापन लंबित" else "Awaiting administrator review"
+  "VERIFIED_APPROVED" -> if (isHindi) "सत्यापित और स्वीकृत" else "Verified and approved"
+  "CHANGES_REQUESTED" -> if (isHindi) "सुधार आवश्यक" else "Changes requested"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  "SUSPENDED" -> if (isHindi) "अस्थायी रूप से रोका गया" else "Suspended"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun partnerServiceApprovalLabel(value: String?, isHindi: Boolean): String = when (value) {
+  "APPROVED" -> if (isHindi) "स्वीकृत" else "Approved"
+  "PENDING_APPROVAL" -> if (isHindi) "मंजूरी लंबित" else "Awaiting approval"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  "SUSPENDED" -> if (isHindi) "अस्थायी रूप से रोका गया" else "Suspended"
+  null -> if (isHindi) "अभी चयनित नहीं" else "Not selected"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun partnerBookingStatusLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING_PAYMENT" -> if (isHindi) "भुगतान बाकी" else "Payment pending"
+  "PAYMENT_SUBMITTED_AWAITING_VERIFICATION" -> if (isHindi) "भुगतान सत्यापन बाकी" else "Payment awaiting verification"
+  "CONFIRMED" -> if (isHindi) "नई बुकिंग" else "New booking"
+  "PARTNER_ACCEPTED" -> if (isHindi) "स्वीकृत" else "Accepted"
+  "PARTNER_REJECTED" -> if (isHindi) "अस्वीकृत" else "Declined"
+  "IN_PROGRESS" -> if (isHindi) "सेवा जारी" else "In progress"
+  "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" -> if (isHindi) "मरीज की पुष्टि बाकी" else "Awaiting patient confirmation"
+  "UNRESPONSIVE_ESCALATED_ADMIN_REVIEW" -> if (isHindi) "एडमिन समीक्षा में" else "Under administrator review"
+  "COMPLETED" -> if (isHindi) "पूर्ण" else "Completed"
+  "CANCELLED_BY_PATIENT" -> if (isHindi) "मरीज ने रद्द की" else "Cancelled by patient"
+  "CANCELLED_BY_PARTNER" -> if (isHindi) "आपने रद्द की" else "Cancelled by you"
+  "CANCELLED_BY_ADMIN" -> if (isHindi) "एडमिन ने रद्द की" else "Cancelled by administrator"
+  "EXPIRED_UNPAID" -> if (isHindi) "भुगतान न होने से समाप्त" else "Expired — payment not received"
+  "DISPUTED" -> if (isHindi) "विवाद समीक्षा में" else "Under dispute review"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun payoutVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING_VERIFICATION" -> if (isHindi) "सत्यापन लंबित" else "Verification pending"
+  "VERIFIED" -> if (isHindi) "सत्यापित" else "Verified"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
+private fun payoutMethodLabel(value: String, isHindi: Boolean): String = when (value) {
+  "UPI_VPA" -> "UPI ID"
+  "BANK_IMPS_NEFT" -> if (isHindi) "बैंक ट्रांसफर" else "Bank transfer"
+  else -> if (isHindi) "भुगतान तरीका" else "Payout method"
+}
+
+private fun partnerDeliveryModeLabel(value: String, isHindi: Boolean): String = when (value) {
+  "HOME_VISIT", "HOME_COLLECTION" -> if (isHindi) "घर पर सेवा / सैंपल कलेक्शन" else "Home visit / sample collection"
+  "CLINIC_OR_FACILITY", "CENTER_VISIT", "LAB_WALK_IN" -> if (isHindi) "केंद्र पर सेवा" else "At the centre"
+  "TELECONSULTATION" -> if (isHindi) "वीडियो परामर्श" else "Video consultation"
+  "SAMPLE_PICKUP" -> if (isHindi) "सैंपल कलेक्शन" else "Sample collection"
+  "MEDICINE_DELIVERY" -> if (isHindi) "दवा डिलीवरी" else "Medicine delivery"
+  else -> if (isHindi) "सेवा का तरीका" else "Service mode"
+}
+
 /**
  * Partner Marketplace Console Section (Day 2 / Checkpoint 4.5-B1).
  *
@@ -59,6 +126,30 @@ fun PartnerMarketplaceConsoleSection(
   var isLabCatalogExpanded by remember { mutableStateOf(false) }
   var selectedLabMasterTest by remember { mutableStateOf<LabTestMasterCatalogItem?>(null) }
   var labSelections by remember { mutableStateOf<List<RemoteLabTestSelectionDto>>(emptyList()) }
+  var labMasterTests by remember { mutableStateOf<List<RemoteLabMasterTestDto>>(emptyList()) }
+  var labTestPriceRupeesByCode by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var labTestHomeCollectByCode by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+  var labTestCenterVisitByCode by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+  var labTestHomeFeeRupeesByCode by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var isLoadingLabTests by remember { mutableStateOf(false) }
+  var labSearchQuery by remember { mutableStateOf("") }
+  var selectedLabCategory by remember { mutableStateOf("ALL") }
+  var isLabCategoryExpanded by remember { mutableStateOf(false) }
+  var selectedLabTab by remember(staffRole) { mutableStateOf("BOOKINGS") }
+  var isLabMenuExpanded by remember { mutableStateOf(false) }
+  var expandedLabGuideCodes by remember { mutableStateOf<Set<String>>(emptySet()) }
+  val labCategories = remember(labMasterTests) {
+    listOf("ALL") + labMasterTests.map { it.category }.distinct().sorted()
+  }
+  val filteredLabMasterTests = remember(labMasterTests, labSearchQuery, selectedLabCategory) {
+    labMasterTests.filter { test ->
+      val matchesCategory = selectedLabCategory == "ALL" || test.category == selectedLabCategory
+      val query = labSearchQuery.trim().lowercase()
+      val matchesSearch = query.isBlank() || listOf(test.testCode, test.englishName, test.hindiName, test.standardName, test.category)
+        .any { it.lowercase().contains(query) }
+      matchesCategory && matchesSearch
+    }
+  }
   val usesLabSelectionApi = staffRole.uppercase() == "LAB"
   val isServerSessionActive = backendClient.isBackendConfigured && backendClient.hasActiveSessionToken()
 
@@ -66,8 +157,8 @@ fun PartnerMarketplaceConsoleSection(
     mutableStateOf<RemoteResourceState<RemotePartnerWorkspaceOverviewDto>>(
       if (!isServerSessionActive) {
         RemoteResourceState.OfflineLocalOnly(
-          noticeEn = "Local Offline / Sandbox Mode: Sign in with a server-authenticated partner account to manage your Partner Marketplace profile, catalog, slots, bookings, and payouts.",
-          noticeHi = "लोकल ऑफ़लाइन / सैंडबॉक्स मोड: अपना पार्टनर प्रोफ़ाइल, सेवा कैटलॉग, स्लॉट, बुकिंग और पेआउट प्रबंधित करने के लिए सर्वर-प्रमाणित पार्टनर खाते से लॉगिन करें।"
+          noticeEn = if (isLabPartner) "Local Offline / Sandbox Mode: Sign in with your verified lab account to manage your tests, prices, slots, bookings, and payouts." else "Local Offline / Sandbox Mode: Sign in with a server-authenticated partner account to manage your Partner Marketplace profile, services, slots, bookings, and payouts.",
+          noticeHi = if (isLabPartner) "लोकल ऑफ़लाइन मोड: अपनी लैब की जाँच, कीमत, स्लॉट, बुकिंग और पेआउट देखने के लिए सत्यापित लैब खाते से लॉगिन करें।" else "लोकल ऑफ़लाइन मोड: अपना पार्टनर प्रोफ़ाइल, सेवाएँ, स्लॉट, बुकिंग और पेआउट प्रबंधित करने के लिए सर्वर-प्रमाणित पार्टनर खाते से लॉगिन करें।"
         )
       } else {
         RemoteResourceState.Idle
@@ -159,16 +250,39 @@ fun PartnerMarketplaceConsoleSection(
 
   LaunchedEffect(isServerSessionActive, usesLabSelectionApi) {
     if (isServerSessionActive && usesLabSelectionApi) {
-      when (val result = marketplaceRepository.getOwnLabTestSelections()) {
-        is BackendApiResult.Success -> labSelections = result.data
+      isLoadingLabTests = true
+      when (val result = marketplaceRepository.getPartnerLabMasterTests()) {
+        is BackendApiResult.Success -> {
+          labMasterTests = result.data.items
+          labTestPriceRupeesByCode = result.data.items.mapNotNull { item ->
+            item.labConfiguration?.let { item.testCode to (it.basePricePaise / 100L).toString() }
+          }.toMap()
+          labTestHomeCollectByCode = result.data.items.associate { item ->
+            item.testCode to (item.labConfiguration?.homeCollectionAvailable ?: false)
+          }
+          labTestCenterVisitByCode = result.data.items.associate { item ->
+            item.testCode to (item.labConfiguration?.centerVisitAvailable ?: true)
+          }
+          labTestHomeFeeRupeesByCode = result.data.items.mapNotNull { item ->
+            item.labConfiguration?.let { item.testCode to (it.homeVisitFeePaise / 100L).toString() }
+          }.toMap()
+        }
         is BackendApiResult.Unauthorized -> {
           marketplaceRepository.clearMarketplaceState()
           onSessionExpired()
         }
+        is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+        is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
         else -> Unit
       }
+      isLoadingLabTests = false
     } else if (!isServerSessionActive) {
       labSelections = emptyList()
+      labMasterTests = emptyList()
+      labTestPriceRupeesByCode = emptyMap()
+      labTestHomeCollectByCode = emptyMap()
+      labTestCenterVisitByCode = emptyMap()
+      labTestHomeFeeRupeesByCode = emptyMap()
     }
   }
 
@@ -201,12 +315,36 @@ fun PartnerMarketplaceConsoleSection(
           )
           Text(
             text = if (isHindi)
-              "प्रोफ़ाइल सत्यापन, सेवा मूल्य (Paise), स्लॉट, बुकिंग OTP व पेआउट ($staffRole)"
+              if (isLabPartner) "अपनी जाँच, कीमत, स्लॉट, बुकिंग और पेआउट ($staffRole)" else "प्रोफ़ाइल सत्यापन, सेवाएँ, स्लॉट, बुकिंग OTP व पेआउट ($staffRole)"
             else
-              "Partner Verification, Service Catalog (Paise), Slots, Booking OTP & Payouts ($staffRole)",
+              if (isLabPartner) "Your tests, prices, slots, bookings & payouts ($staffRole)" else "Partner Verification, Services, Slots, Booking OTP & Payouts ($staffRole)",
             fontSize = 12.sp,
             color = TextMuted
           )
+        }
+        if (isLabPartner) {
+          Box {
+            IconButton(
+              onClick = { isLabMenuExpanded = true },
+              modifier = Modifier.testTag("lab_partner_menu_button")
+            ) {
+              Icon(Icons.Filled.Menu, contentDescription = if (isHindi) "मेन्यू" else "Menu", tint = StaffNavy)
+            }
+            DropdownMenu(expanded = isLabMenuExpanded, onDismissRequest = { isLabMenuExpanded = false }) {
+              DropdownMenuItem(
+                text = { Text(if (isHindi) "मुख्य डैशबोर्ड" else "Main dashboard") },
+                onClick = { selectedLabTab = "BOOKINGS"; isLabMenuExpanded = false }
+              )
+              DropdownMenuItem(
+                text = { Text(if (isHindi) "प्रोफ़ाइल और KYC" else "Profile & KYC") },
+                onClick = { selectedLabTab = "PROFILE"; isLabMenuExpanded = false }
+              )
+              DropdownMenuItem(
+                text = { Text(if (isHindi) "UPI पेआउट खाता" else "UPI payout account") },
+                onClick = { selectedLabTab = "PAYOUT_ACCOUNT"; isLabMenuExpanded = false }
+              )
+            }
+          }
         }
         if (isServerSessionActive) {
           IconButton(
@@ -217,6 +355,29 @@ fun PartnerMarketplaceConsoleSection(
               .testTag("partner_marketplace_refresh_btn")
           ) {
             Icon(Icons.Filled.Refresh, contentDescription = "Refresh Partner Workspace", tint = StaffNavy)
+          }
+        }
+      }
+
+      if (isLabPartner && selectedLabTab !in setOf("PROFILE", "PAYOUT_ACCOUNT")) {
+        val labTabs = listOf(
+          "BOOKINGS" to (if (isHindi) "बुकिंग" else "Bookings"),
+          "SERVICES" to (if (isHindi) "जाँच और कीमत" else "Tests & Prices"),
+          "SLOTS" to (if (isHindi) "समय स्लॉट" else "Time Slots"),
+          "EARNINGS" to (if (isHindi) "कमाई / पेआउट" else "Earnings / Payout")
+        )
+        ScrollableTabRow(
+          selectedTabIndex = labTabs.indexOfFirst { it.first == selectedLabTab }.coerceAtLeast(0),
+          edgePadding = 0.dp,
+          modifier = Modifier.testTag("lab_partner_primary_tabs")
+        ) {
+          labTabs.forEachIndexed { index, tab ->
+            Tab(
+              selected = selectedLabTab == tab.first,
+              onClick = { selectedLabTab = tab.first },
+              text = { Text(tab.second, maxLines = 1, fontSize = 11.sp) },
+              modifier = Modifier.testTag("lab_partner_tab_${tab.first.lowercase()}")
+            )
           }
         }
       }
@@ -312,6 +473,54 @@ fun PartnerMarketplaceConsoleSection(
           val overview = wState.data
           val profile = overview.profile
 
+          if (isLabPartner && profile != null) {
+            Row(
+              modifier = Modifier.fillMaxWidth().testTag("lab_accepting_bookings_toggle"),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  if (isHindi) "मरीजों से नई बुकिंग लें" else "Accepting patient bookings",
+                  fontWeight = FontWeight.SemiBold,
+                  fontSize = 13.sp,
+                  color = TextDark
+                )
+                Text(
+                  if (profile.isAcceptingBookings) {
+                    if (isHindi) "चालू — नई बुकिंग आ सकती हैं" else "ON — new bookings can arrive"
+                  } else {
+                    if (isHindi) "बंद — नई बुकिंग नहीं आएँगी" else "OFF — no new bookings"
+                  },
+                  fontSize = 11.sp,
+                  color = TextMuted
+                )
+              }
+              Switch(
+                checked = profile.isAcceptingBookings,
+                enabled = !isSubmitting && profile.verificationStatus == "VERIFIED_APPROVED",
+                onCheckedChange = { enabled ->
+                  isSubmitting = true
+                  coroutineScope.launch {
+                    when (val result = marketplaceRepository.updateAcceptingBookings(enabled)) {
+                      is BackendApiResult.Success -> {
+                        feedbackBanner = true to (if (isHindi) "बुकिंग स्थिति अपडेट हो गई।" else "Booking availability updated.")
+                        refreshPartnerWorkspace()
+                      }
+                      is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+                      is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+                      is BackendApiResult.Unauthorized -> onSessionExpired()
+                      else -> feedbackBanner = false to (if (isHindi) "बुकिंग स्थिति अपडेट नहीं हो सकी।" else "Could not update booking availability.")
+                    }
+                    isSubmitting = false
+                  }
+                },
+                modifier = Modifier.testTag("lab_accepting_bookings_switch")
+              )
+            }
+          }
+
+          if (!isLabPartner || selectedLabTab == "PROFILE") {
           // 1. Partner Profile & Verification Status
           Card(
             shape = RoundedCornerShape(10.dp),
@@ -436,8 +645,8 @@ fun PartnerMarketplaceConsoleSection(
                       when (res) {
                         is BackendApiResult.Success -> {
                           feedbackBanner = true to (
-                            if (isHindi) "पार्टनर प्रोफ़ाइल सत्यापन के लिए जमा किया गया (${res.data.verificationStatus})।"
-                            else "Partner profile submitted for verification (${res.data.verificationStatus})."
+                            if (isHindi) "पार्टनर प्रोफ़ाइल सत्यापन के लिए जमा कर दी गई है।"
+                            else "Partner profile submitted for verification."
                             )
                           serviceCodeInput = ""
                           serviceNameEnInput = ""
@@ -491,13 +700,16 @@ fun PartnerMarketplaceConsoleSection(
                     )
                   }
                   StatusPill(
-                    text = profile.verificationStatus,
+                    text = partnerVerificationLabel(profile.verificationStatus, isHindi),
                     bg = if (profile.verificationStatus == "VERIFIED_APPROVED") SuccessLight else WarningLight,
                     textColor = if (profile.verificationStatus == "VERIFIED_APPROVED") SuccessGreen else WarningAmber
                   )
                 }
 
-                // 2. Payout Account Registration
+                }
+
+          if (!isLabPartner || selectedLabTab == "PAYOUT_ACCOUNT" || selectedLabTab == "EARNINGS") {
+          // 2. Payout Account Registration
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
                   text = if (isHindi) "2. UPI ID से पेआउट (UPI VPA)" else "2. UPI Payout Details",
@@ -507,7 +719,7 @@ fun PartnerMarketplaceConsoleSection(
                 )
                 overview.payoutAccounts.forEach { acc ->
                   Text(
-                    text = "${acc.beneficiaryName} • ${acc.payoutMethod} • ${acc.maskedAccountDisplay} • ${acc.verificationStatus}",
+                    text = "${acc.beneficiaryName} • ${payoutMethodLabel(acc.payoutMethod, isHindi)} • ${acc.maskedAccountDisplay} • ${payoutVerificationLabel(acc.verificationStatus, isHindi)}",
                     fontSize = 12.sp,
                     color = TextDark,
                     modifier = Modifier.testTag("partner_payout_account_row_${acc.id}")
@@ -550,7 +762,7 @@ fun PartnerMarketplaceConsoleSection(
                   )
                   OutlinedButton(
                     onClick = {
-                      val cleanBeneficiary = beneficiaryNameInput.trim().ifBlank { profile.displayName.trim() }
+                      val cleanBeneficiary = beneficiaryNameInput.trim().ifBlank { profile?.displayName?.trim().orEmpty() }
                       val cleanUpiVpa = upiVpaInput.trim()
                       val isValidUpiVpa = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{1,127}@[A-Za-z0-9][A-Za-z0-9.-]{1,63}$").matches(cleanUpiVpa)
                       if (cleanBeneficiary.length < 3 || !isValidUpiVpa) {
@@ -600,18 +812,24 @@ fun PartnerMarketplaceConsoleSection(
                   }
                 }
 
+                }
+
+                if (!isLabPartner || selectedLabTab == "SERVICES") {
                 // 3. Service Catalog & Integer-Paise Pricing Management
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
-                  text = if (isHindi)
-                    "3. सेवा कैटलॉग और मूल्य प्रबंधन (Integer Paise)"
-                  else
-                    "3. Service Catalog & Integer-Paise Pricing",
+                  text = if (isLabPartner) {
+                    if (isHindi) "3. आपकी जाँच और कीमतें" else "3. Your Tests & Prices"
+                  } else if (isHindi) {
+                    "3. सेवा और मूल्य प्रबंधन"
+                  } else {
+                    "3. Service & Pricing Management"
+                  },
                   fontWeight = FontWeight.Bold,
                   fontSize = 13.sp,
                   color = TextDark
                 )
-                if (overview.services.isEmpty()) {
+                if (overview.services.isEmpty() && !isLabPartner) {
                   Text(
                     text = if (isHindi) "अभी कोई सेवा नहीं है। पहले वास्तविक सेवा जोड़ें।" else "No services yet. Add an actual service first.",
                     fontSize = 12.sp,
@@ -625,9 +843,9 @@ fun PartnerMarketplaceConsoleSection(
                   ) {
                     Text(
                       text = if (isHindi)
-                        "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क: ${if (svc.basePricePaise < 100L) (if (isHindi) "कीमत तय नहीं" else "Price not set") else BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]"
+                        "${svc.serviceCode}: ${svc.serviceNameHi.ifBlank { svc.serviceNameEn }} • मूल शुल्क: ${if (svc.basePricePaise < 100L) (if (isHindi) "कीमत तय नहीं" else "Price not set") else BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • विज़िट: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${partnerServiceApprovalLabel(svc.approvalStatus, isHindi)}]"
                       else
-                        "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${if (svc.basePricePaise < 100L) (if (isHindi) "कीमत तय नहीं" else "Price not set") else BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${svc.approvalStatus}]",
+                        "${svc.serviceCode}: ${svc.serviceNameEn} • Base: ${if (svc.basePricePaise < 100L) (if (isHindi) "कीमत तय नहीं" else "Price not set") else BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} • Visit: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)} • [${partnerServiceApprovalLabel(svc.approvalStatus, isHindi)}]",
                       fontSize = 12.sp,
                       color = TextDark
                     )
@@ -670,82 +888,290 @@ fun PartnerMarketplaceConsoleSection(
                     }
                   }
                 }
-                if (isLabPartner) {
-                  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (isLabPartner && usesLabSelectionApi) {
+                  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                      text = if (isHindi) "लैब जाँच मास्टर सूची (संदर्भ)" else "Lab Test Master List (Reference)",
+                      text = if (isHindi) "लैब की जाँच सूची" else "Laboratory Test Library",
                       fontWeight = FontWeight.SemiBold,
                       fontSize = 13.sp,
                       color = StaffNavy
                     )
+                    Text(
+                      text = if (isHindi)
+                        "नीचे दी गई केंद्रीय जाँच सूची से अपनी लैब की जाँच चुनें। केवल अपनी कीमत भरें और घर से सैंपल या लैब सेंटर का विकल्प चुनें। कैटलॉग बनाने की जरूरत नहीं है।"
+                      else
+                        "Choose tests from the central list below. Enter only your laboratory's price and select home sample or lab center. You do not need to create a catalogue.",
+                      fontSize = 11.sp,
+                      color = TextMuted
+                    )
+                    OutlinedTextField(
+                      value = labSearchQuery,
+                      onValueChange = { labSearchQuery = it },
+                      label = { Text(if (isHindi) "जाँच खोजें — नाम या कोड" else "Search tests — name or code") },
+                      singleLine = true,
+                      modifier = Modifier.fillMaxWidth().testTag("partner_lab_test_search")
+                    )
                     ExposedDropdownMenuBox(
-                      expanded = isLabCatalogExpanded,
-                      onExpandedChange = { isLabCatalogExpanded = it },
+                      expanded = isLabCategoryExpanded,
+                      onExpandedChange = { isLabCategoryExpanded = it },
                       modifier = Modifier.fillMaxWidth()
                     ) {
                       OutlinedTextField(
-                        value = selectedLabMasterTest?.let {
-                          if (isHindi) it.titleHindi else it.title
-                        }.orEmpty(),
+                        value = if (selectedLabCategory == "ALL") (if (isHindi) "सभी श्रेणियाँ" else "All categories") else selectedLabCategory.replace('_', ' '),
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text(if (isHindi) "सूची से जाँच चुनें" else "Choose a test from the master list") },
-                        trailingIcon = {
-                          ExposedDropdownMenuDefaults.TrailingIcon(expanded = isLabCatalogExpanded)
-                        },
-                        modifier = Modifier
-                          .menuAnchor()
-                          .fillMaxWidth()
-                          .testTag("partner_lab_master_catalog_picker")
+                        label = { Text(if (isHindi) "जाँच की श्रेणी" else "Test category") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isLabCategoryExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth().testTag("partner_lab_test_category")
                       )
                       ExposedDropdownMenu(
-                        expanded = isLabCatalogExpanded,
-                        onDismissRequest = { isLabCatalogExpanded = false }
+                        expanded = isLabCategoryExpanded,
+                        onDismissRequest = { isLabCategoryExpanded = false }
                       ) {
-                        labMasterCatalog.forEach { item ->
+                        labCategories.forEach { category ->
                           DropdownMenuItem(
-                            text = {
-                              Column {
-                                Text(if (isHindi) item.titleHindi else item.title, fontSize = 13.sp)
-                                Text(
-                                  text = "${item.category} • ${item.serviceCode} • ${item.specimenReference}",
-                                  fontSize = 10.sp,
-                                  color = TextMuted
-                                )
-                              }
-                            },
+                            text = { Text(if (category == "ALL") (if (isHindi) "सभी श्रेणियाँ" else "All categories") else category.replace('_', ' ')) },
                             onClick = {
-                              selectedLabMasterTest = item
-                              serviceCodeInput = item.serviceCode
-                              serviceNameEnInput = item.title
-                              serviceNameHiInput = item.titleHindi
-                              serviceDescriptionInput =
-                                "Reference specimen: ${item.specimenReference.ifBlank { "confirm with laboratory" }}. Verify test method and specimen before publishing."
-                              preparationInstructionsInput =
-                                if (item.fastingReference) {
-                                  "Master reference flags fasting as potentially required. Confirm exact preparation instructions with your laboratory before publishing."
-                                } else {
-                                  "Confirm preparation requirements with your laboratory before publishing."
-                                }
-                              deliveryModeInput = "SAMPLE_PICKUP"
-                              if (durationMinutesInput.isBlank()) durationMinutesInput = "30"
-                              isLabCatalogExpanded = false
+                              selectedLabCategory = category
+                              isLabCategoryExpanded = false
                             }
                           )
                         }
                       }
                     }
                     Text(
-                      text = if (isHindi)
-                        "यह केवल संदर्भ सूची है। लैब हर जाँच, सैंपल और तैयारी की पुष्टि करे। मरीजों को दिखाने से पहले लैब अपना मूल्य स्वयं भरेगी। कोई जाँच अपने-आप प्रकाशित नहीं होगी।"
-                      else
-                        "Reference only: the laboratory must verify each test, specimen and preparation requirement, then enter its own price before publishing. Nothing is auto-listed.",
+                      text = if (isHindi) "${filteredLabMasterTests.size} जाँच दिखाई जा रही हैं • ${labMasterTests.count { it.labConfiguration != null }} आपकी लैब में पहले से जोड़ी गई हैं"
+                      else "${filteredLabMasterTests.size} tests shown • ${labMasterTests.count { it.labConfiguration != null }} already added to your lab",
                       fontSize = 11.sp,
-                      color = TextMuted,
-                      modifier = Modifier.testTag("partner_lab_catalog_disclaimer")
+                      color = TextMuted
                     )
+                    if (isLoadingLabTests) {
+                      LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else if (labMasterTests.isEmpty()) {
+                      Text(
+                        text = if (isHindi) "जाँच सूची लोड नहीं हुई। रीफ्रेश करके फिर प्रयास करें।" else "The test library could not be loaded. Refresh and try again.",
+                        fontSize = 12.sp,
+                        color = TextMuted
+                      )
+                    }
+                    if (!isLoadingLabTests && filteredLabMasterTests.isEmpty() && labMasterTests.isNotEmpty()) {
+                      Text(
+                        text = if (isHindi) "इस खोज में कोई जाँच नहीं मिली। दूसरा नाम या श्रेणी चुनें।" else "No tests match this search. Try another name or category.",
+                        fontSize = 12.sp,
+                        color = TextMuted
+                      )
+                    }
+                    filteredLabMasterTests.forEach { test ->
+                      val configuration = test.labConfiguration
+                      val legacySelection = test.legacySelection
+                      val blockedByLegacy = configuration == null &&
+                        legacySelection != null &&
+                        legacySelection.status != "REJECTED"
+                      val priceText = labTestPriceRupeesByCode[test.testCode]
+                        ?: configuration?.let { (it.basePricePaise / 100L).toString() }
+                        ?: ""
+                      val homeCollect = labTestHomeCollectByCode[test.testCode]
+                        ?: (configuration?.homeCollectionAvailable ?: false)
+                      val centerVisit = labTestCenterVisitByCode[test.testCode]
+                        ?: (configuration?.centerVisitAvailable ?: true)
+                      val homeFeeText = labTestHomeFeeRupeesByCode[test.testCode]
+                        ?: configuration?.let { (it.homeVisitFeePaise / 100L).toString() }
+                        ?: ""
+                      Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = CardDefaults.cardColors(containerColor = CardWhite),
+                        border = BorderStroke(1.dp, BorderMuted)
+                      ) {
+                        Column(
+                          modifier = Modifier.padding(8.dp),
+                          verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                          Text(
+                            text = if (isHindi) test.hindiName.ifBlank { test.standardName } else test.englishName.ifBlank { test.standardName },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextDark
+                          )
+                          Text(
+                            text = if (isHindi) "श्रेणी: ${test.category.replace('_', ' ')} • कोड: ${test.testCode}" else "Category: ${test.category.replace('_', ' ')} • Code: ${test.testCode}",
+                            fontSize = 10.sp,
+                            color = TextMuted
+                          )
+                          val guide = test.specimenGuide
+                          Text(
+                            text = if (guide?.status == "VERIFIED") {
+                              if (isHindi) "सैंपल और तैयारी की जानकारी सत्यापित है।" else "Sample and preparation details are verified."
+                            } else {
+                              if (isHindi) "सैंपल की तकनीकी जानकारी की विशेषज्ञ समीक्षा बाकी है।" else "Technical sample details are awaiting qualified review."
+                            },
+                            fontSize = 10.sp,
+                            color = TextMuted
+                          )
+                          TextButton(
+                            onClick = {
+                              expandedLabGuideCodes = if (test.testCode in expandedLabGuideCodes) {
+                                expandedLabGuideCodes - test.testCode
+                              } else {
+                                expandedLabGuideCodes + test.testCode
+                              }
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                          ) {
+                            Text(
+                              if (test.testCode in expandedLabGuideCodes) {
+                                if (isHindi) "तकनीकी जानकारी छिपाएँ" else "Hide technical details"
+                              } else {
+                                if (isHindi) "सैंपल / तैयारी की जानकारी देखें" else "View sample / preparation details"
+                              },
+                              fontSize = 10.sp
+                            )
+                          }
+                          if (test.testCode in expandedLabGuideCodes) {
+                            Text(
+                              text = if (guide?.status == "VERIFIED") {
+                                listOfNotNull(
+                                  guide.specimenType?.let { "Specimen: $it" },
+                                  guide.vacutainerOrContainer?.let { "Tube: $it" },
+                                  guide.additive?.let { "Additive: $it" },
+                                  guide.requiredVolume?.let { "Volume: $it" },
+                                  guide.collectionMethod,
+                                  guide.patientPreparation,
+                                  guide.precautions,
+                                  guide.storageAndTransport,
+                                  guide.rejectionCriteria,
+                                  guide.contraindications
+                                ).joinToString(" • ")
+                              } else {
+                                if (isHindi) "विशेषज्ञ समीक्षा पूरी होने तक नमूने के प्रकार या ट्यूब का अनुमान न लगाएँ।" else "Do not assume specimen type or tube details until qualified review is complete."
+                              },
+                              fontSize = 9.sp,
+                              color = TextMuted
+                            )
+                          }
+                          configuration?.let {
+                            Text(
+                              text = if (isHindi) "स्थिति: ${labTestSelectionStatusLabel(it.approvalStatus, isHindi)}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}"
+                              else "Status: ${labTestSelectionStatusLabel(it.approvalStatus, isHindi)}${it.rejectionReason?.let { reason -> " • $reason" } ?: ""}",
+                              fontSize = 10.sp,
+                              color = if (it.approvalStatus == "REJECTED") WarningAmber else TextMuted
+                            )
+                          }
+                          if (blockedByLegacy) {
+                            Text(
+                              text = if (isHindi) "यह जाँच पहले से जोड़ी गई है या समीक्षा में है (${legacySelection?.status})। इसे दोबारा जोड़ने की जरूरत नहीं है।"
+                              else "This test has already been added or is under review (${legacySelection?.status}). You do not need to add it again.",
+                              fontSize = 10.sp,
+                              color = WarningAmber
+                            )
+                          }
+                          OutlinedTextField(
+                            value = priceText,
+                            onValueChange = { value ->
+                              labTestPriceRupeesByCode = labTestPriceRupeesByCode + (test.testCode to value.filter(Char::isDigit).take(7))
+                            },
+                            label = { Text(if (isHindi) "जाँच शुल्क ₹" else "Test price ₹", fontSize = 10.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                          )
+                          Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                          ) {
+                            FilterChip(
+                              selected = homeCollect,
+                              enabled = test.homeCollectionSupported,
+                              onClick = { labTestHomeCollectByCode = labTestHomeCollectByCode + (test.testCode to !homeCollect) },
+                              label = { Text(if (isHindi) "घर से सैंपल" else "Home sample", fontSize = 10.sp) }
+                            )
+                            FilterChip(
+                              selected = centerVisit,
+                              onClick = { labTestCenterVisitByCode = labTestCenterVisitByCode + (test.testCode to !centerVisit) },
+                              label = { Text(if (isHindi) "लैब सेंटर" else "Lab center", fontSize = 10.sp) }
+                            )
+                          }
+                          if (homeCollect) {
+                            OutlinedTextField(
+                              value = homeFeeText,
+                              onValueChange = { value ->
+                                labTestHomeFeeRupeesByCode = labTestHomeFeeRupeesByCode + (test.testCode to value.filter(Char::isDigit).take(7))
+                              },
+                              label = { Text(if (isHindi) "होम कलेक्शन शुल्क ₹ (वैकल्पिक)" else "Home collection fee ₹ (optional)", fontSize = 10.sp) },
+                              singleLine = true,
+                              modifier = Modifier.fillMaxWidth()
+                            )
+                          }
+                          Button(
+                            onClick = {
+                              val rupees = priceText.toLongOrNull()
+                              if (rupees == null || rupees <= 0L) {
+                                feedbackBanner = false to (if (isHindi) "कृपया अपनी लैब का सही जाँच शुल्क भरें।" else "Enter your laboratory's test price.")
+                                return@Button
+                              }
+                              if (!homeCollect && !centerVisit) {
+                                feedbackBanner = false to (if (isHindi) "घर या सेंटर में से कम से कम एक विकल्प चुनें।" else "Enable at least one option: home collection or center visit.")
+                                return@Button
+                              }
+                              isSubmitting = true
+                              coroutineScope.launch {
+                                val homeFee = (homeFeeText.toLongOrNull() ?: 0L) * 100L
+                                val result = if (configuration == null) {
+                                  marketplaceRepository.selectPartnerLabMasterTest(
+                                    testCode = test.testCode,
+                                    basePricePaise = rupees * 100L,
+                                    homeCollectionAvailable = homeCollect,
+                                    centerVisitAvailable = centerVisit,
+                                    homeVisitFeePaise = homeFee
+                                  )
+                                } else {
+                                  marketplaceRepository.updatePartnerLabMasterTest(
+                                    testCode = test.testCode,
+                                    basePricePaise = rupees * 100L,
+                                    homeCollectionAvailable = homeCollect,
+                                    centerVisitAvailable = centerVisit,
+                                    homeVisitFeePaise = homeFee,
+                                    durationMinutes = configuration.durationMinutes
+                                  )
+                                }
+                                isSubmitting = false
+                                when (result) {
+                                  is BackendApiResult.Success -> {
+                                    feedbackBanner = true to (
+                                      if (isHindi) "जाँच की कीमत और सेवा विकल्प सुरक्षित हुए। Admin मंज़ूरी की स्थिति देखें।"
+                                      else "Test price and fulfillment options saved. Check the Admin approval status."
+                                    )
+                                    when (val refreshed = marketplaceRepository.getPartnerLabMasterTests()) {
+                                      is BackendApiResult.Success -> labMasterTests = refreshed.data.items
+                                      else -> Unit
+                                    }
+                                    refreshPartnerWorkspace()
+                                  }
+                                  is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+                                  is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+                                  else -> feedbackBanner = false to (if (isHindi) "जाँच सेव नहीं हो सकी।" else "Could not save the test.")
+                                }
+                              }
+                            },
+                            enabled = !isSubmitting && !isLoadingLabTests && !blockedByLegacy,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                          ) {
+                            Text(
+                              when {
+                                blockedByLegacy -> if (isHindi) "पहले से जोड़ी गई" else "Already added"
+                                configuration == null -> if (isHindi) "मेरी लैब में जोड़ें" else "Add to my lab"
+                                else -> if (isHindi) "कीमत / विकल्प बदलें" else "Update price / options"
+                              },
+                              fontSize = 11.sp
+                            )
+                          }
+                        }
+                      }
+                    }
                   }
                 }
+
+                if (!usesLabSelectionApi) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   OutlinedTextField(
                     value = serviceCodeInput,
@@ -986,6 +1412,11 @@ fun PartnerMarketplaceConsoleSection(
                   }
                 }
 
+                }
+
+                }
+
+                if (!isLabPartner || selectedLabTab == "SLOTS") {
                 // 4. Availability Slot Management
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -1140,6 +1571,9 @@ fun PartnerMarketplaceConsoleSection(
                   Text(if (isHindi) "उपलब्धता स्लॉट प्रकाशित करें" else "Publish Availability Slot", fontSize = 12.sp)
                 }
 
+                }
+
+                if (!isLabPartner || selectedLabTab == "BOOKINGS") {
                 // 5. Partner Booking Management (Accept/Reject, Start, Complete, Verify Patient OTP)
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -1170,9 +1604,9 @@ fun PartnerMarketplaceConsoleSection(
                     ) {
                       Text(
                         text = if (isHindi)
-                          "#${b.id.take(8)} • ${b.bookingStatus} • शुद्ध देय राशि (Net Receivable): ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}"
+                          "#${b.id.take(8)} • ${partnerBookingStatusLabel(b.bookingStatus, isHindi)} • शुद्ध देय राशि (Net Receivable): ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}"
                         else
-                          "#${b.id.take(8)} • ${b.bookingStatus} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
+                          "#${b.id.take(8)} • ${partnerBookingStatusLabel(b.bookingStatus, isHindi)} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = TextDark
@@ -1360,6 +1794,15 @@ fun PartnerMarketplaceConsoleSection(
                   }
                 }
 
+                PartnerMedicalRecordsSection(
+                  partnerCategory = profile?.partnerCategory.orEmpty(),
+                  isVerifiedApproved = profile?.verificationStatus == "VERIFIED_APPROVED",
+                  isHindi = isHindi,
+                  backendClient = backendClient
+                )
+                }
+
+                if (!isLabPartner || selectedLabTab == "EARNINGS") {
                 // 6. Payout Requests & Settlement Status
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -1431,6 +1874,7 @@ fun PartnerMarketplaceConsoleSection(
                       fontSize = 12.sp
                     )
                   }
+                }
                 }
               }
             }

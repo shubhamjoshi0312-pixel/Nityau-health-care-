@@ -3,7 +3,6 @@ import { ADMIN_CONSOLE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { LanguageMode, ServiceRouteKey } from '../i18n/translations';
-import { NityaAyuCrest } from './NityaAyuCrest';
 
 export type AppPageRoute =
   | { page: 'HOME' }
@@ -14,7 +13,8 @@ export type AppPageRoute =
   | { page: 'PARTNER_ONBOARDING' }
   | { page: 'PRIVACY' }
   | { page: 'PATIENT_PROFILE' }
-  | { page: 'MEDICAL_MEMORY' };
+  | { page: 'MEDICAL_MEMORY' }
+  | { page: 'MEDICAL_RECORDS' };
 
 interface NavbarProps {
   currentRoute: AppPageRoute;
@@ -65,21 +65,19 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             type="button"
             className="brand-button"
             onClick={() => onNavigate({ page: 'HOME' })}
-            aria-label="NityaAyu Healthcare Home"
+            aria-label="AYUVDWAR Healthcare Home"
           >
-            <NityaAyuCrest size={46} />
-            <div>
-              <div className="brand-title">
-                <span>NityaAyu Healthcare</span>
-                <span style={{ color: 'var(--nitya-gold)' }}>• नित्यायु</span>
-              </div>
-              <div className="brand-subtitle">
-                {t(
-                  'टोडाभीम, राजस्थान (321611) • सत्यापित ग्रामीण स्वास्थ्य नेटवर्क',
-                  'Todabhim, Rajasthan (321611) • Verified Healthcare Network'
-                )}
-              </div>
-            </div>
+            <img
+              src="/brand/ayuvdwar-logo-horizontal.svg"
+              alt="AYUVDWAR • आयुव्द्वार"
+              style={{ width: '220px', maxWidth: '48vw', height: 'auto', display: 'block' }}
+            />
+            <span className="brand-subtitle">
+              {t(
+                'टोडाभीम, राजस्थान (321611) • सत्यापित ग्रामीण स्वास्थ्य नेटवर्क',
+                'Todabhim, Rajasthan (321611) • Verified Healthcare Network'
+              )}
+            </span>
           </button>
 
           <nav className="nav-links" aria-label="Primary Navigation">
@@ -148,6 +146,16 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
                 onClick={() => onNavigate({ page: 'MEDICAL_MEMORY' })}
               >
                 {t('मेडिकल हिस्ट्री', 'Medical History')}
+              </button>
+            )}
+
+            {user?.role === 'PATIENT' && (
+              <button
+                type="button"
+                className={`nav-link-btn ${currentRoute.page === 'MEDICAL_RECORDS' ? 'active' : ''}`}
+                onClick={() => onNavigate({ page: 'MEDICAL_RECORDS' })}
+              >
+                {t('मेडिकल रिकॉर्ड', 'Medical Records')}
               </button>
             )}
 

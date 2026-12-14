@@ -101,6 +101,54 @@ partnerMarketplaceRouter.patch(
 
 
 partnerMarketplaceRouter.get(
+  '/lab-master-tests',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const library = await marketplaceService.getPartnerLabMasterLibrary(getActor(req), req.query);
+      sendSuccess(res, library, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
+  '/lab-master-tests',
+  authenticateToken,
+  requireRole(UserRole.LAB, UserRole.HOSPITAL),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const service = await marketplaceService.selectLabMasterTestForPartner(getActor(req), req.body);
+      sendSuccess(res, service, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.patch(
+  '/lab-master-tests/:testCode',
+  authenticateToken,
+  requireRole(UserRole.LAB, UserRole.HOSPITAL),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const service = await marketplaceService.updateLabMasterTestForPartner(
+        getActor(req),
+        req.params.testCode as string,
+        req.body
+      );
+      sendSuccess(res, service, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.get(
   '/lab-test-master',
   authenticateToken,
   requireRole(UserRole.LAB),
@@ -427,6 +475,20 @@ partnerMarketplaceRouter.get(
 export const patientMarketplaceRouter = Router();
 
 patientMarketplaceRouter.get(
+  '/lab-master-tests',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const library = await marketplaceService.listPatientSafeLabMasterTestLibrary(req.query);
+      sendSuccess(res, library, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+patientMarketplaceRouter.get(
   '/catalog',
   authenticateToken,
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -608,6 +670,38 @@ patientMarketplaceRouter.post(
 // 3. ADMIN MARKETPLACE ROUTER (/api/v1/admin/marketplace)
 // ============================================================================
 export const adminMarketplaceRouter = Router();
+
+adminMarketplaceRouter.get(
+  '/lab-master-tests/clinical-review',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.listLabClinicalReviewQueue(getActor(req));
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminMarketplaceRouter.patch(
+  '/lab-master-tests/:testCode/clinical-review',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.saveLabClinicalReview(
+        getActor(req),
+        req.params.testCode as string,
+        req.body
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 adminMarketplaceRouter.get(
   '/lab-test-selections',

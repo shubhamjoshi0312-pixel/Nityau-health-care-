@@ -218,6 +218,11 @@ export class GoogleDrivePrivateStorageProvider
         row.revokedAt instanceof Date
           ? row.revokedAt.toISOString()
           : row.revokedAt ?? null,
+      lastHealthCheckAt:
+        row.lastHealthCheckAt instanceof Date
+          ? row.lastHealthCheckAt.toISOString()
+          : row.lastHealthCheckAt ?? null,
+      lastHealthCheckStatus: row.lastHealthCheckStatus ?? null,
       uploadFailureCount: Number(row.uploadFailureCount ?? 0),
       lastErrorCode: row.lastErrorCode ?? null,
       lastErrorMessage: row.lastErrorMessage ?? null,
@@ -232,6 +237,60 @@ export class GoogleDrivePrivateStorageProvider
   async getConnectionStatus(): Promise<StorageProviderStatusSummary> {
     const row = await this.getOrInitConfigRow();
     return this.formatStatusSummary(row);
+  }
+
+  async checkConnectionHealth(_input: { adminUserId: string }): Promise<StorageProviderStatusSummary> {
+    const row = await this.getOrInitConfigRow();
+    if (
+      row.status !== StorageConnectionStatus.CONNECTED ||
+      !row.encryptedRefreshToken
+    ) {
+      const now = new Date();
+      await prisma.googleDriveStorageConfig.update({
+        where: { id: row.id },
+        data: {
+          lastHealthCheckAt: now,
+          lastHealthCheckStatus: 'DISCONNECTED',
+        },
+      });
+      throw new AppError(
+        ErrorCodes.SERVICE_UNAVAILABLE,
+        'Google Drive Private Storage is not connected or lacks an offline refresh token. Please connect via Super Admin OAuth.',
+        503
+      );
+    }
+
+    try {
+      const { accessToken } = await this.getValidAccessToken();
+      const rootFolderId = await this.ensureRootFolderWithToken(
+        accessToken,
+        row.rootFolderId
+      );
+      const now = new Date();
+      const updated = await prisma.googleDriveStorageConfig.update({
+        where: { id: row.id },
+        data: {
+          status: StorageConnectionStatus.CONNECTED,
+          rootFolderId,
+          lastHealthCheckAt: now,
+          lastHealthCheckStatus: 'HEALTHY',
+          lastErrorCode: null,
+          lastErrorMessage: null,
+          lastErrorAt: null,
+        },
+      });
+      return this.formatStatusSummary(updated);
+    } catch (err) {
+      const now = new Date();
+      await prisma.googleDriveStorageConfig.update({
+        where: { id: row.id },
+        data: {
+          lastHealthCheckAt: now,
+          lastHealthCheckStatus: 'UNHEALTHY',
+        },
+      });
+      throw err;
+    }
   }
 
   async createSignedState(adminUserId: string): Promise<string> {

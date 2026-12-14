@@ -22,6 +22,23 @@ export const partnerApi = {
     });
   },
 
+  async updateOwnProfile(input: { isAcceptingBookings?: boolean }): Promise<MarketplacePartnerSummary> {
+    return apiRequest<MarketplacePartnerSummary>('/partner/marketplace/profile', {
+      method: 'PATCH',
+      body: input,
+    });
+  },
+
+  async createPayoutRequest(input: {
+    idempotencyKey: string;
+    payoutAccountId: string;
+  }): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>('/partner/marketplace/payout-requests', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
   async registerProfile(input: {
     displayName: string;
     legalBusinessName?: string;
@@ -46,11 +63,9 @@ export const partnerApi = {
   },
 
   async createPayoutAccount(input: {
-    payoutMethod: 'BANK_IMPS_NEFT' | 'UPI_VPA';
+    payoutMethod: 'UPI_VPA';
     beneficiaryName: string;
-    accountNumber?: string;
-    ifscCode?: string;
-    upiId?: string;
+    upiId: string;
   }): Promise<PartnerPayoutAccount> {
     return apiRequest<PartnerPayoutAccount>('/partner/marketplace/payout-accounts', {
       method: 'POST',
@@ -136,6 +151,141 @@ export const partnerApi = {
           otp: otp.trim(),
           confirmationChannel: 'OTP_VERIFIED',
         },
+      }
+    );
+  },
+
+  async getLabMasterTests(filters?: {
+    category?: string;
+    itemType?: string;
+    search?: string;
+  }): Promise<{
+    partnerProfileId: string | null;
+    partnerVerificationStatus: string;
+    categories: Array<{ code: string; nameEn: string; nameHi: string }>;
+    totalMasterTestsCount: number;
+    selectedByLabCount: number;
+    items: Array<{
+      testCode: string;
+      standardName: string;
+      englishName: string;
+      hindiName: string;
+      aliases: string[];
+      category: string;
+      itemType: string;
+      sampleType: string;
+      preparationInstructions: string;
+      preparationInstructionsHindi: string;
+      unit: string;
+      referenceRangeSummary: string;
+      clinicalDisclaimer: string;
+      defaultTurnaroundHours: number;
+      defaultDurationMinutes: number;
+      suggestedBasePricePaise: number;
+      suggestedHomeCollectionFeePaise: number;
+      homeCollectionSupported: boolean;
+      clinicalReviewStatus: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED' | 'REJECTED';
+      legacySelection: {
+        id: string;
+        status: string;
+        basePricePaise: number | null;
+        durationMinutes: number | null;
+        rejectionReason: string | null;
+      } | null;
+      specimenGuide: {
+        status: 'PENDING_CLINICAL_REVIEW' | 'VERIFIED';
+        specimenType: string | null;
+        vacutainerOrContainer: string | null;
+        additive: string | null;
+        requiredVolume: string | null;
+        collectionMethod: string | null;
+        patientPreparation: string | null;
+        precautions: string | null;
+        storageAndTransport: string | null;
+        rejectionCriteria: string | null;
+        contraindications: string | null;
+        reviewedBy: string | null;
+        reviewedAt: string | null;
+      };
+      labConfiguration: {
+        serviceCatalogId: string;
+        isSelectedByLab: boolean;
+        isEnabled: boolean;
+        basePricePaise: number;
+        homeVisitFeePaise: number;
+        homeCollectionAvailable: boolean;
+        centerVisitAvailable: boolean;
+        deliveryMode: string;
+        durationMinutes: number;
+        preparationInstructions: string;
+        approvalStatus: string;
+        rejectionReason: string | null;
+        updatedAt: string;
+      } | null;
+    }>;
+  }> {
+    return apiRequest('/partner/marketplace/lab-master-tests', {
+      method: 'GET',
+      query: {
+        category: filters?.category,
+        itemType: filters?.itemType,
+        search: filters?.search,
+      },
+    });
+  },
+
+  async updateOwnLabTestSelection(selectionId: string, input: {
+    basePricePaise?: number | null;
+    preparationNotes?: string | null;
+    durationMinutes?: number | null;
+  }): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>(
+      `/partner/marketplace/lab-test-selections/${encodeURIComponent(selectionId)}`,
+      { method: 'PATCH', body: input }
+    );
+  },
+
+  async submitOwnLabTestSelectionForReview(selectionId: string): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>(
+      `/partner/marketplace/lab-test-selections/${encodeURIComponent(selectionId)}/submit`,
+      { method: 'POST' }
+    );
+  },
+
+  async selectLabMasterTest(input: {
+    testCode: string;
+    basePricePaise: number;
+    homeCollectionAvailable: boolean;
+    centerVisitAvailable: boolean;
+    homeVisitFeePaise: number;
+    turnaroundHours?: number;
+    isEnabled?: boolean;
+    submitForApproval?: boolean;
+  }): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>('/partner/marketplace/lab-master-tests', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  async updateLabMasterTest(
+    testCode: string,
+    input: {
+      basePricePaise?: number;
+      homeCollectionAvailable?: boolean;
+      centerVisitAvailable?: boolean;
+      homeVisitFeePaise?: number;
+      turnaroundHours?: number;
+      isEnabled?: boolean;
+      submitForApproval?: boolean;
+      priceChangeReason?: string;
+    }
+  ): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>(
+      `/partner/marketplace/lab-master-tests/${encodeURIComponent(testCode)}`,
+      {
+        method: 'PATCH',
+        body: input,
       }
     );
   },
