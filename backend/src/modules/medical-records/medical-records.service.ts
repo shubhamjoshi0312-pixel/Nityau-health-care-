@@ -1154,28 +1154,76 @@ export class MedicalRecordsService {
     return profile;
   }
 
-  async listLabPartnerEligibleBookings(userId: string, role: UserRole) {
+  async listLabPartnerEligibleBookings(
+    userId: string,
+    role: UserRole,
+    rawQuery?: unknown
+  ) {
     this.assertNotFinanceAdmin(role);
     const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
+    const query = parseOrThrowMedicalValidation(
+      listLabPartnerDashboardQuerySchema,
+      rawQuery ?? {}
+    );
 
-    const bookings = await prisma.marketplaceBooking.findMany({
-      where: {
-        partnerProfileId: labProfile.id,
-      },
-      orderBy: { startDateTime: 'desc' },
-    });
+    // Wave 1 (max 3 concurrent DB queries)
+    const [bookings, uploadedReports, sampleRows] = await Promise.all([
+      prisma.marketplaceBooking.findMany({
+        where: {
+          partnerProfileId: labProfile.id,
+        },
+        orderBy: { startDateTime: 'desc' },
+      }),
+      prisma.medicalDocument.findMany({
+        where: {
+          partnerProfileId: labProfile.id,
+          status: MedicalDocumentStatus.ACTIVE,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.labSampleTracking.findMany({
+        where: {
+          partnerProfileId: labProfile.id,
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
 
     const eligibleBookings = bookings.filter((b) =>
       ELIGIBLE_LAB_REPORT_BOOKING_STATUSES.has(b.bookingStatus)
     );
 
-    const uploadedReports = await prisma.medicalDocument.findMany({
-      where: {
-        partnerProfileId: labProfile.id,
-        status: MedicalDocumentStatus.ACTIVE,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const uniquePatientIds = Array.from(
+      new Set(eligibleBookings.map((b) => String(b.patientId)).filter(Boolean))
+    );
+    const uniqueServiceIds = Array.from(
+      new Set(eligibleBookings.map((b) => String(b.serviceCatalogId)).filter(Boolean))
+    );
+
+    // Wave 2: Batch-fetch linked patients & service catalog items (zero N+1 inside loop)
+    const patientsList: Array<Record<string, any>> = [];
+    for (let offset = 0; offset < uniquePatientIds.length; offset += 25) {
+      const batch = uniquePatientIds.slice(offset, offset + 25);
+      const batchPatients = await Promise.all(batch.map((patientId) =>
+        prisma.patient.findUnique({ where: { id: patientId }, include: { user: true } })
+      ));
+      patientsList.push(...batchPatients.filter(Boolean) as Array<Record<string, any>>);
+    }
+    const servicesList = uniqueServiceIds.length > 0
+      ? await prisma.partnerServiceCatalog.findMany({ where: { id: { in: uniqueServiceIds } } })
+      : [];
+
+    const patientById = new Map<string, Record<string, any>>(
+      patientsList.filter(Boolean).map((p: Record<string, any>) => [String(p.id), p])
+    );
+    const serviceById = new Map<string, Record<string, any>>(
+      servicesList.map((s: Record<string, any>) => [String(s.id), s])
+    );
+
+    const sampleByBookingId = new Map<string, Record<string, any>>();
+    for (const row of sampleRows) {
+      sampleByBookingId.set(row.marketplaceBookingId, row);
+    }
 
     const reportsByBookingId = new Map<string, Record<string, any>[]>();
     for (const rep of uploadedReports) {
@@ -1186,34 +1234,73 @@ export class MedicalRecordsService {
       }
     }
 
-    const items = [];
+    const allItems = [];
     for (const booking of eligibleBookings) {
-      const patient = await prisma.patient.findUnique({
-        where: { id: booking.patientId },
-      });
-      const service = await prisma.partnerServiceCatalog.findUnique({
-        where: { id: booking.serviceCatalogId },
-      });
+      const patient = patientById.get(String(booking.patientId));
+      const service = serviceById.get(String(booking.serviceCatalogId));
       const bookingReports = reportsByBookingId.get(booking.id) ?? [];
+      const sampleRow = sampleByBookingId.get(booking.id) ?? null;
+      const formattedSample = this.formatSampleTrackingResponse(sampleRow);
 
-      items.push({
+      allItems.push({
         bookingId: booking.id,
+        marketplaceBookingId: booking.id,
+        bookingReference: `LAB-${booking.id.slice(0, 8).toUpperCase()}`,
         bookingStatus: booking.bookingStatus,
         deliveryMode: booking.deliveryMode,
         startDateTime:
           booking.startDateTime instanceof Date
             ? booking.startDateTime.toISOString()
             : String(booking.startDateTime),
+        endDateTime:
+          booking.endDateTime instanceof Date
+            ? booking.endDateTime.toISOString()
+            : booking.endDateTime
+              ? String(booking.endDateTime)
+              : null,
+        patientId: booking.patientId,
         patientInternalId: booking.patientId,
+        patientUserId: patient?.userId ?? booking.bookedByUserId,
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
+        patientMobile: patient?.user?.mobile ?? null,
+        patientCity: booking.serviceCity ?? patient?.city ?? labProfile.serviceCity,
+        patientPincode: booking.servicePincode ?? patient?.pincode ?? labProfile.servicePincode,
+        serviceAddressLine: booking.serviceAddressLine ?? patient?.addressLine1 ?? null,
+        partnerProfileId: labProfile.id,
+        labPartnerProfileId: labProfile.id,
+        labId: labProfile.id,
+        serviceCatalogId: booking.serviceCatalogId,
         serviceTitle: service?.title ?? 'Laboratory Diagnostic Test',
         serviceCode: service?.serviceCode ?? 'LAB',
+        testCode: service?.serviceCode ?? 'LAB',
+        grossTotalAmountPaise: Number(booking.grossTotalAmountPaise ?? 0),
+        partnerNetPayablePaise: Number(booking.partnerNetPayablePaise ?? 0),
+        sampleTracking: formattedSample,
+        sampleStatus:
+          formattedSample?.status ??
+          (bookingReports.length > 0 ? 'REPORT_READY' : 'PENDING_COLLECTION'),
+        sampleBarcode: formattedSample?.sampleBarcode ?? null,
+        sampleType: formattedSample?.sampleType ?? null,
         uploadedReportCount: bookingReports.length,
         uploadedReports: bookingReports.map((r) => ({
           id: r.id,
+          patientId: r.patientId,
+          patientUserId: r.patientUserId,
+          bookingId: r.marketplaceBookingId,
+          marketplaceBookingId: r.marketplaceBookingId,
+          partnerProfileId: r.partnerProfileId,
+          labPartnerProfileId: r.partnerProfileId,
+          labId: r.partnerProfileId,
+          serviceCatalogId: booking.serviceCatalogId,
+          testCode: service?.serviceCode ?? null,
           title: r.title,
+          category: r.category,
+          doctorName: r.doctorName ?? null,
           safeFileName: r.safeFileName,
+          mimeType: r.mimeType,
+          fileSizeBytes: Number(r.fileSizeBytes ?? 0),
+          checksumSha256: r.checksumSha256,
           reportDate:
             r.reportDate instanceof Date
               ? r.reportDate.toISOString().slice(0, 10)
@@ -1226,10 +1313,166 @@ export class MedicalRecordsService {
       });
     }
 
+    // Apply optional filters (bookingStatus, sampleStatus, search)
+    const filteredItems = allItems.filter((item) => {
+      if (query.bookingStatus && query.bookingStatus !== 'ALL') {
+        if (query.bookingStatus === 'COMPLETED_GROUP') {
+          if (
+            item.bookingStatus !==
+              MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION &&
+            item.bookingStatus !== MarketplaceBookingStatus.COMPLETED
+          ) {
+            return false;
+          }
+        } else if (item.bookingStatus !== query.bookingStatus) {
+          return false;
+        }
+      }
+      if (query.sampleStatus) {
+        if (item.sampleStatus !== query.sampleStatus) {
+          return false;
+        }
+      }
+      if (query.search) {
+        const needle = query.search.toLowerCase();
+        const haystack = [
+          item.bookingId,
+          item.bookingReference,
+          item.patientCode,
+          item.patientFullName,
+          item.sampleBarcode,
+          item.serviceTitle,
+          item.serviceCode,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(needle)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    // Compute operational dashboard statistics across all eligible lab bookings
+    const newConfirmedCount = allItems.filter(
+      (i) => i.bookingStatus === MarketplaceBookingStatus.CONFIRMED
+    ).length;
+    const acceptedCount = allItems.filter(
+      (i) => i.bookingStatus === MarketplaceBookingStatus.PARTNER_ACCEPTED
+    ).length;
+    const inProgressCount = allItems.filter(
+      (i) => i.bookingStatus === MarketplaceBookingStatus.IN_PROGRESS
+    ).length;
+    const completedCount = allItems.filter(
+      (i) =>
+        i.bookingStatus ===
+          MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION ||
+        i.bookingStatus === MarketplaceBookingStatus.COMPLETED
+    ).length;
+
+    const samplesInProcessingCount = allItems.filter(
+      (i) =>
+        i.sampleStatus === 'SAMPLE_COLLECTED' ||
+        i.sampleStatus === 'RECEIVED_AT_LAB' ||
+        i.sampleStatus === 'PROCESSING'
+    ).length;
+    const reportsReadyCount = allItems.filter(
+      (i) => i.sampleStatus === 'REPORT_READY' || i.uploadedReportCount > 0
+    ).length;
+    const recollectionOrRejectedCount = allItems.filter(
+      (i) =>
+        i.sampleStatus === 'RECOLLECTION_REQUIRED' ||
+        i.sampleStatus === 'REJECTED'
+    ).length;
+
+    // Wave 3: Fetch partner earnings & UPI VPA payout summary (3 concurrent DB queries)
+    const [settlements, payoutAccounts, payoutRequests] = await Promise.all([
+      prisma.partnerSettlementLedger.findMany({
+        where: { partnerProfileId: labProfile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.partnerPayoutAccount.findMany({
+        where: { partnerProfileId: labProfile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.partnerPayoutRequest.findMany({
+        where: { partnerProfileId: labProfile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const totalBookingNetPayablePaise = allItems.reduce(
+      (acc, i) => acc + Number(i.partnerNetPayablePaise || 0),
+      0
+    );
+    const settledPaidPaise = settlements
+      .filter((s) => s.settlementStatus === 'SETTLED_PAID')
+      .reduce((acc, s) => acc + Number(s.finalPayableAmountPaise ?? s.partnerNetPayablePaise ?? 0), 0);
+    const eligibleForPayoutPaise = settlements
+      .filter((s) => s.settlementStatus === 'ELIGIBLE_FOR_PAYOUT')
+      .reduce((acc, s) => acc + Number(s.finalPayableAmountPaise ?? s.partnerNetPayablePaise ?? 0), 0);
+
+    const upiPayoutAccounts = payoutAccounts
+      .filter((a) => a.payoutMethod === 'UPI_VPA')
+      .map((a) => ({
+        id: a.id,
+        beneficiaryName: a.beneficiaryName,
+        payoutMethod: a.payoutMethod,
+        upiVpaMasked:
+          a.maskedDestination ?? a.upiVpaMasked ?? a.accountDestinationMasked ?? 'UPI-VPA',
+        verificationStatus: a.verificationStatus,
+        isPrimary: Boolean(a.isPrimary ?? a.isActive),
+      }));
+
     return {
       labPartnerProfileId: labProfile.id,
       labDisplayName: labProfile.displayName,
-      items,
+      serviceCity: labProfile.serviceCity,
+      verificationStatus: labProfile.verificationStatus,
+      summary: {
+        totalBookings: allItems.length,
+        newConfirmedCount,
+        newBookingsCount: newConfirmedCount,
+        acceptedCount,
+        acceptedBookingsCount: acceptedCount,
+        inProgressCount,
+        inProgressBookingsCount: inProgressCount,
+        completedCount,
+        completedBookingsCount: completedCount,
+        samplesInProcessingCount,
+        reportsReadyCount,
+        recollectionOrRejectedCount,
+        totalReportsUploaded: uploadedReports.length,
+      },
+      payoutSummary: {
+        payoutMode: 'UPI_VPA_ONLY',
+        payoutModePolicy: 'UPI_VPA_ONLY',
+        verifiedUpiVpaMasked: upiPayoutAccounts[0]?.upiVpaMasked ?? null,
+        hasVerifiedUpiAccount: upiPayoutAccounts.some(
+          (a) => a.verificationStatus === 'VERIFIED'
+        ),
+        totalBookingNetPayablePaise,
+        totalEarnedNetPaise: totalBookingNetPayablePaise,
+        settledPaidPaise,
+        totalPaidOutNetPaise: settledPaidPaise,
+        eligibleForPayoutPaise,
+        pendingPayoutNetPaise: eligibleForPayoutPaise,
+        upiPayoutAccounts,
+        recentPayoutRequests: payoutRequests.slice(0, 10).map((pr) => ({
+          id: pr.id,
+          requestedAmountPaise: Number(
+            pr.totalNetPayablePaise ?? pr.grossEligiblePayablePaise ?? pr.requestedAmountPaise ?? 0
+          ),
+          payoutStatus: pr.payoutStatus,
+          bankReferenceUtr: pr.bankReferenceUtr ?? null,
+          createdAt:
+            pr.createdAt instanceof Date
+              ? pr.createdAt.toISOString()
+              : String(pr.createdAt),
+        })),
+      },
+      items: filteredItems,
     };
   }
 
