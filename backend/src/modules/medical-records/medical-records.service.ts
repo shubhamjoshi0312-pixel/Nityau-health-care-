@@ -1922,7 +1922,7 @@ export class MedicalRecordsService {
             sampleType: resolvedSampleType,
             status: 'REPORT_READY',
             statusReason: null,
-            collectedAt: existingSample.collectedAt ?? now,
+            collectedAt: existingSample.collectedAt ?? null,
             reportReadyAt: now,
             eventHistoryJson: JSON.stringify([
               ...currentEvents,
@@ -1942,7 +1942,7 @@ export class MedicalRecordsService {
             collectionMode: 'HOME_COLLECTION',
             collectionAddress: booking.serviceAddressLine ?? null,
             status: 'REPORT_READY',
-            collectedAt: now,
+            collectedAt: null,
             reportReadyAt: now,
             eventHistoryJson: JSON.stringify([reportReadyEvent]),
             updatedByUserId: userId,
