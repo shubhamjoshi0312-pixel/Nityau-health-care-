@@ -1091,6 +1091,10 @@ export class MedicalRecordsService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    const sampleRows = await prisma.labSampleTracking.findMany({
+      where: { partnerProfileId: labProfile.id },
+    });
+    const sampleByBookingId = new Map(sampleRows.map((sample) => [sample.marketplaceBookingId, sample]));
 
     const reportsByBookingId = new Map<string, Record<string, any>[]>();
     for (const rep of uploadedReports) {
@@ -1111,9 +1115,24 @@ export class MedicalRecordsService {
       });
       const bookingReports = reportsByBookingId.get(booking.id) ?? [];
 
+      const sample = sampleByBookingId.get(booking.id);
       items.push({
         bookingId: booking.id,
         bookingStatus: booking.bookingStatus,
+        sampleTracking: sample
+          ? {
+              status: sample.status,
+              sampleBarcode: sample.sampleBarcode,
+              collectionMode: sample.collectionMode,
+              collectorName: sample.collectorName,
+              collectorMobile: sample.collectorMobile,
+              statusReason: sample.statusReason,
+              collectedAt: sample.collectedAt,
+              receivedAtLabAt: sample.receivedAtLabAt,
+              processingStartedAt: sample.processingStartedAt,
+              reportReadyAt: sample.reportReadyAt,
+            }
+          : null,
         deliveryMode: booking.deliveryMode,
         startDateTime:
           booking.startDateTime instanceof Date
