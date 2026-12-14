@@ -1,5 +1,17 @@
 package com.example.ui.screens
 
+import androidx.core.content.ContextCompat
+
+import androidx.compose.ui.platform.LocalContext
+
+import androidx.activity.result.contract.ActivityResultContracts
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+
+import android.content.pm.PackageManager
+
+import android.Manifest
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +53,7 @@ fun DoctorConsultationScreen(
   onLogout: () -> Unit
 ) {
   val scope = rememberCoroutineScope()
+  val context = LocalContext.current
   val scroll = rememberScrollState()
   val serverUser = remember { backendClient.getAuthenticatedSessionUser() }
   val authorized = remember {
@@ -67,6 +80,7 @@ fun DoctorConsultationScreen(
   var recoverableEncounters by remember { mutableStateOf<JSONArray?>(null) }
   var incomingVideoConsultations by remember { mutableStateOf<JSONArray?>(null) }
   var acceptedVideoEncounterId by remember { mutableStateOf<String?>(null) }
+  var pendingVideoAcceptEncounterId by remember { mutableStateOf<String?>(null) }
 
   fun showResult(result: BackendApiResult<JSONObject>, onSuccess: (JSONObject) -> Unit) {
     when (result) {
@@ -76,6 +90,42 @@ fun DoctorConsultationScreen(
       is BackendApiResult.ValidationError -> status = if (isHindi) result.messageHi else result.messageEn
       is BackendApiResult.ApiError -> status = if (isHindi) result.messageHi else result.messageEn
       is BackendApiResult.NetworkError -> status = if (isHindi) result.messageHi else result.messageEn
+    }
+  }
+
+
+  fun acceptVideoCall(itemId: String) {
+    busy = true
+    scope.launch {
+      val result = backendClient.executeJsonRequest(
+        method = "POST",
+        path = "/api/v1/doctor/consultations/${itemId}/video-call/accept",
+        responseParser = { it }
+      )
+      showResult(result) {
+        acceptedVideoEncounterId = itemId
+        status = if (isHindi) "कॉल स्वीकार हो गई। अब सुरक्षित मीडिया कनेक्शन जोड़ा जाना बाकी है।"
+          else "Call accepted. Secure media connection is still a separate integration step."
+      }
+      busy = false
+    }
+  }
+
+  val videoPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestMultiplePermissions()
+  ) { grants ->
+    val encounterToAccept = pendingVideoAcceptEncounterId
+    pendingVideoAcceptEncounterId = null
+    val cameraGranted = grants[Manifest.permission.CAMERA] == true
+    val microphoneGranted = grants[Manifest.permission.RECORD_AUDIO] == true
+    if (cameraGranted && microphoneGranted && encounterToAccept != null) {
+      acceptVideoCall(encounterToAccept)
+    } else {
+      status = if (isHindi) {
+        "वीडियो कॉल स्वीकार करने के लिए कैमरा और माइक्रोफोन दोनों की अनुमति जरूरी है। अनुमति दें और फिर दोबारा कोशिश करें।"
+      } else {
+        "Camera and microphone permissions are both required to accept a video call. Grant them, then try again."
+      }
     }
   }
 
@@ -191,19 +241,19 @@ fun DoctorConsultationScreen(
                 Text(if (isHindi) "यह कॉल स्वीकार हो चुकी है।" else "This call has been accepted.")
               } else {
                 Button(enabled = !busy, onClick = {
-                  busy = true
-                  scope.launch {
-                    val result = backendClient.executeJsonRequest(
-                      method = "POST",
-                      path = "/api/v1/doctor/consultations/${itemId}/video-call/accept",
-                      responseParser = { it }
+                  val cameraGranted = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.CAMERA
+                  ) == PackageManager.PERMISSION_GRANTED
+                  val microphoneGranted = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.RECORD_AUDIO
+                  ) == PackageManager.PERMISSION_GRANTED
+                  if (cameraGranted && microphoneGranted) {
+                    acceptVideoCall(itemId)
+                  } else {
+                    pendingVideoAcceptEncounterId = itemId
+                    videoPermissionLauncher.launch(
+                      arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
                     )
-                    showResult(result) {
-                      acceptedVideoEncounterId = itemId
-                      status = if (isHindi) "कॉल स्वीकार हो गई। वीडियो कनेक्शन अगला चरण है।"
-                        else "Call accepted. Media connection is the next integration step."
-                    }
-                    busy = false
                   }
                 }) { Text(if (isHindi) "कॉल स्वीकार करें" else "Accept call") }
               }
