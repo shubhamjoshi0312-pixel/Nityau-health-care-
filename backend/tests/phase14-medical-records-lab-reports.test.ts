@@ -1184,13 +1184,28 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
           sampleBarcode: 'NA-BC-90001',
           status: 'SAMPLE_COLLECTED',
           collectorName: 'Rajesh Phlebotomist',
+          collectorMobile: '9876543210',
+          collectionAddress: 'Private Home Collection Address',
+          notes: 'Fasting sample received in cold-chain box',
         },
       }
     );
     assert.equal(stage1.status, 200);
     assert.equal(stage1.body.data.status, 'SAMPLE_COLLECTED');
     assert.equal(stage1.body.data.sampleBarcode, 'NA-BC-90001');
+    assert.equal(stage1.body.data.collectorName, 'Rajesh Phlebotomist');
+    assert.equal(stage1.body.data.collectorMobile, '9876543210');
+    assert.equal(stage1.body.data.collectionAddress, 'Private Home Collection Address');
     assert.ok(stage1.body.data.collectedAt);
+    const encryptedSampleRow = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking1.id },
+    });
+    assert.notEqual(encryptedSampleRow?.collectorNameEncrypted, 'Rajesh Phlebotomist');
+    assert.notEqual(encryptedSampleRow?.collectorMobileEncrypted, '9876543210');
+    assert.notEqual(encryptedSampleRow?.collectionAddressEncrypted, 'Private Home Collection Address');
+    assert.notEqual(encryptedSampleRow?.collectionNotesEncrypted, 'Fasting sample received in cold-chain box');
+    assert.ok(!String(encryptedSampleRow?.eventHistoryJson).includes('Private Home Collection Address'));
+    assert.ok(!String(encryptedSampleRow?.eventHistoryJson).includes('Fasting sample received in cold-chain box'));
 
     // Barcode uniqueness: Booking 2 cannot reuse barcode NA-BC-90001 -> 409 CONFLICT
     const duplicateBarcodeRes = await sendRequest(
