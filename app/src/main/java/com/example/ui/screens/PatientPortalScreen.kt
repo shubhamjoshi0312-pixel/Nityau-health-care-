@@ -2750,7 +2750,6 @@ private fun FamilyCareCircleContent(
 }
 
 @Composable
-@Composable
 private fun PatientVideoConsultationSection(
   isHindi: Boolean,
   appSessionState: com.example.data.remote.AppSessionState,
@@ -2841,6 +2840,7 @@ private fun PatientVideoConsultationSection(
   }
 }
 
+@Composable
 private fun AbhaRecordsContent(
   patientId: String,
   isGuest: Boolean = false,
