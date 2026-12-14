@@ -354,6 +354,25 @@ export class PatientService {
     const version = input.consentVersion || '1.0';
 
     const record = await prisma.$transaction(async (tx) => {
+      const existingConsent = await tx.patientConsent.findUnique({
+        where: {
+          patientUserId_purpose: {
+            patientUserId: userId,
+            purpose: input.purpose,
+          },
+        },
+      });
+      // Re-saving an unchanged grant must not invalidate active encounter snapshots.
+      // A fresh timestamp is required only for a new grant or an accepted consent version.
+      const needsNewGrantTimestamp =
+        input.isGranted &&
+        (!existingConsent ||
+          !existingConsent.isGranted ||
+          !existingConsent.grantedAt ||
+          existingConsent.consentVersion !== version);
+      const needsRevocationTimestamp =
+        !input.isGranted && (!existingConsent || existingConsent.isGranted || !existingConsent.revokedAt);
+
       const saved = await tx.patientConsent.upsert({
         where: {
           patientUserId_purpose: {
@@ -374,8 +393,8 @@ export class PatientService {
           patientProfileId: patient?.id ?? null,
           isGranted: input.isGranted,
           consentVersion: version,
-          grantedAt: input.isGranted ? now : undefined,
-          revokedAt: input.isGranted ? null : now,
+          grantedAt: needsNewGrantTimestamp ? now : undefined,
+          revokedAt: input.isGranted ? null : needsRevocationTimestamp ? now : undefined,
         },
       });
 
