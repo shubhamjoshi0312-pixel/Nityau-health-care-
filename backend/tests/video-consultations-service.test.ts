@@ -98,7 +98,7 @@ describe('Video consultation participant-token service guards', () => {
   it('rejects token issuance if the assigned doctor is no longer verified', async () => {
     await testPrismaAdapter.partnerProfile.update({
       where: { userId: doctorUserId },
-      data: { verificationStatus: PartnerVerificationStatus.PENDING_REVIEW },
+      data: { verificationStatus: PartnerVerificationStatus.PENDING_ADMIN_REVIEW },
     });
     await testPrismaAdapter.videoConsultationCallLock.create({
       data: { id: crypto.randomUUID(), doctorUserId, encounterId },
