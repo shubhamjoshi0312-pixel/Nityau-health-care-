@@ -52,6 +52,10 @@ export async function startServer(options?: {
 
   // Safely pre-warm the Prisma database connection in the background without blocking startup
   void prewarmDatabaseConnection();
+  // Keep connected video rooms aligned with persisted patient consent and account status.
+  const stopVideoCallRevocationReconciler = options?.skipSignalHandlers
+    ? () => undefined
+    : startVideoCallRevocationReconciler();
 
   const addressInfo = server.address();
   const boundPort =
