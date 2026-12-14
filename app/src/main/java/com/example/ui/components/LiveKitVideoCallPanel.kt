@@ -177,17 +177,41 @@ fun LiveKitVideoCallPanel(
         AndroidView(factory = { localRenderer }, modifier = Modifier.fillMaxWidth().height(120.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Button(onClick = {
-            scope.launch {
-              microphoneEnabled = !microphoneEnabled
-              room.localParticipant.setMicrophoneEnabled(microphoneEnabled)
+            if (!busy) {
+              scope.launch {
+                val nextEnabled = !microphoneEnabled
+                try {
+                  room.localParticipant.setMicrophoneEnabled(nextEnabled)
+                  microphoneEnabled = nextEnabled
+                  status = if (nextEnabled) {
+                    if (isHindi) "माइक्रोफोन चालू है।" else "Microphone is on."
+                  } else {
+                    if (isHindi) "माइक्रोफोन म्यूट है।" else "Microphone is muted."
+                  }
+                } catch (_: Exception) {
+                  status = if (isHindi) "माइक्रोफोन सेटिंग नहीं बदल सकी। दोबारा कोशिश करें।" else "Could not change microphone setting. Please retry."
+                }
+              }
             }
-          }) { Text(if (microphoneEnabled) if (isHindi) "माइक बंद" else "Mute mic" else if (isHindi) "माइक चालू" else "Unmute mic") }
+          }, enabled = !busy) { Text(if (microphoneEnabled) if (isHindi) "माइक बंद" else "Mute mic" else if (isHindi) "माइक चालू" else "Unmute mic") }
           Button(onClick = {
-            scope.launch {
-              cameraEnabled = !cameraEnabled
-              room.localParticipant.setCameraEnabled(cameraEnabled)
+            if (!busy) {
+              scope.launch {
+                val nextEnabled = !cameraEnabled
+                try {
+                  room.localParticipant.setCameraEnabled(nextEnabled)
+                  cameraEnabled = nextEnabled
+                  status = if (nextEnabled) {
+                    if (isHindi) "कैमरा चालू है।" else "Camera is on."
+                  } else {
+                    if (isHindi) "कैमरा बंद है।" else "Camera is off."
+                  }
+                } catch (_: Exception) {
+                  status = if (isHindi) "कैमरा सेटिंग नहीं बदल सकी। दोबारा कोशिश करें।" else "Could not change camera setting. Please retry."
+                }
+              }
             }
-          }) { Text(if (cameraEnabled) if (isHindi) "कैमरा बंद" else "Camera off" else if (isHindi) "कैमरा चालू" else "Camera on") }
+          }, enabled = !busy) { Text(if (cameraEnabled) if (isHindi) "कैमरा बंद" else "Camera off" else if (isHindi) "कैमरा चालू" else "Camera on") }
         }
         Button(onClick = {
           scope.launch {
