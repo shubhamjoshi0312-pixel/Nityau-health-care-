@@ -2313,6 +2313,11 @@ export class MedicalRecordsService {
     });
   }
 
+  async checkSuperAdminGoogleDriveHealth(adminUserId: string, role: UserRole) {
+    this.assertSuperAdminOnly(role);
+    return this.storageProvider.checkConnectionHealth({ adminUserId });
+  }
+
   async revokeSuperAdminGoogleDriveCredentials(
     adminUserId: string,
     role: UserRole,
