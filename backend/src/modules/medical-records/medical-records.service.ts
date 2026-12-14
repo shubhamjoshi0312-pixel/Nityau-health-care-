@@ -1961,7 +1961,7 @@ export class MedicalRecordsService {
             status: 'REPORT_READY',
             statusReason: null,
             collectedAt: existingSample.collectedAt ?? null,
-            reportReadyAt: now,
+            reportReadyAt: existingSample.reportReadyAt ?? now,
             eventHistoryJson: JSON.stringify([
               ...currentEvents,
               reportReadyEvent,
