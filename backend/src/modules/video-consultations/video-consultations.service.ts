@@ -249,17 +249,32 @@ class VideoConsultationsService {
     if (encounter.mode !== ConsultationEncounterMode.VIDEO) {
       throw AppError.conflict('This is not a video consultation.');
     }
-    if (encounter.videoCallStatus === 'ENDED' || encounter.videoCallStatus === 'CANCELLED') {
+    if (['ENDED', 'CANCELLED', 'REJECTED'].includes(encounter.videoCallStatus)) {
       return { encounterId, callStatus: encounter.videoCallStatus };
     }
-    await prisma.$transaction(async (tx) => {
-      await tx.consultationEncounter.update({
-        where: { id: encounterId },
-        data: { videoCallStatus: 'ENDED' },
+    // Ending a pending invitation has a different meaning from hanging up an
+    // accepted call. Keep both separate from the clinical encounter status.
+    const terminalStatus =
+      encounter.videoCallStatus === 'REQUESTED'
+        ? (role === UserRole.PATIENT ? 'CANCELLED' : 'REJECTED')
+        : 'ENDED';
+    const result = await prisma.$transaction(async (tx) => {
+      const updated = await tx.consultationEncounter.updateMany({
+        where: {
+          id: encounterId,
+          videoCallStatus: encounter.videoCallStatus,
+          status: ConsultationEncounterStatus.IN_PROGRESS,
+        },
+        data: { videoCallStatus: terminalStatus },
       });
+      if (updated.count === 0) {
+        const latest = await tx.consultationEncounter.findUnique({ where: { id: encounterId } });
+        return latest?.videoCallStatus ?? terminalStatus;
+      }
       await tx.videoConsultationCallLock.deleteMany({ where: { encounterId } });
+      return terminalStatus;
     });
-    return { encounterId, callStatus: 'ENDED' as const };
+    return { encounterId, callStatus: result };
   }
 
   async createParticipantToken(userId: string, role: UserRole, encounterId: string) {
