@@ -1864,116 +1864,136 @@ export class MedicalRecordsService {
       checksumSha256,
     });
 
-    const { createdDoc, updatedSampleRow } = await prisma.$transaction(async (tx) => {
-    const createdDoc = await tx.medicalDocument.create({
-      data: {
-        id: documentId,
-        patientId: patient.id,
-        patientUserId: patient.userId,
-        uploadedByUserId: userId,
-        uploadedByRole: role,
-        sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
-        marketplaceBookingId: booking.id,
-        partnerProfileId: labProfile.id,
-        partnerDisplayName: labProfile.displayName,
-        title: input.title,
-        category: input.category ?? MedicalDocumentCategory.LAB_REPORT,
-        hospitalOrLabName: labProfile.displayName,
-        doctorName: input.doctorName ?? null,
-        reportDate: parsedReportDate,
-        notes: input.notes ?? null,
-        originalFileName: input.fileName.slice(0, 200),
-        safeFileName,
-        mimeType: input.mimeType,
-        fileSizeBytes,
-        checksumSha256,
-        storageProvider: uploadResult.storageProvider,
-        driveFileId: uploadResult.driveFileId,
-        driveFolderId: uploadResult.driveFolderId,
-        status: MedicalDocumentStatus.ACTIVE,
-      },
-    });
-
-    if (existingActiveReport && input.replaceExisting) {
-      await tx.medicalDocument.update({
-        where: { id: existingActiveReport.id },
-        data: { status: MedicalDocumentStatus.DELETED },
+    let createdDoc: any;
+    let updatedSampleRow: any;
+    try {
+      ({ createdDoc, updatedSampleRow } = await prisma.$transaction(async (tx) => {
+      const createdDoc = await tx.medicalDocument.create({
+        data: {
+          id: documentId,
+          patientId: patient.id,
+          patientUserId: patient.userId,
+          uploadedByUserId: userId,
+          uploadedByRole: role,
+          sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+          marketplaceBookingId: booking.id,
+          partnerProfileId: labProfile.id,
+          partnerDisplayName: labProfile.displayName,
+          title: input.title,
+          category: input.category ?? MedicalDocumentCategory.LAB_REPORT,
+          hospitalOrLabName: labProfile.displayName,
+          doctorName: input.doctorName ?? null,
+          reportDate: parsedReportDate,
+          notes: input.notes ?? null,
+          originalFileName: input.fileName.slice(0, 200),
+          safeFileName,
+          mimeType: input.mimeType,
+          fileSizeBytes,
+          checksumSha256,
+          storageProvider: uploadResult.storageProvider,
+          driveFileId: uploadResult.driveFileId,
+          driveFolderId: uploadResult.driveFolderId,
+          status: MedicalDocumentStatus.ACTIVE,
+        },
       });
+  
+      if (existingActiveReport && input.replaceExisting) {
+        await tx.medicalDocument.update({
+          where: { id: existingActiveReport.id },
+          data: { status: MedicalDocumentStatus.DELETED },
+        });
+      }
+  
+      const now = new Date();
+      const previousEvents = this.parseSampleEventHistory(existingSample?.eventHistoryJson);
+      const reportReadyEvent = {
+        id: crypto.randomUUID(),
+        status: 'REPORT_READY',
+        sampleBarcode: resolvedBarcode,
+        sampleType: resolvedSampleType,
+        notesEncrypted: this.encryptSampleField(input.title),
+        actorUserId: userId,
+        actorName: labProfile.displayName,
+        timestamp: now.toISOString(),
+      };
+      const sampleData = {
+        sampleBarcode: resolvedBarcode,
+        sampleType: resolvedSampleType,
+        status: 'REPORT_READY' as const,
+        statusReasonEncrypted: null,
+        collectorNameEncrypted:
+          existingSample?.collectorNameEncrypted ?? this.encryptSampleField(existingSample?.collectorName),
+        collectorMobileEncrypted:
+          existingSample?.collectorMobileEncrypted ?? this.encryptSampleField(existingSample?.collectorMobile),
+        collectionAddressEncrypted:
+          existingSample?.collectionAddressEncrypted ??
+          this.encryptSampleField(existingSample?.collectionAddress ?? booking.serviceAddressLine ?? null),
+        collectionNotesEncrypted:
+          existingSample?.collectionNotesEncrypted ?? this.encryptSampleField(existingSample?.collectionNotes),
+        collectorName: null,
+        collectorMobile: null,
+        collectionAddress: null,
+        collectionNotes: null,
+        statusReason: null,
+        collectedAt: existingSample?.collectedAt ?? now,
+        reportReadyAt: now,
+        eventHistoryJson: JSON.stringify([...previousEvents, reportReadyEvent]),
+        updatedByUserId: userId,
+      };
+      const updatedSampleRow = existingSample
+        ? await tx.labSampleTracking.update({
+            where: { id: existingSample.id },
+            data: sampleData,
+          })
+        : await tx.labSampleTracking.create({
+            data: {
+              marketplaceBookingId: booking.id,
+              partnerProfileId: labProfile.id,
+              patientId: patient.id,
+              patientUserId: patient.userId,
+              sampleType: resolvedSampleType,
+              sampleBarcode: resolvedBarcode,
+              collectionMode: booking.deliveryMode === 'CLINIC_OR_FACILITY' ? 'LAB_WALK_IN' : 'HOME_COLLECTION',
+              collectionAddressEncrypted: this.encryptSampleField(booking.serviceAddressLine ?? null),
+              status: 'REPORT_READY',
+              collectedAt: now,
+              reportReadyAt: now,
+              eventHistoryJson: JSON.stringify([reportReadyEvent]),
+              updatedByUserId: userId,
+            },
+          });
+  
+      await tx.medicalDocumentAccessLog.create({
+        data: {
+          documentId: createdDoc.id,
+          shareId: null,
+          accessorUserId: userId,
+          accessorRole: role,
+          accessorName: labProfile.displayName,
+          actionType: 'LAB_PARTNER_UPLOADED_REPORT',
+          ipAddress: trace?.ipAddress ?? null,
+          userAgent: trace?.userAgent ?? null,
+        },
+      });
+        return { createdDoc, updatedSampleRow };
+      });
+    } catch (databaseError) {
+      // The private file was uploaded before the DB transaction. Remove it if the
+      // transaction fails so no orphaned patient report remains in Drive.
+      try {
+        await this.storageProvider.deletePatientDocument({
+          driveFileId: uploadResult.driveFileId,
+        });
+      } catch (cleanupError) {
+        console.error('Failed to clean up orphaned lab report upload', {
+          documentId,
+          driveFileId: uploadResult.driveFileId,
+          cleanupError,
+        });
+      }
+      throw databaseError;
     }
 
-    const now = new Date();
-    const previousEvents = this.parseSampleEventHistory(existingSample?.eventHistoryJson);
-    const reportReadyEvent = {
-      id: crypto.randomUUID(),
-      status: 'REPORT_READY',
-      sampleBarcode: resolvedBarcode,
-      sampleType: resolvedSampleType,
-      notesEncrypted: this.encryptSampleField(input.title),
-      actorUserId: userId,
-      actorName: labProfile.displayName,
-      timestamp: now.toISOString(),
-    };
-    const sampleData = {
-      sampleBarcode: resolvedBarcode,
-      sampleType: resolvedSampleType,
-      status: 'REPORT_READY' as const,
-      statusReasonEncrypted: null,
-      collectorNameEncrypted:
-        existingSample?.collectorNameEncrypted ?? this.encryptSampleField(existingSample?.collectorName),
-      collectorMobileEncrypted:
-        existingSample?.collectorMobileEncrypted ?? this.encryptSampleField(existingSample?.collectorMobile),
-      collectionAddressEncrypted:
-        existingSample?.collectionAddressEncrypted ??
-        this.encryptSampleField(existingSample?.collectionAddress ?? booking.serviceAddressLine ?? null),
-      collectionNotesEncrypted:
-        existingSample?.collectionNotesEncrypted ?? this.encryptSampleField(existingSample?.collectionNotes),
-      collectorName: null,
-      collectorMobile: null,
-      collectionAddress: null,
-      collectionNotes: null,
-      statusReason: null,
-      collectedAt: existingSample?.collectedAt ?? now,
-      reportReadyAt: now,
-      eventHistoryJson: JSON.stringify([...previousEvents, reportReadyEvent]),
-      updatedByUserId: userId,
-    };
-    const updatedSampleRow = existingSample
-      ? await tx.labSampleTracking.update({
-          where: { id: existingSample.id },
-          data: sampleData,
-        })
-      : await tx.labSampleTracking.create({
-          data: {
-            marketplaceBookingId: booking.id,
-            partnerProfileId: labProfile.id,
-            patientId: patient.id,
-            patientUserId: patient.userId,
-            sampleType: resolvedSampleType,
-            sampleBarcode: resolvedBarcode,
-            collectionMode: booking.deliveryMode === 'CLINIC_OR_FACILITY' ? 'LAB_WALK_IN' : 'HOME_COLLECTION',
-            collectionAddressEncrypted: this.encryptSampleField(booking.serviceAddressLine ?? null),
-            status: 'REPORT_READY',
-            collectedAt: now,
-            reportReadyAt: now,
-            eventHistoryJson: JSON.stringify([reportReadyEvent]),
-            updatedByUserId: userId,
-          },
-        });
-
-    await tx.medicalDocumentAccessLog.create({
-      data: {
-        documentId: createdDoc.id,
-        shareId: null,
-        accessorUserId: userId,
-        accessorRole: role,
-        accessorName: labProfile.displayName,
-        actionType: 'LAB_PARTNER_UPLOADED_REPORT',
-        ipAddress: trace?.ipAddress ?? null,
-        userAgent: trace?.userAgent ?? null,
-      },
-    });
-      return { createdDoc, updatedSampleRow };
-    });
 
     await auditService.record({
       actorId: userId,
