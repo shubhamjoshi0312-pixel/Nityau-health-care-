@@ -280,6 +280,25 @@ partnerMarketplaceRouter.post(
 );
 
 partnerMarketplaceRouter.post(
+  '/bookings/:bookingId/sample-status',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.updateLabSampleStatus(
+        getActor(req),
+        req.params.bookingId as string,
+        req.body
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
   '/bookings/:bookingId/cancel',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
