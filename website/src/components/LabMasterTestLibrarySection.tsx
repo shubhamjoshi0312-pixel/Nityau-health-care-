@@ -4,6 +4,17 @@ import { partnerApi } from '../api/partner.api';
 import { useLanguage } from '../context/LanguageContext';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
+const labSelectionStatusLabel = (value: string | null | undefined, translate: (hi: string, en: string) => string) => {
+  const labels: Record<string, [string, string]> = {
+    DRAFT: ['मसौदा अधूरा', 'Draft incomplete'],
+    READY_FOR_REVIEW: ['मंजूरी के लिए भेजा गया', 'Submitted for approval'],
+    APPROVED: ['स्वीकृत', 'Approved'],
+    REJECTED: ['अस्वीकृत', 'Rejected'],
+  };
+  const label = value ? labels[value] : undefined;
+  return label ? translate(label[0], label[1]) : translate('स्थिति अपडेट आवश्यक', 'Status update required');
+};
+
 interface LabMasterTestLibrarySectionProps {
   isVerifiedApproved: boolean;
   onCatalogChanged?: () => void;
@@ -409,7 +420,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                       </>
                     ) : hasLegacySelection ? (
                       <span className="badge badge-warning">
-                        {t('पहले से जोड़ा गया', 'Already added')} · {item.legacySelection?.status}
+                        {t('पहले से जोड़ा गया', 'Already added')} · {labSelectionStatusLabel(item.legacySelection?.status, t)}
                       </span>
                     ) : (
                       <span className="badge badge-warning">
@@ -450,7 +461,7 @@ export const LabMasterTestLibrarySection: React.FC<LabMasterTestLibrarySectionPr
                 {hasLegacySelection && item.legacySelection?.status !== 'DRAFT' ? (
                   <div className="alert alert-warning" role="status" style={{ marginTop: '0.5rem' }}>
                     <strong>{t('यह जाँच आपकी लैब में पहले से दर्ज है।', 'This test already exists in your laboratory records.')}</strong>
-                    <div>{t('पुरानी प्रविष्टि की स्थिति:', 'Existing entry status:')} {item.legacySelection?.status}</div>
+                    <div>{t('पुरानी प्रविष्टि की स्थिति:', 'Existing entry status:')} {labSelectionStatusLabel(item.legacySelection?.status, t)}</div>
                     {item.legacySelection?.rejectionReason ? <div>{t('Admin टिप्पणी:', 'Admin note:')} {item.legacySelection.rejectionReason}</div> : null}
                     <small>{t('दोबारा जोड़ने की जरूरत नहीं है। पहले से जमा प्रविष्टि का निपटारा Admin समीक्षा में होगा।', 'Do not add this test again. The existing entry must be resolved through the Admin review workflow.')}</small>
                   </div>
