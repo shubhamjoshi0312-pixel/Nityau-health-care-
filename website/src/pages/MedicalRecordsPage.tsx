@@ -104,9 +104,9 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
   const [detailDoc, setDetailDoc] = useState<MedicalDocumentRecord | null>(null);
   const [busyDocId, setBusyDocId] = useState<string | null>(null);
 
-  const loadMedicalRecords = useCallback(async () => {
+  const loadMedicalRecords = useCallback(async (options?: { silent?: boolean }) => {
     if (!user || user.role !== 'PATIENT') return;
-    setIsLoading(true);
+    if (!options?.silent) setIsLoading(true);
     setErrorMsg(null);
     try {
       const [listRes, providersRes, sharesRes] = await Promise.all([
@@ -138,7 +138,7 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
         setErrorMsg(err.message);
       }
     } finally {
-      setIsLoading(false);
+      if (!options?.silent) setIsLoading(false);
     }
   }, [
     user,
@@ -152,6 +152,17 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
   useEffect(() => {
     void loadMedicalRecords();
   }, [loadMedicalRecords]);
+
+  // Keep patient sample tracking and newly uploaded lab reports current while
+  // the verified-lab tab is open, without replacing the page with a loader.
+  useEffect(() => {
+    if (activeTab !== 'LAB_REPORTS' || user?.role !== 'PATIENT') return;
+    void loadMedicalRecords({ silent: true });
+    const refreshId = window.setInterval(() => {
+      void loadMedicalRecords({ silent: true });
+    }, 30_000);
+    return () => window.clearInterval(refreshId);
+  }, [activeTab, loadMedicalRecords, user?.role]);
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setErrorMsg(null);
