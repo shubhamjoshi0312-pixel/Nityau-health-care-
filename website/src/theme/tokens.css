@@ -635,6 +635,7 @@ h1, h2, h3, h4, h5, h6 { letter-spacing: -.025em; line-height: 1.28; }
 .auth-route .page-toolbar { display: none; }
 .auth-route .card { border-radius: 22px; padding: clamp(1.25rem, 4vw, 2rem); box-shadow: var(--shadow-elevated); border-color: #DCE9DF; }
 .auth-route .form-group { margin-bottom: 1rem; }
+.auth-partner-note { background: #F0F7F2; color: #3E5950; border: 1px solid #DCE9DF; border-radius: 12px; padding: .8rem .95rem; font-size: .86rem; line-height: 1.6; margin: .2rem 0 1rem; }
 .auth-route .btn { min-height: 48px; }
 @media (max-width: 900px) {
   .navbar-inner { align-items: center; flex-direction: row; }
