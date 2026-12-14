@@ -707,7 +707,14 @@ fun PartnerMedicalRecordsSection(
                 is BackendApiResult.ValidationError -> {
                   statusBanner = false to (if (isHindi) res.messageHi else res.messageEn)
                 }
-                else -> Unit
+                else -> {
+                  statusBanner = false to (
+                    if (isHindi)
+                      "रिपोर्ट अपलोड नहीं हो सकी। कृपया इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।"
+                    else
+                      "The report could not be uploaded. Check your connection and try again."
+                  )
+                }
               }
             }
           },
