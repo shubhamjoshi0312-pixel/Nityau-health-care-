@@ -255,7 +255,7 @@ class VideoConsultationsService {
     }
     // Ending a pending invitation has a different meaning from hanging up an
     // accepted call. Keep both separate from the clinical encounter status.
-    const terminalStatus = getVideoCallTerminalStatus(encounter.videoCallStatus, role);
+    const terminalStatus = getVideoCallTerminalStatus(encounter.videoCallStatus, role === UserRole.PATIENT ? 'PATIENT' : 'DOCTOR');
     const result = await prisma.$transaction(async (tx) => {
       const updated = await tx.consultationEncounter.updateMany({
         where: {
