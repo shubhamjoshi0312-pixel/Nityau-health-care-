@@ -342,7 +342,7 @@ class BackendPrivacyRepository(
           recipientsHi = "केवल सक्रिय विज़िट आपातकाल के दौरान नियुक्त क्लिनिकल प्रदाता या ऑपरेशंस एडमिन।",
           isOptional = true,
           workflowImpactEn = "Optional consent. You can use AYUVDWAR without granting this consent, or withdraw it anytime.",
-          workflowImpactHi = "वैकल्पिक सहमति। आप इस सहमति के बिना भी नित्यायु का उपयोग कर सकते हैं या इसे कभी भी वापस ले सकते हैं।",
+          workflowImpactHi = "वैकल्पिक सहमति। आप इस सहमति के बिना भी आयुव्द्वार का उपयोग कर सकते हैं या इसे कभी भी वापस ले सकते हैं।",
           isGranted = false,
           consentVersion = "1.0",
           grantedAt = null,
