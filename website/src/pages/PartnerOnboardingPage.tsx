@@ -389,8 +389,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
             </h1>
             <span style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
               {t(
-                'डॉक्टर, पैथोलॉजी लैब, फ्लेबोटोमिस्ट, फार्मेसी और नर्सिंग पार्टनर KYC, पेआउट व बुकिंग प्रबंधन',
-                'KYC onboarding, payout accounts, service catalog pricing, time slots, and booking execution'
+                'लैब पार्टनर KYC, जांचों की कीमत, समय स्लॉट, मरीज बुकिंग और रिपोर्ट प्रबंधन',
+                'Laboratory KYC, test pricing, availability, patient bookings, and report management'
               )}
             </span>
           </div>
@@ -411,24 +411,18 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
         <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
           <h2 style={{ fontSize: '1.3rem' }}>
             {t(
-              'पार्टनर ऑनबोर्डिंग के लिए पार्टनर खाते से पंजीकरण या लॉगिन करें',
-              'Register or Sign In with a Healthcare Partner Account'
+              'लैब पार्टनर खाते से लॉगिन करें',
+              'Sign In with Your AYUVDWAR Partner Account'
             )}
           </h2>
           <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 620, margin: '0 auto 1.25rem' }}>
             {t(
-              'पंजीकरण पृष्ठ पर अपनी भूमिका (DOCTOR, LAB, PHLEBOTOMIST, PHARMACY, STAFF_NURSE, या GDA) चुनें और अपना लाइसेंस विवरण जमा करें।',
-              'Choose your partner role (DOCTOR, LAB, PHLEBOTOMIST, PHARMACY, STAFF_NURSE, or GDA) on the Registration page to submit your professional credentials.'
+              'पार्टनर खाते सार्वजनिक पंजीकरण से नहीं बनते। लैब का KYC सत्यापित होने के बाद AYUVDWAR प्रशासन लॉगिन खाता जारी करता है।',
+              'Partner accounts are not created through public sign-up. AYUVDWAR Admin issues laboratory access after KYC verification.'
             )}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => onNavigate({ page: 'AUTH', initialMode: 'REGISTER' })}
-            >
-              {t('नया पार्टनर खाता पंजीकृत करें', 'Register Partner Account')}
-            </button>
+            
             <button
               type="button"
               className="btn btn-outline"
@@ -682,7 +676,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 <div className="card" role="status" aria-live="polite">
                   <h3 style={{ fontSize: '1.12rem', marginTop: 0 }}>
                     {workspace.profile.verificationStatus === 'PENDING_ADMIN_REVIEW'
-                      ? t('आपकी प्रोफ़ाइल Owner की जाँच में है', 'Your profile is awaiting NityaAyu Owner review')
+                      ? t('आपकी प्रोफ़ाइल Owner की जाँच में है', 'Your profile is awaiting AYUVDWAR Admin review')
                       : workspace.profile.verificationStatus === 'CHANGES_REQUESTED'
                         ? t('प्रोफ़ाइल में सुधार आवश्यक है', 'Changes are requested on your profile')
                         : workspace.profile.verificationStatus === 'REJECTED'
@@ -693,8 +687,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   </h3>
                   <p style={{ color: 'var(--nitya-text-secondary)', marginBottom: '0.5rem' }}>
                     {t(
-                      'आपकी KYC जानकारी सुरक्षित रूप से जमा है। NityaAyu Owner की मंज़ूरी मिलने तक सेवा, स्लॉट, बुकिंग और पेआउट सुविधाएँ बंद रहेंगी।',
-                      'Your KYC profile has been received. Service listings, availability, bookings, and payout actions remain disabled until the NityaAyu Owner approves your profile.'
+                      'आपकी KYC जानकारी सुरक्षित रूप से जमा है। AYUVDWAR Admin की मंज़ूरी मिलने तक सेवा, स्लॉट, बुकिंग और पेआउट सुविधाएँ बंद रहेंगी।',
+                      'Your KYC profile has been received. Service listings, availability, bookings, and payout actions remain disabled until the AYUVDWAR Admin approves your profile.'
                     )}
                   </p>
                   {workspace.profile.rejectionReason && (
