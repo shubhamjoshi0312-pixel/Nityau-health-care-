@@ -1613,7 +1613,7 @@ export class MedicalRecordsService {
     const isRecollectionCycle =
       existingSample?.status === 'RECOLLECTION_REQUIRED' &&
       input.status === 'SAMPLE_COLLECTED';
-    const previousEvents = this.parseSampleEventHistory(sampleAtCommit?.eventHistoryJson);
+    const previousEvents = this.parseSampleEventHistory(existingSample?.eventHistoryJson);
     const event = {
       id: crypto.randomUUID(),
       status: input.status,
