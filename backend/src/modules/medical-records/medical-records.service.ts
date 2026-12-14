@@ -1864,34 +1864,48 @@ export class MedicalRecordsService {
       checksumSha256,
     });
 
-    const createdDoc = await prisma.medicalDocument.create({
-      data: {
-        id: documentId,
-        patientId: patient.id,
-        patientUserId: patient.userId,
-        uploadedByUserId: userId,
-        uploadedByRole: role,
-        sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
-        marketplaceBookingId: booking.id,
-        partnerProfileId: labProfile.id,
-        partnerDisplayName: labProfile.displayName,
-        title: input.title,
-        category: input.category ?? MedicalDocumentCategory.LAB_REPORT,
-        hospitalOrLabName: labProfile.displayName,
-        doctorName: input.doctorName ?? null,
-        reportDate: parsedReportDate,
-        notes: input.notes ?? null,
-        originalFileName: input.fileName.slice(0, 200),
-        safeFileName,
-        mimeType: input.mimeType,
-        fileSizeBytes,
-        checksumSha256,
-        storageProvider: uploadResult.storageProvider,
-        driveFileId: uploadResult.driveFileId,
-        driveFolderId: uploadResult.driveFolderId,
-        status: MedicalDocumentStatus.ACTIVE,
-      },
-    });
+    let createdDoc: Awaited<ReturnType<typeof prisma.medicalDocument.create>>;
+    try {
+      createdDoc = await prisma.medicalDocument.create({
+        data: {
+          id: documentId,
+          patientId: patient.id,
+          patientUserId: patient.userId,
+          uploadedByUserId: userId,
+          uploadedByRole: role,
+          sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+          marketplaceBookingId: booking.id,
+          partnerProfileId: labProfile.id,
+          partnerDisplayName: labProfile.displayName,
+          title: input.title,
+          category: input.category ?? MedicalDocumentCategory.LAB_REPORT,
+          hospitalOrLabName: labProfile.displayName,
+          doctorName: input.doctorName ?? null,
+          reportDate: parsedReportDate,
+          notes: input.notes ?? null,
+          originalFileName: input.fileName.slice(0, 200),
+          safeFileName,
+          mimeType: input.mimeType,
+          fileSizeBytes,
+          checksumSha256,
+          storageProvider: uploadResult.storageProvider,
+          driveFileId: uploadResult.driveFileId,
+          driveFolderId: uploadResult.driveFolderId,
+          status: MedicalDocumentStatus.ACTIVE,
+        },
+      });
+    } catch (persistError) {
+      // Compensate for a successful Drive upload whose database record failed.
+      // Never mask the original persistence error if cleanup also fails.
+      try {
+        await this.storageProvider.deletePatientDocument({
+          driveFileId: uploadResult.driveFileId,
+        });
+      } catch {
+        // A private orphan may require later storage reconciliation.
+      }
+      throw persistError;
+    }
 
     // Automatically advance or initialize the booking's LabSampleTracking to REPORT_READY
     const existingSample = await prisma.labSampleTracking.findUnique({
