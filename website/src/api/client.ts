@@ -1,5 +1,5 @@
 /**
- * NityaAyu Healthcare Website — Secure API Client
+ * AYUVDWAR Healthcare Website — Secure API Client
  *
  * Security Rules Enforced:
  * 1. Access tokens are stored ONLY in volatile JavaScript memory (inMemoryAccessToken).
@@ -137,7 +137,7 @@ export async function apiRequest<T>(
     throw new ApiClientError({
       message: isOffline
         ? 'इंटरनेट कनेक्शन उपलब्ध नहीं है (You appear to be offline. Please check your internet connection).'
-        : 'बैकएंड सर्वर से संपर्क नहीं हो सका। कृपया सुनिश्चित करें कि NityaAyu API सर्वर चालू है (Unable to reach the NityaAyu API server).',
+        : 'बैकएंड सर्वर से संपर्क नहीं हो सका। कृपया सुनिश्चित करें कि AYUVDWAR API सर्वर चालू है (Unable to reach the NityaAyu API server).',
       statusCode: 0,
       errorCode: isOffline ? 'OFFLINE' : 'BACKEND_UNREACHABLE',
       isNetworkError: true,
