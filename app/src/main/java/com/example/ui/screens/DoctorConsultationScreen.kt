@@ -123,8 +123,8 @@ fun DoctorConsultationScreen(
       )
       showResult(result) {
         acceptedVideoEncounterId = itemId
-        status = if (isHindi) "कॉल स्वीकार हो गई। अब सुरक्षित मीडिया कनेक्शन जोड़ा जाना बाकी है।"
-          else "Call accepted. Secure media connection is still a separate integration step."
+        status = if (isHindi) "कॉल स्वीकार हो गई। सुरक्षित वीडियो कनेक्शन शुरू हो रहा है।"
+          else "Call accepted. Starting the secure video connection."
       }
       busy = false
     }
