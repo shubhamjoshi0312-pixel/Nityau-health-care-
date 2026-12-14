@@ -886,8 +886,8 @@ class NityaAyuBackendClient(
       val safeReason = SensitiveDataRedactor.sanitizeMessage(ioEx.message)
       BackendApiResult.NetworkError(
         isTimeout = false,
-        messageEn = "Unable to reach NityaAyu server${if (safeReason.isNotBlank()) " ($safeReason)" else ""}. Operating with local device storage.",
-        messageHi = "नित्यायु सर्वर से संपर्क नहीं हो सका। स्थानीय डिवाइस स्टोरेज सक्रिय है।",
+        messageEn = "Unable to reach AYUVDWAR server${if (safeReason.isNotBlank()) " ($safeReason)" else ""}. Operating with local device storage.",
+        messageHi = "आयुव्द्वार सर्वर से संपर्क नहीं हो सका। स्थानीय डिवाइस स्टोरेज सक्रिय है।",
         requestId = cleanRequestId
       )
     } finally {
