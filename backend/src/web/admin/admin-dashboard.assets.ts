@@ -504,7 +504,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
 
         <!-- 7C. Manual UTR Payment Verification (SUPER_ADMIN, FINANCE_ADMIN) -->
         <div id="marketplace-payout-accounts-card" class="card hidden">
-          <h3 class="subsection-title">5. Partner Bank Account Verification</h3>
+          <h3 class="subsection-title">5. Partner UPI Payout Account Verification</h3>
           <p class="section-note">Verify beneficiary details before partner payouts. Only masked destination details are displayed.</p>
           <div id="marketplace-payout-accounts-container" class="table-responsive"></div>
         </div>
@@ -2557,7 +2557,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     clearNode(container);
     const pending = (accounts || []).filter((account) => account.verificationStatus === 'PENDING_VERIFICATION');
     if (!pending.length) {
-      container.appendChild(el('div', 'empty-state', 'No partner bank accounts are awaiting verification.'));
+      container.appendChild(el('div', 'empty-state', 'No partner UPI payout accounts are awaiting verification.'));
       return;
     }
     const table = el('table', 'data-table');
@@ -3038,7 +3038,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             showInlineAlert('marketplace-feedback', 'A valid actual bank UTR is required.', 'error');
             return;
           }
-          if (!window.confirm('Confirm the payout has actually been transferred to the partner bank account?')) return;
+          if (!window.confirm('Confirm the payout has actually been transferred to the partner's verified UPI destination?')) return;
           try {
             await apiRequest('/api/v1/admin/marketplace/payout-requests/' + encodeURIComponent(pr.id) + '/settle', {
               method: 'POST',
