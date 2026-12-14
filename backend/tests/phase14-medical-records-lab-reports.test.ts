@@ -1547,6 +1547,49 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientList.body.data.labReportCount, 1);
     assert.equal(patientList.body.data.items[0].sampleStatus, 'REPORT_READY');
     assert.equal(patientList.body.data.items[0].sampleBarcode, 'NA-HBA1C-7701');
+
+    // Two simultaneous uploads with the same new title/checksum must not both
+    // publish an ACTIVE report for the same booking.
+    const concurrentPdf = Buffer.concat([
+      Buffer.from(VALID_SAMPLE_PDF_BASE64, 'base64'),
+      Buffer.from('\\n% concurrent-upload-guard'),
+    ]).toString('base64');
+    const concurrentPayload = {
+      bookingId: booking.id,
+      title: 'Concurrent Upload Guard Report',
+      reportDate: '2026-11-23',
+      fileName: 'concurrent_upload_guard.pdf',
+      mimeType: 'application/pdf',
+      fileContentBase64: concurrentPdf,
+    };
+    const concurrentResults = await Promise.all([
+      sendRequest(
+        baseUrl,
+        'POST',
+        '/api/v1/partner/medical-records/lab-reports',
+        { token: labUser.token, body: concurrentPayload }
+      ),
+      sendRequest(
+        baseUrl,
+        'POST',
+        '/api/v1/partner/medical-records/lab-reports',
+        { token: labUser.token, body: concurrentPayload }
+      ),
+    ]);
+    assert.deepEqual(
+      concurrentResults.map((result) => result.status).sort(),
+      [201, 409],
+      'Exactly one concurrent upload should succeed; the other must receive a conflict.'
+    );
+
+    const afterConcurrentUploads = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/medical-records',
+      { token: patient.token }
+    );
+    assert.equal(afterConcurrentUploads.status, 200);
+    assert.equal(afterConcurrentUploads.body.data.labReportCount, 2);
   });
 
   it('8. Google Drive OAuth Missing Refresh Token Rejection & Super Admin Storage Health Check', async () => {
