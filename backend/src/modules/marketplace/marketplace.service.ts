@@ -2050,7 +2050,11 @@ export class MarketplaceService {
         verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
         isPubliclyListed: true,
         isAcceptingBookings: true,
-        ...(query.category ? { partnerCategory: query.category } : {}),
+        ...(query.category
+          ? query.category === PartnerCategory.PHLEBOTOMIST
+            ? { partnerCategory: { in: [PartnerCategory.PHLEBOTOMIST, PartnerCategory.LABORATORY] } }
+            : { partnerCategory: query.category }
+          : {}),
         ...(query.city ? { serviceCity: query.city } : {}),
         ...(query.pincode ? { servicePincode: query.pincode } : {}),
       },
@@ -2077,6 +2081,16 @@ export class MarketplaceService {
     for (const svc of approvedServices) {
       const partner = partnerMap.get(svc.partnerProfileId);
       if (!partner) continue;
+
+      // Home Sample Collection includes verified laboratories that offer sample pickup,
+      // as well as individual phlebotomists. Do not expose unrelated lab service modes here.
+      if (
+        query.category === PartnerCategory.PHLEBOTOMIST &&
+        partner.partnerCategory === PartnerCategory.LABORATORY &&
+        svc.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP
+      ) {
+        continue;
+      }
 
       const slots = await prisma.partnerAvailabilitySlot.findMany({
         where: {
