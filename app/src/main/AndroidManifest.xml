@@ -69,6 +69,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notification.PregnancyAppointmentAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notification.BootAndRescheduleReceiver"
             android:exported="true">
             <intent-filter>

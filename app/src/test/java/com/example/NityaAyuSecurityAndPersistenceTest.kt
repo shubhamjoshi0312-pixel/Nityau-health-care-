@@ -11,6 +11,7 @@ import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.CareTaskEntity
 import com.example.data.local.entity.EmergencyContactEntity
 import com.example.data.local.entity.MedicineReminderEntity
+import com.example.data.local.entity.PregnancyProfileEntity
 import com.example.data.local.entity.ShiftHandoverEntity
 import com.example.notification.BootAndRescheduleReceiver
 import com.example.notification.MedicineAlarmScheduler
@@ -205,6 +206,78 @@ class NityaAyuSecurityAndPersistenceTest {
   }
 
   // ==============================================================================
+  @Test
+  fun pregnancyProfilesArePatientScopedAndExpiredGuestDataIsPurged() = runBlocking {
+    val patientA = "patient_pregnancy_A"
+    val patientB = "patient_pregnancy_B"
+    val expiredGuest = "guest_session_pregnancy_expired"
+    val pregnancyDao = db.pregnancyProfileDao()
+    val appointmentDao = db.pregnancyAppointmentDao()
+
+    pregnancyDao.upsert(
+      PregnancyProfileEntity(
+        id = "preg_A",
+        patientId = patientA,
+        lmpDate = "2026-01-01",
+        lmpDateCertain = true
+      )
+    )
+    pregnancyDao.upsert(
+      PregnancyProfileEntity(
+        id = "preg_guest",
+        patientId = expiredGuest,
+        lmpDate = "2026-02-01",
+        lmpDateCertain = false,
+        updatedAt = System.currentTimeMillis() - (48 * 60 * 60 * 1000L)
+      )
+    )
+
+    assertEquals(1, pregnancyDao.getPregnanciesForPatient(patientA).first().size)
+    appointmentDao.upsert(
+      com.example.data.local.entity.PregnancyAppointmentEntity(
+        id = "appointment_A",
+        patientId = patientA,
+        appointmentType = "Doctor visit",
+        scheduledAt = System.currentTimeMillis() + 86_400_000L
+      )
+    )
+    appointmentDao.upsert(
+      com.example.data.local.entity.PregnancyAppointmentEntity(
+        id = "appointment_guest",
+        patientId = expiredGuest,
+        appointmentType = "Lab test",
+        scheduledAt = System.currentTimeMillis() + 86_400_000L,
+        updatedAt = System.currentTimeMillis() - (48 * 60 * 60 * 1000L)
+      )
+    )
+    val deliveryUpdated = pregnancyDao.recordDelivery(
+      patientId = patientA,
+      pregnancyId = "preg_A",
+      deliveryDate = "2026-10-05",
+      updatedAt = System.currentTimeMillis()
+    )
+    assertEquals(1, deliveryUpdated)
+    val postpartumRecord = pregnancyDao.getById(patientA, "preg_A")
+    assertEquals("2026-10-05", postpartumRecord?.actualDeliveryDate)
+    assertEquals("POSTPARTUM", postpartumRecord?.pregnancyStatus)
+    assertTrue("Another patient must not see pregnancy records", pregnancyDao.getPregnanciesForPatient(patientB).first().isEmpty())
+
+    val cleanup = GuestSessionCleanupManager(
+      contactDao = db.emergencyContactDao(),
+      reminderDao = db.medicineReminderDao(),
+      pregnancyDao = pregnancyDao,
+      appointmentDao = appointmentDao
+    )
+    val report = cleanup.pruneExpiredGuestData(activeGuestSessionId = null)
+
+    assertEquals(1, report.pregnanciesRemoved)
+    assertEquals(1, report.appointmentsRemoved)
+    assertEquals(1, appointmentDao.getAppointmentsForPatient(patientA).first().size)
+    assertTrue("Expired guest appointment must be removed", appointmentDao.getAppointmentsForPatient(expiredGuest).first().isEmpty())
+    assertTrue("Registered patient pregnancy history must remain intact", pregnancyDao.getPregnanciesForPatient(patientA).first().isNotEmpty())
+    assertTrue("Expired guest pregnancy data must be removed", pregnancyDao.getPregnanciesForPatient(expiredGuest).first().isEmpty())
+  }
+
   // 2. MEDICINE ALARMS & SCHEDULER TESTS
   // ==============================================================================
 
@@ -504,7 +577,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     // 1. Open database, write records, then close
     var fileDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4, NityaAyuDatabase.MIGRATION_4_5, NityaAyuDatabase.MIGRATION_5_6)
       .build()
 
     fileDb.careTaskDao().insert(
@@ -521,7 +594,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     // 2. Re-open database from the exact same file
     fileDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4, NityaAyuDatabase.MIGRATION_4_5, NityaAyuDatabase.MIGRATION_5_6)
       .build()
 
     val persistedTasks = fileDb.careTaskDao().getTasksForPatient("patient_disk").first()
@@ -969,14 +1042,23 @@ class NityaAyuSecurityAndPersistenceTest {
       """.trimIndent()
     )
 
-    // Execute Migration 2 -> 3 and bump SQLite version to 3 so Room validates schema on open
+    // Add an existing pregnancy row before the v6 audit-history migration.
     NityaAyuDatabase.MIGRATION_2_3.migrate(sqliteDb)
-    sqliteDb.version = 3
+    NityaAyuDatabase.MIGRATION_3_4.migrate(sqliteDb)
+    NityaAyuDatabase.MIGRATION_4_5.migrate(sqliteDb)
+    sqliteDb.execSQL(
+      """
+      INSERT INTO `pregnancy_profiles` (`id`, `patient_id`, `lmp_date`, `lmp_date_certain`, `reported_clinician_edd`, `edd_confirmation_source`, `actual_delivery_date`, `pregnancy_status`, `created_at`, `updated_at`)
+      VALUES ('pregnancy_v5_keep', 'patient_v123', '2026-01-01', 1, '2026-10-08', 'Patient reported clinician advice', NULL, 'ACTIVE', 100000, 100000)
+      """.trimIndent()
+    )
+    NityaAyuDatabase.MIGRATION_5_6.migrate(sqliteDb)
+    sqliteDb.version = 6
     helper.close()
 
     // Open migrated DB via Room to trigger RoomOpenHelper's strict schema validation
     val migratedRoomDb = Room.databaseBuilder(context, NityaAyuDatabase::class.java, dbFile.absolutePath)
-      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3)
+      .addMigrations(NityaAyuDatabase.MIGRATION_1_2, NityaAyuDatabase.MIGRATION_2_3, NityaAyuDatabase.MIGRATION_3_4, NityaAyuDatabase.MIGRATION_4_5, NityaAyuDatabase.MIGRATION_5_6)
       .allowMainThreadQueries()
       .build()
 
@@ -996,6 +1078,11 @@ class NityaAyuSecurityAndPersistenceTest {
     val handovers = migratedRoomDb.shiftHandoverDao().getHandoversForPatient("local_demo_staff_9811122233").first()
     assertEquals(1, handovers.size)
     assertEquals("Stable shift", handovers[0].handoverNotes)
+
+    val preservedPregnancy = migratedRoomDb.pregnancyProfileDao().getById("patient_v123", "pregnancy_v5_keep")
+    assertNotNull("V5 pregnancy data must survive the non-destructive v5->v6 migration", preservedPregnancy)
+    assertEquals("2026-01-01", preservedPregnancy?.lmpDate)
+    assertTrue("New audit history table must be readable after migration", migratedRoomDb.pregnancyProfileDao().getHistory("patient_v123", "pregnancy_v5_keep").first().isEmpty())
 
     // Verify V3 tables (`patient_profiles` and `self_reported_vitals`) work via Room DAOs
     migratedRoomDb.patientLocalProfileDao().upsert(
@@ -1037,6 +1124,32 @@ class NityaAyuSecurityAndPersistenceTest {
     assertEquals(98, savedVitals[0].spo2Percent)
     assertEquals(108, savedVitals[0].bloodGlucoseMgDl)
     assertFalse("Self-reported vital must never be marked clinician-verified", savedVitals[0].isClinicianVerified)
+
+    migratedRoomDb.pregnancyProfileDao().upsert(
+      PregnancyProfileEntity(
+        id = "pregnancy_v4_1",
+        patientId = "patient_v123",
+        lmpDate = "2026-01-01",
+        lmpDateCertain = true,
+        reportedClinicianEdd = "2026-10-01",
+        eddConfirmationSource = "Patient reported: clinician advised",
+        pregnancyStatus = "ACTIVE"
+      )
+    )
+    val savedPregnancy = migratedRoomDb.pregnancyProfileDao().getById("patient_v123", "pregnancy_v4_1")
+    assertNotNull("V4 pregnancy timeline must be available after migration", savedPregnancy)
+    assertEquals("2026-01-01", savedPregnancy?.lmpDate)
+    assertEquals("2026-10-01", savedPregnancy?.reportedClinicianEdd)
+    assertEquals("Patient reported: clinician advised", savedPregnancy?.eddConfirmationSource)
+    migratedRoomDb.pregnancyAppointmentDao().upsert(
+      com.example.data.local.entity.PregnancyAppointmentEntity(
+        id = "appt_migration_1",
+        patientId = "patient_v123",
+        appointmentType = "Doctor visit",
+        scheduledAt = System.currentTimeMillis() + 86_400_000L
+      )
+    )
+    assertEquals(1, migratedRoomDb.pregnancyAppointmentDao().getAppointmentsForPatient("patient_v123").first().size)
 
     migratedRoomDb.close()
     dbFile.delete()
@@ -1644,6 +1757,22 @@ class NityaAyuSecurityAndPersistenceTest {
           pincode = "302001"
         )
       )
+      db.pregnancyProfileDao().upsert(
+        PregnancyProfileEntity(
+          id = "preg_$suffix",
+          patientId = scopedId,
+          lmpDate = "2026-01-01",
+          lmpDateCertain = true
+        )
+      )
+      db.pregnancyAppointmentDao().upsert(
+        com.example.data.local.entity.PregnancyAppointmentEntity(
+          id = "appt_$suffix",
+          patientId = scopedId,
+          appointmentType = "ANC visit",
+          scheduledAt = System.currentTimeMillis() + 86_400_000L
+        )
+      )
       vitalDao.insert(
         com.example.data.local.entity.SelfReportedVitalEntity(
           id = "vital_$suffix",
@@ -1755,7 +1884,7 @@ class NityaAyuSecurityAndPersistenceTest {
     assertNotNull("Patient B data must survive entering Debug Demo Sandbox from unauthenticated state", profileDao.getProfileForPatientOnce(scopedB))
     coordinator.performLogout()
 
-    // Tests 1, 6, 8, 9, 10: Patient A logout — all 6 DAOs cleaned for Patient A, Patient A's alarm cancelled, while Patient B, Demo, and Guest data + alarms remain untouched
+    // Tests 1, 6, 8, 9, 10: Patient A logout — all 7 DAOs cleaned for Patient A, Patient A's alarm cancelled, while Patient B, Demo, and Guest data + alarms remain untouched
     cancelledAlarmIds.clear()
     patientRepo.clearPatientSessionAndRoomCache(
       profileDao = profileDao,
@@ -1763,13 +1892,15 @@ class NityaAyuSecurityAndPersistenceTest {
       database = db
     )
 
-    // Test 6: All 6 tables for Patient A are completely empty
+    // Test 6: All 8 tables for Patient A are completely empty
     assertNull("Patient A profile must be deleted", profileDao.getProfileForPatientOnce(scopedA))
     assertTrue("Patient A self_reported_vitals must be deleted", vitalDao.getVitalsForPatientOnce(scopedA).isEmpty())
     assertTrue("Patient A medicine_reminders must be deleted", reminderDao.getRemindersForPatient(scopedA).first().isEmpty())
     assertTrue("Patient A emergency_contacts must be deleted", contactDao.getContactsForPatient(scopedA).first().isEmpty())
     assertTrue("Patient A care_tasks must be deleted", careTaskDao.getTasksForShift(scopedA, "MORNING_8AM_2PM").first().isEmpty())
     assertTrue("Patient A shift_handovers must be deleted", handoverDao.getHandoversForPatient(scopedA).first().isEmpty())
+    assertTrue("Patient A pregnancy_profiles must be deleted", db.pregnancyProfileDao().getPregnanciesForPatient(scopedA).first().isEmpty())
+    assertTrue("Patient A pregnancy_appointments must be deleted", db.pregnancyAppointmentDao().getAppointmentsForPatient(scopedA).first().isEmpty())
 
     // Test 8: Patient A's scheduled alarm is cancelled
     assertTrue("Patient A's reminder ID must be passed to alarmCanceller", cancelledAlarmIds.contains("rem_A"))
@@ -1783,6 +1914,8 @@ class NityaAyuSecurityAndPersistenceTest {
     assertEquals(1, contactDao.getContactsForPatient(scopedB).first().size)
     assertEquals(1, careTaskDao.getTasksForShift(scopedB, "MORNING_8AM_2PM").first().size)
     assertEquals(1, handoverDao.getHandoversForPatient(scopedB).first().size)
+    assertEquals(1, db.pregnancyProfileDao().getPregnanciesForPatient(scopedB).first().size)
+    assertEquals(1, db.pregnancyAppointmentDao().getAppointmentsForPatient(scopedB).first().size)
     assertTrue("Patient B alarm PendingIntent must remain active", hasScheduledAlarmPendingIntent("rem_B"))
 
     assertNotNull("Demo patient profile must remain intact", profileDao.getProfileForPatientOnce(demoScoped))
@@ -1870,7 +2003,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
     val failingHandoverDao = object : com.example.data.local.dao.ShiftHandoverDao by handoverDao {
       override suspend fun deleteAllForPatient(patientId: String) {
-        throw IllegalStateException("Simulated SQLite failure on 6th DAO inside transaction")
+        throw IllegalStateException("Simulated SQLite failure on handover DAO inside 8-table transaction")
       }
     }
 
@@ -1891,13 +2024,14 @@ class NityaAyuSecurityAndPersistenceTest {
     }
     assertTrue("Failing DAO inside database.withTransaction must propagate exception", transactionThrew)
 
-    // Because all 6 DAO deletions run inside db.withTransaction, the earlier 5 table deletions for Patient A must have rolled back!
+    // Because all 8 DAO deletions run inside db.withTransaction, the earlier 5 table deletions for Patient A must have rolled back!
     assertNotNull("Transaction rollback must preserve Patient A profile", profileDao.getProfileForPatientOnce(scopedA))
     assertEquals("Transaction rollback must preserve Patient A vitals", 1, vitalDao.getVitalsForPatientOnce(scopedA).size)
     assertEquals("Transaction rollback must preserve Patient A reminders", 1, reminderDao.getRemindersForPatient(scopedA).first().size)
     assertEquals("Transaction rollback must preserve Patient A contacts", 1, contactDao.getContactsForPatient(scopedA).first().size)
     assertEquals("Transaction rollback must preserve Patient A care tasks", 1, careTaskDao.getTasksForShift(scopedA, "MORNING_8AM_2PM").first().size)
     assertEquals("Transaction rollback must preserve Patient A handovers", 1, handoverDao.getHandoversForPatient(scopedA).first().size)
+    assertEquals("Transaction rollback must preserve Patient A appointments", 1, db.pregnancyAppointmentDao().getAppointmentsForPatient(scopedA).first().size)
     // And because alarm cancellation runs ONLY after transaction commit, Patient A's scheduled alarm must still be active!
     assertTrue(
       "Transaction rollback must NOT cancel scheduled OS AlarmManager PendingIntent for rolled-back reminder",
@@ -2087,5 +2221,59 @@ class NityaAyuSecurityAndPersistenceTest {
     } finally {
       logoutServer.stop(0)
     }
+  }
+
+  @Test
+  fun pregnancyDateEditsAppendPatientScopedHistoryWithoutDuplicateNoOpEvents() = runBlocking {
+    val dao = db.pregnancyProfileDao()
+    val original = PregnancyProfileEntity(
+      id = "preg_history_1",
+      patientId = "patient_history_A",
+      lmpDate = "2026-01-10",
+      lmpDateCertain = true,
+      reportedClinicianEdd = "2026-10-17",
+      eddConfirmationSource = "Patient reported clinician advice",
+      createdAt = 100L,
+      updatedAt = 100L
+    )
+
+    dao.upsertWithHistory(original, "Initial patient entry")
+    val changed = original.copy(
+      lmpDate = "2026-01-14",
+      lmpDateCertain = false,
+      reportedClinicianEdd = "2026-10-21",
+      eddConfirmationSource = "Updated after clinician review",
+      updatedAt = 200L
+    )
+    dao.upsertWithHistory(changed, "Updated according to ultrasound report")
+
+    val history = dao.getHistory("patient_history_A", "preg_history_1").first()
+    assertEquals("Both initial entry and date edit must be recorded", 2, history.size)
+    val edit = history.first { it.eventType == "DATES_UPDATED" }
+    assertEquals("2026-01-10", edit.previousLmpDate)
+    assertEquals("2026-01-14", edit.newLmpDate)
+    assertEquals(true, edit.previousLmpCertain)
+    assertEquals(false, edit.newLmpCertain)
+    assertEquals("2026-10-17", edit.previousReportedEdd)
+    assertEquals("2026-10-21", edit.newReportedEdd)
+    assertEquals("Updated according to ultrasound report", edit.changeReason)
+    assertTrue("Another patient must not read this pregnancy history", dao.getHistory("patient_history_B", "preg_history_1").first().isEmpty())
+    assertEquals("Patient history view must include all pregnancy date events", 2, dao.getHistoryForPatient("patient_history_A").first().size)
+    assertTrue("Another patient must not see any pregnancy date history", dao.getHistoryForPatient("patient_history_B").first().isEmpty())
+
+    // Saving unchanged dates updates the current row but must not create a misleading audit event.
+    dao.upsertWithHistory(changed.copy(updatedAt = 300L), "No date change")
+    assertEquals("No-op save must not add another history event", 2, dao.getHistory("patient_history_A", "preg_history_1").first().size)
+
+    assertEquals(2, dao.deleteAllHistoryForPatient("patient_history_A"))
+    assertTrue("Patient logout cleanup must remove date history", dao.getHistory("patient_history_A", "preg_history_1").first().isEmpty())
+  }
+
+
+  @Test
+  fun pregnancyAppointmentReminderIntentIsRecognizedOnlyForExactAction() {
+    assertTrue(MainActivity.isPregnancyAppointmentReminderIntent(Intent(MainActivity.ACTION_OPEN_PREGNANCY_APPOINTMENT)))
+    assertFalse(MainActivity.isPregnancyAppointmentReminderIntent(Intent("com.example.UNRELATED_ACTION")))
+    assertFalse(MainActivity.isPregnancyAppointmentReminderIntent(null))
   }
 }

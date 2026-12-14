@@ -10,12 +10,17 @@ import com.example.data.local.dao.CareTaskDao
 import com.example.data.local.dao.EmergencyContactDao
 import com.example.data.local.dao.MedicineReminderDao
 import com.example.data.local.dao.PatientLocalProfileDao
+import com.example.data.local.dao.PregnancyProfileDao
+import com.example.data.local.dao.PregnancyAppointmentDao
 import com.example.data.local.dao.SelfReportedVitalDao
 import com.example.data.local.dao.ShiftHandoverDao
 import com.example.data.local.entity.CareTaskEntity
 import com.example.data.local.entity.EmergencyContactEntity
 import com.example.data.local.entity.MedicineReminderEntity
 import com.example.data.local.entity.PatientLocalProfileEntity
+import com.example.data.local.entity.PregnancyProfileEntity
+import com.example.data.local.entity.PregnancyProfileHistoryEntity
+import com.example.data.local.entity.PregnancyAppointmentEntity
 import com.example.data.local.entity.SelfReportedVitalEntity
 import com.example.data.local.entity.ShiftHandoverEntity
 
@@ -39,9 +44,12 @@ import com.example.data.local.entity.ShiftHandoverEntity
     CareTaskEntity::class,
     ShiftHandoverEntity::class,
     PatientLocalProfileEntity::class,
-    SelfReportedVitalEntity::class
+    SelfReportedVitalEntity::class,
+    PregnancyProfileEntity::class,
+    PregnancyProfileHistoryEntity::class,
+    PregnancyAppointmentEntity::class
   ],
-  version = 3,
+  version = 6,
   exportSchema = false
 )
 abstract class NityaAyuDatabase : RoomDatabase() {
@@ -52,6 +60,8 @@ abstract class NityaAyuDatabase : RoomDatabase() {
   abstract fun shiftHandoverDao(): ShiftHandoverDao
   abstract fun patientLocalProfileDao(): PatientLocalProfileDao
   abstract fun selfReportedVitalDao(): SelfReportedVitalDao
+  abstract fun pregnancyProfileDao(): PregnancyProfileDao
+  abstract fun pregnancyAppointmentDao(): PregnancyAppointmentDao
 
   companion object {
     const val DATABASE_NAME = "nitya_ayu_local.db"
@@ -159,6 +169,91 @@ abstract class NityaAyuDatabase : RoomDatabase() {
       }
     }
 
+    /**
+     * Non-destructive v3 to v4 migration adding patient-scoped pregnancy timelines.
+     * Existing patient, reminder, emergency, and clinical data is preserved.
+     */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `pregnancy_profiles` (
+            `id` TEXT NOT NULL,
+            `patient_id` TEXT NOT NULL,
+            `lmp_date` TEXT,
+            `lmp_date_certain` INTEGER NOT NULL,
+            `reported_clinician_edd` TEXT,
+            `edd_confirmation_source` TEXT,
+            `actual_delivery_date` TEXT,
+            `pregnancy_status` TEXT NOT NULL,
+            `created_at` INTEGER NOT NULL,
+            `updated_at` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_profiles_patient_id` ON `pregnancy_profiles` (`patient_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_profiles_pregnancy_status` ON `pregnancy_profiles` (`pregnancy_status`)")
+      }
+    }
+
+    /** Non-destructive v4 to v5 migration for patient-scoped appointments. */
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `pregnancy_appointments` (
+            `id` TEXT NOT NULL,
+            `patient_id` TEXT NOT NULL,
+            `appointment_type` TEXT NOT NULL,
+            `scheduled_at` INTEGER NOT NULL,
+            `clinician_name` TEXT,
+            `location` TEXT,
+            `note` TEXT,
+            `status` TEXT NOT NULL,
+            `reminder_minutes_before` INTEGER NOT NULL,
+            `created_at` INTEGER NOT NULL,
+            `updated_at` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_appointments_patient_id` ON `pregnancy_appointments` (`patient_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_appointments_scheduled_at` ON `pregnancy_appointments` (`scheduled_at`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_appointments_status` ON `pregnancy_appointments` (`status`)")
+      }
+    }
+
+
+    /** Non-destructive v5 to v6 migration for append-only pregnancy date audit history. */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `pregnancy_profile_history` (
+            `id` TEXT NOT NULL,
+            `patient_id` TEXT NOT NULL,
+            `pregnancy_id` TEXT NOT NULL,
+            `event_type` TEXT NOT NULL,
+            `previous_lmp_date` TEXT,
+            `new_lmp_date` TEXT,
+            `previous_lmp_certain` INTEGER,
+            `new_lmp_certain` INTEGER NOT NULL,
+            `previous_reported_edd` TEXT,
+            `new_reported_edd` TEXT,
+            `previous_edd_source` TEXT,
+            `new_edd_source` TEXT,
+            `change_reason` TEXT NOT NULL,
+            `changed_at` INTEGER NOT NULL,
+            PRIMARY KEY(`id`)
+          )
+          """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_profile_history_patient_id_pregnancy_id` ON `pregnancy_profile_history` (`patient_id`, `pregnancy_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_pregnancy_profile_history_changed_at` ON `pregnancy_profile_history` (`changed_at`)")
+      }
+    }
+
     @Volatile
     private var INSTANCE: NityaAyuDatabase? = null
 
@@ -169,7 +264,7 @@ abstract class NityaAyuDatabase : RoomDatabase() {
           NityaAyuDatabase::class.java,
           DATABASE_NAME
         )
-          .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+          .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
           // Strictly non-destructive migration policy:
           // We intentionally avoid fallbackToDestructiveMigration() so patient records are never wiped.
           .build()
