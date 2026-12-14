@@ -96,6 +96,8 @@ fun PartnerMedicalRecordsSection(
       sampleReason = tr.statusReason.orEmpty()
       sampleNotes = tr.notes.orEmpty()
     } ?: run {
+      sampleStatus = "SAMPLE_COLLECTED"
+      sampleReason = ""
       if (selectedBooking != null && sampleBarcode.isBlank()) {
         sampleBarcode = "NA-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
       }
