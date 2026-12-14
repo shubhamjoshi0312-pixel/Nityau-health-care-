@@ -145,7 +145,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
     const requiresAddress =
       selectedItem.service.deliveryMode === 'HOME_VISIT' ||
-      selectedItem.service.deliveryMode === 'SAMPLE_COLLECTION' ||
+      selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' ||
       selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY';
 
     if (requiresAddress && patientAddress.trim().length < 5) {
