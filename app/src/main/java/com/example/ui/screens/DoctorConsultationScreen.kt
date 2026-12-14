@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.data.remote.BackendApiResult
 import com.example.data.remote.NityaAyuBackendClient
+import com.example.ui.components.LiveKitVideoCallPanel
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -258,8 +259,13 @@ fun DoctorConsultationScreen(
                 }) { Text(if (isHindi) "कॉल स्वीकार करें" else "Accept call") }
               }
               if (acceptedVideoEncounterId == itemId) {
-                Text(if (isHindi) "डॉक्टर ने कॉल स्वीकार कर ली है। वीडियो/ऑडियो मीडिया अभी ऐप में कनेक्ट नहीं है।"
-                  else "You accepted this call. Live audio/video media is not connected in the app yet.")
+                LiveKitVideoCallPanel(
+                  backendClient = backendClient,
+                  encounterId = itemId,
+                  role = "DOCTOR",
+                  isHindi = isHindi,
+                  onCallEnded = { acceptedVideoEncounterId = null }
+                )
               }
             }
           }
