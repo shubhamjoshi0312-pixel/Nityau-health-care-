@@ -40,6 +40,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   // Active booking modal/form state
   const [selectedItem, setSelectedItem] = useState<PublicCatalogItem | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [selectedLabFulfillmentMode, setSelectedLabFulfillmentMode] =
+    useState<'HOME_SAMPLE_COLLECTION' | 'CENTER_VISIT'>('HOME_SAMPLE_COLLECTION');
   const [patientAddress, setPatientAddress] = useState('Todabhim, District Karauli, Rajasthan - 321611');
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [consentChecked, setConsentChecked] = useState(true);
@@ -114,6 +116,17 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const handleSelectListing = (item: PublicCatalogItem) => {
     setSelectedItem(item);
     setSelectedSlotId(item.availableSlots[0]?.id || '');
+    const homeAvailable = Boolean(
+      item.service.homeCollectionAvailable ??
+        item.service.deliveryMode === 'SAMPLE_COLLECTION'
+    );
+    const centerAvailable = Boolean(
+      item.service.centerVisitAvailable ??
+        item.service.deliveryMode === 'CLINIC_VISIT'
+    );
+    setSelectedLabFulfillmentMode(
+      homeAvailable || !centerAvailable ? 'HOME_SAMPLE_COLLECTION' : 'CENTER_VISIT'
+    );
     setBookingError(null);
     setCreatedBooking(null);
   };
@@ -143,10 +156,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
       return;
     }
 
-    const requiresAddress =
-      selectedItem.service.deliveryMode === 'HOME_VISIT' ||
-      selectedItem.service.deliveryMode === 'SAMPLE_COLLECTION' ||
-      selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY';
+    const isLabBooking = selectedItem.partner.partnerCategory === 'LABORATORY';
+    const requiresAddress = isLabBooking
+      ? selectedLabFulfillmentMode === 'HOME_SAMPLE_COLLECTION'
+      : selectedItem.service.deliveryMode === 'HOME_VISIT' ||
+        selectedItem.service.deliveryMode === 'SAMPLE_COLLECTION' ||
+        selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY';
 
     if (requiresAddress && patientAddress.trim().length < 5) {
       setBookingError(
@@ -165,7 +180,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         partnerProfileId: selectedItem.partner.id,
         serviceCatalogId: selectedItem.service.id,
         availabilitySlotId: selectedSlotId,
-        patientAddress: patientAddress.trim() || undefined,
+        ...(isLabBooking ? { fulfillmentMode: selectedLabFulfillmentMode } : {}),
+        patientAddress: requiresAddress ? patientAddress.trim() : undefined,
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
       setCreatedBooking(booking);
