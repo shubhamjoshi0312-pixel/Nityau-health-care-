@@ -50,6 +50,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [reportDate, setReportDate] = useState(new Date().toISOString().slice(0, 10));
   const [reportNotes, setReportNotes] = useState('');
   const [reportFile, setReportFile] = useState<File | null>(null);
+  const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [editValues, setEditValues] = useState<Record<string, { price: string; duration: string; notes: string }>>({});
 
   const loadAll = useCallback(async () => {
@@ -242,6 +243,24 @@ export const LabPartnerWorkspace: React.FC = () => {
     await runAction(bookingId, () => partnerApi.respondToBooking(bookingId, { decision, ...(decision === 'REJECT' ? { rejectionReason: 'Unavailable — declined by lab partner' } : {}) }), decision === 'ACCEPT' ? t('बुकिंग स्वीकार की गई।', 'Booking accepted.') : t('बुकिंग अस्वीकार की गई।', 'Booking declined.'));
   };
 
+  const startBooking = async (bookingId: string) => {
+    await runAction(bookingId, () => partnerApi.startService(bookingId), t('सैंपल/सेवा का काम शुरू हो गया।', 'Service marked as started.'));
+  };
+
+  const completeBooking = async (bookingId: string) => {
+    await runAction(bookingId, () => partnerApi.completeService(bookingId), t('काम पूरा हुआ। मरीज की पुष्टि बाकी है।', 'Service completed. Patient confirmation is pending.'));
+  };
+
+  const confirmBookingOtp = async (bookingId: string) => {
+    const otp = (otpInputs[bookingId] ?? '').trim();
+    if (!/^\\d{6}$/.test(otp)) {
+      setError(t('मरीज का 6 अंकों का OTP दर्ज करें।', 'Enter the patient's 6-digit OTP.'));
+      return;
+    }
+    await runAction(bookingId, () => partnerApi.confirmCompletionWithOtp(bookingId, otp), t('मरीज का OTP सत्यापित हो गया।', 'Patient OTP verified.'));
+    setOtpInputs((old) => ({ ...old, [bookingId]: '' }));
+  };
+
   const tabs: Array<{ id: Tab; hi: string; en: string; count: number }> = [
     { id: 'bookings', hi: 'बुकिंग', en: 'Bookings', count: workspace?.bookings.length ?? 0 },
     { id: 'services', hi: 'टेस्ट और कीमतें', en: 'Services', count: selections.length },
@@ -287,6 +306,15 @@ export const LabPartnerWorkspace: React.FC = () => {
               {booking.bookingStatus === 'CONFIRMED' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'ACCEPT')}>{t('बुकिंग स्वीकार करें', 'Accept booking')}</button>
                 <button type="button" className="btn btn-outline" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'REJECT')}>{t('अस्वीकार करें', 'Decline')}</button>
+              </div>}
+              {(booking.bookingStatus === 'PARTNER_ACCEPTED' || booking.bookingStatus === 'CONFIRMED') && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void startBooking(booking.bookingId)}>{t('काम शुरू करें', 'Start service')}</button>}
+              {booking.bookingStatus === 'IN_PROGRESS' && <button type="button" className="btn btn-primary" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void completeBooking(booking.bookingId)}>{t('काम पूरा करें', 'Complete service')}</button>}
+              {booking.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION' && <div className="form-group" style={{ marginTop: '.6rem' }}>
+                <label className="form-label" htmlFor={`lab-otp-${booking.bookingId}`}>{t('मरीज का 6 अंकों का OTP', 'Patient 6-digit OTP')}</label>
+                <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+                  <input id={`lab-otp-${booking.bookingId}`} className="form-input" inputMode="numeric" maxLength={6} value={otpInputs[booking.bookingId] ?? ''} onChange={(e) => setOtpInputs((old) => ({ ...old, [booking.bookingId]: e.target.value.replace(/[^0-9]/g, '').slice(0, 6) }))} />
+                  <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void confirmBookingOtp(booking.bookingId)}>{t('OTP सत्यापित करें', 'Verify OTP')}</button>
+                </div>
               </div>}
               <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>
             </article>
