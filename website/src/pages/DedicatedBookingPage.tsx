@@ -113,6 +113,23 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     );
   });
 
+  const selectedIsLab = selectedItem?.partner.partnerCategory === 'LABORATORY';
+  const selectedLabHomeAvailable = Boolean(
+    selectedItem?.service.homeCollectionAvailable ??
+      selectedItem?.service.deliveryMode === 'SAMPLE_COLLECTION'
+  );
+  const selectedLabCenterAvailable = Boolean(
+    selectedItem?.service.centerVisitAvailable ??
+      selectedItem?.service.deliveryMode === 'CLINIC_VISIT'
+  );
+  const selectedBookingRequiresAddress = selectedItem
+    ? selectedIsLab
+      ? selectedLabFulfillmentMode === 'HOME_SAMPLE_COLLECTION'
+      : selectedItem.service.deliveryMode === 'HOME_VISIT' ||
+        selectedItem.service.deliveryMode === 'SAMPLE_COLLECTION' ||
+        selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'
+    : false;
+
   const handleSelectListing = (item: PublicCatalogItem) => {
     setSelectedItem(item);
     setSelectedSlotId(item.availableSlots[0]?.id || '');
@@ -156,12 +173,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
       return;
     }
 
-    const isLabBooking = selectedItem.partner.partnerCategory === 'LABORATORY';
-    const requiresAddress = isLabBooking
-      ? selectedLabFulfillmentMode === 'HOME_SAMPLE_COLLECTION'
-      : selectedItem.service.deliveryMode === 'HOME_VISIT' ||
-        selectedItem.service.deliveryMode === 'SAMPLE_COLLECTION' ||
-        selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY';
+    const isLabBooking = selectedIsLab;
+    const requiresAddress = selectedBookingRequiresAddress;
 
     if (requiresAddress && patientAddress.trim().length < 5) {
       setBookingError(
@@ -548,7 +561,9 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 {selectedItem.service.title || selectedItem.service.serviceNameEn} (
                 {formatPaiseToInr(
                   (selectedItem.service.basePricePaise || 0) +
-                    (selectedItem.service.homeVisitFeePaise || 0)
+                    (selectedIsLab && selectedLabFulfillmentMode === 'CENTER_VISIT'
+                      ? 0
+                      : selectedItem.service.homeVisitFeePaise || 0)
                 )}
                 )
               </p>
@@ -560,6 +575,45 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               )}
 
               <form onSubmit={handleConfirmBooking}>
+                {selectedIsLab && (selectedLabHomeAvailable || selectedLabCenterAvailable) && (
+                  <fieldset className="form-group" style={{ border: '1px solid var(--nitya-border)', borderRadius: 10, padding: '0.85rem' }}>
+                    <legend className="form-label">
+                      {t('सैंपल कहाँ से लिया जाएगा? *', 'How would you like to provide the sample? *')}
+                    </legend>
+                    {selectedLabHomeAvailable && (
+                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', marginBottom: '0.6rem' }}>
+                        <input
+                          type="radio"
+                          name="lab-fulfillment-mode"
+                          checked={selectedLabFulfillmentMode === 'HOME_SAMPLE_COLLECTION'}
+                          onChange={() => setSelectedLabFulfillmentMode('HOME_SAMPLE_COLLECTION')}
+                        />
+                        <span>
+                          <strong>{t('घर से सैंपल कलेक्शन', 'Home sample collection')}</strong>
+                          <span style={{ display: 'block', color: 'var(--nitya-text-secondary)', fontSize: '0.85rem' }}>
+                            {t('लैब प्रतिनिधि आपके दिए पते पर आएगा।', 'A lab representative will visit your address.')}
+                          </span>
+                        </span>
+                      </label>
+                    )}
+                    {selectedLabCenterAvailable && (
+                      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem' }}>
+                        <input
+                          type="radio"
+                          name="lab-fulfillment-mode"
+                          checked={selectedLabFulfillmentMode === 'CENTER_VISIT'}
+                          onChange={() => setSelectedLabFulfillmentMode('CENTER_VISIT')}
+                        />
+                        <span>
+                          <strong>{t('लैब सेंटर पर जाकर', 'Visit the laboratory centre')}</strong>
+                          <span style={{ display: 'block', color: 'var(--nitya-text-secondary)', fontSize: '0.85rem' }}>
+                            {t('आप स्वयं लैब में सैंपल देंगे।', 'You will provide the sample at the lab.')}
+                          </span>
+                        </span>
+                      </label>
+                    )}
+                  </fieldset>
+                )}
                 <div className="form-group">
                   <label htmlFor="booking-slot" className="form-label">
                     {t('उपलब्ध समय स्लॉट चुनें (Select Available Time Slot) *', 'Select Available Time Slot *')}
@@ -589,20 +643,22 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   </select>
                 </div>
 
-                <div className="form-group">
-                  <label htmlFor="booking-address" className="form-label">
-                    {t('रोगी का पता (Patient Address — टोडाभीम / ग्राम / वार्ड) *', 'Patient Service Address *')}
-                  </label>
-                  <input
-                    id="booking-address"
-                    type="text"
-                    className="form-input"
-                    value={patientAddress}
-                    onChange={(e) => setPatientAddress(e.target.value)}
-                    placeholder={t('मकान/वार्ड, टोडाभीम, करौली, राजस्थान - 321611', 'House/Ward, Todabhim, Karauli, Rajasthan - 321611')}
-                    required
-                  />
-                </div>
+                {selectedBookingRequiresAddress && (
+                  <div className="form-group">
+                    <label htmlFor="booking-address" className="form-label">
+                      {t('रोगी का पता (Patient Address — टोडाभीम / ग्राम / वार्ड) *', 'Patient Service Address *')}
+                    </label>
+                    <input
+                      id="booking-address"
+                      type="text"
+                      className="form-input"
+                      value={patientAddress}
+                      onChange={(e) => setPatientAddress(e.target.value)}
+                      placeholder={t('मकान/वार्ड, टोडाभीम, करौली, राजस्थान - 321611', 'House/Ward, Todabhim, Karauli, Rajasthan - 321611')}
+                      required
+                    />
+                  </div>
+                )}
 
                 <div className="form-group">
                   <label htmlFor="booking-notes" className="form-label">
