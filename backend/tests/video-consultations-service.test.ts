@@ -103,6 +103,11 @@ describe('Video consultation participant-token service guards', () => {
     await testPrismaAdapter.videoConsultationCallLock.create({
       data: { id: crypto.randomUUID(), doctorUserId, encounterId },
     });
+    // The doctor-verification guard must be reached before token signing.
+    // These dummy values are test-only and never connect to a LiveKit server.
+    process.env.LIVEKIT_URL = 'wss://unit-test.livekit.invalid';
+    process.env.LIVEKIT_API_KEY = 'unit-test-api-key';
+    process.env.LIVEKIT_API_SECRET = 'unit-test-only-secret-not-used-for-signing';
     await assert.rejects(
       videoConsultationsService.createParticipantToken(patientUserId, UserRole.PATIENT, encounterId),
       (error: any) => error?.statusCode === 403,
