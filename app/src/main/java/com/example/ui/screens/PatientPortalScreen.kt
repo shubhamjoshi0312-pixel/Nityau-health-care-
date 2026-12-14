@@ -2831,6 +2831,36 @@ private fun PatientVideoConsultationSection(
                 if (isHindi) "डॉक्टर की स्वीकृति का इंतजार है।" else "Waiting for the doctor to accept."
               }
             )
+            if (callStatus == "WAITING_FOR_DOCTOR" && encounterId.isNotBlank()) {
+              OutlinedButton(
+                onClick = {
+                  if (!busy) {
+                    busy = true
+                    scope.launch {
+                      val cancelResult = backendClient.executeJsonRequest(
+                        method = "POST",
+                        path = "/api/v1/patient/video-consultations/$encounterId/video-call/end",
+                        responseParser = { it }
+                      )
+                      status = when (cancelResult) {
+                        is com.example.data.remote.BackendApiResult.Success ->
+                          if (isHindi) "वीडियो कॉल अनुरोध रद्द कर दिया गया।" else "Video call request cancelled."
+                        is com.example.data.remote.BackendApiResult.OfflineMode -> if (isHindi) cancelResult.messageHi else cancelResult.messageEn
+                        is com.example.data.remote.BackendApiResult.Unauthorized -> if (isHindi) cancelResult.messageHi else cancelResult.messageEn
+                        is com.example.data.remote.BackendApiResult.ValidationError -> if (isHindi) cancelResult.messageHi else cancelResult.messageEn
+                        is com.example.data.remote.BackendApiResult.ApiError -> if (isHindi) cancelResult.messageHi else cancelResult.messageEn
+                        is com.example.data.remote.BackendApiResult.NetworkError -> if (isHindi) cancelResult.messageHi else cancelResult.messageEn
+                      }
+                      busy = false
+                      if (cancelResult is com.example.data.remote.BackendApiResult.Success) refreshInvitations()
+                    }
+                  }
+                },
+                enabled = !busy
+              ) {
+                Text(if (isHindi) "अनुरोध रद्द करें" else "Cancel request")
+              }
+            }
             if (callStatus == "IN_CALL" && encounterId.isNotBlank()) {
               LiveKitVideoCallPanel(
                 backendClient = backendClient,
