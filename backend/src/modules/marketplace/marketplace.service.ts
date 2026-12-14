@@ -6311,6 +6311,12 @@ export class MarketplaceService {
       where: { bookedByUserId: patientActor.userId },
       orderBy: { createdAt: 'desc' },
     });
+    const sampleRows = bookings.length
+      ? await prisma.labSampleTracking.findMany({
+          where: { marketplaceBookingId: { in: bookings.map((booking) => booking.id) } },
+        })
+      : [];
+    const sampleByBookingId = new Map(sampleRows.map((sample) => [sample.marketplaceBookingId, sample]));
 
     const items: Array<Record<string, any>> = [];
     for (const b of bookings) {
@@ -6337,8 +6343,22 @@ export class MarketplaceService {
         orderBy: { createdAt: 'desc' },
       });
 
+      const sample = sampleByBookingId.get(b.id);
       items.push({
         ...sanitized,
+        sampleTracking: sample
+          ? {
+              status: sample.status,
+              sampleBarcode: sample.sampleBarcode,
+              collectionMode: sample.collectionMode,
+              collectedAt: sample.collectedAt,
+              receivedAtLabAt: sample.receivedAtLabAt,
+              processingStartedAt: sample.processingStartedAt,
+              reportReadyAt: sample.reportReadyAt,
+              recollectionRequiredAt: sample.recollectionRequiredAt,
+              rejectedAt: sample.rejectedAt,
+            }
+          : null,
         partnerSummary: partner
           ? {
               id: partner.id,
