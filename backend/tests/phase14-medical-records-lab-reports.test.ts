@@ -1301,6 +1301,56 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       'RECOLLECTION_REQUIRED'
     );
 
+    // Recollection must start with a new barcode; once rejected, the sample
+    // journey is terminal and cannot be reopened through a status update.
+    const recollectedNewSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(recollectedNewSample.status, 200);
+    const rejectedSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'REJECTED',
+          reason: 'Specimen integrity compromised; unsafe to process',
+        },
+      }
+    );
+    assert.equal(rejectedSample.status, 200);
+    const reopenRejectedSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'PROCESSING',
+        },
+      }
+    );
+    assert.equal(reopenRejectedSample.status, 422);
+    const rejectedSampleUnchanged = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking2.id },
+    });
+    assert.equal(rejectedSampleUnchanged?.status, 'REJECTED');
+
     // Verify Lab Dashboard Overview returns summary counts, UPI VPA-only payout mode, and barcode search filter
     const dashboardRes = await sendRequest(
       baseUrl,
