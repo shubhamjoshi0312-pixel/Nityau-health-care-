@@ -36,6 +36,13 @@ import kotlinx.coroutines.launch
  *    Finance Admin verification), and view patient-only 6-digit Completion OTP or confirm completion.
  */
 
+private fun paymentVerificationLabel(value: String, isHindi: Boolean): String = when (value) {
+  "PENDING" -> if (isHindi) "सत्यापन लंबित" else "Verification pending"
+  "VERIFIED" -> if (isHindi) "सत्यापित" else "Verified"
+  "REJECTED" -> if (isHindi) "अस्वीकृत" else "Rejected"
+  else -> if (isHindi) "स्थिति अपडेट आवश्यक" else "Status update required"
+}
+
 private fun marketplaceBookingStatusLabel(value: String, isHindi: Boolean): String = when (value) {
   "PENDING_PAYMENT" -> if (isHindi) "भुगतान बाकी" else "Payment pending"
   "PAYMENT_SUBMITTED_AWAITING_VERIFICATION" -> if (isHindi) "भुगतान सत्यापन बाकी" else "Payment awaiting verification"
@@ -1198,9 +1205,9 @@ fun PatientMarketplaceSection(
                                    is BackendApiResult.Success -> {
                                      actionFeedbackBanner = true to (
                                        if (isHindi)
-                                         "UTR (${payRes.data.utrOrBankReference}) जमा किया गया। स्थिति: ${payRes.data.verificationStatus} (Finance Admin सत्यापन प्रतीक्षित)।"
+                                         "UTR (${payRes.data.utrOrBankReference}) जमा किया गया। स्थिति: ${paymentVerificationLabel(payRes.data.verificationStatus, true)}।"
                                        else
-                                         "UTR (${payRes.data.utrOrBankReference}) submitted. Status: ${payRes.data.verificationStatus} (Awaiting Finance Admin verification)."
+                                         "UTR (${payRes.data.utrOrBankReference}) submitted. Status: ${paymentVerificationLabel(payRes.data.verificationStatus, false)}."
                                        )
                                      loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                                    }
