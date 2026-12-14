@@ -8,6 +8,7 @@ import {
   type PrescriptionNotification,
   type ConsultationPatientMatch,
   type ConsultationEncounter,
+  type VideoConsultationInvitation,
 } from '../api/clinicalPrescriptions.api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -62,6 +63,8 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
   const [consultationMode, setConsultationMode] = useState<ConsultationEncounter['mode']>('IN_CLINIC');
   const [activeEncounter, setActiveEncounter] = useState<ConsultationEncounter | null>(null);
   const [activeEncounters, setActiveEncounters] = useState<Array<ConsultationEncounter & { patientCode: string | null; patientDisplayName: string }>>([]);
+  const [videoInvitations, setVideoInvitations] = useState<VideoConsultationInvitation[]>([]);
+  const [videoBusyId, setVideoBusyId] = useState('');
   const [editorContent, setEditorContent] = useState<PrescriptionContent>(EMPTY_CONTENT);
   const [voiceListening, setVoiceListening] = useState(false);
   const [printingId, setPrintingId] = useState('');
@@ -106,6 +109,36 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
   }, [isDoctor, user?.role, t]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!user || (!isDoctor && user.role !== 'PATIENT')) return;
+    let cancelled = false;
+    const refreshInvitations = async () => {
+      try {
+        const result = isDoctor
+          ? await clinicalPrescriptionsApi.listDoctorVideoInvitations()
+          : await clinicalPrescriptionsApi.listPatientVideoInvitations();
+        if (!cancelled) setVideoInvitations(result.items);
+      } catch {
+        // Keep the last known invitation state; the main page displays API errors separately.
+      }
+    };
+    void refreshInvitations();
+    const timer = window.setInterval(() => { void refreshInvitations(); }, 10_000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [user?.role, isDoctor]);
+
+  const acceptVideoInvitation = async (encounterId: string) => {
+    setVideoBusyId(encounterId); setError(''); setSuccess('');
+    try {
+      await clinicalPrescriptionsApi.acceptVideoCall(encounterId);
+      const result = await clinicalPrescriptionsApi.listDoctorVideoInvitations();
+      setVideoInvitations(result.items);
+      setSuccess(t('डॉक्टर ने वीडियो कॉल स्वीकार कर ली है। सुरक्षित कॉल स्क्रीन अगला चरण है।', 'Video call accepted. The secure media-call screen is the next step.'));
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : t('कॉल स्वीकार नहीं हो सकी। सूची रीफ्रेश करके फिर प्रयास करें।', 'Unable to accept the call. Refresh and try again.'));
+    } finally { setVideoBusyId(''); }
+  };
+
 
   const selected = doctorItems.find((item) => item.id === selectedId) ?? null;
   useEffect(() => {
@@ -252,6 +285,26 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
         <button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading || busy}>
           {t('रीफ्रेश करें', 'Refresh')}
         </button>
+        <section aria-live="polite" style={{ marginTop: 14, padding: 12, border: '1px solid #d8e2dc', borderRadius: 10 }}>
+          <h2 style={{ marginTop: 0 }}>{isDoctor ? t('वीडियो कॉल रिक्वेस्ट', 'Video call requests') : t('मेरी वीडियो कॉल', 'My video consultations')}</h2>
+          {videoInvitations.length === 0
+            ? <p>{t('अभी कोई सक्रिय वीडियो कॉल रिक्वेस्ट नहीं है।', 'There are no active video call requests right now.')}</p>
+            : videoInvitations.map((invitation) => (
+              <div key={invitation.encounterId} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', padding: '10px 0', borderTop: '1px solid #e5ebe7' }}>
+                <span>
+                  <strong>{isDoctor ? invitation.patientDisplayName : invitation.doctorDisplayName}</strong>
+                  <br /><small>{invitation.callStatus === 'IN_CALL' ? t('डॉक्टर ने कॉल स्वीकार की है', 'Doctor accepted the call') : t('डॉक्टर की स्वीकृति बाकी है', 'Waiting for doctor acceptance')}</small>
+                </span>
+                {isDoctor && invitation.callStatus === 'WAITING_FOR_DOCTOR' && (
+                  <button type="button" className="btn btn-primary" disabled={Boolean(videoBusyId)} onClick={() => void acceptVideoInvitation(invitation.encounterId)}>
+                    {videoBusyId === invitation.encounterId ? t('स्वीकार हो रहा है…', 'Accepting…') : t('कॉल स्वीकार करें', 'Accept call')}
+                  </button>
+                )}
+                {!isDoctor && invitation.callStatus === 'IN_CALL' && <span role="status">{t('कॉल शुरू होने के लिए तैयार', 'Call is ready to join')}</span>}
+              </div>
+            ))}
+          <small>{t('स्थिति हर 10 सेकंड में अपडेट होती है। यह सूची स्वयं कैमरा/माइक कॉल नहीं जोड़ती।', 'Status refreshes every 10 seconds. This list does not itself connect camera or microphone.')}</small>
+        </section>
       </div>
 
       {loading ? <div className="card">{t('पर्चियाँ लोड हो रही हैं…', 'Loading prescriptions…')}</div> : isDoctor ? (
