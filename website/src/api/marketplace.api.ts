@@ -43,6 +43,7 @@ export const marketplaceApi = {
     partnerProfileId: string;
     serviceCatalogId: string;
     availabilitySlotId: string;
+    paymentMethod?: 'MANUAL_UPI_UTR' | 'CASH_AT_LAB';
     patientAddress?: string;
     clinicalNotes?: string;
   }): Promise<MarketplaceBookingRecord> {
@@ -53,6 +54,7 @@ export const marketplaceApi = {
         partnerProfileId: input.partnerProfileId,
         serviceCatalogId: input.serviceCatalogId,
         availabilitySlotId: input.availabilitySlotId,
+        ...(input.paymentMethod ? { paymentMethod: input.paymentMethod } : {}),
         ...(input.patientAddress ? { patientAddress: input.patientAddress } : {}),
         ...(input.clinicalNotes ? { clinicalNotes: input.clinicalNotes } : {}),
       },
