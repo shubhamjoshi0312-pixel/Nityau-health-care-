@@ -302,7 +302,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             ) : (
               <div className="grid-2">
                 {marketplaceBookings.map((b) => {
-                  const canSubmitUtr = b.bookingStatus === 'PENDING_PAYMENT';
+                  const canSubmitUtr = b.bookingStatus === 'PENDING_PAYMENT' && b.paymentMethod !== 'CASH_AT_LAB';
                   const canConfirmCompletion =
                     b.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION';
                   const isServiceInProgress = b.bookingStatus === 'IN_PROGRESS';
@@ -321,7 +321,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                     <article key={b.id} className="card">
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.75rem' }}>
-                          <span className="badge badge-gold">{b.bookingStatus}</span>
+                          <span className="badge badge-gold">{b.paymentMethod === 'CASH_AT_LAB' && b.bookingStatus === 'CONFIRMED' ? t('लैब की स्वीकृति बाकी', 'Waiting for lab acceptance') : b.paymentMethod === 'CASH_AT_LAB' && b.bookingStatus === 'PARTNER_ACCEPTED' ? t('लैब ने बुकिंग स्वीकार की', 'Accepted by lab') : b.bookingStatus}</span>
                           <span
                             className={`badge ${
                               b.paymentStatus === 'CAPTURED_VERIFIED'
@@ -359,6 +359,20 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                             : ''}
                           )
                         </p>
+
+                        {b.paymentMethod === 'CASH_AT_LAB' && (
+                          <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
+                            <strong>{t('भुगतान का तरीका:', 'Payment method:')}</strong> {t('लैब काउंटर पर नकद', 'Cash at laboratory counter')}
+                            {b.cashReceipt && (
+                              <>
+                                <br /><strong>{t('रसीद नंबर:', 'Receipt number:')}</strong> {b.cashReceipt.receiptNumber}
+                                <br /><strong>{t('जमा राशि:', 'Cash received:')}</strong> {formatPaiseToInr(b.cashReceipt.amountPaise)}
+                                <br /><strong>{t('रसीद का समय:', 'Receipt time:')}</strong> {new Date(b.cashReceipt.receivedAt).toLocaleString('en-IN')}
+                              </>
+                            )}
+                            {!b.cashReceipt && <div>{t('लैब में भुगतान अभी बाकी है। लैब काउंटर पर नकद जमा करें और रसीद लें।', 'Cash is still due at the lab. Pay at the counter and collect your receipt.')}</div>}
+                          </div>
+                        )}
 
                         {b.latestPayment && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>

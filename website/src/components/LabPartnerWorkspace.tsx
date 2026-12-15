@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ApiClientError } from '../api/client';
+import { ApiClientError, generateIdempotencyKey } from '../api/client';
 import { labPartnerApi, type LabEligibleBooking, type LabMasterTest, type LabTestSelection } from '../api/lab-partner.api';
 import { partnerApi } from '../api/partner.api';
 import type { PartnerWorkspaceOverview } from '../api/types';
@@ -45,6 +45,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [category, setCategory] = useState('ALL');
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState('');
+  const [cashReceiptIdempotencyKeys, setCashReceiptIdempotencyKeys] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [accepting, setAccepting] = useState(false);
@@ -256,6 +257,32 @@ export const LabPartnerWorkspace: React.FC = () => {
     await runAction(bookingId, () => partnerApi.respondToBooking(bookingId, { decision, ...(decision === 'REJECT' ? { rejectionReason: 'Unavailable — declined by lab partner' } : {}) }), decision === 'ACCEPT' ? t('बुकिंग स्वीकार की गई।', 'Booking accepted.') : t('बुकिंग अस्वीकार की गई।', 'Booking declined.'));
   };
 
+  const recordCashAtLab = async (booking: LabEligibleBooking) => {
+    const amountPaise = Number(booking.grossTotalAmountPaise || 0);
+    if (amountPaise < 100) {
+      setError(t('बुकिंग की सही राशि उपलब्ध नहीं है। सपोर्ट से संपर्क करें।', 'The confirmed booking amount is unavailable. Contact support.'));
+      return;
+    }
+    const amountLabel = formatPaiseToInr(amountPaise);
+    if (!window.confirm(t(
+      'क्या मरीज से ' + amountLabel + ' नकद वास्तव में प्राप्त हो गए हैं? पुष्टि के बाद रसीद जारी होगी।',
+      'Have you actually received ' + amountLabel + ' in cash from the patient? A receipt will be issued after confirmation.'
+    ))) return;
+    const idempotencyKey = cashReceiptIdempotencyKeys[booking.bookingId] || generateIdempotencyKey('lab-cash');
+    if (!cashReceiptIdempotencyKeys[booking.bookingId]) {
+      setCashReceiptIdempotencyKeys((old) => ({ ...old, [booking.bookingId]: idempotencyKey }));
+    }
+    const success = await runAction(booking.bookingId, () => partnerApi.recordLabCashReceipt(booking.bookingId, { amountPaise, idempotencyKey }),
+      t('नकद भुगतान दर्ज हो गया और रसीद जारी कर दी गई।', 'Cash payment recorded and receipt issued.'));
+    if (success) {
+      setCashReceiptIdempotencyKeys((old) => {
+        const next = { ...old };
+        delete next[booking.bookingId];
+        return next;
+      });
+    }
+  };
+
   const startBooking = async (bookingId: string) => {
     await runAction(bookingId, () => partnerApi.startService(bookingId), t('सैंपल/सेवा का काम शुरू हो गया।', 'Service marked as started.'));
   };
@@ -273,6 +300,16 @@ export const LabPartnerWorkspace: React.FC = () => {
     await runAction(bookingId, () => partnerApi.confirmCompletionWithOtp(bookingId, otp), t('मरीज का OTP सत्यापित हो गया।', 'Patient OTP verified.'));
     setOtpInputs((old) => ({ ...old, [bookingId]: '' }));
   };
+
+  const cashCollectedBookings = (workspace?.bookings ?? []).filter((booking: any) =>
+    booking.paymentMethod === 'CASH_AT_LAB' && booking.cashReceipt
+  );
+  const totalCashCollectedPaise = cashCollectedBookings.reduce(
+    (sum: number, booking: any) => sum + Number(booking.cashReceipt.amountPaise || 0), 0
+  );
+  const totalCashCommissionRecordedPaise = cashCollectedBookings.reduce(
+    (sum: number, booking: any) => sum + Number(booking.platformCommissionPaise || 0), 0
+  );
 
   const tabs: Array<{ id: Tab; hi: string; en: string; count: number }> = [
     { id: 'bookings', hi: 'बुकिंग', en: 'Bookings', count: workspace?.bookings.length ?? 0 },
@@ -321,11 +358,20 @@ export const LabPartnerWorkspace: React.FC = () => {
               </div>
               <p style={{ margin: '.4rem 0' }}>{booking.serviceTitle} · {new Date(booking.startDateTime).toLocaleString()}</p>
               <p style={{ margin: '.2rem 0', color: 'var(--nitya-text-secondary)' }}>{t('अपलोड रिपोर्ट:', 'Uploaded reports:')} {booking.uploadedReportCount}</p>
+              {booking.paymentMethod === 'CASH_AT_LAB' && (
+                <div className="alert alert-info" style={{ margin: '.55rem 0', padding: '.65rem .8rem' }}>
+                  <strong>{t('लैब काउंटर पर नकद भुगतान', 'Cash payment at lab counter')}</strong>
+                  <div>{t('कुल देय राशि:', 'Amount due:')} {formatPaiseToInr(Number(booking.grossTotalAmountPaise || 0))} · {booking.paymentStatus || 'UNPAID'}</div>
+                  {booking.cashReceipt && <div><strong>{t('रसीद नंबर:', 'Receipt number:')}</strong> {booking.cashReceipt.receiptNumber} · {formatPaiseToInr(booking.cashReceipt.amountPaise)}</div>}
+                  {booking.cashReceipt && <small>{t('यह राशि लैब ने सीधे मरीज से प्राप्त की है; इसे दोबारा payout में नहीं भेजा जाएगा। प्लेटफ़ॉर्म कमीशन हिसाब में दर्ज है।', 'The lab collected this amount directly from the patient; it will not be paid out again. Platform commission is recorded in the ledger.')}</small>}
+                </div>
+              )}
               {booking.bookingStatus === 'CONFIRMED' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'ACCEPT')}>{t('बुकिंग स्वीकार करें', 'Accept booking')}</button>
                 <button type="button" className="btn btn-outline" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'REJECT')}>{t('अस्वीकार करें', 'Decline')}</button>
               </div>}
-              {booking.bookingStatus === 'PARTNER_ACCEPTED' && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void startBooking(booking.bookingId)}>{t('काम शुरू करें', 'Start service')}</button>}
+              {booking.paymentMethod === 'CASH_AT_LAB' && booking.paymentStatus === 'UNPAID' && booking.bookingStatus === 'PARTNER_ACCEPTED' && !booking.cashReceipt && <button type="button" className="btn btn-primary" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void recordCashAtLab(booking)}>{t('नकद प्राप्त करें और रसीद जारी करें', 'Record cash and issue receipt')}</button>}
+              {booking.bookingStatus === 'PARTNER_ACCEPTED' && (booking.paymentMethod !== 'CASH_AT_LAB' || booking.paymentStatus === 'PAID_VERIFIED') && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void startBooking(booking.bookingId)}>{t('काम शुरू करें', 'Start service')}</button>}
               {booking.bookingStatus === 'IN_PROGRESS' && <button type="button" className="btn btn-primary" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void completeBooking(booking.bookingId)}>{t('काम पूरा करें', 'Complete service')}</button>}
               {booking.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION' && <div className="form-group" style={{ marginTop: '.6rem' }}>
                 <label className="form-label" htmlFor={`lab-otp-${booking.bookingId}`}>{t('मरीज का 6 अंकों का OTP', 'Patient 6-digit OTP')}</label>
@@ -421,6 +467,12 @@ export const LabPartnerWorkspace: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
             <div className="card"><strong>{t('सेटलमेंट रिकॉर्ड', 'Settlement records')}</strong><p>{workspace?.settlements.length ?? 0}</p>{(workspace?.settlements ?? []).slice(0, 8).map((item: any) => <p key={item.id ?? JSON.stringify(item)}>{item.settlementStatus ?? '—'} · {item.finalPartnerPayablePaise == null ? '—' : formatPaiseToInr(Number(item.finalPartnerPayablePaise))}</p>)}</div>
             <div className="card"><strong>{t('पेआउट अनुरोध', 'Payout requests')}</strong><p>{workspace?.payoutRequests.length ?? 0}</p>{(workspace?.payoutRequests ?? []).slice(0, 8).map((item: any) => <p key={item.id ?? JSON.stringify(item)}>{item.status ?? item.payoutRequestStatus ?? '—'} · {item.amountPaise == null ? '—' : formatPaiseToInr(Number(item.amountPaise))}</p>)}</div>
+            <div className="card">
+              <strong>{t('लैब पर नकद प्राप्त', 'Cash collected at lab')}</strong>
+              <p>{formatPaiseToInr(totalCashCollectedPaise)}</p>
+              <small>{t('दर्ज प्लेटफ़ॉर्म कमीशन:', 'Platform commission recorded:')} {formatPaiseToInr(totalCashCommissionRecordedPaise)}</small>
+              <small style={{ display: 'block', marginTop: '.35rem' }}>{t('यह नकद लैब ने सीधे प्राप्त किया है; इसे दोबारा payout नहीं किया जाएगा। कमीशन की वसूली अलग वित्तीय प्रक्रिया में होगी।', 'The lab received this cash directly; it will not be paid out again. Commission collection is handled separately by finance.')}</small>
+            </div>
           </div>
           <h4>{t('UPI पेआउट खाता', 'UPI payout account')}</h4>
           <form onSubmit={createPayoutAccount}>

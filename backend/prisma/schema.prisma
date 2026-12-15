@@ -225,6 +225,11 @@ enum MarketplaceBookingStatus {
   DISPUTED
 }
 
+enum MarketplacePaymentMethod {
+  MANUAL_UPI_UTR
+  CASH_AT_LAB
+}
+
 enum MarketplacePaymentStatus {
   UNPAID
   PAYMENT_PENDING_VERIFICATION
@@ -255,6 +260,7 @@ enum RefundAllocationMode {
 
 enum MarketplaceSettlementStatus {
   NOT_ELIGIBLE
+  CASH_COLLECTED_AT_LAB
   HELD_IN_ESCROW
   HELD_DISPUTE_WINDOW
   HELD_ADMIN_REVIEW
@@ -346,6 +352,7 @@ model User {
   changedServicePrices                  PartnerServicePriceHistory[]  @relation("ServicePriceChangedBy")
   configuredCommissions                 PlatformCommissionConfig[]    @relation("CommissionConfiguredByAdmin")
   bookedMarketplaceBookings             MarketplaceBooking[]          @relation("MarketplaceBookedByUser")
+  recordedLabCashReceipts                LabCashReceipt[]                @relation("LabCashReceiptRecordedByUser")
   reviewedCompletionBookings            MarketplaceBooking[]          @relation("BookingAdminCompletionReviewer")
   secondApprovedCompletionBookings      MarketplaceBooking[]          @relation("BookingAdminCompletionSecondApprover")
   cancelledMarketplaceBookings          MarketplaceBooking[]          @relation("BookingCancelledByUser")
@@ -798,11 +805,12 @@ model MarketplaceBooking {
   refundedCommissionPaise             Int                          @default(0)
   refundedPartnerAmountPaise          Int                          @default(0)
   bookingStatus                       MarketplaceBookingStatus     @default(PENDING_PAYMENT)
+  paymentMethod                       MarketplacePaymentMethod     @default(MANUAL_UPI_UTR)
   paymentStatus                       MarketplacePaymentStatus     @default(UNPAID)
   refundStatus                        MarketplaceRefundStatus      @default(NONE)
   settlementStatus                    MarketplaceSettlementStatus  @default(NOT_ELIGIBLE)
   continuityHandoverRequired          Boolean                      @default(false)
-  paymentExpiresAt                    DateTime                     @db.Timestamptz(3)
+  paymentExpiresAt                    DateTime?                    @db.Timestamptz(3)
   partnerAcceptedAt                   DateTime?                    @map("providerAcceptedAt") @db.Timestamptz(3)
   serviceStartedAt                    DateTime?                    @db.Timestamptz(3)
   providerCompletedAt                 DateTime?                    @db.Timestamptz(3)
@@ -827,6 +835,7 @@ model MarketplaceBooking {
   cancellationReason                  String?
   rescheduleReceipts                  BookingRescheduleReceipt[]
   paymentLedgerEntries                PaymentLedgerEntry[]
+  cashReceipt                         LabCashReceipt?
   webhookReceipts                     PaymentWebhookEventReceipt[]
   refundRequests                      RefundRequest[]
   settlement                          PartnerSettlementLedger?
@@ -860,6 +869,22 @@ model BookingRescheduleReceipt {
   createdAt                DateTime                @default(now()) @db.Timestamptz(3)
 
   @@index([bookingId, createdAt])
+}
+
+model LabCashReceipt {
+  id               String             @id @default(uuid())
+  bookingId        String             @unique
+  booking          MarketplaceBooking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  idempotencyKey   String             @unique
+  receiptNumber    String             @unique
+  amountPaise      Int
+  receivedByUserId String
+  receivedByUser   User               @relation("LabCashReceiptRecordedByUser", fields: [receivedByUserId], references: [id], onDelete: Restrict)
+  receivedAt       DateTime           @default(now()) @db.Timestamptz(3)
+  note             String?
+  createdAt        DateTime           @default(now()) @db.Timestamptz(3)
+
+  @@index([receivedByUserId, receivedAt])
 }
 
 model PaymentLedgerEntry {

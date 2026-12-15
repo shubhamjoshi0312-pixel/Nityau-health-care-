@@ -1,4 +1,4 @@
-import { apiRequest } from './client';
+import { apiRequest, generateIdempotencyKey } from './client';
 import type {
   MarketplaceAvailabilitySlot,
   MarketplaceBookingRecord,
@@ -125,6 +125,23 @@ export const partnerApi = {
         body: {
           decision: input.decision,
           ...(input.rejectionReason ? { rejectionReason: input.rejectionReason } : {}),
+        },
+      }
+    );
+  },
+
+  async recordLabCashReceipt(
+    bookingId: string,
+    input: { amountPaise: number; note?: string; idempotencyKey?: string }
+  ): Promise<{ id: string; receiptNumber: string; amountPaise: number; receivedAt: string }> {
+    return apiRequest(
+      `/partner/marketplace/bookings/${bookingId}/cash-receipt`,
+      {
+        method: 'POST',
+        body: {
+          idempotencyKey: input.idempotencyKey || generateIdempotencyKey('lab-cash'),
+          amountPaise: input.amountPaise,
+          ...(input.note ? { note: input.note } : {}),
         },
       }
     );

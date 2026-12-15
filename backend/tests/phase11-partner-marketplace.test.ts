@@ -381,6 +381,133 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('lab visit bookings use cash at the counter without payment expiry and issue one auditable receipt', async () => {
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.LAB,
+      basePricePaise: 75_000,
+      slotStartOffsetMinutes: 180,
+    });
+    const patient = await seedPatientWithConsent('CashAtLab');
+
+    const homeSampleWithoutAddress = await sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+      token: patient.token,
+      body: {
+        idempotencyKey: 'idem-lab-home-no-address-001',
+        partnerProfileId: lab.profileId,
+        serviceCatalogId: lab.serviceId,
+        availabilitySlotId: lab.slotId,
+        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        paymentMethod: 'MANUAL_UPI_UTR',
+      },
+    });
+    assert.equal(homeSampleWithoutAddress.status, 400);
+
+    const created = await sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+      token: patient.token,
+      body: {
+        idempotencyKey: 'idem-lab-cash-visit-001',
+        partnerProfileId: lab.profileId,
+        serviceCatalogId: lab.serviceId,
+        availabilitySlotId: lab.slotId,
+        deliveryMode: ServiceDeliveryMode.CLINIC_OR_FACILITY,
+        paymentMethod: 'CASH_AT_LAB',
+      },
+    });
+    assert.equal(created.status, 201);
+    const bookingId = created.body.data.id as string;
+    assert.equal(created.body.data.bookingStatus, MarketplaceBookingStatus.CONFIRMED);
+    assert.equal(created.body.data.paymentMethod, 'CASH_AT_LAB');
+    assert.equal(created.body.data.paymentStatus, MarketplacePaymentStatus.UNPAID);
+    assert.equal(created.body.data.deliveryMode, ServiceDeliveryMode.CLINIC_OR_FACILITY);
+    assert.equal(created.body.data.paymentExpiresAt, null);
+
+    const utrAttempt = await sendRequest(baseUrl, 'POST', `/api/v1/patient/marketplace/bookings/${bookingId}/payments`, {
+      token: patient.token,
+      body: {
+        idempotencyKey: 'idem-lab-cash-no-utr-001',
+        amountPaise: created.body.data.grossTotalAmountPaise,
+        externalReferenceUtr: 'CASHATLABUTR001',
+      },
+    });
+    assert.equal(utrAttempt.status, 409);
+
+    const prematureReceipt = await sendRequest(baseUrl, 'POST', `/api/v1/partner/marketplace/bookings/${bookingId}/cash-receipt`, {
+      token: lab.partnerActor.token,
+      body: { idempotencyKey: 'lab-cash-before-accept-001', amountPaise: created.body.data.grossTotalAmountPaise },
+    });
+    assert.equal(prematureReceipt.status, 409);
+
+    const accepted = await sendRequest(baseUrl, 'POST', `/api/v1/partner/marketplace/bookings/${bookingId}/respond`, {
+      token: lab.partnerActor.token,
+      body: { decision: 'ACCEPT' },
+    });
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.body.data.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+
+    const startBeforeReceipt = await sendRequest(baseUrl, 'POST', `/api/v1/partner/marketplace/bookings/${bookingId}/start`, {
+      token: lab.partnerActor.token,
+      body: {},
+    });
+    assert.equal(startBeforeReceipt.status, 409);
+
+    const wrongAmountReceipt = await sendRequest(baseUrl, 'POST', `/api/v1/partner/marketplace/bookings/${bookingId}/cash-receipt`, {
+      token: lab.partnerActor.token,
+      body: { idempotencyKey: 'lab-cash-wrong-amount-001', amountPaise: created.body.data.grossTotalAmountPaise - 100 },
+    });
+    assert.equal(wrongAmountReceipt.status, 400);
+
+    const cashReceiptBody = {
+      idempotencyKey: 'lab-cash-receipt-idem-001',
+      amountPaise: created.body.data.grossTotalAmountPaise,
+      note: 'Cash received at laboratory counter',
+    };
+    const receiptRes = await sendRequest(baseUrl, 'POST', `/api/v1/partner/marketplace/bookings/${bookingId}/cash-receipt`, {
+      token: lab.partnerActor.token,
+      body: cashReceiptBody,
+    });
+    assert.equal(receiptRes.status, 201);
+    assert.equal(receiptRes.body.data.amountPaise, created.body.data.grossTotalAmountPaise);
+    assert.match(receiptRes.body.data.receiptNumber, /^AYL-2026-/);
+
+    const duplicateSameKey = await sendRequest(baseUrl, 'POST', `/api/v1/partner/marketplace/bookings/${bookingId}/cash-receipt`, {
+      token: lab.partnerActor.token,
+      body: cashReceiptBody,
+    });
+    assert.equal(duplicateSameKey.status, 201);
+    assert.equal(duplicateSameKey.body.data.id, receiptRes.body.data.id);
+
+    const duplicateNewKey = await sendRequest(baseUrl, 'POST', `/api/v1/partner/marketplace/bookings/${bookingId}/cash-receipt`, {
+      token: lab.partnerActor.token,
+      body: { idempotencyKey: 'lab-cash-receipt-idem-002', amountPaise: created.body.data.grossTotalAmountPaise },
+    });
+    assert.equal(duplicateNewKey.status, 409);
+
+    const patientBookings = await sendRequest(baseUrl, 'GET', '/api/v1/patient/marketplace/bookings', {
+      token: patient.token,
+    });
+    assert.equal(patientBookings.status, 200);
+    const patientBooking = patientBookings.body.data.items.find((item: any) => item.id === bookingId);
+    assert.equal(patientBooking.paymentStatus, MarketplacePaymentStatus.PAID_VERIFIED);
+    assert.equal(patientBooking.cashReceipt.receiptNumber, receiptRes.body.data.receiptNumber);
+    assert.equal(patientBooking.settlementStatus, MarketplaceSettlementStatus.CASH_COLLECTED_AT_LAB);
+
+    const financeOverviewRes = await sendRequest(baseUrl, 'GET', '/api/v1/admin/marketplace/overview', {
+      token: lab.financeAdmin.token,
+    });
+    assert.equal(financeOverviewRes.status, 200);
+    assert.ok(financeOverviewRes.body.data.cashReceipts.some((item: any) => item.id === receiptRes.body.data.id));
+    assert.ok(financeOverviewRes.body.data.settlements.some((item: any) =>
+      item.bookingId === bookingId && item.settlementStatus === MarketplaceSettlementStatus.CASH_COLLECTED_AT_LAB
+    ));
+
+    const startAfterReceipt = await sendRequest(baseUrl, 'POST', `/api/v1/partner/marketplace/bookings/${bookingId}/start`, {
+      token: lab.partnerActor.token,
+      body: {},
+    });
+    assert.equal(startAfterReceipt.status, 200);
+    assert.equal(startAfterReceipt.body.data.bookingStatus, MarketplaceBookingStatus.IN_PROGRESS);
+  });
+
   it('verified laboratories cannot turn bookings ON until an approved priced test exists', async () => {
     const labActor = seedActor(UserRole.LAB, 'LAB_NO_APPROVED_TEST');
     const ownerActor = seedActor(UserRole.SUPER_ADMIN, 'LAB_TEST_OWNER');

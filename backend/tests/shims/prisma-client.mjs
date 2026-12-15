@@ -286,6 +286,7 @@ export const RefundAllocationMode = realPrismaModule?.RefundAllocationMode ?? {
 
 export const MarketplaceSettlementStatus = realPrismaModule?.MarketplaceSettlementStatus ?? {
   NOT_ELIGIBLE: 'NOT_ELIGIBLE',
+  CASH_COLLECTED_AT_LAB: 'CASH_COLLECTED_AT_LAB',
   HELD_IN_ESCROW: 'HELD_IN_ESCROW',
   HELD_DISPUTE_WINDOW: 'HELD_DISPUTE_WINDOW',
   HELD_ADMIN_REVIEW: 'HELD_ADMIN_REVIEW',
