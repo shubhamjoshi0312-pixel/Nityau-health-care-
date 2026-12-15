@@ -847,6 +847,7 @@ fun PatientMarketplaceSection(
                   partnerProfileId = partner.id,
                   serviceCatalogId = svc.id,
                   availabilitySlotId = slotId,
+                  paymentMethod = if (partner.partnerCategory == "LABORATORY" && svc.deliveryMode == "CLINIC_OR_FACILITY") "CASH_AT_LAB" else "MANUAL_UPI_UTR",
                   patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() },
                   clinicalNotes = bookingClinicalNotesInput.trim().takeIf { it.isNotEmpty() }
                 )
@@ -858,11 +859,17 @@ fun PatientMarketplaceSection(
                   bookingAddressInput = ""
                   bookingClinicalNotesInput = ""
                   actionFeedbackBanner = true to (
-                    if (isHindi)
+                    if (res.data.paymentMethod == "CASH_AT_LAB") {
+                      if (isHindi)
+                        "लैब विज़िट बुकिंग (#${res.data.id.take(8)}) पक्की हो गई। कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} लैब काउंटर पर नकद जमा करें। UPI/UTR की जरूरत नहीं है; नकद मिलने पर लैब रसीद देगी।"
+                      else
+                        "Lab visit booking (#${res.data.id.take(8)}) is confirmed. Pay ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} in cash at the lab counter. No UPI/UTR is required; the lab will issue a receipt."
+                    } else if (isHindi) {
                       "बुकिंग निर्मित (#${res.data.id.take(8)}): कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (प्लेटफ़ॉर्म कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). कृपया नीचे UTR भुगतान संदर्भ जमा करें।"
-                    else
+                    } else {
                       "Booking created (#${res.data.id.take(8)}): Final Amount ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (Platform Commission: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). Submit your UTR payment reference below."
-                    )
+                    }
+                  )
                   loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                 }
                 is BackendApiResult.Unauthorized -> {
@@ -1096,8 +1103,20 @@ fun PatientMarketplaceSection(
                     modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
                   )
 
-                  // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
-                  if (
+                  // Cash-at-lab bookings never expose the UPI/UTR submission form.
+                  if (booking.paymentMethod == "CASH_AT_LAB") {
+                    Text(
+                      text = if (isHindi)
+                        if (booking.paymentStatus == "PAID_VERIFIED") "लैब में नकद भुगतान सत्यापित है। अपनी नकद रसीद लैब से लें।"
+                        else "भुगतान लैब काउंटर पर नकद करें। UPI/UTR जमा न करें। नकद मिलने के बाद लैब रसीद जारी करेगी।"
+                      else
+                        if (booking.paymentStatus == "PAID_VERIFIED") "Cash payment is recorded by the laboratory. Collect your cash receipt from the lab."
+                        else "Pay cash at the laboratory counter. Do not submit UPI/UTR. The lab will issue a receipt after receiving cash.",
+                      fontSize = 12.sp,
+                      color = TextDark,
+                      modifier = Modifier.testTag("marketplace_cash_at_lab_notice_${booking.id}")
+                    )
+                  } else if (
                     booking.paymentStatus == "UNPAID" ||
                     booking.paymentStatus == "PAYMENT_REJECTED"
                   ) {
