@@ -1135,6 +1135,9 @@ export class MedicalRecordsService {
         bookingId: booking.id,
         bookingStatus: booking.bookingStatus,
         deliveryMode: booking.deliveryMode,
+        paymentMode: booking.paymentMode,
+        paymentStatus: booking.paymentStatus,
+        grossTotalAmountPaise: booking.grossTotalAmountPaise,
         startDateTime:
           booking.startDateTime instanceof Date
             ? booking.startDateTime.toISOString()
