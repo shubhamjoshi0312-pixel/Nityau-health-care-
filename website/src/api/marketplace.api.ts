@@ -43,6 +43,7 @@ export const marketplaceApi = {
     partnerProfileId: string;
     serviceCatalogId: string;
     availabilitySlotId: string;
+    deliveryMode?: ServiceDeliveryMode;
     paymentMethod?: 'MANUAL_UPI_UTR' | 'CASH_AT_LAB';
     patientAddress?: string;
     clinicalNotes?: string;
@@ -54,6 +55,7 @@ export const marketplaceApi = {
         partnerProfileId: input.partnerProfileId,
         serviceCatalogId: input.serviceCatalogId,
         availabilitySlotId: input.availabilitySlotId,
+        ...(input.deliveryMode ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.paymentMethod ? { paymentMethod: input.paymentMethod } : {}),
         ...(input.patientAddress ? { patientAddress: input.patientAddress } : {}),
         ...(input.clinicalNotes ? { clinicalNotes: input.clinicalNotes } : {}),
