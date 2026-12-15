@@ -1323,6 +1323,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: labSetup.profileId,
         serviceCatalogId: labSetup.serviceId,
         availabilitySlotId: labSetup.slotId,
+        labCollectionMode: 'HOME_SAMPLE_PICKUP',
         patientAddress: 'Plot 10 Mansarovar Jaipur',
       },
     });
@@ -1335,6 +1336,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: labSetup.profileId,
         serviceCatalogId: labSetup.serviceId,
         availabilitySlotId: labSetup.slotId,
+        labCollectionMode: 'HOME_SAMPLE_PICKUP',
         patientAddress: 'Plot 11 Mansarovar Jaipur',
       },
     });
@@ -1347,6 +1349,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: labSetup.profileId,
         serviceCatalogId: labSetup.serviceId,
         availabilitySlotId: labSetup.slotId,
+        labCollectionMode: 'HOME_SAMPLE_PICKUP',
         patientAddress: 'Plot 12 Mansarovar Jaipur',
       },
     });
