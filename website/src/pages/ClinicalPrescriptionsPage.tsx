@@ -133,7 +133,7 @@ export const ClinicalPrescriptionsPage: React.FC = () => {
       await clinicalPrescriptionsApi.acceptVideoCall(encounterId);
       const result = await clinicalPrescriptionsApi.listDoctorVideoInvitations();
       setVideoInvitations(result.items);
-      setSuccess(t('डॉक्टर ने वीडियो कॉल स्वीकार कर ली है। सुरक्षित कॉल स्क्रीन अगला चरण है।', 'Video call accepted. The secure media-call screen is the next step.'));
+      setSuccess(t('डॉक्टर ने वीडियो कॉल स्वीकार कर ली है। वेबसाइट पर वीडियो कॉल अभी उपलब्ध नहीं है; लाइव कॉल के लिए AYUVDWAR Android ऐप खोलें।', 'Video call invitation accepted. Browser video calling is not enabled on the website yet; use the AYUVDWAR Android app for the live call.'));
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : t('कॉल स्वीकार नहीं हो सकी। सूची रीफ्रेश करके फिर प्रयास करें।', 'Unable to accept the call. Refresh and try again.'));
     } finally { setVideoBusyId(''); }
