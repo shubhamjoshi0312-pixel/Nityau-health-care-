@@ -210,6 +210,7 @@ data class RemoteMarketplaceBookingDto(
   val platformCommissionPaise: Long,
   val partnerNetPayablePaise: Long,
   val bookingStatus: String,
+  val paymentMethod: String,
   val paymentStatus: String,
   val refundStatus: String,
   val settlementStatus: String,
@@ -308,6 +309,7 @@ data class CreateMarketplaceBookingInput(
   val partnerProfileId: String,
   val serviceCatalogId: String,
   val availabilitySlotId: String,
+  val paymentMethod: String = "MANUAL_UPI_UTR",
   val patientAddress: String? = null,
   val clinicalNotes: String? = null
 )
@@ -570,6 +572,7 @@ class BackendMarketplaceRepository(
         platformCommissionPaise = json.optLong("platformCommissionPaise", 0L),
         partnerNetPayablePaise = json.optLong("partnerNetPayablePaise", 0L),
         bookingStatus = json.optString("bookingStatus", "PENDING_PAYMENT"),
+        paymentMethod = json.optString("paymentMethod", "MANUAL_UPI_UTR"),
         paymentStatus = json.optString("paymentStatus", "UNPAID"),
         refundStatus = json.optString("refundStatus", "NONE"),
         settlementStatus = json.optString("settlementStatus", "NOT_ELIGIBLE"),
@@ -835,6 +838,7 @@ class BackendMarketplaceRepository(
       put("partnerProfileId", input.partnerProfileId.trim())
       put("serviceCatalogId", input.serviceCatalogId.trim())
       put("availabilitySlotId", input.availabilitySlotId.trim())
+      put("paymentMethod", input.paymentMethod.trim())
       if (!input.patientAddress.isNullOrBlank()) {
         put("patientAddress", input.patientAddress.trim())
       }
