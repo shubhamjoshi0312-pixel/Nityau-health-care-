@@ -987,7 +987,7 @@ export class MarketplaceService {
           description: `${selection.category} laboratory test. Specimen: ${selection.specimen}. ${selection.fastingRequired ? 'Fasting required.' : 'Fasting not required.'}`,
           deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
           basePricePaise: selection.basePricePaise,
-          homeVisitFeePaise: 0,
+          homeVisitFeePaise: selection.homeSampleCollectionFeePaise,
           durationMinutes: selection.durationMinutes,
           preparationInstructions: selection.preparationNotes ??
             (selection.fastingRequired ? 'Fasting is required. Follow the laboratory instructions.' : 'Follow the laboratory instructions.'),
