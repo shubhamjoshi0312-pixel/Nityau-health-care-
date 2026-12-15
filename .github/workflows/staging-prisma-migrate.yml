@@ -161,6 +161,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
+      # Includes the additive CP48 lab home sample collection fee migration.
       - name: Verify repository schema and migration files exist
         run: |
           set -euo pipefail
