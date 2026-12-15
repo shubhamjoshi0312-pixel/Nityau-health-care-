@@ -2927,6 +2927,9 @@ export class MarketplaceService {
         if (partner.partnerCategory !== PartnerCategory.LABORATORY || partner.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED || !partner.isPubliclyListed) {
           throw new AppError('Only a verified and approved listed laboratory can record cash receipts', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
         }
+        if (new Date(partner.licenseExpiryDate).getTime() <= Date.now()) {
+          throw new AppError('The laboratory licence has expired; cash receipts are disabled until renewal is verified', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        }
         if (booking.partnerCategorySnapshot !== PartnerCategory.LABORATORY || booking.paymentMethod !== MarketplacePaymentMethod.CASH_AT_LAB || booking.deliveryMode !== ServiceDeliveryMode.CLINIC_OR_FACILITY) {
           throw new AppError('Cash receipts are permitted only for lab-visit bookings marked Cash at Lab', 409, ErrorCodes.CONFLICT);
         }
