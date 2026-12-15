@@ -451,7 +451,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
                   <h4 style={{ margin: '0 0 0.5rem' }}>{t('लैब पर जाकर जाँच — नकद भुगतान', 'Lab visit — cash at the counter')}</h4>
                   <p style={{ margin: 0 }}>
-                    {t('आपकी बुकिंग पक्की है। तय समय पर लैब पहुँचें और ', 'Your booking is confirmed. Visit the laboratory at your selected time and pay ')}
+                    {t('आपकी बुकिंग का अनुरोध लैब को भेज दिया गया है। पहले लैब की स्वीकृति का इंतज़ार करें। स्वीकृति के बाद तय समय पर लैब पहुँचें और ', 'Your booking request has been sent to the laboratory. Wait for the lab to accept it; after acceptance, visit at your selected time and pay ')}
                     <strong>{formatPaiseToInr(createdBooking.grossTotalAmountPaise)}</strong>
                     {t(' काउंटर पर नकद जमा करें। लैब नकद मिलने पर रसीद जारी करेगी। इस बुकिंग के लिए UPI/UTR या 15 मिनट की भुगतान समय-सीमा नहीं है।', ' in cash at the counter. The lab will issue a receipt after receiving cash. UPI/UTR and the 15-minute payment timer do not apply to this booking.')}
                   </p>
