@@ -82,6 +82,26 @@ const PARTNER_PORTAL_ROLES = new Set([
   'HOSPITAL',
 ]);
 
+const ADMIN_ROLES = new Set([
+  'SUPER_ADMIN', 'OPERATIONS_ADMIN', 'FINANCE_ADMIN', 'CLINICAL_ADMIN', 'SUPPORT_ADMIN',
+]);
+
+function canRoleAccessRoute(role: string | undefined, route: AppPageRoute): boolean {
+  if (route.page === 'HOME' || route.page === 'PRIVACY') return true;
+  if (role === 'PATIENT') {
+    return [
+      'SERVICE_BOOKING', 'HOME_CARE', 'MY_BOOKINGS', 'PATIENT_PROFILE',
+      'MEDICAL_RECORDS', 'CLINICAL_PRESCRIPTIONS',
+    ].includes(route.page);
+  }
+  if (role && PARTNER_PORTAL_ROLES.has(role)) {
+    return route.page === 'PARTNER_ONBOARDING' ||
+      (role === 'DOCTOR' && route.page === 'CLINICAL_PRESCRIPTIONS');
+  }
+  if (role && ADMIN_ROLES.has(role)) return false;
+  return false;
+}
+
 function defaultLandingRouteForRole(role?: string): Exclude<AppPageRoute, { page: 'AUTH' }> {
   if (role && PARTNER_PORTAL_ROLES.has(role)) {
     return { page: 'PARTNER_ONBOARDING' };
@@ -110,12 +130,10 @@ const AppContent: React.FC = () => {
   const canAccessPartnerPortal = Boolean(user && PARTNER_PORTAL_ROLES.has(user.role));
 
   const handleNavigate = (requestedRoute: AppPageRoute) => {
-    // A patient or public account must never enter a partner workspace,
-    // even if it tries to navigate there through an old history entry or UI callback.
-    const nextRoute =
-      requestedRoute.page === 'PARTNER_ONBOARDING' && !canAccessPartnerPortal
-        ? { page: 'HOME' as const }
-        : requestedRoute;
+    // Keep patient, partner and admin workspaces separated even for stale UI callbacks.
+    const nextRoute = user && canRoleAccessRoute(user.role, requestedRoute)
+      ? requestedRoute
+      : { page: 'HOME' as const };
     if (JSON.stringify(route) === JSON.stringify(nextRoute)) return;
     writeHistoryRoute(nextRoute);
     setRoute(nextRoute);
@@ -155,8 +173,7 @@ const AppContent: React.FC = () => {
       const nextRoute =
         historyRoute &&
         historyRoute.page !== 'AUTH' &&
-        (historyRoute.page !== 'PARTNER_ONBOARDING' ||
-          PARTNER_PORTAL_ROLES.has(user.role))
+        canRoleAccessRoute(user.role, historyRoute)
           ? historyRoute
           : fallbackRoute;
       setRoute(nextRoute);
@@ -245,11 +262,9 @@ const AppContent: React.FC = () => {
   }
 
   const activeRoute = (
-    route.page === 'AUTH'
+    route.page === 'AUTH' || !canRoleAccessRoute(user.role, route)
       ? defaultLandingRouteForRole(user.role)
-      : route.page === 'PARTNER_ONBOARDING' && !canAccessPartnerPortal
-        ? { page: 'HOME' as const }
-        : route
+      : route
   ) as Exclude<AppPageRoute, { page: 'AUTH' }>;
 
   return (
