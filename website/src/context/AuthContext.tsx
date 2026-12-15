@@ -109,12 +109,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async (): Promise<void> => {
-    try {
-      await authApi.logout();
-    } finally {
-      setUser(null);
-      setInitializationError(null);
-    }
+    // Only clear the visible user after the server confirms token revocation
+    // and cookie clearing. On a network failure, keep the current session UI.
+    await authApi.logout();
+    setUser(null);
+    setInitializationError(null);
   };
 
   return (
