@@ -854,7 +854,7 @@ fun PartnerMarketplaceConsoleSection(
                   Text(
                     text = if (isHindi) "वीडियो परामर्श अभी चालू नहीं है। सुरक्षित वीडियो कॉल सुविधा जुड़ने के बाद उपलब्ध होगी।" else "Video consultation is not active yet. It will be available after secure video calling is integrated.",
                     fontSize = 11.sp,
-                    color = TextSecondary
+                    color = TextMuted
                   )
                 }
                 (if (isDoctorPartner) listOf(
