@@ -256,6 +256,21 @@ export const LabPartnerWorkspace: React.FC = () => {
     await runAction(bookingId, () => partnerApi.respondToBooking(bookingId, { decision, ...(decision === 'REJECT' ? { rejectionReason: 'Unavailable — declined by lab partner' } : {}) }), decision === 'ACCEPT' ? t('बुकिंग स्वीकार की गई।', 'Booking accepted.') : t('बुकिंग अस्वीकार की गई।', 'Booking declined.'));
   };
 
+  const recordCashAtLab = async (booking: LabEligibleBooking) => {
+    const amountPaise = Number(booking.grossTotalAmountPaise || 0);
+    if (amountPaise < 100) {
+      setError(t('बुकिंग की सही राशि उपलब्ध नहीं है। सपोर्ट से संपर्क करें।', 'The confirmed booking amount is unavailable. Contact support.'));
+      return;
+    }
+    const amountLabel = formatPaiseToInr(amountPaise);
+    if (!window.confirm(t(
+      'क्या मरीज से ' + amountLabel + ' नकद वास्तव में प्राप्त हो गए हैं? पुष्टि के बाद रसीद जारी होगी।',
+      'Have you actually received ' + amountLabel + ' in cash from the patient? A receipt will be issued after confirmation.'
+    ))) return;
+    await runAction(booking.bookingId, () => partnerApi.recordLabCashReceipt(booking.bookingId, { amountPaise }),
+      t('नकद भुगतान दर्ज हो गया और रसीद जारी कर दी गई।', 'Cash payment recorded and receipt issued.'));
+  };
+
   const startBooking = async (bookingId: string) => {
     await runAction(bookingId, () => partnerApi.startService(bookingId), t('सैंपल/सेवा का काम शुरू हो गया।', 'Service marked as started.'));
   };
@@ -321,11 +336,19 @@ export const LabPartnerWorkspace: React.FC = () => {
               </div>
               <p style={{ margin: '.4rem 0' }}>{booking.serviceTitle} · {new Date(booking.startDateTime).toLocaleString()}</p>
               <p style={{ margin: '.2rem 0', color: 'var(--nitya-text-secondary)' }}>{t('अपलोड रिपोर्ट:', 'Uploaded reports:')} {booking.uploadedReportCount}</p>
+              {booking.paymentMethod === 'CASH_AT_LAB' && (
+                <div className="alert alert-info" style={{ margin: '.55rem 0', padding: '.65rem .8rem' }}>
+                  <strong>{t('लैब काउंटर पर नकद भुगतान', 'Cash payment at lab counter')}</strong>
+                  <div>{t('कुल देय राशि:', 'Amount due:')} {formatPaiseToInr(Number(booking.grossTotalAmountPaise || 0))} · {booking.paymentStatus || 'UNPAID'}</div>
+                  {booking.cashReceipt && <div><strong>{t('रसीद नंबर:', 'Receipt number:')}</strong> {booking.cashReceipt.receiptNumber} · {formatPaiseToInr(booking.cashReceipt.amountPaise)}</div>}
+                </div>
+              )}
               {booking.bookingStatus === 'CONFIRMED' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'ACCEPT')}>{t('बुकिंग स्वीकार करें', 'Accept booking')}</button>
                 <button type="button" className="btn btn-outline" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'REJECT')}>{t('अस्वीकार करें', 'Decline')}</button>
               </div>}
-              {booking.bookingStatus === 'PARTNER_ACCEPTED' && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void startBooking(booking.bookingId)}>{t('काम शुरू करें', 'Start service')}</button>}
+              {booking.paymentMethod === 'CASH_AT_LAB' && booking.paymentStatus === 'UNPAID' && booking.bookingStatus === 'PARTNER_ACCEPTED' && !booking.cashReceipt && <button type="button" className="btn btn-primary" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void recordCashAtLab(booking)}>{t('नकद प्राप्त करें और रसीद जारी करें', 'Record cash and issue receipt')}</button>}
+              {booking.bookingStatus === 'PARTNER_ACCEPTED' && (booking.paymentMethod !== 'CASH_AT_LAB' || booking.paymentStatus === 'PAID_VERIFIED') && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void startBooking(booking.bookingId)}>{t('काम शुरू करें', 'Start service')}</button>}
               {booking.bookingStatus === 'IN_PROGRESS' && <button type="button" className="btn btn-primary" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void completeBooking(booking.bookingId)}>{t('काम पूरा करें', 'Complete service')}</button>}
               {booking.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION' && <div className="form-group" style={{ marginTop: '.6rem' }}>
                 <label className="form-label" htmlFor={`lab-otp-${booking.bookingId}`}>{t('मरीज का 6 अंकों का OTP', 'Patient 6-digit OTP')}</label>
