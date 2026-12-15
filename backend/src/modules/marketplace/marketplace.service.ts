@@ -3526,7 +3526,7 @@ export class MarketplaceService {
         });
       }
 
-      const record = await tx.marketplaceBooking.update({
+      let record = await tx.marketplaceBooking.update({
         where: { id: bookingId },
         data: {
           bookingStatus: MarketplaceBookingStatus.PARTNER_REJECTED,
@@ -3562,7 +3562,7 @@ export class MarketplaceService {
             },
           });
           tracker.acquire(LockLevel.L16_REFUND_REQUEST, 'RefundRequest', autoRefund.id);
-          await tx.marketplaceBooking.update({
+          record = await tx.marketplaceBooking.update({
             where: { id: booking.id },
             data: {
               paymentStatus: MarketplacePaymentStatus.REFUND_PENDING,
