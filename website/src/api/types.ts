@@ -160,6 +160,7 @@ export interface PublicCatalogItem {
 
 export interface MarketplaceBookingRecord {
   id: string;
+  paymentMode?: 'MANUAL_UPI_UTR' | 'CASH_AT_FACILITY';
   idempotencyKey: string;
   patientId: string;
   bookedByUserId: string;
