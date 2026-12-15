@@ -120,6 +120,7 @@ fun PatientMarketplaceSection(
 
   var selectedCatalogItemForBooking by remember { mutableStateOf<RemoteMarketplaceCatalogItemDto?>(null) }
   var selectedSlotIdForBooking by remember { mutableStateOf<String?>(null) }
+  var labCollectionModeInput by remember { mutableStateOf<String?>(null) }
   var bookingAddressInput by remember { mutableStateOf("") }
   var bookingClinicalNotesInput by remember { mutableStateOf("") }
 
@@ -646,11 +647,16 @@ fun PatientMarketplaceSection(
                 if (isHindi) it.labelHi else it.labelEn
               } ?: partner.partnerCategory
               val itemSlots = item.availableSlots.filter { it.serviceCatalogId.isNullOrBlank() || it.serviceCatalogId == svc.id }
+              val displayPricePaise = if (partner.partnerCategory == "LABORATORY") svc.basePricePaise else svc.totalIndicativePricePaise
               val modeLabel = when (svc.deliveryMode) {
                 "CLINIC_OR_FACILITY" -> if (isHindi) "क्लिनिक परामर्श" else "Clinic consultation"
                 "TELECONSULTATION" -> if (isHindi) "वीडियो परामर्श" else "Video consultation"
                 "HOME_VISIT" -> if (partner.partnerCategory == "DOCTOR") { if (isHindi) "घर पर डॉक्टर विज़िट" else "Doctor home visit" } else { if (isHindi) "घर पर सेवा" else "Home visit" }
-                "SAMPLE_PICKUP" -> if (isHindi) "घर से सैंपल संग्रह" else "Home sample collection"
+                "SAMPLE_PICKUP" -> if (partner.partnerCategory == "LABORATORY") {
+                  if (isHindi) "लैब विज़िट या घर से सैंपल" else "Lab visit or home sample"
+                } else {
+                  if (isHindi) "घर से सैंपल संग्रह" else "Home sample collection"
+                }
                 "MEDICINE_DELIVERY" -> if (isHindi) "दवा की होम डिलीवरी" else "Medicine delivery"
                 else -> svc.deliveryMode
               }
@@ -710,10 +716,11 @@ fun PatientMarketplaceSection(
                     )
                     if (svc.homeVisitFeePaise > 0L) {
                       Text(
-                        text = if (isHindi)
-                          "होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
-                        else
-                          "Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}",
+                        text = if (isHindi) {
+                        if (partner.partnerCategory == "LABORATORY") "घर से सैंपल शुल्क (यदि चुनें): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}" else "होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
+                      } else {
+                        if (partner.partnerCategory == "LABORATORY") "Home sample fee (if selected): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}" else "Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
+                      },
                         fontSize = 11.sp,
                         color = TealDark
                       )
@@ -722,9 +729,9 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • तरीका: " + modeLabel
+                      (if (partner.partnerCategory == "LABORATORY") "लैब विज़िट की राशि: " else "कुल देय राशि: ") + "${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • तरीका: " + modeLabel
                     else
-                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: " + modeLabel,
+                      (if (partner.partnerCategory == "LABORATORY") "Lab visit price: " else "Total Amount: ") + "${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: " + modeLabel,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = TealPrimary
@@ -749,6 +756,8 @@ fun PatientMarketplaceSection(
                       onClick = {
                         selectedCatalogItemForBooking = item
                         selectedSlotIdForBooking = itemSlots.first().id
+                        labCollectionModeInput = null
+                        bookingAddressInput = ""
                       },
                       colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                       shape = RoundedCornerShape(8.dp),
@@ -756,9 +765,9 @@ fun PatientMarketplaceSection(
                     ) {
                       Text(
                         text = if (isHindi)
-                          "स्लॉट चुनें और बुक करें (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})"
+                          "स्लॉट चुनें और बुक करें (${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise)})"
                         else
-                          "Select Slot & Book (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})",
+                          "Select Slot & Book (${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise)})",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                       )
@@ -775,7 +784,14 @@ fun PatientMarketplaceSection(
       selectedCatalogItemForBooking?.let { selectedItem ->
         val svc = selectedItem.service
         val partner = selectedItem.partner
-        val requiresAddress = svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")
+        val isLaboratoryBooking = partner.partnerCategory == "LABORATORY"
+        val requiresAddress = if (isLaboratoryBooking) {
+          labCollectionModeInput == "HOME_SAMPLE_PICKUP"
+        } else {
+          svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")
+        }
+        val quotedHomeVisitFeePaise = if (requiresAddress) svc.homeVisitFeePaise else 0L
+        val finalPayableAmountPaise = svc.basePricePaise + quotedHomeVisitFeePaise
         Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = TealLight),
@@ -802,12 +818,46 @@ fun PatientMarketplaceSection(
             )
             Text(
               text = if (isHindi)
-                "सेवा शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise, true)} = कुल अंतिम राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)}"
+                "सेवा शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + घर से सैंपल/होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(quotedHomeVisitFeePaise, true)} = कुल अंतिम राशि: ${BackendMarketplaceRepository.formatPaiseToInr(finalPayableAmountPaise, true)}"
               else
-                "Base Service: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise, true)} = Final Payable Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)}",
+                "Base Service: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + Home Collection/Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(quotedHomeVisitFeePaise, true)} = Final Payable Amount: ${BackendMarketplaceRepository.formatPaiseToInr(finalPayableAmountPaise, true)}",
               fontSize = 12.sp,
               color = TextDark
             )
+
+            if (isLaboratoryBooking) {
+              Text(
+                text = if (isHindi) "जाँच कहाँ करवाना चाहते हैं? *" else "Where would you like the test? *",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextDark
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                  selected = labCollectionModeInput == "FACILITY_VISIT",
+                  onClick = { labCollectionModeInput = "FACILITY_VISIT"; bookingAddressInput = "" },
+                  label = { Text(if (isHindi) "लैब पर जाकर" else "Visit the lab", fontSize = 12.sp) },
+                  modifier = Modifier.testTag("lab_collection_facility_option")
+                )
+                FilterChip(
+                  selected = labCollectionModeInput == "HOME_SAMPLE_PICKUP",
+                  onClick = { labCollectionModeInput = "HOME_SAMPLE_PICKUP" },
+                  label = { Text(if (isHindi) "घर से सैंपल" else "Home sample", fontSize = 12.sp) },
+                  modifier = Modifier.testTag("lab_collection_home_option")
+                )
+              }
+              Text(
+                text = if (labCollectionModeInput == "FACILITY_VISIT") {
+                  if (isHindi) "लैब में नकद भुगतान करें। ऑनलाइन भुगतान नहीं करना है।" else "Pay cash at the laboratory. No online payment is required."
+                } else if (labCollectionModeInput == "HOME_SAMPLE_PICKUP") {
+                  if (isHindi) "सैंपल लेने के लिए अपना पूरा पता दें।" else "Enter your full address for sample collection."
+                } else {
+                  if (isHindi) "पहले जाँच का तरीका चुनें।" else "Choose how you want the test first."
+                },
+                fontSize = 11.sp,
+                color = TextMuted
+              )
+            }
 
             // Slot selection chips
             Text(
@@ -868,6 +918,7 @@ fun PatientMarketplaceSection(
                   partnerProfileId = partner.id,
                   serviceCatalogId = svc.id,
                   availabilitySlotId = slotId,
+                  labCollectionMode = if (isLaboratoryBooking) labCollectionModeInput else null,
                   patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() },
                   clinicalNotes = bookingClinicalNotesInput.trim().takeIf { it.isNotEmpty() }
                 )
@@ -878,11 +929,16 @@ fun PatientMarketplaceSection(
                   selectedCatalogItemForBooking = null
                   bookingAddressInput = ""
                   bookingClinicalNotesInput = ""
+                  val paymentInstruction = if (res.data.paymentMode == "CASH_AT_FACILITY") {
+                    if (isHindi) "लैब पर नकद भुगतान करें। UPI/UTR जमा न करें।" else "Pay cash at the lab. Do not submit UPI/UTR."
+                  } else {
+                    if (isHindi) "कृपया UTR भुगतान संदर्भ जमा करें।" else "Submit your UTR payment reference below."
+                  }
                   actionFeedbackBanner = true to (
                     if (isHindi)
-                      "बुकिंग निर्मित (#${res.data.id.take(8)}): कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (प्लेटफ़ॉर्म कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). कृपया नीचे UTR भुगतान संदर्भ जमा करें।"
+                      "बुकिंग निर्मित (#${res.data.id.take(8)}): कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)}. ${paymentInstruction}"
                     else
-                      "Booking created (#${res.data.id.take(8)}): Final Amount ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (Platform Commission: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). Submit your UTR payment reference below."
+                      "Booking created (#${res.data.id.take(8)}): Final Amount ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)}. ${paymentInstruction}"
                     )
                   loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                 }
@@ -1023,7 +1079,8 @@ fun PatientMarketplaceSection(
                     }
                   }
                 },
-                enabled = !isSubmittingAction && selectedSlotIdForBooking != null,
+                enabled = !isSubmittingAction && selectedSlotIdForBooking != null &&
+                  (!isLaboratoryBooking || labCollectionModeInput != null),
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                 modifier = Modifier.weight(1.4f).testTag("marketplace_confirm_booking_btn")
               ) {
@@ -1117,14 +1174,15 @@ fun PatientMarketplaceSection(
                       "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
+                    color = if (booking.paymentStatus == "PAID_VERIFIED") SuccessGreen else WarningAmber,
                     modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
                   )
 
                   // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
                   if (
-                    booking.paymentStatus == "UNPAID" ||
-                    booking.paymentStatus == "PAYMENT_REJECTED"
+                    booking.paymentMode != "CASH_AT_FACILITY" &&
+                    (booking.paymentStatus == "UNPAID" ||
+                    booking.paymentStatus == "PAYMENT_REJECTED")
                   ) {
                     Card(
                       shape = RoundedCornerShape(8.dp),
@@ -1208,7 +1266,21 @@ fun PatientMarketplaceSection(
                          }
                        }
                      }
-                   } else if (booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
+                   } else if (booking.paymentMode == "CASH_AT_FACILITY" && booking.paymentStatus == "UNPAID") {
+                      Text(
+                        text = if (isHindi) "लैब पर जाकर जाँच: भुगतान लैब में नकद देना है। अभी भुगतान बाकी है।" else "Lab visit: Pay cash at the laboratory. Payment is still due.",
+                        fontSize = 12.sp,
+                        color = WarningAmber,
+                        modifier = Modifier.testTag("marketplace_cash_at_facility_notice_${booking.id}")
+                      )
+                    } else if (booking.paymentMode == "CASH_AT_FACILITY" && booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
+                      Text(
+                        text = if (isHindi) "लैब ने नकद प्राप्ति दर्ज की है। Finance Admin की पुष्टि बाकी है।" else "The lab recorded cash received. Finance Admin verification is pending.",
+                        fontSize = 12.sp,
+                        color = WarningAmber,
+                        modifier = Modifier.testTag("marketplace_cash_pending_notice_${booking.id}")
+                      )
+                    } else if (booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
                      Text(
                        text = if (isHindi)
                          "UTR संदर्भ (${booking.latestPayment?.utrOrBankReference ?: "--"}) वित्त एडमिन सत्यापन की प्रतीक्षा में है (PAYMENT_PENDING_VERIFICATION)।"

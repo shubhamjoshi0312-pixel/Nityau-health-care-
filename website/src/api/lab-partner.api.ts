@@ -14,6 +14,7 @@ export interface LabTestSelection extends LabMasterTest {
   partnerProfileId: string;
   status: 'DRAFT' | 'READY_FOR_REVIEW' | 'APPROVED' | 'REJECTED';
   basePricePaise: number | null;
+  homeSampleCollectionFeePaise: number;
   preparationNotes: string | null;
   durationMinutes: number | null;
   rejectionReason?: string | null;
@@ -24,6 +25,9 @@ export interface LabEligibleBooking {
   bookingId: string;
   bookingStatus: string;
   deliveryMode: string;
+  paymentMode?: string;
+  paymentStatus?: string;
+  grossTotalAmountPaise?: number;
   startDateTime: string;
   patientInternalId: string;
   patientCode: string;
@@ -59,6 +63,7 @@ export const labPartnerApi = {
     }),
   updateTestSelection: (selectionId: string, input: {
     basePricePaise?: number;
+    homeSampleCollectionFeePaise?: number;
     preparationNotes?: string | null;
     durationMinutes?: number;
   }) =>

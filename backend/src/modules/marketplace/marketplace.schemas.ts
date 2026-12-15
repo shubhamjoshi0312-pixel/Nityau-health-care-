@@ -110,6 +110,7 @@ export const createLabTestSelectionSchema = z
 export const updateLabTestSelectionSchema = z
   .object({
     basePricePaise: z.number().int().min(100).max(50_000_000).nullable().optional(),
+    homeSampleCollectionFeePaise: z.number().int().min(0).max(5_000_000).optional(),
     preparationNotes: z.string().trim().max(500).nullable().optional(),
     durationMinutes: z.number().int().min(10).max(720).nullable().optional(),
   })
@@ -263,6 +264,7 @@ export const createMarketplaceBookingSchema = z
     partnerProfileId: z.string().uuid(),
     serviceCatalogId: z.string().uuid(),
     availabilitySlotId: z.string().uuid(),
+    labCollectionMode: z.enum(['FACILITY_VISIT', 'HOME_SAMPLE_PICKUP']).optional(),
     patientAddress: z.string().trim().min(5).max(500).optional(),
     clinicalNotes: z.string().trim().max(1000).optional(),
   })
@@ -294,6 +296,12 @@ export const submitBookingPaymentSchema = z
       .trim()
       .toUpperCase()
       .regex(UTR_REGEX, 'UTR / payment reference must be 6-64 alphanumeric characters'),
+  })
+  .strict();
+
+export const recordFacilityCashSchema = z
+  .object({
+    idempotencyKey: z.string().trim().min(6).max(128),
   })
   .strict();
 

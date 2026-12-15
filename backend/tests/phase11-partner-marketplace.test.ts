@@ -165,6 +165,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     role?: UserRole;
     basePricePaise?: number;
     homeVisitFeePaise?: number;
+    homeSampleCollectionFeePaise?: number;
     durationMinutes?: number;
     maxConcurrentCapacity?: number;
     slotStartOffsetMinutes?: number;
@@ -265,6 +266,13 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       );
       assert.equal(selectionRes.status, 201);
       const selectionId = selectionRes.body.data.id as string;
+      const invalidFeeRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/partner/marketplace/lab-test-selections/${selectionId}`,
+        { token: partnerActor.token, body: { homeSampleCollectionFeePaise: -1 } }
+      );
+      assert.equal(invalidFeeRes.status, 400);
       const priceRes = await sendRequest(
         baseUrl,
         'PATCH',
@@ -273,6 +281,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           token: partnerActor.token,
           body: {
             basePricePaise: options?.basePricePaise ?? 100_000,
+            homeSampleCollectionFeePaise: options?.homeSampleCollectionFeePaise ?? 0,
             durationMinutes: options?.durationMinutes ?? 60,
             preparationNotes: 'Keep recent reports ready',
           },
@@ -301,6 +310,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         { token: opsAdmin.token, body: { decision: 'APPROVE' } }
       );
       assert.equal(reviewRes.status, 200);
+      assert.equal(reviewRes.body.data.serviceCatalog.homeVisitFeePaise, options?.homeSampleCollectionFeePaise ?? 0);
       serviceId = reviewRes.body.data.serviceCatalog.id as string;
     } else {
       const svcRes = await sendRequest(baseUrl, 'POST', '/api/v1/partner/marketplace/services', {
@@ -929,7 +939,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(doctorBooking.status, 201);
 
-    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB, homeSampleCollectionFeePaise: 12000 });
     const labPatient = await seedPatientWithConsent('SamplePickupAddress');
     const missingLabAddress = await sendRequest(
       baseUrl,
@@ -942,11 +952,186 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           partnerProfileId: lab.profileId,
           serviceCatalogId: lab.serviceId,
           availabilitySlotId: lab.slotId,
+          labCollectionMode: 'HOME_SAMPLE_PICKUP',
         },
       }
     );
     assert.equal(missingLabAddress.status, 400);
     assert.match(String(missingLabAddress.body.message ?? missingLabAddress.body.error?.message ?? missingLabAddress.body.error ?? ''), /service address is required/i);
+
+    const tamperedHomeLabBooking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: labPatient.token,
+        body: {
+          idempotencyKey: 'idem-sample-pickup-tampered-fee',
+          partnerProfileId: lab.profileId,
+          serviceCatalogId: lab.serviceId,
+          availabilitySlotId: lab.slotId,
+          labCollectionMode: 'HOME_SAMPLE_PICKUP',
+          patientAddress: 'House 12, Todabhim, Rajasthan 321611',
+          homeSampleCollectionFeePaise: 0,
+        },
+      }
+    );
+    assert.equal(tamperedHomeLabBooking.status, 400);
+
+    const homeLabBooking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: labPatient.token,
+        body: {
+          idempotencyKey: 'idem-sample-pickup-address-present',
+          partnerProfileId: lab.profileId,
+          serviceCatalogId: lab.serviceId,
+          availabilitySlotId: lab.slotId,
+          labCollectionMode: 'HOME_SAMPLE_PICKUP',
+          patientAddress: 'House 12, Todabhim, Rajasthan 321611',
+        },
+      }
+    );
+    assert.equal(homeLabBooking.status, 201);
+    assert.equal(homeLabBooking.body.data.deliveryMode, ServiceDeliveryMode.SAMPLE_PICKUP);
+    assert.equal(homeLabBooking.body.data.paymentMode, 'MANUAL_UPI_UTR');
+    assert.equal(homeLabBooking.body.data.quotedHomeVisitFeePaise, 12000);
+  });
+
+  it('records lab facility cash without rewinding booking status and only marks paid after Finance verification', async () => {
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB, homeSampleCollectionFeePaise: 12000 });
+    const patient = await seedPatientWithConsent('LabFacilityCash');
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-lab-facility-cash-01',
+          partnerProfileId: lab.profileId,
+          serviceCatalogId: lab.serviceId,
+          availabilitySlotId: lab.slotId,
+          labCollectionMode: 'FACILITY_VISIT',
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    assert.equal(bookingRes.body.data.deliveryMode, ServiceDeliveryMode.CLINIC_OR_FACILITY);
+    assert.equal(bookingRes.body.data.paymentMode, 'CASH_AT_FACILITY');
+    assert.equal(bookingRes.body.data.bookingStatus, MarketplaceBookingStatus.CONFIRMED);
+    assert.equal(bookingRes.body.data.paymentStatus, MarketplacePaymentStatus.UNPAID);
+    assert.equal(bookingRes.body.data.quotedHomeVisitFeePaise, 0);
+    assert.equal(bookingRes.body.data.grossTotalAmountPaise, bookingRes.body.data.quotedBasePricePaise);
+
+    const rejectedPatientUtr = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingRes.body.data.id}/payments`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-lab-facility-should-not-utr',
+          amountPaise: bookingRes.body.data.grossTotalAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: 'UTR123456',
+        },
+      }
+    );
+    assert.equal(rejectedPatientUtr.status, 409);
+
+    const accepted = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingRes.body.data.id}/respond`,
+      { token: lab.partnerActor.token, body: { decision: 'ACCEPT' } }
+    );
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.body.data.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+
+    const receipt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingRes.body.data.id}/cash-receipts`,
+      { token: lab.partnerActor.token, body: { idempotencyKey: 'idem-lab-cash-receipt-01' } }
+    );
+    assert.equal(receipt.status, 201);
+    assert.equal(receipt.body.data.channelType, 'CASH_AT_FACILITY');
+    assert.match(String(receipt.body.data.cashReceiptNumber), /^AYU-CASH-/);
+    assert.equal(receipt.body.data.verificationStatus, PaymentVerificationStatus.PENDING);
+    assert.equal(receipt.body.data.externalReferenceUtr, null);
+
+    const refreshed = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/patient/marketplace/bookings/${bookingRes.body.data.id}`,
+      { token: patient.token }
+    );
+    assert.equal(refreshed.status, 200);
+    assert.equal(refreshed.body.data.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+    assert.equal(refreshed.body.data.paymentStatus, MarketplacePaymentStatus.PAYMENT_PENDING_VERIFICATION);
+
+    const verified = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${receipt.body.data.id}/verify`,
+      { token: lab.financeAdmin.token, body: { decision: 'VERIFY' } }
+    );
+    assert.equal(verified.status, 200);
+    assert.equal(verified.body.data.booking.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+    assert.equal(verified.body.data.booking.paymentStatus, MarketplacePaymentStatus.PAID_VERIFIED);
+    assert.equal(verified.body.data.settlement.settlementStatus, MarketplaceSettlementStatus.HELD_IN_ESCROW);
+  });
+
+  it('rejecting a lab cash receipt preserves the accepted booking and reserved slot', async () => {
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const patient = await seedPatientWithConsent('LabCashReject');
+    const booking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-lab-cash-reject-booking',
+          partnerProfileId: lab.profileId,
+          serviceCatalogId: lab.serviceId,
+          availabilitySlotId: lab.slotId,
+          labCollectionMode: 'FACILITY_VISIT',
+        },
+      }
+    );
+    assert.equal(booking.status, 201);
+    const accepted = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${booking.body.data.id}/respond`,
+      { token: lab.partnerActor.token, body: { decision: 'ACCEPT' } }
+    );
+    assert.equal(accepted.status, 200);
+    const receipt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${booking.body.data.id}/cash-receipts`,
+      { token: lab.partnerActor.token, body: { idempotencyKey: 'idem-lab-cash-reject-receipt' } }
+    );
+    assert.equal(receipt.status, 201);
+    const rejected = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${receipt.body.data.id}/verify`,
+      {
+        token: lab.financeAdmin.token,
+        body: { decision: 'REJECT', rejectionReason: 'Receipt needs correction' },
+      }
+    );
+    assert.equal(rejected.status, 200);
+    assert.equal(rejected.body.data.booking.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+    assert.equal(rejected.body.data.booking.paymentStatus, MarketplacePaymentStatus.UNPAID);
+    const slot = await prisma.partnerAvailabilitySlot.findUnique({ where: { id: lab.slotId } });
+    assert.equal(slot?.bookedCount, 1);
   });
 
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {
@@ -1219,6 +1404,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: labSetup.profileId,
         serviceCatalogId: labSetup.serviceId,
         availabilitySlotId: labSetup.slotId,
+        labCollectionMode: 'HOME_SAMPLE_PICKUP',
         patientAddress: 'Plot 10 Mansarovar Jaipur',
       },
     });
@@ -1231,6 +1417,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: labSetup.profileId,
         serviceCatalogId: labSetup.serviceId,
         availabilitySlotId: labSetup.slotId,
+        labCollectionMode: 'HOME_SAMPLE_PICKUP',
         patientAddress: 'Plot 11 Mansarovar Jaipur',
       },
     });
@@ -1243,6 +1430,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         partnerProfileId: labSetup.profileId,
         serviceCatalogId: labSetup.serviceId,
         availabilitySlotId: labSetup.slotId,
+        labCollectionMode: 'HOME_SAMPLE_PICKUP',
         patientAddress: 'Plot 12 Mansarovar Jaipur',
       },
     });

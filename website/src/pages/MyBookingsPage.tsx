@@ -324,7 +324,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           <span className="badge badge-gold">{b.bookingStatus}</span>
                           <span
                             className={`badge ${
-                              b.paymentStatus === 'CAPTURED_VERIFIED'
+                              b.paymentStatus === 'PAID_VERIFIED' || b.paymentStatus === 'CAPTURED_VERIFIED'
                                 ? 'badge-verified'
                                 : 'badge-warning'
                             }`}
@@ -359,6 +359,15 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                             : ''}
                           )
                         </p>
+
+                        {b.paymentMode === 'CASH_AT_FACILITY' && (
+                          <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
+                            <strong>{t('लैब में नकद भुगतान:', 'Cash payment at lab:')}</strong>{' '}
+                            {t('चुने हुए समय पर लैब पहुँचकर नकद भुगतान करें। ऐप में भुगतान तभी सफल दिखेगा जब लैब की नकद प्राप्ति Finance Admin द्वारा सत्यापित होगी।', 'Pay cash at the laboratory at your selected time. The app will show payment as successful only after Finance Admin verifies the lab receipt.')}
+                            <br />
+                            <strong>{t('स्थिति:', 'Status:')}</strong> {b.paymentStatus}
+                          </div>
+                        )}
 
                         {b.latestPayment && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>

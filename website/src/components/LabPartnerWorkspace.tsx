@@ -62,7 +62,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [reportNotes, setReportNotes] = useState('');
   const [reportFile, setReportFile] = useState<File | null>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
-  const [editValues, setEditValues] = useState<Record<string, { price: string; duration: string; notes: string }>>({});
+  const [editValues, setEditValues] = useState<Record<string, { price: string; homeSampleFee: string; duration: string; notes: string }>>({});
 
   const loadAll = useCallback(async () => {
     setBusy(true);
@@ -83,6 +83,7 @@ export const LabPartnerWorkspace: React.FC = () => {
       setAccepting(Boolean(w.profile?.isAcceptingBookings));
       setEditValues(Object.fromEntries(chosen.map((item) => [item.id, {
         price: item.basePricePaise == null ? '' : String(item.basePricePaise / 100),
+        homeSampleFee: String((item.homeSampleCollectionFeePaise ?? 0) / 100),
         duration: item.durationMinutes == null ? '30' : String(item.durationMinutes),
         notes: item.preparationNotes ?? '',
       }])));
@@ -103,6 +104,10 @@ export const LabPartnerWorkspace: React.FC = () => {
       item.serviceCode.toLowerCase().includes(search.toLowerCase()))
   ), [masterTests, category, search]);
   const selectionByCode = useMemo(() => new Map(selections.map((item) => [item.serviceCode, item])), [selections]);
+  const reportUploadableBookings = useMemo(
+    () => eligibleBookings.filter((booking) => ['IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'COMPLETED'].includes(booking.bookingStatus)),
+    [eligibleBookings]
+  );
 
   const runAction = async (id: string, action: () => Promise<unknown>, message: string): Promise<boolean> => {
     setBusyId(id);
@@ -122,11 +127,16 @@ export const LabPartnerWorkspace: React.FC = () => {
   };
 
   const saveTest = async (selection: LabTestSelection, submit: boolean) => {
-    const values = editValues[selection.id] ?? { price: '', duration: '30', notes: '' };
+    const values = editValues[selection.id] ?? { price: '', homeSampleFee: '0', duration: '30', notes: '' };
     const pricePaise = Math.round(Number(values.price) * 100);
+    const homeSampleFeePaise = Math.round(Number(values.homeSampleFee || '0') * 100);
     const duration = Number(values.duration);
     if (!Number.isFinite(pricePaise) || pricePaise < 100) {
       setError(t('टेस्ट की कीमत कम से कम ₹1 रखें।', 'Enter a test price of at least ₹1.'));
+      return;
+    }
+    if (!Number.isInteger(homeSampleFeePaise) || homeSampleFeePaise < 0 || homeSampleFeePaise > 5_000_000) {
+      setError(t('घर से सैंपल लेने का शुल्क ₹0 से ₹50,000 के बीच रखें।', 'Home sample collection fee must be between ₹0 and ₹50,000.'));
       return;
     }
     if (!Number.isInteger(duration) || duration < 10 || duration > 720) {
@@ -139,6 +149,7 @@ export const LabPartnerWorkspace: React.FC = () => {
     try {
       const updated = await labPartnerApi.updateTestSelection(selection.id, {
         basePricePaise: pricePaise,
+        homeSampleCollectionFeePaise: homeSampleFeePaise,
         durationMinutes: duration,
         preparationNotes: values.notes.trim() || null,
       });
@@ -264,6 +275,27 @@ export const LabPartnerWorkspace: React.FC = () => {
     await runAction(bookingId, () => partnerApi.completeService(bookingId), t('काम पूरा हुआ। मरीज की पुष्टि बाकी है।', 'Service completed. Patient confirmation is pending.'));
   };
 
+  const recordCashReceived = async (bookingId: string) => {
+    setBusyId(bookingId);
+    setError('');
+    setSuccess('');
+    try {
+      const receipt = await partnerApi.recordFacilityCash(bookingId);
+      const receiptNumber = typeof receipt.cashReceiptNumber === 'string' ? receipt.cashReceiptNumber : '';
+      setSuccess(
+        t(
+          `नकद प्राप्ति दर्ज हुई। रसीद: ${receiptNumber || 'जारी'}। Finance Admin की पुष्टि बाकी है।`,
+          `Cash receipt recorded. Receipt: ${receiptNumber || 'issued'}. Finance Admin verification is pending.`
+        )
+      );
+      await loadAll();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusyId('');
+    }
+  };
+
   const confirmBookingOtp = async (bookingId: string) => {
     const otp = (otpInputs[bookingId] ?? '').trim();
     if (!/^\d{6}$/.test(otp)) {
@@ -320,6 +352,19 @@ export const LabPartnerWorkspace: React.FC = () => {
                 <strong>{booking.patientFullName} · {booking.patientCode}</strong><span className="badge badge-gold">{booking.bookingStatus}</span>
               </div>
               <p style={{ margin: '.4rem 0' }}>{booking.serviceTitle} · {new Date(booking.startDateTime).toLocaleString()}</p>
+              {booking.paymentMode === 'CASH_AT_FACILITY' && (
+                <div style={{ margin: '.45rem 0', padding: '.65rem', borderRadius: '8px', background: 'var(--nitya-soft-sage)' }}>
+                  <p style={{ margin: 0 }}>{t('लैब पर भुगतान', 'Pay at lab')} · {booking.grossTotalAmountPaise == null ? '—' : formatPaiseToInr(Number(booking.grossTotalAmountPaise))}</p>
+                  <p style={{ margin: '.25rem 0', fontSize: '.88rem' }}>{t('भुगतान स्थिति:', 'Payment status:')} {booking.paymentStatus ?? 'UNPAID'}</p>
+                  {booking.paymentStatus === 'UNPAID' && ['PARTNER_ACCEPTED', 'IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'COMPLETED'].includes(booking.bookingStatus) && (
+                    <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void recordCashReceived(booking.bookingId)}>
+                      {t('नकद प्राप्त हुआ — दर्ज करें', 'Cash received — Record receipt')}
+                    </button>
+                  )}
+                  {booking.paymentStatus === 'PAYMENT_PENDING_VERIFICATION' && <p style={{ margin: '.25rem 0', fontSize: '.88rem' }}>{t('Finance Admin की पुष्टि बाकी है।', 'Awaiting Finance Admin verification.')}</p>}
+                  {booking.paymentStatus === 'PAID_VERIFIED' && <p style={{ margin: '.25rem 0', fontSize: '.88rem' }}>{t('नकद भुगतान सत्यापित है।', 'Cash payment verified.')}</p>}
+                </div>
+              )}
               <p style={{ margin: '.2rem 0', color: 'var(--nitya-text-secondary)' }}>{t('अपलोड रिपोर्ट:', 'Uploaded reports:')} {booking.uploadedReportCount}</p>
               {booking.bookingStatus === 'CONFIRMED' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'ACCEPT')}>{t('बुकिंग स्वीकार करें', 'Accept booking')}</button>
@@ -334,17 +379,20 @@ export const LabPartnerWorkspace: React.FC = () => {
                   <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void confirmBookingOtp(booking.bookingId)}>{t('OTP सत्यापित करें', 'Verify OTP')}</button>
                 </div>
               </div>}
-              <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>
+              {['IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'COMPLETED'].includes(booking.bookingStatus) && (
+                <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>
+              )}
             </article>
           ))}
           <div style={{ borderTop: '1px solid var(--nitya-border)', marginTop: '1rem', paddingTop: '1rem' }}>
             <h4>{t('मेडिकल रिपोर्ट अपलोड', 'Upload medical report')}</h4>
+            {reportUploadableBookings.length === 0 && <p className="alert alert-info">{t('रिपोर्ट अपलोड करने का विकल्प सेवा शुरू होने के बाद खुलेगा।', 'Report upload becomes available after the service has started.')}</p>}
             <form onSubmit={uploadReport}>
               <div className="form-group">
                 <label className="form-label" htmlFor="lab-report-booking">{t('बुकिंग चुनें', 'Select booking')}</label>
                 <select id="lab-report-booking" className="form-input" value={reportBookingId} onChange={(e) => setReportBookingId(e.target.value)} required>
                   <option value="">{t('बुकिंग चुनें', 'Choose a booking')}</option>
-                  {eligibleBookings.map((b) => <option key={b.bookingId} value={b.bookingId}>{b.patientFullName} · {b.patientCode} · {b.serviceTitle}</option>)}
+                  {reportUploadableBookings.map((b) => <option key={b.bookingId} value={b.bookingId}>{b.patientFullName} · {b.patientCode} · {b.serviceTitle}</option>)}
                 </select>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
@@ -353,7 +401,7 @@ export const LabPartnerWorkspace: React.FC = () => {
               </div>
               <div className="form-group"><label className="form-label" htmlFor="lab-report-notes">{t('नोट (वैकल्पिक)', 'Notes (optional)')}</label><textarea id="lab-report-notes" className="form-input" rows={2} value={reportNotes} onChange={(e) => setReportNotes(e.target.value)} maxLength={1000} /></div>
               <div className="form-group"><label className="form-label" htmlFor="lab-report-file">{t('रिपोर्ट फ़ाइल (PDF / JPG / PNG, अधिकतम 10 MB)', 'Report file (PDF / JPG / PNG, max 10 MB)')}</label><input id="lab-report-file" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="form-input" onChange={(e) => setReportFile(e.target.files?.[0] ?? null)} required /></div>
-              <button type="submit" className="btn btn-primary" disabled={busyId === 'report-upload' || !eligibleBookings.length}>{busyId === 'report-upload' ? t('अपलोड हो रहा है...', 'Uploading...') : t('रिपोर्ट सुरक्षित अपलोड करें', 'Upload report securely')}</button>
+              <button type="submit" className="btn btn-primary" disabled={busyId === 'report-upload' || !reportUploadableBookings.length}>{busyId === 'report-upload' ? t('अपलोड हो रहा है...', 'Uploading...') : t('रिपोर्ट सुरक्षित अपलोड करें', 'Upload report securely')}</button>
             </form>
           </div>
           {uploadedReports.length > 0 && <div style={{ marginTop: '1.25rem' }}><h4>{t('हाल में अपलोड की गई रिपोर्ट', 'Recently uploaded reports')}</h4>{uploadedReports.slice(0, 10).map((item: any) => <p key={item.id}>{item.patientFullName} · {item.title} · {item.reportDate}</p>)}</div>}
@@ -379,13 +427,14 @@ export const LabPartnerWorkspace: React.FC = () => {
                 {chosen && <div style={{ marginTop: '.75rem' }}>
                   {chosen.status === 'DRAFT' || chosen.status === 'REJECTED' ? <>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '.75rem' }}>
-                      <div className="form-group"><label className="form-label" htmlFor={`price-${chosen.id}`}>{t('आपकी कीमत (₹)', 'Your price (₹)')}</label><input id={`price-${chosen.id}`} type="number" min="1" step="0.01" className="form-input" value={editValues[chosen.id]?.price ?? ''} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', duration: '30', notes: '' }), price: e.target.value } }))} /></div>
+                      <div className="form-group"><label className="form-label" htmlFor={`price-${chosen.id}`}>{t('आपकी कीमत (₹)', 'Your price (₹)')}</label><input id={`price-${chosen.id}`} type="number" min="1" step="0.01" className="form-input" value={editValues[chosen.id]?.price ?? ''} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', homeSampleFee: '0', duration: '30', notes: '' }), price: e.target.value } }))} /></div>
+                      <div className="form-group"><label className="form-label" htmlFor={`home-sample-fee-${chosen.id}`}>{t('घर से सैंपल लेने का शुल्क (₹)', 'Home sample collection fee (₹)')}</label><input id={`home-sample-fee-${chosen.id}`} type="number" min="0" max="50000" step="0.01" className="form-input" value={editValues[chosen.id]?.homeSampleFee ?? '0'} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', homeSampleFee: '0', duration: '30', notes: '' }), homeSampleFee: e.target.value } }))} /><small>{t('लैब आने वाले मरीजों पर यह शुल्क नहीं लगेगा।', 'This fee is not charged for facility visits.')}</small></div>
                       <div className="form-group"><label className="form-label" htmlFor={`duration-${chosen.id}`}>{t('समय (मिनट)', 'Duration (minutes)')}</label><input id={`duration-${chosen.id}`} type="number" min="10" max="720" className="form-input" value={editValues[chosen.id]?.duration ?? '30'} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', duration: '30', notes: '' }), duration: e.target.value } }))} /></div>
                       <div className="form-group"><label className="form-label" htmlFor={`notes-${chosen.id}`}>{t('तैयारी निर्देश', 'Preparation notes')}</label><input id={`notes-${chosen.id}`} className="form-input" value={editValues[chosen.id]?.notes ?? ''} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', duration: '30', notes: '' }), notes: e.target.value } }))} /></div>
                     </div>
                     {chosen.rejectionReason && <p className="alert alert-error">{t('सुधार का कारण:', 'Review feedback:')} {chosen.rejectionReason}</p>}
                     <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}><button type="button" className="btn btn-outline" disabled={busyId === chosen.id} onClick={() => void saveTest(chosen, false)}>{t('सेव करें', 'Save')}</button><button type="button" className="btn btn-primary" disabled={busyId === chosen.id} onClick={() => void saveTest(chosen, true)}>{t('समीक्षा के लिए भेजें', 'Submit for review')}</button></div>
-                  </> : <p style={{ margin: '.5rem 0 0' }}>{t('आपकी कीमत:', 'Your price:')} {chosen.basePricePaise == null ? '—' : formatPaiseToInr(chosen.basePricePaise)} · {chosen.durationMinutes ?? '—'} min</p>}
+                  </> : <p style={{ margin: '.5rem 0 0' }}>{t('आपकी कीमत:', 'Your price:')} {chosen.basePricePaise == null ? '—' : formatPaiseToInr(chosen.basePricePaise)} · {t('घर सैंपल शुल्क:', 'Home sample fee:')} {formatPaiseToInr(chosen.homeSampleCollectionFeePaise ?? 0)} · {chosen.durationMinutes ?? '—'} min</p>}
                 </div>}
               </article>;
             })}

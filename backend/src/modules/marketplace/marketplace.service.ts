@@ -80,6 +80,7 @@ import {
   paymentWebhookPayloadSchema,
   publicCatalogSearchQuerySchema,
   registerPartnerProfileSchema,
+  recordFacilityCashSchema,
   rescheduleMarketplaceBookingSchema,
   submitBookingPaymentSchema,
   topUpRefundReserveSchema,
@@ -499,6 +500,7 @@ export class MarketplaceService {
       serviceCatalogId: booking.serviceCatalogId,
       availabilitySlotId: booking.availabilitySlotId,
       deliveryMode: booking.deliveryMode,
+      paymentMode: booking.paymentMode,
       startDateTime:
         booking.startDateTime instanceof Date
           ? booking.startDateTime.toISOString()
@@ -985,7 +987,7 @@ export class MarketplaceService {
           description: `${selection.category} laboratory test. Specimen: ${selection.specimen}. ${selection.fastingRequired ? 'Fasting required.' : 'Fasting not required.'}`,
           deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
           basePricePaise: selection.basePricePaise,
-          homeVisitFeePaise: 0,
+          homeVisitFeePaise: selection.homeSampleCollectionFeePaise ?? 0,
           durationMinutes: selection.durationMinutes,
           preparationInstructions: selection.preparationNotes ??
             (selection.fastingRequired ? 'Fasting is required. Follow the laboratory instructions.' : 'Follow the laboratory instructions.'),
@@ -2247,10 +2249,27 @@ export class MarketplaceService {
           throw new AppError('Service catalog item not found for this partner', 404, ErrorCodes.RESOURCE_NOT_FOUND);
         }
 
+        const isLaboratoryService =
+          partner.partnerCategory === PartnerCategory.LABORATORY &&
+          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP;
+        if (partner.partnerCategory === PartnerCategory.LABORATORY && !isLaboratoryService) {
+          throw new AppError('Laboratory bookings must use an approved lab test service', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        if (isLaboratoryService && !input.labCollectionMode) {
+          throw new AppError('Choose whether you will visit the laboratory or request home sample collection', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        if (!isLaboratoryService && input.labCollectionMode) {
+          throw new AppError('Lab collection mode is only valid for laboratory bookings', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        const selectedDeliveryMode = isLaboratoryService
+          ? input.labCollectionMode === 'FACILITY_VISIT'
+            ? ServiceDeliveryMode.CLINIC_OR_FACILITY
+            : ServiceDeliveryMode.SAMPLE_PICKUP
+          : service.deliveryMode;
         const requiresPatientAddress =
-          service.deliveryMode === ServiceDeliveryMode.HOME_VISIT ||
-          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
-          service.deliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY;
+          selectedDeliveryMode === ServiceDeliveryMode.HOME_VISIT ||
+          selectedDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
+          selectedDeliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY;
         if (requiresPatientAddress && !input.patientAddress) {
           throw new AppError(
             'A complete service address is required for home visits, sample pickup, and delivery bookings',
@@ -2258,6 +2277,11 @@ export class MarketplaceService {
             ErrorCodes.VALIDATION_ERROR
           );
         }
+        // Cash at facility is derived from the verified laboratory and the
+        // explicit patient collection choice, never trusted from the client.
+        const isLabFacilityCash =
+          isLaboratoryService &&
+          selectedDeliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY;
         if (
           service.approvalStatus !== ServiceApprovalStatus.APPROVED ||
           !service.isActive ||
@@ -2328,9 +2352,9 @@ export class MarketplaceService {
 
         // Server-side authoritative pricing & commission breakdown
         const quotedHomeVisitFeePaise =
-          service.deliveryMode === ServiceDeliveryMode.HOME_VISIT ||
-          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
-          service.deliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY
+          selectedDeliveryMode === ServiceDeliveryMode.HOME_VISIT ||
+          selectedDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
+          selectedDeliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY
             ? service.homeVisitFeePaise
             : 0;
 
@@ -2355,7 +2379,10 @@ export class MarketplaceService {
             partnerCategorySnapshot: partner.partnerCategory,
             serviceCatalogId: service.id,
             availabilitySlotId: slot.id,
-            deliveryMode: service.deliveryMode,
+            deliveryMode: selectedDeliveryMode,
+            paymentMode: isLabFacilityCash
+              ? 'CASH_AT_FACILITY'
+              : 'MANUAL_UPI_UTR',
             startDateTime: slot.slotStartTime,
             endDateTime: slot.slotEndTime,
             patientAddressEncrypted: input.patientAddress
@@ -2376,7 +2403,9 @@ export class MarketplaceService {
             partnerServiceSharePaise: breakdown.partnerServiceSharePaise,
             partnerHomeVisitSharePaise: breakdown.partnerHomeVisitSharePaise,
             partnerNetPayablePaise: breakdown.partnerNetPayablePaise,
-            bookingStatus: MarketplaceBookingStatus.PENDING_PAYMENT,
+            bookingStatus: isLabFacilityCash
+              ? MarketplaceBookingStatus.CONFIRMED
+              : MarketplaceBookingStatus.PENDING_PAYMENT,
             paymentStatus: MarketplacePaymentStatus.UNPAID,
             refundStatus: MarketplaceRefundStatus.NONE,
             settlementStatus: MarketplaceSettlementStatus.NOT_ELIGIBLE,
@@ -2993,6 +3022,128 @@ export class MarketplaceService {
   }
 
   /**
+   * Records cash actually received by the assigned laboratory at its facility.
+   * This creates a pending finance-verification ledger entry; it never marks
+   * the booking paid or changes its service lifecycle status.
+   */
+  async recordLabFacilityCash(
+    partnerActor: { userId: string; role: UserRole },
+    bookingId: string,
+    rawPayload: unknown
+  ) {
+    if (partnerActor.role !== UserRole.LAB) {
+      throw new AppError('Only laboratory partners can record facility cash', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const input = parseZodOrThrow<ReturnType<typeof recordFacilityCashSchema.parse>>(
+      recordFacilityCashSchema,
+      rawPayload
+    );
+    const preBooking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId } });
+    if (!preBooking) {
+      throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    const existing = await prisma.paymentLedgerEntry.findUnique({
+      where: { idempotencyKey: input.idempotencyKey },
+    });
+    if (existing) {
+      if (
+        existing.bookingId !== bookingId ||
+        existing.submittedByUserId !== partnerActor.userId ||
+        existing.channelType !== 'CASH_AT_FACILITY'
+      ) {
+        throw new AppError('Idempotency key is already associated with a different payment receipt', 409, ErrorCodes.CONFLICT);
+      }
+      return existing;
+    }
+
+    const tracker = new LockOrderTracker();
+    try {
+      const entry = await runSerializableTransaction(async (tx) => {
+        tracker.acquire(LockLevel.L1_USER, 'User', partnerActor.userId);
+        tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', preBooking.partnerProfileId);
+        tracker.acquire(LockLevel.L10_MARKETPLACE_BOOKING, 'MarketplaceBooking', bookingId);
+
+        const partner = await tx.partnerProfile.findUnique({
+          where: { id: preBooking.partnerProfileId },
+        });
+        const booking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
+        if (!partner || partner.userId !== partnerActor.userId || partner.partnerCategory !== PartnerCategory.LABORATORY) {
+          throw new AppError('Only the assigned laboratory can record cash for this booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        }
+        if (
+          !booking ||
+          booking.partnerCategorySnapshot !== PartnerCategory.LABORATORY ||
+          booking.paymentMode !== 'CASH_AT_FACILITY' ||
+          booking.deliveryMode !== ServiceDeliveryMode.CLINIC_OR_FACILITY
+        ) {
+          throw new AppError('Cash at facility is not enabled for this booking', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        if (
+          ![
+            MarketplaceBookingStatus.PARTNER_ACCEPTED,
+            MarketplaceBookingStatus.IN_PROGRESS,
+            MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
+            MarketplaceBookingStatus.COMPLETED,
+          ].includes(booking.bookingStatus)
+        ) {
+          throw new AppError('Cash must be recorded after the lab accepts the booking and before service completion', 409, ErrorCodes.CONFLICT);
+        }
+        if (booking.paymentStatus !== MarketplacePaymentStatus.UNPAID) {
+          throw new AppError('Cash can only be recorded once while the booking is unpaid', 409, ErrorCodes.CONFLICT);
+        }
+
+        const cashReceiptNumber = `AYU-CASH-${Date.now()}-${booking.id.slice(0, 8).toUpperCase()}`;
+        const ledgerEntry = await tx.paymentLedgerEntry.create({
+          data: {
+            bookingId: booking.id,
+            idempotencyKey: input.idempotencyKey,
+            entryType: PaymentLedgerEntryType.COLLECTION_CREDIT,
+            amountPaise: booking.grossTotalAmountPaise,
+            channelType: 'CASH_AT_FACILITY',
+            externalReferenceUtr: null,
+            cashReceiptNumber,
+            gatewaySignatureVerified: false,
+            verificationStatus: PaymentVerificationStatus.PENDING,
+            submittedByUserId: partnerActor.userId,
+          },
+        });
+        tracker.acquire(LockLevel.L12_PAYMENT_LEDGER_ENTRY, 'PaymentLedgerEntry', ledgerEntry.id);
+
+        // Preserve bookingStatus (PARTNER_ACCEPTED / IN_PROGRESS / etc.).
+        await tx.marketplaceBooking.update({
+          where: { id: booking.id },
+          data: { paymentStatus: MarketplacePaymentStatus.PAYMENT_PENDING_VERIFICATION },
+        });
+
+        await auditService.record(
+          {
+            actorId: partnerActor.userId,
+            action: AuditAction.MARKETPLACE_PAYMENT_SUBMITTED,
+            resourceType: 'PaymentLedgerEntry',
+            resourceId: ledgerEntry.id,
+            details: {
+              bookingId: booking.id,
+              amountPaise: ledgerEntry.amountPaise,
+              channelType: ledgerEntry.channelType,
+              cashReceiptNumber,
+            },
+          },
+          tx
+        );
+        return ledgerEntry;
+      });
+      this.recordLockTrace(tracker);
+      return entry;
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err)) {
+        throw new AppError('Duplicate cash receipt or idempotency key', 409, ErrorCodes.CONFLICT);
+      }
+      throw err;
+    }
+  }
+
+  /**
    * Verifies or rejects a submitted payment.
    * Handles the late-payment race condition: if the booking already transitioned to
    * `EXPIRED_UNPAID` or `CANCELLED_*`, verification marks the payment `PAID_VERIFIED`
@@ -3071,6 +3222,31 @@ export class MarketplaceService {
             rejectionReason: input.rejectionReason ?? 'Payment UTR rejected by Finance Admin',
           },
         });
+
+        if (entry.channelType === 'CASH_AT_FACILITY') {
+          // A rejected cash receipt is not a reason to cancel the appointment or
+          // release capacity. Preserve the lab's current service workflow.
+          const updatedBooking = await tx.marketplaceBooking.update({
+            where: { id: booking.id },
+            data: { paymentStatus: MarketplacePaymentStatus.UNPAID },
+          });
+          await auditService.record(
+            {
+              actorId: adminActor.userId,
+              action: AuditAction.MARKETPLACE_PAYMENT_FAILED,
+              resourceType: 'PaymentLedgerEntry',
+              resourceId: entry.id,
+              details: {
+                bookingId: booking.id,
+                channelType: entry.channelType,
+                cashReceiptNumber: entry.cashReceiptNumber,
+                rejectionReason: updatedEntry.rejectionReason,
+              },
+            },
+            tx
+          );
+          return { entry: updatedEntry, booking: updatedBooking, settlement: null, autoRefundRequest: null };
+        }
 
         const slot = await tx.partnerAvailabilitySlot.findUnique({
           where: { id: booking.availabilitySlotId },
@@ -3170,12 +3346,28 @@ export class MarketplaceService {
         };
       }
 
+      const cashSettlementStatus =
+        entry.channelType !== 'CASH_AT_FACILITY'
+          ? MarketplaceSettlementStatus.HELD_IN_ESCROW
+          : booking.bookingStatus === MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW ||
+              booking.bookingStatus === MarketplaceBookingStatus.DISPUTED
+            ? MarketplaceSettlementStatus.HELD_ADMIN_REVIEW
+            : booking.bookingStatus === MarketplaceBookingStatus.COMPLETED
+              ? booking.disputeWindowEndsAt
+                ? MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW
+                : MarketplaceSettlementStatus.HELD_ADMIN_REVIEW
+              : MarketplaceSettlementStatus.HELD_IN_ESCROW;
       const updatedBooking = await tx.marketplaceBooking.update({
         where: { id: booking.id },
         data: {
-          bookingStatus: MarketplaceBookingStatus.CONFIRMED,
+          // Cash verification must never rewind a lab booking's service lifecycle.
+          bookingStatus: entry.channelType === 'CASH_AT_FACILITY'
+            ? booking.bookingStatus
+            : MarketplaceBookingStatus.CONFIRMED,
           paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED,
-          settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
+          settlementStatus: entry.channelType === 'CASH_AT_FACILITY'
+            ? cashSettlementStatus
+            : MarketplaceSettlementStatus.HELD_IN_ESCROW,
         },
       });
 
@@ -3188,7 +3380,10 @@ export class MarketplaceService {
           initialPartnerPayablePaise: booking.partnerNetPayablePaise,
           refundDeductionPaise: 0,
           finalPartnerPayablePaise: booking.partnerNetPayablePaise,
-          settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
+          settlementStatus: cashSettlementStatus,
+          eligibleForPayoutAt: cashSettlementStatus === MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW
+            ? booking.disputeWindowEndsAt
+            : null,
         },
       });
       tracker.acquire(

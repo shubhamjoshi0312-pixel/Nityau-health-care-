@@ -161,6 +161,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
+      # Includes the additive CP48 lab home sample collection fee migration.
       - name: Verify repository schema and migration files exist
         run: |
           set -euo pipefail
@@ -170,7 +171,9 @@ jobs:
           test -f backend/prisma/migrations/20261023000000_phase10e_postgres_concurrency_indexes/migration.sql
           test -f backend/prisma/migrations/20261115000000_cp4_homecare_booking_active_unique_index/migration.sql
           test -f backend/prisma/migrations/20261119000000_cp45_partner_service_marketplace/migration.sql
-          echo "Verified Prisma schema and all 4 migration SQL files."
+          test -f backend/prisma/migrations/20261215000000_cp47_lab_facility_cash_payment/migration.sql
+          test -f backend/prisma/migrations/20261215000001_cp48_lab_home_sample_fee/migration.sql
+          echo "Verified Prisma schema and all 6 migration SQL files."
 
       - name: Install locked backend dependencies (including devDependencies)
         working-directory: backend
@@ -397,7 +400,9 @@ jobs:
             '20261022000000_phase8b_real_backend_foundation',
             '20261023000000_phase10e_postgres_concurrency_indexes',
             '20261115000000_cp4_homecare_booking_active_unique_index',
-            '20261119000000_cp45_partner_service_marketplace'
+            '20261119000000_cp45_partner_service_marketplace',
+            '20261215000000_cp47_lab_facility_cash_payment',
+            '20261215000001_cp48_lab_home_sample_fee'
           ];
 
           try {
@@ -426,7 +431,7 @@ jobs:
             }
 
             if (!process.exitCode) {
-              console.log('Verified all 4 Prisma migrations and btree_gist extension are active in staging.');
+              console.log('Verified all 6 Prisma migrations and btree_gist extension are active in staging.');
             }
           } finally {
             await prisma.$disconnect();

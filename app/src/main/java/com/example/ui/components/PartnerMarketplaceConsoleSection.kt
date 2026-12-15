@@ -1229,6 +1229,47 @@ fun PartnerMarketplaceConsoleSection(
                         )
                       }
 
+                      if (b.partnerCategorySnapshot == "LABORATORY" && b.paymentMode == "CASH_AT_FACILITY") {
+                        Text(
+                          text = if (isHindi) "लैब पर नकद भुगतान • राशि: ${BackendMarketplaceRepository.formatPaiseToInr(b.grossTotalAmountPaise, true)} • स्थिति: ${b.paymentStatus}" else "Cash at laboratory • Amount: ${BackendMarketplaceRepository.formatPaiseToInr(b.grossTotalAmountPaise, true)} • Status: ${b.paymentStatus}",
+                          fontSize = 12.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          color = if (b.paymentStatus == "PAID_VERIFIED") SuccessGreen else WarningAmber,
+                          modifier = Modifier.testTag("partner_lab_cash_status_${b.id}")
+                        )
+                        if (
+                          b.paymentStatus == "UNPAID" &&
+                          b.bookingStatus in setOf("PARTNER_ACCEPTED", "IN_PROGRESS", "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION", "COMPLETED")
+                        ) {
+                          Button(
+                            onClick = {
+                              isSubmitting = true
+                              coroutineScope.launch {
+                                val result = marketplaceRepository.recordLabFacilityCashReceived(b.id)
+                                isSubmitting = false
+                                when (result) {
+                                  is BackendApiResult.Success -> {
+                                    feedbackBanner = true to (if (isHindi) "नकद प्राप्ति रसीद ${result.data.utrOrBankReference ?: "जारी"} दर्ज हुई। Finance Admin की पुष्टि बाकी है।" else "Cash receipt ${result.data.utrOrBankReference ?: "issued"} recorded. Finance Admin verification is pending.")
+                                    refreshPartnerWorkspace()
+                                  }
+                                  is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+                                  is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
+                                  is BackendApiResult.Unauthorized -> onSessionExpired()
+                                  else -> Unit
+                                }
+                              }
+                            },
+                            enabled = !isSubmitting,
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("partner_lab_cash_received_btn_${b.id}")
+                          ) {
+                            Text(if (isHindi) "नकद प्राप्त हुआ — दर्ज करें" else "Cash received — Record receipt", fontSize = 12.sp)
+                          }
+                        } else if (b.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
+                          Text(if (isHindi) "Finance Admin की पुष्टि बाकी है।" else "Awaiting Finance Admin verification.", fontSize = 11.sp, color = WarningAmber)
+                        }
+                      }
+
                       when (b.bookingStatus) {
                         "CONFIRMED" -> {
                           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
