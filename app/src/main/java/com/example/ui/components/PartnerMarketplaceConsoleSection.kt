@@ -1249,7 +1249,7 @@ fun PartnerMarketplaceConsoleSection(
                                 isSubmitting = false
                                 when (result) {
                                   is BackendApiResult.Success -> {
-                                    feedbackBanner = true to (if (isHindi) "नकद प्राप्ति दर्ज हुई। Finance Admin की पुष्टि बाकी है।" else "Cash receipt recorded. Finance Admin verification is pending.")
+                                    feedbackBanner = true to (if (isHindi) "नकद प्राप्ति रसीद ${result.data.utrOrBankReference ?: "जारी"} दर्ज हुई। Finance Admin की पुष्टि बाकी है।" else "Cash receipt ${result.data.utrOrBankReference ?: "issued"} recorded. Finance Admin verification is pending.")
                                     refreshPartnerWorkspace()
                                   }
                                   is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
