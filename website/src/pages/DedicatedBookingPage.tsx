@@ -40,7 +40,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
   // Active booking modal/form state
   const [selectedItem, setSelectedItem] = useState<PublicCatalogItem | null>(null);
-  const [selectedLabDeliveryMode, setSelectedLabDeliveryMode] = useState<'CLINIC_OR_FACILITY' | 'SAMPLE_PICKUP'>('CLINIC_OR_FACILITY');
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
   const [patientAddress, setPatientAddress] = useState('');
   const [liveLocation, setLiveLocation] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -78,7 +77,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
       const items = await marketplaceApi.listCatalog({
         category: meta.partnerCategory as PartnerCategory,
         pincode: cleanPin || undefined,
-        deliveryMode: serviceKey === 'LABORATORY' ? undefined : deliveryModeFilter || undefined,
+        deliveryMode: deliveryModeFilter || undefined,
       });
       setCatalogItems(items);
     } catch (err) {
@@ -121,10 +120,14 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     );
   });
 
+  const getSlotsForItem = (item: PublicCatalogItem) => item.availableSlots.filter((slot) =>
+    !slot.serviceCatalogId || slot.serviceCatalogId === item.service.id
+  );
+
   const handleSelectListing = (item: PublicCatalogItem) => {
+    const serviceSlots = getSlotsForItem(item);
     setSelectedItem(item);
-    setSelectedLabDeliveryMode('CLINIC_OR_FACILITY');
-    setSelectedSlotId(item.availableSlots[0]?.id || '');
+    setSelectedSlotId(serviceSlots[0]?.id || '');
     setConsentChecked(false);
     setCareRecordConsentChecked(false);
     setBookingError(null);
@@ -197,11 +200,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
       return;
     }
 
-    const requiresAddress = serviceKey === 'LABORATORY'
-      ? selectedLabDeliveryMode === 'SAMPLE_PICKUP'
-      : selectedItem.service.deliveryMode === 'HOME_VISIT' ||
-        selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' ||
-        selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY';
+    const requiresAddress =
+      selectedItem.service.deliveryMode === 'HOME_VISIT' ||
+      selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' ||
+      selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY';
 
     if (requiresAddress && patientAddress.trim().length < 5) {
       setBookingError(
@@ -231,8 +233,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         partnerProfileId: selectedItem.partner.id,
         serviceCatalogId: selectedItem.service.id,
         availabilitySlotId: selectedSlotId,
-        ...(serviceKey === 'LABORATORY' ? { deliveryMode: selectedLabDeliveryMode } : {}),
-        paymentMethod: serviceKey === 'LABORATORY' && selectedLabDeliveryMode === 'CLINIC_OR_FACILITY' ? 'CASH_AT_LAB' : 'MANUAL_UPI_UTR',
         patientAddress: bookingAddress || undefined,
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
@@ -338,6 +338,13 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         </div>
       ) : (
         <>
+          {serviceKey === 'DOCTOR' && (
+            <div className="card" style={{ marginBottom: '1rem', background: 'var(--nitya-soft-sage)' }}>
+              <h2 style={{ fontSize: '1.1rem', margin: '0 0 0.4rem' }}>{t('अपनी सुविधा के अनुसार डॉक्टर चुनें', 'Choose a doctor consultation that suits you')}</h2>
+              <p style={{ margin: 0, color: 'var(--nitya-text-secondary)', fontSize: '0.92rem' }}>{t('क्लिनिक, वीडियो या घर पर विज़िट में से चुनें। बुकिंग से पहले डॉक्टर की फीस, उपलब्ध समय और पता देख लें।', 'Choose clinic, video, or home visit. Review the doctor’s fee, available time, and address before booking.')}</p>
+            </div>
+          )}
+
           {/* Filter Bar */}
           <div className="card" style={{ marginBottom: '1.5rem' }}>
             <div className="grid-3" style={{ alignItems: 'end' }}>
@@ -433,55 +440,41 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 <strong>{t('कुल शुल्क (Total Amount):', 'Gross Total:')}</strong>{' '}
                 {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
               </p>
-              {createdBooking.paymentMethod === 'CASH_AT_LAB' ? (
-                <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
-                  <h4 style={{ margin: '0 0 0.5rem' }}>{t('लैब पर जाकर जाँच — नकद भुगतान', 'Lab visit — cash at the counter')}</h4>
-                  <p style={{ margin: 0 }}>
-                    {t('आपकी बुकिंग पक्की है। तय समय पर लैब पहुँचें और ', 'Your booking is confirmed. Visit the laboratory at your selected time and pay ')}
-                    <strong>{formatPaiseToInr(createdBooking.grossTotalAmountPaise)}</strong>
-                    {t(' काउंटर पर नकद जमा करें। लैब नकद मिलने पर रसीद जारी करेगी। इस बुकिंग के लिए UPI/UTR या 15 मिनट की भुगतान समय-सीमा नहीं है।', ' in cash at the counter. The lab will issue a receipt after receiving cash. UPI/UTR and the 15-minute payment timer do not apply to this booking.')}
-                  </p>
-                  <button type="button" className="btn btn-outline" style={{ marginTop: '0.75rem' }} onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}>
-                    {t('मेरी बुकिंग देखें', 'View my bookings')}
-                  </button>
-                </div>
-              ) : (
-                <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
-                  <h4 style={{ margin: '0 0 0.5rem' }}>{t('UPI से भुगतान करें', 'Pay using UPI')}</h4>
-                  <p style={{ margin: '0 0 0.5rem' }}>
-                    <strong>{t('UPI ID:', 'UPI ID:')}</strong> 9314410801-2@ybl
-                    <br />
-                    <strong>{t('राशि:', 'Amount:')}</strong> {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      const params = new URLSearchParams({
-                        pa: '9314410801-2@ybl',
-                        pn: 'AYUVDWAR',
-                        am: (createdBooking.grossTotalAmountPaise / 100).toFixed(2),
-                        cu: 'INR',
-                        tn: `AYUVDWAR booking ${createdBooking.id}`,
-                        tr: createdBooking.id,
-                      });
-                      window.location.href = `upi://pay?${params.toString()}`;
-                    }}
-                  >
-                    {t('भुगतान के लिए UPI ऐप चुनें', 'Choose UPI App to Pay')}
-                  </button>
-                  <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', margin: '0.6rem 0' }}>
-                    {t('UPI ऐप से वापस आने के बाद नीचे दिए बटन से UTR दर्ज करें। केवल ऐप खुलना भुगतान की पुष्टि नहीं है।', 'After returning from your UPI app, submit the UTR below. Opening the app alone does not confirm payment.')}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
-                  >
-                    {t('मैंने भुगतान कर दिया — UTR दर्ज करें', 'I have paid — Submit UTR')}
-                  </button>
-                </div>
-              )}
+              <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
+                <h4 style={{ margin: '0 0 0.5rem' }}>{t('UPI से भुगतान करें', 'Pay using UPI')}</h4>
+                <p style={{ margin: '0 0 0.5rem' }}>
+                  <strong>{t('UPI ID:', 'UPI ID:')}</strong> 9314410801-2@ybl
+                  <br />
+                  <strong>{t('राशि:', 'Amount:')}</strong> {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const params = new URLSearchParams({
+                      pa: '9314410801-2@ybl',
+                      pn: 'AYUVDWAR',
+                      am: (createdBooking.grossTotalAmountPaise / 100).toFixed(2),
+                      cu: 'INR',
+                      tn: `AYUVDWAR booking ${createdBooking.id}`,
+                      tr: createdBooking.id,
+                    });
+                    window.location.href = `upi://pay?${params.toString()}`;
+                  }}
+                >
+                  {t('भुगतान के लिए UPI ऐप चुनें', 'Choose UPI App to Pay')}
+                </button>
+                <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', margin: '0.6rem 0' }}>
+                  {t('UPI ऐप से वापस आने के बाद नीचे दिए बटन से UTR दर्ज करें। केवल ऐप खुलना भुगतान की पुष्टि नहीं है।', 'After returning from your UPI app, submit the UTR below. Opening the app alone does not confirm payment.')}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
+                >
+                  {t('मैंने भुगतान कर दिया — UTR दर्ज करें', 'I have paid — Submit UTR')}
+                </button>
+              </div>
             </div>
           )}
 
@@ -504,7 +497,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               <h2 style={{ fontSize: '1.25rem' }}>
                 {catalogItems.length > 0
                   ? t('दूसरा नाम या खोज शब्द लिखें', 'Try another name or search term')
-                  : serviceKey === 'DOCTOR' ? t('इस पिनकोड में अभी कोई सत्यापित और बुकिंग योग्य डॉक्टर उपलब्ध नहीं है।', 'No verified, bookable doctors are currently available for this pincode.') : t('इस पिनकोड में अभी बुकिंग योग्य सेवा उपलब्ध नहीं है।', 'No bookable services are currently available for this pincode.')}
+                  : serviceKey === 'DOCTOR' ? t('इस पिनकोड में अभी कोई बुकिंग योग्य डॉक्टर परामर्श सेवा उपलब्ध नहीं है।', 'No bookable doctor consultation service is currently available for this pincode.') : t('इस पिनकोड में अभी बुकिंग योग्य सेवा उपलब्ध नहीं है।', 'No bookable services are currently available for this pincode.')}
               </h2>
               <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 640, margin: '0 auto 1.25rem' }}>
                 {catalogItems.length > 0
@@ -548,6 +541,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 const serviceTitleHi = item.service.titleHindi || item.service.serviceNameHi;
                 const totalPaise =
                   (item.service.basePricePaise || 0) + (item.service.homeVisitFeePaise || 0);
+                const serviceSlots = getSlotsForItem(item);
 
                 return (
                   <article key={item.service.id} className="card">
@@ -571,6 +565,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
                       <p style={{ fontWeight: 700, color: 'var(--nitya-deep-emerald)', marginBottom: '0.4rem' }}>
                         {item.partner.displayName} • {item.partner.serviceCity} ({item.partner.servicePincode})
+                        {item.partner.clinicAddress ? <><br /><span style={{ fontWeight: 400, color: 'var(--nitya-text-secondary)' }}>{item.partner.clinicAddress}</span></> : null}
                       </p>
 
                       <p style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem' }}>
@@ -582,8 +577,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                           : ''}
                       </p>
 
-                      <p style={{ fontSize: '0.92rem', marginBottom: '0.9rem' }}>
+                      <p style={{ fontSize: '0.92rem', marginBottom: '0.45rem' }}>
                         {item.service.description}
+                      </p>
+                      <p style={{ fontSize: '0.86rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.9rem' }}>
+                        <strong>{serviceKey === 'DOCTOR' ? t('परामर्श अवधि:', 'Consultation Duration:') : t('सेवा अवधि:', 'Service Duration:')}</strong>{' '}
+                        {item.service.durationMinutes} {t('मिनट', 'minutes')}
                       </p>
 
                       <div
@@ -595,7 +594,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
-                          <span>{t('मूल सेवा शुल्क (Base Fee):', 'Base Service Fee:')}</span>
+                          <span>{serviceKey === 'DOCTOR' ? t('परामर्श फीस:', 'Consultation Fee:') : t('मूल सेवा शुल्क:', 'Base Service Fee:')}</span>
                           <strong>{formatPaiseToInr(item.service.basePricePaise)}</strong>
                         </div>
                         {item.service.homeVisitFeePaise > 0 && (
@@ -624,19 +623,19 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     <div>
                       <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem' }}>
                         {t(
-                          `उपलब्ध समय स्लॉट: ${item.availableSlots.length}`,
-                          `Available Time Slots: ${item.availableSlots.length}`
+                          `उपलब्ध समय स्लॉट: ${serviceSlots.length}`,
+                          `Available Time Slots: ${serviceSlots.length}`
                         )}
                       </p>
                       <button
                         type="button"
                         className="btn btn-primary"
                         style={{ width: '100%' }}
-                        disabled={item.availableSlots.length === 0}
+                        disabled={serviceSlots.length === 0}
                         onClick={() => handleSelectListing(item)}
                       >
-                        {item.availableSlots.length > 0
-                          ? t('स्लॉट चुनें और बुक करें', 'Select Slot & Book Now')
+                        {serviceSlots.length > 0
+                          ? t('समय चुनें और बुक करें', 'Choose Time & Book')
                           : t('कोई खुला स्लॉट उपलब्ध नहीं', 'No Open Slots Available')}
                       </button>
                     </div>
@@ -680,13 +679,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 )
               </p>
 
-              {serviceKey === 'LABORATORY' && selectedLabDeliveryMode === 'CLINIC_OR_FACILITY' && (
-                <div className="alert alert-info" role="note" style={{ marginBottom: '1rem' }}>
-                  <strong>{t('लैब पर जाकर जाँच — भुगतान लैब काउंटर पर नकद करें।', 'Lab visit — pay cash at the laboratory counter.')}</strong>
-                  <div>{t('इस बुकिंग पर ऑनलाइन UPI भुगतान या 15 मिनट की भुगतान समय-सीमा नहीं होगी। लैब नकद मिलने पर आपको रसीद देगी।', 'Online UPI payment and the 15-minute payment timer do not apply. The laboratory will issue a receipt after receiving cash.')}</div>
-                </div>
-              )}
-
               {bookingError && (
                 <div className="alert alert-error" role="alert">
                   {bookingError}
@@ -694,21 +686,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               )}
 
               <form onSubmit={handleConfirmBooking}>
-                {serviceKey === 'LABORATORY' && (
-                  <div className="form-group" role="group" aria-label={t('जाँच का तरीका चुनें', 'Choose how to get tested')}>
-                    <label className="form-label">{t('आप जाँच कहाँ करवाना चाहते हैं?', 'Where would you like to get tested?')}</label>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '.65rem' }}>
-                      <label className="card" style={{ display: 'flex', gap: '.55rem', alignItems: 'flex-start', padding: '.8rem', cursor: 'pointer', border: selectedLabDeliveryMode === 'CLINIC_OR_FACILITY' ? '2px solid var(--nitya-deep-emerald)' : '1px solid var(--nitya-border)' }}>
-                        <input type="radio" name="lab-delivery-mode" value="CLINIC_OR_FACILITY" checked={selectedLabDeliveryMode === 'CLINIC_OR_FACILITY'} onChange={() => setSelectedLabDeliveryMode('CLINIC_OR_FACILITY')} />
-                        <span><strong>{t('लैब पर जाकर जाँच', 'Visit the laboratory')}</strong><small style={{ display: 'block', color: 'var(--nitya-text-secondary)' }}>{t('समय स्लॉट चुनें और लैब काउंटर पर नकद भुगतान करें।', 'Choose a time slot and pay cash at the lab counter.')}</small></span>
-                      </label>
-                      <label className="card" style={{ display: 'flex', gap: '.55rem', alignItems: 'flex-start', padding: '.8rem', cursor: 'pointer', border: selectedLabDeliveryMode === 'SAMPLE_PICKUP' ? '2px solid var(--nitya-deep-emerald)' : '1px solid var(--nitya-border)' }}>
-                        <input type="radio" name="lab-delivery-mode" value="SAMPLE_PICKUP" checked={selectedLabDeliveryMode === 'SAMPLE_PICKUP'} onChange={() => setSelectedLabDeliveryMode('SAMPLE_PICKUP')} />
-                        <span><strong>{t('घर से सैंपल कलेक्शन', 'Home sample collection')}</strong><small style={{ display: 'block', color: 'var(--nitya-text-secondary)' }}>{t('पूरा पता लिखें और कलेक्शन समय चुनें।', 'Enter your full address and choose a collection time.')}</small></span>
-                      </label>
-                    </div>
-                  </div>
-                )}
                 <div className="form-group">
                   <label htmlFor="booking-slot" className="form-label">
                     {t('उपलब्ध समय स्लॉट चुनें (Select Available Time Slot) *', 'Select Available Time Slot *')}
@@ -720,7 +697,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     onChange={(e) => setSelectedSlotId(e.target.value)}
                     required
                   >
-                    {selectedItem.availableSlots.map((slot) => {
+                    {getSlotsForItem(selectedItem).map((slot) => {
                       const start = new Date(slot.slotStartTime).toLocaleString('en-IN', {
                         dateStyle: 'medium',
                         timeStyle: 'short',
@@ -777,7 +754,9 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
                 <div className="form-group">
                   <label htmlFor="booking-address" className="form-label">
-                    {t('2. पूरा पता मैन्युअल लिखें (मकान, गली, गांव/वार्ड) *', '2. Enter Full Address Manually (House, Street, Village/Ward) *')}
+                    {selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'
+                      ? t('2. पूरा सेवा पता लिखें *', '2. Enter Full Service Address *')
+                      : t('2. पता (वैकल्पिक)', '2. Address (Optional)')}
                   </label>
                   <input
                     id="booking-address"
@@ -785,11 +764,11 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     className="form-input"
                     value={patientAddress}
                     onChange={(e) => setPatientAddress(e.target.value)}
-                    placeholder={t('मकान नंबर, गली/मोहल्ला, गांव/टोडाभीम, जिला करौली, राजस्थान - 321611', 'House number, street/locality, village/Todabhim, Karauli, Rajasthan - 321611')}
-                    required={serviceKey === 'LABORATORY' ? selectedLabDeliveryMode === 'SAMPLE_PICKUP' : selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'}
+                    placeholder={selectedItem.service.deliveryMode === 'HOME_VISIT' ? t('मकान नंबर, गली/मोहल्ला, गांव और नजदीकी पहचान लिखें', 'House number, street, village and nearby landmark') : t('पता केवल जरूरत होने पर लिखें', 'Enter address only if needed')}
+                    required={selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'}
                   />
                   <small style={{ color: 'var(--nitya-text-secondary)' }}>
-                    {t('Live Location वैकल्पिक है। अनुमति न देने पर भी आप पूरा पता लिखकर बुकिंग कर सकते हैं।', 'Live location is optional. You can still book by entering your full address manually.')}
+                    {t('क्लिनिक और वीडियो परामर्श के लिए पता जरूरी नहीं है। घर पर विज़िट के लिए सही पता दें। Live Location साझा करना पूरी तरह आपकी अनुमति पर है।', 'An address is not required for clinic or video consultations. Enter an accurate address for home visits. Sharing live location is optional and requires your consent.')}
                   </small>
                 </div>
 
