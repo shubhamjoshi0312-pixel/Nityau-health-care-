@@ -19,7 +19,7 @@ class AppError extends BaseAppError {
 }
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
-import { prisma } from '../../database/prisma.js';
+import { prisma, runSerializableTransaction } from '../../database/prisma.js';
 import { patientService } from '../patient/patient.service.js';
 import { decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
 import { googleDriveStorageProvider } from './google-drive-storage.provider.js';
@@ -1542,10 +1542,11 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Patient record associated with this booking was not found.', 404);
     }
 
+    const savedRow = await runSerializableTransaction(async (tx) => {
     const normalizedBarcode = input.sampleBarcode.trim().toUpperCase();
     const [existingBarcodeRow, existingSample] = await Promise.all([
-      prisma.labSampleTracking.findUnique({ where: { sampleBarcode: normalizedBarcode } }),
-      prisma.labSampleTracking.findUnique({ where: { marketplaceBookingId: booking.id } }),
+      tx.labSampleTracking.findUnique({ where: { sampleBarcode: normalizedBarcode } }),
+      tx.labSampleTracking.findUnique({ where: { marketplaceBookingId: booking.id } }),
     ]);
     if (existingBarcodeRow && existingBarcodeRow.marketplaceBookingId !== booking.id) {
       throw new AppError(
@@ -1592,7 +1593,7 @@ export class MedicalRecordsService {
       );
     }
     if (input.status === 'REPORT_READY') {
-      const activeReport = await prisma.medicalDocument.findFirst({
+      const activeReport = await tx.medicalDocument.findFirst({
         where: {
           marketplaceBookingId: booking.id,
           partnerProfileId: labProfile.id,
@@ -1711,8 +1712,8 @@ export class MedicalRecordsService {
     };
 
     const savedRow = existingSample
-      ? await prisma.labSampleTracking.update({ where: { id: existingSample.id }, data })
-      : await prisma.labSampleTracking.create({
+      ? await tx.labSampleTracking.update({ where: { id: existingSample.id }, data })
+      : await tx.labSampleTracking.create({
           data: {
             marketplaceBookingId: booking.id,
             partnerProfileId: labProfile.id,
@@ -1736,8 +1737,9 @@ export class MedicalRecordsService {
         sampleType: input.sampleType,
         status: input.status,
       },
+    }, tx);
+      return savedRow;
     });
-
     return this.formatSampleTrackingResponse(savedRow);
   }
 
