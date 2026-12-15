@@ -437,6 +437,12 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     });
     assert.equal(startBeforeReceipt.status, 409);
 
+    const wrongAmountReceipt = await sendRequest(baseUrl, 'POST', `/api/v1/partner/marketplace/bookings/${bookingId}/cash-receipt`, {
+      token: lab.partnerActor.token,
+      body: { idempotencyKey: 'lab-cash-wrong-amount-001', amountPaise: created.body.data.grossTotalAmountPaise - 100 },
+    });
+    assert.equal(wrongAmountReceipt.status, 400);
+
     const cashReceiptBody = {
       idempotencyKey: 'lab-cash-receipt-idem-001',
       amountPaise: created.body.data.grossTotalAmountPaise,
