@@ -1,4 +1,4 @@
-import { apiRequest } from './client';
+import { apiRequest, generateIdempotencyKey } from './client';
 import type {
   MarketplaceAvailabilitySlot,
   MarketplaceBookingRecord,
@@ -126,6 +126,16 @@ export const partnerApi = {
           decision: input.decision,
           ...(input.rejectionReason ? { rejectionReason: input.rejectionReason } : {}),
         },
+      }
+    );
+  },
+
+  async recordFacilityCash(bookingId: string): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>(
+      `/partner/marketplace/bookings/${bookingId}/cash-receipts`,
+      {
+        method: 'POST',
+        body: { idempotencyKey: generateIdempotencyKey('lab-cash') },
       }
     );
   },
