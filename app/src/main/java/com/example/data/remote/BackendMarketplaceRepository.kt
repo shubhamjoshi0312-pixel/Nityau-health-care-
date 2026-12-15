@@ -309,6 +309,7 @@ data class CreateMarketplaceBookingInput(
   val partnerProfileId: String,
   val serviceCatalogId: String,
   val availabilitySlotId: String,
+  val deliveryMode: String? = null,
   val paymentMethod: String = "MANUAL_UPI_UTR",
   val patientAddress: String? = null,
   val clinicalNotes: String? = null
@@ -838,6 +839,7 @@ class BackendMarketplaceRepository(
       put("partnerProfileId", input.partnerProfileId.trim())
       put("serviceCatalogId", input.serviceCatalogId.trim())
       put("availabilitySlotId", input.availabilitySlotId.trim())
+      input.deliveryMode?.takeIf { it.isNotBlank() }?.let { put("deliveryMode", it.trim()) }
       put("paymentMethod", input.paymentMethod.trim())
       if (!input.patientAddress.isNullOrBlank()) {
         put("patientAddress", input.patientAddress.trim())
