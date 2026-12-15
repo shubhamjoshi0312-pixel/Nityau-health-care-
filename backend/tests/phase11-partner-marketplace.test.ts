@@ -471,6 +471,12 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(patientBooking.paymentStatus, MarketplacePaymentStatus.PAID_VERIFIED);
     assert.equal(patientBooking.cashReceipt.receiptNumber, receiptRes.body.data.receiptNumber);
 
+    const financeOverviewRes = await sendRequest(baseUrl, 'GET', '/api/v1/admin/marketplace/overview', {
+      token: lab.financeAdmin.token,
+    });
+    assert.equal(financeOverviewRes.status, 200);
+    assert.ok(financeOverviewRes.body.data.cashReceipts.some((item: any) => item.id === receiptRes.body.data.id));
+
     const startAfterReceipt = await sendRequest(baseUrl, 'POST', `/api/v1/partner/marketplace/bookings/${bookingId}/start`, {
       token: lab.partnerActor.token,
       body: {},
