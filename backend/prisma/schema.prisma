@@ -260,6 +260,7 @@ enum RefundAllocationMode {
 
 enum MarketplaceSettlementStatus {
   NOT_ELIGIBLE
+  CASH_COLLECTED_AT_LAB
   HELD_IN_ESCROW
   HELD_DISPUTE_WINDOW
   HELD_ADMIN_REVIEW
