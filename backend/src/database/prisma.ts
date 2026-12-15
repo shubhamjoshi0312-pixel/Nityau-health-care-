@@ -490,6 +490,7 @@ export interface DatabaseClient {
   marketplaceBooking: MarketplaceModelDelegate;
   bookingRescheduleReceipt: MarketplaceModelDelegate;
   paymentLedgerEntry: MarketplaceModelDelegate;
+  labCashReceipt: MarketplaceModelDelegate;
   paymentWebhookEventReceipt: MarketplaceModelDelegate;
   platformRefundReserveAccount: MarketplaceModelDelegate;
   platformRefundReserveLedger: MarketplaceModelDelegate;
