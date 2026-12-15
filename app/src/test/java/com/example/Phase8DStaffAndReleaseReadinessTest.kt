@@ -437,4 +437,16 @@ class Phase8DStaffAndReleaseReadinessTest {
     assertTrue(ProductionDisabledAuthProvider.dispatchPatientOtp("9876543210") is DemoAuthResult.Failure)
     assertTrue(ProductionDisabledAuthProvider.verifyPatientOtp("9876543210", "123456") is DemoAuthResult.Failure)
   }
+
+  @Test
+  fun testLabAndMarketplacePartnerRolesAreAllowedIntoStaffPortal() {
+    val allowedRoles = BackendAuthRepository.CLINICAL_STAFF_ROLES
+
+    assertTrue("LAB must be allowed into the staff portal", allowedRoles.contains("LAB"))
+    assertTrue("PHLEBOTOMIST must be allowed into the staff portal", allowedRoles.contains("PHLEBOTOMIST"))
+    assertTrue("PHARMACY must be allowed into the staff portal", allowedRoles.contains("PHARMACY"))
+    assertTrue("DELIVERY must be allowed into the staff portal", allowedRoles.contains("DELIVERY"))
+    assertTrue("HOSPITAL must be allowed into the staff portal", allowedRoles.contains("HOSPITAL"))
+  }
+
 }
