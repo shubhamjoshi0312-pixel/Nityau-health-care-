@@ -263,7 +263,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
             className="btn btn-outline"
             onClick={() => onNavigate({ page: 'HOME' })}
           >
-            ← {t('मुखपृष्ठ पर वापस (Back to Home)', 'Back to Home')}
+            ← {t('मुखपृष्ठ पर वापस जाएँ', 'Back to Home')}
           </button>
           <div>
             <h1 style={{ fontSize: '1.35rem', margin: 0 }}>{tb(meta.title)}</h1>
@@ -273,27 +273,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
           </div>
         </div>
         <span className="badge badge-verified">✓ {tb(meta.badge)}</span>
-      </div>
-
-      {/* Category Switcher Tabs for quick dedicated full-page navigation */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.5rem' }}>
-        {(['DOCTOR', 'LABORATORY', 'PHLEBOTOMIST', 'PHARMACY'] as ServiceRouteKey[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={`btn ${serviceKey === key ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: key })}
-          >
-            {tb(DEDICATED_SERVICES[key].title)}
-          </button>
-        ))}
-        <button
-          type="button"
-          className="btn btn-outline"
-          onClick={() => onNavigate({ page: 'HOME_CARE' })}
-        >
-          {tb(DEDICATED_SERVICES.HOME_CARE.title)}
-        </button>
       </div>
 
       {!user ? (
@@ -346,7 +325,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   className="form-input"
                   value={pincodeFilter}
                   onChange={(e) => setPincodeFilter(e.target.value.replace(/[^0-9]/g, ''))}
-                  placeholder={t('321611 (सभी के लिए खाली छोड़ें)', '321611 (Leave empty for all)')}
+                  placeholder={t('321611 (सभी पिनकोड देखने के लिए खाली छोड़ें)', '321611 (Leave blank to search all pincodes)')}
                 />
               </div>
 
@@ -360,12 +339,22 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   value={deliveryModeFilter}
                   onChange={(e) => setDeliveryModeFilter(e.target.value as ServiceDeliveryMode | '')}
                 >
-                  <option value="">{t('सभी माध्यम (All Modes)', 'All Delivery Modes')}</option>
-                  <option value="CLINIC_VISIT">{t('क्लिनिक विज़िट (CLINIC_VISIT)', 'Clinic Visit')}</option>
-                  <option value="HOME_VISIT">{t('गृह विज़िट (HOME_VISIT)', 'Home Visit')}</option>
-                  <option value="TELECONSULTATION">{t('टेली-परामर्श (TELECONSULTATION)', 'Teleconsultation')}</option>
-                  <option value="SAMPLE_PICKUP">{t('घर से सैंपल (SAMPLE_PICKUP)', 'Home Sample Collection')}</option>
-                  <option value="MEDICINE_DELIVERY">{t('दवा डिलीवरी (MEDICINE_DELIVERY)', 'Medicine Delivery')}</option>
+                  <option value="">{t('सभी माध्यम', 'All modes')}</option>
+                  {serviceKey === 'DOCTOR' ? (
+                    <>
+                      <option value="CLINIC_OR_FACILITY">{t('क्लिनिक में परामर्श', 'Clinic consultation')}</option>
+                      <option value="HOME_VISIT">{t('घर पर डॉक्टर विज़िट', 'Doctor home visit')}</option>
+                      <option value="TELECONSULTATION">{t('वीडियो परामर्श', 'Video consultation')}</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="CLINIC_OR_FACILITY">{t('क्लिनिक / केंद्र विज़िट', 'Clinic / center visit')}</option>
+                      <option value="HOME_VISIT">{t('घर पर सेवा', 'Home visit')}</option>
+                      <option value="TELECONSULTATION">{t('वीडियो परामर्श', 'Video consultation')}</option>
+                      <option value="SAMPLE_PICKUP">{t('घर से सैंपल संग्रह', 'Home sample collection')}</option>
+                      <option value="MEDICINE_DELIVERY">{t('दवा की होम डिलीवरी', 'Medicine delivery')}</option>
+                    </>
+                  )}
                 </select>
               </div>
 
@@ -380,7 +369,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     className="form-input"
                     value={keywordFilter}
                     onChange={(e) => setKeywordFilter(e.target.value)}
-                    placeholder={t('डॉक्टर, जांच या दवा खोजें...', 'Search provider or test...')}
+                    placeholder={serviceKey === 'DOCTOR' ? t('डॉक्टर का नाम या विशेषज्ञता लिखें...', 'Search doctor or speciality...') : t('सेवा का नाम लिखें...', 'Search service...')}
                   />
                   <button
                     type="button"
@@ -388,7 +377,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     onClick={() => void loadCatalog()}
                     disabled={isLoading}
                   >
-                    {t('खोजें', 'Refresh')}
+                    {t('खोजें', 'Search')}
                   </button>
                 </div>
               </div>
@@ -469,15 +458,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               <span className="badge badge-warning" style={{ alignSelf: 'center', marginBottom: '0.75rem' }}>
                 {catalogItems.length > 0
                   ? t('खोज से कोई मेल नहीं मिला', 'No Matching Results')
-                  : t('अभी कोई बुकिंग उपलब्ध नहीं', 'No Bookings Available Yet')}
+                  : (serviceKey === 'DOCTOR' ? t('अभी कोई सत्यापित डॉक्टर उपलब्ध नहीं है', 'No verified doctors available yet') : t('अभी कोई बुकिंग उपलब्ध नहीं', 'No bookable services available yet')))}
               </span>
               <h2 style={{ fontSize: '1.25rem' }}>
                 {catalogItems.length > 0
-                  ? t('दूसरा जाँच नाम या खोज शब्द लिखें', 'Try another test name or search term')
-                  : t(
-                      'इस पिनकोड में अभी बुकिंग योग्य सेवा उपलब्ध नहीं है',
-                      'No bookable services are currently available for this pincode'
-                    )}
+                  ? t('दूसरा नाम या खोज शब्द लिखें', 'Try another name or search term')
+                  : serviceKey === 'DOCTOR' ? t('इस पिनकोड में अभी कोई सत्यापित और बुकिंग योग्य डॉक्टर उपलब्ध नहीं है।', 'No verified, bookable doctors are currently available for this pincode.') : t('इस पिनकोड में अभी बुकिंग योग्य सेवा उपलब्ध नहीं है।', 'No bookable services are currently available for this pincode.')}
               </h2>
               <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 640, margin: '0 auto 1.25rem' }}>
                 {catalogItems.length > 0
@@ -490,10 +476,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         'लैब की सूची तभी दिखती है जब लैब सत्यापित हो, जाँच स्वीकृत और सक्रिय हो, बुकिंग चालू हो तथा आगे की तारीख का खुला समय स्लॉट उपलब्ध हो। लैब पार्टनर से नया भविष्य का स्लॉट जोड़ने और बुकिंग चालू रखने को कहें।',
                         'A lab appears only when it is verified, has an approved active test, is accepting bookings, and has a future open time slot. Ask the lab partner to add a future slot and keep bookings enabled.'
                       )
-                    : t(
-                        'AYUVDWAR केवल सत्यापित प्रदाताओं और स्वीकृत सक्रिय सेवाओं को दिखाता है। कृपया पिनकोड हटाकर दोबारा देखें या बाद में प्रयास करें।',
-                        'AYUVDWAR shows only verified providers and approved active services. Clear the pincode filter or try again later.'
-                      )}
+                    : serviceKey === 'DOCTOR' ? t('डॉक्टर तभी दिखाई देते हैं जब उनका सत्यापन पूरा हो, परामर्श सेवा स्वीकृत हो और आगे की तारीख का खुला स्लॉट उपलब्ध हो।', 'Doctors appear only after verification, approval of a consultation service, and publication of a future open slot.') : t('AYUVDWAR केवल सत्यापित प्रदाताओं और स्वीकृत सक्रिय सेवाओं को दिखाता है। कृपया पिनकोड हटाकर दोबारा देखें या बाद में प्रयास करें।', 'AYUVDWAR shows only verified providers and approved active services. Clear the pincode filter or try again later.')}
               </p>
               <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                 {catalogItems.length > 0 && keywordFilter.trim() && (
@@ -514,15 +497,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     {t('पिनकोड फ़िल्टर हटाएं', 'Clear Pincode Filter')}
                   </button>
                 )}
-                {catalogItems.length === 0 && (
-                  <button
-                    type="button"
-                    className="btn btn-gold"
-                    onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
-                  >
-                    {t('पार्टनर के रूप में पंजीकरण करें', 'Register as a Healthcare Partner')}
-                  </button>
-                )}
+
               </div>
             </div>
           ) : (
@@ -540,7 +515,13 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         <span className="badge badge-verified">
                           ✓ {t('सत्यापित प्रदाता (VERIFIED_APPROVED)', 'VERIFIED_APPROVED')}
                         </span>
-                        <span className="badge badge-gold">{item.service.deliveryMode}</span>
+                        <span className="badge badge-gold">{({
+                          CLINIC_OR_FACILITY: t('क्लिनिक में परामर्श', 'Clinic consultation'),
+                          HOME_VISIT: t('घर पर डॉक्टर विज़िट', 'Doctor home visit'),
+                          TELECONSULTATION: t('वीडियो परामर्श', 'Video consultation'),
+                          SAMPLE_PICKUP: t('घर से सैंपल संग्रह', 'Home sample collection'),
+                          MEDICINE_DELIVERY: t('दवा की होम डिलीवरी', 'Medicine delivery'),
+                        } as Record<string, string>)[item.service.deliveryMode] || t('सेवा माध्यम', 'Service mode')}</span>
                       </div>
 
                       <h2 style={{ fontSize: '1.25rem', marginBottom: '0.25rem' }}>
