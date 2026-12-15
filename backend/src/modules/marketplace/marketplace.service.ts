@@ -3084,11 +3084,9 @@ export class MarketplaceService {
           ![
             MarketplaceBookingStatus.PARTNER_ACCEPTED,
             MarketplaceBookingStatus.IN_PROGRESS,
-            MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
-            MarketplaceBookingStatus.COMPLETED,
           ].includes(booking.bookingStatus)
         ) {
-          throw new AppError('The lab must accept the booking before recording cash received', 409, ErrorCodes.CONFLICT);
+          throw new AppError('Cash must be recorded after the lab accepts the booking and before service completion', 409, ErrorCodes.CONFLICT);
         }
         if (booking.paymentStatus !== MarketplacePaymentStatus.UNPAID) {
           throw new AppError('Cash can only be recorded once while the booking is unpaid', 409, ErrorCodes.CONFLICT);
@@ -3354,6 +3352,11 @@ export class MarketplaceService {
         };
       }
 
+      const cashSettlementStatus =
+        entry.channelType === PaymentChannelType.CASH_AT_FACILITY &&
+        booking.bookingStatus === MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW
+          ? MarketplaceSettlementStatus.HELD_ADMIN_REVIEW
+          : MarketplaceSettlementStatus.HELD_IN_ESCROW;
       const updatedBooking = await tx.marketplaceBooking.update({
         where: { id: booking.id },
         data: {
@@ -3362,7 +3365,9 @@ export class MarketplaceService {
             ? booking.bookingStatus
             : MarketplaceBookingStatus.CONFIRMED,
           paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED,
-          settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
+          settlementStatus: entry.channelType === PaymentChannelType.CASH_AT_FACILITY
+            ? cashSettlementStatus
+            : MarketplaceSettlementStatus.HELD_IN_ESCROW,
         },
       });
 
@@ -3375,7 +3380,9 @@ export class MarketplaceService {
           initialPartnerPayablePaise: booking.partnerNetPayablePaise,
           refundDeductionPaise: 0,
           finalPartnerPayablePaise: booking.partnerNetPayablePaise,
-          settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
+          settlementStatus: entry.channelType === PaymentChannelType.CASH_AT_FACILITY
+            ? cashSettlementStatus
+            : MarketplaceSettlementStatus.HELD_IN_ESCROW,
         },
       });
       tracker.acquire(
