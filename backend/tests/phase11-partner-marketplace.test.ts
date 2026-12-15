@@ -948,6 +948,26 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(missingLabAddress.status, 400);
     assert.match(String(missingLabAddress.body.message ?? missingLabAddress.body.error?.message ?? missingLabAddress.body.error ?? ''), /service address is required/i);
+
+    const homeLabBooking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: labPatient.token,
+        body: {
+          idempotencyKey: 'idem-sample-pickup-address-present',
+          partnerProfileId: lab.profileId,
+          serviceCatalogId: lab.serviceId,
+          availabilitySlotId: lab.slotId,
+          labCollectionMode: 'HOME_SAMPLE_PICKUP',
+          patientAddress: 'House 12, Todabhim, Rajasthan 321611',
+        },
+      }
+    );
+    assert.equal(homeLabBooking.status, 201);
+    assert.equal(homeLabBooking.body.data.deliveryMode, ServiceDeliveryMode.SAMPLE_PICKUP);
+    assert.equal(homeLabBooking.body.data.paymentMode, 'MANUAL_UPI_UTR');
   });
 
   it('records lab facility cash without rewinding booking status and only marks paid after Finance verification', async () => {
@@ -973,6 +993,22 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(bookingRes.body.data.paymentMode, 'CASH_AT_FACILITY');
     assert.equal(bookingRes.body.data.bookingStatus, MarketplaceBookingStatus.CONFIRMED);
     assert.equal(bookingRes.body.data.paymentStatus, MarketplacePaymentStatus.UNPAID);
+
+    const rejectedPatientUtr = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingRes.body.data.id}/payments`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-lab-facility-should-not-utr',
+          amountPaise: bookingRes.body.data.grossTotalAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: 'UTR123456',
+        },
+      }
+    );
+    assert.equal(rejectedPatientUtr.status, 409);
 
     const accepted = await sendRequest(
       baseUrl,
