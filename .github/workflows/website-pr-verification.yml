@@ -2,7 +2,9 @@ name: Website Pull Request Verification
 
 on:
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - staging/render-free-backend
     paths:
       - 'website/**'
       - '.github/workflows/website-pr-verification.yml'
