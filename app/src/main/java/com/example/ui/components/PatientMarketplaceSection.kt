@@ -836,6 +836,15 @@ fun PatientMarketplaceSection(
                 fontSize = 11.sp,
                 color = TealDark
               )
+              if (selectedLabDeliveryMode == "CLINIC_OR_FACILITY") {
+                Text(
+                  text = if (isHindi) "लैब का पता: ${partner.clinicAddress ?: "लैब ने अभी पता प्रकाशित नहीं किया है। घर से सैंपल कलेक्शन चुनें।"}" else "Laboratory address: ${partner.clinicAddress ?: "The lab has not published its visit address. Choose home sample collection."}",
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = TextDark,
+                  modifier = Modifier.testTag("marketplace_lab_clinic_address")
+                )
+              }
             }
 
             // Slot selection chips
@@ -891,6 +900,10 @@ fun PatientMarketplaceSection(
             )
 
             suspend fun executeConfirmedMarketplaceBooking(slotId: String) {
+              if (partner.partnerCategory == "LABORATORY" && selectedLabDeliveryMode == "CLINIC_OR_FACILITY" && partner.clinicAddress.isNullOrBlank()) {
+                actionFeedbackBanner = false to (if (isHindi) "लैब ने अपना पता प्रकाशित नहीं किया है। कृपया घर से सैंपल कलेक्शन चुनें।" else "The lab has not published its visit address. Please choose home sample collection.")
+                return
+              }
               if (partner.partnerCategory == "LABORATORY" && selectedLabDeliveryMode == "SAMPLE_PICKUP" && bookingAddressInput.trim().length < 5) {
                 actionFeedbackBanner = false to (if (isHindi) "घर से सैंपल कलेक्शन के लिए पूरा पता लिखना जरूरी है।" else "A complete home address is required for sample collection.")
                 return
