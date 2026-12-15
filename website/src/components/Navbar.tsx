@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { ADMIN_CONSOLE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { LanguageMode, ServiceRouteKey } from '../i18n/translations';
@@ -74,7 +73,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             <button type="button" className="lang-toggle-btn" onClick={cycleLanguage} title="Switch language">{languageLabel}</button>
             {user ? <div className="nav-user-actions"><span className="badge badge-gold nav-user-badge">{user.fullName} ({user.role})</span><button type="button" className="nav-link-btn" onClick={() => { setMenuOpen(false); void logout(); }}>{t('लॉगआउट', 'Logout')}</button></div> :
               <button type="button" className={`nav-link-btn nav-login ${active('AUTH')}`} onClick={() => navigate({ page: 'AUTH', initialMode: 'LOGIN' })}>{t('लॉगिन / पंजीकरण', 'Login / Register')}</button>}
-            <a href={ADMIN_CONSOLE_URL} className="nav-link-btn nav-admin" title="Admin Console">{t('प्रशासन', 'Admin')}</a>
           </nav>
         </div>
       </header>
