@@ -942,11 +942,79 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           partnerProfileId: lab.profileId,
           serviceCatalogId: lab.serviceId,
           availabilitySlotId: lab.slotId,
+          labCollectionMode: 'HOME_SAMPLE_PICKUP',
         },
       }
     );
     assert.equal(missingLabAddress.status, 400);
     assert.match(String(missingLabAddress.body.message ?? missingLabAddress.body.error?.message ?? missingLabAddress.body.error ?? ''), /service address is required/i);
+  });
+
+  it('records lab facility cash without rewinding booking status and only marks paid after Finance verification', async () => {
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const patient = await seedPatientWithConsent('LabFacilityCash');
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-lab-facility-cash-01',
+          partnerProfileId: lab.profileId,
+          serviceCatalogId: lab.serviceId,
+          availabilitySlotId: lab.slotId,
+          labCollectionMode: 'FACILITY_VISIT',
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    assert.equal(bookingRes.body.data.deliveryMode, ServiceDeliveryMode.CLINIC_OR_FACILITY);
+    assert.equal(bookingRes.body.data.paymentMode, 'CASH_AT_FACILITY');
+    assert.equal(bookingRes.body.data.bookingStatus, MarketplaceBookingStatus.CONFIRMED);
+    assert.equal(bookingRes.body.data.paymentStatus, MarketplacePaymentStatus.UNPAID);
+
+    const accepted = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingRes.body.data.id}/respond`,
+      { token: lab.partnerActor.token, body: { decision: 'ACCEPT' } }
+    );
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.body.data.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+
+    const receipt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingRes.body.data.id}/cash-receipts`,
+      { token: lab.partnerActor.token, body: { idempotencyKey: 'idem-lab-cash-receipt-01' } }
+    );
+    assert.equal(receipt.status, 201);
+    assert.equal(receipt.body.data.channelType, PaymentChannelType.CASH_AT_FACILITY);
+    assert.match(String(receipt.body.data.cashReceiptNumber), /^AYU-CASH-/);
+    assert.equal(receipt.body.data.verificationStatus, PaymentVerificationStatus.PENDING);
+    assert.equal(receipt.body.data.externalReferenceUtr, null);
+
+    const refreshed = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/patient/marketplace/bookings/${bookingRes.body.data.id}`,
+      { token: patient.token }
+    );
+    assert.equal(refreshed.status, 200);
+    assert.equal(refreshed.body.data.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+    assert.equal(refreshed.body.data.paymentStatus, MarketplacePaymentStatus.PAYMENT_PENDING_VERIFICATION);
+
+    const verified = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${receipt.body.data.id}/verify`,
+      { token: lab.financeAdmin.token, body: { decision: 'VERIFY' } }
+    );
+    assert.equal(verified.status, 200);
+    assert.equal(verified.body.data.booking.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+    assert.equal(verified.body.data.booking.paymentStatus, MarketplacePaymentStatus.PAID_VERIFIED);
+    assert.equal(verified.body.data.settlement.settlementStatus, MarketplaceSettlementStatus.HELD_IN_ESCROW);
   });
 
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {
