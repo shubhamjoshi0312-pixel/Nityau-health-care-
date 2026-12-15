@@ -385,13 +385,34 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
           </button>
           <div>
             <h1 style={{ fontSize: '1.35rem', margin: 0 }}>
-              {t('आयुव्द्वार पार्टनर पोर्टल', 'AYUVDWAR Healthcare Partner Portal')}
+              {user?.role === 'DOCTOR'
+                ? t('डॉक्टर पोर्टल', 'Doctor Portal')
+                : user?.role === 'LAB'
+                  ? t('लैब पार्टनर पोर्टल', 'Laboratory Partner Portal')
+                  : user?.role === 'PHLEBOTOMIST'
+                    ? t('सैंपल कलेक्शन पोर्टल', 'Sample Collection Portal')
+                    : user?.role === 'PHARMACY'
+                      ? t('फार्मेसी पोर्टल', 'Pharmacy Portal')
+                      : user?.role === 'DELIVERY'
+                        ? t('डिलीवरी पार्टनर पोर्टल', 'Delivery Partner Portal')
+                        : user?.role === 'HOSPITAL'
+                          ? t('अस्पताल पोर्टल', 'Hospital Portal')
+                          : t('होम-केयर पार्टनर पोर्टल', 'Home Care Partner Portal')}
             </h1>
             <span style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
-              {t(
-                'डॉक्टर, पैथोलॉजी लैब, फ्लेबोटोमिस्ट, फार्मेसी और नर्सिंग पार्टनर KYC, पेआउट व बुकिंग प्रबंधन',
-                'KYC onboarding, payout accounts, service catalog pricing, time slots, and booking execution'
-              )}
+              {user?.role === 'DOCTOR'
+                ? t('डॉक्टर प्रोफ़ाइल, परामर्श सेवाएँ, उपलब्ध समय और मरीजों की बुकिंग', 'Doctor profile, consultation services, availability, and patient appointments')
+                : user?.role === 'LAB'
+                  ? t('लैब टेस्ट, टेस्ट की कीमतें, सैंपल बुकिंग, रिपोर्ट और पेआउट', 'Lab tests, test pricing, sample bookings, reports, and payouts')
+                  : user?.role === 'PHLEBOTOMIST'
+                    ? t('सैंपल कलेक्शन, निर्धारित विज़िट और बुकिंग', 'Sample collection visits and assigned bookings')
+                    : user?.role === 'PHARMACY'
+                      ? t('दवाइयों की सूची, ऑर्डर और डिलीवरी', 'Medicine listings, orders, and delivery')
+                      : user?.role === 'DELIVERY'
+                        ? t('डिलीवरी कार्य और सौंपे गए ऑर्डर', 'Delivery tasks and assigned orders')
+                        : user?.role === 'HOSPITAL'
+                          ? t('अस्पताल सेवाएँ, उपलब्धता और मरीजों की बुकिंग', 'Hospital services, availability, and patient bookings')
+                          : t('होम-केयर सेवाएँ, उपलब्ध समय और मरीजों की बुकिंग', 'Home-care services, availability, and patient bookings')}
             </span>
           </div>
         </div>
