@@ -324,7 +324,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           <span className="badge badge-gold">{b.bookingStatus}</span>
                           <span
                             className={`badge ${
-                              b.paymentStatus === 'CAPTURED_VERIFIED'
+                              b.paymentStatus === 'PAID_VERIFIED' || b.paymentStatus === 'CAPTURED_VERIFIED'
                                 ? 'badge-verified'
                                 : 'badge-warning'
                             }`}
