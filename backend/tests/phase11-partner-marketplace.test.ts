@@ -929,7 +929,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(doctorBooking.status, 201);
 
-    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB, homeVisitFeePaise: 12000 });
     const labPatient = await seedPatientWithConsent('SamplePickupAddress');
     const missingLabAddress = await sendRequest(
       baseUrl,
@@ -968,10 +968,11 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(homeLabBooking.status, 201);
     assert.equal(homeLabBooking.body.data.deliveryMode, ServiceDeliveryMode.SAMPLE_PICKUP);
     assert.equal(homeLabBooking.body.data.paymentMode, 'MANUAL_UPI_UTR');
+    assert.equal(homeLabBooking.body.data.quotedHomeVisitFeePaise, 12000);
   });
 
   it('records lab facility cash without rewinding booking status and only marks paid after Finance verification', async () => {
-    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB, homeVisitFeePaise: 12000 });
     const patient = await seedPatientWithConsent('LabFacilityCash');
     const bookingRes = await sendRequest(
       baseUrl,
@@ -993,6 +994,8 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(bookingRes.body.data.paymentMode, 'CASH_AT_FACILITY');
     assert.equal(bookingRes.body.data.bookingStatus, MarketplaceBookingStatus.CONFIRMED);
     assert.equal(bookingRes.body.data.paymentStatus, MarketplacePaymentStatus.UNPAID);
+    assert.equal(bookingRes.body.data.quotedHomeVisitFeePaise, 0);
+    assert.equal(bookingRes.body.data.grossTotalAmountPaise, bookingRes.body.data.quotedBasePricePaise);
 
     const rejectedPatientUtr = await sendRequest(
       baseUrl,
