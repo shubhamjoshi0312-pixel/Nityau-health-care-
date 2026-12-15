@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ApiClientError } from '../api/client';
+import { ApiClientError, generateIdempotencyKey } from '../api/client';
 import { labPartnerApi, type LabEligibleBooking, type LabMasterTest, type LabTestSelection } from '../api/lab-partner.api';
 import { partnerApi } from '../api/partner.api';
 import type { PartnerWorkspaceOverview } from '../api/types';
@@ -45,6 +45,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [category, setCategory] = useState('ALL');
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState('');
+  const [cashReceiptIdempotencyKeys, setCashReceiptIdempotencyKeys] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [accepting, setAccepting] = useState(false);
@@ -267,8 +268,19 @@ export const LabPartnerWorkspace: React.FC = () => {
       'क्या मरीज से ' + amountLabel + ' नकद वास्तव में प्राप्त हो गए हैं? पुष्टि के बाद रसीद जारी होगी।',
       'Have you actually received ' + amountLabel + ' in cash from the patient? A receipt will be issued after confirmation.'
     ))) return;
-    await runAction(booking.bookingId, () => partnerApi.recordLabCashReceipt(booking.bookingId, { amountPaise }),
+    const idempotencyKey = cashReceiptIdempotencyKeys[booking.bookingId] || generateIdempotencyKey('lab-cash');
+    if (!cashReceiptIdempotencyKeys[booking.bookingId]) {
+      setCashReceiptIdempotencyKeys((old) => ({ ...old, [booking.bookingId]: idempotencyKey }));
+    }
+    const success = await runAction(booking.bookingId, () => partnerApi.recordLabCashReceipt(booking.bookingId, { amountPaise, idempotencyKey }),
       t('नकद भुगतान दर्ज हो गया और रसीद जारी कर दी गई।', 'Cash payment recorded and receipt issued.'));
+    if (success) {
+      setCashReceiptIdempotencyKeys((old) => {
+        const next = { ...old };
+        delete next[booking.bookingId];
+        return next;
+      });
+    }
   };
 
   const startBooking = async (bookingId: string) => {
