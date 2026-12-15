@@ -3213,6 +3213,31 @@ export class MarketplaceService {
           },
         });
 
+        if (entry.channelType === PaymentChannelType.CASH_AT_FACILITY) {
+          // A rejected cash receipt is not a reason to cancel the appointment or
+          // release capacity. Preserve the lab's current service workflow.
+          const updatedBooking = await tx.marketplaceBooking.update({
+            where: { id: booking.id },
+            data: { paymentStatus: MarketplacePaymentStatus.UNPAID },
+          });
+          await auditService.record(
+            {
+              actorId: adminActor.userId,
+              action: AuditAction.MARKETPLACE_PAYMENT_FAILED,
+              resourceType: 'PaymentLedgerEntry',
+              resourceId: entry.id,
+              details: {
+                bookingId: booking.id,
+                channelType: entry.channelType,
+                cashReceiptNumber: entry.cashReceiptNumber,
+                rejectionReason: updatedEntry.rejectionReason,
+              },
+            },
+            tx
+          );
+          return { entry: updatedEntry, booking: updatedBooking, settlement: null, autoRefundRequest: null };
+        }
+
         const slot = await tx.partnerAvailabilitySlot.findUnique({
           where: { id: booking.availabilitySlotId },
         });
@@ -3314,7 +3339,10 @@ export class MarketplaceService {
       const updatedBooking = await tx.marketplaceBooking.update({
         where: { id: booking.id },
         data: {
-          bookingStatus: MarketplaceBookingStatus.CONFIRMED,
+          // Cash verification must never rewind a lab booking's service lifecycle.
+          bookingStatus: entry.channelType === PaymentChannelType.CASH_AT_FACILITY
+            ? booking.bookingStatus
+            : MarketplaceBookingStatus.CONFIRMED,
           paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED,
           settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
         },
