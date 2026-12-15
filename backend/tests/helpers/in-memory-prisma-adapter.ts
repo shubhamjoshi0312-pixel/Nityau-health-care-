@@ -1248,6 +1248,17 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     existingId?: string
   ): void {
     const store = this.marketplaceStores[table];
+    if (table === 'labCashReceipt') {
+      if (!this.marketplaceStores.marketplaceBooking.has(String(candidate.bookingId))) {
+        throw createForeignKeyConstraintError('bookingId');
+      }
+      if (!this.usersById.has(String(candidate.receivedByUserId))) {
+        throw createForeignKeyConstraintError('receivedByUserId');
+      }
+      if (!Number.isInteger(candidate.amountPaise) || candidate.amountPaise <= 0) {
+        throw createCheckConstraintError('LabCashReceipt_amountPaise_check');
+      }
+    }
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
