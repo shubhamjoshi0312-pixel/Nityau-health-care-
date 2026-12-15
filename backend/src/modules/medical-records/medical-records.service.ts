@@ -1361,17 +1361,23 @@ export class MedicalRecordsService {
       orderBy: { createdAt: 'desc' },
     });
 
-    const items = [];
-    for (const doc of docs) {
-      const patient = await prisma.patient.findUnique({
-        where: { id: doc.patientId },
-      });
-      items.push({
+    const patientIds = Array.from(new Set(docs.map((doc) => doc.patientId)));
+    const patients = patientIds.length > 0
+      ? await prisma.patient.findMany({
+          where: { id: { in: patientIds } },
+          select: { id: true, patientId: true, fullName: true },
+        })
+      : [];
+    const patientsById = new Map(patients.map((patient) => [patient.id, patient]));
+
+    const items = docs.map((doc) => {
+      const patient = patientsById.get(doc.patientId);
+      return {
         ...this.formatDocumentResponse(doc),
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
-      });
-    }
+      };
+    });
 
     return {
       labPartnerProfileId: labProfile.id,
