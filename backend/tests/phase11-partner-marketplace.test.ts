@@ -1053,6 +1053,55 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(verified.body.data.settlement.settlementStatus, MarketplaceSettlementStatus.HELD_IN_ESCROW);
   });
 
+  it('rejecting a lab cash receipt preserves the accepted booking and reserved slot', async () => {
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const patient = await seedPatientWithConsent('LabCashReject');
+    const booking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-lab-cash-reject-booking',
+          partnerProfileId: lab.profileId,
+          serviceCatalogId: lab.serviceId,
+          availabilitySlotId: lab.slotId,
+          labCollectionMode: 'FACILITY_VISIT',
+        },
+      }
+    );
+    assert.equal(booking.status, 201);
+    const accepted = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${booking.body.data.id}/respond`,
+      { token: lab.partnerActor.token, body: { decision: 'ACCEPT' } }
+    );
+    assert.equal(accepted.status, 200);
+    const receipt = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${booking.body.data.id}/cash-receipts`,
+      { token: lab.partnerActor.token, body: { idempotencyKey: 'idem-lab-cash-reject-receipt' } }
+    );
+    assert.equal(receipt.status, 201);
+    const rejected = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${receipt.body.data.id}/verify`,
+      {
+        token: lab.financeAdmin.token,
+        body: { decision: 'REJECT', rejectionReason: 'Receipt needs correction' },
+      }
+    );
+    assert.equal(rejected.status, 200);
+    assert.equal(rejected.body.data.booking.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
+    assert.equal(rejected.body.data.booking.paymentStatus, MarketplacePaymentStatus.UNPAID);
+    const slot = await prisma.partnerAvailabilitySlot.findUnique({ where: { id: lab.slotId } });
+    assert.equal(slot?.bookedCount, 1);
+  });
+
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot({
       role: UserRole.DOCTOR,
