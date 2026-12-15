@@ -228,6 +228,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         partnerProfileId: selectedItem.partner.id,
         serviceCatalogId: selectedItem.service.id,
         availabilitySlotId: selectedSlotId,
+        paymentMethod: selectedItem.partner.partnerCategory === 'LABORATORY' && selectedItem.service.deliveryMode === 'CLINIC_OR_FACILITY' ? 'CASH_AT_LAB' : 'MANUAL_UPI_UTR',
         patientAddress: bookingAddress || undefined,
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
@@ -660,6 +661,13 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 )}
                 )
               </p>
+
+              {selectedItem.partner.partnerCategory === 'LABORATORY' && selectedItem.service.deliveryMode === 'CLINIC_OR_FACILITY' && (
+                <div className="alert alert-info" role="note" style={{ marginBottom: '1rem' }}>
+                  <strong>{t('लैब पर जाकर जाँच — भुगतान लैब काउंटर पर नकद करें।', 'Lab visit — pay cash at the laboratory counter.')}</strong>
+                  <div>{t('इस बुकिंग पर ऑनलाइन UPI भुगतान या 15 मिनट की भुगतान समय-सीमा नहीं होगी। लैब नकद मिलने पर आपको रसीद देगी।', 'Online UPI payment and the 15-minute payment timer do not apply. The laboratory will issue a receipt after receiving cash.')}</div>
+                </div>
+              )}
 
               {bookingError && (
                 <div className="alert alert-error" role="alert">
