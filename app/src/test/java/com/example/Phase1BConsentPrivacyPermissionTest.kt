@@ -642,6 +642,8 @@ class Phase1BConsentPrivacyPermissionTest {
     // Select slot & open booking checkout
     composeRule.onNodeWithTag("marketplace_select_service_btn_svc_doc_1b").performScrollTo().performClick()
     composeRule.waitForIdle()
+    // Home-visit bookings require a usable address before consent can be requested.
+    composeRule.onNodeWithTag("marketplace_booking_address_input").performScrollTo().performTextInput("1 Test Street, Todabhim")
 
     // Click Review Consent & Book — must NOT silently grant consent or create booking
     composeRule.onNodeWithTag("marketplace_confirm_booking_btn").performScrollTo().performClick()
@@ -697,6 +699,7 @@ class Phase1BConsentPrivacyPermissionTest {
     // Subsequent booking attempt must re-prompt for consent and NOT auto-create booking
     composeRule.onNodeWithTag("marketplace_select_service_btn_svc_doc_1b").performScrollTo().performClick()
     composeRule.waitForIdle()
+    composeRule.onNodeWithTag("marketplace_booking_address_input").performScrollTo().performTextInput("1 Test Street, Todabhim")
     composeRule.onNodeWithTag("marketplace_confirm_booking_btn").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("contextual_consent_dialog_MARKETPLACE_SERVICE_DELIVERY").assertIsDisplayed()
