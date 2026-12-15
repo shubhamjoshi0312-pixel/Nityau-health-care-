@@ -519,10 +519,12 @@ class BackendMarketplaceRepository(
       return RemoteMarketplacePaymentDto(
         id = json.optString("id", ""),
         bookingId = json.optString("bookingId", ""),
-        paymentChannel = json.optString("paymentChannel", "MANUAL_UTR_VERIFIED"),
+        paymentChannel = json.optString("paymentChannel", json.optString("channelType", "MANUAL_UTR_VERIFIED")),
         amountPaise = json.optLong("amountPaise", 0L),
         currency = json.optString("currency", "INR"),
-        utrOrBankReference = json.optString("utrOrBankReference").takeIf { it.isNotBlank() && it != "null" },
+        utrOrBankReference = (json.optString("utrOrBankReference").takeIf { it.isNotBlank() && it != "null" }
+          ?: json.optString("externalReferenceUtr").takeIf { it.isNotBlank() && it != "null" }
+          ?: json.optString("cashReceiptNumber").takeIf { it.isNotBlank() && it != "null" }),
         gatewayPaymentId = json.optString("gatewayPaymentId").takeIf { it.isNotBlank() && it != "null" },
         verificationStatus = json.optString("verificationStatus", "PAYMENT_PENDING_VERIFICATION"),
         verificationNotes = json.optString("verificationNotes").takeIf { it.isNotBlank() && it != "null" },
@@ -919,6 +921,26 @@ class BackendMarketplaceRepository(
         val paymentObj = json.optJSONObject("paymentRecord") ?: json
         parsePaymentJson(paymentObj)
       }
+    )
+  }
+
+  suspend fun recordLabFacilityCashReceived(
+    bookingId: String,
+    idempotencyKey: String = "lab_cash_${UUID.randomUUID()}",
+    receiptNotes: String? = null
+  ): BackendApiResult<RemoteMarketplacePaymentDto> {
+    require(bookingId.isNotBlank()) { "bookingId must not be blank" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      put("idempotencyKey", idempotencyKey)
+      if (!receiptNotes.isNullOrBlank()) put("receiptNotes", receiptNotes.trim())
+    }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/partner/marketplace/bookings/${bookingId.trim()}/cash-receipts",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = ::parsePaymentJson
     )
   }
 
