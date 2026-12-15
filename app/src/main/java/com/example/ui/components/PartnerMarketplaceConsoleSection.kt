@@ -1226,6 +1226,13 @@ fun PartnerMarketplaceConsoleSection(
                         b.cashReceiptNumber?.let { receiptNo ->
                           Text(text = if (isHindi) "रसीद नंबर: $receiptNo" else "Receipt No: $receiptNo", fontSize = 12.sp, color = SuccessGreen, modifier = Modifier.testTag("partner_cash_receipt_number_${b.id}"))
                         }
+                        if (b.cashReceiptNumber != null) {
+                          Text(
+                            text = if (isHindi) "यह नकद लैब ने सीधे प्राप्त किया है; इसे दोबारा payout नहीं किया जाएगा। प्लेटफ़ॉर्म कमीशन हिसाब में दर्ज है।" else "The lab collected this cash directly; it will not be paid out again. Platform commission is recorded in the ledger.",
+                            fontSize = 10.sp,
+                            color = WarningAmber
+                          )
+                        }
                       }
                       b.patientAddress?.let { addr ->
                         Text(
