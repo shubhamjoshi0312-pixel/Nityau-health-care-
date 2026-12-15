@@ -1,6 +1,5 @@
 import {
   AuditAction,
-  BookingPaymentMode,
   CommissionScopeType,
   ConsentPurpose,
   DisputeTicketStatus,
@@ -2382,8 +2381,8 @@ export class MarketplaceService {
             availabilitySlotId: slot.id,
             deliveryMode: selectedDeliveryMode,
             paymentMode: isLabFacilityCash
-              ? BookingPaymentMode.CASH_AT_FACILITY
-              : BookingPaymentMode.MANUAL_UPI_UTR,
+              ? 'CASH_AT_FACILITY'
+              : 'MANUAL_UPI_UTR',
             startDateTime: slot.slotStartTime,
             endDateTime: slot.slotEndTime,
             patientAddressEncrypted: input.patientAddress
@@ -3075,7 +3074,7 @@ export class MarketplaceService {
         if (
           !booking ||
           booking.partnerCategorySnapshot !== PartnerCategory.LABORATORY ||
-          booking.paymentMode !== BookingPaymentMode.CASH_AT_FACILITY ||
+          booking.paymentMode !== 'CASH_AT_FACILITY' ||
           booking.deliveryMode !== ServiceDeliveryMode.CLINIC_OR_FACILITY
         ) {
           throw new AppError('Cash at facility is not enabled for this booking', 400, ErrorCodes.VALIDATION_ERROR);
