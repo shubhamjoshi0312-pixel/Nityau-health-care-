@@ -850,9 +850,15 @@ fun PartnerMarketplaceConsoleSection(
                   fontWeight = FontWeight.SemiBold,
                   color = TextDark
                 )
+                if (isDoctorPartner) {
+                  Text(
+                    text = if (isHindi) "वीडियो परामर्श अभी चालू नहीं है। सुरक्षित वीडियो कॉल सुविधा जुड़ने के बाद उपलब्ध होगी।" else "Video consultation is not active yet. It will be available after secure video calling is integrated.",
+                    fontSize = 11.sp,
+                    color = TextMuted
+                  )
+                }
                 (if (isDoctorPartner) listOf(
                   "CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक में परामर्श" else "Clinic consultation"),
-                  "TELECONSULTATION" to (if (isHindi) "वीडियो परामर्श" else "Video consultation"),
                   "HOME_VISIT" to (if (isHindi) "घर पर डॉक्टर विज़िट" else "Doctor home visit")
                 ) else listOf(
                   "HOME_VISIT" to (if (isHindi) "घर पर सेवा" else "Home visit"),

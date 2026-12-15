@@ -378,13 +378,13 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     <>
                       <option value="CLINIC_OR_FACILITY">{t('क्लिनिक में परामर्श', 'Clinic consultation')}</option>
                       <option value="HOME_VISIT">{t('घर पर डॉक्टर विज़िट', 'Doctor home visit')}</option>
-                      <option value="TELECONSULTATION">{t('वीडियो परामर्श', 'Video consultation')}</option>
+                      <option value="TELECONSULTATION" disabled>{t('वीडियो परामर्श अभी उपलब्ध नहीं है', 'Video consultation is not available yet')}</option>
                     </>
                   ) : (
                     <>
                       <option value="CLINIC_OR_FACILITY">{t('क्लिनिक / केंद्र विज़िट', 'Clinic / center visit')}</option>
                       <option value="HOME_VISIT">{t('घर पर सेवा', 'Home visit')}</option>
-                      <option value="TELECONSULTATION">{t('वीडियो परामर्श', 'Video consultation')}</option>
+                      <option value="TELECONSULTATION" disabled>{t('वीडियो परामर्श अभी उपलब्ध नहीं है', 'Video consultation is not available yet')}</option>
                       <option value="SAMPLE_PICKUP">{t('घर से सैंपल संग्रह', 'Home sample collection')}</option>
                       <option value="MEDICINE_DELIVERY">{t('दवा की होम डिलीवरी', 'Medicine delivery')}</option>
                     </>
