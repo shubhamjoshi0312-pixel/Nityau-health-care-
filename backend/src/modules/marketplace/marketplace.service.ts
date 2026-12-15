@@ -3532,9 +3532,60 @@ export class MarketplaceService {
           bookingStatus: MarketplaceBookingStatus.PARTNER_REJECTED,
           cancelledAt: new Date(),
           cancelledByUserId: partnerActor.userId,
-          cancellationReason: input.reason ?? 'Rejected by partner',
+          cancellationReason: input.rejectionReason ?? input.reason ?? 'Rejected by partner',
         },
       });
+
+      // A partner rejection after verified collection must enter the existing admin refund queue.
+      // Never auto-disburse money here: Finance/Super Admin still verifies and records the refund UTR.
+      const remainingRefundablePaise =
+        booking.grossTotalAmountPaise - booking.refundedGrossAmountPaise;
+      if (
+        (booking.paymentStatus === MarketplacePaymentStatus.PAID_VERIFIED ||
+          booking.paymentStatus === MarketplacePaymentStatus.PARTIALLY_REFUNDED) &&
+        remainingRefundablePaise > 0
+      ) {
+        const refundIdempotencyKey = `auto-partner-reject-refund:${booking.id}`;
+        const existingAutoRefund = await tx.refundRequest.findUnique({
+          where: { idempotencyKey: refundIdempotencyKey },
+        });
+        if (!existingAutoRefund) {
+          const autoRefund = await tx.refundRequest.create({
+            data: {
+              bookingId: booking.id,
+              idempotencyKey: refundIdempotencyKey,
+              requestedByUserId: partnerActor.userId,
+              allocationMode: RefundAllocationMode.PROPORTIONAL,
+              requestedAmountPaise: remainingRefundablePaise,
+              reason: `Automatic remaining-balance refund queued because assigned partner rejected booking: ${input.rejectionReason ?? input.reason ?? 'Rejected by partner'}`,
+              refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED,
+            },
+          });
+          tracker.acquire(LockLevel.L16_REFUND_REQUEST, 'RefundRequest', autoRefund.id);
+          await tx.marketplaceBooking.update({
+            where: { id: booking.id },
+            data: {
+              paymentStatus: MarketplacePaymentStatus.REFUND_PENDING,
+              refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED,
+            },
+          });
+          await auditService.record(
+            {
+              actorId: partnerActor.userId,
+              action: AuditAction.MARKETPLACE_REFUND_REQUESTED,
+              resourceType: 'RefundRequest',
+              resourceId: autoRefund.id,
+              details: {
+                bookingId: booking.id,
+                requestedAmountPaise: remainingRefundablePaise,
+                reason: 'PARTNER_REJECTED',
+              },
+            },
+            tx
+          );
+        }
+      }
+
       await auditService.record(
         {
           actorId: partnerActor.userId,
