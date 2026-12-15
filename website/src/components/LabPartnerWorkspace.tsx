@@ -332,7 +332,7 @@ export const LabPartnerWorkspace: React.FC = () => {
                 <div style={{ margin: '.45rem 0', padding: '.65rem', borderRadius: '8px', background: 'var(--nitya-soft-sage)' }}>
                   <p style={{ margin: 0 }}>{t('लैब पर भुगतान', 'Pay at lab')} · {booking.grossTotalAmountPaise == null ? '—' : formatPaiseToInr(Number(booking.grossTotalAmountPaise))}</p>
                   <p style={{ margin: '.25rem 0', fontSize: '.88rem' }}>{t('भुगतान स्थिति:', 'Payment status:')} {booking.paymentStatus ?? 'UNPAID'}</p>
-                  {booking.paymentStatus === 'UNPAID' && ['PARTNER_ACCEPTED', 'IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'COMPLETED'].includes(booking.bookingStatus) && (
+                  {booking.paymentStatus === 'UNPAID' && ['PARTNER_ACCEPTED', 'IN_PROGRESS'].includes(booking.bookingStatus) && (
                     <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void recordCashReceived(booking.bookingId)}>
                       {t('नकद प्राप्त हुआ — दर्ज करें', 'Cash received — Record receipt')}
                     </button>
