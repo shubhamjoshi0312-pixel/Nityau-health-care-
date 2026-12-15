@@ -64,6 +64,7 @@ type MarketplaceTableKey =
   | 'marketplaceBooking'
   | 'bookingRescheduleReceipt'
   | 'paymentLedgerEntry'
+  | 'labCashReceipt'
   | 'paymentWebhookEventReceipt'
   | 'platformRefundReserveAccount'
   | 'platformRefundReserveLedger'
@@ -90,6 +91,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'marketplaceBooking',
   'bookingRescheduleReceipt',
   'paymentLedgerEntry',
+  'labCashReceipt',
   'paymentWebhookEventReceipt',
   'platformRefundReserveAccount',
   'platformRefundReserveLedger',
@@ -211,6 +213,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     marketplaceBooking: new Map(),
     bookingRescheduleReceipt: new Map(),
     paymentLedgerEntry: new Map(),
+    labCashReceipt: new Map(),
     paymentWebhookEventReceipt: new Map(),
     platformRefundReserveAccount: new Map(),
     platformRefundReserveLedger: new Map(),
@@ -1365,6 +1368,10 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         if (row.rescheduleIdempotencyKey === candidate.rescheduleIdempotencyKey) {
           throw createUniqueConstraintError(['rescheduleIdempotencyKey']);
         }
+      } else if (table === 'labCashReceipt') {
+        if (row.bookingId === candidate.bookingId) throw createUniqueConstraintError(['bookingId']);
+        if (row.idempotencyKey === candidate.idempotencyKey) throw createUniqueConstraintError(['idempotencyKey']);
+        if (row.receiptNumber === candidate.receiptNumber) throw createUniqueConstraintError(['receiptNumber']);
       } else if (table === 'paymentLedgerEntry') {
         if (row.idempotencyKey === candidate.idempotencyKey) {
           throw createUniqueConstraintError(['idempotencyKey']);
@@ -1549,6 +1556,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     } else if (table === 'marketplaceBooking') {
       checkRef('bookingRescheduleReceipt', 'bookingId');
       checkRef('paymentLedgerEntry', 'bookingId');
+      checkRef('labCashReceipt', 'bookingId');
       checkRef('paymentWebhookEventReceipt', 'bookingId');
       checkRef('refundRequest', 'bookingId');
       checkRef('partnerSettlementLedger', 'bookingId');
@@ -1830,6 +1838,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   marketplaceBooking = this.createMarketplaceDelegate('marketplaceBooking');
   bookingRescheduleReceipt = this.createMarketplaceDelegate('bookingRescheduleReceipt');
   paymentLedgerEntry = this.createMarketplaceDelegate('paymentLedgerEntry');
+  labCashReceipt = this.createMarketplaceDelegate('labCashReceipt');
   paymentWebhookEventReceipt = this.createMarketplaceDelegate('paymentWebhookEventReceipt');
   platformRefundReserveAccount = this.createMarketplaceDelegate('platformRefundReserveAccount');
   platformRefundReserveLedger = this.createMarketplaceDelegate('platformRefundReserveLedger');
