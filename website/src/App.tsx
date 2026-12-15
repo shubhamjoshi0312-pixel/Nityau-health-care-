@@ -31,7 +31,7 @@ const MedicalMemoryPage = lazy(() =>
 );
 
 const AppContent: React.FC = () => {
-  const { user, isInitializing } = useAuth();
+  const { user, isInitializing, initializationError, retryInitialization } = useAuth();
   const [route, setRoute] = useState<AppPageRoute>(() => {
     if (typeof window !== 'undefined' && window.history.state?.ayuvdwarRoute) {
       return window.history.state.ayuvdwarRoute as AppPageRoute;
@@ -71,6 +71,26 @@ const AppContent: React.FC = () => {
           <Navbar currentRoute={route} onNavigate={handleNavigate} />
 
           <main className="main-container" style={{ flex: 1, width: '100%' }}>
+            {initializationError && !user && (
+              <section
+                className="card"
+                role="alert"
+                style={{ marginBottom: '1rem', padding: '1rem' }}
+              >
+                <p style={{ marginTop: 0 }}>
+                  आपका पिछला लॉगिन अभी सत्यापित नहीं हो सका। इसका अर्थ यह नहीं है कि आपको लॉगआउट कर दिया गया है।
+                  कृपया इंटरनेट/सर्वर उपलब्ध होने पर पुनः प्रयास करें।
+                </p>
+                <p style={{ overflowWrap: 'anywhere' }}>{initializationError}</p>
+                <button
+                  type="button"
+                  onClick={() => void retryInitialization()}
+                  disabled={isInitializing}
+                >
+                  {isInitializing ? 'जाँच जारी है…' : 'पुनः प्रयास करें'}
+                </button>
+              </section>
+            )}
             <Suspense
               fallback={
                 <div className="card" style={{ textAlign: 'center', padding: '2.5rem' }}>

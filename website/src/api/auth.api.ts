@@ -47,12 +47,11 @@ export const authApi = {
   },
 
   async logout(): Promise<void> {
-    try {
-      await apiRequest<{ message: string }>('/auth/logout', {
-        method: 'POST',
-      });
-    } finally {
-      clearInMemorySession();
-    }
+    // Keep the local token if the request fails: the server may not have
+    // revoked the session or cleared its HttpOnly cookie yet.
+    await apiRequest<{ message: string }>('/auth/logout', {
+      method: 'POST',
+    });
+    clearInMemorySession();
   },
 };
