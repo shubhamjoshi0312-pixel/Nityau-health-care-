@@ -892,6 +892,63 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(crossLabEdit.status, 404);
   });
 
+  it('requires a patient address for home-visit and sample-pickup bookings', async () => {
+    const doctor = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.DOCTOR });
+    const patient = await seedPatientWithConsent('HomeAddressDoctor');
+    const missingDoctorAddress = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-home-doctor-address-missing',
+          partnerProfileId: doctor.profileId,
+          serviceCatalogId: doctor.serviceId,
+          availabilitySlotId: doctor.slotId,
+        },
+      }
+    );
+    assert.equal(missingDoctorAddress.status, 400);
+    assert.match(String(missingDoctorAddress.body.message ?? missingDoctorAddress.body.error?.message ?? missingDoctorAddress.body.error ?? ''), /service address is required/i);
+
+    const doctorBooking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-home-doctor-address-present',
+          partnerProfileId: doctor.profileId,
+          serviceCatalogId: doctor.serviceId,
+          availabilitySlotId: doctor.slotId,
+          patientAddress: 'House 12, Todabhim, Rajasthan 321611',
+        },
+      }
+    );
+    assert.equal(doctorBooking.status, 201);
+
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    const labPatient = await seedPatientWithConsent('SamplePickupAddress');
+    const missingLabAddress = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: labPatient.token,
+        body: {
+          idempotencyKey: 'idem-sample-pickup-address-missing',
+          partnerProfileId: lab.profileId,
+          serviceCatalogId: lab.serviceId,
+          availabilitySlotId: lab.slotId,
+        },
+      }
+    );
+    assert.equal(missingLabAddress.status, 400);
+    assert.match(String(missingLabAddress.body.message ?? missingLabAddress.body.error?.message ?? missingLabAddress.body.error ?? ''), /service address is required/i);
+  });
+
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot({
       role: UserRole.DOCTOR,

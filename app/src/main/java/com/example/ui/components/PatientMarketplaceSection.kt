@@ -363,7 +363,7 @@ fun PatientMarketplaceSection(
       if (selectedCategoryCode == MarketplacePartnerCategory.DOCTOR.apiCode) {
         Text(text = if (isHindi) "डॉक्टर से परामर्श का तरीका चुनें" else "Choose consultation mode", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = TextDark)
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          listOf<Pair<String?, String>>(null to (if (isHindi) "सभी" else "All"), "CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक" else "Clinic"), "TELECONSULTATION" to (if (isHindi) "वीडियो" else "Video"), "HOME_VISIT" to (if (isHindi) "घर पर विज़िट" else "Home Visit")).forEach { (mode, label) ->
+          listOf<Pair<String?, String>>(null to (if (isHindi) "सभी" else "All"), "CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक" else "Clinic"), "HOME_VISIT" to (if (isHindi) "घर पर विज़िट" else "Home Visit")).forEach { (mode, label) ->
             FilterChip(selected = deliveryModeFilterInput == mode, onClick = { deliveryModeFilterInput = mode; if (isServerSessionActive) loadCatalogAndBookings(categoryOverride = selectedCategoryCode) }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.testTag("doctor_consultation_mode_" + (mode ?: "ALL")))
           }
         }
