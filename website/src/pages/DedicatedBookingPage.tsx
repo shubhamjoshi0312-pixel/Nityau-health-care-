@@ -243,7 +243,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         partnerProfileId: selectedItem.partner.id,
         serviceCatalogId: selectedItem.service.id,
         availabilitySlotId: selectedSlotId,
-        ...(isLabBooking ? { labCollectionMode } : {}),
+        ...(isLabBooking ? { labCollectionMode: labCollectionMode as 'FACILITY_VISIT' | 'HOME_SAMPLE_PICKUP' } : {}),
         patientAddress: bookingAddress || undefined,
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
@@ -451,7 +451,15 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 <strong>{t('कुल शुल्क (Total Amount):', 'Gross Total:')}</strong>{' '}
                 {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
               </p>
-              <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
+              {createdBooking.paymentMode === 'CASH_AT_FACILITY' ? (
+                <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
+                  <h4 style={{ margin: '0 0 0.5rem' }}>{t('लैब में नकद भुगतान करें', 'Pay at the laboratory')}</h4>
+                  <p style={{ margin: 0 }}>
+                    {t('आपकी बुकिंग लैब में जाकर जाँच के लिए है। कृपया चुने हुए समय पर लैब पहुँचें और वहाँ नकद भुगतान करें। इस बुकिंग के लिए UPI से अग्रिम भुगतान न करें।', 'Your booking is for a visit to the laboratory. Please arrive at your selected time and pay cash at the lab. Do not make an advance UPI payment for this booking.')}
+                  </p>
+                </div>
+              ) : (
+                <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
                 <h4 style={{ margin: '0 0 0.5rem' }}>{t('UPI से भुगतान करें', 'Pay using UPI')}</h4>
                 <p style={{ margin: '0 0 0.5rem' }}>
                   <strong>{t('UPI ID:', 'UPI ID:')}</strong> 9314410801-2@ybl
@@ -485,7 +493,34 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 >
                   {t('मैंने भुगतान कर दिया — UTR दर्ज करें', 'I have paid — Submit UTR')}
                 </button>
-              </div>
+              
+                <p style={{ margin: '0 0 0.5rem' }}>
+                  <strong>{t('UPI ID:', 'UPI ID:')}</strong> 9314410801-2@ybl
+                  <br />
+                  <strong>{t('राशि:', 'Amount:')}</strong> {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const params = new URLSearchParams({
+                      pa: '9314410801-2@ybl',
+                      pn: 'AYUVDWAR',
+                      am: (createdBooking.grossTotalAmountPaise / 100).toFixed(2),
+                      cu: 'INR',
+                      tn: `AYUVDWAR booking ${createdBooking.id}`,
+                      tr: createdBooking.id,
+                    });
+                    window.location.href = `upi://pay?${params.toString()}`;
+                  }}
+                >
+                  {t('भुगतान के लिए UPI ऐप चुनें', 'Choose UPI App to Pay')}
+                </button>
+                <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', margin: '0.6rem 0' }}>
+                  {t('UPI ऐप से वापस आने के बाद नीचे दिए बटन से UTR दर्ज करें। केवल ऐप खुलना भुगतान की पुष्टि नहीं है।', 'After returning from your UPI app, submit the UTR below. Opening the app alone does not confirm payment.')}
+                </p>
+                </div>
+              )}
             </div>
           )}
 
