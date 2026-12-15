@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Footer } from './components/Footer';
 import { type AppPageRoute, Navbar } from './components/Navbar';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { HomePage } from './pages/HomePage';
 
@@ -30,7 +30,8 @@ const MedicalMemoryPage = lazy(() =>
   import('./pages/MedicalMemoryPage').then((m) => ({ default: m.MedicalMemoryPage }))
 );
 
-export const App: React.FC = () => {
+const AppContent: React.FC = () => {
+  const { user, isInitializing } = useAuth();
   const [route, setRoute] = useState<AppPageRoute>(() => {
     if (typeof window !== 'undefined' && window.history.state?.ayuvdwarRoute) {
       return window.history.state.ayuvdwarRoute as AppPageRoute;
@@ -47,6 +48,11 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
+    if (isInitializing || !user || route.page !== 'AUTH') return;
+    handleNavigate(user.role === 'PATIENT' ? { page: 'HOME' } : { page: 'PARTNER_ONBOARDING' });
+  }, [isInitializing, user, route.page]);
+
+  useEffect(() => {
     const handlePopState = () => {
       const previousRoute = window.history.state?.ayuvdwarRoute as AppPageRoute | undefined;
       setRoute(previousRoute || { page: 'HOME' });
@@ -56,8 +62,6 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <LanguageProvider>
-      <AuthProvider>
         <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
           <Navbar currentRoute={route} onNavigate={handleNavigate} />
 
@@ -98,9 +102,15 @@ export const App: React.FC = () => {
 
           <Footer onNavigate={handleNavigate} />
         </div>
-      </AuthProvider>
-    </LanguageProvider>
   );
 };
+
+export const App: React.FC = () => (
+  <LanguageProvider>
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
+  </LanguageProvider>
+);
 
 export default App;
