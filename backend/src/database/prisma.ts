@@ -250,6 +250,9 @@ export interface DatabaseClient {
       where: { userId?: string; patientId?: string; id?: string };
       include?: { user?: boolean };
     }): Promise<(PatientEntity & { user: UserEntity }) | null>;
+    findMany(args: {
+      where: { id: { in: string[] } };
+    }): Promise<PatientEntity[]>;
     create(args: {
       data: Partial<PatientEntity> & { userId: string; patientId: string; fullName: string };
       include?: { user?: boolean };
