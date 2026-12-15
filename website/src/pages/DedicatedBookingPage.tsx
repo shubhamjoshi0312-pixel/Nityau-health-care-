@@ -47,7 +47,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   // Active booking modal/form state
   const [selectedItem, setSelectedItem] = useState<PublicCatalogItem | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
-  const [fulfillmentMode, setFulfillmentMode] = useState<'HOME_SAMPLE_COLLECTION' | 'CENTER_VISIT'>('HOME_SAMPLE_COLLECTION');
+  const [fulfillmentMode, setFulfillmentMode] = useState<'HOME_SAMPLE_COLLECTION' | 'CENTER_VISIT' | ''>('');
   const [patientAddress, setPatientAddress] = useState('Todabhim, District Karauli, Rajasthan - 321611');
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
@@ -127,7 +127,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
   const handleSelectListing = (item: PublicCatalogItem) => {
     setSelectedItem(item);
-    setFulfillmentMode(item.service.homeCollectionAvailable ? 'HOME_SAMPLE_COLLECTION' : 'CENTER_VISIT');
+    setFulfillmentMode('');
     setSelectedSlotId(item.availableSlots[0]?.id || '');
     setBookingError(null);
     setCreatedBooking(null);
@@ -159,6 +159,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     }
 
     const isLabBooking = selectedItem.partner.partnerCategory === 'LABORATORY';
+    if (isLabBooking && !fulfillmentMode) {
+      setBookingError(t('कृपया पहले चुनें कि जाँच लैब सेंटर पर करवानी है या घर से सैंपल कलेक्शन चाहिए।', 'Please choose whether you want a lab-centre visit or home sample collection first.'));
+      return;
+    }
     const requiresAddress = isLabBooking
       ? fulfillmentMode === 'HOME_SAMPLE_COLLECTION'
       : selectedItem.service.deliveryMode === 'HOME_VISIT' ||
@@ -182,7 +186,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         partnerProfileId: selectedItem.partner.id,
         serviceCatalogId: selectedItem.service.id,
         availabilitySlotId: selectedSlotId,
-        ...(isLabBooking ? { fulfillmentMode } : {}),
+        ...(isLabBooking && fulfillmentMode ? { fulfillmentMode } : {}),
         patientAddress: patientAddress.trim() || undefined,
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
@@ -632,6 +636,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         <label><input type="radio" name="lab-fulfillment" checked={fulfillmentMode === 'CENTER_VISIT'} onChange={() => setFulfillmentMode('CENTER_VISIT')} /> {t('लैब सेंटर पर जाँच', 'Visit lab center')}</label>
                       )}
                     </div>
+                    {!fulfillmentMode && <small role="status">{t('आगे बढ़ने से पहले ऊपर दिए गए दोनों विकल्पों में से एक चुनें।', 'Select one of the options above before continuing.')}</small>}
                     <small>{t('घर से सैंपल लेने पर लागू कलेक्शन शुल्क अलग से दिखेगा।', 'Home collection fee applies only when home collection is selected.')}</small>
                   </div>
                 )}
