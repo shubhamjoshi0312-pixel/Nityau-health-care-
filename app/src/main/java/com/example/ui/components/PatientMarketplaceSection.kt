@@ -928,8 +928,8 @@ fun PatientMarketplaceSection(
                   bookingClinicalNotesInput = ""
                   actionFeedbackBanner = true to (
                     if (res.data.paymentMethod == "CASH_AT_LAB") {
-                      if (isHindi) "लैब विज़िट बुकिंग (#${res.data.id.take(8)}) पक्की हो गई। कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} लैब काउंटर पर नकद जमा करें। UPI/UTR की जरूरत नहीं है; नकद मिलने पर लैब रसीद देगी।"
-                      else "Lab visit booking (#${res.data.id.take(8)}) is confirmed. Pay ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} in cash at the lab counter. No UPI/UTR is required; the lab will issue a receipt."
+                      if (isHindi) "लैब विज़िट का अनुरोध (#${res.data.id.take(8)}) लैब को भेज दिया गया है। पहले लैब की स्वीकृति का इंतज़ार करें। स्वीकृति के बाद कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} लैब काउंटर पर नकद जमा करें। UPI/UTR की जरूरत नहीं है; नकद मिलने पर लैब रसीद देगी।"
+                      else "Lab visit request (#${res.data.id.take(8)}) has been sent to the lab. Wait for lab acceptance. After acceptance, pay ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} in cash at the lab counter. No UPI/UTR is required; the lab will issue a receipt."
                     } else if (isHindi) {
                       "बुकिंग निर्मित (#${res.data.id.take(8)}): कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (प्लेटफ़ॉर्म कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). कृपया नीचे UTR भुगतान संदर्भ जमा करें।"
                     } else {
