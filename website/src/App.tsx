@@ -107,7 +107,15 @@ const AppContent: React.FC = () => {
   const medicalRecordsEnabled = import.meta.env.VITE_ENABLE_MEDICAL_RECORDS !== 'false';
   const [route, setRoute] = useState<AppPageRoute>({ page: 'AUTH', initialMode: 'LOGIN' });
 
-  const handleNavigate = (nextRoute: AppPageRoute) => {
+  const canAccessPartnerPortal = Boolean(user && PARTNER_PORTAL_ROLES.has(user.role));
+
+  const handleNavigate = (requestedRoute: AppPageRoute) => {
+    // A patient or public account must never enter a partner workspace,
+    // even if it tries to navigate there through an old history entry or UI callback.
+    const nextRoute =
+      requestedRoute.page === 'PARTNER_ONBOARDING' && !canAccessPartnerPortal
+        ? { page: 'HOME' as const }
+        : requestedRoute;
     if (JSON.stringify(route) === JSON.stringify(nextRoute)) return;
     writeHistoryRoute(nextRoute);
     setRoute(nextRoute);
@@ -145,7 +153,10 @@ const AppContent: React.FC = () => {
 
       const fallbackRoute = defaultLandingRouteForRole(user.role);
       const nextRoute =
-        historyRoute && historyRoute.page !== 'AUTH'
+        historyRoute &&
+        historyRoute.page !== 'AUTH' &&
+        (historyRoute.page !== 'PARTNER_ONBOARDING' ||
+          PARTNER_PORTAL_ROLES.has(user.role))
           ? historyRoute
           : fallbackRoute;
       setRoute(nextRoute);
@@ -233,7 +244,13 @@ const AppContent: React.FC = () => {
     );
   }
 
-  const activeRoute = (route.page === 'AUTH' ? defaultLandingRouteForRole(user.role) : route) as Exclude<AppPageRoute, { page: 'AUTH' }>;
+  const activeRoute = (
+    route.page === 'AUTH'
+      ? defaultLandingRouteForRole(user.role)
+      : route.page === 'PARTNER_ONBOARDING' && !canAccessPartnerPortal
+        ? { page: 'HOME' as const }
+        : route
+  ) as Exclude<AppPageRoute, { page: 'AUTH' }>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
