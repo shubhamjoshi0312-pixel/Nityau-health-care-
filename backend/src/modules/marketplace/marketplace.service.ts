@@ -2249,10 +2249,27 @@ export class MarketplaceService {
           throw new AppError('Service catalog item not found for this partner', 404, ErrorCodes.RESOURCE_NOT_FOUND);
         }
 
+        const isLaboratoryService =
+          partner.partnerCategory === PartnerCategory.LABORATORY &&
+          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP;
+        if (partner.partnerCategory === PartnerCategory.LABORATORY && !isLaboratoryService) {
+          throw new AppError('Laboratory bookings must use an approved lab test service', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        if (isLaboratoryService && !input.labCollectionMode) {
+          throw new AppError('Choose whether you will visit the laboratory or request home sample collection', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        if (!isLaboratoryService && input.labCollectionMode) {
+          throw new AppError('Lab collection mode is only valid for laboratory bookings', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        const selectedDeliveryMode = isLaboratoryService
+          ? input.labCollectionMode === 'FACILITY_VISIT'
+            ? ServiceDeliveryMode.CLINIC_OR_FACILITY
+            : ServiceDeliveryMode.SAMPLE_PICKUP
+          : service.deliveryMode;
         const requiresPatientAddress =
-          service.deliveryMode === ServiceDeliveryMode.HOME_VISIT ||
-          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
-          service.deliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY;
+          selectedDeliveryMode === ServiceDeliveryMode.HOME_VISIT ||
+          selectedDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
+          selectedDeliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY;
         if (requiresPatientAddress && !input.patientAddress) {
           throw new AppError(
             'A complete service address is required for home visits, sample pickup, and delivery bookings',
@@ -2260,11 +2277,11 @@ export class MarketplaceService {
             ErrorCodes.VALIDATION_ERROR
           );
         }
-        // Lab visits are paid in person at the facility. This is derived from
-        // the verified partner and approved service, never trusted from the client.
+        // Cash at facility is derived from the verified laboratory and the
+        // explicit patient collection choice, never trusted from the client.
         const isLabFacilityCash =
-          partner.partnerCategory === PartnerCategory.LABORATORY &&
-          service.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY;
+          isLaboratoryService &&
+          selectedDeliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY;
         if (
           service.approvalStatus !== ServiceApprovalStatus.APPROVED ||
           !service.isActive ||
@@ -2362,7 +2379,7 @@ export class MarketplaceService {
             partnerCategorySnapshot: partner.partnerCategory,
             serviceCatalogId: service.id,
             availabilitySlotId: slot.id,
-            deliveryMode: service.deliveryMode,
+            deliveryMode: selectedDeliveryMode,
             paymentMode: isLabFacilityCash
               ? BookingPaymentMode.CASH_AT_FACILITY
               : BookingPaymentMode.MANUAL_UPI_UTR,
