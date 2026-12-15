@@ -2971,13 +2971,13 @@ export class MarketplaceService {
           receivedByUserId: partnerActor.userId, receivedAt: now, note: input.note ?? null,
         } });
         await tx.marketplaceBooking.update({ where: { id: booking.id }, data: {
-          paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED, settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
+          paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED, settlementStatus: MarketplaceSettlementStatus.CASH_COLLECTED_AT_LAB,
         } });
         await tx.partnerSettlementLedger.create({ data: {
           bookingId: booking.id, partnerProfileId: booking.partnerProfileId, grossBookingAmountPaise: booking.grossTotalAmountPaise,
           platformCommissionPaise: booking.platformCommissionPaise, initialPartnerPayablePaise: booking.partnerNetPayablePaise,
           refundDeductionPaise: 0, finalPartnerPayablePaise: booking.partnerNetPayablePaise,
-          settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
+          settlementStatus: MarketplaceSettlementStatus.CASH_COLLECTED_AT_LAB,
         } });
         await auditService.record({ actorId: partnerActor.userId, action: AuditAction.MARKETPLACE_PAYMENT_VERIFIED,
           resourceType: 'LabCashReceipt', resourceId: createdReceipt.id, details: { bookingId: booking.id,
