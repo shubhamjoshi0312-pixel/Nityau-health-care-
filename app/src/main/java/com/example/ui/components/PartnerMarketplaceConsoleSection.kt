@@ -1239,7 +1239,7 @@ fun PartnerMarketplaceConsoleSection(
                         )
                         if (
                           b.paymentStatus == "UNPAID" &&
-                          b.bookingStatus in setOf("PARTNER_ACCEPTED", "IN_PROGRESS")
+                          b.bookingStatus in setOf("PARTNER_ACCEPTED", "IN_PROGRESS", "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION", "COMPLETED")
                         ) {
                           Button(
                             onClick = {
