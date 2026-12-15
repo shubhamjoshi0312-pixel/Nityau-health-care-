@@ -261,6 +261,25 @@ partnerMarketplaceRouter.patch(
 );
 
 partnerMarketplaceRouter.post(
+  '/bookings/:bookingId/cash-receipts',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  requireApprovedPartner,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const receipt = await marketplaceService.recordLabFacilityCash(
+        getActor(req),
+        req.params.bookingId as string,
+        req.body
+      );
+      sendSuccess(res, receipt, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
   '/bookings/:bookingId/respond',
   authenticateToken,
   requireRole(...ALL_PARTNER_ROLES),
