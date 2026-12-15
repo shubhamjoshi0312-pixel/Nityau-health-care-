@@ -264,6 +264,14 @@ export const LabPartnerWorkspace: React.FC = () => {
     await runAction(bookingId, () => partnerApi.completeService(bookingId), t('काम पूरा हुआ। मरीज की पुष्टि बाकी है।', 'Service completed. Patient confirmation is pending.'));
   };
 
+  const recordCashReceived = async (bookingId: string) => {
+    await runAction(
+      bookingId,
+      () => partnerApi.recordFacilityCash(bookingId),
+      t('नकद प्राप्ति दर्ज हो गई है। Finance Admin की पुष्टि बाकी है।', 'Cash receipt recorded. Finance Admin verification is pending.')
+    );
+  };
+
   const confirmBookingOtp = async (bookingId: string) => {
     const otp = (otpInputs[bookingId] ?? '').trim();
     if (!/^\d{6}$/.test(otp)) {
@@ -320,6 +328,19 @@ export const LabPartnerWorkspace: React.FC = () => {
                 <strong>{booking.patientFullName} · {booking.patientCode}</strong><span className="badge badge-gold">{booking.bookingStatus}</span>
               </div>
               <p style={{ margin: '.4rem 0' }}>{booking.serviceTitle} · {new Date(booking.startDateTime).toLocaleString()}</p>
+              {booking.paymentMode === 'CASH_AT_FACILITY' && (
+                <div style={{ margin: '.45rem 0', padding: '.65rem', borderRadius: '8px', background: 'var(--nitya-soft-sage)' }}>
+                  <p style={{ margin: 0 }}>{t('लैब पर भुगतान', 'Pay at lab')} · {booking.grossTotalAmountPaise == null ? '—' : formatPaiseToInr(Number(booking.grossTotalAmountPaise))}</p>
+                  <p style={{ margin: '.25rem 0', fontSize: '.88rem' }}>{t('भुगतान स्थिति:', 'Payment status:')} {booking.paymentStatus ?? 'UNPAID'}</p>
+                  {booking.paymentStatus === 'UNPAID' && ['PARTNER_ACCEPTED', 'IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'COMPLETED'].includes(booking.bookingStatus) && (
+                    <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void recordCashReceived(booking.bookingId)}>
+                      {t('नकद प्राप्त हुआ — दर्ज करें', 'Cash received — Record receipt')}
+                    </button>
+                  )}
+                  {booking.paymentStatus === 'PAYMENT_PENDING_VERIFICATION' && <p style={{ margin: '.25rem 0', fontSize: '.88rem' }}>{t('Finance Admin की पुष्टि बाकी है।', 'Awaiting Finance Admin verification.')}</p>}
+                  {booking.paymentStatus === 'PAID_VERIFIED' && <p style={{ margin: '.25rem 0', fontSize: '.88rem' }}>{t('नकद भुगतान सत्यापित है।', 'Cash payment verified.')}</p>}
+                </div>
+              )}
               <p style={{ margin: '.2rem 0', color: 'var(--nitya-text-secondary)' }}>{t('अपलोड रिपोर्ट:', 'Uploaded reports:')} {booking.uploadedReportCount}</p>
               {booking.bookingStatus === 'CONFIRMED' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'ACCEPT')}>{t('बुकिंग स्वीकार करें', 'Accept booking')}</button>
