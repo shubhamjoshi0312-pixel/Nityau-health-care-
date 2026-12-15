@@ -549,3 +549,24 @@ textarea {
   .grid-3,.grid-2 { grid-template-columns:minmax(0,1fr); }
   .card { padding:1.1rem; }
 }
+
+
+/* AYUVDWAR mobile/tablet layout hardening: avoid desktop-mode overflow on phones. */
+@media (max-width: 1100px) {
+  .navbar-inner { flex-wrap: wrap; gap: .6rem; }
+  .menu-toggle { display: flex; }
+  .nav-links { display: none; width: 100%; flex-direction: column; align-items: stretch; }
+  .nav-links.nav-links-open { display: flex; }
+  .nav-link-btn, .lang-toggle-btn { width: 100%; justify-content: flex-start; min-height: 46px; border-radius: 11px; }
+  .nav-user-actions { flex-direction: column; align-items: stretch; }
+  .nav-user-badge { max-width: 100%; white-space: normal; }
+  .footer-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+}
+@media (max-width: 640px) {
+  .footer-inner { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .footer { padding: 1.75rem 1rem; }
+  .main-container { padding-left: .85rem; padding-right: .85rem; }
+  .page-toolbar { padding: .85rem; }
+  .page-toolbar .btn { width: 100%; }
+  .card { min-width: 0; }
+}
