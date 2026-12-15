@@ -56,6 +56,7 @@ fun PartnerMarketplaceConsoleSection(
   val isLabPartner = staffRole.uppercase().let {
     it.contains("LAB") || it.contains("PHLEBOTOMIST")
   }
+  val isDoctorPartner = staffRole.uppercase() == "DOCTOR"
   var isLabCatalogExpanded by remember { mutableStateOf(false) }
   var selectedLabMasterTest by remember { mutableStateOf<LabTestMasterCatalogItem?>(null) }
   var labSelections by remember { mutableStateOf<List<RemoteLabTestSelectionDto>>(emptyList()) }
@@ -93,7 +94,7 @@ fun PartnerMarketplaceConsoleSection(
   var serviceNameHiInput by remember { mutableStateOf("") }
   var serviceDescriptionInput by remember { mutableStateOf("") }
   var preparationInstructionsInput by remember { mutableStateOf("") }
-  var deliveryModeInput by remember { mutableStateOf("HOME_VISIT") }
+  var deliveryModeInput by remember(staffRole) { mutableStateOf(if (staffRole.uppercase() == "DOCTOR") "CLINIC_OR_FACILITY" else "HOME_VISIT") }
   var durationMinutesInput by remember { mutableStateOf("") }
   var basePricePaiseInput by remember { mutableStateOf("") }
   var homeVisitFeePaiseInput by remember { mutableStateOf("") }
@@ -747,7 +748,7 @@ fun PartnerMarketplaceConsoleSection(
                   }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  OutlinedTextField(
+                  if (!isDoctorPartner) OutlinedTextField(
                     value = serviceCodeInput,
                     onValueChange = { serviceCodeInput = it },
                     label = { Text(if (isHindi) "सेवा कोड" else "Service Code", fontSize = 12.sp) },
@@ -758,8 +759,8 @@ fun PartnerMarketplaceConsoleSection(
                   OutlinedTextField(
                     value = basePricePaiseInput,
                     onValueChange = { basePricePaiseInput = it.filter(Char::isDigit) },
-                    label = { Text(if (isHindi) "मूल्य (Paise)" else "Base Price (Paise)", fontSize = 12.sp) },
-                    placeholder = { Text(if (isHindi) "उदा. 50000" else "e.g. 50000", fontSize = 12.sp) },
+                    label = { Text(if (isDoctorPartner) { if (isHindi) "परामर्श फीस (₹)" else "Consultation Fee (₹)" } else { if (isHindi) "मूल्य (Paise)" else "Base Price (Paise)" }, fontSize = 12.sp) },
+                    placeholder = { Text(if (isDoctorPartner) { if (isHindi) "रुपये में फीस लिखें" else "Enter fee in rupees" } else { if (isHindi) "पैसे में मूल्य लिखें" else "Enter amount in paise" }, fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_service_price_paise_input")
                   )
@@ -804,10 +805,11 @@ fun PartnerMarketplaceConsoleSection(
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_service_duration_input")
                   )
-                  OutlinedTextField(
+                  if (!isDoctorPartner || deliveryModeInput == "HOME_VISIT") OutlinedTextField(
                     value = homeVisitFeePaiseInput,
                     onValueChange = { homeVisitFeePaiseInput = it.filter(Char::isDigit).take(8) },
-                    label = { Text(if (isHindi) "होम विज़िट शुल्क (Paise)" else "Home Visit Fee (Paise)", fontSize = 12.sp) },
+                    label = { Text(if (isDoctorPartner) { if (isHindi) "अतिरिक्त घर-विज़िट शुल्क (₹)" else "Additional Home Visit Fee (₹)" } else { if (isHindi) "होम विज़िट शुल्क (Paise)" else "Home Visit Fee (Paise)" }, fontSize = 12.sp) },
+                    placeholder = { Text(if (isDoctorPartner) (if (isHindi) "रुपये में" else "In rupees") else "") },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("partner_service_visit_fee_input")
                   )
@@ -818,11 +820,15 @@ fun PartnerMarketplaceConsoleSection(
                   fontWeight = FontWeight.SemiBold,
                   color = TextDark
                 )
-                listOf(
+                (if (isDoctorPartner) listOf(
+                  "CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक में परामर्श" else "Clinic consultation"),
+                  "TELECONSULTATION" to (if (isHindi) "वीडियो परामर्श" else "Video consultation"),
+                  "HOME_VISIT" to (if (isHindi) "घर पर डॉक्टर विज़िट" else "Doctor home visit")
+                ) else listOf(
                   "HOME_VISIT" to (if (isHindi) "घर पर सेवा" else "Home visit"),
                   "CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक / केंद्र पर" else "Clinic / facility"),
                   "SAMPLE_PICKUP" to (if (isHindi) "घर से सैंपल कलेक्शन" else "Home sample pickup")
-                ).forEach { (mode, label) ->
+                )).forEach { (mode, label) ->
                   Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().testTag("partner_delivery_mode_$mode")
@@ -837,10 +843,12 @@ fun PartnerMarketplaceConsoleSection(
                 }
                 OutlinedButton(
                   onClick = {
-                    val cleanCode = serviceCodeInput.trim()
-                    val basePaise = basePricePaiseInput.trim().toLongOrNull() ?: 0L
+                    val cleanCode = if (isDoctorPartner) "DOC_" + deliveryModeInput + "_" + System.currentTimeMillis() else serviceCodeInput.trim()
+                    val enteredBaseAmount = basePricePaiseInput.trim().toLongOrNull() ?: 0L
+                    val enteredVisitAmount = homeVisitFeePaiseInput.trim().toLongOrNull() ?: 0L
+                    val basePaise = if (isDoctorPartner) enteredBaseAmount * 100L else enteredBaseAmount
                     val durMins = durationMinutesInput.trim().toIntOrNull() ?: 30
-                    val visitPaise = homeVisitFeePaiseInput.trim().toLongOrNull() ?: 0L
+                    val visitPaise = if (isDoctorPartner) enteredVisitAmount * 100L else enteredVisitAmount
                     if (
                       cleanCode.length < 3 ||
                       serviceNameEnInput.trim().length < 3 ||
@@ -851,9 +859,9 @@ fun PartnerMarketplaceConsoleSection(
                     ) {
                       feedbackBanner = false to (
                         if (isHindi)
-                          "सेवा कोड, नाम, विवरण, खाली छोड़ें या 100–50,000,000 Paise मूल्य, 10–720 मिनट अवधि और 0–5,000,000 Paise विज़िट शुल्क सही भरें।"
+                          "सेवा का नाम, विवरण, फीस, 10–720 मिनट की अवधि और अतिरिक्त विज़िट शुल्क सही भरें।"
                         else
-                          "Enter a 3+ character code, service name, 5+ character description, leave price blank to save a draft, or enter 100–50,000,000 paise; duration 10–720 minutes, and visit fee 0–5,000,000 paise."
+                          "Enter a service name, description, fee, duration (10–720 minutes), and any additional visit fee."
                         )
                       return@OutlinedButton
                     }
