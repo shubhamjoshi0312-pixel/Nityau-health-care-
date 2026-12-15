@@ -1026,7 +1026,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       { token: lab.partnerActor.token, body: { idempotencyKey: 'idem-lab-cash-receipt-01' } }
     );
     assert.equal(receipt.status, 201);
-    assert.equal(receipt.body.data.channelType, PaymentChannelType.CASH_AT_FACILITY);
+    assert.equal(receipt.body.data.channelType, 'CASH_AT_FACILITY');
     assert.match(String(receipt.body.data.cashReceiptNumber), /^AYU-CASH-/);
     assert.equal(receipt.body.data.verificationStatus, PaymentVerificationStatus.PENDING);
     assert.equal(receipt.body.data.externalReferenceUtr, null);
