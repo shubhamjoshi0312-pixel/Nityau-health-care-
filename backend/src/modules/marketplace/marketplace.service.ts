@@ -2318,16 +2318,46 @@ export class MarketplaceService {
         }
 
         // Server-side authoritative pricing & commission breakdown
+        const selectedDeliveryMode =
+          partner.partnerCategory === PartnerCategory.LABORATORY
+            ? (input.deliveryMode ?? service.deliveryMode)
+            : service.deliveryMode;
+        if (
+          partner.partnerCategory === PartnerCategory.LABORATORY &&
+          selectedDeliveryMode !== ServiceDeliveryMode.CLINIC_OR_FACILITY &&
+          selectedDeliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP
+        ) {
+          throw new AppError('Laboratory bookings must be either a lab visit or home sample collection', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        if (
+          partner.partnerCategory !== PartnerCategory.LABORATORY &&
+          input.deliveryMode &&
+          input.deliveryMode !== service.deliveryMode
+        ) {
+          throw new AppError('Delivery mode cannot be changed for this service', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+
         const quotedHomeVisitFeePaise =
-          service.deliveryMode === ServiceDeliveryMode.HOME_VISIT ||
-          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
-          service.deliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY
+          selectedDeliveryMode === ServiceDeliveryMode.HOME_VISIT ||
+          selectedDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
+          selectedDeliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY
             ? service.homeVisitFeePaise
             : 0;
 
         const isCashAtLab = input.paymentMethod === MarketplacePaymentMethod.CASH_AT_LAB;
-        if (isCashAtLab && (partner.partnerCategory !== PartnerCategory.LABORATORY || service.deliveryMode !== ServiceDeliveryMode.CLINIC_OR_FACILITY)) {
+        if (
+          isCashAtLab &&
+          (partner.partnerCategory !== PartnerCategory.LABORATORY ||
+            selectedDeliveryMode !== ServiceDeliveryMode.CLINIC_OR_FACILITY)
+        ) {
           throw new AppError('Cash at lab is available only for an approved laboratory visit booking', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        if (
+          partner.partnerCategory === PartnerCategory.LABORATORY &&
+          selectedDeliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY &&
+          input.paymentMethod !== MarketplacePaymentMethod.CASH_AT_LAB
+        ) {
+          throw new AppError('Lab visit bookings must be paid in cash at the laboratory counter', 400, ErrorCodes.VALIDATION_ERROR);
         }
 
         const breakdown = this.computeBookingCommissionBreakdown({
@@ -2351,7 +2381,7 @@ export class MarketplaceService {
             partnerCategorySnapshot: partner.partnerCategory,
             serviceCatalogId: service.id,
             availabilitySlotId: slot.id,
-            deliveryMode: service.deliveryMode,
+            deliveryMode: selectedDeliveryMode,
             startDateTime: slot.slotStartTime,
             endDateTime: slot.slotEndTime,
             patientAddressEncrypted: input.patientAddress
