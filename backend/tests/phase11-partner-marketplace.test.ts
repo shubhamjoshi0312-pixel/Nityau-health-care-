@@ -2240,6 +2240,22 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(payout2Req.body.data.payoutRequest.recoveryDeductedPaise, 57_000);
     assert.equal(payout2Req.body.data.payoutRequest.totalNetPayablePaise, 57_000);
 
+    // A globally unique payout idempotency key must not disclose another partner's request.
+    const replayPartner = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.DOCTOR });
+    const unauthorizedPayoutReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/payout-requests',
+      {
+        token: replayPartner.partnerActor.token,
+        body: {
+          idempotencyKey: 'payout-req-2-fifo',
+          payoutAccountId: replayPartner.payoutAccountId,
+        },
+      }
+    );
+    assert.equal(unauthorizedPayoutReplay.status, 403);
+
     // Settle Payout #2 and verify PlatformRefundReserveAccount is automatically replenished by 57,000 paise
     const settle2Res = await sendRequest(
       baseUrl,
