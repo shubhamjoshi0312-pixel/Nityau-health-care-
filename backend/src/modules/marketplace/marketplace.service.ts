@@ -3131,7 +3131,6 @@ export class MarketplaceService {
               amountPaise: ledgerEntry.amountPaise,
               channelType: ledgerEntry.channelType,
               cashReceiptNumber,
-              receiptNotes: input.receiptNotes ?? null,
             },
           },
           tx
