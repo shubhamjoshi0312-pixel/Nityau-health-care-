@@ -1243,6 +1243,9 @@ export class MedicalRecordsService {
       );
     }
 
+    // Lab reports are added to the patient's clinical record; require active, explicit care-record consent.
+    await this.ensureCareRecordConsent(patient.userId, patient.id, false, trace);
+
     const safeFileName = sanitizeMedicalFileName(input.fileName, input.mimeType);
     const { fileBuffer, fileSizeBytes, checksumSha256 } =
       decodeAndVerifyMedicalFileBytes(input.fileContentBase64, input.mimeType);
