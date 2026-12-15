@@ -1116,6 +1116,13 @@ export class MedicalRecordsService {
       orderBy: { createdAt: 'desc' },
     });
 
+    const cashReceipts = eligibleBookings.length > 0
+      ? await prisma.labCashReceipt.findMany({
+          where: { bookingId: { in: eligibleBookings.map((booking) => booking.id) } },
+        })
+      : [];
+    const cashReceiptsByBookingId = new Map(cashReceipts.map((receipt) => [receipt.bookingId, receipt]));
+
     const reportsByBookingId = new Map<string, Record<string, any>[]>();
     for (const rep of uploadedReports) {
       if (rep.marketplaceBookingId) {
@@ -1135,6 +1142,10 @@ export class MedicalRecordsService {
         bookingId: booking.id,
         bookingStatus: booking.bookingStatus,
         deliveryMode: booking.deliveryMode,
+        paymentMethod: booking.paymentMethod ?? 'MANUAL_UPI_UTR',
+        paymentStatus: booking.paymentStatus,
+        grossTotalAmountPaise: booking.grossTotalAmountPaise,
+        cashReceipt: cashReceiptsByBookingId.get(booking.id) ?? null,
         startDateTime:
           booking.startDateTime instanceof Date
             ? booking.startDateTime.toISOString()
