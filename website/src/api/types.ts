@@ -176,6 +176,7 @@ export interface MarketplaceBookingRecord {
   platformCommissionPaise: number;
   partnerNetPayablePaise: number;
   bookingStatus: string;
+  paymentMethod?: 'MANUAL_UPI_UTR' | 'CASH_AT_LAB';
   paymentStatus: string;
   refundStatus: string;
   settlementStatus: string;
@@ -203,6 +204,12 @@ export interface MarketplaceBookingRecord {
     titleHindi?: string | null;
     deliveryMode: ServiceDeliveryMode;
     durationMinutes: number;
+  } | null;
+  cashReceipt?: {
+    id: string;
+    receiptNumber: string;
+    amountPaise: number;
+    receivedAt: string;
   } | null;
   latestPayment?: {
     id: string;
