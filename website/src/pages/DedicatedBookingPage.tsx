@@ -194,18 +194,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
       });
       setCreatedBooking(booking);
       setConsentChecked(false);
-      // Launch the installed UPI app directly from the booking confirmation flow.
-      // Returning from UPI does not prove payment; the patient must submit the bank UTR
-      // and Finance Admin must verify it before the booking is confirmed.
-      const upiParams = new URLSearchParams({
-        pa: '9314410801-2@ybl',
-        pn: 'AYUVDWAR',
-        am: (booking.grossTotalAmountPaise / 100).toFixed(2),
-        cu: 'INR',
-        tn: `AYUVDWAR booking ${booking.id}`,
-        tr: booking.id,
-      });
-      window.location.href = `upi://pay?${upiParams.toString()}`;
+      // Keep the patient on the booking confirmation screen. They explicitly
+      // choose when to open the phone's UPI app picker using the payment button.
+      // UPI app return is not proof of payment: UTR submission and Finance Admin
+      // verification are still required before the booking is confirmed.
       await loadCatalog();
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -408,7 +400,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     window.location.href = `upi://pay?${params.toString()}`;
                   }}
                 >
-                  {t('UPI ऐप खोलें और भुगतान करें', 'Open UPI App & Pay')}
+                  {t('भुगतान के लिए UPI ऐप चुनें', 'Choose UPI App to Pay')}
                 </button>
                 <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', margin: '0.6rem 0' }}>
                   {t('UPI ऐप से वापस आने के बाद नीचे दिए बटन से UTR दर्ज करें। केवल ऐप खुलना भुगतान की पुष्टि नहीं है।', 'After returning from your UPI app, submit the UTR below. Opening the app alone does not confirm payment.')}
