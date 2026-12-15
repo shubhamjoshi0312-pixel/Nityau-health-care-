@@ -62,7 +62,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [reportNotes, setReportNotes] = useState('');
   const [reportFile, setReportFile] = useState<File | null>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
-  const [editValues, setEditValues] = useState<Record<string, { price: string; duration: string; notes: string }>>({});
+  const [editValues, setEditValues] = useState<Record<string, { price: string; homeSampleFee: string; duration: string; notes: string }>>({});
 
   const loadAll = useCallback(async () => {
     setBusy(true);
@@ -83,6 +83,7 @@ export const LabPartnerWorkspace: React.FC = () => {
       setAccepting(Boolean(w.profile?.isAcceptingBookings));
       setEditValues(Object.fromEntries(chosen.map((item) => [item.id, {
         price: item.basePricePaise == null ? '' : String(item.basePricePaise / 100),
+        homeSampleFee: String((item.homeSampleCollectionFeePaise ?? 0) / 100),
         duration: item.durationMinutes == null ? '30' : String(item.durationMinutes),
         notes: item.preparationNotes ?? '',
       }])));
@@ -126,11 +127,16 @@ export const LabPartnerWorkspace: React.FC = () => {
   };
 
   const saveTest = async (selection: LabTestSelection, submit: boolean) => {
-    const values = editValues[selection.id] ?? { price: '', duration: '30', notes: '' };
+    const values = editValues[selection.id] ?? { price: '', homeSampleFee: '0', duration: '30', notes: '' };
     const pricePaise = Math.round(Number(values.price) * 100);
+    const homeSampleFeePaise = Math.round(Number(values.homeSampleFee || '0') * 100);
     const duration = Number(values.duration);
     if (!Number.isFinite(pricePaise) || pricePaise < 100) {
       setError(t('टेस्ट की कीमत कम से कम ₹1 रखें।', 'Enter a test price of at least ₹1.'));
+      return;
+    }
+    if (!Number.isInteger(homeSampleFeePaise) || homeSampleFeePaise < 0 || homeSampleFeePaise > 5_000_000) {
+      setError(t('घर से सैंपल लेने का शुल्क ₹0 से ₹50,000 के बीच रखें।', 'Home sample collection fee must be between ₹0 and ₹50,000.'));
       return;
     }
     if (!Number.isInteger(duration) || duration < 10 || duration > 720) {
@@ -143,6 +149,7 @@ export const LabPartnerWorkspace: React.FC = () => {
     try {
       const updated = await labPartnerApi.updateTestSelection(selection.id, {
         basePricePaise: pricePaise,
+        homeSampleCollectionFeePaise: homeSampleFeePaise,
         durationMinutes: duration,
         preparationNotes: values.notes.trim() || null,
       });
@@ -420,13 +427,14 @@ export const LabPartnerWorkspace: React.FC = () => {
                 {chosen && <div style={{ marginTop: '.75rem' }}>
                   {chosen.status === 'DRAFT' || chosen.status === 'REJECTED' ? <>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '.75rem' }}>
-                      <div className="form-group"><label className="form-label" htmlFor={`price-${chosen.id}`}>{t('आपकी कीमत (₹)', 'Your price (₹)')}</label><input id={`price-${chosen.id}`} type="number" min="1" step="0.01" className="form-input" value={editValues[chosen.id]?.price ?? ''} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', duration: '30', notes: '' }), price: e.target.value } }))} /></div>
+                      <div className="form-group"><label className="form-label" htmlFor={`price-${chosen.id}`}>{t('आपकी कीमत (₹)', 'Your price (₹)')}</label><input id={`price-${chosen.id}`} type="number" min="1" step="0.01" className="form-input" value={editValues[chosen.id]?.price ?? ''} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', homeSampleFee: '0', duration: '30', notes: '' }), price: e.target.value } }))} /></div>
+                      <div className="form-group"><label className="form-label" htmlFor={`home-sample-fee-${chosen.id}`}>{t('घर से सैंपल लेने का शुल्क (₹)', 'Home sample collection fee (₹)')}</label><input id={`home-sample-fee-${chosen.id}`} type="number" min="0" max="50000" step="0.01" className="form-input" value={editValues[chosen.id]?.homeSampleFee ?? '0'} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', homeSampleFee: '0', duration: '30', notes: '' }), homeSampleFee: e.target.value } }))} /><small>{t('लैब आने वाले मरीजों पर यह शुल्क नहीं लगेगा।', 'This fee is not charged for facility visits.')}</small></div>
                       <div className="form-group"><label className="form-label" htmlFor={`duration-${chosen.id}`}>{t('समय (मिनट)', 'Duration (minutes)')}</label><input id={`duration-${chosen.id}`} type="number" min="10" max="720" className="form-input" value={editValues[chosen.id]?.duration ?? '30'} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', duration: '30', notes: '' }), duration: e.target.value } }))} /></div>
                       <div className="form-group"><label className="form-label" htmlFor={`notes-${chosen.id}`}>{t('तैयारी निर्देश', 'Preparation notes')}</label><input id={`notes-${chosen.id}`} className="form-input" value={editValues[chosen.id]?.notes ?? ''} onChange={(e) => setEditValues((old) => ({ ...old, [chosen.id]: { ...(old[chosen.id] ?? { price: '', duration: '30', notes: '' }), notes: e.target.value } }))} /></div>
                     </div>
                     {chosen.rejectionReason && <p className="alert alert-error">{t('सुधार का कारण:', 'Review feedback:')} {chosen.rejectionReason}</p>}
                     <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}><button type="button" className="btn btn-outline" disabled={busyId === chosen.id} onClick={() => void saveTest(chosen, false)}>{t('सेव करें', 'Save')}</button><button type="button" className="btn btn-primary" disabled={busyId === chosen.id} onClick={() => void saveTest(chosen, true)}>{t('समीक्षा के लिए भेजें', 'Submit for review')}</button></div>
-                  </> : <p style={{ margin: '.5rem 0 0' }}>{t('आपकी कीमत:', 'Your price:')} {chosen.basePricePaise == null ? '—' : formatPaiseToInr(chosen.basePricePaise)} · {chosen.durationMinutes ?? '—'} min</p>}
+                  </> : <p style={{ margin: '.5rem 0 0' }}>{t('आपकी कीमत:', 'Your price:')} {chosen.basePricePaise == null ? '—' : formatPaiseToInr(chosen.basePricePaise)} · {t('घर सैंपल शुल्क:', 'Home sample fee:')} {formatPaiseToInr(chosen.homeSampleCollectionFeePaise ?? 0)} · {chosen.durationMinutes ?? '—'} min</p>}
                 </div>}
               </article>;
             })}
