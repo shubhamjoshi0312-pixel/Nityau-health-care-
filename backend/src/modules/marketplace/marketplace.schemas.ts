@@ -4,7 +4,6 @@ import {
   PartnerCategory,
   PartnerVerificationStatus,
   PaymentChannelType,
-  MarketplacePaymentMethod,
   PayoutAccountVerificationStatus,
   PayoutMethodType,
   RefundAllocationMode,
@@ -264,7 +263,7 @@ export const createMarketplaceBookingSchema = z
     partnerProfileId: z.string().uuid(),
     serviceCatalogId: z.string().uuid(),
     availabilitySlotId: z.string().uuid(),
-    paymentMethod: z.nativeEnum(MarketplacePaymentMethod).default(MarketplacePaymentMethod.MANUAL_UPI_UTR),
+    paymentMethod: z.enum(['MANUAL_UPI_UTR', 'CASH_AT_LAB']).default('MANUAL_UPI_UTR'),
     patientAddress: z.string().trim().min(5).max(500).optional(),
     clinicalNotes: z.string().trim().max(1000).optional(),
   })
