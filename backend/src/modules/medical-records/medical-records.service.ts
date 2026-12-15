@@ -1566,7 +1566,7 @@ export class MedicalRecordsService {
       if (existingBarcodeRow && existingBarcodeRow.marketplaceBookingId !== currentBooking.id) {
         throw new AppError(
           ErrorCodes.CONFLICT,
-          'This sample barcode is already assigned to another currentBooking. Every sample must have a unique barcode.',
+          'This sample barcode is already assigned to another booking. Every sample must have a unique barcode.',
           409
         );
       }
