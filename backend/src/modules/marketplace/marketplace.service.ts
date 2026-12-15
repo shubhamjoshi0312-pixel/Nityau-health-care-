@@ -2336,6 +2336,13 @@ export class MarketplaceService {
         ) {
           throw new AppError('Delivery mode cannot be changed for this service', 400, ErrorCodes.VALIDATION_ERROR);
         }
+        if (
+          partner.partnerCategory === PartnerCategory.LABORATORY &&
+          selectedDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP &&
+          (!input.patientAddress || input.patientAddress.trim().length < 5)
+        ) {
+          throw new AppError('A complete home address is required for laboratory sample collection', 400, ErrorCodes.VALIDATION_ERROR);
+        }
 
         const quotedHomeVisitFeePaise =
           selectedDeliveryMode === ServiceDeliveryMode.HOME_VISIT ||
