@@ -664,7 +664,7 @@ model PartnerServiceCatalog {
   createdAt               DateTime                     @default(now()) @db.Timestamptz(3)
   updatedAt               DateTime                     @updatedAt @db.Timestamptz(3)
 
-  @@unique([partnerProfileId, serviceCode, deliveryMode])
+  @@unique([partnerProfileId, serviceCode])
   @@index([partnerProfileId, approvalStatus, isActive])
   @@index([deliveryMode, approvalStatus])
 }
@@ -691,7 +691,7 @@ model PartnerLabTestSelection {
   createdAt         DateTime               @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime               @updatedAt @db.Timestamptz(3)
 
-  @@unique([partnerProfileId, serviceCode])
+  @@unique([partnerProfileId, serviceCode, deliveryMode])
   @@index([partnerProfileId, status])
   @@index([status, submittedAt])
 }
