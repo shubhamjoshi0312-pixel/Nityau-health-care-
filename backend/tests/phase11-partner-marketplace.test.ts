@@ -929,7 +929,11 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(doctorBooking.status, 201);
 
-    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB, homeVisitFeePaise: 12000 });
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    await prisma.partnerServiceCatalog.update({
+      where: { id: lab.serviceId },
+      data: { homeVisitFeePaise: 12000 },
+    });
     const labPatient = await seedPatientWithConsent('SamplePickupAddress');
     const missingLabAddress = await sendRequest(
       baseUrl,
@@ -972,7 +976,11 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
   });
 
   it('records lab facility cash without rewinding booking status and only marks paid after Finance verification', async () => {
-    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB, homeVisitFeePaise: 12000 });
+    const lab = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.LAB });
+    await prisma.partnerServiceCatalog.update({
+      where: { id: lab.serviceId },
+      data: { homeVisitFeePaise: 12000 },
+    });
     const patient = await seedPatientWithConsent('LabFacilityCash');
     const bookingRes = await sendRequest(
       baseUrl,
