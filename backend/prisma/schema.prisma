@@ -235,6 +235,11 @@ enum MarketplacePaymentStatus {
   FULLY_REFUNDED
 }
 
+enum BookingPaymentMode {
+  MANUAL_UPI_UTR
+  CASH_AT_FACILITY
+}
+
 enum MarketplaceRefundStatus {
   NONE
   REFUND_REQUESTED
@@ -273,6 +278,7 @@ enum PaymentChannelType {
   GATEWAY_WEBHOOK
   MANUAL_UTR_VERIFIED
   ADMIN_VERIFIED_TRANSFER
+  CASH_AT_FACILITY
 }
 
 enum PaymentVerificationStatus {
@@ -775,6 +781,7 @@ model MarketplaceBooking {
   availabilitySlotId                  String
   availabilitySlot                    PartnerAvailabilitySlot      @relation(fields: [availabilitySlotId], references: [id], onDelete: Restrict)
   deliveryMode                        ServiceDeliveryMode
+  paymentMode                         BookingPaymentMode           @default(MANUAL_UPI_UTR)
   startDateTime                       DateTime                     @db.Timestamptz(3)
   endDateTime                         DateTime                     @db.Timestamptz(3)
   patientAddressEncrypted             String?
@@ -870,7 +877,8 @@ model PaymentLedgerEntry {
   entryType                PaymentLedgerEntryType
   amountPaise              Int
   channelType              PaymentChannelType
-  externalReferenceUtr     String                      @unique
+  externalReferenceUtr     String?                     @unique
+  cashReceiptNumber        String?                     @unique
   gatewayEventId           String?                     @unique
   gatewaySignatureVerified Boolean                     @default(false)
   verificationStatus       PaymentVerificationStatus   @default(PENDING)
