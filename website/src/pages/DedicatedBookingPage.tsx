@@ -396,37 +396,62 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
           ) : filteredItems.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
               <span className="badge badge-warning" style={{ alignSelf: 'center', marginBottom: '0.75rem' }}>
-                {t('कोई सत्यापित सूची उपलब्ध नहीं (Zero Verified Listings Found)', 'No Verified Listings Found')}
+                {catalogItems.length > 0
+                  ? t('खोज से कोई मेल नहीं मिला', 'No Matching Results')
+                  : t('अभी कोई बुकिंग उपलब्ध नहीं', 'No Bookings Available Yet')}
               </span>
               <h2 style={{ fontSize: '1.25rem' }}>
-                {t(
-                  'चयनित श्रेणी या पिनकोड में अभी कोई सत्यापित प्रदाता उपलब्ध नहीं है',
-                  'No Verified Providers Found for the Selected Category or Pincode'
-                )}
+                {catalogItems.length > 0
+                  ? t('दूसरा जाँच नाम या खोज शब्द लिखें', 'Try another test name or search term')
+                  : t(
+                      'इस पिनकोड में अभी बुकिंग योग्य सेवा उपलब्ध नहीं है',
+                      'No bookable services are currently available for this pincode'
+                    )}
               </h2>
               <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 640, margin: '0 auto 1.25rem' }}>
-                {t(
-                  'नित्यायु कभी भी काल्पनिक डॉक्टर या नकली लैब प्रदर्शित नहीं करता। जब कोई पार्टनर पंजीकृत होता है और प्रशासन द्वारा उसका लाइसेंस VERIFIED_APPROVED किया जाता है, तभी वह यहाँ दिखाई देता है।',
-                  'NityaAyu never displays fake doctors or mock laboratories. Listings appear here only after a partner registers and an Administrator approves their license (VERIFIED_APPROVED) and service catalog.'
-                )}
+                {catalogItems.length > 0
+                  ? t(
+                      'आपकी खोज के शब्द से कोई सेवा या प्रदाता मेल नहीं खाता। खोज का शब्द हटाकर फिर देखें।',
+                      'No service or provider matched your search. Clear the search term and try again.'
+                    )
+                  : (serviceKey === 'LABORATORY' || serviceKey === 'PHLEBOTOMIST')
+                    ? t(
+                        'लैब की सूची तभी दिखती है जब लैब सत्यापित हो, जाँच स्वीकृत और सक्रिय हो, बुकिंग चालू हो तथा आगे की तारीख का खुला समय स्लॉट उपलब्ध हो। लैब पार्टनर से नया भविष्य का स्लॉट जोड़ने और बुकिंग चालू रखने को कहें।',
+                        'A lab appears only when it is verified, has an approved active test, is accepting bookings, and has a future open time slot. Ask the lab partner to add a future slot and keep bookings enabled.'
+                      )
+                    : t(
+                        'AYUVDWAR केवल सत्यापित प्रदाताओं और स्वीकृत सक्रिय सेवाओं को दिखाता है। कृपया पिनकोड हटाकर दोबारा देखें या बाद में प्रयास करें।',
+                        'AYUVDWAR shows only verified providers and approved active services. Clear the pincode filter or try again later.'
+                      )}
               </p>
               <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                {pincodeFilter && (
+                {catalogItems.length > 0 && keywordFilter.trim() && (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => setKeywordFilter('')}
+                  >
+                    {t('खोज साफ़ करें', 'Clear Search')}
+                  </button>
+                )}
+                {catalogItems.length === 0 && pincodeFilter && (
                   <button
                     type="button"
                     className="btn btn-outline"
                     onClick={() => setPincodeFilter('')}
                   >
-                    {t('पिनकोड फ़िल्टर हटाएं (Show All Pincodes)', 'Clear Pincode Filter')}
+                    {t('पिनकोड फ़िल्टर हटाएं', 'Clear Pincode Filter')}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-gold"
-                  onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
-                >
-                  {t('पार्टनर के रूप में पंजीकरण करें', 'Register as a Healthcare Partner')}
-                </button>
+                {catalogItems.length === 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-gold"
+                    onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
+                  >
+                    {t('पार्टनर के रूप में पंजीकरण करें', 'Register as a Healthcare Partner')}
+                  </button>
+                )}
               </div>
             </div>
           ) : (
