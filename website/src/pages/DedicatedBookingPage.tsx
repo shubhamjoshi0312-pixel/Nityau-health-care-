@@ -97,6 +97,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     setCreatedBooking(null);
     setBookingError(null);
     setConsentChecked(false);
+    setCareRecordConsentChecked(false);
     void loadCatalog();
   }, [serviceKey, loadCatalog]);
 
@@ -119,6 +120,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     setSelectedItem(item);
     setSelectedSlotId(item.availableSlots[0]?.id || '');
     setConsentChecked(false);
+    setCareRecordConsentChecked(false);
     setBookingError(null);
     setCreatedBooking(null);
   };
