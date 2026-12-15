@@ -132,14 +132,14 @@ export const partnerApi = {
 
   async recordLabCashReceipt(
     bookingId: string,
-    input: { amountPaise: number; note?: string }
+    input: { amountPaise: number; note?: string; idempotencyKey?: string }
   ): Promise<{ id: string; receiptNumber: string; amountPaise: number; receivedAt: string }> {
     return apiRequest(
       `/partner/marketplace/bookings/${bookingId}/cash-receipt`,
       {
         method: 'POST',
         body: {
-          idempotencyKey: generateIdempotencyKey('lab-cash'),
+          idempotencyKey: input.idempotencyKey || generateIdempotencyKey('lab-cash'),
           amountPaise: input.amountPaise,
           ...(input.note ? { note: input.note } : {}),
         },
