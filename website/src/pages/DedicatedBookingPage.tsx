@@ -433,41 +433,55 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 <strong>{t('कुल शुल्क (Total Amount):', 'Gross Total:')}</strong>{' '}
                 {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
               </p>
-              <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
-                <h4 style={{ margin: '0 0 0.5rem' }}>{t('UPI से भुगतान करें', 'Pay using UPI')}</h4>
-                <p style={{ margin: '0 0 0.5rem' }}>
-                  <strong>{t('UPI ID:', 'UPI ID:')}</strong> 9314410801-2@ybl
-                  <br />
-                  <strong>{t('राशि:', 'Amount:')}</strong> {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => {
-                    const params = new URLSearchParams({
-                      pa: '9314410801-2@ybl',
-                      pn: 'AYUVDWAR',
-                      am: (createdBooking.grossTotalAmountPaise / 100).toFixed(2),
-                      cu: 'INR',
-                      tn: `AYUVDWAR booking ${createdBooking.id}`,
-                      tr: createdBooking.id,
-                    });
-                    window.location.href = `upi://pay?${params.toString()}`;
-                  }}
-                >
-                  {t('भुगतान के लिए UPI ऐप चुनें', 'Choose UPI App to Pay')}
-                </button>
-                <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', margin: '0.6rem 0' }}>
-                  {t('UPI ऐप से वापस आने के बाद नीचे दिए बटन से UTR दर्ज करें। केवल ऐप खुलना भुगतान की पुष्टि नहीं है।', 'After returning from your UPI app, submit the UTR below. Opening the app alone does not confirm payment.')}
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
-                >
-                  {t('मैंने भुगतान कर दिया — UTR दर्ज करें', 'I have paid — Submit UTR')}
-                </button>
-              </div>
+              {createdBooking.paymentMethod === 'CASH_AT_LAB' ? (
+                <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
+                  <h4 style={{ margin: '0 0 0.5rem' }}>{t('लैब पर जाकर जाँच — नकद भुगतान', 'Lab visit — cash at the counter')}</h4>
+                  <p style={{ margin: 0 }}>
+                    {t('आपकी बुकिंग पक्की है। तय समय पर लैब पहुँचें और ', 'Your booking is confirmed. Visit the laboratory at your selected time and pay ')}
+                    <strong>{formatPaiseToInr(createdBooking.grossTotalAmountPaise)}</strong>
+                    {t(' काउंटर पर नकद जमा करें। लैब नकद मिलने पर रसीद जारी करेगी। इस बुकिंग के लिए UPI/UTR या 15 मिनट की भुगतान समय-सीमा नहीं है।', ' in cash at the counter. The lab will issue a receipt after receiving cash. UPI/UTR and the 15-minute payment timer do not apply to this booking.')}
+                  </p>
+                  <button type="button" className="btn btn-outline" style={{ marginTop: '0.75rem' }} onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}>
+                    {t('मेरी बुकिंग देखें', 'View my bookings')}
+                  </button>
+                </div>
+              ) : (
+                <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
+                  <h4 style={{ margin: '0 0 0.5rem' }}>{t('UPI से भुगतान करें', 'Pay using UPI')}</h4>
+                  <p style={{ margin: '0 0 0.5rem' }}>
+                    <strong>{t('UPI ID:', 'UPI ID:')}</strong> 9314410801-2@ybl
+                    <br />
+                    <strong>{t('राशि:', 'Amount:')}</strong> {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      const params = new URLSearchParams({
+                        pa: '9314410801-2@ybl',
+                        pn: 'AYUVDWAR',
+                        am: (createdBooking.grossTotalAmountPaise / 100).toFixed(2),
+                        cu: 'INR',
+                        tn: `AYUVDWAR booking ${createdBooking.id}`,
+                        tr: createdBooking.id,
+                      });
+                      window.location.href = `upi://pay?${params.toString()}`;
+                    }}
+                  >
+                    {t('भुगतान के लिए UPI ऐप चुनें', 'Choose UPI App to Pay')}
+                  </button>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', margin: '0.6rem 0' }}>
+                    {t('UPI ऐप से वापस आने के बाद नीचे दिए बटन से UTR दर्ज करें। केवल ऐप खुलना भुगतान की पुष्टि नहीं है।', 'After returning from your UPI app, submit the UTR below. Opening the app alone does not confirm payment.')}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
+                  >
+                    {t('मैंने भुगतान कर दिया — UTR दर्ज करें', 'I have paid — Submit UTR')}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
