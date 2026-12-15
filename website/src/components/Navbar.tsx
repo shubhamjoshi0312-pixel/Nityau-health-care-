@@ -153,13 +153,27 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
               </>
             )}
 
-            <button
-              type="button"
-              className={`nav-link-btn ${currentRoute.page === 'PARTNER_ONBOARDING' ? 'active' : ''}`}
-              onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
-            >
-              {t('पार्टनर पोर्टल', 'Partners')}
-            </button>
+            {user && new Set([
+              'DOCTOR',
+              'LAB',
+              'STAFF_NURSE',
+              'CRITICAL_CARE_NURSE',
+              'ICU_NURSE',
+              'GDA',
+              'PHYSIOTHERAPIST',
+              'PHLEBOTOMIST',
+              'PHARMACY',
+              'DELIVERY',
+              'HOSPITAL',
+            ]).has(user.role) && (
+              <button
+                type="button"
+                className={`nav-link-btn ${currentRoute.page === 'PARTNER_ONBOARDING' ? 'active' : ''}`}
+                onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
+              >
+                {t('पार्टनर पोर्टल', 'Partner Portal')}
+              </button>
+            )}
 
             <button
               type="button"
