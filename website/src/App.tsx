@@ -81,7 +81,6 @@ const AppContent: React.FC = () => {
                   आपका पिछला लॉगिन अभी सत्यापित नहीं हो सका। इसका अर्थ यह नहीं है कि आपको लॉगआउट कर दिया गया है।
                   कृपया इंटरनेट/सर्वर उपलब्ध होने पर पुनः प्रयास करें।
                 </p>
-                <p style={{ overflowWrap: 'anywhere' }}>{initializationError}</p>
                 <button
                   type="button"
                   onClick={() => void retryInitialization()}
