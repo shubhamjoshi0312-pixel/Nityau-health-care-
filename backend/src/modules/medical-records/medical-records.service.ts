@@ -1119,14 +1119,23 @@ export class MedicalRecordsService {
       }
     }
 
+    const patientIds = Array.from(new Set(eligibleBookings.map((booking) => booking.patientId)));
+    const serviceCatalogIds = Array.from(new Set(eligibleBookings.map((booking) => booking.serviceCatalogId)));
+    const [patients, services] = await Promise.all([
+      patientIds.length > 0
+        ? prisma.patient.findMany({ where: { id: { in: patientIds } } })
+        : Promise.resolve([]),
+      serviceCatalogIds.length > 0
+        ? prisma.partnerServiceCatalog.findMany({ where: { id: { in: serviceCatalogIds } } })
+        : Promise.resolve([]),
+    ]);
+    const patientsById = new Map(patients.map((patient) => [patient.id, patient]));
+    const servicesById = new Map(services.map((service) => [service.id, service]));
+
     const items = [];
     for (const booking of eligibleBookings) {
-      const patient = await prisma.patient.findUnique({
-        where: { id: booking.patientId },
-      });
-      const service = await prisma.partnerServiceCatalog.findUnique({
-        where: { id: booking.serviceCatalogId },
-      });
+      const patient = patientsById.get(booking.patientId);
+      const service = servicesById.get(booking.serviceCatalogId);
       const bookingReports = reportsByBookingId.get(booking.id) ?? [];
 
       items.push({
@@ -1369,17 +1378,22 @@ export class MedicalRecordsService {
       orderBy: { createdAt: 'desc' },
     });
 
-    const items = [];
-    for (const doc of docs) {
-      const patient = await prisma.patient.findUnique({
-        where: { id: doc.patientId },
-      });
-      items.push({
+    const patientIds = Array.from(new Set(docs.map((doc) => doc.patientId)));
+    const patients = patientIds.length > 0
+      ? await prisma.patient.findMany({
+          where: { id: { in: patientIds } },
+        })
+      : [];
+    const patientsById = new Map(patients.map((patient) => [patient.id, patient]));
+
+    const items = docs.map((doc) => {
+      const patient = patientsById.get(doc.patientId);
+      return {
         ...this.formatDocumentResponse(doc),
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
-      });
-    }
+      };
+    });
 
     return {
       labPartnerProfileId: labProfile.id,
