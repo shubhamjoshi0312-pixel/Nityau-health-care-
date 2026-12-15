@@ -1084,6 +1084,22 @@ export class MedicalRecordsService {
       ELIGIBLE_LAB_REPORT_BOOKING_STATUSES.has(b.bookingStatus)
     );
 
+    // Batch-load related patient and service display fields without nested includes.
+    const patientIds = Array.from(new Set(eligibleBookings.map((booking) => booking.patientId)));
+    const serviceCatalogIds = Array.from(
+      new Set(eligibleBookings.map((booking) => booking.serviceCatalogId).filter(Boolean))
+    );
+    const [patients, services] = await Promise.all([
+      patientIds.length > 0
+        ? prisma.patient.findMany({ where: { id: { in: patientIds } } })
+        : Promise.resolve([]),
+      serviceCatalogIds.length > 0
+        ? prisma.partnerServiceCatalog.findMany({ where: { id: { in: serviceCatalogIds } } })
+        : Promise.resolve([]),
+    ]);
+    const patientsById = new Map(patients.map((patient) => [patient.id, patient]));
+    const servicesById = new Map(services.map((service) => [service.id, service]));
+
     const uploadedReports = await prisma.medicalDocument.findMany({
       where: {
         partnerProfileId: labProfile.id,
