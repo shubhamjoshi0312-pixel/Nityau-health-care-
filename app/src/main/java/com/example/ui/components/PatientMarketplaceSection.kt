@@ -90,6 +90,7 @@ fun PatientMarketplaceSection(
   }
   var searchQueryInput by remember { mutableStateOf("") }
   var pincodeFilterInput by remember(defaultPincode) { mutableStateOf(defaultPincode) }
+  var deliveryModeFilterInput by remember { mutableStateOf<String?>(null) }
 
   var catalogState by remember(patientId, appSessionState, isServerSessionActive) {
     mutableStateOf<RemoteResourceState<List<RemoteMarketplaceCatalogItemDto>>>(
@@ -145,7 +146,8 @@ fun PatientMarketplaceSection(
         val catRes = resolvedRepository.listPublicCatalog(
           category = categoryOverride,
           pincode = pincodeFilterInput.trim().takeIf { it.isNotEmpty() },
-          searchQuery = searchQueryInput.trim().takeIf { it.isNotEmpty() }
+          searchQuery = searchQueryInput.trim().takeIf { it.isNotEmpty() },
+          deliveryMode = deliveryModeFilterInput.takeIf { selectedCategoryCode == MarketplacePartnerCategory.DOCTOR.apiCode }
         )
       ) {
         is BackendApiResult.Success -> {
@@ -355,6 +357,15 @@ fun PatientMarketplaceSection(
             label = { Text(if (isHindi) cat.labelHi else cat.labelEn, fontSize = 12.sp) },
             modifier = Modifier.testTag("marketplace_category_chip_${cat.apiCode}")
           )
+        }
+      }
+
+      if (selectedCategoryCode == MarketplacePartnerCategory.DOCTOR.apiCode) {
+        Text(text = if (isHindi) "डॉक्टर से परामर्श का तरीका चुनें" else "Choose consultation mode", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = TextDark)
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          listOf<Pair<String?, String>>(null to (if (isHindi) "सभी" else "All"), "CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक" else "Clinic"), "TELECONSULTATION" to (if (isHindi) "वीडियो" else "Video"), "HOME_VISIT" to (if (isHindi) "घर पर विज़िट" else "Home Visit")).forEach { (mode, label) ->
+            FilterChip(selected = deliveryModeFilterInput == mode, onClick = { deliveryModeFilterInput = mode; if (isServerSessionActive) loadCatalogAndBookings(categoryOverride = selectedCategoryCode) }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.testTag("doctor_consultation_mode_" + (mode ?: "ALL")))
+          }
         }
       }
 
@@ -634,6 +645,15 @@ fun PatientMarketplaceSection(
               val catLabel = MarketplacePartnerCategory.fromApiCode(partner.partnerCategory)?.let {
                 if (isHindi) it.labelHi else it.labelEn
               } ?: partner.partnerCategory
+              val itemSlots = item.availableSlots.filter { it.serviceCatalogId.isNullOrBlank() || it.serviceCatalogId == svc.id }
+              val modeLabel = when (svc.deliveryMode) {
+                "CLINIC_OR_FACILITY" -> if (isHindi) "क्लिनिक परामर्श" else "Clinic consultation"
+                "TELECONSULTATION" -> if (isHindi) "वीडियो परामर्श" else "Video consultation"
+                "HOME_VISIT" -> if (partner.partnerCategory == "DOCTOR") { if (isHindi) "घर पर डॉक्टर विज़िट" else "Doctor home visit" } else { if (isHindi) "घर पर सेवा" else "Home visit" }
+                "SAMPLE_PICKUP" -> if (isHindi) "घर से सैंपल संग्रह" else "Home sample collection"
+                "MEDICINE_DELIVERY" -> if (isHindi) "दवा की होम डिलीवरी" else "Medicine delivery"
+                else -> svc.deliveryMode
+              }
 
               Card(
                 shape = RoundedCornerShape(10.dp),
@@ -681,9 +701,9 @@ fun PatientMarketplaceSection(
                   ) {
                     Text(
                       text = if (isHindi)
-                        "मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)}"
+                        (if (partner.partnerCategory == "DOCTOR") "परामर्श फीस: " else "सेवा शुल्क: ") + BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)
                       else
-                        "Base Price: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)}",
+                        (if (partner.partnerCategory == "DOCTOR") "Consultation Fee: " else "Service Fee: ") + BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true),
                       fontSize = 11.sp,
                       fontWeight = FontWeight.SemiBold,
                       color = TextDark
@@ -702,15 +722,15 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • मोड: ${svc.deliveryMode}"
+                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • तरीका: " + modeLabel
                     else
-                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: ${svc.deliveryMode}",
+                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: " + modeLabel,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = TealPrimary
                   )
 
-                  if (item.availableSlots.isEmpty()) {
+                  if (itemSlots.isEmpty()) {
                     Text(
                       text = if (isHindi) "वर्तमान में कोई खुला समय स्लॉट उपलब्ध नहीं है।" else "No open availability slots currently published.",
                       fontSize = 11.sp,
@@ -719,16 +739,16 @@ fun PatientMarketplaceSection(
                   } else {
                     Text(
                       text = if (isHindi)
-                        "उपलब्ध स्लॉट (${item.availableSlots.size}): ${item.availableSlots.first().slotStartTime.take(16)}"
+                        "उपलब्ध स्लॉट (${itemSlots.size}): ${itemSlots.first().slotStartTime.take(16)}"
                       else
-                        "Available Slots (${item.availableSlots.size}): Next ${item.availableSlots.first().slotStartTime.take(16)}",
+                        "Available Slots (${itemSlots.size}): Next ${itemSlots.first().slotStartTime.take(16)}",
                       fontSize = 11.sp,
                       color = SuccessGreen
                     )
                     Button(
                       onClick = {
                         selectedCatalogItemForBooking = item
-                        selectedSlotIdForBooking = item.availableSlots.first().id
+                        selectedSlotIdForBooking = itemSlots.first().id
                       },
                       colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                       shape = RoundedCornerShape(8.dp),
@@ -755,6 +775,7 @@ fun PatientMarketplaceSection(
       selectedCatalogItemForBooking?.let { selectedItem ->
         val svc = selectedItem.service
         val partner = selectedItem.partner
+        val requiresAddress = svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")
         Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = TealLight),
@@ -819,7 +840,7 @@ fun PatientMarketplaceSection(
               onValueChange = { bookingAddressInput = it },
               label = {
                 Text(
-                  if (isHindi) "सेवा का पता (Address for Home Visit / Delivery)" else "Service / Home Visit Address",
+                  if (requiresAddress) { if (isHindi) "सेवा का पूरा पता *" else "Full Service Address *" } else { if (isHindi) "पता (वैकल्पिक)" else "Address (Optional)" },
                   fontSize = 12.sp
                 )
               },
@@ -980,6 +1001,10 @@ fun PatientMarketplaceSection(
               Button(
                 onClick = {
                   val slotId = selectedSlotIdForBooking ?: return@Button
+                  if (requiresAddress && bookingAddressInput.trim().length < 5) {
+                    actionFeedbackBanner = false to (if (isHindi) "घर पर सेवा के लिए पूरा पता लिखें।" else "Enter the complete service address for a home visit or delivery.")
+                    return@Button
+                  }
                   val currentlyVerifiedConsent =
                     hasMarketplaceConsent &&
                       NityaAyuConsentGovernanceManager.isPurposeConsentGranted(
