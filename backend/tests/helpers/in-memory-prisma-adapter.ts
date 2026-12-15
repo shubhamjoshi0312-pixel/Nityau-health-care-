@@ -1263,8 +1263,12 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
           throw createUniqueConstraintError(['partnerProfileId', 'accountDestinationHash']);
         }
       } else if (table === 'partnerLabTestSelection') {
-        if (row.partnerProfileId === candidate.partnerProfileId && row.serviceCode === candidate.serviceCode) {
-          throw createUniqueConstraintError(['partnerProfileId', 'serviceCode']);
+        if (
+          row.partnerProfileId === candidate.partnerProfileId &&
+          row.serviceCode === candidate.serviceCode &&
+          row.deliveryMode === candidate.deliveryMode
+        ) {
+          throw createUniqueConstraintError(['partnerProfileId', 'serviceCode', 'deliveryMode']);
         }
       } else if (table === 'partnerServiceCatalog') {
         if (
