@@ -279,6 +279,7 @@ data class RemotePartnerRecoveryLedgerDto(
 data class RemoteLabTestSelectionDto(
   val id: String,
   val serviceCode: String,
+  val deliveryMode: String,
   val category: String,
   val title: String,
   val titleHindi: String,
@@ -659,6 +660,7 @@ class BackendMarketplaceRepository(
       return RemoteLabTestSelectionDto(
         id = json.optString("id", ""),
         serviceCode = json.optString("serviceCode", ""),
+        deliveryMode = json.optString("deliveryMode", "SAMPLE_PICKUP"),
         category = json.optString("category", ""),
         title = json.optString("title", ""),
         titleHindi = json.optString("titleHindi", ""),
@@ -1008,10 +1010,16 @@ class BackendMarketplaceRepository(
     )
   }
 
-  suspend fun createOwnLabTestSelection(serviceCode: String): BackendApiResult<RemoteLabTestSelectionDto> {
+  suspend fun createOwnLabTestSelection(
+    serviceCode: String,
+    deliveryMode: String = "SAMPLE_PICKUP"
+  ): BackendApiResult<RemoteLabTestSelectionDto> {
     require(serviceCode.isNotBlank()) { "serviceCode must not be blank" }
+    require(deliveryMode in setOf("SAMPLE_PICKUP", "CLINIC_OR_FACILITY")) { "Unsupported lab delivery mode" }
     checkProtectedSessionGuard()?.let { return it }
-    val body = JSONObject().put("serviceCode", serviceCode.trim().uppercase(Locale.ROOT))
+    val body = JSONObject()
+      .put("serviceCode", serviceCode.trim().uppercase(Locale.ROOT))
+      .put("deliveryMode", deliveryMode)
     return backendClient.executeJsonRequest(
       method = "POST",
       path = "/api/v1/partner/marketplace/lab-test-selections",
