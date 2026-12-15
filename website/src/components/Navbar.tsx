@@ -35,6 +35,21 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
     onNavigate(route);
   };
   const active = (page: AppPageRoute['page']) => currentRoute.page === page ? 'active' : '';
+  const partnerRoles = new Set(['DOCTOR', 'LAB', 'PHLEBOTOMIST', 'PHARMACY', 'DELIVERY', 'STAFF_NURSE', 'GDA', 'HOSPITAL']);
+  const isPartner = Boolean(user && partnerRoles.has(user.role));
+  const partnerPortalLabel = user?.role === 'DOCTOR'
+    ? t('डॉक्टर पोर्टल', 'Doctor Portal')
+    : user?.role === 'LAB'
+      ? t('लैब पोर्टल', 'Lab Portal')
+      : user?.role === 'PHLEBOTOMIST'
+        ? t('सैंपल कलेक्शन', 'Sample Collection')
+        : user?.role === 'PHARMACY'
+          ? t('फार्मेसी पोर्टल', 'Pharmacy Portal')
+          : user?.role === 'DELIVERY'
+            ? t('डिलीवरी पोर्टल', 'Delivery Portal')
+            : user?.role === 'HOSPITAL'
+              ? t('अस्पताल पोर्टल', 'Hospital Portal')
+              : t('होम-केयर पोर्टल', 'Home Care Portal');
 
   return (
     <>
@@ -62,13 +77,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
           </button>
           <nav id="primary-navigation" className={`nav-links ${menuOpen ? 'nav-links-open' : ''}`} aria-label="Primary Navigation">
             <button type="button" className={`nav-link-btn ${active('HOME')}`} onClick={() => navigate({ page: 'HOME' })}>{t('मुखपृष्ठ', 'Home')}</button>
-            <button type="button" className={`nav-link-btn ${currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'DOCTOR' ? 'active' : ''}`} onClick={() => navigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}>{t('डॉक्टर', 'Doctors')}</button>
-            <button type="button" className={`nav-link-btn ${currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'LABORATORY' ? 'active' : ''}`} onClick={() => navigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' })}>{t('लैब जांच', 'Lab Tests')}</button>
-            <button type="button" className={`nav-link-btn ${active('HOME_CARE')}`} onClick={() => navigate({ page: 'HOME_CARE' })}>{t('होम-केयर', 'Home Care')}</button>
-            <button type="button" className={`nav-link-btn ${active('MY_BOOKINGS')}`} onClick={() => navigate({ page: 'MY_BOOKINGS' })}>{t('मेरी बुकिंग', 'My Bookings')}</button>
+            {!isPartner && (
+              <>
+                <button type="button" className={`nav-link-btn ${currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'DOCTOR' ? 'active' : ''}`} onClick={() => navigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}>{t('डॉक्टर', 'Doctors')}</button>
+                <button type="button" className={`nav-link-btn ${currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'LABORATORY' ? 'active' : ''}`} onClick={() => navigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' })}>{t('लैब जांच', 'Lab Tests')}</button>
+                <button type="button" className={`nav-link-btn ${active('HOME_CARE')}`} onClick={() => navigate({ page: 'HOME_CARE' })}>{t('होम-केयर', 'Home Care')}</button>
+                <button type="button" className={`nav-link-btn ${active('MY_BOOKINGS')}`} onClick={() => navigate({ page: 'MY_BOOKINGS' })}>{t('मेरी बुकिंग', 'My Bookings')}</button>
+              </>
+            )}
             {user?.role === 'PATIENT' && <button type="button" className={`nav-link-btn ${active('PATIENT_PROFILE')}`} onClick={() => navigate({ page: 'PATIENT_PROFILE' })}>{t('मेरी प्रोफ़ाइल', 'My Profile')}</button>}
             {user?.role === 'PATIENT' && <button type="button" className={`nav-link-btn ${active('MEDICAL_MEMORY')}`} onClick={() => navigate({ page: 'MEDICAL_MEMORY' })}>{t('मेडिकल हिस्ट्री', 'Medical History')}</button>}
-            <button type="button" className={`nav-link-btn ${active('PARTNER_ONBOARDING')}`} onClick={() => navigate({ page: 'PARTNER_ONBOARDING' })}>{t('पार्टनर पोर्टल', 'Partners')}</button>
+            {isPartner && <button type="button" className={`nav-link-btn ${active('PARTNER_ONBOARDING')}`} onClick={() => navigate({ page: 'PARTNER_ONBOARDING' })}>{partnerPortalLabel}</button>}
             <button type="button" className={`nav-link-btn ${active('PRIVACY')}`} onClick={() => navigate({ page: 'PRIVACY' })}>{t('गोपनीयता', 'Privacy')}</button>
             <button type="button" className="lang-toggle-btn" onClick={cycleLanguage} title="Switch language">{languageLabel}</button>
             {user ? <div className="nav-user-actions"><span className="badge badge-gold nav-user-badge">{user.fullName} ({user.role})</span><button type="button" className="nav-link-btn" onClick={() => { setMenuOpen(false); void logout(); }}>{t('लॉगआउट', 'Logout')}</button></div> :
