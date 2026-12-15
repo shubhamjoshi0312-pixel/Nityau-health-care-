@@ -28,6 +28,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const validateForm = (): string | null => {
     const cleanMobile = mobile.trim();
@@ -60,6 +61,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       return t('कृपया अपना पासवर्ड दर्ज करें।', 'Please enter your password.');
     }
     return null;
+  };
+
+  const handleLogout = async () => {
+    setErrorMsg(null);
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } catch {
+      setErrorMsg(t(
+        'लॉगआउट पूरा नहीं हो सका। आपका मौजूदा सत्र सुरक्षित रखा गया है। इंटरनेट जाँचकर पुनः प्रयास करें।',
+        'Sign out could not be confirmed. Your current session was kept. Check your connection and try again.'
+      ));
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -129,6 +145,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <span className="badge badge-verified" style={{ alignSelf: 'flex-start', marginBottom: '0.75rem' }}>
           ✓ {t('सक्रिय सुरक्षित सत्र (In-Memory Authenticated Session)', 'Active Secure Session')}
         </span>
+        {errorMsg && <div className="alert alert-error" role="alert">{errorMsg}</div>}
         <h2>{t('आप पहले से लॉगिन हैं', 'You Are Signed In')}</h2>
         <p style={{ color: 'var(--nitya-text-secondary)' }}>
           <strong>{t('नाम / Name:', 'Name:')}</strong> {user.fullName}
@@ -155,9 +172,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <button
             type="button"
             className="btn btn-danger"
-            onClick={() => void logout()}
+            onClick={() => void handleLogout()}
+            disabled={isLoggingOut}
           >
-            {t('लॉगआउट करें', 'Sign Out')}
+            {isLoggingOut ? t('कृपया प्रतीक्षा करें…', 'Please wait…') : t('लॉगआउट करें', 'Sign Out')}
           </button>
         </div>
       </div>
