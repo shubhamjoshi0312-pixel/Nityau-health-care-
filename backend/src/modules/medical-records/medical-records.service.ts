@@ -1077,22 +1077,6 @@ export class MedicalRecordsService {
       where: {
         partnerProfileId: labProfile.id,
       },
-      include: {
-        patient: {
-          select: {
-            id: true,
-            patientId: true,
-            fullName: true,
-          },
-        },
-        serviceCatalog: {
-          select: {
-            id: true,
-            title: true,
-            serviceCode: true,
-          },
-        },
-      },
       orderBy: { startDateTime: 'desc' },
     });
 
@@ -1119,6 +1103,12 @@ export class MedicalRecordsService {
 
     const items = [];
     for (const booking of eligibleBookings) {
+      const patient = await prisma.patient.findUnique({
+        where: { id: booking.patientId },
+      });
+      const service = await prisma.partnerServiceCatalog.findUnique({
+        where: { id: booking.serviceCatalogId },
+      });
       const bookingReports = reportsByBookingId.get(booking.id) ?? [];
 
       items.push({
@@ -1130,10 +1120,10 @@ export class MedicalRecordsService {
             ? booking.startDateTime.toISOString()
             : String(booking.startDateTime),
         patientInternalId: booking.patientId,
-        patientCode: booking.patient?.patientId ?? 'PATIENT',
-        patientFullName: booking.patient?.fullName ?? 'Patient',
-        serviceTitle: booking.serviceCatalog?.title ?? 'Laboratory Diagnostic Test',
-        serviceCode: booking.serviceCatalog?.serviceCode ?? 'LAB',
+        patientCode: patient?.patientId ?? 'PATIENT',
+        patientFullName: patient?.fullName ?? 'Patient',
+        serviceTitle: service?.title ?? 'Laboratory Diagnostic Test',
+        serviceCode: service?.serviceCode ?? 'LAB',
         uploadedReportCount: bookingReports.length,
         uploadedReports: bookingReports.map((r) => ({
           id: r.id,
@@ -1361,23 +1351,17 @@ export class MedicalRecordsService {
       orderBy: { createdAt: 'desc' },
     });
 
-    const patientIds = Array.from(new Set(docs.map((doc) => doc.patientId)));
-    const patients = patientIds.length > 0
-      ? await prisma.patient.findMany({
-          where: { id: { in: patientIds } },
-          select: { id: true, patientId: true, fullName: true },
-        })
-      : [];
-    const patientsById = new Map(patients.map((patient) => [patient.id, patient]));
-
-    const items = docs.map((doc) => {
-      const patient = patientsById.get(doc.patientId);
-      return {
+    const items = [];
+    for (const doc of docs) {
+      const patient = await prisma.patient.findUnique({
+        where: { id: doc.patientId },
+      });
+      items.push({
         ...this.formatDocumentResponse(doc),
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
-      };
-    });
+      });
+    }
 
     return {
       labPartnerProfileId: labProfile.id,
