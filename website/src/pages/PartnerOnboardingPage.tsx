@@ -59,13 +59,13 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [upiId, setUpiId] = useState('');
 
   // Service Catalog Form (INR input converted to exact integer paise)
-  const [serviceCode, setServiceCode] = useState('GEN_CONSULT_01');
+  const [serviceCode, setServiceCode] = useState('');
   const [serviceTitle, setServiceTitle] = useState('');
   const [serviceTitleHi, setServiceTitleHi] = useState('');
   const [serviceDesc, setServiceDesc] = useState('');
   const [deliveryMode, setDeliveryMode] = useState<ServiceDeliveryMode>('CLINIC_OR_FACILITY');
-  const [basePriceRupees, setBasePriceRupees] = useState('300');
-  const [homeVisitFeeRupees, setHomeVisitFeeRupees] = useState('0');
+  const [basePriceRupees, setBasePriceRupees] = useState('');
+  const [homeVisitFeeRupees, setHomeVisitFeeRupees] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(30);
 
   // Availability Slot Form
@@ -76,6 +76,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [slotStartIso, setSlotStartIso] = useState(defaultStart.toISOString().slice(0, 16));
   const [slotEndIso, setSlotEndIso] = useState(defaultEnd.toISOString().slice(0, 16));
   const [maxCapacity, setMaxCapacity] = useState(1);
+  const [slotServiceId, setSlotServiceId] = useState('');
+  const [isUpdatingBookingAvailability, setIsUpdatingBookingAvailability] = useState(false);
 
   // Partner Booking Action State (F-07)
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
@@ -204,9 +206,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    const basePaise = Math.round(Number(basePriceRupees) * 100);
-    const homePaise = Math.round(Number(homeVisitFeeRupees || '0') * 100);
-    if (!Number.isInteger(basePaise) || basePaise < 100) {
+    const baseValue = Number(basePriceRupees);
+    const homeValue = homeVisitFeeRupees.trim() === '' ? 0 : Number(homeVisitFeeRupees);
+    const basePaise = Math.round(baseValue * 100);
+    const homePaise = Math.round(homeValue * 100);
+    if (!Number.isFinite(baseValue) || !Number.isInteger(basePaise) || basePaise < 100) {
       setErrorMsg(
         t(
           'मूल सेवा शुल्क कम से कम ₹1 (100 पैसे) होना चाहिए।',
@@ -215,16 +219,23 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       );
       return;
     }
+    if (!Number.isFinite(homeValue) || homePaise < 0) {
+      setErrorMsg(t('कृपया सही अतिरिक्त गृह-विज़िट शुल्क दर्ज करें।', 'Please enter a valid additional home-visit fee.'));
+      return;
+    }
 
     try {
+      const generatedServiceCode = user?.role === 'DOCTOR'
+        ? `DOC_${deliveryMode}_${Date.now()}`
+        : serviceCode.trim().toUpperCase();
       await partnerApi.createServiceCatalogItem({
-        serviceCode: serviceCode.trim().toUpperCase(),
+        serviceCode: generatedServiceCode,
         title: serviceTitle.trim(),
         titleHindi: serviceTitleHi.trim() || undefined,
         description: serviceDesc.trim(),
         deliveryMode,
         basePricePaise: basePaise,
-        homeVisitFeePaise: homePaise,
+        homeVisitFeePaise: deliveryMode === 'HOME_VISIT' ? homePaise : 0,
         durationMinutes: Number(durationMinutes),
       });
       setSuccessMsg(
@@ -246,9 +257,20 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
+      const start = new Date(slotStartIso);
+      const end = new Date(slotEndIso);
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start || start <= new Date()) {
+        setErrorMsg(t('कृपया भविष्य की सही शुरुआत और समाप्ति तारीख/समय चुनें।', 'Choose a valid future start and end time.'));
+        return;
+      }
+      if (!slotServiceId) {
+        setErrorMsg(t('पहले स्वीकृत सेवा चुनें, फिर उसका समय स्लॉट जोड़ें।', 'Select an approved service before publishing its time slot.'));
+        return;
+      }
       await partnerApi.createAvailabilitySlot({
-        slotStartTime: new Date(slotStartIso).toISOString(),
-        slotEndTime: new Date(slotEndIso).toISOString(),
+        serviceCatalogId: slotServiceId,
+        slotStartTime: start.toISOString(),
+        slotEndTime: end.toISOString(),
         maxConcurrentCapacity: Number(maxCapacity),
       });
       setSuccessMsg(
@@ -262,6 +284,24 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
       }
+    }
+  };
+
+  const handleToggleBookingAvailability = async () => {
+    if (!workspace?.profile) return;
+    setIsUpdatingBookingAvailability(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await partnerApi.updateOwnProfile({ isAcceptingBookings: !workspace.profile.isAcceptingBookings });
+      setSuccessMsg(!workspace.profile.isAcceptingBookings
+        ? t('नई बुकिंग चालू कर दी गई हैं।', 'New bookings are now enabled.')
+        : t('नई बुकिंग रोक दी गई हैं।', 'New bookings are now paused.'));
+      await loadWorkspace();
+    } catch (err) {
+      if (err instanceof ApiClientError) setErrorMsg(err.message);
+    } finally {
+      setIsUpdatingBookingAvailability(false);
     }
   };
 
@@ -699,6 +739,20 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 </div>
               </div>
 
+              {user?.role === 'DOCTOR' && workspace.profile.verificationStatus === 'VERIFIED_APPROVED' && (
+                <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                  <div>
+                    <strong>{t('मरीजों से नई बुकिंग', 'Accepting Patient Bookings')}</strong>
+                    <p style={{ margin: '0.25rem 0 0', color: 'var(--nitya-text-secondary)', fontSize: '0.9rem' }}>
+                      {workspace.profile.isAcceptingBookings ? t('बुकिंग चालू है। स्वीकृत सेवाएँ मरीजों को दिखाई जा सकती हैं।', 'Bookings are on. Approved services can appear to patients.') : t('बुकिंग बंद है। मरीज नई अपॉइंटमेंट नहीं बना पाएँगे।', 'Bookings are paused. Patients cannot create new appointments.')}
+                    </p>
+                  </div>
+                  <button type="button" className={`btn ${workspace.profile.isAcceptingBookings ? 'btn-outline' : 'btn-primary'}`} onClick={() => void handleToggleBookingAvailability()} disabled={isUpdatingBookingAvailability}>
+                    {isUpdatingBookingAvailability ? t('अपडेट हो रहा है...', 'Updating...') : workspace.profile.isAcceptingBookings ? t('बुकिंग बंद करें', 'Pause Bookings') : t('बुकिंग चालू करें', 'Accept Bookings')}
+                  </button>
+                </div>
+              )}
+
               {workspace.profile.verificationStatus !== 'VERIFIED_APPROVED' ? (
                 <div className="card" role="status" aria-live="polite">
                   <h3 style={{ fontSize: '1.12rem', marginTop: 0 }}>
@@ -742,19 +796,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                     {t('1. नई सेवा और शुल्क जोड़ें', '1. Add Service to Catalog')}
                   </h3>
                   <form onSubmit={handleCreateService}>
-                    <div className="form-group">
-                      <label htmlFor="svc-code" className="form-label">
-                        {t('सेवा कोड (Service Code) *', 'Service Code *')}
-                      </label>
-                      <input
-                        id="svc-code"
-                        type="text"
-                        className="form-input"
-                        value={serviceCode}
-                        onChange={(e) => setServiceCode(e.target.value)}
-                        required
-                      />
-                    </div>
+                    {user?.role !== 'DOCTOR' && (
+                      <div className="form-group">
+                        <label htmlFor="svc-code" className="form-label">
+                          {t('सेवा पहचान कोड *', 'Service Reference Code *')}
+                        </label>
+                        <input id="svc-code" type="text" className="form-input" value={serviceCode} onChange={(e) => setServiceCode(e.target.value)} required />
+                      </div>
+                    )}
 
                     <div className="form-group">
                       <label htmlFor="svc-mode" className="form-label">
@@ -766,9 +815,19 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         value={deliveryMode}
                         onChange={(e) => setDeliveryMode(e.target.value as ServiceDeliveryMode)}
                       >
-                        <option value="CLINIC_OR_FACILITY">{t('क्लिनिक / लैब पर सेवा', 'Clinic / facility visit')}</option>
-                        <option value="HOME_VISIT">{t('घर पर सेवा', 'Home visit')}</option>
-                        <option value="SAMPLE_PICKUP">{t('घर से सैंपल कलेक्शन', 'Home sample pickup')}</option>
+                        {user?.role === 'DOCTOR' ? (
+                          <>
+                            <option value="CLINIC_OR_FACILITY">{t('क्लिनिक में परामर्श', 'Clinic consultation')}</option>
+                            <option value="TELECONSULTATION">{t('वीडियो परामर्श', 'Video consultation')}</option>
+                            <option value="HOME_VISIT">{t('घर पर डॉक्टर विज़िट', 'Doctor home visit')}</option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="CLINIC_OR_FACILITY">{t('क्लिनिक / केंद्र पर सेवा', 'Clinic / facility visit')}</option>
+                            <option value="HOME_VISIT">{t('घर पर सेवा', 'Home visit')}</option>
+                            <option value="SAMPLE_PICKUP">{t('घर से सैंपल कलेक्शन', 'Home sample pickup')}</option>
+                          </>
+                        )}
                       </select>
                     </div>
 
@@ -782,7 +841,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         className="form-input"
                         value={serviceTitle}
                         onChange={(e) => setServiceTitle(e.target.value)}
-                        placeholder="General Physician Consultation"
+                        placeholder={user?.role === 'DOCTOR' ? (deliveryMode === 'TELECONSULTATION' ? 'Video Consultation' : deliveryMode === 'HOME_VISIT' ? 'Doctor Home Visit Consultation' : 'General Physician Consultation') : 'Enter your service name'}
                         required
                       />
                     </div>
@@ -811,7 +870,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         className="form-input"
                         value={serviceDesc}
                         onChange={(e) => setServiceDesc(e.target.value)}
-                        placeholder="Complete physical checkup and prescription"
+                        placeholder={user?.role === 'DOCTOR' ? t('परामर्श में क्या शामिल है, संक्षेप में लिखें', 'Briefly describe what the consultation includes') : t('सेवा का संक्षिप्त विवरण लिखें', 'Briefly describe the service')}
                         required
                       />
                     </div>
@@ -819,7 +878,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                     <div className="grid-2">
                       <div className="form-group">
                         <label htmlFor="svc-base" className="form-label">
-                          {t('मूल शुल्क (₹ INR) *', 'Base Fee (₹ INR) *')}
+                          {user?.role === 'DOCTOR' ? t('डॉक्टर की परामर्श फीस (₹) *', 'Consultation Fee (₹) *') : t('मूल शुल्क (₹ INR) *', 'Base Fee (₹ INR) *')}
                         </label>
                         <input
                           id="svc-base"
@@ -832,19 +891,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         />
                       </div>
 
-                      <div className="form-group">
-                        <label htmlFor="svc-home" className="form-label">
-                          {t('गृह विज़िट (₹ INR)', 'Home Visit Fee (₹)')}
-                        </label>
-                        <input
-                          id="svc-home"
-                          type="number"
-                          min={0}
-                          className="form-input"
-                          value={homeVisitFeeRupees}
-                          onChange={(e) => setHomeVisitFeeRupees(e.target.value)}
-                        />
-                      </div>
+                      {deliveryMode === 'HOME_VISIT' && (
+                        <div className="form-group">
+                          <label htmlFor="svc-home" className="form-label">
+                            {t('अतिरिक्त घर-विज़िट / यात्रा शुल्क (₹)', 'Additional Home Visit / Travel Fee (₹)')}
+                          </label>
+                          <input id="svc-home" type="number" min={0} step="0.01" className="form-input" value={homeVisitFeeRupees} onChange={(e) => setHomeVisitFeeRupees(e.target.value)} placeholder="0" />
+                        </div>
+                      )}
                     </div>
 
                     <div className="form-group">
@@ -876,6 +930,18 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       {t('2. समय स्लॉट जोड़ें', '2. Publish Availability Slot')}
                     </h3>
                     <form onSubmit={handleCreateSlot}>
+                      <div className="form-group">
+                        <label htmlFor="slot-service" className="form-label">{t('किस सेवा के लिए समय उपलब्ध है? *', 'Which service is this time slot for? *')}</label>
+                        <select id="slot-service" className="form-select" value={slotServiceId} onChange={(e) => setSlotServiceId(e.target.value)} required>
+                          <option value="">{t('स्वीकृत सेवा चुनें', 'Select an approved service')}</option>
+                          {workspace.services.filter((svc) => svc.approvalStatus === 'APPROVED' && svc.isActive).map((svc) => (
+                            <option key={svc.id} value={svc.id}>{svc.title || svc.serviceNameEn || svc.serviceCode} — {formatPaiseToInr(svc.basePricePaise)}</option>
+                          ))}
+                        </select>
+                        {workspace.services.filter((svc) => svc.approvalStatus === 'APPROVED' && svc.isActive).length === 0 && (
+                          <small style={{ color: 'var(--nitya-text-secondary)' }}>{t('पहले अपनी सेवा जोड़ें और प्रशासन की मंजूरी की प्रतीक्षा करें। मंजूरी के बाद स्लॉट प्रकाशित करें।', 'Add your service and wait for admin approval. Publish slots after approval.')}</small>
+                        )}
+                      </div>
                       <div className="form-group">
                         <label htmlFor="slot-start" className="form-label">
                           {t('प्रारंभ समय (Slot Start Time) *', 'Slot Start Date & Time *')}
