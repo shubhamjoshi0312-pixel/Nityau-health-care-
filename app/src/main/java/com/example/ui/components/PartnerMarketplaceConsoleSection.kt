@@ -107,6 +107,7 @@ fun PartnerMarketplaceConsoleSection(
   // Booking OTP Input Map
   var otpInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var feedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+  var cashReceiptIdempotencyKeyByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var isSubmitting by remember { mutableStateOf(false) }
 
   fun refreshPartnerWorkspace() {
@@ -1177,6 +1178,25 @@ fun PartnerMarketplaceConsoleSection(
                         fontSize = 12.sp,
                         color = TextDark
                       )
+                      if (b.paymentMethod == "CASH_AT_LAB") {
+                        Text(
+                          text = if (isHindi)
+                            "भुगतान: लैब काउंटर पर नकद • राशि: ${BackendMarketplaceRepository.formatPaiseToInr(b.grossTotalAmountPaise)} • स्थिति: ${b.paymentStatus}"
+                          else
+                            "Payment: Cash at lab counter • Amount: ${BackendMarketplaceRepository.formatPaiseToInr(b.grossTotalAmountPaise)} • Status: ${b.paymentStatus}",
+                          fontSize = 12.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          color = if (b.paymentStatus == "PAID_VERIFIED") SuccessGreen else WarningAmber
+                        )
+                        b.cashReceiptNumber?.let { receiptNo ->
+                          Text(
+                            text = if (isHindi) "रसीद नंबर: $receiptNo" else "Receipt No: $receiptNo",
+                            fontSize = 12.sp,
+                            color = SuccessGreen,
+                            modifier = Modifier.testTag("partner_cash_receipt_number_${b.id}")
+                          )
+                        }
+                      }
                       b.patientAddress?.let { addr ->
                         Text(
                           text = if (isHindi) "सेवा पता: $addr" else "Authorized Delivery Address: $addr",
@@ -1244,30 +1264,64 @@ fun PartnerMarketplaceConsoleSection(
                           }
                         }
                         "PARTNER_ACCEPTED" -> {
-                          Button(
-                            onClick = {
-                              isSubmitting = true
-                              coroutineScope.launch {
-                                val res = marketplaceRepository.startService(b.id)
-                                isSubmitting = false
-                                if (res is BackendApiResult.Success) {
-                                  feedbackBanner = true to (
-                                    if (isHindi) "सेवा प्रारंभ की गई (IN_PROGRESS)।" else "Service started (IN_PROGRESS)."
-                                    )
-                                  refreshPartnerWorkspace()
-                                } else if (res is BackendApiResult.ApiError) {
-                                  feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                          if (b.paymentMethod == "CASH_AT_LAB" && b.paymentStatus != "PAID_VERIFIED") {
+                            Button(
+                              onClick = {
+                                isSubmitting = true
+                                val idempotencyKey = cashReceiptIdempotencyKeyByBookingId[b.id]
+                                  ?: ("lab-cash-" + java.util.UUID.randomUUID().toString()).also { key ->
+                                    cashReceiptIdempotencyKeyByBookingId = cashReceiptIdempotencyKeyByBookingId + (b.id to key)
+                                  }
+                                coroutineScope.launch {
+                                  val res = marketplaceRepository.recordLabCashReceipt(b.id, b.grossTotalAmountPaise, idempotencyKey)
+                                  isSubmitting = false
+                                  when (res) {
+                                    is BackendApiResult.Success -> {
+                                      val receiptNo = res.data.optString("receiptNumber", "")
+                                      feedbackBanner = true to (if (isHindi) "नकद भुगतान दर्ज हुआ। रसीद: $receiptNo" else "Cash payment recorded. Receipt: $receiptNo")
+                                      cashReceiptIdempotencyKeyByBookingId = cashReceiptIdempotencyKeyByBookingId - b.id
+                                      refreshPartnerWorkspace()
+                                    }
+                                    is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                    is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                    is BackendApiResult.Unauthorized -> { feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn); onSessionExpired() }
+                                    is BackendApiResult.NetworkError -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                    is BackendApiResult.OfflineMode -> feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                  }
                                 }
-                              }
-                            },
-                            enabled = !isSubmitting,
-                            colors = ButtonDefaults.buttonColors(containerColor = StaffNavy),
-                            modifier = Modifier
-                              .fillMaxWidth()
-                              .heightIn(min = 48.dp)
-                              .testTag("partner_start_service_btn_${b.id}")
-                          ) {
-                            Text(if (isHindi) "सेवा प्रारंभ करें (Start Service)" else "Start Service", fontSize = 12.sp)
+                              },
+                              enabled = !isSubmitting,
+                              colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("partner_record_lab_cash_btn_${b.id}")
+                            ) {
+                              Text(if (isHindi) "नकद प्राप्त करें और रसीद जारी करें" else "Record cash received & issue receipt", fontSize = 12.sp)
+                            }
+                            Text(
+                              text = if (isHindi) "केवल वास्तविक नकद प्राप्त होने के बाद यह बटन दबाएँ।" else "Tap only after you have physically received the cash.",
+                              fontSize = 11.sp,
+                              color = WarningAmber
+                            )
+                          } else {
+                            Button(
+                              onClick = {
+                                isSubmitting = true
+                                coroutineScope.launch {
+                                  val res = marketplaceRepository.startService(b.id)
+                                  isSubmitting = false
+                                  if (res is BackendApiResult.Success) {
+                                    feedbackBanner = true to (if (isHindi) "सेवा प्रारंभ की गई (IN_PROGRESS)।" else "Service started (IN_PROGRESS).")
+                                    refreshPartnerWorkspace()
+                                  } else if (res is BackendApiResult.ApiError) {
+                                    feedbackBanner = false to (if (isHindi) res.messageHi else res.messageEn)
+                                  }
+                                }
+                              },
+                              enabled = !isSubmitting,
+                              colors = ButtonDefaults.buttonColors(containerColor = StaffNavy),
+                              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("partner_start_service_btn_${b.id}")
+                            ) {
+                              Text(if (isHindi) "सेवा प्रारंभ करें (Start Service)" else "Start Service", fontSize = 12.sp)
+                            }
                           }
                         }
                         "IN_PROGRESS" -> {
