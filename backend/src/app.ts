@@ -33,6 +33,8 @@ import {
   publicPrivacyRouter,
 } from './modules/privacy/privacy.routes.js';
 import { medicalRecordsRouter } from './modules/medical-records/medical-records.routes.js';
+import { clinicalPrescriptionsRouter } from './modules/clinical-prescriptions/clinical-prescriptions.routes.js';
+import { videoConsultationsRouter } from './modules/video-consultations/video-consultations.routes.js';
 
 const CLINICAL_STAFF_ROLES = [
   UserRole.STAFF_NURSE,
@@ -132,7 +134,7 @@ export function createApp(): Express {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), payment=()');
 
     // Never allow public/shared caches to store API or Admin responses (Medical Records, Lab Reports, Bookings, Admin Data)
     if (req.path.startsWith('/api/') || req.path.startsWith('/admin')) {
@@ -620,6 +622,8 @@ export function createApp(): Express {
   // 10. SECURE MEDICAL RECORDS, LAB REPORTS & GOOGLE DRIVE PRIVATE STORAGE
   // =========================================================================
   app.use('/api/v1', medicalRecordsRouter);
+  app.use('/api/v1', clinicalPrescriptionsRouter);
+  app.use('/api/v1', videoConsultationsRouter);
 
   // =========================================================================
   // 11. UNIFIED PATIENT & PARTNER WEBSITE STATIC HOSTING (website/dist)

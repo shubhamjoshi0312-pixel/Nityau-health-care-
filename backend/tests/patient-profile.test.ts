@@ -175,6 +175,69 @@ describe('Step 3.1: Patient Identity & Profile Foundation (Test Adapter)', () =>
     assert.strictEqual(blockedEmergencyRes.body.error.code, 'INSUFFICIENT_PERMISSIONS');
   });
 
+  test('re-saving an unchanged consent grant preserves its timestamp; revocation and re-grant create a fresh snapshot', async () => {
+    const firstGrant = await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({
+        purpose: 'CLINICAL_CONSULTATION',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+    assert.strictEqual(firstGrant.status, 200);
+    const originalGrantedAt = firstGrant.body.data.grantedAt;
+    assert.ok(originalGrantedAt);
+
+    const repeatedGrant = await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({
+        purpose: 'CLINICAL_CONSULTATION',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+    assert.strictEqual(repeatedGrant.status, 200);
+    assert.strictEqual(repeatedGrant.body.data.grantedAt, originalGrantedAt);
+
+    const versionUpdated = await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({
+        purpose: 'CLINICAL_CONSULTATION',
+        isGranted: true,
+        consentVersion: '2.0',
+      });
+    assert.strictEqual(versionUpdated.status, 200);
+    assert.strictEqual(versionUpdated.body.data.consentVersion, '2.0');
+    assert.notStrictEqual(versionUpdated.body.data.grantedAt, originalGrantedAt);
+    const currentGrantedAt = versionUpdated.body.data.grantedAt;
+
+    const revoked = await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({
+        purpose: 'CLINICAL_CONSULTATION',
+        isGranted: false,
+        consentVersion: '1.0',
+      });
+    assert.strictEqual(revoked.status, 200);
+    assert.ok(revoked.body.data.revokedAt);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const reGranted = await request(app)
+      .put('/api/v1/patient/consents')
+      .set('Authorization', `Bearer ${patientAToken}`)
+      .send({
+        purpose: 'CLINICAL_CONSULTATION',
+        isGranted: true,
+        consentVersion: '1.0',
+      });
+    assert.strictEqual(reGranted.status, 200);
+    assert.ok(reGranted.body.data.grantedAt);
+    assert.notStrictEqual(reGranted.body.data.grantedAt, currentGrantedAt);
+    assert.strictEqual(reGranted.body.data.revokedAt, null);
+  });
+
   test('PATCH /api/v1/patient/profile updates profile and recalculates completion percentage once required consents are granted', async () => {
     await request(app)
       .put('/api/v1/patient/consents')

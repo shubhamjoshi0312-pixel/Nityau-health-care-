@@ -38,6 +38,35 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     }
   };
 
+  const partnerRoles = new Set([
+    'DOCTOR', 'LAB', 'STAFF_NURSE', 'CRITICAL_CARE_NURSE', 'ICU_NURSE',
+    'GDA', 'PHYSIOTHERAPIST', 'PHLEBOTOMIST', 'PHARMACY', 'DELIVERY', 'HOSPITAL',
+  ]);
+  const adminRoles = new Set([
+    'SUPER_ADMIN', 'OPERATIONS_ADMIN', 'FINANCE_ADMIN', 'CLINICAL_ADMIN', 'SUPPORT_ADMIN',
+  ]);
+
+  if (user && partnerRoles.has(user.role)) {
+    return (
+      <section className="card" style={{ maxWidth: 760, margin: '2rem auto', textAlign: 'center' }}>
+        <h1>{t('आपका पार्टनर कार्यक्षेत्र', 'Your Partner Workspace')}</h1>
+        <p>{t('यहाँ केवल आपके पार्टनर खाते से जुड़ी सेवाएँ, बुकिंग और उपलब्धता प्रबंधित करें।', 'Manage only the services, bookings and availability belonging to your partner account.')}</p>
+        <button type="button" className="btn btn-primary" onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}>
+          {t('मेरा पार्टनर पोर्टल खोलें', 'Open My Partner Portal')}
+        </button>
+      </section>
+    );
+  }
+
+  if (user && adminRoles.has(user.role)) {
+    return (
+      <section className="card" style={{ maxWidth: 760, margin: '2rem auto', textAlign: 'center' }}>
+        <h1>{t('प्रशासनिक खाता', 'Administrative Account')}</h1>
+        <p>{t('इस वेबसाइट फ्रंटएंड में अभी प्रशासनिक कार्यक्षेत्र उपलब्ध नहीं है। मरीजों की बुकिंग या पार्टनर पोर्टल के विकल्प इस खाते को नहीं दिखाए जाते।', 'The administrative workspace is not implemented in this website frontend yet. Patient booking and partner portal navigation are not exposed to this account.')}</p>
+      </section>
+    );
+  }
+
   return (
     <div>
       <section className="hero-banner" aria-labelledby="hero-heading">
@@ -142,35 +171,37 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             );
           })}
 
-          <article className="card card-interactive" style={{ backgroundColor: 'var(--nitya-gold-soft)', borderColor: 'var(--nitya-gold)' }}>
-            <div>
-              <div style={{ marginBottom: '0.75rem' }}>
-                <span className="badge badge-gold">
-                  {t('पार्टनर नेटवर्क (Todabhim Partners)', 'Healthcare Partner Network')}
-                </span>
+          {!user && (
+            <article className="card card-interactive" style={{ backgroundColor: 'var(--nitya-gold-soft)', borderColor: 'var(--nitya-gold)' }}>
+              <div>
+                <div style={{ marginBottom: '0.75rem' }}>
+                  <span className="badge badge-gold">
+                    {t('पार्टनर नेटवर्क (Todabhim Partners)', 'Healthcare Partner Network')}
+                  </span>
+                </div>
+                <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>
+                  {t('चिकित्सक, लैब एवं फार्मेसी पार्टनर जुड़ें', 'Partner Onboarding & KYC Portal')}
+                </h3>
+                <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.95rem' }}>
+                  {t(
+                    'टोडाभीम और करौली के अधिकृत डॉक्टर, लैब, फ्लेबोटोमिस्ट, नर्स, फार्मेसी, अस्पताल और डिलीवरी पार्टनर मालिक द्वारा बनाए गए खाते से KYC, सेवाएँ और उपलब्धता जमा कर सकते हैं।',
+                    'Authorized doctors, labs, phlebotomists, nurses, pharmacies, hospitals, and delivery partners can submit KYC, services, and availability through owner-created accounts.'
+                  )}
+                </p>
               </div>
-              <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>
-                {t('चिकित्सक, लैब एवं फार्मेसी पार्टनर जुड़ें', 'Partner Onboarding & KYC Portal')}
-              </h3>
-              <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.95rem' }}>
-                {t(
-                  'टोडाभीम और करौली के अधिकृत डॉक्टर, लैब, फ्लेबोटोमिस्ट, नर्स, फार्मेसी, अस्पताल और डिलीवरी पार्टनर मालिक द्वारा बनाए गए खाते से KYC, सेवाएँ और उपलब्धता जमा कर सकते हैं।',
-                  'Authorized doctors, labs, phlebotomists, nurses, pharmacies, hospitals, and delivery partners can submit KYC, services, and availability through owner-created accounts.'
-                )}
-              </p>
-            </div>
-
-            <div style={{ marginTop: '1rem', paddingTop: '0.9rem', borderTop: '1px solid rgba(215, 182, 109, 0.45)' }}>
-              <button
-                type="button"
-                className="btn btn-gold"
-                style={{ width: '100%' }}
-                onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
-              >
-                {t('पार्टनर ऑनबोर्डिंग खोलें →', 'Open Partner Portal →')}
-              </button>
-            </div>
-          </article>
+  
+              <div style={{ marginTop: '1rem', paddingTop: '0.9rem', borderTop: '1px solid rgba(215, 182, 109, 0.45)' }}>
+                <button
+                  type="button"
+                  className="btn btn-gold"
+                  style={{ width: '100%' }}
+                  onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
+                >
+                  {t('पार्टनर ऑनबोर्डिंग खोलें →', 'Open Partner Portal →')}
+                </button>
+              </div>
+            </article>
+          )}
         </div>
       </section>
 

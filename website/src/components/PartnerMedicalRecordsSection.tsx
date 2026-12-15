@@ -80,6 +80,26 @@ const SAMPLE_STATUS_OPTIONS: Array<{
   },
 ];
 
+const allowedSampleStatusValues = (currentStatus?: string | null): LabSampleStatusType[] => {
+  const current = currentStatus || 'PENDING_COLLECTION';
+  if (current === 'PENDING_COLLECTION') return ['SAMPLE_COLLECTED'];
+  if (current === 'REJECTED') return ['REJECTED'];
+  if (current === 'RECOLLECTION_REQUIRED') {
+    return ['RECOLLECTION_REQUIRED', 'SAMPLE_COLLECTED'];
+  }
+  const next: Record<string, LabSampleStatusType> = {
+    SAMPLE_COLLECTED: 'RECEIVED_AT_LAB',
+    RECEIVED_AT_LAB: 'PROCESSING',
+    PROCESSING: 'REPORT_READY',
+  };
+  return [
+    current as LabSampleStatusType,
+    ...(next[current] ? [next[current]] : []),
+    'RECOLLECTION_REQUIRED',
+    'REJECTED',
+  ];
+};
+
 const SAMPLE_TYPE_OPTIONS: Array<{
   value: LabSampleTypeValue;
   hi: string;
@@ -244,7 +264,7 @@ export const PartnerMedicalRecordsSection: React.FC<
       setSampleReason(tracking.statusReason || '');
       setSampleNotes(tracking.collectionNotes || '');
     } else {
-      const defaultBarcode = `NITYA-LAB-${selectedBooking.bookingId
+      const defaultBarcode = `AYUVDWAR-LAB-${selectedBooking.bookingId
         .slice(0, 8)
         .toUpperCase()}`;
       setSampleType('BLOOD');
@@ -955,7 +975,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                         maxLength={64}
                         value={sampleBarcode}
                         onChange={(e) => setSampleBarcode(e.target.value)}
-                        placeholder="e.g. NITYA-LAB-89AF12"
+                        placeholder="e.g. AYUVDWAR-LAB-89AF12"
                       />
                     </div>
 
@@ -985,6 +1005,12 @@ export const PartnerMedicalRecordsSection: React.FC<
                           'Sample Lifecycle Status *'
                         )}
                       </label>
+                      <p style={{ margin: '0 0 0.45rem', fontSize: '0.82rem', color: 'var(--nitya-muted)' }}>
+                        {t(
+                          'अगला वैध चरण ही चुनें। अस्वीकृत सैंपल बंद हो जाता है; नए सैंपल के लिए नई बुकिंग करें।',
+                          'Only the next valid stage is available. A rejected sample is closed; create a new booking for a new sample.'
+                        )}
+                      </p>
                       <select
                         className="form-select"
                         value={sampleStatus}
@@ -992,7 +1018,11 @@ export const PartnerMedicalRecordsSection: React.FC<
                           setSampleStatus(e.target.value as LabSampleStatusType)
                         }
                       >
-                        {SAMPLE_STATUS_OPTIONS.map((opt) => (
+                        {SAMPLE_STATUS_OPTIONS.filter((opt) =>
+                          allowedSampleStatusValues(
+                            selectedBooking.sampleTracking?.status || selectedBooking.sampleStatus
+                          ).includes(opt.value)
+                        ).map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
                           </option>

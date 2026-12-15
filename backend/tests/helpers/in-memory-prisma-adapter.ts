@@ -78,7 +78,13 @@ type MarketplaceTableKey =
   | 'googleDriveStorageConfig'
   | 'googleDriveOAuthStateNonce'
   | 'labSampleTracking'
-  | 'labClinicalReview';
+  | 'labClinicalReview'
+  | 'clinicalPrescription'
+  | 'clinicalPrescriptionVersion'
+  | 'clinicalPrescriptionNotification'
+  | 'consultationEncounter'
+  | 'videoConsultationCallLock'
+  | 'clinicalNotificationOutbox';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
@@ -105,6 +111,12 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'googleDriveStorageConfig',
   'googleDriveOAuthStateNonce',
   'labSampleTracking',
+  'clinicalPrescription',
+  'clinicalPrescriptionVersion',
+  'clinicalPrescriptionNotification',
+  'consultationEncounter',
+  'videoConsultationCallLock',
+  'clinicalNotificationOutbox',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -224,6 +236,12 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     googleDriveOAuthStateNonce: new Map(),
     labSampleTracking: new Map(),
     labClinicalReview: new Map(),
+    clinicalPrescription: new Map(),
+    clinicalPrescriptionVersion: new Map(),
+    clinicalPrescriptionNotification: new Map(),
+    consultationEncounter: new Map(),
+    videoConsultationCallLock: new Map(),
+    clinicalNotificationOutbox: new Map(),
   };
 
   /**
@@ -1199,7 +1217,14 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
-      if (table === 'partnerProfile') {
+      if (table === 'videoConsultationCallLock') {
+        if (row.doctorUserId === candidate.doctorUserId) {
+          throw createUniqueConstraintError(['doctorUserId']);
+        }
+        if (row.encounterId === candidate.encounterId) {
+          throw createUniqueConstraintError(['encounterId']);
+        }
+      } else if (table === 'partnerProfile') {
         if (row.userId === candidate.userId) {
           throw createUniqueConstraintError(['userId']);
         }
@@ -1821,6 +1846,12 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   googleDriveOAuthStateNonce = this.createMarketplaceDelegate('googleDriveOAuthStateNonce');
   labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
   labClinicalReview = this.createMarketplaceDelegate('labClinicalReview');
+  clinicalPrescription = this.createMarketplaceDelegate('clinicalPrescription');
+  clinicalPrescriptionVersion = this.createMarketplaceDelegate('clinicalPrescriptionVersion');
+  clinicalPrescriptionNotification = this.createMarketplaceDelegate('clinicalPrescriptionNotification');
+  consultationEncounter = this.createMarketplaceDelegate('consultationEncounter');
+  videoConsultationCallLock = this.createMarketplaceDelegate('videoConsultationCallLock');
+  clinicalNotificationOutbox = this.createMarketplaceDelegate('clinicalNotificationOutbox');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 

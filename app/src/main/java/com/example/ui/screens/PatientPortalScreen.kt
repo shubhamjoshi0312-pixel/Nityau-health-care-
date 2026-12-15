@@ -43,6 +43,7 @@ import com.example.data.remote.BackendPrivacyRepository
 import com.example.data.remote.MarketplacePartnerCategory
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.ui.components.HomeCareAndServerSyncSection
+import com.example.ui.components.LiveKitVideoCallPanel
 import com.example.ui.components.NityaAyuConsentGovernanceManager
 import com.example.ui.components.NityaAyuIllustratedStateCard
 import com.example.ui.components.NityaAyuPatientDashboardHeroBanner
@@ -60,6 +61,7 @@ import com.example.ui.components.VoiceAssistantActionType
 import com.example.ui.components.VoiceAssistantContextSummary
 import com.example.ui.components.VoiceAssistantDialog
 import com.example.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -2749,6 +2751,133 @@ private fun FamilyCareCircleContent(
 }
 
 @Composable
+private fun PatientVideoConsultationSection(
+  isHindi: Boolean,
+  appSessionState: com.example.data.remote.AppSessionState,
+  backendClient: NityaAyuBackendClient
+) {
+  val scope = rememberCoroutineScope()
+  var invitations by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
+  var busy by remember { mutableStateOf(false) }
+  var status by remember { mutableStateOf("") }
+
+  fun refreshInvitations() {
+    if (appSessionState != com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED || busy) return
+    busy = true
+    scope.launch {
+      val result = backendClient.executeJsonRequest(
+        method = "GET",
+        path = "/api/v1/patient/video-consultations/invitations",
+        responseParser = { data ->
+          val rows = data.optJSONArray("items") ?: org.json.JSONArray()
+          (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        }
+      )
+      when (result) {
+        is com.example.data.remote.BackendApiResult.Success -> {
+          invitations = result.data
+          status = if (isHindi) "वीडियो परामर्श की सूची अपडेट हो गई।" else "Video consultation list updated."
+        }
+        is com.example.data.remote.BackendApiResult.OfflineMode -> status = if (isHindi) result.messageHi else result.messageEn
+        is com.example.data.remote.BackendApiResult.Unauthorized -> status = if (isHindi) result.messageHi else result.messageEn
+        is com.example.data.remote.BackendApiResult.ValidationError -> status = if (isHindi) result.messageHi else result.messageEn
+        is com.example.data.remote.BackendApiResult.ApiError -> status = if (isHindi) result.messageHi else result.messageEn
+        is com.example.data.remote.BackendApiResult.NetworkError -> status = if (isHindi) result.messageHi else result.messageEn
+      }
+      busy = false
+    }
+  }
+
+  LaunchedEffect(appSessionState) {
+    if (appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED) {
+      refreshInvitations()
+      // Keep the waiting room current while this section is visible. This is a
+      // lightweight fallback until server push notifications are configured.
+      while (true) {
+        delay(5_000)
+        refreshInvitations()
+      }
+    }
+  }
+
+  Card(modifier = Modifier.fillMaxWidth().testTag("patient_video_consultations_card")) {
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      SectionHeader(
+        title = if (isHindi) "डॉक्टर की वीडियो कॉल" else "Doctor video consultations",
+        subtitle = if (isHindi) "सुरक्षित ऑनलाइन परामर्श" else "Secure online consultation"
+      )
+      if (appSessionState != com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED) {
+        Text(if (isHindi) "वीडियो कॉल देखने के लिए मरीज का सर्वर लॉगिन जरूरी है।" else "Patient server sign-in is required to view video calls.")
+      } else {
+        Button(onClick = { refreshInvitations() }, enabled = !busy) {
+          Text(if (busy) if (isHindi) "लोड हो रहा है…" else "Loading…" else if (isHindi) "कॉल सूची अपडेट करें" else "Refresh calls")
+        }
+        if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+        if (!busy && invitations.isEmpty()) {
+          Text(if (isHindi) "अभी कोई सक्रिय वीडियो कॉल नहीं है। डॉक्टर द्वारा कॉल स्वीकार करने के बाद यहाँ दिखाई देगी।" else "No active video call. It will appear here after the doctor accepts.")
+        }
+        invitations.forEach { item ->
+          val encounterId = item.optString("encounterId")
+          val callStatus = item.optString("callStatus")
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+              if (isHindi) "डॉ. ${item.optString("doctorDisplayName", "AYUVDWAR डॉक्टर")}" else "Dr. ${item.optString("doctorDisplayName", "AYUVDWAR Doctor")}",
+              fontWeight = FontWeight.Bold
+            )
+            Text(
+              if (callStatus == "IN_CALL") {
+                if (isHindi) "डॉक्टर ने कॉल स्वीकार कर ली है। अब जुड़ सकते हैं।" else "The doctor accepted. You can join now."
+              } else {
+                if (isHindi) "डॉक्टर की स्वीकृति का इंतजार है।" else "Waiting for the doctor to accept."
+              }
+            )
+            if (callStatus == "WAITING_FOR_DOCTOR" && encounterId.isNotBlank()) {
+              OutlinedButton(
+                onClick = {
+                  if (!busy) {
+                    busy = true
+                    scope.launch {
+                      val cancelResult = backendClient.executeJsonRequest(
+                        method = "POST",
+                        path = "/api/v1/patient/video-consultations/$encounterId/video-call/end",
+                        responseParser = { it }
+                      )
+                      status = when (cancelResult) {
+                        is com.example.data.remote.BackendApiResult.Success ->
+                          if (isHindi) "वीडियो कॉल अनुरोध रद्द कर दिया गया।" else "Video call request cancelled."
+                        is com.example.data.remote.BackendApiResult.OfflineMode -> if (isHindi) cancelResult.messageHi else cancelResult.messageEn
+                        is com.example.data.remote.BackendApiResult.Unauthorized -> if (isHindi) cancelResult.messageHi else cancelResult.messageEn
+                        is com.example.data.remote.BackendApiResult.ValidationError -> if (isHindi) cancelResult.messageHi else cancelResult.messageEn
+                        is com.example.data.remote.BackendApiResult.ApiError -> if (isHindi) cancelResult.messageHi else cancelResult.messageEn
+                        is com.example.data.remote.BackendApiResult.NetworkError -> if (isHindi) cancelResult.messageHi else cancelResult.messageEn
+                      }
+                      busy = false
+                      if (cancelResult is com.example.data.remote.BackendApiResult.Success) refreshInvitations()
+                    }
+                  }
+                },
+                enabled = !busy
+              ) {
+                Text(if (isHindi) "अनुरोध रद्द करें" else "Cancel request")
+              }
+            }
+            if (callStatus == "IN_CALL" && encounterId.isNotBlank()) {
+              LiveKitVideoCallPanel(
+                backendClient = backendClient,
+                encounterId = encounterId,
+                role = "PATIENT",
+                isHindi = isHindi,
+                onCallEnded = { refreshInvitations() }
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
 private fun AbhaRecordsContent(
   patientId: String,
   isGuest: Boolean = false,
@@ -2769,6 +2898,23 @@ private fun AbhaRecordsContent(
       SectionHeader(
         title = if (isHindi) "आयुष्मान भारत स्वास्थ्य खाता (ABHA)" else "Ayushman Bharat Digital Health (ABHA)",
         subtitle = if (isHindi) "असंबद्ध (Not Connected)" else "ABDM Gateway Not Connected"
+      )
+    }
+
+    item(key = "section_patient_video_consultations") {
+      PatientVideoConsultationSection(
+        isHindi = isHindi,
+        appSessionState = appSessionState,
+        backendClient = backendClient
+      )
+    }
+
+    item(key = "section_doctor_issued_prescriptions") {
+      PatientIssuedPrescriptionsSection(
+        isHindi = isHindi,
+        appSessionState = appSessionState,
+        backendClient = backendClient,
+        onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
       )
     }
 

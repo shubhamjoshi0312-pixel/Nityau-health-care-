@@ -1241,6 +1241,30 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage3.status, 200);
     assert.equal(stage3.body.data.eventHistory.length, 3);
 
+    // A tracked sample cannot jump backwards from processing to collection.
+    const invalidBackwardTransition = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(invalidBackwardTransition.status, 422);
+    const unchangedAfterRejectedTransition = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking1.id },
+    });
+    assert.equal(unchangedAfterRejectedTransition?.status, 'PROCESSING');
+    assert.equal(
+      JSON.parse(unchangedAfterRejectedTransition?.eventHistoryJson ?? '[]').length,
+      3
+    );
+
     // Mandatory reason enforcement: RECOLLECTION_REQUIRED or REJECTED without reason -> 422
     const missingReasonRes = await sendRequest(
       baseUrl,
@@ -1277,6 +1301,56 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       'RECOLLECTION_REQUIRED'
     );
 
+    // Recollection must start with a new barcode; once rejected, the sample
+    // journey is terminal and cannot be reopened through a status update.
+    const recollectedNewSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-REJECT-02',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(recollectedNewSample.status, 200);
+    const rejectedSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-REJECT-02',
+          status: 'REJECTED',
+          reason: 'Specimen integrity compromised; unsafe to process',
+        },
+      }
+    );
+    assert.equal(rejectedSample.status, 200);
+    const reopenRejectedSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-REJECT-02',
+          status: 'PROCESSING',
+        },
+      }
+    );
+    assert.equal(reopenRejectedSample.status, 422);
+    const rejectedSampleUnchanged = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking2.id },
+    });
+    assert.equal(rejectedSampleUnchanged?.status, 'REJECTED');
+
     // Verify Lab Dashboard Overview returns summary counts, UPI VPA-only payout mode, and barcode search filter
     const dashboardRes = await sendRequest(
       baseUrl,
@@ -1294,6 +1368,66 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       dashboardRes.body.data.items[0].sampleTracking.sampleBarcode,
       'NA-BC-90001'
     );
+
+    // Recollection starts a fresh sample cycle: old milestones are cleared,
+    // while the immutable event history keeps the previous sample's journey.
+    const recollectBooking1 = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'RECOLLECTION_REQUIRED',
+          reason: 'Original sample was insufficient for analysis; fresh sample required',
+        },
+      }
+    );
+    assert.equal(recollectBooking1.status, 200);
+    assert.equal(recollectBooking1.body.data.collectedAt, null);
+    assert.equal(recollectBooking1.body.data.receivedAtLabAt, null);
+    assert.equal(recollectBooking1.body.data.processingStartedAt, null);
+    assert.equal(recollectBooking1.body.data.reportReadyAt, null);
+    assert.ok(recollectBooking1.body.data.recollectionRequiredAt);
+    assert.equal(recollectBooking1.body.data.eventHistory.length, 4);
+
+    const sameBarcodeRetry = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(sameBarcodeRetry.status, 422);
+
+    const freshSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90003',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(freshSample.status, 200);
+    assert.equal(freshSample.body.data.sampleBarcode, 'NA-BC-90003');
+    assert.equal(freshSample.body.data.status, 'SAMPLE_COLLECTED');
+    assert.ok(freshSample.body.data.collectedAt);
+    assert.ok(freshSample.body.data.recollectionRequiredAt);
+    assert.equal(freshSample.body.data.eventHistory.length, 5);
   });
 
   it('7. Duplicate Lab Report Upload Protection, Explicit Replacement & Automatic REPORT_READY Transition', async () => {
@@ -1420,6 +1554,11 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(firstUpload.status, 201);
     assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
     assert.equal(firstUpload.body.data.sampleBarcode, 'NA-HBA1C-7701');
+    const firstSampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.ok(firstSampleTracking?.reportReadyAt);
+    const originalReportReadyAt = firstSampleTracking.reportReadyAt;
 
     // Duplicate upload with same booking + title/checksum when replaceExisting=false -> 409 CONFLICT
     const duplicateUpload = await sendRequest(
@@ -1462,6 +1601,14 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       }
     );
     assert.equal(replacementUpload.status, 201);
+    const replacedSampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.equal(
+      replacedSampleTracking?.reportReadyAt?.toISOString(),
+      originalReportReadyAt.toISOString(),
+      'Replacing a report must preserve the original REPORT_READY milestone timestamp.'
+    );
 
     // Patient sees exactly 1 active lab report with REPORT_READY sample status
     const patientList = await sendRequest(
@@ -1474,6 +1621,49 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientList.body.data.labReportCount, 1);
     assert.equal(patientList.body.data.items[0].sampleStatus, 'REPORT_READY');
     assert.equal(patientList.body.data.items[0].sampleBarcode, 'NA-HBA1C-7701');
+
+    // Two simultaneous uploads with the same new title/checksum must not both
+    // publish an ACTIVE report for the same booking.
+    const concurrentPdf = Buffer.concat([
+      Buffer.from(VALID_SAMPLE_PDF_BASE64, 'base64'),
+      Buffer.from('\\n% concurrent-upload-guard'),
+    ]).toString('base64');
+    const concurrentPayload = {
+      bookingId: booking.id,
+      title: 'Concurrent Upload Guard Report',
+      reportDate: '2026-11-23',
+      fileName: 'concurrent_upload_guard.pdf',
+      mimeType: 'application/pdf',
+      fileContentBase64: concurrentPdf,
+    };
+    const concurrentResults = await Promise.all([
+      sendRequest(
+        baseUrl,
+        'POST',
+        '/api/v1/partner/medical-records/lab-reports',
+        { token: labUser.token, body: concurrentPayload }
+      ),
+      sendRequest(
+        baseUrl,
+        'POST',
+        '/api/v1/partner/medical-records/lab-reports',
+        { token: labUser.token, body: concurrentPayload }
+      ),
+    ]);
+    assert.deepEqual(
+      concurrentResults.map((result) => result.status).sort(),
+      [201, 409],
+      'Exactly one concurrent upload should succeed; the other must receive a conflict.'
+    );
+
+    const afterConcurrentUploads = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/medical-records',
+      { token: patient.token }
+    );
+    assert.equal(afterConcurrentUploads.status, 200);
+    assert.equal(afterConcurrentUploads.body.data.labReportCount, 2);
   });
 
   it('8. Google Drive OAuth Missing Refresh Token Rejection & Super Admin Storage Health Check', async () => {

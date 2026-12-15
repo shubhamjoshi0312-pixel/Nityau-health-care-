@@ -88,7 +88,9 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     assert.equal(healthRes.headers['x-content-type-options'], 'nosniff');
     assert.equal(healthRes.headers['x-frame-options'], 'DENY');
     assert.equal(healthRes.headers['referrer-policy'], 'strict-origin-when-cross-origin');
-    assert.match(healthRes.headers['permissions-policy'] || '', /camera=\(\)/);
+    assert.match(healthRes.headers['permissions-policy'] || '', /camera=\(self\)/);
+    assert.match(healthRes.headers['permissions-policy'] || '', /microphone=\(self\)/);
+    assert.match(healthRes.headers['permissions-policy'] || '', /geolocation=\(\)/);
     assert.ok(!JSON.stringify(healthRes.body).includes(DEFAULT_TEST_JWT_SECRET));
 
     const readyRes = await request(app).get('/api/v1/health/ready');

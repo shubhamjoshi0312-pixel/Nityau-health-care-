@@ -33,6 +33,9 @@ const PatientProfilePage = lazy(() =>
 const MedicalRecordsPage = lazy(() =>
   import('./pages/MedicalRecordsPage').then((m) => ({ default: m.MedicalRecordsPage }))
 );
+const ClinicalPrescriptionsPage = lazy(() =>
+  import('./pages/ClinicalPrescriptionsPage').then((m) => ({ default: m.ClinicalPrescriptionsPage }))
+);
 
 function isAppPageRoute(value: unknown): value is AppPageRoute {
   if (!value || typeof value !== 'object' || !('page' in value)) return false;
@@ -45,6 +48,7 @@ function isAppPageRoute(value: unknown): value is AppPageRoute {
     case 'PRIVACY':
     case 'PATIENT_PROFILE':
     case 'MEDICAL_RECORDS':
+    case 'CLINICAL_PRESCRIPTIONS':
       return true;
     case 'AUTH':
       return route.initialMode === undefined || route.initialMode === 'LOGIN' || route.initialMode === 'REGISTER';
@@ -78,6 +82,26 @@ const PARTNER_PORTAL_ROLES = new Set([
   'HOSPITAL',
 ]);
 
+const ADMIN_ROLES = new Set([
+  'SUPER_ADMIN', 'OPERATIONS_ADMIN', 'FINANCE_ADMIN', 'CLINICAL_ADMIN', 'SUPPORT_ADMIN',
+]);
+
+function canRoleAccessRoute(role: string | undefined, route: AppPageRoute): boolean {
+  if (route.page === 'HOME' || route.page === 'PRIVACY') return true;
+  if (role === 'PATIENT') {
+    return [
+      'SERVICE_BOOKING', 'HOME_CARE', 'MY_BOOKINGS', 'PATIENT_PROFILE',
+      'MEDICAL_RECORDS', 'CLINICAL_PRESCRIPTIONS',
+    ].includes(route.page);
+  }
+  if (role && PARTNER_PORTAL_ROLES.has(role)) {
+    return route.page === 'PARTNER_ONBOARDING' ||
+      (role === 'DOCTOR' && route.page === 'CLINICAL_PRESCRIPTIONS');
+  }
+  if (role && ADMIN_ROLES.has(role)) return false;
+  return false;
+}
+
 function defaultLandingRouteForRole(role?: string): Exclude<AppPageRoute, { page: 'AUTH' }> {
   if (role && PARTNER_PORTAL_ROLES.has(role)) {
     return { page: 'PARTNER_ONBOARDING' };
@@ -103,7 +127,11 @@ const AppContent: React.FC = () => {
   const medicalRecordsEnabled = import.meta.env.VITE_ENABLE_MEDICAL_RECORDS !== 'false';
   const [route, setRoute] = useState<AppPageRoute>({ page: 'AUTH', initialMode: 'LOGIN' });
 
-  const handleNavigate = (nextRoute: AppPageRoute) => {
+  const handleNavigate = (requestedRoute: AppPageRoute) => {
+    // Keep patient, partner and admin workspaces separated even for stale UI callbacks.
+    const nextRoute = user && canRoleAccessRoute(user.role, requestedRoute)
+      ? requestedRoute
+      : { page: 'HOME' as const };
     if (JSON.stringify(route) === JSON.stringify(nextRoute)) return;
     writeHistoryRoute(nextRoute);
     setRoute(nextRoute);
@@ -141,7 +169,9 @@ const AppContent: React.FC = () => {
 
       const fallbackRoute = defaultLandingRouteForRole(user.role);
       const nextRoute =
-        historyRoute && historyRoute.page !== 'AUTH'
+        historyRoute &&
+        historyRoute.page !== 'AUTH' &&
+        canRoleAccessRoute(user.role, historyRoute)
           ? historyRoute
           : fallbackRoute;
       setRoute(nextRoute);
@@ -229,7 +259,11 @@ const AppContent: React.FC = () => {
     );
   }
 
-  const activeRoute = (route.page === 'AUTH' ? defaultLandingRouteForRole(user.role) : route) as Exclude<AppPageRoute, { page: 'AUTH' }>;
+  const activeRoute = (
+    route.page === 'AUTH' || !canRoleAccessRoute(user.role, route)
+      ? defaultLandingRouteForRole(user.role)
+      : route
+  ) as Exclude<AppPageRoute, { page: 'AUTH' }>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
@@ -258,6 +292,7 @@ const AppContent: React.FC = () => {
           {activeRoute.page === 'PARTNER_ONBOARDING' && <PartnerOnboardingPage onNavigate={handleNavigate} />}
           {activeRoute.page === 'PRIVACY' && <PrivacyPage onNavigate={handleNavigate} />}
           {activeRoute.page === 'PATIENT_PROFILE' && <PatientProfilePage onNavigate={handleNavigate} />}
+          {activeRoute.page === 'CLINICAL_PRESCRIPTIONS' && <ClinicalPrescriptionsPage />}
           {activeRoute.page === 'MEDICAL_RECORDS' && (medicalRecordsEnabled ? (
             <MedicalRecordsPage onNavigate={handleNavigate} />
           ) : (

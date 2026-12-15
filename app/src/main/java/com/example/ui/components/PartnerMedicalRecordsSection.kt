@@ -96,6 +96,8 @@ fun PartnerMedicalRecordsSection(
       sampleReason = tr.statusReason.orEmpty()
       sampleNotes = tr.notes.orEmpty()
     } ?: run {
+      sampleStatus = "SAMPLE_COLLECTED"
+      sampleReason = ""
       if (selectedBooking != null && sampleBarcode.isBlank()) {
         sampleBarcode = "NA-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
       }
@@ -411,6 +413,18 @@ fun PartnerMedicalRecordsSection(
               fontWeight = FontWeight.SemiBold,
               color = TextDark
             )
+            val currentSampleStatus = selectedBooking?.sampleTracking?.status?.takeIf { it.isNotBlank() }
+              ?: "PENDING_COLLECTION"
+            val allowedSampleStatuses = when (currentSampleStatus) {
+              "PENDING_COLLECTION" -> setOf("SAMPLE_COLLECTED")
+              "REJECTED" -> setOf("REJECTED")
+              "RECOLLECTION_REQUIRED" -> setOf("RECOLLECTION_REQUIRED", "SAMPLE_COLLECTED")
+              "SAMPLE_COLLECTED" -> setOf("SAMPLE_COLLECTED", "RECEIVED_AT_LAB", "RECOLLECTION_REQUIRED", "REJECTED")
+              "RECEIVED_AT_LAB" -> setOf("RECEIVED_AT_LAB", "PROCESSING", "RECOLLECTION_REQUIRED", "REJECTED")
+              "PROCESSING" -> setOf("PROCESSING", "REPORT_READY", "RECOLLECTION_REQUIRED", "REJECTED")
+              "REPORT_READY" -> setOf("REPORT_READY", "RECOLLECTION_REQUIRED", "REJECTED")
+              else -> setOf(sampleStatus)
+            }
             val lifecycleStages = listOf(
               "SAMPLE_COLLECTED" to (if (isHindi) "1. सैंपल लिया गया" else "1. Collected"),
               "RECEIVED_AT_LAB" to (if (isHindi) "2. लैब में प्राप्त" else "2. Received at Lab"),
@@ -418,7 +432,7 @@ fun PartnerMedicalRecordsSection(
               "REPORT_READY" to (if (isHindi) "4. रिपोर्ट तैयार" else "4. Report Ready"),
               "RECOLLECTION_REQUIRED" to (if (isHindi) "5. पुनः सैंपल आवश्यक" else "5. Recollection"),
               "REJECTED" to (if (isHindi) "6. सैंपल अस्वीकृत" else "6. Rejected")
-            )
+            ).filter { it.first in allowedSampleStatuses }
             lifecycleStages.chunked(2).forEach { pairRow ->
               Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 pairRow.forEach { (stageCode, stageLabel) ->

@@ -1298,16 +1298,24 @@ class NityaAyuSecurityAndPersistenceTest {
       exchange.responseBody.use { it.write(bodyBytes) }
     }
     server.createContext("/api/v1/patient/profile") { exchange ->
+      // The profile endpoint must represent the currently authenticated session.
+      // The previous fixed login profile incorrectly overwrote the signup user scope
+      // after a successful registration handoff.
+      val isSignupSession = exchange.requestHeaders.getFirst("Authorization")
+        ?.contains("uisignup") == true
+      val profileUserId = if (isSignupSession) "usr-ui-cp4-signup" else "usr-ui-cp4-login"
+      val profileMobile = if (isSignupSession) "9876501234" else "9876543210"
+      val profileName = if (isSignupSession) "Sunita Devi" else "Ramesh Kumar"
       val bodyBytes = JSONObject()
         .put("success", true)
         .put(
           "data",
           JSONObject()
-            .put("id", "prof-ui-1")
-            .put("patientId", "NA-PAT-UI-01")
-            .put("userId", "usr-ui-cp4-login")
-            .put("mobile", "9876543210")
-            .put("fullName", "Ramesh Kumar")
+            .put("id", if (isSignupSession) "prof-ui-signup" else "prof-ui-login")
+            .put("patientId", if (isSignupSession) "NA-PAT-UI-SIGNUP" else "NA-PAT-UI-LOGIN")
+            .put("userId", profileUserId)
+            .put("mobile", profileMobile)
+            .put("fullName", profileName)
             .put("bloodGroup", "O_POS")
             .put("bloodGroupDisplay", "O+")
             .put("importantMedicalInfo", JSONObject().put("classification", "PATIENT_REPORTED"))

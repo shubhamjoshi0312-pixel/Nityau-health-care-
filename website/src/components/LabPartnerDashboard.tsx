@@ -53,9 +53,20 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
   useEffect(() => {
     let active = true;
     void medicalRecordsApi.listLabEligibleBookings().then((data) => {
-      if (active) { setPayoutSummary(data.payoutSummary); setLabBookings(data.items); }
-    }).catch(() => {
-      if (active) setPayoutSummary(undefined);
+      if (active) {
+        setPayoutSummary(data.payoutSummary);
+        setLabBookings(data.items);
+        setError('');
+      }
+    }).catch((err) => {
+      if (active) {
+        setPayoutSummary(undefined);
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : t('लैब बुकिंग और कमाई का डेटा लोड नहीं हो सका। कृपया रीफ्रेश करें।', 'Could not load lab bookings and earnings. Please refresh and try again.')
+        );
+      }
     });
     return () => { active = false; };
   }, [workspace.payoutRequests.length, workspace.settlements.length]);

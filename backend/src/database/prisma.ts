@@ -503,6 +503,12 @@ export interface DatabaseClient {
   googleDriveOAuthStateNonce: MarketplaceModelDelegate;
   labSampleTracking: MarketplaceModelDelegate;
   labClinicalReview: MarketplaceModelDelegate;
+  clinicalPrescription: MarketplaceModelDelegate;
+  clinicalPrescriptionVersion: MarketplaceModelDelegate;
+  clinicalPrescriptionNotification: MarketplaceModelDelegate;
+  consultationEncounter: MarketplaceModelDelegate;
+  videoConsultationCallLock: MarketplaceModelDelegate;
+  clinicalNotificationOutbox: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
@@ -519,6 +525,7 @@ export interface MarketplaceModelDelegate<T = any> {
   }): Promise<T | null>;
   findMany(args?: {
     where?: Record<string, unknown>;
+    include?: Record<string, unknown>;
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
     take?: number;
     skip?: number;
@@ -798,6 +805,24 @@ export const prisma: DatabaseClient = {
   },
   get labClinicalReview() {
     return getActiveClient().labClinicalReview;
+  },
+  get clinicalPrescription() {
+    return getActiveClient().clinicalPrescription;
+  },
+  get clinicalPrescriptionVersion() {
+    return getActiveClient().clinicalPrescriptionVersion;
+  },
+  get clinicalPrescriptionNotification() {
+    return getActiveClient().clinicalPrescriptionNotification;
+  },
+  get consultationEncounter() {
+    return getActiveClient().consultationEncounter;
+  },
+  get videoConsultationCallLock() {
+    return getActiveClient().videoConsultationCallLock;
+  },
+  get clinicalNotificationOutbox() {
+    return getActiveClient().clinicalNotificationOutbox;
   },
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,

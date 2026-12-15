@@ -94,6 +94,7 @@ export const ConsentPurpose = realPrismaModule?.ConsentPurpose ?? {
   EMERGENCY_CONTACT_DISCLOSURE: 'EMERGENCY_CONTACT_DISCLOSURE',
   CARE_RECORD_PROCESSING: 'CARE_RECORD_PROCESSING',
   MARKETPLACE_SERVICE_DELIVERY: 'MARKETPLACE_SERVICE_DELIVERY',
+  CLINICAL_CONSULTATION: 'CLINICAL_CONSULTATION',
 };
 
 export const AuditAction = realPrismaModule?.AuditAction ?? {
@@ -391,4 +392,37 @@ class FallbackPrismaClient {
 export const PrismaClient = realPrismaModule?.PrismaClient ?? FallbackPrismaClient;
 export const Prisma = realPrismaModule?.Prisma ?? {};
 
+export const ClinicalPrescriptionStatus = realPrismaModule?.ClinicalPrescriptionStatus ?? {
+  DRAFT: 'DRAFT',
+  ISSUED: 'ISSUED',
+  VOIDED: 'VOIDED',
+};
 
+export const ClinicalPrescriptionVersionStatus = realPrismaModule?.ClinicalPrescriptionVersionStatus ?? {
+  DRAFT: 'DRAFT',
+  ISSUED: 'ISSUED',
+  SUPERSEDED: 'SUPERSEDED',
+};
+
+export const ConsultationEncounterMode = realPrismaModule?.ConsultationEncounterMode ?? {
+  AUDIO: 'AUDIO',
+  VIDEO: 'VIDEO',
+  IN_CLINIC: 'IN_CLINIC',
+};
+
+export const ConsultationEncounterStatus = realPrismaModule?.ConsultationEncounterStatus ?? {
+  IN_PROGRESS: 'IN_PROGRESS',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+};
+
+export const ClinicalNotificationChannel = realPrismaModule?.ClinicalNotificationChannel ?? {
+  PUSH: 'PUSH',
+};
+
+export const ClinicalNotificationDeliveryStatus = realPrismaModule?.ClinicalNotificationDeliveryStatus ?? {
+  PENDING: 'PENDING',
+  PROCESSING: 'PROCESSING',
+  SENT: 'SENT',
+  FAILED: 'FAILED',
+};

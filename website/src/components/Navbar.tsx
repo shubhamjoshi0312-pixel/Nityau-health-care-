@@ -13,7 +13,8 @@ export type AppPageRoute =
   | { page: 'PARTNER_ONBOARDING' }
   | { page: 'PRIVACY' }
   | { page: 'PATIENT_PROFILE' }
-  | { page: 'MEDICAL_RECORDS' };
+  | { page: 'MEDICAL_RECORDS' }
+  | { page: 'CLINICAL_PRESCRIPTIONS' };
 
 interface NavbarProps {
   currentRoute: AppPageRoute;
@@ -27,6 +28,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
   const cycleLanguage = () => setLanguage(language === 'HI' ? 'EN' : 'HI');
 
   const languageLabel = language === 'HI' ? 'English' : 'हिन्दी';
+  const partnerRoles = new Set([
+    'DOCTOR', 'LAB', 'STAFF_NURSE', 'CRITICAL_CARE_NURSE', 'ICU_NURSE',
+    'GDA', 'PHYSIOTHERAPIST', 'PHLEBOTOMIST', 'PHARMACY', 'DELIVERY', 'HOSPITAL',
+  ]);
+  const isPatient = user?.role === 'PATIENT';
+  const isPartner = Boolean(user && partnerRoles.has(user.role));
+  const showPatientNavigation = !user || isPatient;
 
   return (
     <>
@@ -81,45 +89,58 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
               {t('मुखपृष्ठ', 'Home')}
             </button>
 
-            <button
-              type="button"
-              className={`nav-link-btn ${
-                currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'DOCTOR'
-                  ? 'active'
-                  : ''
-              }`}
-              onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}
-            >
-              {t('डॉक्टर', 'Doctors')}
-            </button>
+            {showPatientNavigation && (
+              <>
+                <button
+                  type="button"
+                  className={`nav-link-btn ${
+                    currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'DOCTOR'
+                      ? 'active'
+                      : ''
+                  }`}
+                  onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}
+                >
+                  {t('डॉक्टर', 'Doctors')}
+                </button>
+                <button
+                  type="button"
+                  className={`nav-link-btn ${
+                    currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'LABORATORY'
+                      ? 'active'
+                      : ''
+                  }`}
+                  onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' })}
+                >
+                  {t('लैब जांच', 'Lab Tests')}
+                </button>
+                <button
+                  type="button"
+                  className={`nav-link-btn ${currentRoute.page === 'HOME_CARE' ? 'active' : ''}`}
+                  onClick={() => onNavigate({ page: 'HOME_CARE' })}
+                >
+                  {t('होम-केयर', 'Home Care')}
+                </button>
+                {isPatient && (
+                  <button
+                    type="button"
+                    className={`nav-link-btn ${currentRoute.page === 'MY_BOOKINGS' ? 'active' : ''}`}
+                    onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
+                  >
+                    {t('मेरी बुकिंग', 'My Bookings')}
+                  </button>
+                )}
+              </>
+            )}
 
-            <button
-              type="button"
-              className={`nav-link-btn ${
-                currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'LABORATORY'
-                  ? 'active'
-                  : ''
-              }`}
-              onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' })}
-            >
-              {t('लैब जांच', 'Lab Tests')}
-            </button>
-
-            <button
-              type="button"
-              className={`nav-link-btn ${currentRoute.page === 'HOME_CARE' ? 'active' : ''}`}
-              onClick={() => onNavigate({ page: 'HOME_CARE' })}
-            >
-              {t('होम-केयर', 'Home Care')}
-            </button>
-
-            <button
-              type="button"
-              className={`nav-link-btn ${currentRoute.page === 'MY_BOOKINGS' ? 'active' : ''}`}
-              onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
-            >
-              {t('मेरी बुकिंग', 'My Bookings')}
-            </button>
+            {(user?.role === 'PATIENT' || user?.role === 'DOCTOR') && (
+              <button
+                type="button"
+                className={`nav-link-btn ${currentRoute.page === 'CLINICAL_PRESCRIPTIONS' ? 'active' : ''}`}
+                onClick={() => onNavigate({ page: 'CLINICAL_PRESCRIPTIONS' })}
+              >
+                {t('डिजिटल पर्चियाँ', 'Digital prescriptions')}
+              </button>
+            )}
 
             {user?.role === 'PATIENT' && (
               <>
@@ -142,13 +163,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
               </>
             )}
 
-            <button
-              type="button"
-              className={`nav-link-btn ${currentRoute.page === 'PARTNER_ONBOARDING' ? 'active' : ''}`}
-              onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
-            >
-              {t('पार्टनर पोर्टल', 'Partners')}
-            </button>
+            {isPartner && (
+              <button
+                type="button"
+                className={`nav-link-btn ${currentRoute.page === 'PARTNER_ONBOARDING' ? 'active' : ''}`}
+                onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
+              >
+                {t('पार्टनर पोर्टल', 'Partner Portal')}
+              </button>
+            )}
 
             <button
               type="button"
