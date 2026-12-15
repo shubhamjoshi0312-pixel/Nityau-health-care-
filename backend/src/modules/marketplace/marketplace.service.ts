@@ -2260,6 +2260,11 @@ export class MarketplaceService {
             ErrorCodes.VALIDATION_ERROR
           );
         }
+        // Lab visits are paid in person at the facility. This is derived from
+        // the verified partner and approved service, never trusted from the client.
+        const isLabFacilityCash =
+          partner.partnerCategory === PartnerCategory.LABORATORY &&
+          service.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY;
         if (
           service.approvalStatus !== ServiceApprovalStatus.APPROVED ||
           !service.isActive ||
@@ -2358,6 +2363,9 @@ export class MarketplaceService {
             serviceCatalogId: service.id,
             availabilitySlotId: slot.id,
             deliveryMode: service.deliveryMode,
+            paymentMode: isLabFacilityCash
+              ? BookingPaymentMode.CASH_AT_FACILITY
+              : BookingPaymentMode.MANUAL_UPI_UTR,
             startDateTime: slot.slotStartTime,
             endDateTime: slot.slotEndTime,
             patientAddressEncrypted: input.patientAddress
@@ -2378,7 +2386,9 @@ export class MarketplaceService {
             partnerServiceSharePaise: breakdown.partnerServiceSharePaise,
             partnerHomeVisitSharePaise: breakdown.partnerHomeVisitSharePaise,
             partnerNetPayablePaise: breakdown.partnerNetPayablePaise,
-            bookingStatus: MarketplaceBookingStatus.PENDING_PAYMENT,
+            bookingStatus: isLabFacilityCash
+              ? MarketplaceBookingStatus.CONFIRMED
+              : MarketplaceBookingStatus.PENDING_PAYMENT,
             paymentStatus: MarketplacePaymentStatus.UNPAID,
             refundStatus: MarketplaceRefundStatus.NONE,
             settlementStatus: MarketplaceSettlementStatus.NOT_ELIGIBLE,
