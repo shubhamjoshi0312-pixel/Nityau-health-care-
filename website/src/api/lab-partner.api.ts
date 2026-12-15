@@ -24,6 +24,9 @@ export interface LabEligibleBooking {
   bookingId: string;
   bookingStatus: string;
   deliveryMode: string;
+  paymentMode?: string;
+  paymentStatus?: string;
+  grossTotalAmountPaise?: number;
   startDateTime: string;
   patientInternalId: string;
   patientCode: string;
