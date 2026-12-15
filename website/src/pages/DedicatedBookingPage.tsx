@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { marketplaceApi } from '../api/marketplace.api';
+import { patientApi } from '../api/patient.api';
 import type {
   MarketplaceBookingRecord,
   PartnerCategory,
@@ -43,6 +44,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const [patientAddress, setPatientAddress] = useState('Todabhim, District Karauli, Rajasthan - 321611');
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
+  const [careRecordConsentChecked, setCareRecordConsentChecked] = useState(false);
+  const requiresCareRecordConsent = serviceKey === 'LABORATORY' || serviceKey === 'PHLEBOTOMIST';
   const [isBookingSubmitting, setIsBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = useState<MarketplaceBookingRecord | null>(null);
@@ -145,6 +148,16 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
       return;
     }
 
+    if (requiresCareRecordConsent && !careRecordConsentChecked) {
+      setBookingError(
+        t(
+          'लैब रिपोर्ट को आपके निजी मेडिकल रिकॉर्ड में सुरक्षित रखने के लिए CARE_RECORD_PROCESSING सहमति जरूरी है।',
+          'CARE_RECORD_PROCESSING consent is required to store your lab report in your private medical record.'
+        )
+      );
+      return;
+    }
+
     const requiresAddress =
       selectedItem.service.deliveryMode === 'HOME_VISIT' ||
       selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' ||
@@ -162,6 +175,13 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
     setIsBookingSubmitting(true);
     try {
+      if (requiresCareRecordConsent) {
+        await patientApi.updateConsent({
+          purpose: 'CARE_RECORD_PROCESSING',
+          isGranted: true,
+          consentVersion: '1.0',
+        });
+      }
       await marketplaceApi.grantMarketplaceConsent();
       const booking = await marketplaceApi.createBooking({
         partnerProfileId: selectedItem.partner.id,
@@ -619,6 +639,24 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     )}
                   </label>
                 </div>
+
+                {requiresCareRecordConsent && (
+                  <div className="form-group" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem' }}>
+                    <input
+                      id="care-record-consent-checkbox"
+                      type="checkbox"
+                      checked={careRecordConsentChecked}
+                      onChange={(e) => setCareRecordConsentChecked(e.target.checked)}
+                      style={{ width: 20, height: 20, marginTop: 4 }}
+                    />
+                    <label htmlFor="care-record-consent-checkbox" style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
+                      {t(
+                        'मैं सहमति देता/देती हूँ कि इस लैब जाँच की रिपोर्ट मेरी देखभाल के लिए मेरे निजी मेडिकल रिकॉर्ड में सुरक्षित रूप से प्रोसेस और स्टोर की जाए (CARE_RECORD_PROCESSING)।',
+                        'I consent to this lab report being securely processed and stored in my private medical record for my care (CARE_RECORD_PROCESSING).'
+                      )}
+                    </label>
+                  </div>
+                )}
 
                 <button
                   type="submit"
