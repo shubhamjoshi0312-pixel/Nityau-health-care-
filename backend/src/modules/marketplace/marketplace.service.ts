@@ -3353,10 +3353,14 @@ export class MarketplaceService {
       }
 
       const cashSettlementStatus =
-        entry.channelType === PaymentChannelType.CASH_AT_FACILITY &&
-        booking.bookingStatus === MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW
-          ? MarketplaceSettlementStatus.HELD_ADMIN_REVIEW
-          : MarketplaceSettlementStatus.HELD_IN_ESCROW;
+        entry.channelType !== PaymentChannelType.CASH_AT_FACILITY
+          ? MarketplaceSettlementStatus.HELD_IN_ESCROW
+          : booking.bookingStatus === MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW ||
+              booking.bookingStatus === MarketplaceBookingStatus.DISPUTED
+            ? MarketplaceSettlementStatus.HELD_ADMIN_REVIEW
+            : booking.bookingStatus === MarketplaceBookingStatus.COMPLETED
+              ? MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW
+              : MarketplaceSettlementStatus.HELD_IN_ESCROW;
       const updatedBooking = await tx.marketplaceBooking.update({
         where: { id: booking.id },
         data: {
@@ -3380,9 +3384,10 @@ export class MarketplaceService {
           initialPartnerPayablePaise: booking.partnerNetPayablePaise,
           refundDeductionPaise: 0,
           finalPartnerPayablePaise: booking.partnerNetPayablePaise,
-          settlementStatus: entry.channelType === PaymentChannelType.CASH_AT_FACILITY
-            ? cashSettlementStatus
-            : MarketplaceSettlementStatus.HELD_IN_ESCROW,
+          settlementStatus: cashSettlementStatus,
+          eligibleForPayoutAt: cashSettlementStatus === MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW
+            ? booking.disputeWindowEndsAt
+            : null,
         },
       });
       tracker.acquire(
