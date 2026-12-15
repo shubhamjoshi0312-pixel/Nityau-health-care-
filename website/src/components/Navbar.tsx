@@ -35,7 +35,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
     onNavigate(route);
   };
   const active = (page: AppPageRoute['page']) => currentRoute.page === page ? 'active' : '';
-  const partnerRoles = new Set(['DOCTOR', 'LAB', 'PHLEBOTOMIST', 'PHARMACY', 'DELIVERY', 'STAFF_NURSE', 'GDA', 'HOSPITAL']);
+  const partnerRoles = new Set(['DOCTOR', 'LAB', 'PHLEBOTOMIST', 'PHARMACY', 'DELIVERY', 'STAFF_NURSE', 'CRITICAL_CARE_NURSE', 'ICU_NURSE', 'GDA', 'PHYSIOTHERAPIST', 'HOSPITAL']);
   const isPartner = Boolean(user && partnerRoles.has(user.role));
   const partnerPortalLabel = user?.role === 'DOCTOR'
     ? t('डॉक्टर पोर्टल', 'Doctor Portal')
