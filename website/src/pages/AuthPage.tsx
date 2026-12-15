@@ -187,7 +187,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               setErrorMsg(null);
             }}
           >
-            {t('लॉगिन (Sign In)', 'Sign In')}
+            {t('लॉगिन', 'Sign In')}
           </button>
           <button
             type="button"
@@ -198,7 +198,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               setErrorMsg(null);
             }}
           >
-            {t('नया पंजीकरण (Register)', 'Register')}
+            {t('नया पंजीकरण', 'Register')}
           </button>
         </div>
 
@@ -282,7 +282,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           <div className="form-group">
             <label htmlFor="auth-mobile" className="form-label">
-              {t('10-अंकीय मोबाइल नंबर (Mobile Number) *', '10-Digit Indian Mobile Number *')}
+              {t('10-अंकीय मोबाइल नंबर *', '10-Digit Indian Mobile Number *')}
             </label>
             <input
               id="auth-mobile"
@@ -299,7 +299,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           <div className="form-group">
             <label htmlFor="auth-password" className="form-label">
-              {t('पासवर्ड (Password) *', 'Password *')}
+              {t('पासवर्ड *', 'Password *')}
             </label>
             <input
               id="auth-password"
