@@ -176,3 +176,21 @@ The following are verified observations from the current feature branch source, 
 - For a COD lab visit, do not create a fake UTR ledger entry and do not start the online-payment expiry timer. The booking remains visible as cash due until the authorized lab user records the exact receipt; only then may the payment state become paid/verified.
 - Add route-fee quote fields separately from legacy home-visit fee fields. The server must recompute/validate the route quote and persist its immutable snapshot.
 - Keep the travel-fee beneficiary/allocation as an explicit financial-policy decision. A recommended operating model is that the lab is accountable for the travel fee and any collector compensation internally, but this must be confirmed before partner settlement code allocates money.
+
+### Additional client and access-path audit (2026-12-15)
+
+- The same marketplace booking flow exists in the Android app, including `BackendMarketplaceRepository.kt` and `PatientMarketplaceSection.kt`. A backend-only COD change would leave Android showing stale payment states or payment prompts.
+- The website API wrapper is in `website/src/api/marketplace.api.ts`; the dedicated booking UI is in `website/src/pages/DedicatedBookingPage.tsx`. The mobile and website clients must consume the same server-returned payment method, quoted totals, and booking lifecycle rather than independently deciding whether UPI is allowed.
+- The backend marketplace router currently exposes patient booking creation and manual UTR submission, partner booking response, and admin payment verification. There is no lab cash-receipt route in the current router.
+- The existing partner acceptance operation accepts only `CONFIRMED` bookings. COD creation therefore needs a deliberate state transition that allows a lab to accept a cash-due booking without treating it as an online payment or marking it paid.
+- A separate cash-receipt feature must be represented in the in-memory test database adapter as well as Prisma schema/migration; otherwise the production model and automated test behavior will diverge.
+
+### Cross-client release gate
+
+Do not call lab-visit COD complete until all of these agree:
+1. Backend returns a lab-visit cash-at-lab payment method and a cash-due state.
+2. Patient website and Android both hide UPI/UTR entry for that booking.
+3. Lab portal can accept the booking and record cash against the exact amount, with an immutable receipt and idempotency.
+4. Patient website and Android both display the same receipt/payment state.
+5. The online-payment expiry worker cannot expire cash-at-lab bookings.
+6. Existing non-lab UPI/UTR flows and historical booking defaults remain unchanged.
