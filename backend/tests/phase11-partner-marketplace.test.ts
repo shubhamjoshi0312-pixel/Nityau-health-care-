@@ -910,7 +910,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       }
     );
     assert.equal(missingDoctorAddress.status, 400);
-    assert.match(missingDoctorAddress.body.message, /service address is required/i);
+    assert.match(String(missingDoctorAddress.body.message ?? missingDoctorAddress.body.error?.message ?? missingDoctorAddress.body.error ?? ''), /service address is required/i);
 
     const doctorBooking = await sendRequest(
       baseUrl,
@@ -946,7 +946,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       }
     );
     assert.equal(missingLabAddress.status, 400);
-    assert.match(missingLabAddress.body.message, /service address is required/i);
+    assert.match(String(missingLabAddress.body.message ?? missingLabAddress.body.error?.message ?? missingLabAddress.body.error ?? ''), /service address is required/i);
   });
 
   it('2. Service Catalog Pricing, Price History Audit Trail, and 4-Tier 5% Commission Precedence', async () => {
