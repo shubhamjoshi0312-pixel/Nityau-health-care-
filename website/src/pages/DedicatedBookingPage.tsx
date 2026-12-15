@@ -213,7 +213,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
             className="btn btn-outline"
             onClick={() => onNavigate({ page: 'HOME' })}
           >
-            ← {t('मुखपृष्ठ पर वापस (Back to Home)', 'Back to Home')}
+            ← {t('मुखपृष्ठ पर वापस जाएँ', 'Back to Home')}
           </button>
           <div>
             <h1 style={{ fontSize: '1.35rem', margin: 0 }}>{tb(meta.title)}</h1>
@@ -275,7 +275,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   className="form-input"
                   value={pincodeFilter}
                   onChange={(e) => setPincodeFilter(e.target.value.replace(/[^0-9]/g, ''))}
-                  placeholder={t('321611 (सभी के लिए खाली छोड़ें)', '321611 (Leave empty for all)')}
+                  placeholder={t('321611 (सभी पिनकोड देखने के लिए खाली छोड़ें)', '321611 (Leave blank to search all pincodes)')}
                 />
                 <GpsLocationDetectorButton
                   buttonLabelHi="GPS से पिनकोड व पता पहचानें"
@@ -301,12 +301,22 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   value={deliveryModeFilter}
                   onChange={(e) => setDeliveryModeFilter(e.target.value as ServiceDeliveryMode | '')}
                 >
-                  <option value="">{t('सभी माध्यम (सभी तरह की सेवाएँ देखें)', 'All modes (show every service)')}</option>
-                  <option value="CLINIC_OR_FACILITY">{t('क्लिनिक में परामर्श (आपको डॉक्टर के क्लिनिक जाना होगा)', 'Clinic visit (you go to the clinic/facility)')}</option>
-                  <option value="HOME_VISIT">{t('घर पर परामर्श (डॉक्टर या विशेषज्ञ आपके घर आएँगे)', 'Home visit (provider visits your home)')}</option>
-                  <option value="TELECONSULTATION">{t('वीडियो कॉल परामर्श (ऑनलाइन सुरक्षित वीडियो कॉल)', 'Video Consultation (secure online video call)')}</option>
-                  <option value="SAMPLE_PICKUP">{t('घर से नमूना संग्रह (लैब कर्मचारी घर से सैंपल लेगा)', 'Home sample collection (lab worker visits home)')}</option>
-                  <option value="MEDICINE_DELIVERY">{t('दवा की होम डिलीवरी (फार्मेसी द्वारा घर पर दवा)', 'Medicine delivery (doorstep pharmacy delivery)')}</option>
+                  <option value="">{t('सभी माध्यम', 'All consultation modes')}</option>
+                  {serviceKey === 'DOCTOR' ? (
+                    <>
+                      <option value="CLINIC_OR_FACILITY">{t('क्लिनिक में परामर्श', 'Clinic consultation')}</option>
+                      <option value="HOME_VISIT">{t('घर पर डॉक्टर विज़िट', 'Doctor home visit')}</option>
+                      <option value="TELECONSULTATION">{t('वीडियो परामर्श', 'Video consultation')}</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="CLINIC_OR_FACILITY">{t('केंद्र / क्लिनिक विज़िट', 'Center / clinic visit')}</option>
+                      <option value="HOME_VISIT">{t('घर पर सेवा', 'Home visit')}</option>
+                      <option value="TELECONSULTATION">{t('वीडियो परामर्श', 'Video consultation')}</option>
+                      <option value="SAMPLE_PICKUP">{t('घर से नमूना संग्रह', 'Home sample collection')}</option>
+                      <option value="MEDICINE_DELIVERY">{t('दवा की होम डिलीवरी', 'Medicine delivery')}</option>
+                    </>
+                  )}
                 </select>
               </div>
 
@@ -321,7 +331,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     className="form-input"
                     value={keywordFilter}
                     onChange={(e) => setKeywordFilter(e.target.value)}
-                    placeholder={t('डॉक्टर या सेवा का नाम लिखें...', 'Search provider or test...')}
+                    placeholder={serviceKey === 'DOCTOR' ? t('डॉक्टर का नाम या विशेषज्ञता लिखें...', 'Search doctor or speciality...') : t('सेवा का नाम लिखें...', 'Search service...')}
                   />
                   <button
                     type="button"
@@ -329,7 +339,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     onClick={() => void loadCatalog()}
                     disabled={isLoading}
                   >
-                    {t('खोजें', 'Refresh')}
+                    {t('खोजें', 'Search')}
                   </button>
                 </div>
               </div>
@@ -380,12 +390,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
           ) : filteredItems.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
               <span className="badge badge-warning" style={{ alignSelf: 'center', marginBottom: '0.75rem' }}>
-                {t('अभी कोई सत्यापित प्रदाता उपलब्ध नहीं है', 'No Verified Listings Found')}
+                {serviceKey === 'DOCTOR' ? t('अभी कोई सत्यापित डॉक्टर उपलब्ध नहीं है', 'No verified doctors available yet') : t('अभी कोई सत्यापित सेवा उपलब्ध नहीं है', 'No verified services available yet')}
               </span>
               <h2 style={{ fontSize: '1.25rem' }}>
                 {t(
-                  'चयनित श्रेणी या पिनकोड में अभी कोई सत्यापित प्रदाता उपलब्ध नहीं है',
-                  'No Verified Providers Found for the Selected Category or Pincode'
+                  serviceKey === 'DOCTOR' ? 'चयनित पिनकोड में अभी कोई सत्यापित और बुकिंग योग्य डॉक्टर उपलब्ध नहीं है।' : 'चयनित पिनकोड में अभी कोई सत्यापित और बुकिंग योग्य सेवा उपलब्ध नहीं है।',
+                  serviceKey === 'DOCTOR' ? 'No verified, bookable doctors are currently available for this pincode.' : 'No verified, bookable services are currently available for this pincode.'
                 )}
               </h2>
               <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 640, margin: '0 auto 1.25rem' }}>
@@ -404,13 +414,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     {t('सभी पिनकोड की सूची देखें', 'Clear Pincode Filter')}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-gold"
-                  onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
-                >
-                  {t('पार्टनर पोर्टल (मालिक द्वारा बनाए गए खाते)', 'Partner Portal (owner-created accounts)')}
-                </button>
+
               </div>
             </div>
           ) : (
