@@ -24,6 +24,15 @@ export interface LabEligibleBooking {
   bookingId: string;
   bookingStatus: string;
   deliveryMode: string;
+  paymentMethod?: 'MANUAL_UPI_UTR' | 'CASH_AT_LAB';
+  paymentStatus?: string;
+  grossTotalAmountPaise?: number;
+  cashReceipt?: {
+    id: string;
+    receiptNumber: string;
+    amountPaise: number;
+    receivedAt: string;
+  } | null;
   startDateTime: string;
   patientInternalId: string;
   patientCode: string;
