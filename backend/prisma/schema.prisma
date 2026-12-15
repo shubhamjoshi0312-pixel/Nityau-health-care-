@@ -686,6 +686,7 @@ model PartnerLabTestSelection {
   specimen          String
   fastingRequired   Boolean                @default(false)
   basePricePaise    Int?
+  homeSampleCollectionFeePaise Int @default(0)
   preparationNotes  String?
   durationMinutes   Int?
   status            LabTestSelectionStatus @default(DRAFT)
