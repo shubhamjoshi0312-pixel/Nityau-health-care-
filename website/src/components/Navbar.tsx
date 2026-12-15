@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ADMIN_CONSOLE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { LanguageMode, ServiceRouteKey } from '../i18n/translations';
@@ -37,6 +38,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
   const active = (page: AppPageRoute['page']) => currentRoute.page === page ? 'active' : '';
   const partnerRoles = new Set(['DOCTOR', 'LAB', 'PHLEBOTOMIST', 'PHARMACY', 'DELIVERY', 'STAFF_NURSE', 'CRITICAL_CARE_NURSE', 'ICU_NURSE', 'GDA', 'PHYSIOTHERAPIST', 'HOSPITAL']);
   const isPartner = Boolean(user && partnerRoles.has(user.role));
+  const adminRoles = new Set(['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'FINANCE_ADMIN', 'CLINICAL_ADMIN', 'SUPPORT_ADMIN']);
+  const isAdmin = Boolean(user && adminRoles.has(user.role));
   const partnerPortalLabel = user?.role === 'DOCTOR'
     ? t('डॉक्टर पोर्टल', 'Doctor Portal')
     : user?.role === 'LAB'
@@ -77,7 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
           </button>
           <nav id="primary-navigation" className={`nav-links ${menuOpen ? 'nav-links-open' : ''}`} aria-label="Primary Navigation">
             <button type="button" className={`nav-link-btn ${active('HOME')}`} onClick={() => navigate({ page: 'HOME' })}>{t('मुखपृष्ठ', 'Home')}</button>
-            {!isPartner && (
+            {!isPartner && !isAdmin && (
               <>
                 <button type="button" className={`nav-link-btn ${currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'DOCTOR' ? 'active' : ''}`} onClick={() => navigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}>{t('डॉक्टर', 'Doctors')}</button>
                 <button type="button" className={`nav-link-btn ${currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'LABORATORY' ? 'active' : ''}`} onClick={() => navigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' })}>{t('लैब जांच', 'Lab Tests')}</button>
@@ -88,6 +91,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             {user?.role === 'PATIENT' && <button type="button" className={`nav-link-btn ${active('PATIENT_PROFILE')}`} onClick={() => navigate({ page: 'PATIENT_PROFILE' })}>{t('मेरी प्रोफ़ाइल', 'My Profile')}</button>}
             {user?.role === 'PATIENT' && <button type="button" className={`nav-link-btn ${active('MEDICAL_MEMORY')}`} onClick={() => navigate({ page: 'MEDICAL_MEMORY' })}>{t('मेडिकल हिस्ट्री', 'Medical History')}</button>}
             {isPartner && <button type="button" className={`nav-link-btn ${active('PARTNER_ONBOARDING')}`} onClick={() => navigate({ page: 'PARTNER_ONBOARDING' })}>{partnerPortalLabel}</button>}
+            {isAdmin && <a className="nav-link-btn" href={ADMIN_CONSOLE_URL}>{t('एडमिन कंसोल', 'Admin Console')}</a>}
             <button type="button" className={`nav-link-btn ${active('PRIVACY')}`} onClick={() => navigate({ page: 'PRIVACY' })}>{t('गोपनीयता', 'Privacy')}</button>
             <button type="button" className="lang-toggle-btn" onClick={cycleLanguage} title="Switch language">{languageLabel}</button>
             {user ? <div className="nav-user-actions"><span className="badge badge-gold nav-user-badge">{user.fullName} ({user.role})</span><button type="button" className="nav-link-btn" onClick={() => { setMenuOpen(false); void logout(); }}>{t('लॉगआउट', 'Logout')}</button></div> :

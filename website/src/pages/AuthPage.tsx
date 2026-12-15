@@ -83,7 +83,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             `Welcome back, ${loggedInUser.fullName}! Your secure session is active.`
           )
         );
-        if (loggedInUser.role === 'PATIENT') {
+        if (loggedInUser.role === 'PATIENT' || ['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'FINANCE_ADMIN', 'CLINICAL_ADMIN', 'SUPPORT_ADMIN'].includes(loggedInUser.role)) {
           onNavigate({ page: 'HOME' });
         } else {
           onNavigate({ page: 'PARTNER_ONBOARDING' });
@@ -101,7 +101,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             `Registration successful! Welcome, ${registeredUser.fullName}.`
           )
         );
-        if (registeredUser.role === 'PATIENT') {
+        if (registeredUser.role === 'PATIENT' || ['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'FINANCE_ADMIN', 'CLINICAL_ADMIN', 'SUPPORT_ADMIN'].includes(registeredUser.role)) {
           onNavigate({ page: 'HOME' });
         } else {
           onNavigate({ page: 'PARTNER_ONBOARDING' });
