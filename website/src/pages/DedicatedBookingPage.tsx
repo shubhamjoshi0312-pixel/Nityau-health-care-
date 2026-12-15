@@ -368,6 +368,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 />
               </div>
 
+              {serviceKey !== 'LABORATORY' && (
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label htmlFor="filter-delivery" className="form-label">
                   {t('सेवा माध्यम (Delivery Mode)', 'Service Delivery Mode')}
@@ -396,6 +397,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   )}
                 </select>
               </div>
+              )}
 
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label htmlFor="filter-keyword" className="form-label">
