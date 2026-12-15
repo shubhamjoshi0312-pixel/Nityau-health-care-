@@ -145,6 +145,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <span className="badge badge-verified" style={{ alignSelf: 'flex-start', marginBottom: '0.75rem' }}>
           ✓ {t('सक्रिय सुरक्षित सत्र (In-Memory Authenticated Session)', 'Active Secure Session')}
         </span>
+        {errorMsg && <div className="alert alert-error" role="alert">{errorMsg}</div>}
         <h2>{t('आप पहले से लॉगिन हैं', 'You Are Signed In')}</h2>
         <p style={{ color: 'var(--nitya-text-secondary)' }}>
           <strong>{t('नाम / Name:', 'Name:')}</strong> {user.fullName}
