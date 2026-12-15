@@ -263,6 +263,7 @@ export const createMarketplaceBookingSchema = z
     partnerProfileId: z.string().uuid(),
     serviceCatalogId: z.string().uuid(),
     availabilitySlotId: z.string().uuid(),
+    labCollectionMode: z.enum(['FACILITY_VISIT', 'HOME_SAMPLE_PICKUP']).optional(),
     patientAddress: z.string().trim().min(5).max(500).optional(),
     clinicalNotes: z.string().trim().max(1000).optional(),
   })
