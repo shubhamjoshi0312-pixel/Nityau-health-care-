@@ -301,6 +301,16 @@ export const LabPartnerWorkspace: React.FC = () => {
     setOtpInputs((old) => ({ ...old, [bookingId]: '' }));
   };
 
+  const cashCollectedBookings = (workspace?.bookings ?? []).filter((booking: any) =>
+    booking.paymentMethod === 'CASH_AT_LAB' && booking.cashReceipt
+  );
+  const totalCashCollectedPaise = cashCollectedBookings.reduce(
+    (sum: number, booking: any) => sum + Number(booking.cashReceipt.amountPaise || 0), 0
+  );
+  const totalCashCommissionRecordedPaise = cashCollectedBookings.reduce(
+    (sum: number, booking: any) => sum + Number(booking.platformCommissionPaise || 0), 0
+  );
+
   const tabs: Array<{ id: Tab; hi: string; en: string; count: number }> = [
     { id: 'bookings', hi: 'बुकिंग', en: 'Bookings', count: workspace?.bookings.length ?? 0 },
     { id: 'services', hi: 'टेस्ट और कीमतें', en: 'Services', count: selections.length },
@@ -457,6 +467,12 @@ export const LabPartnerWorkspace: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
             <div className="card"><strong>{t('सेटलमेंट रिकॉर्ड', 'Settlement records')}</strong><p>{workspace?.settlements.length ?? 0}</p>{(workspace?.settlements ?? []).slice(0, 8).map((item: any) => <p key={item.id ?? JSON.stringify(item)}>{item.settlementStatus ?? '—'} · {item.finalPartnerPayablePaise == null ? '—' : formatPaiseToInr(Number(item.finalPartnerPayablePaise))}</p>)}</div>
             <div className="card"><strong>{t('पेआउट अनुरोध', 'Payout requests')}</strong><p>{workspace?.payoutRequests.length ?? 0}</p>{(workspace?.payoutRequests ?? []).slice(0, 8).map((item: any) => <p key={item.id ?? JSON.stringify(item)}>{item.status ?? item.payoutRequestStatus ?? '—'} · {item.amountPaise == null ? '—' : formatPaiseToInr(Number(item.amountPaise))}</p>)}</div>
+            <div className="card">
+              <strong>{t('लैब पर नकद प्राप्त', 'Cash collected at lab')}</strong>
+              <p>{formatPaiseToInr(totalCashCollectedPaise)}</p>
+              <small>{t('दर्ज प्लेटफ़ॉर्म कमीशन:', 'Platform commission recorded:')} {formatPaiseToInr(totalCashCommissionRecordedPaise)}</small>
+              <small style={{ display: 'block', marginTop: '.35rem' }}>{t('यह नकद लैब ने सीधे प्राप्त किया है; इसे दोबारा payout नहीं किया जाएगा। कमीशन की वसूली अलग वित्तीय प्रक्रिया में होगी।', 'The lab received this cash directly; it will not be paid out again. Commission collection is handled separately by finance.')}</small>
+            </div>
           </div>
           <h4>{t('UPI पेआउट खाता', 'UPI payout account')}</h4>
           <form onSubmit={createPayoutAccount}>
