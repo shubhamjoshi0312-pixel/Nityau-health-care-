@@ -810,6 +810,78 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       ),
       'The approved and scheduled lab test must appear in patient discovery'
     );
+
+    // The same master test may be offered separately at the laboratory facility.
+    const clinicSelection = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/lab-test-selections',
+      {
+        token: setup.partnerActor.token,
+        body: { serviceCode: 'LAB_HBA1C', deliveryMode: 'CLINIC_OR_FACILITY' },
+      }
+    );
+    assert.equal(clinicSelection.status, 201);
+    assert.equal(clinicSelection.body.data.deliveryMode, 'CLINIC_OR_FACILITY');
+
+    const clinicPrice = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/partner/marketplace/lab-test-selections/${clinicSelection.body.data.id}`,
+      {
+        token: setup.partnerActor.token,
+        body: { basePricePaise: 25_000, durationMinutes: 45 },
+      }
+    );
+    assert.equal(clinicPrice.status, 200);
+
+    const clinicSubmit = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/lab-test-selections/${clinicSelection.body.data.id}/submit`,
+      { token: setup.partnerActor.token, body: {} }
+    );
+    assert.equal(clinicSubmit.status, 200);
+
+    const clinicApprove = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/lab-test-selections/${clinicSelection.body.data.id}/review`,
+      { token: setup.opsAdmin.token, body: { decision: 'APPROVE' } }
+    );
+    assert.equal(clinicApprove.status, 200);
+    assert.equal(clinicApprove.body.data.serviceCatalog.deliveryMode, 'CLINIC_OR_FACILITY');
+    assert.equal(clinicApprove.body.data.serviceCatalog.serviceCode, 'LAB_HBA1C_C');
+
+    const clinicSlotStart = new Date(Date.now() + 10 * 60 * 60 * 1000);
+    const clinicSlot = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: clinicApprove.body.data.serviceCatalog.id,
+          slotStartTime: clinicSlotStart.toISOString(),
+          slotEndTime: new Date(clinicSlotStart.getTime() + 60 * 60 * 1000).toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(clinicSlot.status, 201);
+
+    const catalogWithBothModes = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?city=Jaipur',
+      { token: patient.token }
+    );
+    assert.equal(catalogWithBothModes.status, 200);
+    const visibleModes = catalogWithBothModes.body.data
+      .filter((item: any) => item.service.title === 'HbA1c')
+      .map((item: any) => item.service.deliveryMode);
+    assert.ok(visibleModes.includes('SAMPLE_PICKUP'));
+    assert.ok(visibleModes.includes('CLINIC_OR_FACILITY'));
   });
 
   it('1c. Laboratories without a future available slot are hidden from patient discovery', async () => {
