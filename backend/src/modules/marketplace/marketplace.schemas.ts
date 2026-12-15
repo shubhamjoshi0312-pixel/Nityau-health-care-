@@ -297,6 +297,13 @@ export const submitBookingPaymentSchema = z
   })
   .strict();
 
+export const recordFacilityCashSchema = z
+  .object({
+    idempotencyKey: z.string().trim().min(6).max(128),
+    receiptNotes: z.string().trim().max(200).optional(),
+  })
+  .strict();
+
 export const adminVerifyPaymentSchema = z
   .object({
     decision: z.enum(['VERIFY', 'REJECT']),
