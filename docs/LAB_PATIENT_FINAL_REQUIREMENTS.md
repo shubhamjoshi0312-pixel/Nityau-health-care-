@@ -156,3 +156,23 @@ Required tests include:
 - Do not implement doctor, pharmacy, delivery, home-care, advertising, subscriptions, or unrelated branding work in this lab/patient feature branch.
 - Do not deploy untested schema or payment changes directly to production.
 - Do not claim a feature is complete until code, migration, automated tests, staging deployment, and end-to-end verification pass.
+
+## Baseline code audit (2026-12-15)
+
+The following are verified observations from the current feature branch source, not implementation claims:
+
+- `ServiceDeliveryMode` already includes `CLINIC_OR_FACILITY` and `SAMPLE_PICKUP`; the lab journey can use these existing modes without introducing a competing lab-only mode enum.
+- `createMarketplaceBookingSchema` currently accepts partner, service, slot, optional patient address, and clinical notes only. It does not accept a patient-selected lab mode, precise-location consent, or a route quote. The server derives `deliveryMode` from the service catalogue.
+- `createMarketplaceBooking` currently creates every marketplace booking with `bookingStatus=PENDING_PAYMENT`, `paymentStatus=UNPAID`, and a 15-minute `paymentExpiresAt`. This is incompatible with cash-at-lab until the backend lifecycle is changed.
+- Existing patient payment submission accepts manual UPI/bank UTR only. `PaymentLedgerEntry.externalReferenceUtr` is unique and required; a cash receipt must therefore be a separate auditable record, not a fabricated UTR or a fake online payment.
+- Existing price calculation uses `homeVisitFeePaise` and `homeVisitFeeCommissionBps` for several delivery modes. The new route-based travel fee must not be mixed into that existing field or alter other service categories.
+- Existing booking API does not accept or return a server-authoritative route quote. A client-side distance or fee must never be trusted for financial calculation.
+
+### Required compatibility approach
+
+- Preserve existing booking behavior for non-lab categories unless a separately tested change explicitly covers them.
+- Apply COD behavior only when the authenticated partner is a verified LAB and the service/mode combination is an approved lab visit.
+- Add a dedicated payment-method marker and dedicated cash-receipt ledger with immutable receipt number, amount in paise, booking ID, collector staff/user ID, received timestamp, and audit actor. Receipt creation must be transactional and idempotent.
+- For a COD lab visit, do not create a fake UTR ledger entry and do not start the online-payment expiry timer. The booking remains visible as cash due until the authorized lab user records the exact receipt; only then may the payment state become paid/verified.
+- Add route-fee quote fields separately from legacy home-visit fee fields. The server must recompute/validate the route quote and persist its immutable snapshot.
+- Keep the travel-fee beneficiary/allocation as an explicit financial-policy decision. A recommended operating model is that the lab is accountable for the travel fee and any collector compensation internally, but this must be confirmed before partner settlement code allocates money.
