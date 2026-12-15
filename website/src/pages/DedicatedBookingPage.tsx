@@ -120,9 +120,14 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     );
   });
 
+  const getSlotsForItem = (item: PublicCatalogItem) => item.availableSlots.filter((slot) =>
+    !slot.serviceCatalogId || slot.serviceCatalogId === item.service.id
+  );
+
   const handleSelectListing = (item: PublicCatalogItem) => {
+    const serviceSlots = getSlotsForItem(item);
     setSelectedItem(item);
-    setSelectedSlotId(item.availableSlots[0]?.id || '');
+    setSelectedSlotId(serviceSlots[0]?.id || '');
     setConsentChecked(false);
     setCareRecordConsentChecked(false);
     setBookingError(null);
@@ -333,6 +338,13 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         </div>
       ) : (
         <>
+          {serviceKey === 'DOCTOR' && (
+            <div className="card" style={{ marginBottom: '1rem', background: 'var(--nitya-soft-sage)' }}>
+              <h2 style={{ fontSize: '1.1rem', margin: '0 0 0.4rem' }}>{t('अपनी सुविधा के अनुसार डॉक्टर चुनें', 'Choose a doctor consultation that suits you')}</h2>
+              <p style={{ margin: 0, color: 'var(--nitya-text-secondary)', fontSize: '0.92rem' }}>{t('क्लिनिक, वीडियो या घर पर विज़िट में से चुनें। बुकिंग से पहले डॉक्टर की फीस, उपलब्ध समय और पता देख लें।', 'Choose clinic, video, or home visit. Review the doctor’s fee, available time, and address before booking.')}</p>
+            </div>
+          )}
+
           {/* Filter Bar */}
           <div className="card" style={{ marginBottom: '1.5rem' }}>
             <div className="grid-3" style={{ alignItems: 'end' }}>
@@ -485,7 +497,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               <h2 style={{ fontSize: '1.25rem' }}>
                 {catalogItems.length > 0
                   ? t('दूसरा नाम या खोज शब्द लिखें', 'Try another name or search term')
-                  : serviceKey === 'DOCTOR' ? t('इस पिनकोड में अभी कोई सत्यापित और बुकिंग योग्य डॉक्टर उपलब्ध नहीं है।', 'No verified, bookable doctors are currently available for this pincode.') : t('इस पिनकोड में अभी बुकिंग योग्य सेवा उपलब्ध नहीं है।', 'No bookable services are currently available for this pincode.')}
+                  : serviceKey === 'DOCTOR' ? t('इस पिनकोड में अभी कोई बुकिंग योग्य डॉक्टर परामर्श सेवा उपलब्ध नहीं है।', 'No bookable doctor consultation service is currently available for this pincode.') : t('इस पिनकोड में अभी बुकिंग योग्य सेवा उपलब्ध नहीं है।', 'No bookable services are currently available for this pincode.')}
               </h2>
               <p style={{ color: 'var(--nitya-text-secondary)', maxWidth: 640, margin: '0 auto 1.25rem' }}>
                 {catalogItems.length > 0
@@ -529,6 +541,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 const serviceTitleHi = item.service.titleHindi || item.service.serviceNameHi;
                 const totalPaise =
                   (item.service.basePricePaise || 0) + (item.service.homeVisitFeePaise || 0);
+                const serviceSlots = getSlotsForItem(item);
 
                 return (
                   <article key={item.service.id} className="card">
@@ -552,6 +565,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
                       <p style={{ fontWeight: 700, color: 'var(--nitya-deep-emerald)', marginBottom: '0.4rem' }}>
                         {item.partner.displayName} • {item.partner.serviceCity} ({item.partner.servicePincode})
+                        {item.partner.clinicAddress ? <><br /><span style={{ fontWeight: 400, color: 'var(--nitya-text-secondary)' }}>{item.partner.clinicAddress}</span></> : null}
                       </p>
 
                       <p style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem' }}>
@@ -576,7 +590,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
-                          <span>{t('मूल सेवा शुल्क (Base Fee):', 'Base Service Fee:')}</span>
+                          <span>{serviceKey === 'DOCTOR' ? t('परामर्श फीस:', 'Consultation Fee:') : t('मूल सेवा शुल्क:', 'Base Service Fee:')}</span>
                           <strong>{formatPaiseToInr(item.service.basePricePaise)}</strong>
                         </div>
                         {item.service.homeVisitFeePaise > 0 && (
@@ -605,19 +619,19 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     <div>
                       <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem' }}>
                         {t(
-                          `उपलब्ध समय स्लॉट: ${item.availableSlots.length}`,
-                          `Available Time Slots: ${item.availableSlots.length}`
+                          `उपलब्ध समय स्लॉट: ${serviceSlots.length}`,
+                          `Available Time Slots: ${serviceSlots.length}`
                         )}
                       </p>
                       <button
                         type="button"
                         className="btn btn-primary"
                         style={{ width: '100%' }}
-                        disabled={item.availableSlots.length === 0}
+                        disabled={serviceSlots.length === 0}
                         onClick={() => handleSelectListing(item)}
                       >
-                        {item.availableSlots.length > 0
-                          ? t('स्लॉट चुनें और बुक करें', 'Select Slot & Book Now')
+                        {serviceSlots.length > 0
+                          ? t('समय चुनें और बुक करें', 'Choose Time & Book')
                           : t('कोई खुला स्लॉट उपलब्ध नहीं', 'No Open Slots Available')}
                       </button>
                     </div>
@@ -679,7 +693,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     onChange={(e) => setSelectedSlotId(e.target.value)}
                     required
                   >
-                    {selectedItem.availableSlots.map((slot) => {
+                    {getSlotsForItem(selectedItem).map((slot) => {
                       const start = new Date(slot.slotStartTime).toLocaleString('en-IN', {
                         dateStyle: 'medium',
                         timeStyle: 'short',
@@ -736,7 +750,9 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
                 <div className="form-group">
                   <label htmlFor="booking-address" className="form-label">
-                    {t('2. पूरा पता मैन्युअल लिखें (मकान, गली, गांव/वार्ड) *', '2. Enter Full Address Manually (House, Street, Village/Ward) *')}
+                    {selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'
+                      ? t('2. पूरा सेवा पता लिखें *', '2. Enter Full Service Address *')
+                      : t('2. पता (वैकल्पिक)', '2. Address (Optional)')}
                   </label>
                   <input
                     id="booking-address"
@@ -744,11 +760,11 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     className="form-input"
                     value={patientAddress}
                     onChange={(e) => setPatientAddress(e.target.value)}
-                    placeholder={t('मकान नंबर, गली/मोहल्ला, गांव/टोडाभीम, जिला करौली, राजस्थान - 321611', 'House number, street/locality, village/Todabhim, Karauli, Rajasthan - 321611')}
+                    placeholder={selectedItem.service.deliveryMode === 'HOME_VISIT' ? t('मकान नंबर, गली/मोहल्ला, गांव और नजदीकी पहचान लिखें', 'House number, street, village and nearby landmark') : t('पता केवल जरूरत होने पर लिखें', 'Enter address only if needed')}
                     required={selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'}
                   />
                   <small style={{ color: 'var(--nitya-text-secondary)' }}>
-                    {t('Live Location वैकल्पिक है। अनुमति न देने पर भी आप पूरा पता लिखकर बुकिंग कर सकते हैं।', 'Live location is optional. You can still book by entering your full address manually.')}
+                    {t('क्लिनिक और वीडियो परामर्श के लिए पता जरूरी नहीं है। घर पर विज़िट के लिए सही पता दें। Live Location साझा करना पूरी तरह आपकी अनुमति पर है।', 'An address is not required for clinic or video consultations. Enter an accurate address for home visits. Sharing live location is optional and requires your consent.')}
                   </small>
                 </div>
 
