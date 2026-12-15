@@ -127,8 +127,6 @@ const AppContent: React.FC = () => {
   const medicalRecordsEnabled = import.meta.env.VITE_ENABLE_MEDICAL_RECORDS !== 'false';
   const [route, setRoute] = useState<AppPageRoute>({ page: 'AUTH', initialMode: 'LOGIN' });
 
-  const canAccessPartnerPortal = Boolean(user && PARTNER_PORTAL_ROLES.has(user.role));
-
   const handleNavigate = (requestedRoute: AppPageRoute) => {
     // Keep patient, partner and admin workspaces separated even for stale UI callbacks.
     const nextRoute = user && canRoleAccessRoute(user.role, requestedRoute)
