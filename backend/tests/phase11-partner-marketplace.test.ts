@@ -266,6 +266,13 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       );
       assert.equal(selectionRes.status, 201);
       const selectionId = selectionRes.body.data.id as string;
+      const invalidFeeRes = await sendRequest(
+        baseUrl,
+        'PATCH',
+        `/api/v1/partner/marketplace/lab-test-selections/${selectionId}`,
+        { token: partnerActor.token, body: { homeSampleCollectionFeePaise: -1 } }
+      );
+      assert.equal(invalidFeeRes.status, 400);
       const priceRes = await sendRequest(
         baseUrl,
         'PATCH',
@@ -951,6 +958,25 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(missingLabAddress.status, 400);
     assert.match(String(missingLabAddress.body.message ?? missingLabAddress.body.error?.message ?? missingLabAddress.body.error ?? ''), /service address is required/i);
+
+    const tamperedHomeLabBooking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: labPatient.token,
+        body: {
+          idempotencyKey: 'idem-sample-pickup-tampered-fee',
+          partnerProfileId: lab.profileId,
+          serviceCatalogId: lab.serviceId,
+          availabilitySlotId: lab.slotId,
+          labCollectionMode: 'HOME_SAMPLE_PICKUP',
+          patientAddress: 'House 12, Todabhim, Rajasthan 321611',
+          homeSampleCollectionFeePaise: 0,
+        },
+      }
+    );
+    assert.equal(tamperedHomeLabBooking.status, 400);
 
     const homeLabBooking = await sendRequest(
       baseUrl,
