@@ -275,6 +275,28 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         <span className="badge badge-verified">✓ {tb(meta.badge)}</span>
       </div>
 
+      {serviceKey !== 'DOCTOR' && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.5rem' }}>
+          {(['DOCTOR', 'LABORATORY', 'PHLEBOTOMIST', 'PHARMACY'] as ServiceRouteKey[]).filter((key) => key !== 'DOCTOR').map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={`btn ${serviceKey === key ? 'btn-primary' : 'btn-outline'}`}
+              onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: key })}
+            >
+              {tb(DEDICATED_SERVICES[key].title)}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => onNavigate({ page: 'HOME_CARE' })}
+          >
+            {tb(DEDICATED_SERVICES.HOME_CARE.title)}
+          </button>
+        </div>
+      )}
+
       {!user ? (
         <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
           <span className="badge badge-gold" style={{ alignSelf: 'center', marginBottom: '0.75rem' }}>
