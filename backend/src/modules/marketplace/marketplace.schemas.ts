@@ -4,6 +4,7 @@ import {
   PartnerCategory,
   PartnerVerificationStatus,
   PaymentChannelType,
+  MarketplacePaymentMethod,
   PayoutAccountVerificationStatus,
   PayoutMethodType,
   RefundAllocationMode,
@@ -263,6 +264,7 @@ export const createMarketplaceBookingSchema = z
     partnerProfileId: z.string().uuid(),
     serviceCatalogId: z.string().uuid(),
     availabilitySlotId: z.string().uuid(),
+    paymentMethod: z.nativeEnum(MarketplacePaymentMethod).default(MarketplacePaymentMethod.MANUAL_UPI_UTR),
     patientAddress: z.string().trim().min(5).max(500).optional(),
     clinicalNotes: z.string().trim().max(1000).optional(),
   })
@@ -294,6 +296,14 @@ export const submitBookingPaymentSchema = z
       .trim()
       .toUpperCase()
       .regex(UTR_REGEX, 'UTR / payment reference must be 6-64 alphanumeric characters'),
+  })
+  .strict();
+
+export const recordLabCashReceiptSchema = z
+  .object({
+    idempotencyKey: z.string().trim().min(6).max(128),
+    amountPaise: z.number().int().min(100),
+    note: z.string().trim().max(300).optional(),
   })
   .strict();
 
