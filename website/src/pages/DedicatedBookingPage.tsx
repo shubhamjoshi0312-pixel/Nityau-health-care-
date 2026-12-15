@@ -54,6 +54,16 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const [isBookingSubmitting, setIsBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = useState<MarketplaceBookingRecord | null>(null);
+  const selectedIsLabBooking = selectedItem?.partner.partnerCategory === 'LABORATORY';
+  const selectedRequiresHomeFee = selectedItem
+    ? selectedIsLabBooking
+      ? labCollectionMode === 'HOME_SAMPLE_PICKUP'
+      : ['HOME_VISIT', 'SAMPLE_PICKUP', 'MEDICINE_DELIVERY'].includes(selectedItem.service.deliveryMode)
+    : false;
+  const selectedQuotedHomeVisitFeePaise =
+    selectedItem && selectedRequiresHomeFee ? selectedItem.service.homeVisitFeePaise || 0 : 0;
+  const selectedBookingTotalPaise =
+    (selectedItem?.service.basePricePaise || 0) + selectedQuotedHomeVisitFeePaise;
 
   const loadCatalog = useCallback(async () => {
     if (!user) {
@@ -559,8 +569,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               {filteredItems.map((item) => {
                 const serviceTitleEn = item.service.title || item.service.serviceNameEn || item.service.serviceCode;
                 const serviceTitleHi = item.service.titleHindi || item.service.serviceNameHi;
+                const isLabListing = item.partner.partnerCategory === 'LABORATORY';
                 const totalPaise =
-                  (item.service.basePricePaise || 0) + (item.service.homeVisitFeePaise || 0);
+                  (item.service.basePricePaise || 0) +
+                  (isLabListing ? 0 : item.service.homeVisitFeePaise || 0);
                 const serviceSlots = getSlotsForItem(item);
 
                 return (
@@ -574,7 +586,9 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                           CLINIC_OR_FACILITY: t('क्लिनिक में परामर्श', 'Clinic consultation'),
                           HOME_VISIT: serviceKey === 'DOCTOR' ? t('घर पर डॉक्टर विज़िट', 'Doctor home visit') : t('घर पर सेवा', 'Home visit'),
                           TELECONSULTATION: t('वीडियो परामर्श', 'Video consultation'),
-                          SAMPLE_PICKUP: t('घर से सैंपल संग्रह', 'Home sample collection'),
+                          SAMPLE_PICKUP: item.partner.partnerCategory === 'LABORATORY'
+                            ? t('लैब विज़िट या घर से सैंपल', 'Lab visit or home sample')
+                            : t('घर से सैंपल संग्रह', 'Home sample collection'),
                           MEDICINE_DELIVERY: t('दवा की होम डिलीवरी', 'Medicine delivery'),
                         } as Record<string, string>)[item.service.deliveryMode] || t('सेवा माध्यम', 'Service mode')}</span>
                       </div>
@@ -619,7 +633,9 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         </div>
                         {item.service.homeVisitFeePaise > 0 && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
-                            <span>{t('गृह विज़िट शुल्क (Home Visit Fee):', 'Home Visit Fee:')}</span>
+                            <span>{isLabListing
+                              ? t('घर से सैंपल शुल्क (यदि चुनें):', 'Home sample fee (if selected):')
+                              : t('गृह विज़िट शुल्क (Home Visit Fee):', 'Home Visit Fee:')}</span>
                             <strong>{formatPaiseToInr(item.service.homeVisitFeePaise)}</strong>
                           </div>
                         )}
@@ -634,7 +650,9 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                             color: 'var(--nitya-deep-emerald)',
                           }}
                         >
-                          <strong>{t('कुल देय राशि (Total INR):', 'Total Payable:')}</strong>
+                          <strong>{isLabListing
+                            ? t('लैब विज़िट की राशि:', 'Lab visit price:')
+                            : t('कुल देय राशि (Total INR):', 'Total Payable:')}</strong>
                           <strong>{formatPaiseToInr(totalPaise)}</strong>
                         </div>
                       </div>
@@ -692,10 +710,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               <p style={{ color: 'var(--nitya-text-secondary)', marginBottom: '1rem' }}>
                 <strong>{selectedItem.partner.displayName}</strong> —{' '}
                 {selectedItem.service.title || selectedItem.service.serviceNameEn} (
-                {formatPaiseToInr(
-                  (selectedItem.service.basePricePaise || 0) +
-                    (selectedItem.service.homeVisitFeePaise || 0)
-                )}
+                {formatPaiseToInr(selectedBookingTotalPaise)}
                 )
               </p>
 
