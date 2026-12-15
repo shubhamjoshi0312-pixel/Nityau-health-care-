@@ -716,10 +716,11 @@ fun PatientMarketplaceSection(
                     )
                     if (svc.homeVisitFeePaise > 0L) {
                       Text(
-                        text = if (isHindi)
-                          if (partner.partnerCategory == "LABORATORY") "घर से सैंपल शुल्क (यदि चुनें): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}" else "होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
-                        else
-                          if (partner.partnerCategory == "LABORATORY") "Home sample fee (if selected): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}" else "Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}",
+                        text = if (isHindi) {
+                        if (partner.partnerCategory == "LABORATORY") "घर से सैंपल शुल्क (यदि चुनें): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}" else "होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
+                      } else {
+                        if (partner.partnerCategory == "LABORATORY") "Home sample fee (if selected): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}" else "Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
+                      },
                         fontSize = 11.sp,
                         color = TealDark
                       )
@@ -730,7 +731,7 @@ fun PatientMarketplaceSection(
                     text = if (isHindi)
                       "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • तरीका: " + modeLabel
                     else
-                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: " + modeLabel,
+                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: " + modeLabel,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = TealPrimary
@@ -766,7 +767,7 @@ fun PatientMarketplaceSection(
                         text = if (isHindi)
                           "स्लॉट चुनें और बुक करें (${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise)})"
                         else
-                          "Select Slot & Book (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})",
+                          "Select Slot & Book (${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise)})",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                       )
