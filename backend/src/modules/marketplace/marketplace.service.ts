@@ -3005,6 +3005,135 @@ export class MarketplaceService {
   }
 
   /**
+   * Records cash actually received by the assigned laboratory at its facility.
+   * This creates a pending finance-verification ledger entry; it never marks
+   * the booking paid or changes its service lifecycle status.
+   */
+  async recordLabFacilityCash(
+    partnerActor: { userId: string; role: UserRole },
+    bookingId: string,
+    rawPayload: unknown
+  ) {
+    if (partnerActor.role !== UserRole.LAB) {
+      throw new AppError('Only laboratory partners can record facility cash', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const input = parseZodOrThrow<ReturnType<typeof recordFacilityCashSchema.parse>>(
+      recordFacilityCashSchema,
+      rawPayload
+    );
+    const preBooking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId } });
+    if (!preBooking) {
+      throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    const existing = await prisma.paymentLedgerEntry.findUnique({
+      where: { idempotencyKey: input.idempotencyKey },
+    });
+    if (existing) {
+      if (
+        existing.bookingId !== bookingId ||
+        existing.submittedByUserId !== partnerActor.userId ||
+        existing.channelType !== PaymentChannelType.CASH_AT_FACILITY
+      ) {
+        throw new AppError('Idempotency key is already associated with a different payment receipt', 409, ErrorCodes.CONFLICT);
+      }
+      return existing;
+    }
+
+    const tracker = new LockOrderTracker();
+    try {
+      const entry = await runSerializableTransaction(async (tx) => {
+        tracker.acquire(LockLevel.L1_USER, 'User', partnerActor.userId);
+        tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', preBooking.partnerProfileId);
+        tracker.acquire(LockLevel.L10_MARKETPLACE_BOOKING, 'MarketplaceBooking', bookingId);
+
+        const partner = await tx.partnerProfile.findUnique({
+          where: { id: preBooking.partnerProfileId },
+        });
+        const booking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
+        if (!partner || partner.userId !== partnerActor.userId || partner.partnerCategory !== PartnerCategory.LABORATORY) {
+          throw new AppError('Only the assigned laboratory can record cash for this booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        }
+        if (
+          !booking ||
+          booking.partnerCategorySnapshot !== PartnerCategory.LABORATORY ||
+          booking.paymentMode !== BookingPaymentMode.CASH_AT_FACILITY ||
+          booking.deliveryMode !== ServiceDeliveryMode.CLINIC_OR_FACILITY
+        ) {
+          throw new AppError('Cash at facility is not enabled for this booking', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        if (
+          ![
+            MarketplaceBookingStatus.PARTNER_ACCEPTED,
+            MarketplaceBookingStatus.IN_PROGRESS,
+            MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
+            MarketplaceBookingStatus.COMPLETED,
+          ].includes(booking.bookingStatus)
+        ) {
+          throw new AppError('The lab must accept the booking before recording cash received', 409, ErrorCodes.CONFLICT);
+        }
+        if (booking.paymentStatus !== MarketplacePaymentStatus.UNPAID) {
+          throw new AppError('Cash can only be recorded once while the booking is unpaid', 409, ErrorCodes.CONFLICT);
+        }
+
+        await assertActivePatientConsent(
+          tx,
+          booking.bookedByUserId,
+          ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY
+        );
+
+        const cashReceiptNumber = `AYU-CASH-${Date.now()}-${booking.id.slice(0, 8).toUpperCase()}`;
+        const ledgerEntry = await tx.paymentLedgerEntry.create({
+          data: {
+            bookingId: booking.id,
+            idempotencyKey: input.idempotencyKey,
+            entryType: PaymentLedgerEntryType.COLLECTION_CREDIT,
+            amountPaise: booking.grossTotalAmountPaise,
+            channelType: PaymentChannelType.CASH_AT_FACILITY,
+            externalReferenceUtr: null,
+            cashReceiptNumber,
+            gatewaySignatureVerified: false,
+            verificationStatus: PaymentVerificationStatus.PENDING,
+            submittedByUserId: partnerActor.userId,
+          },
+        });
+        tracker.acquire(LockLevel.L12_PAYMENT_LEDGER_ENTRY, 'PaymentLedgerEntry', ledgerEntry.id);
+
+        // Preserve bookingStatus (PARTNER_ACCEPTED / IN_PROGRESS / etc.).
+        await tx.marketplaceBooking.update({
+          where: { id: booking.id },
+          data: { paymentStatus: MarketplacePaymentStatus.PAYMENT_PENDING_VERIFICATION },
+        });
+
+        await auditService.record(
+          {
+            actorId: partnerActor.userId,
+            action: AuditAction.MARKETPLACE_PAYMENT_SUBMITTED,
+            resourceType: 'PaymentLedgerEntry',
+            resourceId: ledgerEntry.id,
+            details: {
+              bookingId: booking.id,
+              amountPaise: ledgerEntry.amountPaise,
+              channelType: ledgerEntry.channelType,
+              cashReceiptNumber,
+              receiptNotes: input.receiptNotes ?? null,
+            },
+          },
+          tx
+        );
+        return ledgerEntry;
+      });
+      this.recordLockTrace(tracker);
+      return entry;
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err)) {
+        throw new AppError('Duplicate cash receipt or idempotency key', 409, ErrorCodes.CONFLICT);
+      }
+      throw err;
+    }
+  }
+
+  /**
    * Verifies or rejects a submitted payment.
    * Handles the late-payment race condition: if the booking already transitioned to
    * `EXPIRED_UNPAID` or `CANCELLED_*`, verification marks the payment `PAID_VERIFIED`
