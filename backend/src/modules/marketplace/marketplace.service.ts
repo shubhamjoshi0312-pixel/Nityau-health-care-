@@ -3353,7 +3353,9 @@ export class MarketplaceService {
               booking.bookingStatus === MarketplaceBookingStatus.DISPUTED
             ? MarketplaceSettlementStatus.HELD_ADMIN_REVIEW
             : booking.bookingStatus === MarketplaceBookingStatus.COMPLETED
-              ? MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW
+              ? booking.disputeWindowEndsAt
+                ? MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW
+                : MarketplaceSettlementStatus.HELD_ADMIN_REVIEW
               : MarketplaceSettlementStatus.HELD_IN_ESCROW;
       const updatedBooking = await tx.marketplaceBooking.update({
         where: { id: booking.id },
