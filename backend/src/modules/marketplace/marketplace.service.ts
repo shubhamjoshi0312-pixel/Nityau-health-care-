@@ -6102,6 +6102,20 @@ export class MarketplaceService {
             failureReason: input.failureReason ?? 'Payout transfer failed',
           },
         });
+        await auditService.record(
+          {
+            actorId: adminActor.userId,
+            action: AuditAction.MARKETPLACE_PAYOUT_FAILED,
+            resourceType: 'PartnerPayoutRequest',
+            resourceId: failed.id,
+            details: {
+              partnerProfileId: failed.partnerProfileId,
+              payoutStatus: failed.payoutStatus,
+              failureReason: failed.failureReason,
+            },
+          },
+          tx
+        );
         return failed;
       }
 
