@@ -664,7 +664,7 @@ model PartnerServiceCatalog {
   createdAt               DateTime                     @default(now()) @db.Timestamptz(3)
   updatedAt               DateTime                     @updatedAt @db.Timestamptz(3)
 
-  @@unique([partnerProfileId, serviceCode])
+  @@unique([partnerProfileId, serviceCode, deliveryMode])
   @@index([partnerProfileId, approvalStatus, isActive])
   @@index([deliveryMode, approvalStatus])
 }
@@ -674,6 +674,7 @@ model PartnerLabTestSelection {
   partnerProfileId  String
   partnerProfile    PartnerProfile         @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
   serviceCode       String
+  deliveryMode      ServiceDeliveryMode    @default(SAMPLE_PICKUP)
   category          String
   title             String
   titleHindi        String?
