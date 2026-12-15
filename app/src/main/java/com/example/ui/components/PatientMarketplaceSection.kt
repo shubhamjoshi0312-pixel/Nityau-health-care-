@@ -1157,6 +1157,15 @@ fun PatientMarketplaceSection(
                       color = TextDark,
                       modifier = Modifier.testTag("marketplace_cash_at_lab_notice_${booking.id}")
                     )
+                    booking.cashReceiptNumber?.let { receiptNo ->
+                      Text(
+                        text = if (isHindi) "नकद रसीद नंबर: $receiptNo" else "Cash receipt number: $receiptNo",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SuccessGreen,
+                        modifier = Modifier.testTag("marketplace_cash_receipt_number_${booking.id}")
+                      )
+                    }
                   } else if (
                     booking.paymentStatus == "UNPAID" ||
                     booking.paymentStatus == "PAYMENT_REJECTED"
