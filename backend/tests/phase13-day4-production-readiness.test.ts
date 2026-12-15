@@ -96,7 +96,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     assert.equal(readyRes.body.data.status, 'ready');
   });
 
-  it('2. Static Prisma Schema & Migration Chain Consistency Check: verifies all 4 migrations exist in deterministic order with non-destructive DDL and matching models', () => {
+  it('2. Static Prisma Schema & Migration Chain Consistency Check: verifies all 6 migrations exist in deterministic order with non-destructive DDL and matching models', () => {
     const migrationsRoot = path.resolve(__dirname, '../prisma/migrations');
     const schemaPath = path.resolve(__dirname, '../prisma/schema.prisma');
     assert.ok(fs.existsSync(schemaPath), 'schema.prisma must exist');
@@ -107,6 +107,8 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       '20261023000000_phase10e_postgres_concurrency_indexes',
       '20261115000000_cp4_homecare_booking_active_unique_index',
       '20261119000000_cp45_partner_service_marketplace',
+      '20261215000000_cp47_lab_facility_cash_payment',
+      '20261215000001_cp48_lab_home_sample_fee',
     ];
 
     for (const dirName of expectedMigrations) {
@@ -140,6 +142,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       'PartnerProfile',
       'PartnerPayoutAccount',
       'PartnerServiceCatalog',
+      'PartnerLabTestSelection',
       'PartnerServicePriceHistory',
       'PartnerAvailabilitySlot',
       'PlatformCommissionConfig',
