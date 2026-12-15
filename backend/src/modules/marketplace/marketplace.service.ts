@@ -3050,7 +3050,7 @@ export class MarketplaceService {
       if (
         existing.bookingId !== bookingId ||
         existing.submittedByUserId !== partnerActor.userId ||
-        existing.channelType !== PaymentChannelType.CASH_AT_FACILITY
+        existing.channelType !== 'CASH_AT_FACILITY'
       ) {
         throw new AppError('Idempotency key is already associated with a different payment receipt', 409, ErrorCodes.CONFLICT);
       }
@@ -3104,7 +3104,7 @@ export class MarketplaceService {
             idempotencyKey: input.idempotencyKey,
             entryType: PaymentLedgerEntryType.COLLECTION_CREDIT,
             amountPaise: booking.grossTotalAmountPaise,
-            channelType: PaymentChannelType.CASH_AT_FACILITY,
+            channelType: 'CASH_AT_FACILITY',
             externalReferenceUtr: null,
             cashReceiptNumber,
             gatewaySignatureVerified: false,
@@ -3228,7 +3228,7 @@ export class MarketplaceService {
           },
         });
 
-        if (entry.channelType === PaymentChannelType.CASH_AT_FACILITY) {
+        if (entry.channelType === 'CASH_AT_FACILITY') {
           // A rejected cash receipt is not a reason to cancel the appointment or
           // release capacity. Preserve the lab's current service workflow.
           const updatedBooking = await tx.marketplaceBooking.update({
@@ -3352,7 +3352,7 @@ export class MarketplaceService {
       }
 
       const cashSettlementStatus =
-        entry.channelType !== PaymentChannelType.CASH_AT_FACILITY
+        entry.channelType !== 'CASH_AT_FACILITY'
           ? MarketplaceSettlementStatus.HELD_IN_ESCROW
           : booking.bookingStatus === MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW ||
               booking.bookingStatus === MarketplaceBookingStatus.DISPUTED
@@ -3364,11 +3364,11 @@ export class MarketplaceService {
         where: { id: booking.id },
         data: {
           // Cash verification must never rewind a lab booking's service lifecycle.
-          bookingStatus: entry.channelType === PaymentChannelType.CASH_AT_FACILITY
+          bookingStatus: entry.channelType === 'CASH_AT_FACILITY'
             ? booking.bookingStatus
             : MarketplaceBookingStatus.CONFIRMED,
           paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED,
-          settlementStatus: entry.channelType === PaymentChannelType.CASH_AT_FACILITY
+          settlementStatus: entry.channelType === 'CASH_AT_FACILITY'
             ? cashSettlementStatus
             : MarketplaceSettlementStatus.HELD_IN_ESCROW,
         },
