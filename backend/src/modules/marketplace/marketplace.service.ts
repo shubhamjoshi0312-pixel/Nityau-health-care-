@@ -2965,7 +2965,7 @@ export class MarketplaceService {
         const existingSettlement = await tx.partnerSettlementLedger.findUnique({ where: { bookingId } });
         if (existingSettlement) throw new AppError('Settlement already exists for this booking; contact support before retrying', 409, ErrorCodes.CONFLICT);
         const now = new Date();
-        const receiptNumber = 'AYL-' + now.getUTCFullYear() + '-' + booking.id.slice(0, 8).toUpperCase();
+        const receiptNumber = 'AYL-' + now.getUTCFullYear() + '-' + booking.id.slice(0, 12).toUpperCase();
         const createdReceipt = await tx.labCashReceipt.create({ data: {
           bookingId: booking.id, idempotencyKey: input.idempotencyKey, receiptNumber, amountPaise: input.amountPaise,
           receivedByUserId: partnerActor.userId, receivedAt: now, note: input.note ?? null,
