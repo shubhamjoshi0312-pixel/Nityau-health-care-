@@ -475,7 +475,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <div id="marketplace-payout-accounts-container" class="table-responsive"></div>
         </div>
         <div id="marketplace-payments-card" class="card">
-          <h3 class="subsection-title">6. Manual UTR Payment Verification Queue</h3>
+          <h3 class="subsection-title">6. UTR &amp; Lab Cash Receipt Verification Queue</h3>
           <p class="section-note">
             Authorized for SUPER_ADMIN and FINANCE_ADMIN. Only mark a payment verified after independently matching its UTR/reference against the bank or provider record.
           </p>
@@ -2654,7 +2654,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const table = el('table', 'data-table');
     const thead = el('thead');
     const trHead = el('tr');
-    ['Payment ID', 'Booking ID', 'Channel', 'UTR / Reference', 'Amount', 'Status', 'Finance Action'].forEach((h) =>
+    ['Payment ID', 'Booking ID', 'Channel', 'Cash Receipt / UTR / Reference', 'Amount', 'Status', 'Finance Action'].forEach((h) =>
       trHead.appendChild(el('th', '', h))
     );
     thead.appendChild(trHead);
@@ -2665,8 +2665,10 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       const tr = el('tr');
       tr.appendChild(el('td', '', pay.id));
       tr.appendChild(el('td', '', pay.bookingId));
-      tr.appendChild(el('td', '', pay.paymentChannel || '-'));
-      tr.appendChild(el('td', '', pay.utrOrBankReference || pay.gatewayPaymentId || '-'));
+      const paymentChannel = pay.channelType || pay.paymentChannel || '-';
+      const cashReceipt = paymentChannel === 'CASH_AT_FACILITY';
+      tr.appendChild(el('td', '', paymentChannel));
+      tr.appendChild(el('td', '', pay.cashReceiptNumber || pay.externalReferenceUtr || pay.utrOrBankReference || pay.gatewayPaymentId || '-'));
       tr.appendChild(el('td', '', formatPaiseAsInr(pay.amountPaise)));
       const stTd = el('td');
       stTd.appendChild(el('span', 'status-pill', pay.verificationStatus || '-'));
@@ -2675,10 +2677,12 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       const actTd = el('td');
       if (pay.verificationStatus === 'PENDING') {
         const bar = el('div', 'lookup-bar');
-        const verifyBtn = el('button', 'btn btn-primary', 'Verify UTR (PAID)');
+        const verifyBtn = el('button', 'btn btn-primary', cashReceipt ? 'Verify Cash Receipt (PAID)' : 'Verify UTR (PAID)');
         verifyBtn.type = 'button';
         verifyBtn.addEventListener('click', async () => {
-          if (!window.confirm('Confirm that this UTR has been independently matched against the bank statement/provider record?')) return;
+          if (!window.confirm(cashReceipt
+            ? 'Confirm that this lab cash receipt has been independently checked against the laboratory receipt record and supporting evidence?'
+            : 'Confirm that this UTR has been independently matched against the bank statement/provider record?')) return;
           try {
             await apiRequest('/api/v1/admin/marketplace/payments/' + encodeURIComponent(pay.id) + '/verify', {
               method: 'POST',
@@ -2686,14 +2690,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
                 decision: 'VERIFY',
               },
             });
-            showInlineAlert('marketplace-feedback', 'Manual UTR payment verified as PAID.', 'success');
+            showInlineAlert('marketplace-feedback', cashReceipt ? 'Lab cash receipt verified as PAID.' : 'Manual UTR payment verified as PAID.', 'success');
             await loadMarketplaceOperations();
           } catch (err) {
             showInlineAlert('marketplace-feedback', err.message, 'error');
           }
         });
 
-        const rejectBtn = el('button', 'btn btn-danger', 'Reject UTR');
+        const rejectBtn = el('button', 'btn btn-danger', cashReceipt ? 'Reject Cash Receipt' : 'Reject UTR');
         rejectBtn.type = 'button';
         rejectBtn.addEventListener('click', async () => {
           const rejectionReason = (window.prompt('Enter the reason for rejecting this payment (minimum 3 characters).') || '').trim();
@@ -2701,7 +2705,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
             showInlineAlert('marketplace-feedback', 'A rejection reason of at least 3 characters is required.', 'error');
             return;
           }
-          if (!window.confirm('Reject this payment and cancel its booking?')) return;
+          if (!window.confirm(cashReceipt
+            ? 'Reject this cash receipt? The accepted lab booking will remain active and unpaid.'
+            : 'Reject this payment and cancel its booking?')) return;
           try {
             await apiRequest('/api/v1/admin/marketplace/payments/' + encodeURIComponent(pay.id) + '/verify', {
               method: 'POST',
@@ -2710,7 +2716,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
                 rejectionReason,
               },
             });
-            showInlineAlert('marketplace-feedback', 'Manual UTR payment rejected.', 'warning');
+            showInlineAlert('marketplace-feedback', cashReceipt ? 'Lab cash receipt rejected. Booking remains active and unpaid.' : 'Manual UTR payment rejected.', 'warning');
             await loadMarketplaceOperations();
           } catch (err) {
             showInlineAlert('marketplace-feedback', err.message, 'error');
