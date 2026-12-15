@@ -480,7 +480,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               <span className="badge badge-warning" style={{ alignSelf: 'center', marginBottom: '0.75rem' }}>
                 {catalogItems.length > 0
                   ? t('खोज से कोई मेल नहीं मिला', 'No Matching Results')
-                  : (serviceKey === 'DOCTOR' ? t('अभी कोई सत्यापित डॉक्टर उपलब्ध नहीं है', 'No verified doctors available yet') : t('अभी कोई बुकिंग उपलब्ध नहीं', 'No bookable services available yet')))}
+                  : (serviceKey === 'DOCTOR' ? t('अभी कोई सत्यापित डॉक्टर उपलब्ध नहीं है', 'No verified doctors available yet') : t('अभी कोई बुकिंग उपलब्ध नहीं', 'No bookable services available yet'))}
               </span>
               <h2 style={{ fontSize: '1.25rem' }}>
                 {catalogItems.length > 0
