@@ -498,6 +498,36 @@ fun PartnerMarketplaceConsoleSection(
                   )
                 }
 
+                if (isDoctorPartner && profile != null && profile.verificationStatus == "VERIFIED_APPROVED") {
+                  Card(shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = if (profile.isAcceptingBookings) SuccessLight else WarningLight), modifier = Modifier.fillMaxWidth().testTag("doctor_accepting_bookings_card")) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                      Column(modifier = Modifier.weight(1f)) {
+                        Text(if (isHindi) "मरीजों की नई अपॉइंटमेंट" else "Accepting Patient Appointments", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextDark)
+                        Text(if (profile.isAcceptingBookings) { if (isHindi) "बुकिंग चालू है" else "Bookings are ON" } else { if (isHindi) "नई बुकिंग फिलहाल बंद है" else "New bookings are paused" }, fontSize = 12.sp, color = TextMuted)
+                      }
+                      Button(onClick = {
+                        if (isSubmitting) return@Button
+                        isSubmitting = true
+                        coroutineScope.launch {
+                          when (val changed = marketplaceRepository.updateOwnProfileBookingAvailability(!profile.isAcceptingBookings)) {
+                            is BackendApiResult.Success -> {
+                              feedbackBanner = true to (if (isHindi) "बुकिंग स्थिति अपडेट हो गई।" else "Appointment availability updated.")
+                              refreshPartnerWorkspace()
+                            }
+                            is BackendApiResult.Unauthorized -> { marketplaceRepository.clearMarketplaceState(); onSessionExpired() }
+                            is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) changed.messageHi else changed.messageEn)
+                            is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) changed.messageHi else changed.messageEn)
+                            else -> feedbackBanner = false to (if (isHindi) "स्थिति अपडेट नहीं हो सकी।" else "Could not update availability.")
+                          }
+                          isSubmitting = false
+                        }
+                      }, enabled = !isSubmitting, colors = ButtonDefaults.buttonColors(containerColor = if (profile.isAcceptingBookings) WarningAmber else TealPrimary), modifier = Modifier.heightIn(min = 48.dp).testTag("doctor_toggle_accepting_bookings_btn")) {
+                        Text(if (profile.isAcceptingBookings) { if (isHindi) "बुकिंग रोकें" else "Pause" } else { if (isHindi) "बुकिंग चालू करें" else "Accept" }, fontSize = 12.sp)
+                      }
+                    }
+                  }
+                }
+
                 // 2. Payout Account Registration
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -848,7 +878,7 @@ fun PartnerMarketplaceConsoleSection(
                     val enteredVisitAmount = homeVisitFeePaiseInput.trim().toLongOrNull() ?: 0L
                     val basePaise = if (isDoctorPartner) enteredBaseAmount * 100L else enteredBaseAmount
                     val durMins = durationMinutesInput.trim().toIntOrNull() ?: 30
-                    val visitPaise = if (isDoctorPartner) enteredVisitAmount * 100L else enteredVisitAmount
+                    val visitPaise = if (isDoctorPartner && deliveryModeInput != "HOME_VISIT") 0L else if (isDoctorPartner) enteredVisitAmount * 100L else enteredVisitAmount
                     if (
                       cleanCode.length < 3 ||
                       serviceNameEnInput.trim().length < 3 ||
