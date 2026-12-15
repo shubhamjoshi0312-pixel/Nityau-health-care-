@@ -200,6 +200,7 @@ data class RemoteMarketplaceBookingDto(
   val serviceCatalogId: String,
   val availabilitySlotId: String,
   val deliveryMode: String,
+  val paymentMode: String,
   val startDateTime: String,
   val endDateTime: String,
   val quotedBasePricePaise: Long,
@@ -308,6 +309,7 @@ data class CreateMarketplaceBookingInput(
   val partnerProfileId: String,
   val serviceCatalogId: String,
   val availabilitySlotId: String,
+  val labCollectionMode: String? = null,
   val patientAddress: String? = null,
   val clinicalNotes: String? = null
 )
@@ -560,6 +562,7 @@ class BackendMarketplaceRepository(
         serviceCatalogId = json.optString("serviceCatalogId", ""),
         availabilitySlotId = json.optString("availabilitySlotId", ""),
         deliveryMode = json.optString("deliveryMode", "HOME_VISIT"),
+        paymentMode = json.optString("paymentMode", "MANUAL_UPI_UTR"),
         startDateTime = json.optString("startDateTime", ""),
         endDateTime = json.optString("endDateTime", ""),
         quotedBasePricePaise = json.optLong("quotedBasePricePaise", 0L),
@@ -835,6 +838,9 @@ class BackendMarketplaceRepository(
       put("partnerProfileId", input.partnerProfileId.trim())
       put("serviceCatalogId", input.serviceCatalogId.trim())
       put("availabilitySlotId", input.availabilitySlotId.trim())
+      if (!input.labCollectionMode.isNullOrBlank()) {
+        put("labCollectionMode", input.labCollectionMode.trim())
+      }
       if (!input.patientAddress.isNullOrBlank()) {
         put("patientAddress", input.patientAddress.trim())
       }
