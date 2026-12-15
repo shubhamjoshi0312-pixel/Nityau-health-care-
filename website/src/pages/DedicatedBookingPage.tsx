@@ -41,7 +41,11 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   // Active booking modal/form state
   const [selectedItem, setSelectedItem] = useState<PublicCatalogItem | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
-  const [patientAddress, setPatientAddress] = useState('Todabhim, District Karauli, Rajasthan - 321611');
+  const [patientAddress, setPatientAddress] = useState('');
+  const [liveLocation, setLiveLocation] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [shareLiveLocation, setShareLiveLocation] = useState(false);
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
   const [careRecordConsentChecked, setCareRecordConsentChecked] = useState(false);
@@ -123,6 +127,37 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     setCareRecordConsentChecked(false);
     setBookingError(null);
     setCreatedBooking(null);
+    setLiveLocation(null);
+    setLocationError(null);
+    setShareLiveLocation(false);
+    setPatientAddress('');
+  };
+
+  const handleUseLiveLocation = () => {
+    setLocationError(null);
+    if (!navigator.geolocation) {
+      setLocationError(t('इस फोन/ब्राउज़र में लोकेशन सुविधा उपलब्ध नहीं है। पता मैन्युअल लिखें।', 'Location is not supported by this browser. Please enter your address manually.'));
+      return;
+    }
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLiveLocation({
+          latitude: Number(position.coords.latitude.toFixed(6)),
+          longitude: Number(position.coords.longitude.toFixed(6)),
+        });
+        setShareLiveLocation(false);
+        setIsLocating(false);
+      },
+      (error) => {
+        const message = error.code === error.PERMISSION_DENIED
+          ? t('लोकेशन अनुमति नहीं मिली। फोन की Location permission चालू करें या पता मैन्युअल लिखें।', 'Location permission was denied. Enable location permission or enter your address manually.')
+          : t('वर्तमान लोकेशन नहीं मिल सकी। दोबारा कोशिश करें या पता मैन्युअल लिखें।', 'Could not get your current location. Try again or enter your address manually.');
+        setLocationError(message);
+        setIsLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+    );
   };
 
   const handleConfirmBooking = async (e: React.FormEvent) => {
@@ -185,11 +220,15 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         });
       }
       await marketplaceApi.grantMarketplaceConsent();
+      const locationMapLink = liveLocation && shareLiveLocation
+        ? `GPS Map: https://www.google.com/maps?q=${liveLocation.latitude},${liveLocation.longitude}`
+        : '';
+      const bookingAddress = [patientAddress.trim(), locationMapLink].filter(Boolean).join(' | ');
       const booking = await marketplaceApi.createBooking({
         partnerProfileId: selectedItem.partner.id,
         serviceCatalogId: selectedItem.service.id,
         availabilitySlotId: selectedSlotId,
-        patientAddress: patientAddress.trim() || undefined,
+        patientAddress: bookingAddress || undefined,
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
       setCreatedBooking(booking);
@@ -656,8 +695,45 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 </div>
 
                 <div className="form-group">
+                  <label className="form-label">{t('1. अपनी वर्तमान लोकेशन जोड़ें (वैकल्पिक)', '1. Add Your Current Location (Optional)')}</label>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={handleUseLiveLocation}
+                    disabled={isLocating}
+                  >
+                    {isLocating
+                      ? t('लोकेशन प्राप्त हो रही है...', 'Getting location...')
+                      : t('मेरा Live Location जोड़ें', 'Add My Live Location')}
+                  </button>
+                  {locationError && <p role="alert" style={{ color: 'var(--nitya-emergency-coral)', fontSize: '0.88rem', margin: '0.5rem 0' }}>{locationError}</p>}
+                  {liveLocation && (
+                    <div style={{ marginTop: '0.65rem', padding: '0.75rem', borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--nitya-soft-sage)' }}>
+                      <p style={{ margin: '0 0 0.5rem', fontSize: '0.88rem' }}>
+                        ✓ {t('लोकेशन मिल गई:', 'Location captured:')} {liveLocation.latitude}, {liveLocation.longitude}
+                      </p>
+                      <a href={`https://www.google.com/maps?q=${liveLocation.latitude},${liveLocation.longitude}`} target="_blank" rel="noreferrer">
+                        {t('मैप पर देखें', 'View on Map')}
+                      </a>
+                      <div className="form-group" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', margin: '0.65rem 0 0' }}>
+                        <input
+                          id="share-live-location"
+                          type="checkbox"
+                          checked={shareLiveLocation}
+                          onChange={(e) => setShareLiveLocation(e.target.checked)}
+                          style={{ width: 20, height: 20, marginTop: 4 }}
+                        />
+                        <label htmlFor="share-live-location" style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
+                          {t('मैं सहमति देता/देती हूँ कि यह लोकेशन इस बुकिंग के लिए संबंधित सेवा प्रदाता के साथ साझा की जाए।', 'I agree to share this location with the service provider for this booking.')}
+                        </label>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="form-group">
                   <label htmlFor="booking-address" className="form-label">
-                    {t('रोगी का पता (Patient Address — टोडाभीम / ग्राम / वार्ड) *', 'Patient Service Address *')}
+                    {t('2. पूरा पता मैन्युअल लिखें (मकान, गली, गांव/वार्ड) *', '2. Enter Full Address Manually (House, Street, Village/Ward) *')}
                   </label>
                   <input
                     id="booking-address"
@@ -665,9 +741,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     className="form-input"
                     value={patientAddress}
                     onChange={(e) => setPatientAddress(e.target.value)}
-                    placeholder={t('मकान/वार्ड, टोडाभीम, करौली, राजस्थान - 321611', 'House/Ward, Todabhim, Karauli, Rajasthan - 321611')}
-                    required
+                    placeholder={t('मकान नंबर, गली/मोहल्ला, गांव/टोडाभीम, जिला करौली, राजस्थान - 321611', 'House number, street/locality, village/Todabhim, Karauli, Rajasthan - 321611')}
+                    required={selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'}
                   />
+                  <small style={{ color: 'var(--nitya-text-secondary)' }}>
+                    {t('Live Location वैकल्पिक है। अनुमति न देने पर भी आप पूरा पता लिखकर बुकिंग कर सकते हैं।', 'Live location is optional. You can still book by entering your full address manually.')}
+                  </small>
                 </div>
 
                 <div className="form-group">
