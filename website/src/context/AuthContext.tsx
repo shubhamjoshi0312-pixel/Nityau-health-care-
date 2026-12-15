@@ -88,8 +88,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async (): Promise<void> => {
-    await authApi.logout();
-    setUser(null);
+    try {
+      await authApi.logout();
+    } finally {
+      // Clear the local UI session even if the network logout request fails.
+      setUser(null);
+    }
   };
 
   return (
