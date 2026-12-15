@@ -219,7 +219,7 @@ export async function apiRequest<T>(
       response = await fetch(url, {
         method,
         headers,
-        credentials: 'omit', // Web auth uses the short-lived in-memory Bearer token; do not depend on cross-origin cookies.
+        credentials: 'same-origin', // Accept and send the backend's HttpOnly session cookie through the production same-origin /api/v1 rewrite.
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         signal: controller.signal,
       });

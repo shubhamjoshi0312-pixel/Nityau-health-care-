@@ -551,8 +551,9 @@ textarea {
 }
 
 
-/* AYUVDWAR mobile/tablet layout hardening: avoid desktop-mode overflow on phones. */
-@media (max-width: 1100px) {
+/* AYUVDWAR tablet/mobile layout hardening. Keep desktop navigation active above 900px,
+   including browsers that emulate desktop mode with a 980px layout viewport. */
+@media (max-width: 900px) {
   .navbar-inner { flex-wrap: wrap; gap: .6rem; }
   .menu-toggle { display: flex; }
   .nav-links { display: none; width: 100%; flex-direction: column; align-items: stretch; }
