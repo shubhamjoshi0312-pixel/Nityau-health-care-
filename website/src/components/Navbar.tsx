@@ -25,12 +25,27 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
   const { user, logout } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const cycleLanguage = () => {
     const order: LanguageMode[] = ['BILINGUAL', 'HI', 'EN'];
     setLanguage(order[(order.indexOf(language) + 1) % order.length]);
   };
   const languageLabel = language === 'BILINGUAL' ? 'हिन्दी + EN' : language === 'HI' ? 'हिन्दी' : 'English';
+  const handleLogout = async () => {
+    setLogoutError(false);
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      setMenuOpen(false);
+    } catch {
+      // Keep the visible session when the server could not confirm logout.
+      setLogoutError(true);
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
   const navigate = (route: AppPageRoute) => {
     setMenuOpen(false);
     onNavigate(route);
@@ -94,7 +109,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             {isAdmin && <a className="nav-link-btn" href={ADMIN_CONSOLE_URL}>{t('एडमिन कंसोल', 'Admin Console')}</a>}
             <button type="button" className={`nav-link-btn ${active('PRIVACY')}`} onClick={() => navigate({ page: 'PRIVACY' })}>{t('गोपनीयता', 'Privacy')}</button>
             <button type="button" className="lang-toggle-btn" onClick={cycleLanguage} title="Switch language">{languageLabel}</button>
-            {user ? <div className="nav-user-actions"><span className="badge badge-gold nav-user-badge">{user.fullName} ({user.role})</span><button type="button" className="nav-link-btn" onClick={() => { setMenuOpen(false); void logout(); }}>{t('लॉगआउट', 'Logout')}</button></div> :
+            {logoutError && <div className="alert alert-error" role="alert">{t('लॉगआउट पूरा नहीं हो सका। इंटरनेट जाँचकर पुनः प्रयास करें।', 'Could not confirm sign out. Check your connection and try again.')}</div>}
+            {user ? <div className="nav-user-actions"><span className="badge badge-gold nav-user-badge">{user.fullName} ({user.role})</span><button type="button" className="nav-link-btn" onClick={() => void handleLogout()} disabled={isLoggingOut}>{isLoggingOut ? t('कृपया प्रतीक्षा करें…', 'Please wait…') : t('लॉगआउट', 'Logout')}</button></div> :
               <button type="button" className={`nav-link-btn nav-login ${active('AUTH')}`} onClick={() => navigate({ page: 'AUTH', initialMode: 'LOGIN' })}>{t('लॉगिन / पंजीकरण', 'Login / Register')}</button>}
           </nav>
         </div>
