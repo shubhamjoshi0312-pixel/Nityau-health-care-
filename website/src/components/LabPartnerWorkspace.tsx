@@ -353,6 +353,7 @@ export const LabPartnerWorkspace: React.FC = () => {
                   <strong>{t('लैब काउंटर पर नकद भुगतान', 'Cash payment at lab counter')}</strong>
                   <div>{t('कुल देय राशि:', 'Amount due:')} {formatPaiseToInr(Number(booking.grossTotalAmountPaise || 0))} · {booking.paymentStatus || 'UNPAID'}</div>
                   {booking.cashReceipt && <div><strong>{t('रसीद नंबर:', 'Receipt number:')}</strong> {booking.cashReceipt.receiptNumber} · {formatPaiseToInr(booking.cashReceipt.amountPaise)}</div>}
+                  {booking.cashReceipt && <small>{t('यह राशि लैब ने सीधे मरीज से प्राप्त की है; इसे दोबारा payout में नहीं भेजा जाएगा। प्लेटफ़ॉर्म कमीशन हिसाब में दर्ज है।', 'The lab collected this amount directly from the patient; it will not be paid out again. Platform commission is recorded in the ledger.')}</small>}
                 </div>
               )}
               {booking.bookingStatus === 'CONFIRMED' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
