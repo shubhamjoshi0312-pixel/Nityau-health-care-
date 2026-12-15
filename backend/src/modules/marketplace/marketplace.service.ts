@@ -5115,6 +5115,22 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      // Idempotency keys are globally unique. Never disclose another partner's
+      // payout request when a different partner replays the same key.
+      const requestingProfile = await prisma.partnerProfile.findUnique({
+        where: { userId: partnerActor.userId },
+        select: { id: true },
+      });
+      if (
+        !requestingProfile ||
+        existingByIdempotency.partnerProfileId !== requestingProfile.id
+      ) {
+        throw new AppError(
+          'Idempotency key is already associated with another partner payout request',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
       return existingByIdempotency;
     }
 
