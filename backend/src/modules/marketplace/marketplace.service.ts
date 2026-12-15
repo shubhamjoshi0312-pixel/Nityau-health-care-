@@ -3083,6 +3083,8 @@ export class MarketplaceService {
           ![
             MarketplaceBookingStatus.PARTNER_ACCEPTED,
             MarketplaceBookingStatus.IN_PROGRESS,
+            MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
+            MarketplaceBookingStatus.COMPLETED,
           ].includes(booking.bookingStatus)
         ) {
           throw new AppError('Cash must be recorded after the lab accepts the booking and before service completion', 409, ErrorCodes.CONFLICT);
@@ -3090,12 +3092,6 @@ export class MarketplaceService {
         if (booking.paymentStatus !== MarketplacePaymentStatus.UNPAID) {
           throw new AppError('Cash can only be recorded once while the booking is unpaid', 409, ErrorCodes.CONFLICT);
         }
-
-        await assertActivePatientConsent(
-          tx,
-          booking.bookedByUserId,
-          ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY
-        );
 
         const cashReceiptNumber = `AYU-CASH-${Date.now()}-${booking.id.slice(0, 8).toUpperCase()}`;
         const ledgerEntry = await tx.paymentLedgerEntry.create({
