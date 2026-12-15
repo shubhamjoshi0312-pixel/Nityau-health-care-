@@ -59,7 +59,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [upiId, setUpiId] = useState('');
 
   // Service Catalog Form (INR input converted to exact integer paise)
-  const [serviceCode, setServiceCode] = useState('');
+  const [serviceCode, setServiceCode] = useState('GEN_CONSULT_01');
   const [serviceTitle, setServiceTitle] = useState('');
   const [serviceTitleHi, setServiceTitleHi] = useState('');
   const [serviceDesc, setServiceDesc] = useState('');
