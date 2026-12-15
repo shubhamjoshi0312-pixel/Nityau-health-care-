@@ -2246,6 +2246,18 @@ export class MarketplaceService {
         if (!service || service.partnerProfileId !== partner.id) {
           throw new AppError('Service catalog item not found for this partner', 404, ErrorCodes.RESOURCE_NOT_FOUND);
         }
+
+        const requiresPatientAddress =
+          service.deliveryMode === ServiceDeliveryMode.HOME_VISIT ||
+          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
+          service.deliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY;
+        if (requiresPatientAddress && !input.patientAddress) {
+          throw new AppError(
+            'A complete service address is required for home visits, sample pickup, and delivery bookings',
+            400,
+            ErrorCodes.VALIDATION_ERROR
+          );
+        }
         if (
           service.approvalStatus !== ServiceApprovalStatus.APPROVED ||
           !service.isActive ||
