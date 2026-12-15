@@ -1147,9 +1147,13 @@ fun PatientMarketplaceSection(
                       color = TextDark
                     )
                     StatusPill(
-                      text = booking.bookingStatus,
-                      bg = if (booking.bookingStatus == "COMPLETED") SuccessLight else WarningLight,
-                      textColor = if (booking.bookingStatus == "COMPLETED") SuccessGreen else WarningAmber
+                      text = when {
+                        booking.paymentMethod == "CASH_AT_LAB" && booking.bookingStatus == "CONFIRMED" -> if (isHindi) "लैब की स्वीकृति बाकी" else "Awaiting lab acceptance"
+                        booking.paymentMethod == "CASH_AT_LAB" && booking.bookingStatus == "PARTNER_ACCEPTED" -> if (isHindi) "लैब ने स्वीकार किया" else "Accepted by lab"
+                        else -> booking.bookingStatus
+                      },
+                      bg = if (booking.bookingStatus == "COMPLETED" || (booking.paymentMethod == "CASH_AT_LAB" && booking.bookingStatus == "PARTNER_ACCEPTED")) SuccessLight else WarningLight,
+                      textColor = if (booking.bookingStatus == "COMPLETED" || (booking.paymentMethod == "CASH_AT_LAB" && booking.bookingStatus == "PARTNER_ACCEPTED")) SuccessGreen else WarningAmber
                     )
                   }
 
