@@ -49,6 +49,11 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     if (isInitializing || !user || route.page !== 'AUTH') return;
+    const adminRoles = new Set(['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'FINANCE_ADMIN', 'CLINICAL_ADMIN', 'SUPPORT_ADMIN']);
+    if (adminRoles.has(user.role)) {
+      handleNavigate({ page: 'HOME' });
+      return;
+    }
     handleNavigate(user.role === 'PATIENT' ? { page: 'HOME' } : { page: 'PARTNER_ONBOARDING' });
   }, [isInitializing, user, route.page]);
 
