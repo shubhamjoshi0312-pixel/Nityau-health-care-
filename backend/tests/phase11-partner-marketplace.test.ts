@@ -165,6 +165,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     role?: UserRole;
     basePricePaise?: number;
     homeVisitFeePaise?: number;
+    homeSampleCollectionFeePaise?: number;
     durationMinutes?: number;
     maxConcurrentCapacity?: number;
     slotStartOffsetMinutes?: number;
@@ -273,6 +274,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           token: partnerActor.token,
           body: {
             basePricePaise: options?.basePricePaise ?? 100_000,
+            homeSampleCollectionFeePaise: options?.homeSampleCollectionFeePaise ?? 0,
             durationMinutes: options?.durationMinutes ?? 60,
             preparationNotes: 'Keep recent reports ready',
           },
@@ -301,6 +303,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         { token: opsAdmin.token, body: { decision: 'APPROVE' } }
       );
       assert.equal(reviewRes.status, 200);
+      assert.equal(reviewRes.body.data.serviceCatalog.homeVisitFeePaise, options?.homeSampleCollectionFeePaise ?? 0);
       serviceId = reviewRes.body.data.serviceCatalog.id as string;
     } else {
       const svcRes = await sendRequest(baseUrl, 'POST', '/api/v1/partner/marketplace/services', {
