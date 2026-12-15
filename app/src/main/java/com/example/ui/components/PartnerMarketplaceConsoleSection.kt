@@ -1458,6 +1458,20 @@ fun PartnerMarketplaceConsoleSection(
                   fontSize = 13.sp,
                   color = TextDark
                 )
+                val cashCollectedBookings = overview.bookings.filter {
+                  it.paymentMethod == "CASH_AT_LAB" && it.cashReceiptNumber != null
+                }
+                val cashCollectedPaise = cashCollectedBookings.sumOf { it.cashReceiptAmountPaise ?: 0L }
+                val cashCommissionRecordedPaise = cashCollectedBookings.sumOf { it.platformCommissionPaise }
+                Text(
+                  text = if (isHindi)
+                    "लैब पर नकद प्राप्त: ${BackendMarketplaceRepository.formatPaiseToInr(cashCollectedPaise, true)} • दर्ज प्लेटफ़ॉर्म कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(cashCommissionRecordedPaise, true)}. यह राशि दोबारा payout नहीं होगी।"
+                  else
+                    "Cash collected at lab: ${BackendMarketplaceRepository.formatPaiseToInr(cashCollectedPaise, true)} • Platform commission recorded: ${BackendMarketplaceRepository.formatPaiseToInr(cashCommissionRecordedPaise, true)}. This amount is not eligible for a second payout.",
+                  fontSize = 12.sp,
+                  color = WarningAmber,
+                  modifier = Modifier.testTag("partner_lab_cash_collected_summary")
+                )
                 val eligibleSettlements = overview.settlements.filter { it.settlementStatus == "ELIGIBLE_FOR_PAYOUT" }
                 val eligibleSumPaise = eligibleSettlements.sumOf { it.netPartnerReceivablePaise }
                 Text(
