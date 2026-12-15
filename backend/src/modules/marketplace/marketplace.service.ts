@@ -2118,6 +2118,15 @@ export class MarketplaceService {
         continue;
       }
 
+      let publicClinicAddress: string | null = null;
+      if (partner.partnerCategory === PartnerCategory.LABORATORY && partner.clinicAddressEncrypted) {
+        try {
+          publicClinicAddress = decryptFieldAes256Gcm(partner.clinicAddressEncrypted);
+        } catch {
+          publicClinicAddress = null;
+        }
+      }
+
       catalogItems.push({
         service: {
           id: svc.id,
@@ -2143,6 +2152,7 @@ export class MarketplaceService {
           serviceCity: partner.serviceCity,
           servicePincode: partner.servicePincode,
           serviceRadiusKm: partner.serviceRadiusKm,
+          clinicAddress: publicClinicAddress,
           verifiedAt: partner.verifiedAt,
           isAcceptingBookings: partner.isAcceptingBookings,
         },
@@ -2335,6 +2345,13 @@ export class MarketplaceService {
           input.deliveryMode !== service.deliveryMode
         ) {
           throw new AppError('Delivery mode cannot be changed for this service', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        if (
+          partner.partnerCategory === PartnerCategory.LABORATORY &&
+          selectedDeliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY &&
+          !partner.clinicAddressEncrypted
+        ) {
+          throw new AppError('This laboratory has not published its visit address yet; please choose home sample collection or contact the lab', 409, ErrorCodes.CONFLICT);
         }
         if (
           partner.partnerCategory === PartnerCategory.LABORATORY &&
