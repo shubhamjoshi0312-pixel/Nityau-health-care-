@@ -539,7 +539,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         </span>
                         <span className="badge badge-gold">{({
                           CLINIC_OR_FACILITY: t('क्लिनिक में परामर्श', 'Clinic consultation'),
-                          HOME_VISIT: t('घर पर डॉक्टर विज़िट', 'Doctor home visit'),
+                          HOME_VISIT: serviceKey === 'DOCTOR' ? t('घर पर डॉक्टर विज़िट', 'Doctor home visit') : t('घर पर सेवा', 'Home visit'),
                           TELECONSULTATION: t('वीडियो परामर्श', 'Video consultation'),
                           SAMPLE_PICKUP: t('घर से सैंपल संग्रह', 'Home sample collection'),
                           MEDICINE_DELIVERY: t('दवा की होम डिलीवरी', 'Medicine delivery'),
