@@ -368,7 +368,9 @@ export const LabPartnerWorkspace: React.FC = () => {
                   <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void confirmBookingOtp(booking.bookingId)}>{t('OTP सत्यापित करें', 'Verify OTP')}</button>
                 </div>
               </div>}
-              <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>
+              {['IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'COMPLETED'].includes(booking.bookingStatus) && (
+                <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>
+              )}
             </article>
           ))}
           <div style={{ borderTop: '1px solid var(--nitya-border)', marginTop: '1rem', paddingTop: '1rem' }}>
@@ -378,7 +380,7 @@ export const LabPartnerWorkspace: React.FC = () => {
                 <label className="form-label" htmlFor="lab-report-booking">{t('बुकिंग चुनें', 'Select booking')}</label>
                 <select id="lab-report-booking" className="form-input" value={reportBookingId} onChange={(e) => setReportBookingId(e.target.value)} required>
                   <option value="">{t('बुकिंग चुनें', 'Choose a booking')}</option>
-                  {eligibleBookings.map((b) => <option key={b.bookingId} value={b.bookingId}>{b.patientFullName} · {b.patientCode} · {b.serviceTitle}</option>)}
+                  {eligibleBookings.filter((b) => ['IN_PROGRESS', 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION', 'COMPLETED'].includes(b.bookingStatus)).map((b) => <option key={b.bookingId} value={b.bookingId}>{b.patientFullName} · {b.patientCode} · {b.serviceTitle}</option>)}
                 </select>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
