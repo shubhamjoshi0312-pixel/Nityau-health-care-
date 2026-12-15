@@ -210,7 +210,11 @@ data class RemoteMarketplaceBookingDto(
   val platformCommissionPaise: Long,
   val partnerNetPayablePaise: Long,
   val bookingStatus: String,
+  val paymentMethod: String,
   val paymentStatus: String,
+  val cashReceiptNumber: String?,
+  val cashReceiptAmountPaise: Long?,
+  val cashReceiptReceivedAt: String?,
   val refundStatus: String,
   val settlementStatus: String,
   val patientAddress: String?,
@@ -308,6 +312,8 @@ data class CreateMarketplaceBookingInput(
   val partnerProfileId: String,
   val serviceCatalogId: String,
   val availabilitySlotId: String,
+  val deliveryMode: String? = null,
+  val paymentMethod: String = "MANUAL_UPI_UTR",
   val patientAddress: String? = null,
   val clinicalNotes: String? = null
 )
@@ -549,6 +555,7 @@ class BackendMarketplaceRepository(
       val serviceSummary = json.optJSONObject("serviceSummary")
       val latestPayObj = json.optJSONObject("latestPayment")
       val latestRefObj = json.optJSONObject("latestRefund")
+      val cashReceiptObj = json.optJSONObject("cashReceipt")
 
       return RemoteMarketplaceBookingDto(
         id = json.optString("id", ""),
@@ -570,7 +577,11 @@ class BackendMarketplaceRepository(
         platformCommissionPaise = json.optLong("platformCommissionPaise", 0L),
         partnerNetPayablePaise = json.optLong("partnerNetPayablePaise", 0L),
         bookingStatus = json.optString("bookingStatus", "PENDING_PAYMENT"),
+        paymentMethod = json.optString("paymentMethod", "MANUAL_UPI_UTR"),
         paymentStatus = json.optString("paymentStatus", "UNPAID"),
+        cashReceiptNumber = cashReceiptObj?.optString("receiptNumber")?.takeIf { it.isNotBlank() && it != "null" },
+        cashReceiptAmountPaise = if (cashReceiptObj == null || cashReceiptObj.isNull("amountPaise")) null else cashReceiptObj.optLong("amountPaise"),
+        cashReceiptReceivedAt = cashReceiptObj?.optString("receivedAt")?.takeIf { it.isNotBlank() && it != "null" },
         refundStatus = json.optString("refundStatus", "NONE"),
         settlementStatus = json.optString("settlementStatus", "NOT_ELIGIBLE"),
         patientAddress = json.optString("patientAddress").takeIf { it.isNotBlank() && it != "null" },
@@ -835,6 +846,8 @@ class BackendMarketplaceRepository(
       put("partnerProfileId", input.partnerProfileId.trim())
       put("serviceCatalogId", input.serviceCatalogId.trim())
       put("availabilitySlotId", input.availabilitySlotId.trim())
+      input.deliveryMode?.takeIf { it.isNotBlank() }?.let { put("deliveryMode", it.trim()) }
+      put("paymentMethod", input.paymentMethod.trim())
       if (!input.patientAddress.isNullOrBlank()) {
         put("patientAddress", input.patientAddress.trim())
       }
@@ -1235,6 +1248,27 @@ class BackendMarketplaceRepository(
       requiresAuth = true,
       requestBodyJson = body,
       responseParser = ::parseMarketplaceBookingJson
+    )
+  }
+
+  suspend fun recordLabCashReceipt(
+    bookingId: String,
+    amountPaise: Long,
+    idempotencyKey: String = "lab-cash-${UUID.randomUUID()}"
+  ): BackendApiResult<JSONObject> {
+    require(bookingId.isNotBlank()) { "bookingId must not be blank" }
+    require(amountPaise >= 100L) { "amountPaise must be at least 100" }
+    checkProtectedSessionGuard()?.let { return it }
+    val body = JSONObject().apply {
+      put("idempotencyKey", idempotencyKey.trim())
+      put("amountPaise", amountPaise)
+    }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/partner/marketplace/bookings/${bookingId.trim()}/cash-receipt",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = { json -> json }
     )
   }
 
