@@ -90,6 +90,7 @@ fun PatientMarketplaceSection(
   }
   var searchQueryInput by remember { mutableStateOf("") }
   var pincodeFilterInput by remember(defaultPincode) { mutableStateOf(defaultPincode) }
+  var deliveryModeFilterInput by remember { mutableStateOf<String?>(null) }
 
   var catalogState by remember(patientId, appSessionState, isServerSessionActive) {
     mutableStateOf<RemoteResourceState<List<RemoteMarketplaceCatalogItemDto>>>(
@@ -118,7 +119,6 @@ fun PatientMarketplaceSection(
   }
 
   var selectedCatalogItemForBooking by remember { mutableStateOf<RemoteMarketplaceCatalogItemDto?>(null) }
-  var selectedLabDeliveryMode by remember { mutableStateOf("CLINIC_OR_FACILITY") }
   var selectedSlotIdForBooking by remember { mutableStateOf<String?>(null) }
   var bookingAddressInput by remember { mutableStateOf("") }
   var bookingClinicalNotesInput by remember { mutableStateOf("") }
@@ -146,7 +146,8 @@ fun PatientMarketplaceSection(
         val catRes = resolvedRepository.listPublicCatalog(
           category = categoryOverride,
           pincode = pincodeFilterInput.trim().takeIf { it.isNotEmpty() },
-          searchQuery = searchQueryInput.trim().takeIf { it.isNotEmpty() }
+          searchQuery = searchQueryInput.trim().takeIf { it.isNotEmpty() },
+          deliveryMode = deliveryModeFilterInput.takeIf { selectedCategoryCode == MarketplacePartnerCategory.DOCTOR.apiCode }
         )
       ) {
         is BackendApiResult.Success -> {
@@ -356,6 +357,15 @@ fun PatientMarketplaceSection(
             label = { Text(if (isHindi) cat.labelHi else cat.labelEn, fontSize = 12.sp) },
             modifier = Modifier.testTag("marketplace_category_chip_${cat.apiCode}")
           )
+        }
+      }
+
+      if (selectedCategoryCode == MarketplacePartnerCategory.DOCTOR.apiCode) {
+        Text(text = if (isHindi) "डॉक्टर से परामर्श का तरीका चुनें" else "Choose consultation mode", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = TextDark)
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          listOf<Pair<String?, String>>(null to (if (isHindi) "सभी" else "All"), "CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक" else "Clinic"), "TELECONSULTATION" to (if (isHindi) "वीडियो" else "Video"), "HOME_VISIT" to (if (isHindi) "घर पर विज़िट" else "Home Visit")).forEach { (mode, label) ->
+            FilterChip(selected = deliveryModeFilterInput == mode, onClick = { deliveryModeFilterInput = mode; if (isServerSessionActive) loadCatalogAndBookings(categoryOverride = selectedCategoryCode) }, label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.testTag("doctor_consultation_mode_" + (mode ?: "ALL")))
+          }
         }
       }
 
@@ -635,6 +645,15 @@ fun PatientMarketplaceSection(
               val catLabel = MarketplacePartnerCategory.fromApiCode(partner.partnerCategory)?.let {
                 if (isHindi) it.labelHi else it.labelEn
               } ?: partner.partnerCategory
+              val itemSlots = item.availableSlots.filter { it.serviceCatalogId.isNullOrBlank() || it.serviceCatalogId == svc.id }
+              val modeLabel = when (svc.deliveryMode) {
+                "CLINIC_OR_FACILITY" -> if (isHindi) "क्लिनिक परामर्श" else "Clinic consultation"
+                "TELECONSULTATION" -> if (isHindi) "वीडियो परामर्श" else "Video consultation"
+                "HOME_VISIT" -> if (partner.partnerCategory == "DOCTOR") { if (isHindi) "घर पर डॉक्टर विज़िट" else "Doctor home visit" } else { if (isHindi) "घर पर सेवा" else "Home visit" }
+                "SAMPLE_PICKUP" -> if (isHindi) "घर से सैंपल संग्रह" else "Home sample collection"
+                "MEDICINE_DELIVERY" -> if (isHindi) "दवा की होम डिलीवरी" else "Medicine delivery"
+                else -> svc.deliveryMode
+              }
 
               Card(
                 shape = RoundedCornerShape(10.dp),
@@ -682,9 +701,9 @@ fun PatientMarketplaceSection(
                   ) {
                     Text(
                       text = if (isHindi)
-                        "मूल शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)}"
+                        (if (partner.partnerCategory == "DOCTOR") "परामर्श फीस: " else "सेवा शुल्क: ") + BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)
                       else
-                        "Base Price: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)}",
+                        (if (partner.partnerCategory == "DOCTOR") "Consultation Fee: " else "Service Fee: ") + BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true),
                       fontSize = 11.sp,
                       fontWeight = FontWeight.SemiBold,
                       color = TextDark
@@ -703,15 +722,15 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • मोड: ${svc.deliveryMode}"
+                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • तरीका: " + modeLabel
                     else
-                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: ${svc.deliveryMode}",
+                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: " + modeLabel,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = TealPrimary
                   )
 
-                  if (item.availableSlots.isEmpty()) {
+                  if (itemSlots.isEmpty()) {
                     Text(
                       text = if (isHindi) "वर्तमान में कोई खुला समय स्लॉट उपलब्ध नहीं है।" else "No open availability slots currently published.",
                       fontSize = 11.sp,
@@ -720,17 +739,16 @@ fun PatientMarketplaceSection(
                   } else {
                     Text(
                       text = if (isHindi)
-                        "उपलब्ध स्लॉट (${item.availableSlots.size}): ${item.availableSlots.first().slotStartTime.take(16)}"
+                        "उपलब्ध स्लॉट (${itemSlots.size}): ${itemSlots.first().slotStartTime.take(16)}"
                       else
-                        "Available Slots (${item.availableSlots.size}): Next ${item.availableSlots.first().slotStartTime.take(16)}",
+                        "Available Slots (${itemSlots.size}): Next ${itemSlots.first().slotStartTime.take(16)}",
                       fontSize = 11.sp,
                       color = SuccessGreen
                     )
                     Button(
                       onClick = {
                         selectedCatalogItemForBooking = item
-                        selectedLabDeliveryMode = "CLINIC_OR_FACILITY"
-                        selectedSlotIdForBooking = item.availableSlots.first().id
+                        selectedSlotIdForBooking = itemSlots.first().id
                       },
                       colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                       shape = RoundedCornerShape(8.dp),
@@ -757,6 +775,7 @@ fun PatientMarketplaceSection(
       selectedCatalogItemForBooking?.let { selectedItem ->
         val svc = selectedItem.service
         val partner = selectedItem.partner
+        val requiresAddress = svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")
         Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = TealLight),
@@ -790,38 +809,6 @@ fun PatientMarketplaceSection(
               color = TextDark
             )
 
-            if (partner.partnerCategory == "LABORATORY") {
-              Text(
-                text = if (isHindi) "जाँच कहाँ करवानी है?" else "Where would you like to get tested?",
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                color = TextDark
-              )
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                  selected = selectedLabDeliveryMode == "CLINIC_OR_FACILITY",
-                  onClick = { selectedLabDeliveryMode = "CLINIC_OR_FACILITY" },
-                  label = { Text(if (isHindi) "लैब पर जाकर जाँच" else "Visit the lab", fontSize = 11.sp) },
-                  modifier = Modifier.testTag("marketplace_lab_visit_mode")
-                )
-                FilterChip(
-                  selected = selectedLabDeliveryMode == "SAMPLE_PICKUP",
-                  onClick = { selectedLabDeliveryMode = "SAMPLE_PICKUP" },
-                  label = { Text(if (isHindi) "घर से सैंपल कलेक्शन" else "Home sample collection", fontSize = 11.sp) },
-                  modifier = Modifier.testTag("marketplace_home_sample_mode")
-                )
-              }
-              Text(
-                text = if (selectedLabDeliveryMode == "CLINIC_OR_FACILITY") {
-                  if (isHindi) "लैब काउंटर पर नकद भुगतान करें। ऑनलाइन UPI/UTR की जरूरत नहीं है।" else "Pay cash at the lab counter. No online UPI/UTR is required."
-                } else {
-                  if (isHindi) "पूरा घर का पता लिखें। कलेक्शन समय पर सैंपल कलेक्टर आएगा।" else "Enter your complete home address. A sample collector will visit at the selected time."
-                },
-                fontSize = 11.sp,
-                color = TealDark
-              )
-            }
-
             // Slot selection chips
             Text(
               text = if (isHindi) "उपलब्ध समय स्लॉट चुनें:" else "Select Availability Slot:",
@@ -853,9 +840,7 @@ fun PatientMarketplaceSection(
               onValueChange = { bookingAddressInput = it },
               label = {
                 Text(
-                  if (partner.partnerCategory == "LABORATORY" && selectedLabDeliveryMode == "CLINIC_OR_FACILITY") {
-                    if (isHindi) "पता (ऐच्छिक)" else "Address (Optional)"
-                  } else if (isHindi) "सेवा का पूरा पता *" else "Full service address *",
+                  if (requiresAddress) { if (isHindi) "सेवा का पूरा पता *" else "Full Service Address *" } else { if (isHindi) "पता (वैकल्पिक)" else "Address (Optional)" },
                   fontSize = 12.sp
                 )
               },
@@ -877,18 +862,12 @@ fun PatientMarketplaceSection(
             )
 
             suspend fun executeConfirmedMarketplaceBooking(slotId: String) {
-              if (partner.partnerCategory == "LABORATORY" && selectedLabDeliveryMode == "SAMPLE_PICKUP" && bookingAddressInput.trim().length < 5) {
-                actionFeedbackBanner = false to (if (isHindi) "घर से सैंपल कलेक्शन के लिए पूरा पता लिखना जरूरी है।" else "A complete home address is required for sample collection.")
-                return
-              }
               isSubmittingAction = true
               val res = resolvedRepository.createBooking(
                 CreateMarketplaceBookingInput(
                   partnerProfileId = partner.id,
                   serviceCatalogId = svc.id,
                   availabilitySlotId = slotId,
-                  deliveryMode = if (partner.partnerCategory == "LABORATORY") selectedLabDeliveryMode else svc.deliveryMode,
-                  paymentMethod = if (partner.partnerCategory == "LABORATORY" && selectedLabDeliveryMode == "CLINIC_OR_FACILITY") "CASH_AT_LAB" else "MANUAL_UPI_UTR",
                   patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() },
                   clinicalNotes = bookingClinicalNotesInput.trim().takeIf { it.isNotEmpty() }
                 )
@@ -900,17 +879,11 @@ fun PatientMarketplaceSection(
                   bookingAddressInput = ""
                   bookingClinicalNotesInput = ""
                   actionFeedbackBanner = true to (
-                    if (res.data.paymentMethod == "CASH_AT_LAB") {
-                      if (isHindi)
-                        "लैब विज़िट बुकिंग (#${res.data.id.take(8)}) पक्की हो गई। कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} लैब काउंटर पर नकद जमा करें। UPI/UTR की जरूरत नहीं है; नकद मिलने पर लैब रसीद देगी।"
-                      else
-                        "Lab visit booking (#${res.data.id.take(8)}) is confirmed. Pay ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} in cash at the lab counter. No UPI/UTR is required; the lab will issue a receipt."
-                    } else if (isHindi) {
+                    if (isHindi)
                       "बुकिंग निर्मित (#${res.data.id.take(8)}): कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (प्लेटफ़ॉर्म कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). कृपया नीचे UTR भुगतान संदर्भ जमा करें।"
-                    } else {
+                    else
                       "Booking created (#${res.data.id.take(8)}): Final Amount ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (Platform Commission: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). Submit your UTR payment reference below."
-                    }
-                  )
+                    )
                   loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                 }
                 is BackendApiResult.Unauthorized -> {
@@ -1028,6 +1001,10 @@ fun PatientMarketplaceSection(
               Button(
                 onClick = {
                   val slotId = selectedSlotIdForBooking ?: return@Button
+                  if (requiresAddress && bookingAddressInput.trim().length < 5) {
+                    actionFeedbackBanner = false to (if (isHindi) "घर पर सेवा के लिए पूरा पता लिखें।" else "Enter the complete service address for a home visit or delivery.")
+                    return@Button
+                  }
                   val currentlyVerifiedConsent =
                     hasMarketplaceConsent &&
                       NityaAyuConsentGovernanceManager.isPurposeConsentGranted(
@@ -1144,29 +1121,8 @@ fun PatientMarketplaceSection(
                     modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
                   )
 
-                  // Cash-at-lab bookings never expose the UPI/UTR submission form.
-                  if (booking.paymentMethod == "CASH_AT_LAB") {
-                    Text(
-                      text = if (isHindi)
-                        if (booking.paymentStatus == "PAID_VERIFIED") "लैब में नकद भुगतान सत्यापित है। अपनी नकद रसीद लैब से लें।"
-                        else "भुगतान लैब काउंटर पर नकद करें। UPI/UTR जमा न करें। नकद मिलने के बाद लैब रसीद जारी करेगी।"
-                      else
-                        if (booking.paymentStatus == "PAID_VERIFIED") "Cash payment is recorded by the laboratory. Collect your cash receipt from the lab."
-                        else "Pay cash at the laboratory counter. Do not submit UPI/UTR. The lab will issue a receipt after receiving cash.",
-                      fontSize = 12.sp,
-                      color = TextDark,
-                      modifier = Modifier.testTag("marketplace_cash_at_lab_notice_${booking.id}")
-                    )
-                    booking.cashReceiptNumber?.let { receiptNo ->
-                      Text(
-                        text = if (isHindi) "नकद रसीद नंबर: $receiptNo" else "Cash receipt number: $receiptNo",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = SuccessGreen,
-                        modifier = Modifier.testTag("marketplace_cash_receipt_number_${booking.id}")
-                      )
-                    }
-                  } else if (
+                  // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
+                  if (
                     booking.paymentStatus == "UNPAID" ||
                     booking.paymentStatus == "PAYMENT_REJECTED"
                   ) {
