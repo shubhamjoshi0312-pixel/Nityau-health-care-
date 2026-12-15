@@ -250,7 +250,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   'Public self-registration is for patients only. Doctor, lab, nursing, pharmacy, delivery, and other partner accounts are created by AYUVDWAR Super Admin after verification.'
                 )}
               </div>
-              </div>
             </>
           )}
 
