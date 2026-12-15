@@ -5,7 +5,6 @@ import {
   DisputeTicketStatus,
   MarketplaceBookingStatus,
   MarketplacePaymentStatus,
-  MarketplacePaymentMethod,
   MarketplaceRefundStatus,
   MarketplaceSettlementStatus,
   PartnerCategory,
@@ -109,6 +108,7 @@ const DUAL_CONTROL_RESERVE_TOPUP_THRESHOLD_PAISE = 10_000_000; // ₹1,00,000
 const UNRESPONSIVE_PATIENT_ESCALATION_MS = 48 * 60 * 60 * 1000; // 48 hours
 const DISPUTE_HOLD_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
 const BOOKING_PAYMENT_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
+const MarketplacePaymentMethod = { MANUAL_UPI_UTR: 'MANUAL_UPI_UTR', CASH_AT_LAB: 'CASH_AT_LAB' } as const;
 const COMPLETION_OTP_EXPIRY_MS = 30 * 60 * 1000; // 30 minutes
 const COMPLETION_OTP_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_OTP_FAILED_ATTEMPTS = 5;
