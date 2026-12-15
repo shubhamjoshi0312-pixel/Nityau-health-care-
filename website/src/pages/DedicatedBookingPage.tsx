@@ -41,6 +41,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   // Active booking modal/form state
   const [selectedItem, setSelectedItem] = useState<PublicCatalogItem | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [labCollectionMode, setLabCollectionMode] = useState<'FACILITY_VISIT' | 'HOME_SAMPLE_PICKUP' | ''>('');
   const [patientAddress, setPatientAddress] = useState('');
   const [liveLocation, setLiveLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [isLocating, setIsLocating] = useState(false);
@@ -128,6 +129,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     const serviceSlots = getSlotsForItem(item);
     setSelectedItem(item);
     setSelectedSlotId(serviceSlots[0]?.id || '');
+    setLabCollectionMode('');
     setConsentChecked(false);
     setCareRecordConsentChecked(false);
     setBookingError(null);
@@ -200,10 +202,18 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
       return;
     }
 
+    const isLabBooking = selectedItem.partner.partnerCategory === 'LABORATORY';
+    if (isLabBooking && !labCollectionMode) {
+      setBookingError(t('कृपया चुनें कि लैब जाकर जाँच करवानी है या घर से सैंपल देना है।', 'Choose whether you will visit the laboratory or request home sample collection.'));
+      return;
+    }
+    const selectedDeliveryMode = isLabBooking
+      ? labCollectionMode === 'FACILITY_VISIT' ? 'CLINIC_OR_FACILITY' : 'SAMPLE_PICKUP'
+      : selectedItem.service.deliveryMode;
     const requiresAddress =
-      selectedItem.service.deliveryMode === 'HOME_VISIT' ||
-      selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' ||
-      selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY';
+      selectedDeliveryMode === 'HOME_VISIT' ||
+      selectedDeliveryMode === 'SAMPLE_PICKUP' ||
+      selectedDeliveryMode === 'MEDICINE_DELIVERY';
 
     if (requiresAddress && patientAddress.trim().length < 5) {
       setBookingError(
@@ -233,6 +243,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         partnerProfileId: selectedItem.partner.id,
         serviceCatalogId: selectedItem.service.id,
         availabilitySlotId: selectedSlotId,
+        ...(isLabBooking ? { labCollectionMode } : {}),
         patientAddress: bookingAddress || undefined,
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
@@ -686,6 +697,30 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               )}
 
               <form onSubmit={handleConfirmBooking}>
+                {selectedItem.partner.partnerCategory === 'LABORATORY' && (
+                  <div className="form-group">
+                    <label htmlFor="lab-collection-mode" className="form-label">
+                      {t('जाँच कहाँ करवाना चाहते हैं? *', 'Where would you like the test? *')}
+                    </label>
+                    <select
+                      id="lab-collection-mode"
+                      className="form-select"
+                      value={labCollectionMode}
+                      onChange={(e) => {
+                        setLabCollectionMode(e.target.value as 'FACILITY_VISIT' | 'HOME_SAMPLE_PICKUP' | '');
+                        setPatientAddress('');
+                        setLiveLocation(null);
+                        setShareLiveLocation(false);
+                      }}
+                      required
+                    >
+                      <option value="">{t('विकल्प चुनें', 'Choose an option')}</option>
+                      <option value="FACILITY_VISIT">{t('लैब पर जाकर जाँच — भुगतान लैब में नकद', 'Visit the lab — pay cash at the lab')}</option>
+                      <option value="HOME_SAMPLE_PICKUP">{t('घर से सैंपल कलेक्शन — पता देना जरूरी', 'Home sample collection — address required')}</option>
+                    </select>
+                  </div>
+                )}
+
                 <div className="form-group">
                   <label htmlFor="booking-slot" className="form-label">
                     {t('उपलब्ध समय स्लॉट चुनें (Select Available Time Slot) *', 'Select Available Time Slot *')}
@@ -754,7 +789,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
                 <div className="form-group">
                   <label htmlFor="booking-address" className="form-label">
-                    {selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'
+                    {(selectedItem.partner.partnerCategory === 'LABORATORY' ? labCollectionMode === 'HOME_SAMPLE_PICKUP' : selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY')
                       ? t('2. पूरा सेवा पता लिखें *', '2. Enter Full Service Address *')
                       : t('2. पता (वैकल्पिक)', '2. Address (Optional)')}
                   </label>
@@ -764,11 +799,11 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     className="form-input"
                     value={patientAddress}
                     onChange={(e) => setPatientAddress(e.target.value)}
-                    placeholder={selectedItem.service.deliveryMode === 'HOME_VISIT' ? t('मकान नंबर, गली/मोहल्ला, गांव और नजदीकी पहचान लिखें', 'House number, street, village and nearby landmark') : t('पता केवल जरूरत होने पर लिखें', 'Enter address only if needed')}
-                    required={selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'}
+                    placeholder={t('मकान नंबर, गली/मोहल्ला, गांव और नजदीकी पहचान लिखें', 'House number, street, village and nearby landmark')}
+                    required={selectedItem.partner.partnerCategory === 'LABORATORY' ? labCollectionMode === 'HOME_SAMPLE_PICKUP' : selectedItem.service.deliveryMode === 'HOME_VISIT' || selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' || selectedItem.service.deliveryMode === 'MEDICINE_DELIVERY'}
                   />
                   <small style={{ color: 'var(--nitya-text-secondary)' }}>
-                    {t('क्लिनिक और वीडियो परामर्श के लिए पता जरूरी नहीं है। घर पर विज़िट के लिए सही पता दें। Live Location साझा करना पूरी तरह आपकी अनुमति पर है।', 'An address is not required for clinic or video consultations. Enter an accurate address for home visits. Sharing live location is optional and requires your consent.')}
+                    {t('लैब विज़िट के लिए पता जरूरी नहीं है। घर से सैंपल या घर पर विज़िट के लिए सही पता दें। Live Location साझा करना वैकल्पिक है।', 'A lab address is not required for a lab visit. Enter an accurate address for home sample collection or home visits. Sharing live location is optional.')}
                   </small>
                 </div>
 
