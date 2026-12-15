@@ -2352,9 +2352,9 @@ export class MarketplaceService {
 
         // Server-side authoritative pricing & commission breakdown
         const quotedHomeVisitFeePaise =
-          service.deliveryMode === ServiceDeliveryMode.HOME_VISIT ||
-          service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
-          service.deliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY
+          selectedDeliveryMode === ServiceDeliveryMode.HOME_VISIT ||
+          selectedDeliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP ||
+          selectedDeliveryMode === ServiceDeliveryMode.MEDICINE_DELIVERY
             ? service.homeVisitFeePaise
             : 0;
 
