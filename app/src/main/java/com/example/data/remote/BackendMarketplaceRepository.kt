@@ -210,11 +210,7 @@ data class RemoteMarketplaceBookingDto(
   val platformCommissionPaise: Long,
   val partnerNetPayablePaise: Long,
   val bookingStatus: String,
-  val paymentMethod: String = "MANUAL_UPI_UTR",
   val paymentStatus: String,
-  val cashReceiptNumber: String? = null,
-  val cashReceiptAmountPaise: Long? = null,
-  val cashReceiptReceivedAt: String? = null,
   val refundStatus: String,
   val settlementStatus: String,
   val patientAddress: String?,
@@ -231,7 +227,11 @@ data class RemoteMarketplaceBookingDto(
   val durationMinutes: Int?,
   val latestPayment: RemoteMarketplacePaymentDto?,
   val latestRefund: RemoteMarketplaceRefundDto?,
-  val createdAt: String
+  val createdAt: String,
+  val paymentMethod: String = "MANUAL_UPI_UTR",
+  val cashReceiptNumber: String? = null,
+  val cashReceiptAmountPaise: Long? = null,
+  val cashReceiptReceivedAt: String? = null
 )
 
 data class RemotePartnerPayoutAccountDto(
