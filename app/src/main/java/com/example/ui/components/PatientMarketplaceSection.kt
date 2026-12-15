@@ -647,11 +647,16 @@ fun PatientMarketplaceSection(
                 if (isHindi) it.labelHi else it.labelEn
               } ?: partner.partnerCategory
               val itemSlots = item.availableSlots.filter { it.serviceCatalogId.isNullOrBlank() || it.serviceCatalogId == svc.id }
+              val displayPricePaise = if (partner.partnerCategory == "LABORATORY") svc.basePricePaise else svc.totalIndicativePricePaise
               val modeLabel = when (svc.deliveryMode) {
                 "CLINIC_OR_FACILITY" -> if (isHindi) "क्लिनिक परामर्श" else "Clinic consultation"
                 "TELECONSULTATION" -> if (isHindi) "वीडियो परामर्श" else "Video consultation"
                 "HOME_VISIT" -> if (partner.partnerCategory == "DOCTOR") { if (isHindi) "घर पर डॉक्टर विज़िट" else "Doctor home visit" } else { if (isHindi) "घर पर सेवा" else "Home visit" }
-                "SAMPLE_PICKUP" -> if (isHindi) "घर से सैंपल संग्रह" else "Home sample collection"
+                "SAMPLE_PICKUP" -> if (partner.partnerCategory == "LABORATORY") {
+                  if (isHindi) "लैब विज़िट या घर से सैंपल" else "Lab visit or home sample"
+                } else {
+                  if (isHindi) "घर से सैंपल संग्रह" else "Home sample collection"
+                }
                 "MEDICINE_DELIVERY" -> if (isHindi) "दवा की होम डिलीवरी" else "Medicine delivery"
                 else -> svc.deliveryMode
               }
@@ -712,9 +717,9 @@ fun PatientMarketplaceSection(
                     if (svc.homeVisitFeePaise > 0L) {
                       Text(
                         text = if (isHindi)
-                          "होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
+                          if (partner.partnerCategory == "LABORATORY") "घर से सैंपल शुल्क (यदि चुनें): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}" else "होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
                         else
-                          "Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}",
+                          if (partner.partnerCategory == "LABORATORY") "Home sample fee (if selected): ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}" else "Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}",
                         fontSize = 11.sp,
                         color = TealDark
                       )
@@ -723,7 +728,7 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • तरीका: " + modeLabel
+                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • तरीका: " + modeLabel
                     else
                       "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: " + modeLabel,
                     fontSize = 11.sp,
@@ -759,7 +764,7 @@ fun PatientMarketplaceSection(
                     ) {
                       Text(
                         text = if (isHindi)
-                          "स्लॉट चुनें और बुक करें (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})"
+                          "स्लॉट चुनें और बुक करें (${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise)})"
                         else
                           "Select Slot & Book (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})",
                         fontSize = 12.sp,
@@ -784,6 +789,8 @@ fun PatientMarketplaceSection(
         } else {
           svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")
         }
+        val quotedHomeVisitFeePaise = if (requiresAddress) svc.homeVisitFeePaise else 0L
+        val finalPayableAmountPaise = svc.basePricePaise + quotedHomeVisitFeePaise
         Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = TealLight),
@@ -810,9 +817,9 @@ fun PatientMarketplaceSection(
             )
             Text(
               text = if (isHindi)
-                "सेवा शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise, true)} = कुल अंतिम राशि: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)}"
+                "सेवा शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + घर से सैंपल/होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(quotedHomeVisitFeePaise, true)} = कुल अंतिम राशि: ${BackendMarketplaceRepository.formatPaiseToInr(finalPayableAmountPaise, true)}"
               else
-                "Base Service: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + Home Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise, true)} = Final Payable Amount: ${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise, true)}",
+                "Base Service: ${BackendMarketplaceRepository.formatPaiseToInr(svc.basePricePaise, true)} + Home Collection/Visit Fee: ${BackendMarketplaceRepository.formatPaiseToInr(quotedHomeVisitFeePaise, true)} = Final Payable Amount: ${BackendMarketplaceRepository.formatPaiseToInr(finalPayableAmountPaise, true)}",
               fontSize = 12.sp,
               color = TextDark
             )
