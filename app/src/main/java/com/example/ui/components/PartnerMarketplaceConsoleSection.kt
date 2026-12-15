@@ -860,6 +860,9 @@ fun PartnerMarketplaceConsoleSection(
                 (if (isDoctorPartner) listOf(
                   "CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक में परामर्श" else "Clinic consultation"),
                   "HOME_VISIT" to (if (isHindi) "घर पर डॉक्टर विज़िट" else "Doctor home visit")
+                ) else if (usesLabSelectionApi) listOf(
+                  "CLINIC_OR_FACILITY" to (if (isHindi) "लैब में जाँच" else "At laboratory"),
+                  "SAMPLE_PICKUP" to (if (isHindi) "घर से सैंपल कलेक्शन" else "Home sample collection")
                 ) else listOf(
                   "HOME_VISIT" to (if (isHindi) "घर पर सेवा" else "Home visit"),
                   "CLINIC_OR_FACILITY" to (if (isHindi) "क्लिनिक / केंद्र पर" else "Clinic / facility"),
@@ -910,7 +913,9 @@ fun PartnerMarketplaceConsoleSection(
                         feedbackBanner = false to (if (isHindi) "पहले मास्टर सूची से जाँच चुनें।" else "Choose a test from the master list first.")
                         return@OutlinedButton
                       }
-                      val existing = labSelections.firstOrNull { it.serviceCode == selected.serviceCode }
+                      val existing = labSelections.firstOrNull {
+                        it.serviceCode == selected.serviceCode && it.deliveryMode == deliveryModeInput
+                      }
                       if (existing != null && existing.status !in setOf("DRAFT", "REJECTED")) {
                         feedbackBanner = false to (if (isHindi) "यह जाँच पहले ही समीक्षा के लिए भेजी जा चुकी है या स्वीकृत है।" else "This test is already submitted or approved and cannot be replaced.")
                         return@OutlinedButton
@@ -921,7 +926,7 @@ fun PartnerMarketplaceConsoleSection(
                       }
                       isSubmitting = true
                       coroutineScope.launch {
-                        when (val created = marketplaceRepository.createOwnLabTestSelection(selected.serviceCode)) {
+                        when (val created = marketplaceRepository.createOwnLabTestSelection(selected.serviceCode, deliveryModeInput)) {
                           is BackendApiResult.Success -> {
                             val duration = durationMinutesInput.trim().toIntOrNull() ?: 30
                             when (val updated = marketplaceRepository.updateOwnLabTestSelection(
@@ -989,7 +994,9 @@ fun PartnerMarketplaceConsoleSection(
                 }
 
                 if (usesLabSelectionApi) {
-                  val currentLabSelection = labSelections.firstOrNull { it.serviceCode == selectedLabMasterTest?.serviceCode }
+                  val currentLabSelection = labSelections.firstOrNull {
+                    it.serviceCode == selectedLabMasterTest?.serviceCode && it.deliveryMode == deliveryModeInput
+                  }
                   currentLabSelection?.let { selection ->
                     Text(
                       text = "${selection.status}${selection.rejectionReason?.let { " • $it" } ?: ""}",
