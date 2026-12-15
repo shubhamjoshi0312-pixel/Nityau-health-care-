@@ -1101,19 +1101,6 @@ export class MedicalRecordsService {
       }
     }
 
-    const patientIds = Array.from(new Set(eligibleBookings.map((booking) => booking.patientId)));
-    const serviceCatalogIds = Array.from(new Set(eligibleBookings.map((booking) => booking.serviceCatalogId)));
-    const [patients, services] = await Promise.all([
-      patientIds.length > 0
-        ? prisma.patient.findMany({ where: { id: { in: patientIds } } })
-        : Promise.resolve([]),
-      serviceCatalogIds.length > 0
-        ? prisma.partnerServiceCatalog.findMany({ where: { id: { in: serviceCatalogIds } } })
-        : Promise.resolve([]),
-    ]);
-    const patientsById = new Map(patients.map((patient) => [patient.id, patient]));
-    const servicesById = new Map(services.map((service) => [service.id, service]));
-
     const items = [];
     for (const booking of eligibleBookings) {
       const patient = patientsById.get(booking.patientId);
