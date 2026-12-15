@@ -476,6 +476,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
         partnerProfileId,
         serviceCatalogId: serviceId,
         availabilitySlotId: slotId,
+        labCollectionMode: 'HOME_SAMPLE_PICKUP',
         patientAddress: '45 Hazratganj, Lucknow, UP 226001',
         clinicalNotes: 'Morning sample pickup',
       });
