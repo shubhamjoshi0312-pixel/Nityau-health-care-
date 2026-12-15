@@ -6517,6 +6517,7 @@ export class MarketplaceService {
       rawServices,
       rawBookings,
       rawPayments,
+      rawCashReceipts,
       rawRefunds,
       rawSettlements,
       rawPayoutRequests,
@@ -6530,6 +6531,9 @@ export class MarketplaceService {
       prisma.marketplaceBooking.findMany({ orderBy: { createdAt: 'desc' } }),
       canManageFinance
         ? prisma.paymentLedgerEntry.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canManageFinance
+        ? prisma.labCashReceipt.findMany({ orderBy: { receivedAt: 'desc' } })
         : Promise.resolve([]),
       canManageFinance
         ? prisma.refundRequest.findMany({ orderBy: { createdAt: 'desc' } })
@@ -6575,6 +6579,7 @@ export class MarketplaceService {
         })
       ),
       payments: rawPayments,
+      cashReceipts: rawCashReceipts,
       refunds: rawRefunds,
       settlements: rawSettlements,
       payoutRequests: rawPayoutRequests,
