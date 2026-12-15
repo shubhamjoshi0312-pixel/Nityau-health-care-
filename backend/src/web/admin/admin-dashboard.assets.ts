@@ -2304,7 +2304,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const table = el('table', 'data-table');
     const head = el('thead');
     const header = el('tr');
-    ['Laboratory', 'Test', 'Specimen', 'Partner price', 'Duration', 'Submitted', 'Action'].forEach((label) => header.appendChild(el('th', '', label)));
+    ['Laboratory', 'Test', 'Specimen', 'Partner price', 'Home sample fee', 'Duration', 'Submitted', 'Action'].forEach((label) => header.appendChild(el('th', '', label)));
     head.appendChild(header);
     table.appendChild(head);
     const body = el('tbody');
@@ -2315,13 +2315,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       row.appendChild(el('td', '', (item.title || item.serviceCode || '-') + (item.titleHindi ? ' / ' + item.titleHindi : '')));
       row.appendChild(el('td', '', item.specimen || '-'));
       row.appendChild(el('td', '', item.basePricePaise == null ? 'Not set' : formatPaiseAsInr(item.basePricePaise)));
+      row.appendChild(el('td', '', formatPaiseAsInr(item.homeSampleCollectionFeePaise || 0)));
       row.appendChild(el('td', '', item.durationMinutes == null ? 'Not set' : String(item.durationMinutes) + ' min'));
       row.appendChild(el('td', '', item.submittedAt ? new Date(item.submittedAt).toLocaleString() : '-'));
       const action = el('td');
       const approve = el('button', 'btn btn-primary', 'Approve');
       approve.type = 'button';
       approve.disabled = !(partner.verificationStatus === 'VERIFIED_APPROVED' && Number(item.basePricePaise) >= 100 && Number(item.durationMinutes) >= 10);
-      approve.title = approve.disabled ? 'Verified lab, price >= ₹1 and duration >= 10 minutes are required.' : 'Approve and publish this test';
+      approve.title = approve.disabled ? 'Verified lab, price >= ₹1 and duration >= 10 minutes are required. Home sample fee is published separately.' : 'Approve and publish this test';
       approve.addEventListener('click', async () => {
         if (!window.confirm('Approve this lab test and publish it in the patient catalog?')) return;
         approve.disabled = true;
