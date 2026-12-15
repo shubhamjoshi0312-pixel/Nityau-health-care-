@@ -1,5 +1,6 @@
 import {
   AuditAction,
+  BookingPaymentMode,
   CommissionScopeType,
   ConsentPurpose,
   DisputeTicketStatus,
@@ -80,6 +81,7 @@ import {
   paymentWebhookPayloadSchema,
   publicCatalogSearchQuerySchema,
   registerPartnerProfileSchema,
+  recordFacilityCashSchema,
   rescheduleMarketplaceBookingSchema,
   submitBookingPaymentSchema,
   topUpRefundReserveSchema,
