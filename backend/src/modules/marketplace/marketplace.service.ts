@@ -5119,7 +5119,6 @@ export class MarketplaceService {
       // payout request when a different partner replays the same key.
       const requestingProfile = await prisma.partnerProfile.findUnique({
         where: { userId: partnerActor.userId },
-        select: { id: true },
       });
       if (
         !requestingProfile ||
