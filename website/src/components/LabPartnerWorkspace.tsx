@@ -14,6 +14,11 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
 
+function toLocalDateInput(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 function toLocalDateTimeInput(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -53,7 +58,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [upiId, setUpiId] = useState('');
   const [reportBookingId, setReportBookingId] = useState('');
   const [reportTitle, setReportTitle] = useState('');
-  const [reportDate, setReportDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reportDate, setReportDate] = useState(() => toLocalDateInput(new Date()));
   const [reportNotes, setReportNotes] = useState('');
   const [reportFile, setReportFile] = useState<File | null>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
