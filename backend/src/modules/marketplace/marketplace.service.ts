@@ -501,6 +501,7 @@ export class MarketplaceService {
       serviceCatalogId: booking.serviceCatalogId,
       availabilitySlotId: booking.availabilitySlotId,
       deliveryMode: booking.deliveryMode,
+      paymentMode: booking.paymentMode,
       startDateTime:
         booking.startDateTime instanceof Date
           ? booking.startDateTime.toISOString()
