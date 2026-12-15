@@ -577,8 +577,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                           : ''}
                       </p>
 
-                      <p style={{ fontSize: '0.92rem', marginBottom: '0.9rem' }}>
+                      <p style={{ fontSize: '0.92rem', marginBottom: '0.45rem' }}>
                         {item.service.description}
+                      </p>
+                      <p style={{ fontSize: '0.86rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.9rem' }}>
+                        <strong>{serviceKey === 'DOCTOR' ? t('परामर्श अवधि:', 'Consultation Duration:') : t('सेवा अवधि:', 'Service Duration:')}</strong>{' '}
+                        {item.service.durationMinutes} {t('मिनट', 'minutes')}
                       </p>
 
                       <div
