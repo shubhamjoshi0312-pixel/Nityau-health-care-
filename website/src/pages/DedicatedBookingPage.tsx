@@ -722,6 +722,19 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     </div>
                   </div>
                 )}
+                {serviceKey === 'LABORATORY' && selectedLabDeliveryMode === 'CLINIC_OR_FACILITY' && (
+                  <div className="alert alert-info" role="note">
+                    <strong>{t('लैब का पता:', 'Laboratory address:')}</strong>{' '}
+                    {selectedItem.partner.clinicAddress || t('लैब ने अभी पता प्रकाशित नहीं किया है। घर से सैंपल कलेक्शन चुनें।', 'The lab has not published its visit address. Please choose home sample collection.')}
+                    {selectedItem.partner.clinicAddress && (
+                      <div style={{ marginTop: '.45rem' }}>
+                        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedItem.partner.clinicAddress)}`} target="_blank" rel="noreferrer">
+                          {t('मैप में लैब का पता देखें', 'View laboratory on map')}
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="form-group">
                   <label htmlFor="booking-slot" className="form-label">
                     {t('उपलब्ध समय स्लॉट चुनें (Select Available Time Slot) *', 'Select Available Time Slot *')}
@@ -858,7 +871,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 <button
                   type="submit"
                   className="btn btn-primary"
-                  disabled={isBookingSubmitting}
+                  disabled={isBookingSubmitting || (serviceKey === 'LABORATORY' && selectedLabDeliveryMode === 'CLINIC_OR_FACILITY' && !selectedItem.partner.clinicAddress)}
                 >
                   {isBookingSubmitting
                     ? t('बुकिंग सुरक्षित की जा रही है...', 'Confirming Booking...')
