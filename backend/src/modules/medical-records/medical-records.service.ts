@@ -52,6 +52,14 @@ const ELIGIBLE_LAB_REPORT_BOOKING_STATUSES = new Set<string>([
   MarketplaceBookingStatus.COMPLETED,
 ]);
 
+const ELIGIBLE_LAB_REPORT_UPLOAD_BOOKING_STATUSES = new Set<string>([
+  // A report may be attached only after the partner has actually started the service
+  // (sample collected / diagnostic work underway), or after service completion.
+  MarketplaceBookingStatus.IN_PROGRESS,
+  MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
+  MarketplaceBookingStatus.COMPLETED,
+]);
+
 export interface RequestTraceContext {
   ipAddress?: string;
   userAgent?: string;
@@ -1208,10 +1216,10 @@ export class MedicalRecordsService {
       );
     }
 
-    if (!ELIGIBLE_LAB_REPORT_BOOKING_STATUSES.has(booking.bookingStatus)) {
+    if (!ELIGIBLE_LAB_REPORT_UPLOAD_BOOKING_STATUSES.has(booking.bookingStatus)) {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
-        `Booking status ${booking.bookingStatus} is not eligible for lab report upload. Booking must be confirmed, accepted, in-progress, or completed.`,
+        `Booking status ${booking.bookingStatus} is not eligible for lab report upload. The partner must start the service before attaching a report.`,
         422
       );
     }
