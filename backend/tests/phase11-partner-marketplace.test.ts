@@ -389,6 +389,19 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     });
     const patient = await seedPatientWithConsent('CashAtLab');
 
+    const homeSampleWithoutAddress = await sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+      token: patient.token,
+      body: {
+        idempotencyKey: 'idem-lab-home-no-address-001',
+        partnerProfileId: lab.profileId,
+        serviceCatalogId: lab.serviceId,
+        availabilitySlotId: lab.slotId,
+        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        paymentMethod: 'MANUAL_UPI_UTR',
+      },
+    });
+    assert.equal(homeSampleWithoutAddress.status, 400);
+
     const created = await sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
       token: patient.token,
       body: {
