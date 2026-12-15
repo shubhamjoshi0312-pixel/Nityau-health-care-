@@ -321,7 +321,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                     <article key={b.id} className="card">
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.75rem' }}>
-                          <span className="badge badge-gold">{b.bookingStatus}</span>
+                          <span className="badge badge-gold">{b.paymentMethod === 'CASH_AT_LAB' && b.bookingStatus === 'CONFIRMED' ? t('लैब की स्वीकृति बाकी', 'Waiting for lab acceptance') : b.paymentMethod === 'CASH_AT_LAB' && b.bookingStatus === 'PARTNER_ACCEPTED' ? t('लैब ने बुकिंग स्वीकार की', 'Accepted by lab') : b.bookingStatus}</span>
                           <span
                             className={`badge ${
                               b.paymentStatus === 'CAPTURED_VERIFIED'
