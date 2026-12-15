@@ -265,11 +265,24 @@ export const LabPartnerWorkspace: React.FC = () => {
   };
 
   const recordCashReceived = async (bookingId: string) => {
-    await runAction(
-      bookingId,
-      () => partnerApi.recordFacilityCash(bookingId),
-      t('नकद प्राप्ति दर्ज हो गई है। Finance Admin की पुष्टि बाकी है।', 'Cash receipt recorded. Finance Admin verification is pending.')
-    );
+    setBusyId(bookingId);
+    setError('');
+    setSuccess('');
+    try {
+      const receipt = await partnerApi.recordFacilityCash(bookingId);
+      const receiptNumber = typeof receipt.cashReceiptNumber === 'string' ? receipt.cashReceiptNumber : '';
+      setSuccess(
+        t(
+          `नकद प्राप्ति दर्ज हुई। रसीद: ${receiptNumber || 'जारी'}। Finance Admin की पुष्टि बाकी है।`,
+          `Cash receipt recorded. Receipt: ${receiptNumber || 'issued'}. Finance Admin verification is pending.`
+        )
+      );
+      await loadAll();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusyId('');
+    }
   };
 
   const confirmBookingOtp = async (bookingId: string) => {
