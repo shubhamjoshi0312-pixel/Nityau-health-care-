@@ -1361,7 +1361,95 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(slotAfterLate?.bookedCount, 0, 'Expired slot capacity must not be resurrected');
   });
 
-  it('5. Completion OTP Encryption, 5-Attempt Lockout, and 48h Unresponsive Patient Escalation with High-Value Dual-Control Admin Approval', async () => {
+  it('5. Partner rejection of a paid booking queues the remaining refund for admin processing', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      basePricePaise: 125_000,
+      homeVisitFeePaise: 0,
+    });
+    const patient = await seedPatientWithConsent('PartnerRejectRefund');
+
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'partner-reject-refund-booking',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: 'Todabhim Rajasthan',
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+    const grossAmountPaise = bookingRes.body.data.grossTotalAmountPaise as number;
+
+    const paymentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'partner-reject-refund-payment',
+          amountPaise: grossAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: 'UTRREJECTREFUND001',
+        },
+      }
+    );
+    assert.equal(paymentRes.status, 201);
+
+    const verifyRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/admin/marketplace/payments/${paymentRes.body.data.id}/verify`,
+      {
+        token: setup.financeAdmin.token,
+        body: { decision: 'VERIFY' },
+      }
+    );
+    assert.equal(verifyRes.status, 200);
+
+    const rejectRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingId}/respond`,
+      {
+        token: setup.partnerActor.token,
+        body: {
+          decision: 'REJECT',
+          rejectionReason: 'Lab cannot provide the selected test slot',
+        },
+      }
+    );
+    assert.equal(rejectRes.status, 200);
+    assert.equal(rejectRes.body.data.bookingStatus, MarketplaceBookingStatus.PARTNER_REJECTED);
+    assert.equal(rejectRes.body.data.paymentStatus, MarketplacePaymentStatus.REFUND_PENDING);
+    assert.equal(rejectRes.body.data.refundStatus, MarketplaceRefundStatus.REFUND_REQUESTED);
+
+    const queuedRefund = await prisma.refundRequest.findUnique({
+      where: { idempotencyKey: `auto-partner-reject-refund:${bookingId}` },
+    });
+    assert.ok(queuedRefund, 'Partner rejection must create an admin-visible refund request');
+    assert.equal(queuedRefund?.requestedAmountPaise, grossAmountPaise);
+    assert.equal(queuedRefund?.refundStatus, MarketplaceRefundStatus.REFUND_REQUESTED);
+
+    const settlement = await prisma.partnerSettlementLedger.findUnique({
+      where: { bookingId },
+    });
+    assert.equal(
+      settlement?.settlementStatus,
+      MarketplaceSettlementStatus.HELD_IN_ESCROW,
+      'Rejected booking settlement must remain held and never become payout-eligible'
+    );
+  });
+
+  it('6. Completion OTP Encryption, 5-Attempt Lockout, and 48h Unresponsive Patient Escalation with High-Value Dual-Control Admin Approval', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot({
       role: UserRole.DOCTOR,
       basePricePaise: 500_000, // ₹5,000
