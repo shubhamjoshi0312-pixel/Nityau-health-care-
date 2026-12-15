@@ -729,9 +729,9 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • तरीका: " + modeLabel
+                      (if (partner.partnerCategory == "LABORATORY") "लैब विज़िट की राशि: " else "कुल देय राशि: ") + "${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise, true)} • अवधि: ${svc.durationMinutes} मिनट • तरीका: " + modeLabel
                     else
-                      "Total Amount: ${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: " + modeLabel,
+                      (if (partner.partnerCategory == "LABORATORY") "Lab visit price: " else "Total Amount: ") + "${BackendMarketplaceRepository.formatPaiseToInr(displayPricePaise, true)} • Duration: ${svc.durationMinutes} mins • Mode: " + modeLabel,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = TealPrimary
@@ -1174,7 +1174,7 @@ fun PatientMarketplaceSection(
                       "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
+                    color = if (booking.paymentStatus == "PAID_VERIFIED") SuccessGreen else WarningAmber,
                     modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
                   )
 
