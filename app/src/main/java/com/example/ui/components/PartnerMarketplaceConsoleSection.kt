@@ -1254,7 +1254,7 @@ fun PartnerMarketplaceConsoleSection(
                                   }
                                   is BackendApiResult.ApiError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
                                   is BackendApiResult.ValidationError -> feedbackBanner = false to (if (isHindi) result.messageHi else result.messageEn)
-                                  is BackendApiResult.Unauthorized -> onSessionExpiredOrRevoked()
+                                  is BackendApiResult.Unauthorized -> onSessionExpired()
                                   else -> Unit
                                 }
                               }
