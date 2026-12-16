@@ -226,6 +226,158 @@ export class AuthService {
   }
 
   /**
+   * Creates a new refresh-token family for a browser session. Raw tokens are returned
+   * only to the route layer for an HttpOnly cookie and are never included in JSON responses.
+   */
+  async createRefreshSession(userId: string): Promise<{ rawToken: string; expiresAt: Date }> {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive) {
+      throw AppError.unauthorized('Active user account required', ErrorCodes.UNAUTHORIZED);
+    }
+    const rawToken = cryptoUtil.generateRefreshToken();
+    const expiresAt = new Date(Date.now() + AuthService.parseDurationMs(env.JWT_REFRESH_EXPIRES_IN));
+    await prisma.refreshToken.create({
+      data: {
+        familyId: cryptoUtil.generateRefreshToken().replace(/-/g, '').slice(0, 32),
+        userId,
+        tokenHash: cryptoUtil.hashRefreshToken(rawToken),
+        expiresAt,
+      },
+    });
+    return { rawToken, expiresAt };
+  }
+
+  /**
+   * Rotates a one-time refresh credential in a DB transaction. A consumed-token replay
+   * revokes every token in its family. The consumed row is retained as the replay marker.
+   */
+  async rotateRefreshToken(
+    rawToken: string,
+    clientContext?: { ip?: string; userAgent?: string }
+  ): Promise<{ user: SanitizedUserResponse; accessToken: string; expiresIn: string; rawToken: string; expiresAt: Date }> {
+    if (!rawToken || rawToken.length < 40 || rawToken.length > 128) {
+      throw AppError.unauthorized('Refresh session is invalid or expired', ErrorCodes.UNAUTHORIZED);
+    }
+    const tokenHash = cryptoUtil.hashRefreshToken(rawToken);
+    const now = new Date();
+    const outcome = await prisma.$transaction(async (tx) => {
+      const current = await tx.refreshToken.findUnique({ where: { tokenHash } });
+      if (!current) return { kind: 'invalid' as const };
+      if (current.consumedAt) {
+        await tx.refreshToken.updateMany({
+          where: { familyId: current.familyId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        return { kind: 'replay' as const, userId: current.userId, familyId: current.familyId };
+      }
+      if (current.revokedAt || current.expiresAt <= now) return { kind: 'invalid' as const };
+
+      const user = await tx.user.findUnique({ where: { id: current.userId } });
+      if (!user || !user.isActive) {
+        await tx.refreshToken.updateMany({
+          where: { familyId: current.familyId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        return { kind: 'inactive' as const, userId: current.userId, familyId: current.familyId };
+      }
+
+      // Conditional update is the single-use gate. Concurrent requests cannot both rotate.
+      const claimed = await tx.refreshToken.updateMany({
+        where: { id: current.id, consumedAt: null, revokedAt: null, expiresAt: { gt: now } },
+        data: { consumedAt: now, lastUsedAt: now },
+      });
+      if (claimed.count !== 1) {
+        await tx.refreshToken.updateMany({
+          where: { familyId: current.familyId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        return { kind: 'replay' as const, userId: current.userId, familyId: current.familyId };
+      }
+
+      const nextRawToken = cryptoUtil.generateRefreshToken();
+      const expiresAt = new Date(Date.now() + AuthService.parseDurationMs(env.JWT_REFRESH_EXPIRES_IN));
+      const next = await tx.refreshToken.create({
+        data: {
+          familyId: current.familyId,
+          userId: current.userId,
+          tokenHash: cryptoUtil.hashRefreshToken(nextRawToken),
+          expiresAt,
+        },
+      });
+      await tx.refreshToken.update({
+        where: { id: current.id },
+        data: { replacedByTokenId: next.id },
+      });
+      return { kind: 'rotated' as const, user, rawToken: nextRawToken, expiresAt };
+    }, { isolationLevel: 'Serializable' });
+
+    if (outcome.kind === 'replay') {
+      await auditService.record({
+        actorId: outcome.userId,
+        action: AuditAction.REFRESH_TOKEN_REUSE_DETECTED,
+        resourceType: 'RefreshTokenFamily',
+        resourceId: outcome.familyId,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+      });
+      throw AppError.unauthorized('Refresh token reuse detected; sign in again', ErrorCodes.UNAUTHORIZED);
+    }
+    if (outcome.kind !== 'rotated') {
+      throw AppError.unauthorized('Refresh session is invalid or expired', ErrorCodes.UNAUTHORIZED);
+    }
+
+    await auditService.record({
+      actorId: outcome.user.id,
+      action: AuditAction.REFRESH_TOKEN_ROTATED,
+      resourceType: 'RefreshTokenFamily',
+      resourceId: 'rotated',
+      ipAddress: clientContext?.ip,
+      userAgent: clientContext?.userAgent,
+    });
+    const accessToken = cryptoUtil.signAccessToken({
+      userId: outcome.user.id,
+      mobile: outcome.user.mobile,
+      role: outcome.user.role as UserRole,
+    });
+    return {
+      user: sanitizeUser(outcome.user),
+      accessToken,
+      expiresIn: env.JWT_ACCESS_EXPIRES_IN,
+      rawToken: outcome.rawToken,
+      expiresAt: outcome.expiresAt,
+    };
+  }
+
+  async revokeRefreshSession(rawToken?: string, userId?: string): Promise<void> {
+    const now = new Date();
+    if (rawToken) {
+      const current = await prisma.refreshToken.findUnique({
+        where: { tokenHash: cryptoUtil.hashRefreshToken(rawToken) },
+      });
+      if (current && !current.revokedAt) {
+        await prisma.refreshToken.updateMany({
+          where: { familyId: current.familyId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+      }
+    } else if (userId) {
+      await prisma.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    }
+  }
+
+  private static parseDurationMs(value: string): number {
+    const match = /^(\\d+)\\s*([smhd]?)$/i.exec(value.trim());
+    if (!match) return 30 * 24 * 60 * 60 * 1000;
+    const amount = Number(match[1]);
+    const unit = (match[2] || 's').toLowerCase();
+    const multiplier = unit === 'd' ? 86400000 : unit === 'h' ? 3600000 : unit === 'm' ? 60000 : 1000;
+    return Math.min(Math.max(amount * multiplier, 60000), 90 * 24 * 60 * 60 * 1000);
+  }
+
+  /**
    * Returns the authenticated user's session profile without password hashes or salts.
    */
   async getMe(userId: string): Promise<SanitizedUserResponse> {
@@ -402,6 +554,11 @@ export class AuthService {
           // Ignore duplicate jti revocation
         }
       }
+
+      await tx.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
 
       await auditService.record(
         {
