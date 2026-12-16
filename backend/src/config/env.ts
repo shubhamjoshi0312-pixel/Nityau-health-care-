@@ -103,6 +103,12 @@ export function validateRuntimeEnvironment(
     );
   }
 
+  if (trimmedRefreshSecret === trimmedSecret) {
+    throw new Error(
+      `JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET in ${currentEnv} environment.`
+    );
+  }
+
   const rawOtpProvider = (
     overrides?.SMS_OTP_PROVIDER ??
     process.env.SMS_OTP_PROVIDER ??
@@ -177,6 +183,9 @@ export const env = {
         throw new Error(
           'JWT_REFRESH_SECRET must be explicitly configured with at least 32 bytes in staging and production.'
         );
+      }
+      if (configured === (process.env.JWT_ACCESS_SECRET?.trim() || '')) {
+        throw new Error('JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET in staging and production.');
       }
       return configured;
     }
