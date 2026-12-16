@@ -9,6 +9,7 @@ import { adminService } from '../src/modules/admin/admin.service.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { buildRefreshSessionCookie, shouldUseSecureCookies } from '../src/common/utils/cookie-session.util.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
+import { validateRuntimeEnvironment } from '../src/config/env.js';
 
 describe('Secure refresh-token rotation', () => {
   beforeEach(() => {
@@ -25,6 +26,21 @@ describe('Secure refresh-token rotation', () => {
     });
   });
 
+
+
+  it('rejects using the access JWT secret as the refresh HMAC secret in staging', () => {
+    const sharedSecret = 'a-cryptographically-random-secret-that-is-at-least-32-bytes';
+    assert.throws(
+      () => validateRuntimeEnvironment({
+        NODE_ENV: 'staging',
+        DATABASE_URL: 'postgresql://user:password@localhost:5432/ayuvdwar?sslmode=require',
+        JWT_ACCESS_SECRET: sharedSecret,
+        JWT_REFRESH_SECRET: sharedSecret,
+        SMS_OTP_PROVIDER: 'DISABLED',
+      }),
+      /JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET/
+    );
+  });
 
   it('enforces Secure refresh cookies in staging and production regardless of proxy headers', () => {
     assert.equal(shouldUseSecureCookies(undefined, 'staging', 0), true);
