@@ -9,7 +9,7 @@ import { adminService } from '../src/modules/admin/admin.service.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { buildRefreshSessionCookie, shouldUseSecureCookies } from '../src/common/utils/cookie-session.util.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
-import { validateRuntimeEnvironment } from '../src/config/env.js';
+import { env, validateRuntimeEnvironment } from '../src/config/env.js';
 
 describe('Secure refresh-token rotation', () => {
   beforeEach(() => {
@@ -27,6 +27,18 @@ describe('Secure refresh-token rotation', () => {
   });
 
 
+
+
+  it('fails closed in the refresh-secret getter when staging reuses the access JWT key', () => {
+    const sharedSecret = 'a-cryptographically-random-secret-that-is-at-least-32-bytes';
+    process.env.NODE_ENV = 'staging';
+    process.env.JWT_ACCESS_SECRET = sharedSecret;
+    process.env.JWT_REFRESH_SECRET = sharedSecret;
+    assert.throws(
+      () => env.JWT_REFRESH_SECRET,
+      /JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET/
+    );
+  });
 
   it('rejects using the access JWT secret as the refresh HMAC secret in staging', () => {
     const sharedSecret = 'a-cryptographically-random-secret-that-is-at-least-32-bytes';
