@@ -1637,80 +1637,128 @@ export class MedicalRecordsService {
       checksumSha256,
     });
 
-    const createdDoc = await prisma.medicalDocument.create({
-      data: {
-        id: documentId,
-        patientId: patient.id,
-        patientUserId: patient.userId,
-        uploadedByUserId: userId,
-        uploadedByRole: role,
-        sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
-        marketplaceBookingId: booking.id,
-        partnerProfileId: labProfile.id,
-        partnerDisplayName: labProfile.displayName,
-        title: input.title,
-        category: input.category ?? MedicalDocumentCategory.LAB_REPORT,
-        hospitalOrLabName: labProfile.displayName,
-        doctorName: input.doctorName ?? null,
-        reportDate: parsedReportDate,
-        notes: input.notes ?? null,
-        originalFileName: input.fileName.slice(0, 200),
-        safeFileName,
-        mimeType: input.mimeType,
-        fileSizeBytes,
-        checksumSha256,
-        storageProvider: uploadResult.storageProvider,
-        driveFileId: uploadResult.driveFileId,
-        driveFolderId: uploadResult.driveFolderId,
-        status: MedicalDocumentStatus.ACTIVE,
-      },
-    });
+    const { createdDoc, updatedSampleRow } = await prisma.$transaction(async (tx) => {
+      const currentSample = await tx.labSampleTracking.findUnique({
+        where: { marketplaceBookingId: booking.id },
+      });
+      if (
+        !currentSample ||
+        currentSample.status !== 'PROCESSING' ||
+        currentSample.sampleBarcode !== sampleTracking.sampleBarcode
+      ) {
+        throw new AppError(
+          ErrorCodes.CONFLICT,
+          'The tracked sample changed before the report was saved. Refresh the booking and retry.',
+          409
+        );
+      }
 
-    await prisma.medicalDocumentAccessLog.create({
-      data: {
-        documentId: createdDoc.id,
-        shareId: null,
-        accessorUserId: userId,
-        accessorRole: role,
-        accessorName: labProfile.displayName,
-        actionType: 'LAB_PARTNER_UPLOADED_REPORT',
-        ipAddress: trace?.ipAddress ?? null,
-        userAgent: trace?.userAgent ?? null,
-      },
-    });
+      const createdDoc = await tx.medicalDocument.create({
+        data: {
+          id: documentId,
+          patientId: patient.id,
+          patientUserId: patient.userId,
+          uploadedByUserId: userId,
+          uploadedByRole: role,
+          sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+          marketplaceBookingId: booking.id,
+          partnerProfileId: labProfile.id,
+          partnerDisplayName: labProfile.displayName,
+          title: input.title,
+          category: input.category ?? MedicalDocumentCategory.LAB_REPORT,
+          hospitalOrLabName: labProfile.displayName,
+          doctorName: input.doctorName ?? null,
+          reportDate: parsedReportDate,
+          notes: input.notes ?? null,
+          originalFileName: input.fileName.slice(0, 200),
+          safeFileName,
+          mimeType: input.mimeType,
+          fileSizeBytes,
+          checksumSha256,
+          storageProvider: uploadResult.storageProvider,
+          driveFileId: uploadResult.driveFileId,
+          driveFolderId: uploadResult.driveFolderId,
+          status: MedicalDocumentStatus.ACTIVE,
+        },
+      });
 
-    await auditService.record({
-      actorId: userId,
-      action: AuditAction.LAB_REPORT_UPLOADED,
-      resourceType: 'MedicalDocument',
-      resourceId: createdDoc.id,
-      ipAddress: trace?.ipAddress,
-      userAgent: trace?.userAgent,
-      details: {
-        bookingId: booking.id,
-        partnerProfileId: labProfile.id,
-        patientId: patient.id,
-        mimeType: createdDoc.mimeType,
-        fileSizeBytes: createdDoc.fileSizeBytes,
-        checksumSha256: createdDoc.checksumSha256,
-      },
-    });
-
-    await this.updateLabSampleStatus(
-      userId,
-      role,
-      booking.id,
-      {
-        sampleType: sampleTracking.sampleType,
-        sampleBarcode: sampleTracking.sampleBarcode,
+      const now = new Date();
+      const reportReadyEvent = {
+        id: crypto.randomUUID(),
         status: 'REPORT_READY',
-        collectionMode: sampleTracking.collectionMode,
-      },
-      trace
-    );
+        sampleBarcode: currentSample.sampleBarcode,
+        sampleType: currentSample.sampleType,
+        notesEncrypted: this.encryptSampleField(input.title),
+        actorUserId: userId,
+        actorName: labProfile.displayName,
+        timestamp: now.toISOString(),
+      };
+      const updatedSampleRow = await tx.labSampleTracking.update({
+        where: { id: currentSample.id },
+        data: {
+          status: 'REPORT_READY',
+          statusReasonEncrypted: null,
+          collectorNameEncrypted:
+            currentSample.collectorNameEncrypted ?? this.encryptSampleField(currentSample.collectorName),
+          collectorMobileEncrypted:
+            currentSample.collectorMobileEncrypted ?? this.encryptSampleField(currentSample.collectorMobile),
+          collectionAddressEncrypted:
+            currentSample.collectionAddressEncrypted ?? this.encryptSampleField(currentSample.collectionAddress ?? booking.serviceAddressLine ?? null),
+          collectionNotesEncrypted:
+            currentSample.collectionNotesEncrypted ?? this.encryptSampleField(currentSample.collectionNotes),
+          collectorName: null,
+          collectorMobile: null,
+          collectionAddress: null,
+          collectionNotes: null,
+          statusReason: null,
+          reportReadyAt: now,
+          eventHistoryJson: JSON.stringify([
+            ...this.parseSampleEventHistory(currentSample.eventHistoryJson),
+            reportReadyEvent,
+          ]),
+          updatedByUserId: userId,
+        },
+      });
+
+      await tx.medicalDocumentAccessLog.create({
+        data: {
+          documentId: createdDoc.id,
+          shareId: null,
+          accessorUserId: userId,
+          accessorRole: role,
+          accessorName: labProfile.displayName,
+          actionType: 'LAB_PARTNER_UPLOADED_REPORT',
+          ipAddress: trace?.ipAddress ?? null,
+          userAgent: trace?.userAgent ?? null,
+        },
+      });
+
+      await auditService.record({
+        actorId: userId,
+        action: AuditAction.LAB_REPORT_UPLOADED,
+        resourceType: 'MedicalDocument',
+        resourceId: createdDoc.id,
+        ipAddress: trace?.ipAddress,
+        userAgent: trace?.userAgent,
+        details: {
+          bookingId: booking.id,
+          partnerProfileId: labProfile.id,
+          patientId: patient.id,
+          mimeType: createdDoc.mimeType,
+          fileSizeBytes: createdDoc.fileSizeBytes,
+          checksumSha256: createdDoc.checksumSha256,
+          sampleBarcode: currentSample.sampleBarcode,
+        },
+      }, tx);
+
+      return { createdDoc, updatedSampleRow };
+    });
 
     return {
       ...this.formatDocumentResponse(createdDoc),
+      sampleStatus: 'REPORT_READY',
+      sampleBarcode: updatedSampleRow.sampleBarcode,
+      sampleTracking: this.formatSampleTrackingResponse(updatedSampleRow),
       patientNotificationStatus: 'DELIVERED_TO_PATIENT_RECORDS',
       patientCode: patient.patientId,
       patientFullName: patient.fullName,
