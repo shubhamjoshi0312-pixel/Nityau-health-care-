@@ -1,4 +1,5 @@
 name: Android Staging Pull Request Verification
+# Single PR workflow: one staging-connected debug build plus tests and signing guard.
 
 on:
   pull_request:
