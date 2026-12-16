@@ -326,6 +326,7 @@ export async function apiRequest<T>(
       '/auth/login',
       '/auth/register',
       '/auth/logout',
+      '/auth/logout/refresh-session',
       '/auth/refresh',
       '/auth/change-password',
     ]);
