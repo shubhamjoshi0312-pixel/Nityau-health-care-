@@ -1553,6 +1553,23 @@ export class MedicalRecordsService {
       );
     }
 
+    const sampleTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    if (!sampleTracking || sampleTracking.status !== 'PROCESSING') {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Record sample collection, receipt at the laboratory, and processing before uploading the report.',
+        422
+      );
+    }
+    if (input.sampleBarcode && input.sampleBarcode.trim().toUpperCase() !== sampleTracking.sampleBarcode) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report barcode does not match the tracked sample.', 422);
+    }
+    if (input.sampleType && input.sampleType !== sampleTracking.sampleType) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report sample type does not match the tracked sample.', 422);
+    }
+
     const patient = await prisma.patient.findUnique({
       where: { id: booking.patientId },
     });
@@ -1678,6 +1695,19 @@ export class MedicalRecordsService {
         checksumSha256: createdDoc.checksumSha256,
       },
     });
+
+    await this.updateLabSampleStatus(
+      userId,
+      role,
+      booking.id,
+      {
+        sampleType: sampleTracking.sampleType,
+        sampleBarcode: sampleTracking.sampleBarcode,
+        status: 'REPORT_READY',
+        collectionMode: sampleTracking.collectionMode,
+      },
+      trace
+    );
 
     return {
       ...this.formatDocumentResponse(createdDoc),
