@@ -108,6 +108,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       '20261023000000_phase10e_postgres_concurrency_indexes',
       '20261115000000_cp4_homecare_booking_active_unique_index',
       '20261119000000_cp45_partner_service_marketplace',
+      '20261216000000_secure_refresh_token_rotation',
     ];
 
     for (const dirName of expectedMigrations) {
@@ -130,6 +131,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     const requiredModels = [
       'User',
       'RevokedToken',
+      'RefreshToken',
       'Patient',
       'PatientConsent',
       'HomeCareBooking',
