@@ -1257,7 +1257,14 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
-      if (table === 'refreshToken') {
+      if (table === 'labSampleTracking') {
+        if (row.marketplaceBookingId === candidate.marketplaceBookingId) {
+          throw createUniqueConstraintError(['marketplaceBookingId']);
+        }
+        if (row.sampleBarcode === candidate.sampleBarcode) {
+          throw createUniqueConstraintError(['sampleBarcode']);
+        }
+      } else if (table === 'refreshToken') {
         if (row.tokenHash === candidate.tokenHash) {
           throw createUniqueConstraintError(['tokenHash']);
         }
