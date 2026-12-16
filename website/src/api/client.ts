@@ -1,5 +1,6 @@
 import { classifyRefreshResponse } from './refresh-result.js';
 import { createSingleFlight } from './refresh-single-flight.js';
+import { retryOnceAfterRefresh } from './refresh-retry.js';
 
 /**
  * NityaAyu / AYUVDWAR Healthcare Website — Secure API Client
@@ -328,14 +329,13 @@ export async function apiRequest<T>(
       '/auth/refresh',
       '/auth/change-password',
     ]);
-    if (response.status === 401 && !refreshExcludedPaths.has(normalizedPath)) {
-      const refreshResult = await refreshBrowserAccessToken();
-      if (refreshResult.status === 'transient' || refreshResult.status === 'rejected') {
-        // Preserve the current in-memory session for retryable outages and security
-        // rejections. Only a definitive refresh 401 may fall through to logout handling.
-        throw refreshResult.error;
-      }
-      if (refreshResult.status === 'refreshed') {
+
+    const refreshOutcome = await retryOnceAfterRefresh(
+      response,
+      (candidate) => candidate.status === 401,
+      refreshExcludedPaths.has(normalizedPath),
+      refreshBrowserAccessToken,
+      async () => {
         if (inMemoryAccessToken) {
           headers.Authorization = `Bearer ${inMemoryAccessToken}`;
         }
@@ -346,7 +346,7 @@ export async function apiRequest<T>(
         const retryController = new AbortController();
         const retryTimer = window.setTimeout(() => retryController.abort(), 75000);
         try {
-          response = await fetch(url, {
+          return await fetch(url, {
             method,
             headers,
             credentials: 'same-origin',
@@ -364,6 +364,14 @@ export async function apiRequest<T>(
           window.clearTimeout(retryTimer);
         }
       }
+    );
+    response = refreshOutcome.response;
+
+    const refreshResult = refreshOutcome.refreshResult as BrowserRefreshResult | null;
+    if (refreshResult?.status === 'transient' || refreshResult?.status === 'rejected') {
+      // Preserve the current in-memory session for retryable outages and security
+      // rejections. Only a definitive invalid refresh credential may reach 401 logout handling.
+      throw refreshResult.error;
     }
 
     let payload: ApiEnvelope<T> | null = null;
