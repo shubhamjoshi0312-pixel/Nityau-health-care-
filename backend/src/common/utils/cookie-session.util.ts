@@ -106,6 +106,7 @@ export function buildAuthSessionCookies(
   req?: Request
 ): [string, string] {
   const maxAge = parseExpiryToSeconds(env.JWT_ACCESS_EXPIRES_IN);
+  const csrfMaxAge = parseExpiryToSeconds(env.JWT_REFRESH_EXPIRES_IN);
   const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
 
   const sessionCookie = `${NITYAAYU_SESSION_COOKIE}=${encodeURIComponent(
