@@ -2,6 +2,7 @@ import {
   apiRequest,
   clearInMemorySession,
   setInMemoryAccessToken,
+  ApiClientError,
 } from './client';
 import type {
   AuthenticatedUser,
@@ -47,9 +48,21 @@ export const authApi = {
   },
 
   async logout(): Promise<void> {
-    await apiRequest<{ message: string }>('/auth/logout', {
-      method: 'POST',
-    });
+    try {
+      await apiRequest<{ message: string }>('/auth/logout', {
+        method: 'POST',
+      });
+    } catch (error) {
+      // An expired access cookie cannot pass authenticateToken. Fall back to a
+      // refresh-cookie-only endpoint protected by strict Origin + CSRF checks.
+      if (!(error instanceof ApiClientError) || error.statusCode !== 401) {
+        throw error;
+      }
+      await apiRequest<{ loggedOut: boolean }>('/auth/logout/refresh-session', {
+        method: 'POST',
+        suppressUnauthorizedHook: true,
+      });
+    }
     clearInMemorySession();
   },
 };
