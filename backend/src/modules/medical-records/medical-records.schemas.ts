@@ -80,6 +80,11 @@ export const uploadPatientMedicalRecordSchema = z.object({
   grantCareRecordConsent: z.boolean().optional(),
 });
 
+export const updateLabSampleStatusSchema = z.object({
+  bookingId: z.string().uuid('bookingId must be a valid UUID'),
+  status: z.enum(['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'TESTING_IN_PROGRESS']),
+});
+
 export const uploadLabPartnerReportSchema = z.object({
   bookingId: z.string().uuid('bookingId must be a valid UUID'),
   patientId: z.string().trim().optional(),
