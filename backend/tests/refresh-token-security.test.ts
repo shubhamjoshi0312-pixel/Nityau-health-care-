@@ -52,7 +52,8 @@ describe('Secure refresh-token rotation', () => {
 
     const rotated = await request(app)
       .post('/api/v1/auth/refresh')
-      .set('Origin', 'http://127.0.0.1')
+      .set('Origin', 'http://ayuvdwar.test')
+      .set('X-Forwarded-Host', 'ayuvdwar.test')
       .set('Cookie', [csrfPair, refreshPair].join('; '))
       .set('X-CSRF-Token', csrfValue);
     assert.equal(rotated.status, 200, JSON.stringify(rotated.body));
@@ -66,7 +67,8 @@ describe('Secure refresh-token rotation', () => {
 
     const replay = await request(app)
       .post('/api/v1/auth/refresh')
-      .set('Origin', 'http://127.0.0.1')
+      .set('Origin', 'http://ayuvdwar.test')
+      .set('X-Forwarded-Host', 'ayuvdwar.test')
       .set('Cookie', [csrfPair, refreshPair].join('; '))
       .set('X-CSRF-Token', csrfValue);
     assert.equal(replay.status, 401);
