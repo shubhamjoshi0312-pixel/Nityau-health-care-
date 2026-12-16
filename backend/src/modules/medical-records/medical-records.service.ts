@@ -1859,6 +1859,17 @@ export class MedicalRecordsService {
       );
     }
 
+    const existingSample = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    if (!existingSample || !['PROCESSING', 'REPORT_READY'].includes(existingSample.status)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A lab report can only be uploaded after the sample has been received at the lab and testing has started.',
+        422
+      );
+    }
+
     const documentId = crypto.randomUUID();
 
     // Store in the patient's private opaque folder inside "AYUVDWAR Medical Reports"
@@ -1923,9 +1934,6 @@ export class MedicalRecordsService {
     });
 
     // Automatically advance or initialize the booking's LabSampleTracking to REPORT_READY
-    const existingSample = await prisma.labSampleTracking.findUnique({
-      where: { marketplaceBookingId: booking.id },
-    });
     const now = new Date();
     const resolvedBarcode = (
       input.sampleBarcode ||
