@@ -20,6 +20,8 @@ export interface LabTestSelection extends LabMasterTest {
   submittedAt?: string | null;
 }
 
+export type LabSampleStatus = 'SAMPLE_COLLECTED' | 'RECEIVED_AT_LAB' | 'TESTING_IN_PROGRESS' | 'REPORT_READY';
+
 export interface LabEligibleBooking {
   bookingId: string;
   bookingStatus: string;
@@ -31,6 +33,12 @@ export interface LabEligibleBooking {
   serviceTitle: string;
   serviceCode: string;
   uploadedReportCount: number;
+  sampleBarcode: string | null;
+  sampleStatus: LabSampleStatus | null;
+  sampleCollectedAt: string | null;
+  receivedAtLabAt: string | null;
+  testingStartedAt: string | null;
+  reportReadyAt: string | null;
   uploadedReports: Array<{ id: string; title: string; safeFileName: string; reportDate: string; createdAt: string }>;
 }
 
@@ -72,6 +80,11 @@ export const labPartnerApi = {
     }),
   getEligibleBookings: () =>
     apiRequest<LabEligibleBookingsResponse>('/partner/medical-records/eligible-bookings'),
+  updateSampleStatus: (input: { bookingId: string; status: 'SAMPLE_COLLECTED' | 'RECEIVED_AT_LAB' | 'TESTING_IN_PROGRESS' }) =>
+    apiRequest<{ bookingId: string; sampleBarcode: string | null; sampleStatus: LabSampleStatus; sampleCollectedAt: string | null; receivedAtLabAt: string | null; testingStartedAt: string | null; updatedAt: string | null }>('/partner/medical-records/sample-status', {
+      method: 'POST',
+      body: input,
+    }),
   getUploadedReports: () =>
     apiRequest<LabUploadedReportsResponse>('/partner/medical-records/lab-reports'),
   uploadReport: (input: {
