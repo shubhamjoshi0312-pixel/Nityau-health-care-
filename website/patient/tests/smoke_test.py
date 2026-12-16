@@ -204,6 +204,26 @@ else:
             errors.append(f"Patient portal security or API integration check missing: {required}")
     if "localStorage" in portal_script or "sessionStorage" in portal_script:
         errors.append("Patient access token must not be persisted in browser storage")
+    # The separate static portal is intentionally not the secure-refresh client.
+    # Keep it disabled until it is reimplemented and browser-tested against the same-origin API.
+    if 'credentials: "omit"' not in portal_script:
+        errors.append("Legacy patient preview must remain explicitly isolated from browser cookies")
+    if "nityaayu_refresh" in portal_script or "/api/v1/auth/refresh" in portal_script:
+        errors.append("Do not partially enable refresh-token handling in the legacy patient preview")
+
+    integration_doc = ROOT / "API_INTEGRATION.md"
+    if not integration_doc.is_file():
+        errors.append("Patient API integration security reference is missing")
+    else:
+        integration = integration_doc.read_text(encoding="utf-8")
+        for required in ("nityaayu_session", "nityaayu_csrf", "nityaayu_refresh",
+                         "POST /api/v1/auth/refresh", "X-CSRF-Token",
+                         'credentials: "omit"', "Android continues using the bearer-token contract"):
+            if required not in integration:
+                errors.append(f"API integration guide is missing secure-session detail: {required}")
+        if "feature/legal-policy-review-dec-2026" in integration:
+            errors.append("API integration guide contains a stale source-branch reference")
+
     for required in ('"/api/v1/patient/marketplace/catalog"',
                      '"/api/v1/patient/marketplace/consent"',
                      '"/api/v1/patient/marketplace/bookings"',
