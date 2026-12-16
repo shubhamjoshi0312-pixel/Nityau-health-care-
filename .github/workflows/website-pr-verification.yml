@@ -37,6 +37,8 @@ jobs:
           cache-dependency-path: website/package-lock.json
       - name: Install locked dependencies
         run: npm ci
+      - name: Run website unit tests
+        run: npm test
       - name: Typecheck
         run: npm run typecheck
       - name: Build production website
