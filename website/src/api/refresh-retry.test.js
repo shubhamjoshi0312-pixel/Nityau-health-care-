@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { retryOnceAfterRefresh } from './refresh-retry.js';
+import { isRefreshExcludedPath, retryOnceAfterRefresh } from './refresh-retry.js';
 
 test('successful refresh retries the original request exactly once', async () => {
   let refreshCalls = 0;
@@ -89,7 +89,6 @@ test('invalid refresh credential returns original 401 without retry', async () =
   assert.equal(retryCalls, 0);
 });
 
-import { isRefreshExcludedPath } from './refresh-retry.js';
 
 test('all credential lifecycle endpoints are excluded from automatic refresh', () => {
   for (const path of [
