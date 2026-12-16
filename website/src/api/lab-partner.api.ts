@@ -20,6 +20,38 @@ export interface LabTestSelection extends LabMasterTest {
   submittedAt?: string | null;
 }
 
+export type LabSampleStatus =
+  | 'SAMPLE_COLLECTED'
+  | 'RECEIVED_AT_LAB'
+  | 'PROCESSING'
+  | 'REPORT_READY'
+  | 'RECOLLECTION_REQUIRED'
+  | 'REJECTED';
+
+export type LabSampleType = 'BLOOD' | 'URINE' | 'SWAB' | 'STOOL' | 'SPUTUM' | 'BIOPSY' | 'OTHER';
+
+export interface LabSampleTracking {
+  id: string;
+  bookingId: string;
+  sampleBarcode: string;
+  sampleType: LabSampleType;
+  collectionMode: 'HOME_COLLECTION' | 'LAB_WALK_IN';
+  status: LabSampleStatus;
+  collectorName: string | null;
+  collectorMobile: string | null;
+  collectionAddress: string | null;
+  collectionNotes: string | null;
+  statusReason: string | null;
+  collectedAt: string | null;
+  receivedAtLabAt: string | null;
+  processingStartedAt: string | null;
+  reportReadyAt: string | null;
+  recollectionRequiredAt: string | null;
+  rejectedAt: string | null;
+  updatedAt: string | null;
+  eventHistory: Array<{ id: string; status: LabSampleStatus; sampleBarcode: string; timestamp: string; actorName: string }>;
+}
+
 export interface LabEligibleBooking {
   bookingId: string;
   bookingStatus: string;
@@ -30,6 +62,10 @@ export interface LabEligibleBooking {
   patientFullName: string;
   serviceTitle: string;
   serviceCode: string;
+  sampleTracking: LabSampleTracking | null;
+  sampleStatus: LabSampleStatus | 'PENDING_COLLECTION';
+  sampleBarcode: string | null;
+  sampleType: LabSampleType | null;
   uploadedReportCount: number;
   uploadedReports: Array<{ id: string; title: string; safeFileName: string; reportDate: string; createdAt: string }>;
 }
@@ -72,6 +108,21 @@ export const labPartnerApi = {
     }),
   getEligibleBookings: () =>
     apiRequest<LabEligibleBookingsResponse>('/partner/medical-records/eligible-bookings'),
+  updateSampleStatus: (bookingId: string, input: {
+    status: LabSampleStatus;
+    sampleBarcode?: string | null;
+    sampleType?: LabSampleType;
+    reason?: string | null;
+    collectionMode?: 'HOME_COLLECTION' | 'LAB_WALK_IN';
+    collectorName?: string | null;
+    collectorMobile?: string | null;
+    collectionAddress?: string | null;
+    notes?: string | null;
+  }) =>
+    apiRequest<LabSampleTracking>(`/partner/lab-bookings/${bookingId}/sample-status`, {
+      method: 'POST',
+      body: input,
+    }),
   getUploadedReports: () =>
     apiRequest<LabUploadedReportsResponse>('/partner/medical-records/lab-reports'),
   uploadReport: (input: {

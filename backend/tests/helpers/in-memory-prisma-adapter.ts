@@ -78,7 +78,8 @@ type MarketplaceTableKey =
   | 'googleDriveOAuthStateNonce'
   | 'medicalDocument'
   | 'medicalDocumentShare'
-  | 'medicalDocumentAccessLog';
+  | 'medicalDocumentAccessLog'
+  | 'labSampleTracking';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'refreshToken',
@@ -106,6 +107,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'medicalDocument',
   'medicalDocumentShare',
   'medicalDocumentAccessLog',
+  'labSampleTracking',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -228,6 +230,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     medicalDocument: new Map(),
     medicalDocumentShare: new Map(),
     medicalDocumentAccessLog: new Map(),
+    labSampleTracking: new Map(),
   };
 
   /**
@@ -469,6 +472,12 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   };
 
   patient: DatabaseClient['patient'] = {
+    findMany: async ({ where }) => {
+      const ids = where.id.in;
+      return Array.from(this.patientsById.values())
+        .filter((patient) => ids.includes(patient.id))
+        .map((patient) => ({ ...patient }));
+    },
     findUnique: async ({ where }) => {
       let found: PatientEntity | undefined;
       if (where.id) {
@@ -1254,7 +1263,14 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
-      if (table === 'refreshToken') {
+      if (table === 'labSampleTracking') {
+        if (row.marketplaceBookingId === candidate.marketplaceBookingId) {
+          throw createUniqueConstraintError(['marketplaceBookingId']);
+        }
+        if (row.sampleBarcode === candidate.sampleBarcode) {
+          throw createUniqueConstraintError(['sampleBarcode']);
+        }
+      } else if (table === 'refreshToken') {
         if (row.tokenHash === candidate.tokenHash) {
           throw createUniqueConstraintError(['tokenHash']);
         }
@@ -1857,6 +1873,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   medicalDocument = this.createMarketplaceDelegate('medicalDocument');
   medicalDocumentShare = this.createMarketplaceDelegate('medicalDocumentShare');
   medicalDocumentAccessLog = this.createMarketplaceDelegate('medicalDocumentAccessLog');
+  labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 

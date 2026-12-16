@@ -1,12 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '../api/client';
-import { medicalMemoryApi, type MedicalMemoryDocument, type UploadMedicalMemoryInput } from '../api/medicalMemory.api';
+import { medicalMemoryApi, type MedicalMemoryDocument, type MedicalMemorySampleTracking, type UploadMedicalMemoryInput } from '../api/medicalMemory.api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
 interface Props { onNavigate: (route: { page: 'AUTH'; initialMode: 'LOGIN' }) => void; }
 
 const getLocalDateInputValue = (): string => { const now = new Date(); const month = String(now.getMonth() + 1).padStart(2, '0'); const day = String(now.getDate()).padStart(2, '0'); return `${now.getFullYear()}-${month}-${day}`; };
+
+const sampleStatusLabel = (status: MedicalMemorySampleTracking['status'], t: (hi: string, en: string) => string) => {
+  const labels: Record<MedicalMemorySampleTracking['status'], [string, string]> = {
+    SAMPLE_COLLECTED: ['सैंपल एकत्र', 'Sample collected'],
+    RECEIVED_AT_LAB: ['लैब में प्राप्त', 'Received at lab'],
+    PROCESSING: ['जाँच जारी', 'Processing'],
+    REPORT_READY: ['रिपोर्ट तैयार', 'Report ready'],
+    RECOLLECTION_REQUIRED: ['दोबारा सैंपल चाहिए', 'Recollection required'],
+    REJECTED: ['सैंपल अस्वीकृत', 'Sample rejected'],
+  };
+  return t(...labels[status]);
+};
 
 const categoryLabel = (category: MedicalMemoryDocument['category'], t: (hi: string, en: string) => string) => {
   const labels: Record<MedicalMemoryDocument['category'], [string, string]> = {
@@ -25,6 +37,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
   const { user, isInitializing } = useAuth();
   const { t } = useLanguage();
   const [items, setItems] = useState<MedicalMemoryDocument[]>([]);
+  const [sampleTrackings, setSampleTrackings] = useState<MedicalMemorySampleTracking[]>([]);
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<MedicalMemoryDocument['category'] | 'ALL'>('ALL');
   const [loading, setLoading] = useState(true);
@@ -49,7 +62,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
     if (!user || user.role !== 'PATIENT') { setLoading(false); return; }
     let active = true;
     medicalMemoryApi.list().then((result) => {
-      if (active) setItems(result.items || []);
+      if (active) { setItems(result.items || []); setSampleTrackings(result.sampleTrackings || []); }
     }).catch((err: unknown) => {
       if (!active) return;
       setError(err instanceof ApiClientError ? err.message : t('मेडिकल रिकॉर्ड लोड नहीं हो पाए।', 'Could not load medical records.'));
@@ -63,6 +76,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
     try {
       const result = await medicalMemoryApi.list();
       setItems(result.items || []);
+      setSampleTrackings(result.sampleTrackings || []);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : t('मेडिकल रिकॉर्ड रीफ्रेश नहीं हो पाए।', 'Could not refresh medical records.'));
     } finally {
@@ -95,6 +109,7 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
       try {
         const result = await medicalMemoryApi.list();
         setItems(result.items || []);
+        setSampleTrackings(result.sampleTrackings || []);
       } catch {
         setError(t('रिकॉर्ड अपलोड हो गया है, लेकिन टाइमलाइन रीफ्रेश नहीं हो सकी। रीफ्रेश बटन दबाएँ।', 'The record was uploaded, but the timeline could not refresh. Use the refresh button.'));
       }
@@ -144,6 +159,24 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
         <option value="OTHER">{t('अन्य रिकॉर्ड', 'Other records')}</option>
       </select>
     </div>
+    {sampleTrackings.length > 0 && <div className="card" style={{ marginBottom: '1rem' }}>
+      <h2 style={{ marginTop: 0 }}>{t('लैब सैंपल की स्थिति', 'Lab sample tracking')}</h2>
+      <p>{t('आपके सैंपल की स्थिति लैब द्वारा अपडेट की जाती है।', 'Your sample status is updated by the laboratory.')}</p>
+      <div style={{ display: 'grid', gap: '.75rem' }}>
+        {sampleTrackings.map((sample) => <article key={sample.id} style={{ border: '1px solid var(--nitya-border)', borderRadius: 'var(--radius-sm)', padding: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.75rem', flexWrap: 'wrap' }}>
+            <strong>{sampleStatusLabel(sample.status, t)}</strong>
+            <span className="badge">{sample.sampleType}</span>
+          </div>
+          <p style={{ margin: '.4rem 0' }}>{t('सैंपल बारकोड:', 'Sample barcode:')} <code>{sample.sampleBarcode}</code></p>
+          {sample.eventHistory.length > 0 && <ol style={{ margin: '.5rem 0 0', paddingLeft: '1.2rem' }}>
+            {sample.eventHistory.map((event) => <li key={event.id} style={{ marginBottom: '.3rem' }}>
+              {sampleStatusLabel(event.status as MedicalMemorySampleTracking['status'], t)} · {new Date(event.timestamp).toLocaleString()}
+            </li>)}
+          </ol>}
+        </article>)}
+      </div>
+    </div>}
     <div className="card" style={{ marginBottom: '1rem' }}>
       <h2 style={{ marginTop: 0 }}>{t('नई पर्ची या रिपोर्ट जोड़ें', 'Add a prescription or report')}</h2>
       <p>{t('PDF, JPG या PNG फाइल चुनें। अधिकतम आकार 10 MB है।', 'Choose a PDF, JPG or PNG file. Maximum size is 10 MB.')}</p>

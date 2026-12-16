@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '../api/client';
-import { labPartnerApi, type LabEligibleBooking, type LabMasterTest, type LabTestSelection } from '../api/lab-partner.api';
+import { labPartnerApi, type LabEligibleBooking, type LabMasterTest, type LabSampleType, type LabTestSelection } from '../api/lab-partner.api';
 import { partnerApi } from '../api/partner.api';
 import type { PartnerWorkspaceOverview } from '../api/types';
 import { useLanguage } from '../context/LanguageContext';
@@ -8,6 +8,30 @@ import { formatPaiseToInr } from '../i18n/translations';
 
 type Tab = 'bookings' | 'services' | 'slots' | 'earnings';
 type SlotDraft = { start: string; end: string };
+
+type LabSampleNextStatus = 'SAMPLE_COLLECTED' | 'RECEIVED_AT_LAB' | 'PROCESSING';
+
+function nextLabSampleStep(status: LabEligibleBooking['sampleStatus']): LabSampleNextStatus | null {
+  if (status === 'PENDING_COLLECTION') return 'SAMPLE_COLLECTED';
+  if (status === 'SAMPLE_COLLECTED') return 'RECEIVED_AT_LAB';
+  if (status === 'RECEIVED_AT_LAB') return 'PROCESSING';
+  if (status === 'RECOLLECTION_REQUIRED') return 'SAMPLE_COLLECTED';
+  return null;
+}
+
+function labSampleStatusText(status: LabEligibleBooking['sampleStatus'], t: (hi: string, en: string) => string): string {
+  const labels: Record<string, [string, string]> = {
+    PENDING_COLLECTION: ['सैंपल लेना बाकी', 'Awaiting collection'],
+    SAMPLE_COLLECTED: ['सैंपल एकत्र', 'Sample collected'],
+    RECEIVED_AT_LAB: ['लैब में प्राप्त', 'Received at lab'],
+    PROCESSING: ['जाँच जारी', 'Processing'],
+    REPORT_READY: ['रिपोर्ट तैयार', 'Report ready'],
+    RECOLLECTION_REQUIRED: ['दोबारा सैंपल चाहिए', 'Recollection required'],
+    REJECTED: ['सैंपल अस्वीकृत', 'Sample rejected'],
+  };
+  const label = labels[status];
+  return label ? t(label[0], label[1]) : t('स्थिति उपलब्ध नहीं', 'Status unavailable');
+}
 
 function errorText(error: unknown): string {
   if (error instanceof ApiClientError) return error.message;
@@ -62,6 +86,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [reportNotes, setReportNotes] = useState('');
   const [reportFile, setReportFile] = useState<File | null>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
+  const [sampleTypeInputs, setSampleTypeInputs] = useState<Record<string, LabSampleType | ''>>({});
   const [editValues, setEditValues] = useState<Record<string, { price: string; duration: string; notes: string }>>({});
 
   // The report endpoint accepts only bookings whose service has actually started.
@@ -113,7 +138,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const selectionByCode = useMemo(() => new Map(selections.map((item) => [item.serviceCode, item])), [selections]);
 
   const reportableBookings = useMemo(
-    () => eligibleBookings.filter((booking) => reportUploadStatuses.has(booking.bookingStatus)),
+    () => eligibleBookings.filter((booking) => reportUploadStatuses.has(booking.bookingStatus) && booking.sampleStatus === 'PROCESSING'),
     [eligibleBookings],
   );
 
@@ -260,6 +285,24 @@ export const LabPartnerWorkspace: React.FC = () => {
     }
   };
 
+  const advanceSample = async (booking: LabEligibleBooking, status: LabSampleNextStatus, sampleType: LabSampleType) => {
+    const messages: Record<LabSampleNextStatus, [string, string]> = {
+      SAMPLE_COLLECTED: ['सैंपल एकत्र होने की पुष्टि दर्ज हुई।', 'Sample collection recorded.'],
+      RECEIVED_AT_LAB: ['सैंपल लैब में प्राप्त दर्ज हुआ।', 'Sample receipt at lab recorded.'],
+      PROCESSING: ['लैब जाँच शुरू दर्ज हुई।', 'Lab processing started.'],
+    };
+    const [hi, en] = messages[status];
+    await runAction(
+      `sample-${booking.bookingId}`,
+      () => labPartnerApi.updateSampleStatus(booking.bookingId, {
+        status,
+        sampleType,
+        collectionMode: booking.deliveryMode === 'CLINIC_OR_FACILITY' ? 'LAB_WALK_IN' : 'HOME_COLLECTION',
+      }),
+      t(hi, en),
+    );
+  };
+
   const createPayoutAccount = async (event: React.FormEvent) => {
     event.preventDefault();
     if (beneficiaryName.trim().length < 2 || !/^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/.test(upiId.trim())) {
@@ -343,19 +386,43 @@ export const LabPartnerWorkspace: React.FC = () => {
       {tab === 'bookings' && (
         <section className="card">
           <h3>{t('मरीजों की बुकिंग और रिपोर्ट', 'Patient Bookings & Reports')}</h3>
-          {eligibleBookings.length === 0 ? <p>{t('अभी कोई योग्य लैब बुकिंग नहीं है।', 'No eligible lab bookings yet.')}</p> : eligibleBookings.map((booking) => (
+          {eligibleBookings.length === 0 ? <p>{t('अभी कोई योग्य लैब बुकिंग नहीं है।', 'No eligible lab bookings yet.')}</p> : eligibleBookings.map((booking) => {
+            const nextStatus = nextLabSampleStep(booking.sampleStatus);
+            const selectedSampleType = sampleTypeInputs[booking.bookingId] ?? booking.sampleType ?? '';
+            const nextStatusLabel = nextStatus === 'SAMPLE_COLLECTED' ? t('सैंपल एकत्र दर्ज करें', 'Record sample collected') : nextStatus === 'RECEIVED_AT_LAB' ? t('लैब में प्राप्त दर्ज करें', 'Record received at lab') : nextStatus === 'PROCESSING' ? t('जाँच शुरू करें', 'Start processing') : '';
+            return (
             <article key={booking.bookingId} style={{ border: '1px solid var(--nitya-border)', borderRadius: '12px', padding: '1rem', marginBottom: '.75rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '.5rem' }}>
                 <strong>{booking.patientFullName} · {booking.patientCode}</strong><span className="badge badge-gold">{booking.bookingStatus}</span>
               </div>
               <p style={{ margin: '.4rem 0' }}>{booking.serviceTitle} · {new Date(booking.startDateTime).toLocaleString()}</p>
               <p style={{ margin: '.2rem 0', color: 'var(--nitya-text-secondary)' }}>{t('अपलोड रिपोर्ट:', 'Uploaded reports:')} {booking.uploadedReportCount}</p>
+              <div style={{ margin: '.6rem 0', padding: '.7rem', borderRadius: '10px', background: 'var(--nitya-surface, #f5f7f5)' }}>
+                <strong>{t('सैंपल की स्थिति:', 'Sample status:')} {labSampleStatusText(booking.sampleStatus, t)}</strong>
+                {(booking.sampleBarcode || booking.sampleTracking?.sampleBarcode) && <p style={{ margin: '.25rem 0 0' }}>{t('बारकोड:', 'Barcode:')} <code>{booking.sampleBarcode || booking.sampleTracking?.sampleBarcode}</code></p>}
+                {booking.bookingStatus === 'IN_PROGRESS' && nextStatus && !booking.sampleType && <div className="form-group" style={{ marginTop: '.5rem', maxWidth: '280px' }}>
+                  <label className="form-label" htmlFor={`lab-sample-type-${booking.bookingId}`}>{t('सैंपल का प्रकार', 'Sample type')}</label>
+                  <select id={`lab-sample-type-${booking.bookingId}`} className="form-input" value={selectedSampleType} onChange={(e) => setSampleTypeInputs((old) => ({ ...old, [booking.bookingId]: e.target.value as LabSampleType | '' }))}>
+                    <option value="">{t('प्रकार चुनें', 'Choose sample type')}</option>
+                    <option value="BLOOD">{t('रक्त', 'Blood')}</option>
+                    <option value="URINE">{t('मूत्र', 'Urine')}</option>
+                    <option value="SWAB">{t('स्वाब', 'Swab')}</option>
+                    <option value="STOOL">{t('मल', 'Stool')}</option>
+                    <option value="SPUTUM">{t('बलगम', 'Sputum')}</option>
+                    <option value="BIOPSY">{t('बायोप्सी', 'Biopsy')}</option>
+                    <option value="OTHER">{t('अन्य', 'Other')}</option>
+                  </select>
+                </div>}
+                {booking.bookingStatus === 'IN_PROGRESS' && nextStatus && <button type="button" className="btn btn-outline" style={{ marginTop: '.5rem' }} disabled={busyId === `sample-${booking.bookingId}` || (!selectedSampleType && !booking.sampleType)} onClick={() => void advanceSample(booking, nextStatus, selectedSampleType || booking.sampleType || 'BLOOD')}>{busyId === `sample-${booking.bookingId}` ? t('सेव हो रहा है...', 'Saving...') : nextStatusLabel}</button>}
+                {booking.sampleStatus === 'REPORT_READY' && booking.sampleTracking?.reportReadyAt && <p style={{ margin: '.25rem 0 0' }}>{t('रिपोर्ट तैयार:', 'Report ready:')} {new Date(booking.sampleTracking.reportReadyAt).toLocaleString()}</p>}
+                {booking.bookingStatus === 'IN_PROGRESS' && booking.sampleStatus !== 'REPORT_READY' && booking.sampleStatus !== 'REJECTED' && <p className="form-hint">{t('रिपोर्ट अपलोड करने से पहले सैंपल के सभी चरण पूरे करें।', 'Complete all sample steps before uploading the report.')}</p>}
+              </div>
               {booking.bookingStatus === 'CONFIRMED' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'ACCEPT')}>{t('बुकिंग स्वीकार करें', 'Accept booking')}</button>
                 <button type="button" className="btn btn-outline" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'REJECT')}>{t('अस्वीकार करें', 'Decline')}</button>
               </div>}
               {booking.bookingStatus === 'PARTNER_ACCEPTED' && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void startBooking(booking.bookingId)}>{t('काम शुरू करें', 'Start service')}</button>}
-              {booking.bookingStatus === 'IN_PROGRESS' && <button type="button" className="btn btn-primary" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void completeBooking(booking.bookingId)}>{t('काम पूरा करें', 'Complete service')}</button>}
+              {booking.bookingStatus === 'IN_PROGRESS' && booking.sampleStatus === 'REPORT_READY' && <button type="button" className="btn btn-primary" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void completeBooking(booking.bookingId)}>{t('काम पूरा करें', 'Complete service')}</button>}
               {booking.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION' && <div className="form-group" style={{ marginTop: '.6rem' }}>
                 <label className="form-label" htmlFor={`lab-otp-${booking.bookingId}`}>{t('मरीज का 6 अंकों का OTP', 'Patient 6-digit OTP')}</label>
                 <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
@@ -363,9 +430,10 @@ export const LabPartnerWorkspace: React.FC = () => {
                   <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void confirmBookingOtp(booking.bookingId)}>{t('OTP सत्यापित करें', 'Verify OTP')}</button>
                 </div>
               </div>}
-              {reportUploadStatuses.has(booking.bookingStatus) && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>}
+              {reportUploadStatuses.has(booking.bookingStatus) && booking.sampleStatus === 'PROCESSING' && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>}
             </article>
-          ))}
+            );
+          })}
           <div style={{ borderTop: '1px solid var(--nitya-border)', marginTop: '1rem', paddingTop: '1rem' }}>
             <h4>{t('मेडिकल रिपोर्ट अपलोड', 'Upload medical report')}</h4>
             <form onSubmit={uploadReport}>
@@ -375,7 +443,7 @@ export const LabPartnerWorkspace: React.FC = () => {
                   <option value="">{t('बुकिंग चुनें', 'Choose a booking')}</option>
                   {reportableBookings.map((b) => <option key={b.bookingId} value={b.bookingId}>{b.patientFullName} · {b.patientCode} · {b.serviceTitle}</option>)}
                 </select>
-                {reportableBookings.length === 0 && <p className="form-hint">{t('रिपोर्ट अपलोड करने से पहले बुकिंग स्वीकार करके काम शुरू करें।', 'Accept the booking and start the service before uploading a report.')}</p>}
+                {reportableBookings.length === 0 && <p className="form-hint">{t('सैंपल एकत्र, लैब में प्राप्त और जाँच जारी होने पर ही रिपोर्ट अपलोड कर सकते हैं।', 'Upload is available only after collection, lab receipt, and processing have been recorded.')}</p>}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
                 <div className="form-group"><label className="form-label" htmlFor="lab-report-title">{t('रिपोर्ट का नाम', 'Report title')}</label><input id="lab-report-title" className="form-input" value={reportTitle} onChange={(e) => setReportTitle(e.target.value)} placeholder="CBC Report" required /></div>
