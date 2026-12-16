@@ -33,7 +33,7 @@ describe('Secure refresh-token rotation', () => {
     const cookie = buildRefreshSessionCookie('opaque-refresh-secret', new Date(Date.now() + 60_000));
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Strict/);
-    assert.match(cookie, /Path=\\/api\\/v1\\/auth/);
+    assert.ok(cookie.includes('Path=/api/v1/auth'));
     assert.ok(cookie.includes('opaque-refresh-secret'));
   });
 
