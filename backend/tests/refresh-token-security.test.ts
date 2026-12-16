@@ -118,6 +118,23 @@ describe('Secure refresh-token rotation', () => {
     assert.ok(nextRow?.revokedAt, 'replacement token must be revoked after replay');
   });
 
+  it('allows only one concurrent rotation and revokes the family on the losing replay', async () => {
+    const initial = await authService.createRefreshSession('refresh-user-001');
+    const outcomes = await Promise.allSettled([
+      authService.rotateRefreshToken(initial.rawToken),
+      authService.rotateRefreshToken(initial.rawToken),
+    ]);
+    assert.equal(outcomes.filter((item) => item.status === 'fulfilled').length, 1);
+    assert.equal(outcomes.filter((item) => item.status === 'rejected').length, 1);
+    const success = outcomes.find((item): item is PromiseFulfilledResult<Awaited<ReturnType<typeof authService.rotateRefreshToken>>> => item.status === 'fulfilled');
+    assert.ok(success);
+    const cryptoUtil = (await import('../src/common/utils/crypto.util.js')).cryptoUtil;
+    const replacement = await prisma.refreshToken.findUnique({
+      where: { tokenHash: cryptoUtil.hashRefreshToken(success.value.rawToken) },
+    });
+    assert.ok(replacement?.revokedAt, 'concurrent replay must revoke the winning replacement token');
+  });
+
   it('rejects expired refresh credentials', async () => {
     const rawToken = (await import('../src/common/utils/crypto.util.js')).cryptoUtil.generateRefreshToken();
     await prisma.refreshToken.create({
