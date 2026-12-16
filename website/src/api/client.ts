@@ -99,29 +99,94 @@ export function prewarmBackendHealth(): void {
     });
 }
 
-let refreshRequestInFlight: Promise<boolean> | null = null;
+type BrowserRefreshResult =
+  | { status: 'refreshed' }
+  | { status: 'invalid' }
+  | { status: 'rejected'; error: ApiClientError }
+  | { status: 'transient'; error: ApiClientError };
 
-/** Uses only the HttpOnly refresh cookie; no refresh credential is exposed to JavaScript. */
-async function refreshBrowserAccessToken(): Promise<boolean> {
+let refreshRequestInFlight: Promise<BrowserRefreshResult> | null = null;
+
+/**
+ * Uses only the HttpOnly refresh cookie; no refresh credential is exposed to JavaScript.
+ * A definitive 401 means the refresh credential is no longer usable. Network, 5xx,
+ * malformed responses, and CSRF/origin rejections must not silently log the user out.
+ */
+async function refreshBrowserAccessToken(): Promise<BrowserRefreshResult> {
   if (refreshRequestInFlight) return refreshRequestInFlight;
-  const csrfToken = readCsrfCookie();
-  if (!csrfToken) return false;
 
-  refreshRequestInFlight = (async () => {
+  const csrfToken = readCsrfCookie();
+  if (!csrfToken) {
+    return {
+      status: 'rejected',
+      error: new ApiClientError({
+        message: 'सुरक्षा सत्यापन उपलब्ध नहीं है। पेज रीफ्रेश करके पुनः प्रयास करें। (Security verification is unavailable. Refresh the page and try again.)',
+        statusCode: 403,
+        errorCode: 'REFRESH_CSRF_MISSING',
+      }),
+    };
+  }
+
+  refreshRequestInFlight = (async (): Promise<BrowserRefreshResult> => {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
         headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken },
         credentials: 'same-origin',
       });
-      if (!response.ok) return false;
-      const payload = (await response.json()) as ApiEnvelope<{ accessToken?: string }>;
+
+      if (response.status === 401) return { status: 'invalid' };
+      if (response.status === 403) {
+        return {
+          status: 'rejected',
+          error: new ApiClientError({
+            message: 'सुरक्षा सत्यापन असफल हुआ। कृपया पेज रीफ्रेश करके पुनः प्रयास करें। (Refresh was blocked by a security check. Reload and try again.)',
+            statusCode: 403,
+            errorCode: 'REFRESH_SECURITY_REJECTED',
+          }),
+        };
+      }
+      if (!response.ok) {
+        return {
+          status: 'transient',
+          error: new ApiClientError({
+            message: 'सत्र सत्यापित करने वाला सर्वर अभी उपलब्ध नहीं है। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (Session recovery is temporarily unavailable. Your session has been preserved; please retry.)',
+            statusCode: response.status,
+            errorCode: `REFRESH_HTTP_${response.status}`,
+          }),
+        };
+      }
+
+      let payload: ApiEnvelope<{ accessToken?: string }> | null = null;
+      try {
+        payload = (await response.json()) as ApiEnvelope<{ accessToken?: string }>;
+      } catch {
+        payload = null;
+      }
       const accessToken = payload?.data?.accessToken;
-      if (!payload?.success || !accessToken) return false;
+      if (!payload?.success || !accessToken) {
+        return {
+          status: 'transient',
+          error: new ApiClientError({
+            message: 'सर्वर से सत्र सत्यापन का सही उत्तर नहीं मिला। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (Invalid session recovery response. Your session has been preserved; please retry.)',
+            statusCode: 502,
+            errorCode: 'REFRESH_INVALID_RESPONSE',
+          }),
+        };
+      }
+
       setInMemoryAccessToken(accessToken);
-      return true;
+      return { status: 'refreshed' };
     } catch {
-      return false;
+      return {
+        status: 'transient',
+        error: new ApiClientError({
+          message: 'इंटरनेट या सर्वर की अस्थायी समस्या के कारण सत्र सत्यापित नहीं हो सका। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (A temporary network/server issue prevented session recovery. Your session has been preserved; please retry.)',
+          statusCode: 0,
+          errorCode: 'REFRESH_NETWORK_ERROR',
+          isNetworkError: true,
+        }),
+      };
     } finally {
       refreshRequestInFlight = null;
     }
@@ -278,8 +343,13 @@ export async function apiRequest<T>(
       '/auth/change-password',
     ]);
     if (response.status === 401 && !refreshExcludedPaths.has(normalizedPath)) {
-      const refreshed = await refreshBrowserAccessToken();
-      if (refreshed) {
+      const refreshResult = await refreshBrowserAccessToken();
+      if (refreshResult.status === 'transient' || refreshResult.status === 'rejected') {
+        // Preserve the current in-memory session for retryable outages and security
+        // rejections. Only a definitive refresh 401 may fall through to logout handling.
+        throw refreshResult.error;
+      }
+      if (refreshResult.status === 'refreshed') {
         if (inMemoryAccessToken) {
           headers.Authorization = `Bearer ${inMemoryAccessToken}`;
         }
