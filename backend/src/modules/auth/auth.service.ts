@@ -226,11 +226,34 @@ export class AuthService {
     };
   }
 
+  private lastRefreshTokenCleanupAtMs = 0;
+  private static readonly REFRESH_TOKEN_CLEANUP_INTERVAL_MS = 15 * 60 * 1000;
+
+  /** Remove expired rows only after their replay-detection window has ended. */
+  async pruneExpiredRefreshTokens(now: Date = new Date(), force = false): Promise<number> {
+    const currentMs = now.getTime();
+    if (
+      !force &&
+      this.lastRefreshTokenCleanupAtMs > 0 &&
+      currentMs - this.lastRefreshTokenCleanupAtMs < AuthService.REFRESH_TOKEN_CLEANUP_INTERVAL_MS
+    ) {
+      return 0;
+    }
+    this.lastRefreshTokenCleanupAtMs = currentMs;
+    try {
+      const result = await prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: now } } });
+      return result.count;
+    } catch {
+      return 0;
+    }
+  }
+
   /**
    * Creates a new refresh-token family for a browser session. Raw tokens are returned
    * only to the route layer for an HttpOnly cookie and are never included in JSON responses.
    */
   async createRefreshSession(userId: string): Promise<{ rawToken: string; expiresAt: Date }> {
+    await this.pruneExpiredRefreshTokens();
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user || !user.isActive) {
       throw AppError.unauthorized('Active user account required', ErrorCodes.UNAUTHORIZED);
@@ -259,6 +282,7 @@ export class AuthService {
     if (!rawToken || rawToken.length < 40 || rawToken.length > 128) {
       throw AppError.unauthorized('Refresh session is invalid or expired', ErrorCodes.UNAUTHORIZED);
     }
+    await this.pruneExpiredRefreshTokens();
     const tokenHash = cryptoUtil.hashRefreshToken(rawToken);
     const now = new Date();
     const outcome = await prisma.$transaction(async (tx) => {
