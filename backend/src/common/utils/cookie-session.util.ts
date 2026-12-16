@@ -115,7 +115,7 @@ export function buildAuthSessionCookies(
 
   const csrfCookie = `${NITYAAYU_CSRF_COOKIE}=${encodeURIComponent(
     csrfToken
-  )}; Path=/; Max-Age=${maxAge}; SameSite=Strict${secureFlag}`;
+  )}; Path=/; Max-Age=${csrfMaxAge}; SameSite=Strict${secureFlag}`;
 
   return [sessionCookie, csrfCookie];
 }
@@ -179,6 +179,15 @@ export function setAuthSessionCookies(
   const cookies = buildAuthSessionCookies(accessToken, csrfToken, req);
   res.setHeader('Set-Cookie', cookies);
   return csrfToken;
+}
+
+/** Clears only the expired access cookie, preserving the CSRF cookie needed by refresh. */
+export function clearExpiredAccessSessionCookie(res: Response, req?: Request): void {
+  const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
+  const epoch = 'Thu, 01 Jan 1970 00:00:00 GMT';
+  res.setHeader('Set-Cookie', [
+    `${NITYAAYU_SESSION_COOKIE}=; Path=/api/v1; Max-Age=0; Expires=${epoch}; HttpOnly; SameSite=Strict${secureFlag}`,
+  ]);
 }
 
 /**
