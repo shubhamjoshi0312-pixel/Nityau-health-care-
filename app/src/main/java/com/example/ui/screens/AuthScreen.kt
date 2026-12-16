@@ -389,7 +389,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
               Text(
-                text = if (isHindi) "आयुव्द्वार स्वास्थ्य सेवा" else "AYUVDWAR Healthcare",
+                text = if (isHindi) "आयुव्द्वार • CARE WITH TRUST" else "AYUVDWAR • CARE WITH TRUST",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
               )
               Text(
