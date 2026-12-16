@@ -122,7 +122,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const selectionByCode = useMemo(() => new Map(selections.map((item) => [item.serviceCode, item])), [selections]);
 
   const reportableBookings = useMemo(
-    () => eligibleBookings.filter((booking) => reportUploadStatuses.has(booking.bookingStatus)),
+    () => eligibleBookings.filter((booking) => reportUploadStatuses.has(booking.bookingStatus) && booking.sampleStatus === 'TESTING_IN_PROGRESS'),
     [eligibleBookings],
   );
 
@@ -392,7 +392,7 @@ export const LabPartnerWorkspace: React.FC = () => {
                   <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void confirmBookingOtp(booking.bookingId)}>{t('OTP सत्यापित करें', 'Verify OTP')}</button>
                 </div>
               </div>}
-              {reportUploadStatuses.has(booking.bookingStatus) && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>}
+              {reportUploadStatuses.has(booking.bookingStatus) && booking.sampleStatus === 'TESTING_IN_PROGRESS' && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>}
             </article>
             );
           })}
@@ -405,7 +405,7 @@ export const LabPartnerWorkspace: React.FC = () => {
                   <option value="">{t('बुकिंग चुनें', 'Choose a booking')}</option>
                   {reportableBookings.map((b) => <option key={b.bookingId} value={b.bookingId}>{b.patientFullName} · {b.patientCode} · {b.serviceTitle}</option>)}
                 </select>
-                {reportableBookings.length === 0 && <p className="form-hint">{t('रिपोर्ट अपलोड करने से पहले बुकिंग स्वीकार करके काम शुरू करें।', 'Accept the booking and start the service before uploading a report.')}</p>}
+                {reportableBookings.length === 0 && <p className="form-hint">{t('रिपोर्ट से पहले सैंपल लिया गया, लैब में प्राप्त और जाँच शुरू दर्ज करें।', 'Record sample collection, lab receipt, and testing start before uploading a report.')}</p>}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
                 <div className="form-group"><label className="form-label" htmlFor="lab-report-title">{t('रिपोर्ट का नाम', 'Report title')}</label><input id="lab-report-title" className="form-input" value={reportTitle} onChange={(e) => setReportTitle(e.target.value)} placeholder="CBC Report" required /></div>
