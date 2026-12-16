@@ -5,6 +5,8 @@ import { createApp } from '../src/app.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { authService } from '../src/modules/auth/auth.service.js';
+import { adminService } from '../src/modules/admin/admin.service.js';
+import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 
 describe('Secure refresh-token rotation', () => {
@@ -151,6 +153,49 @@ describe('Secure refresh-token rotation', () => {
       },
     });
     await assert.rejects(() => authService.rotateRefreshToken(rawToken), /invalid or expired/i);
+  });
+
+  it('revokes all refresh sessions when a user changes their password', async () => {
+    const credentials = await cryptoUtil.hashPassword('CurrentPassword123!');
+    testPrismaAdapter.seedTestUser({
+      id: 'refresh-user-001',
+      mobile: '9000000001',
+      role: UserRole.PATIENT,
+      fullName: 'Refresh Test Patient',
+      passwordHash: credentials.hash,
+      passwordSalt: credentials.salt,
+    });
+    const first = await authService.createRefreshSession('refresh-user-001');
+    const second = await authService.createRefreshSession('refresh-user-001');
+    const changed = await authService.changePassword(
+      { id: 'refresh-user-001', jti: 'refresh-password-change-jti' },
+      { currentPassword: 'CurrentPassword123!', newPassword: 'NewPassword456!' }
+    );
+    assert.equal(changed.user.id, 'refresh-user-001');
+    const rows = await Promise.all([
+      prisma.refreshToken.findUnique({ where: { tokenHash: cryptoUtil.hashRefreshToken(first.rawToken) } }),
+      prisma.refreshToken.findUnique({ where: { tokenHash: cryptoUtil.hashRefreshToken(second.rawToken) } }),
+    ]);
+    assert.ok(rows.every((row) => Boolean(row?.revokedAt)));
+  });
+
+  it('revokes all refresh sessions when an administrator deactivates an account', async () => {
+    testPrismaAdapter.seedTestUser({
+      id: 'refresh-super-admin',
+      mobile: '9000000099',
+      role: UserRole.SUPER_ADMIN,
+      fullName: 'Refresh Test Admin',
+    });
+    const session = await authService.createRefreshSession('refresh-user-001');
+    await adminService.updateUserStatus(
+      { id: 'refresh-super-admin', role: UserRole.SUPER_ADMIN },
+      'refresh-user-001',
+      { isActive: false, reason: 'Security test account deactivation' }
+    );
+    const row = await prisma.refreshToken.findUnique({
+      where: { tokenHash: cryptoUtil.hashRefreshToken(session.rawToken) },
+    });
+    assert.ok(row?.revokedAt);
   });
 
   it('revokes every active refresh family after password change session revocation request', async () => {
