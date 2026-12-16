@@ -70,5 +70,37 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
 
-      - name: Assemble debug APK with offline-safe API configuration
+      - name: Assemble staging-connected debug APK
+        env:
+          NITYAAYU_API_BASE_URL: 'https://nityaayu-backend-staging.onrender.com'
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify release build is blocked without dedicated signing secrets
+        shell: bash
+        run: |
+          if ./gradlew --no-daemon :app:assembleRelease; then
+            echo "ERROR: Release build unexpectedly succeeded without dedicated signing secrets."
+            exit 1
+          else
+            echo "PASS: Release build correctly refused to use a debug keystore."
+          fi
+
+      - name: Upload Android test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AYUVDWAR-android-pr-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload installable staging debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AYUVDWAR-staging-connected-debug-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
