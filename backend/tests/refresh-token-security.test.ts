@@ -114,15 +114,28 @@ describe('Secure refresh-token rotation', () => {
     }
   });
 
-  it('honors configured refresh-session expiry durations', async () => {
+  it('honors valid refresh-session durations, defaults invalid values, and clamps boundaries', async () => {
     const previousExpiry = process.env.JWT_REFRESH_EXPIRES_IN;
+    const cases = [
+      { configured: '7d', expectedMs: 7 * 24 * 60 * 60 * 1000 },
+      { configured: '12h', expectedMs: 12 * 60 * 60 * 1000 },
+      { configured: '30m', expectedMs: 30 * 60 * 1000 },
+      { configured: '60s', expectedMs: 60 * 1000 },
+      { configured: 'invalid-duration', expectedMs: 30 * 24 * 60 * 60 * 1000 },
+      { configured: '30s', expectedMs: 60 * 1000 },
+      { configured: '120d', expectedMs: 90 * 24 * 60 * 60 * 1000 },
+    ];
     try {
-      process.env.JWT_REFRESH_EXPIRES_IN = '7d';
-      const before = Date.now();
-      const session = await authService.createRefreshSession('refresh-user-001');
-      const actualDuration = session.expiresAt.getTime() - before;
-      const expectedDuration = 7 * 24 * 60 * 60 * 1000;
-      assert.ok(Math.abs(actualDuration - expectedDuration) < 5_000);
+      for (const testCase of cases) {
+        process.env.JWT_REFRESH_EXPIRES_IN = testCase.configured;
+        const before = Date.now();
+        const session = await authService.createRefreshSession('refresh-user-001');
+        const actualDuration = session.expiresAt.getTime() - before;
+        assert.ok(
+          Math.abs(actualDuration - testCase.expectedMs) < 5_000,
+          `expected ${testCase.configured} to resolve to ${testCase.expectedMs}ms, got ${actualDuration}ms`
+        );
+      }
     } finally {
       if (previousExpiry === undefined) delete process.env.JWT_REFRESH_EXPIRES_IN;
       else process.env.JWT_REFRESH_EXPIRES_IN = previousExpiry;
