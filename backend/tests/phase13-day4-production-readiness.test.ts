@@ -67,6 +67,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
         NODE_ENV: 'production',
         DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu?sslmode=require',
         JWT_ACCESS_SECRET: 'a'.repeat(64),
+        JWT_REFRESH_SECRET: 'b'.repeat(64),
         SMS_OTP_PROVIDER: 'DISABLED',
       })
     );
