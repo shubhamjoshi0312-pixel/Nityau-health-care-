@@ -806,6 +806,24 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(crossLabUpload.status, 403);
 
+    const reportBeforeProcessing = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUserA.token,
+        body: {
+          bookingId: bookingForLabA.id,
+          title: 'Premature CBC Report',
+          reportDate: '2026-11-21',
+          fileName: 'premature_cbc.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+        },
+      }
+    );
+    assert.equal(reportBeforeProcessing.status, 422);
+
     const crossLabSampleUpdate = await sendRequest(
       baseUrl,
       'POST',
@@ -857,6 +875,17 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(processingSample.status, 200);
     assert.equal(processingSample.body.data.status, 'PROCESSING');
+
+    const labBookings = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/medical-records/eligible-bookings',
+      { token: labUserA.token }
+    );
+    assert.equal(labBookings.status, 200);
+    const trackedBooking = labBookings.body.data.items.find((item: any) => item.bookingId === bookingForLabA.id);
+    assert.equal(trackedBooking.sampleStatus, 'PROCESSING');
+    assert.equal(trackedBooking.sampleBarcode, collectedSample.body.data.sampleBarcode);
 
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
@@ -912,6 +941,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(patientRecordsRes.body.data.items[0].sampleStatus, 'REPORT_READY');
     assert.equal(patientRecordsRes.body.data.items[0].sampleBarcode, savedSample?.sampleBarcode);
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].status, 'REPORT_READY');
 
   });
 
