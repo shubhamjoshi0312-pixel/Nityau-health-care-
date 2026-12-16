@@ -427,7 +427,7 @@ fun AuthScreen(
         .padding(horizontal = 20.dp, vertical = 16.dp),
       horizontalAlignment = Alignment.CenterHorizontally
     ) {
-      // Official NityaAyu Healthcare Brand Logo Splash & Login/Signup Hero Banner
+      // Official AYUVDWAR Healthcare Brand Logo Splash & Login/Signup Hero Banner
       NityaAyuOfficialBrandHeroCard(
         isHindi = isHindi,
         modifier = Modifier.padding(bottom = 12.dp)
