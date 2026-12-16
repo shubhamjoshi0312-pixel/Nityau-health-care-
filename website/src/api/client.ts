@@ -127,56 +127,46 @@ const refreshBrowserAccessToken = createSingleFlight(async (): Promise<BrowserRe
   }
 
   try {
-      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
-        method: 'POST',
-        headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken },
-        credentials: 'same-origin',
-      });
+    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken },
+      credentials: 'same-origin',
+    });
 
-      let payload: unknown = null;
-      if (response.status >= 200 && response.status < 300) {
-        try {
-          payload = await response.json();
-        } catch {
-          payload = null;
-        }
+    let payload: unknown = null;
+    if (response.status >= 200 && response.status < 300) {
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
       }
+    }
 
-      const classification = classifyRefreshResponse(response.status, payload);
-      if (classification.status === 'invalid') return { status: 'invalid' };
-      if (classification.status === 'rejected') {
-        return {
-          status: 'rejected',
-          error: new ApiClientError({
-            message: 'सुरक्षा सत्यापन असफल हुआ। कृपया पेज रीफ्रेश करके पुनः प्रयास करें। (Refresh was blocked by a security check. Reload and try again.)',
-            statusCode: 403,
-            errorCode: 'REFRESH_SECURITY_REJECTED',
-          }),
-        };
-      }
-      if (classification.status === 'transient') {
-        return {
-          status: 'transient',
-          error: new ApiClientError({
-            message: 'सत्र सत्यापित करने वाला सर्वर अभी उपलब्ध नहीं है। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (Session recovery is temporarily unavailable. Your session has been preserved; please retry.)',
-            statusCode: response.status >= 500 ? response.status : 502,
-            errorCode: `REFRESH_HTTP_${response.status}`,
-          }),
-        };
-      }
-
-      setInMemoryAccessToken(classification.accessToken);
-      return { status: 'refreshed' };
-    } catch {
+    const classification = classifyRefreshResponse(response.status, payload);
+    if (classification.status === 'invalid') return { status: 'invalid' };
+    if (classification.status === 'rejected') {
+      return {
+        status: 'rejected',
+        error: new ApiClientError({
+          message: 'सुरक्षा सत्यापन असफल हुआ। कृपया पेज रीफ्रेश करके पुनः प्रयास करें। (Refresh was blocked by a security check. Reload and try again.)',
+          statusCode: 403,
+          errorCode: 'REFRESH_SECURITY_REJECTED',
+        }),
+      };
+    }
+    if (classification.status === 'transient') {
       return {
         status: 'transient',
         error: new ApiClientError({
-          message: 'इंटरनेट या सर्वर की अस्थायी समस्या के कारण सत्र सत्यापित नहीं हो सका। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (A temporary network/server issue prevented session recovery. Your session has been preserved; please retry.)',
-          statusCode: 0,
-          errorCode: 'REFRESH_NETWORK_ERROR',
-          isNetworkError: true,
+          message: 'सत्र सत्यापित करने वाला सर्वर अभी उपलब्ध नहीं है। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (Session recovery is temporarily unavailable. Your session has been preserved; please retry.)',
+          statusCode: response.status >= 500 ? response.status : 502,
+          errorCode: `REFRESH_HTTP_${response.status}`,
         }),
       };
+    }
+
+    setInMemoryAccessToken(classification.accessToken);
+    return { status: 'refreshed' };
   } catch {
     return {
       status: 'transient',
