@@ -10,6 +10,7 @@ import {
   PartnerVerificationStatus,
 } from '@prisma/client';
 import { AppError as BaseAppError } from '../../common/errors/app-error.js';
+import { decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
 import { type ErrorCode, ErrorCodes } from '../../common/errors/error-codes.js';
 
 class AppError extends BaseAppError {
@@ -19,13 +20,14 @@ class AppError extends BaseAppError {
 }
 import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
-import { prisma } from '../../database/prisma.js';
+import { prisma, runSerializableTransaction } from '../../database/prisma.js';
 import { patientService } from '../patient/patient.service.js';
 import { googleDriveStorageProvider } from './google-drive-storage.provider.js';
 import {
   createMedicalDocumentShareSchema,
   decodeAndVerifyMedicalFileBytes,
   listPatientMedicalRecordsQuerySchema,
+  updateLabSampleStatusSchema,
   parseOrThrowMedicalValidation,
   revokeGoogleDriveStorageSchema,
   sanitizeMedicalFileName,
@@ -93,6 +95,79 @@ export class MedicalRecordsService {
         403
       );
     }
+  }
+
+  private parseSampleEventHistory(rawJson: unknown): Array<Record<string, any>> {
+    if (typeof rawJson !== 'string' || !rawJson.trim()) return [];
+    try {
+      const parsed = JSON.parse(rawJson);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private decryptSampleField(value: unknown): string | null {
+    if (typeof value !== 'string' || !value) return null;
+    if (!/^(v1|v2):/.test(value)) return value;
+    try {
+      return decryptFieldAes256Gcm(value);
+    } catch {
+      return null;
+    }
+  }
+
+  private encryptSampleField(value: string | null | undefined): string | null {
+    const normalized = value?.trim();
+    return normalized ? encryptFieldAes256Gcm(normalized) : null;
+  }
+
+  private formatSampleTrackingResponse(row: Record<string, any> | null | undefined) {
+    if (!row) return null;
+    const toIso = (value: unknown) =>
+      value instanceof Date
+        ? value.toISOString()
+        : typeof value === 'string' && value.trim()
+          ? value
+          : null;
+    const eventHistory = this.parseSampleEventHistory(row.eventHistoryJson).map((event) => ({
+      id: String(event.id ?? ''),
+      status: event.status,
+      sampleBarcode: event.sampleBarcode,
+      sampleType: event.sampleType,
+      reason: this.decryptSampleField(event.reasonEncrypted ?? event.reason),
+      notes: this.decryptSampleField(event.notesEncrypted ?? event.notes),
+      collectorName: this.decryptSampleField(event.collectorNameEncrypted ?? event.collectorName),
+      actorUserId: String(event.actorUserId ?? ''),
+      actorName: String(event.actorName ?? ''),
+      timestamp: String(event.timestamp ?? ''),
+    }));
+    return {
+      id: row.id,
+      bookingId: row.marketplaceBookingId,
+      marketplaceBookingId: row.marketplaceBookingId,
+      partnerProfileId: row.partnerProfileId,
+      labPartnerProfileId: row.partnerProfileId,
+      patientId: row.patientId,
+      patientUserId: row.patientUserId,
+      sampleType: row.sampleType ?? 'BLOOD',
+      sampleBarcode: row.sampleBarcode,
+      collectionMode: row.collectionMode ?? 'HOME_COLLECTION',
+      collectorName: this.decryptSampleField(row.collectorNameEncrypted ?? row.collectorName),
+      collectorMobile: this.decryptSampleField(row.collectorMobileEncrypted ?? row.collectorMobile),
+      collectionAddress: this.decryptSampleField(row.collectionAddressEncrypted ?? row.collectionAddress),
+      collectionNotes: this.decryptSampleField(row.collectionNotesEncrypted ?? row.collectionNotes),
+      status: row.status,
+      statusReason: this.decryptSampleField(row.statusReasonEncrypted ?? row.statusReason),
+      collectedAt: toIso(row.collectedAt),
+      receivedAtLabAt: toIso(row.receivedAtLabAt),
+      processingStartedAt: toIso(row.processingStartedAt),
+      reportReadyAt: toIso(row.reportReadyAt),
+      recollectionRequiredAt: toIso(row.recollectionRequiredAt),
+      rejectedAt: toIso(row.rejectedAt),
+      eventHistory,
+      updatedAt: toIso(row.updatedAt),
+    };
   }
 
   private async resolvePatientRecordForUser(userId: string) {
