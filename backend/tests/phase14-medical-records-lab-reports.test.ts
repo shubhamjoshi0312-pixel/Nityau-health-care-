@@ -910,6 +910,24 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(validLabUpload.body.data.sourceType, 'LAB_PARTNER_UPLOADED');
     assert.equal(validLabUpload.body.data.isLabVerifiedReport, true);
 
+    const duplicateLabUpload = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUserA.token,
+        body: {
+          bookingId: bookingForLabA.id,
+          title: 'Duplicate CBC Report',
+          reportDate: '2026-11-21',
+          fileName: 'duplicate_cbc.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+        },
+      }
+    );
+    assert.equal(duplicateLabUpload.status, 409);
+
     const savedSample = await prisma.labSampleTracking.findUnique({
       where: { marketplaceBookingId: bookingForLabA.id },
     });
