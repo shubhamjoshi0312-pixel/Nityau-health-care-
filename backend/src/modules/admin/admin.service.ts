@@ -524,6 +524,13 @@ export class AdminService {
           data: { isActive: input.isActive },
         });
 
+        if (currentTarget.isActive && !input.isActive) {
+          await tx.refreshToken.updateMany({
+            where: { userId: currentTarget.id, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+        }
+
         if (currentTargetRole === UserRole.SUPER_ADMIN && !input.isActive) {
           const remainingActiveSuperAdmins = await tx.user.count({
             where: { role: UserRole.SUPER_ADMIN, isActive: true },
