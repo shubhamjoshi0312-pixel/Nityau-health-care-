@@ -268,7 +268,7 @@ Render के **Free Web Service** प्लान में वेब डैश
 3. **APK फ़ाइल का स्थान**:
    - `app/build/outputs/apk/debug/app-debug.apk`
 4. **महत्वपूर्ण जाँच**:
-   - जब आप फ़ोन पर ऐप खोलेंगे, तो कनेक्शन बैनर पर **"Connected to Verified NityaAyu Backend Server"** दिखना चाहिए (न कि "Local Offline Development Mode")।
+   - जब आप फ़ोन पर ऐप खोलेंगे, तो कनेक्शन बैनर पर **"Connected to Verified AYUVDWAR Backend Server"** दिखना चाहिए (न कि "Local Offline Development Mode")।
 
 ---
 
