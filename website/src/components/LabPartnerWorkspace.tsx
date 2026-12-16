@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '../api/client';
-import { labPartnerApi, type LabEligibleBooking, type LabMasterTest, type LabSampleStatus, type LabTestSelection } from '../api/lab-partner.api';
+import { labPartnerApi, type LabEligibleBooking, type LabMasterTest, type LabTestSelection } from '../api/lab-partner.api';
 import { partnerApi } from '../api/partner.api';
 import type { PartnerWorkspaceOverview } from '../api/types';
 import { useLanguage } from '../context/LanguageContext';
