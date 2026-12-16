@@ -1,3 +1,5 @@
+import { classifyRefreshResponse } from './refresh-result.js';
+
 /**
  * NityaAyu / AYUVDWAR Healthcare Website — Secure API Client
  *
@@ -135,8 +137,18 @@ async function refreshBrowserAccessToken(): Promise<BrowserRefreshResult> {
         credentials: 'same-origin',
       });
 
-      if (response.status === 401) return { status: 'invalid' };
-      if (response.status === 403) {
+      let payload: unknown = null;
+      if (response.status >= 200 && response.status < 300) {
+        try {
+          payload = await response.json();
+        } catch {
+          payload = null;
+        }
+      }
+
+      const classification = classifyRefreshResponse(response.status, payload);
+      if (classification.status === 'invalid') return { status: 'invalid' };
+      if (classification.status === 'rejected') {
         return {
           status: 'rejected',
           error: new ApiClientError({
@@ -146,36 +158,18 @@ async function refreshBrowserAccessToken(): Promise<BrowserRefreshResult> {
           }),
         };
       }
-      if (!response.ok) {
+      if (classification.status === 'transient') {
         return {
           status: 'transient',
           error: new ApiClientError({
             message: 'सत्र सत्यापित करने वाला सर्वर अभी उपलब्ध नहीं है। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (Session recovery is temporarily unavailable. Your session has been preserved; please retry.)',
-            statusCode: response.status,
+            statusCode: response.status >= 500 ? response.status : 502,
             errorCode: `REFRESH_HTTP_${response.status}`,
           }),
         };
       }
 
-      let payload: ApiEnvelope<{ accessToken?: string }> | null = null;
-      try {
-        payload = (await response.json()) as ApiEnvelope<{ accessToken?: string }>;
-      } catch {
-        payload = null;
-      }
-      const accessToken = payload?.data?.accessToken;
-      if (!payload?.success || !accessToken) {
-        return {
-          status: 'transient',
-          error: new ApiClientError({
-            message: 'सर्वर से सत्र सत्यापन का सही उत्तर नहीं मिला। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (Invalid session recovery response. Your session has been preserved; please retry.)',
-            statusCode: 502,
-            errorCode: 'REFRESH_INVALID_RESPONSE',
-          }),
-        };
-      }
-
-      setInMemoryAccessToken(accessToken);
+      setInMemoryAccessToken(classification.accessToken);
       return { status: 'refreshed' };
     } catch {
       return {
