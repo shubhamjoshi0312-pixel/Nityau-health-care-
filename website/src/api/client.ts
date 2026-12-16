@@ -1,4 +1,5 @@
 import { classifyRefreshResponse } from './refresh-result.js';
+import { createSingleFlight } from './refresh-single-flight.js';
 
 /**
  * NityaAyu / AYUVDWAR Healthcare Website — Secure API Client
@@ -107,16 +108,12 @@ type BrowserRefreshResult =
   | { status: 'rejected'; error: ApiClientError }
   | { status: 'transient'; error: ApiClientError };
 
-let refreshRequestInFlight: Promise<BrowserRefreshResult> | null = null;
-
 /**
  * Uses only the HttpOnly refresh cookie; no refresh credential is exposed to JavaScript.
  * A definitive 401 means the refresh credential is no longer usable. Network, 5xx,
  * malformed responses, and CSRF/origin rejections must not silently log the user out.
  */
-async function refreshBrowserAccessToken(): Promise<BrowserRefreshResult> {
-  if (refreshRequestInFlight) return refreshRequestInFlight;
-
+const refreshBrowserAccessToken = createSingleFlight(async (): Promise<BrowserRefreshResult> => {
   const csrfToken = readCsrfCookie();
   if (!csrfToken) {
     return {
@@ -129,8 +126,7 @@ async function refreshBrowserAccessToken(): Promise<BrowserRefreshResult> {
     };
   }
 
-  refreshRequestInFlight = (async (): Promise<BrowserRefreshResult> => {
-    try {
+  try {
       const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
         headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken },
@@ -181,12 +177,18 @@ async function refreshBrowserAccessToken(): Promise<BrowserRefreshResult> {
           isNetworkError: true,
         }),
       };
-    } finally {
-      refreshRequestInFlight = null;
-    }
-  })();
-  return refreshRequestInFlight;
-}
+  } catch {
+    return {
+      status: 'transient',
+      error: new ApiClientError({
+        message: 'इंटरनेट या सर्वर की अस्थायी समस्या के कारण सत्र सत्यापित नहीं हो सका। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (A temporary network/server issue prevented session recovery. Your session has been preserved; please retry.)',
+        statusCode: 0,
+        errorCode: 'REFRESH_NETWORK_ERROR',
+        isNetworkError: true,
+      }),
+    };
+  }
+});
 
 function readCsrfCookie(): string | null {
   if (typeof document === 'undefined' || !document.cookie) {
