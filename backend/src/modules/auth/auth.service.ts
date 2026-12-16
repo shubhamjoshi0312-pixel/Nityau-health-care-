@@ -310,7 +310,7 @@ export class AuthService {
         data: { replacedByTokenId: next.id },
       });
       return { kind: 'rotated' as const, user, familyId: current.familyId, rawToken: nextRawToken, expiresAt };
-    }, { isolationLevel: 'Serializable' });
+    }, { isolationLevel: 'ReadCommitted' });
 
     if (outcome.kind === 'replay') {
       await auditService.record({
