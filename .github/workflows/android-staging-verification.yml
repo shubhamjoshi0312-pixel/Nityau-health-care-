@@ -1,22 +1,6 @@
-name: Android Staging Pull Request Verification
+name: Android Staging Verification
 
 on:
-  pull_request:
-    branches:
-      - staging/render-free-backend
-    paths:
-      - 'app/**'
-      - 'backend/src/modules/auth/**'
-      - 'backend/src/config/env.ts'
-      - 'backend/src/utils/crypto.util.ts'
-      - 'backend/src/app.ts'
-      - 'gradle/**'
-      - 'gradlew'
-      - 'gradlew.bat'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android-staging-verification.yml'
   push:
     branches:
       - staging/render-free-backend
