@@ -6,6 +6,10 @@ on:
       - staging/render-free-backend
     paths:
       - 'app/**'
+      - 'backend/src/modules/auth/**'
+      - 'backend/src/config/env.ts'
+      - 'backend/src/utils/crypto.util.ts'
+      - 'backend/src/app.ts'
       - 'gradle/**'
       - 'gradlew'
       - 'gradlew.bat'
