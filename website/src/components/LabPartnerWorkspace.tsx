@@ -384,7 +384,8 @@ export const LabPartnerWorkspace: React.FC = () => {
                 <button type="button" className="btn btn-outline" disabled={busyId === booking.bookingId} onClick={() => void respond(booking.bookingId, 'REJECT')}>{t('अस्वीकार करें', 'Decline')}</button>
               </div>}
               {booking.bookingStatus === 'PARTNER_ACCEPTED' && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void startBooking(booking.bookingId)}>{t('काम शुरू करें', 'Start service')}</button>}
-              {booking.bookingStatus === 'IN_PROGRESS' && <button type="button" className="btn btn-primary" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void completeBooking(booking.bookingId)}>{t('काम पूरा करें', 'Complete service')}</button>}
+              {booking.bookingStatus === 'IN_PROGRESS' && booking.sampleStatus === 'REPORT_READY' && <button type="button" className="btn btn-primary" style={{ marginTop: '.6rem' }} disabled={busyId === booking.bookingId} onClick={() => void completeBooking(booking.bookingId)}>{t('काम पूरा करें', 'Complete service')}</button>}
+              {booking.bookingStatus === 'IN_PROGRESS' && booking.sampleStatus !== 'REPORT_READY' && <p className="form-hint">{t('काम पूरा करने से पहले सैंपल की पूरी प्रक्रिया और रिपोर्ट अपलोड करें।', 'Finish sample tracking and upload the report before completing the service.')}</p>}
               {booking.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION' && <div className="form-group" style={{ marginTop: '.6rem' }}>
                 <label className="form-label" htmlFor={`lab-otp-${booking.bookingId}`}>{t('मरीज का 6 अंकों का OTP', 'Patient 6-digit OTP')}</label>
                 <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
