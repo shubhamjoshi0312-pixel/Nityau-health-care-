@@ -241,7 +241,8 @@ export class AuthService {
     }
     this.lastRefreshTokenCleanupAtMs = currentMs;
     try {
-      const result = await prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: now } } });
+      const replayRetentionCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const result = await prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: replayRetentionCutoff } } });
       return result.count;
     } catch {
       return 0;
