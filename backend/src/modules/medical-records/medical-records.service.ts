@@ -1570,6 +1570,22 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report sample type does not match the tracked sample.', 422);
     }
 
+    const existingActiveReport = await prisma.medicalDocument.findFirst({
+      where: {
+        marketplaceBookingId: booking.id,
+        partnerProfileId: labProfile.id,
+        sourceType: MedicalDocumentSourceType.LAB_PARTNER_UPLOADED,
+        status: MedicalDocumentStatus.ACTIVE,
+      },
+    });
+    if (existingActiveReport) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'An active lab report already exists for this booking. Contact the admin before replacing it.',
+        409
+      );
+    }
+
     const patient = await prisma.patient.findUnique({
       where: { id: booking.patientId },
     });
