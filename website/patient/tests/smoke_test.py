@@ -80,6 +80,13 @@ else:
 if '<html lang="hi">' not in source or '<meta name="viewport"' not in source:
     errors.append("Default document language or responsive viewport metadata is missing")
 
+# User-facing patient pages must use the AYUVDWAR brand; the retained NityaAyu
+# domain and internal API hostnames are allowed, but legacy brand copy is not.
+for public_page in (HTML_FILE, ROOT / "portal.html", ROOT / "portal.js"):
+    page_text = public_page.read_text(encoding="utf-8")
+    if "NityaAyu" in page_text or "नित्यायु" in page_text:
+        errors.append(f"Legacy visible brand text remains in {public_page.name}")
+
 if re.search(r"<\s*(?:form|input|textarea|select)\b", source, re.I):
     errors.append("The information-only page must not collect patient data or credentials")
 
