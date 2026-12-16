@@ -982,7 +982,7 @@ class Phase1ANavigationTest {
     // 8B. Open Voice Assistant Modal -> Back closes only the modal
     composeRule.onNodeWithTag("portal_voice_btn").assertIsDisplayed().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("NityaAyu Voice Assistant").assertIsDisplayed()
+    composeRule.onNodeWithText("AYUVDWAR Voice Assistant").assertIsDisplayed()
 
     composeRule.runOnUiThread {
       composeRule.activity.onBackPressedDispatcher.onBackPressed()
@@ -990,7 +990,7 @@ class Phase1ANavigationTest {
     composeRule.waitForIdle()
     assertTrue(
       "Back press must close Voice Assistant dialog",
-      composeRule.onAllNodesWithText("NityaAyu Voice Assistant").fetchSemanticsNodes().isEmpty()
+      composeRule.onAllNodesWithText("AYUVDWAR Voice Assistant").fetchSemanticsNodes().isEmpty()
     )
     assertEquals("Closing Voice Assistant dialog via Back must never log out", 0, logoutCount)
   }
