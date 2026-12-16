@@ -1,3 +1,6 @@
+export const REFRESH_EXCLUDED_PATHS: Set<string>;
+export function isRefreshExcludedPath(path: string): boolean;
+
 export type RefreshRetryResult<TResponse, TRefreshResult> = {
   response: TResponse;
   refreshResult: TRefreshResult | null;
