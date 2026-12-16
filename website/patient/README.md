@@ -7,7 +7,7 @@ This folder contains the first patient-facing website foundation for AYUVDWAR He
 - `index.html` — bilingual Hindi/English public information page with canonical-domain and social-sharing metadata.
 - `portal.html` — bilingual patient portal UI foundation for login, registration and service categories. Credential fields remain disabled until a secure production API is configured and verified.
 - `robots.txt` and `sitemap.xml` — basic search-engine discovery files for `https://nityaayu.co.in/`.
-- `assets/nityaayu-healthcare-mark.svg` — approved AYUVDWAR brand mark used in the header, hero and browser tab.
+- `assets/ayuvdwar-healthcare-mark.svg` — approved AYUVDWAR brand mark used in the header, hero and browser tab.
 - `API_INTEGRATION.md` — backend routes and security gates verified from source inspection.
 - `DEPLOYMENT.md` — hosting, GoDaddy DNS, HTTPS and post-deployment checklist; preparation only, no live configuration.
 - `tests/smoke_test.py` — dependency-free static checks for IDs, local assets, in-page links, bilingual keys and accessibility hooks.
