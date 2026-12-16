@@ -170,7 +170,8 @@ jobs:
           test -f backend/prisma/migrations/20261023000000_phase10e_postgres_concurrency_indexes/migration.sql
           test -f backend/prisma/migrations/20261115000000_cp4_homecare_booking_active_unique_index/migration.sql
           test -f backend/prisma/migrations/20261119000000_cp45_partner_service_marketplace/migration.sql
-          echo "Verified Prisma schema and all 4 migration SQL files."
+          test -f backend/prisma/migrations/20261216000000_fix_partner_settlement_eligibility_nullability/migration.sql
+          echo "Verified Prisma schema and all 5 migration SQL files."
 
       - name: Install locked backend dependencies (including devDependencies)
         working-directory: backend
@@ -382,7 +383,7 @@ jobs:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
         run: npm run migrate:deploy
 
-      - name: Verify post-migration schema status and 4-migration invariants
+      - name: Verify post-migration schema status and 5-migration invariants
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
@@ -397,7 +398,8 @@ jobs:
             '20261022000000_phase8b_real_backend_foundation',
             '20261023000000_phase10e_postgres_concurrency_indexes',
             '20261115000000_cp4_homecare_booking_active_unique_index',
-            '20261119000000_cp45_partner_service_marketplace'
+            '20261119000000_cp45_partner_service_marketplace',
+            '20261216000000_fix_partner_settlement_eligibility_nullability'
           ];
 
           try {
@@ -417,6 +419,18 @@ jobs:
               }
             }
 
+            const settlementColumn = await prisma.$queryRaw`
+              SELECT is_nullable
+              FROM information_schema.columns
+              WHERE table_schema = current_schema()
+                AND table_name = 'PartnerSettlementLedger'
+                AND column_name = 'eligibleForPayoutAt'
+            `;
+            if (!Array.isArray(settlementColumn) || settlementColumn.length !== 1 || settlementColumn[0].is_nullable !== 'YES') {
+              console.error('Post-migration check failed: PartnerSettlementLedger.eligibleForPayoutAt must be nullable until service completion and dispute-window expiry.');
+              process.exitCode = 1;
+            }
+
             const extRows = await prisma.$queryRaw`
               SELECT extname FROM pg_extension WHERE extname = 'btree_gist'
             `;
@@ -426,7 +440,7 @@ jobs:
             }
 
             if (!process.exitCode) {
-              console.log('Verified all 4 Prisma migrations and btree_gist extension are active in staging.');
+              console.log('Verified all 5 Prisma migrations, nullable settlement eligibility, and btree_gist extension are active in staging.');
             }
           } finally {
             await prisma.$disconnect();
