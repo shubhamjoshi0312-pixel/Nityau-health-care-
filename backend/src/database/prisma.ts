@@ -527,6 +527,7 @@ export interface MarketplaceModelDelegate<T = any> {
     data: Record<string, unknown>;
   }): Promise<{ count: number }>;
   delete(args: { where: Record<string, unknown> }): Promise<T>;
+  deleteMany(args?: { where?: Record<string, unknown> }): Promise<{ count: number }>;
   count(args?: { where?: Record<string, unknown> }): Promise<number>;
 }
 export const MarketplaceModelDelegate = {};
