@@ -53,6 +53,7 @@ export function validateRuntimeEnvironment(
     NODE_ENV: string;
     DATABASE_URL: string;
     JWT_ACCESS_SECRET: string;
+    JWT_REFRESH_SECRET: string;
     SMS_OTP_PROVIDER: string;
     TRUST_PROXY_HOPS: string;
   }>
@@ -86,6 +87,18 @@ export function validateRuntimeEnvironment(
   ) {
     throw new Error(
       `Invalid or missing JWT_ACCESS_SECRET for ${currentEnv} environment: an explicit secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
+    );
+  }
+
+  const rawRefreshSecret = overrides?.JWT_REFRESH_SECRET ?? process.env.JWT_REFRESH_SECRET ?? '';
+  const trimmedRefreshSecret = rawRefreshSecret.trim();
+  if (
+    !trimmedRefreshSecret ||
+    PLACEHOLDER_JWT_SECRETS.has(trimmedRefreshSecret) ||
+    Buffer.byteLength(trimmedRefreshSecret, 'utf8') < MIN_JWT_SECRET_BYTES
+  ) {
+    throw new Error(
+      `Invalid or missing JWT_REFRESH_SECRET for ${currentEnv} environment: a dedicated secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
     );
   }
 
