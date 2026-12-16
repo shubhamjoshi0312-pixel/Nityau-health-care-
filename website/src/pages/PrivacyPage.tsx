@@ -302,8 +302,8 @@ export const PrivacyPage: React.FC<PrivacyPageProps> = ({ onNavigate }) => {
         ) : documents && (documents.privacyPolicy || termsDoc) ? (
           <>
             {renderLegalDocument(
-              'नित्यायु गोपनीयता नीति (NityaAyu Privacy Policy)',
-              'NityaAyu Privacy Policy',
+              'आयुव्द्वार गोपनीयता नीति (AYUVDWAR Privacy Policy)',
+              'AYUVDWAR Privacy Policy',
               documents.privacyPolicy
             )}
             {renderLegalDocument(
@@ -316,8 +316,8 @@ export const PrivacyPage: React.FC<PrivacyPageProps> = ({ onNavigate }) => {
           <div className="card">
             <p style={{ color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'नित्यायु हेल्थकेयर (टोडाभीम, राजस्थान) आपके व्यक्तिगत और क्लिनिकल डेटा को AES-256-GCM एन्क्रिप्शन के साथ सुरक्षित रखता है और बिना आपकी स्पष्ट सहमति के किसी तीसरे पक्ष के साथ साझा नहीं करता।',
-                'NityaAyu Healthcare (Todabhim, Rajasthan) protects your personal and clinical records with field-level AES-256-GCM encryption and enforces strict role-based and purpose-based access controls.'
+                'आयुव्द्वार हेल्थकेयर (टोडाभीम, राजस्थान) आपके व्यक्तिगत और क्लिनिकल डेटा को AES-256-GCM एन्क्रिप्शन के साथ सुरक्षित रखता है और बिना आपकी स्पष्ट सहमति के किसी तीसरे पक्ष के साथ साझा नहीं करता।',
+                'AYUVDWAR Healthcare (Todabhim, Rajasthan) protects your personal and clinical records with field-level AES-256-GCM encryption and enforces strict role-based and purpose-based access controls.'
               )}
             </p>
           </div>
