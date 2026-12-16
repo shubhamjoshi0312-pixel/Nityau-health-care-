@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi } from '../api/auth.api';
+import { ApiClientError } from '../api/client';
 import {
   clearInMemorySession,
   setOnUnauthorizedListener,
@@ -40,9 +41,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const current = await authApi.getCurrentUser();
       setUser(current);
-    } catch {
-      clearInMemorySession();
-      setUser(null);
+    } catch (error) {
+      if (error instanceof ApiClientError && error.statusCode === 401) {
+        clearInMemorySession();
+        setUser(null);
+      }
+      // Network and server failures do not invalidate a still-valid in-memory session.
     }
   }, []);
 
@@ -54,8 +58,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (active) {
           setUser(current);
         }
-      } catch {
-        if (active) {
+      } catch (error) {
+        if (active && error instanceof ApiClientError && error.statusCode === 401) {
           clearInMemorySession();
           setUser(null);
         }
@@ -88,12 +92,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async (): Promise<void> => {
-    try {
-      await authApi.logout();
-    } finally {
-      // Clear the local UI session even if the network logout request fails.
-      setUser(null);
-    }
+    await authApi.logout();
+    setUser(null);
   };
 
   return (
