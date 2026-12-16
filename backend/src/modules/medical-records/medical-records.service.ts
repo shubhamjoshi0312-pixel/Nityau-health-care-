@@ -1178,12 +1178,19 @@ export class MedicalRecordsService {
     this.assertNotFinanceAdmin(role);
     const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
 
-    const bookings = await prisma.marketplaceBooking.findMany({
-      where: {
-        partnerProfileId: labProfile.id,
-      },
-      orderBy: { startDateTime: 'desc' },
-    });
+    const [bookings, sampleRows] = await Promise.all([
+      prisma.marketplaceBooking.findMany({
+        where: { partnerProfileId: labProfile.id },
+        orderBy: { startDateTime: 'desc' },
+      }),
+      prisma.labSampleTracking.findMany({
+        where: { partnerProfileId: labProfile.id },
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
+    const sampleByBookingId = new Map(
+      sampleRows.map((sample) => [sample.marketplaceBookingId, sample])
+    );
 
     const eligibleBookings = bookings.filter((b) =>
       ELIGIBLE_LAB_REPORT_BOOKING_STATUSES.has(b.bookingStatus)
@@ -1227,6 +1234,8 @@ export class MedicalRecordsService {
       const patient = patientsById.get(booking.patientId);
       const service = servicesById.get(booking.serviceCatalogId);
       const bookingReports = reportsByBookingId.get(booking.id) ?? [];
+      const sampleRow = sampleByBookingId.get(booking.id) ?? null;
+      const sampleTracking = this.formatSampleTrackingResponse(sampleRow);
 
       items.push({
         bookingId: booking.id,
@@ -1241,6 +1250,10 @@ export class MedicalRecordsService {
         patientFullName: patient?.fullName ?? 'Patient',
         serviceTitle: service?.title ?? 'Laboratory Diagnostic Test',
         serviceCode: service?.serviceCode ?? 'LAB',
+        sampleTracking,
+        sampleStatus: sampleTracking?.status ?? (bookingReports.length > 0 ? 'REPORT_READY' : 'PENDING_COLLECTION'),
+        sampleBarcode: sampleTracking?.sampleBarcode ?? null,
+        sampleType: sampleTracking?.sampleType ?? null,
         uploadedReportCount: bookingReports.length,
         uploadedReports: bookingReports.map((r) => ({
           id: r.id,
