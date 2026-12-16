@@ -227,26 +227,29 @@ export function verifyCsrfDoubleSubmit(
 }
 
 /**
- * Validates that if an Origin or Referer header is present on a cookie-authenticated state-changing
- * request, its host matches the target Host header.
+ * Validates browser Origin/Referer against the request Host or the explicitly configured
+ * WEB_APP_ORIGIN allowlist. Never trust the raw X-Forwarded-Host header here: it can be
+ * supplied by a direct client unless every proxy in front is proven to overwrite it.
  */
-export function verifySameOriginHeader(
-  req: Request,
-  trustProxyHops: number = env.TRUST_PROXY_HOPS
-): boolean {
+export function verifySameOriginHeader(req: Request): boolean {
   const directHost = req.get('host')?.trim().toLowerCase();
-  const forwardedHost =
-    trustProxyHops > 0
-      ? req.get('x-forwarded-host')?.split(',')[0]?.trim().toLowerCase()
-      : undefined;
-
-  if (!directHost && !forwardedHost) {
-    return true;
-  }
+  const configuredOriginHosts = new Set(
+    env.WEB_APP_ORIGIN.split(',').map((value) => {
+      try {
+        const parsed = new URL(value.trim());
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+          ? parsed.host.toLowerCase()
+          : '';
+      } catch {
+        return '';
+      }
+    }).filter(Boolean)
+  );
 
   const matchesExpectedHost = (candidateHost: string): boolean => {
     const normalized = candidateHost.trim().toLowerCase();
-    return normalized === directHost || (Boolean(forwardedHost) && normalized === forwardedHost);
+    return Boolean(normalized) &&
+      (normalized === directHost || configuredOriginHosts.has(normalized));
   };
 
   const originHeader = req.get('origin')?.trim();
@@ -256,6 +259,9 @@ export function verifySameOriginHeader(
     }
     try {
       const parsedOrigin = new URL(originHeader);
+      if (parsedOrigin.protocol !== 'https:' && parsedOrigin.protocol !== 'http:') {
+        return false;
+      }
       return matchesExpectedHost(parsedOrigin.host);
     } catch {
       return false;
@@ -266,6 +272,9 @@ export function verifySameOriginHeader(
   if (refererHeader) {
     try {
       const parsedReferer = new URL(refererHeader);
+      if (parsedReferer.protocol !== 'https:' && parsedReferer.protocol !== 'http:') {
+        return false;
+      }
       return matchesExpectedHost(parsedReferer.host);
     } catch {
       return false;
