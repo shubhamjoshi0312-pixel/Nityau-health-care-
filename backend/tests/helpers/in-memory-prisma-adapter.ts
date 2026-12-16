@@ -472,6 +472,12 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   };
 
   patient: DatabaseClient['patient'] = {
+    findMany: async ({ where }) => {
+      const ids = where.id.in;
+      return Array.from(this.patientsById.values())
+        .filter((patient) => ids.includes(patient.id))
+        .map((patient) => ({ ...patient }));
+    },
     findUnique: async ({ where }) => {
       let found: PatientEntity | undefined;
       if (where.id) {
