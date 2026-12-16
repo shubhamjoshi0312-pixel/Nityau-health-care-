@@ -4,6 +4,7 @@ export const DEFAULT_TEST_JWT_SECRET =
 export const PLACEHOLDER_JWT_SECRETS = new Set([
   DEFAULT_TEST_JWT_SECRET,
   'replace_with_32_byte_minimum_random_secret_in_production',
+  'replace_with_a_different_32_byte_random_refresh_secret',
   'changeme',
   'secret',
 ]);
