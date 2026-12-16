@@ -1867,6 +1867,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   medicalDocument = this.createMarketplaceDelegate('medicalDocument');
   medicalDocumentShare = this.createMarketplaceDelegate('medicalDocumentShare');
   medicalDocumentAccessLog = this.createMarketplaceDelegate('medicalDocumentAccessLog');
+  labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
