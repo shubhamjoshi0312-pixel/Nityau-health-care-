@@ -34,7 +34,7 @@ describe('Secure refresh-token rotation', () => {
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Strict/);
     assert.match(cookie, /Path=\\/api\\/v1\\/auth/);
-    assert.ok(!cookie.includes('opaque-refresh-secret') === false);
+    assert.ok(cookie.includes('opaque-refresh-secret'));
   });
 
   it('issues browser-only HttpOnly refresh cookies and detects replay through the HTTP route', async () => {
