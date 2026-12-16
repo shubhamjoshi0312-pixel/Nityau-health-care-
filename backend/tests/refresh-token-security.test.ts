@@ -77,6 +77,21 @@ describe('Secure refresh-token rotation', () => {
     assert.ok(cookie.includes('opaque-refresh-secret'));
   });
 
+  it('honors configured refresh-session expiry durations', async () => {
+    const previousExpiry = process.env.JWT_REFRESH_EXPIRES_IN;
+    try {
+      process.env.JWT_REFRESH_EXPIRES_IN = '7d';
+      const before = Date.now();
+      const session = await authService.createRefreshSession('refresh-user-001');
+      const actualDuration = session.expiresAt.getTime() - before;
+      const expectedDuration = 7 * 24 * 60 * 60 * 1000;
+      assert.ok(Math.abs(actualDuration - expectedDuration) < 5_000);
+    } finally {
+      if (previousExpiry === undefined) delete process.env.JWT_REFRESH_EXPIRES_IN;
+      else process.env.JWT_REFRESH_EXPIRES_IN = previousExpiry;
+    }
+  });
+
   it('issues browser-only HttpOnly refresh cookies and detects replay through the HTTP route', async () => {
     process.env.TRUST_PROXY_HOPS = '1';
     const app = createApp();
