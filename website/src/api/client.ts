@@ -99,6 +99,36 @@ export function prewarmBackendHealth(): void {
     });
 }
 
+let refreshRequestInFlight: Promise<boolean> | null = null;
+
+/** Uses only the HttpOnly refresh cookie; no refresh credential is exposed to JavaScript. */
+async function refreshBrowserAccessToken(): Promise<boolean> {
+  if (refreshRequestInFlight) return refreshRequestInFlight;
+  const csrfToken = readCsrfCookie();
+  if (!csrfToken) return false;
+
+  refreshRequestInFlight = (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken },
+        credentials: 'same-origin',
+      });
+      if (!response.ok) return false;
+      const payload = (await response.json()) as ApiEnvelope<{ accessToken?: string }>;
+      const accessToken = payload?.data?.accessToken;
+      if (!payload?.success || !accessToken) return false;
+      setInMemoryAccessToken(accessToken);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshRequestInFlight = null;
+    }
+  })();
+  return refreshRequestInFlight;
+}
+
 function readCsrfCookie(): string | null {
   if (typeof document === 'undefined' || !document.cookie) {
     return null;
@@ -238,6 +268,46 @@ export async function apiRequest<T>(
       });
     } finally {
       window.clearTimeout(timeoutId);
+    }
+
+    const refreshExcludedPaths = new Set([
+      '/auth/login',
+      '/auth/register',
+      '/auth/logout',
+      '/auth/refresh',
+      '/auth/change-password',
+    ]);
+    if (response.status === 401 && !refreshExcludedPaths.has(normalizedPath)) {
+      const refreshed = await refreshBrowserAccessToken();
+      if (refreshed) {
+        if (inMemoryAccessToken) {
+          headers.Authorization = `Bearer ${inMemoryAccessToken}`;
+        }
+        const refreshedCsrf = readCsrfCookie();
+        if (refreshedCsrf && method !== 'GET') {
+          headers['X-CSRF-Token'] = refreshedCsrf;
+        }
+        const retryController = new AbortController();
+        const retryTimer = window.setTimeout(() => retryController.abort(), 75000);
+        try {
+          response = await fetch(url, {
+            method,
+            headers,
+            credentials: 'same-origin',
+            body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+            signal: retryController.signal,
+          });
+        } catch {
+          throw new ApiClientError({
+            message: 'AYUVDWAR सर्वर से सुरक्षित कनेक्शन नहीं हो सका। कृपया पुनः प्रयास करें।',
+            statusCode: 0,
+            errorCode: 'BACKEND_UNREACHABLE',
+            isNetworkError: true,
+          });
+        } finally {
+          window.clearTimeout(retryTimer);
+        }
+      }
     }
 
     let payload: ApiEnvelope<T> | null = null;
