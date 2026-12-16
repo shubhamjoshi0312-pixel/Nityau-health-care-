@@ -7,6 +7,7 @@ import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { authService } from '../src/modules/auth/auth.service.js';
 import { adminService } from '../src/modules/admin/admin.service.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
+import { buildRefreshSessionCookie, shouldUseSecureCookies } from '../src/common/utils/cookie-session.util.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 
 describe('Secure refresh-token rotation', () => {
@@ -24,6 +25,17 @@ describe('Secure refresh-token rotation', () => {
     });
   });
 
+
+  it('enforces Secure refresh cookies in staging and production regardless of proxy headers', () => {
+    assert.equal(shouldUseSecureCookies(undefined, 'staging', 0), true);
+    assert.equal(shouldUseSecureCookies(undefined, 'production', 0), true);
+    assert.equal(shouldUseSecureCookies(undefined, 'test', 0), false);
+    const cookie = buildRefreshSessionCookie('opaque-refresh-secret', new Date(Date.now() + 60_000));
+    assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /SameSite=Strict/);
+    assert.match(cookie, /Path=\\/api\\/v1\\/auth/);
+    assert.ok(!cookie.includes('opaque-refresh-secret') === false);
+  });
 
   it('issues browser-only HttpOnly refresh cookies and detects replay through the HTTP route', async () => {
     process.env.TRUST_PROXY_HOPS = '1';
@@ -89,6 +101,42 @@ describe('Secure refresh-token rotation', () => {
     assert.equal(registration.status, 201);
     const cookies = registration.headers['set-cookie'] as string[];
     assert.ok(!cookies.some((cookie) => cookie.startsWith('nityaayu_refresh=')));
+  });
+
+  it('keeps Android password-change responses on the Bearer contract without issuing a refresh credential', async () => {
+    const credentials = await cryptoUtil.hashPassword('CurrentPassword123!');
+    testPrismaAdapter.seedTestUser({
+      id: 'refresh-user-001',
+      mobile: '9000000001',
+      role: UserRole.PATIENT,
+      fullName: 'Refresh Test Patient',
+      passwordHash: credentials.hash,
+      passwordSalt: credentials.salt,
+    });
+    const existing = await authService.createRefreshSession('refresh-user-001');
+    const accessToken = cryptoUtil.signAccessToken({
+      userId: 'refresh-user-001',
+      mobile: '9000000001',
+      role: UserRole.PATIENT,
+    });
+    const response = await request(createApp())
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        currentPassword: 'CurrentPassword123!',
+        newPassword: 'NewPassword456!',
+      });
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.ok(response.body.data.accessToken);
+    const refreshCookies = (response.headers['set-cookie'] as string[]).filter((cookie) =>
+      cookie.startsWith('nityaayu_refresh=')
+    );
+    assert.equal(refreshCookies.length, 1);
+    assert.match(refreshCookies[0], /Max-Age=0/);
+    const existingRow = await prisma.refreshToken.findUnique({
+      where: { tokenHash: cryptoUtil.hashRefreshToken(existing.rawToken) },
+    });
+    assert.ok(existingRow?.revokedAt);
   });
 
   it('persists only an HMAC digest and rotates a refresh credential exactly once', async () => {
