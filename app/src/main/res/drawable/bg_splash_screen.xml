@@ -11,5 +11,5 @@
         android:width="112dp"
         android:height="112dp"
         android:gravity="center"
-        android:drawable="@drawable/img_nityaayu_logo_symbol" />
+        android:drawable="@drawable/ayuvdwar_logo_symbol" />
 </layer-list>
