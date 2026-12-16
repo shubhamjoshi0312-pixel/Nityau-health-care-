@@ -529,6 +529,13 @@ export class AdminService {
             where: { userId: currentTarget.id, revokedAt: null },
             data: { revokedAt: new Date() },
           });
+          await auditService.record({
+            actorId: actor.id,
+            action: AuditAction.REFRESH_TOKEN_FAMILY_REVOKED,
+            resourceType: 'UserSessions',
+            resourceId: currentTarget.id,
+            details: { reason: 'ACCOUNT_DEACTIVATED' },
+          }, tx);
         }
 
         if (currentTargetRole === UserRole.SUPER_ADMIN && !input.isActive) {
