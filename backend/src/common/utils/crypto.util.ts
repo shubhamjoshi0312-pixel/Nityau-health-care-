@@ -36,6 +36,25 @@ function scryptAsync(password: string, salt: string): Promise<Buffer> {
 
 export const cryptoUtil = {
   /**
+   * Creates an opaque 256-bit refresh credential. The returned raw value must only be
+   * sent once to the client in an HttpOnly cookie and must never be persisted or logged.
+   */
+  generateRefreshToken(): string {
+    return crypto.randomBytes(32).toString('base64url');
+  },
+
+  /**
+   * Produces a domain-separated HMAC digest for a refresh credential.
+   * The dedicated refresh secret is intentionally independent from JWT_ACCESS_SECRET.
+   */
+  hashRefreshToken(rawToken: string): string {
+    return crypto
+      .createHmac('sha256', env.JWT_REFRESH_SECRET)
+      .update(`ayuvdwar:refresh-token:v1:${rawToken}`, 'utf8')
+      .digest('hex');
+  },
+
+  /**
    * Hashes a plaintext password using Node.js crypto.scrypt and a unique 16-byte random salt.
    * Never stores or logs plaintext passwords.
    */
