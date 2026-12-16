@@ -26,7 +26,8 @@ describe('Secure refresh-token rotation', () => {
     const app = createApp();
     const registration = await request(app)
       .post('/api/v1/auth/register')
-      .set('Origin', 'http://127.0.0.1')
+      .set('Host', 'ayuvdwar.test')
+      .set('Origin', 'http://ayuvdwar.test')
       .send({
         mobile: '9000000002',
         password: 'Password123!',
@@ -52,7 +53,7 @@ describe('Secure refresh-token rotation', () => {
       .set('Origin', 'http://127.0.0.1')
       .set('Cookie', [csrfPair, refreshPair].join('; '))
       .set('X-CSRF-Token', csrfValue);
-    assert.equal(rotated.status, 200);
+    assert.equal(rotated.status, 200, JSON.stringify(rotated.body));
     assert.ok(rotated.body.data.accessToken);
     assert.ok(!JSON.stringify(rotated.body).includes(refreshPair.split('=')[1]));
     const replacementCookie = (rotated.headers['set-cookie'] as string[]).find((cookie) =>
