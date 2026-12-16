@@ -1,5 +1,20 @@
 import { apiRequest } from './client';
 
+export interface MedicalMemorySampleTracking {
+  id: string;
+  bookingId: string;
+  sampleBarcode: string;
+  sampleType: 'BLOOD' | 'URINE' | 'SWAB' | 'STOOL' | 'SPUTUM' | 'BIOPSY' | 'OTHER';
+  collectionMode: 'HOME_COLLECTION' | 'LAB_WALK_IN';
+  status: 'SAMPLE_COLLECTED' | 'RECEIVED_AT_LAB' | 'PROCESSING' | 'REPORT_READY' | 'RECOLLECTION_REQUIRED' | 'REJECTED';
+  collectedAt: string | null;
+  receivedAtLabAt: string | null;
+  processingStartedAt: string | null;
+  reportReadyAt: string | null;
+  updatedAt: string | null;
+  eventHistory: Array<{ id: string; status: string; sampleBarcode: string; timestamp: string; actorName: string }>;
+}
+
 export interface MedicalMemoryDocument {
   id: string;
   title: string;
@@ -12,6 +27,9 @@ export interface MedicalMemoryDocument {
   sourceType: 'PATIENT_UPLOADED' | 'LAB_PARTNER_UPLOADED';
   partnerDisplayName: string | null;
   isLabVerifiedReport: boolean;
+  sampleStatus?: MedicalMemorySampleTracking['status'] | null;
+  sampleBarcode?: string | null;
+  sampleTracking?: MedicalMemorySampleTracking | null;
 }
 
 export interface MedicalMemoryResponse {
@@ -21,6 +39,7 @@ export interface MedicalMemoryResponse {
   totalCount: number;
   patientUploadedCount: number;
   labReportCount: number;
+  sampleTrackings: MedicalMemorySampleTracking[];
   items: MedicalMemoryDocument[];
 }
 
