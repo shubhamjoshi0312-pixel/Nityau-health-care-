@@ -30,7 +30,7 @@ import com.example.R
 import com.example.ui.theme.*
 
 /**
- * Enumerates all 20 required visual assets in the NityaAyu Image Design System.
+ * Enumerates all required visual assets in the AYUVDWAR Healthcare visual system.
  */
 enum class NityaAyuVisualAsset(
     @DrawableRes val illustrationRes: Int,
@@ -268,7 +268,7 @@ fun NityaAyuPortalLogoEmblem(
             .testTag("nityaayu_portal_logo_emblem")
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_nityaayu_logo_symbol),
+            painter = painterResource(id = R.drawable.ayuvdwar_logo_symbol),
             contentDescription = "AYUVDWAR Healthcare Emblem",
             contentScale = ContentScale.Crop,
             modifier = Modifier
