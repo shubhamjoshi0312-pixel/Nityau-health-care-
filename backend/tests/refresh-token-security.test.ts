@@ -31,13 +31,25 @@ describe('Secure refresh-token rotation', () => {
 
   it('fails closed in the refresh-secret getter when staging reuses the access JWT key', () => {
     const sharedSecret = 'a-cryptographically-random-secret-that-is-at-least-32-bytes';
-    process.env.NODE_ENV = 'staging';
-    process.env.JWT_ACCESS_SECRET = sharedSecret;
-    process.env.JWT_REFRESH_SECRET = sharedSecret;
-    assert.throws(
-      () => env.JWT_REFRESH_SECRET,
-      /JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET/
-    );
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousAccessSecret = process.env.JWT_ACCESS_SECRET;
+    const previousRefreshSecret = process.env.JWT_REFRESH_SECRET;
+    try {
+      process.env.NODE_ENV = 'staging';
+      process.env.JWT_ACCESS_SECRET = sharedSecret;
+      process.env.JWT_REFRESH_SECRET = sharedSecret;
+      assert.throws(
+        () => env.JWT_REFRESH_SECRET,
+        /JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET/
+      );
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+      if (previousAccessSecret === undefined) delete process.env.JWT_ACCESS_SECRET;
+      else process.env.JWT_ACCESS_SECRET = previousAccessSecret;
+      if (previousRefreshSecret === undefined) delete process.env.JWT_REFRESH_SECRET;
+      else process.env.JWT_REFRESH_SECRET = previousRefreshSecret;
+    }
   });
 
   it('rejects using the access JWT secret as the refresh HMAC secret in staging', () => {
