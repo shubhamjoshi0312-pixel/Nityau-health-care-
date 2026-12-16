@@ -624,6 +624,13 @@ export class AuthService {
         where: { userId: user.id, revokedAt: null },
         data: { revokedAt: now },
       });
+      await auditService.record({
+        actorId: user.id,
+        action: AuditAction.REFRESH_TOKEN_FAMILY_REVOKED,
+        resourceType: 'UserSessions',
+        resourceId: user.id,
+        details: { reason: 'PASSWORD_CHANGED' },
+      }, tx);
 
       await auditService.record(
         {
