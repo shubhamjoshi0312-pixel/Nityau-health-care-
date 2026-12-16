@@ -806,6 +806,14 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(crossLabUpload.status, 403);
 
+    const prematureCompletion = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingForLabA.id}/complete`,
+      { token: labUserA.token }
+    );
+    assert.equal(prematureCompletion.status, 422);
+
     // Sample tracking is lab-scoped and enforces the real-world sequence.
     const crossLabSampleUpdate = await sendRequest(
       baseUrl,
@@ -894,6 +902,16 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     });
     assert.equal(bookingAfterReport?.labSampleStatus, 'REPORT_READY');
     assert.ok(bookingAfterReport?.labReportReadyAt);
+
+    const completionAfterReport = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingForLabA.id}/complete`,
+      { token: labUserA.token }
+    );
+    assert.equal(completionAfterReport.status, 200);
+    assert.equal(completionAfterReport.body.data.bookingStatus, 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION');
+    assert.equal('patientCompletionOtp' in completionAfterReport.body.data, false);
 
     // Patient immediately sees the verified lab report in their own Medical Records
     const patientRecordsRes = await sendRequest(
