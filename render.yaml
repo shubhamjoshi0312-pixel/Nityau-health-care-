@@ -25,5 +25,7 @@ services:
         value: SANDBOX_DISABLED
       - key: JWT_ACCESS_SECRET
         generateValue: true
+      - key: JWT_REFRESH_SECRET
+        sync: false
       - key: DATABASE_URL
         sync: false
