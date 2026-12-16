@@ -1368,6 +1368,14 @@ export class MedicalRecordsService {
       );
     }
 
+    if (booking.labSampleStatus !== LabSampleStatus.TESTING_IN_PROGRESS) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Record sample collection, receipt at the laboratory, and testing start before uploading the report.',
+        422
+      );
+    }
+
     const patient = await prisma.patient.findUnique({
       where: { id: booking.patientId },
     });
