@@ -293,6 +293,14 @@ export class AuthService {
           where: { familyId: current.familyId, revokedAt: null },
           data: { revokedAt: now },
         });
+        await auditService.record({
+          actorId: current.userId,
+          action: AuditAction.REFRESH_TOKEN_REUSE_DETECTED,
+          resourceType: 'RefreshTokenFamily',
+          resourceId: current.familyId,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+        }, tx);
         return { kind: 'replay' as const, userId: current.userId, familyId: current.familyId };
       }
       if (current.revokedAt || current.expiresAt <= now) return { kind: 'invalid' as const };
@@ -303,6 +311,15 @@ export class AuthService {
           where: { familyId: current.familyId, revokedAt: null },
           data: { revokedAt: now },
         });
+        await auditService.record({
+          actorId: current.userId,
+          action: AuditAction.REFRESH_TOKEN_FAMILY_REVOKED,
+          resourceType: 'RefreshTokenFamily',
+          resourceId: current.familyId,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+          details: { reason: 'USER_INACTIVE' },
+        }, tx);
         return { kind: 'inactive' as const, userId: current.userId, familyId: current.familyId };
       }
 
@@ -316,6 +333,14 @@ export class AuthService {
           where: { familyId: current.familyId, revokedAt: null },
           data: { revokedAt: now },
         });
+        await auditService.record({
+          actorId: current.userId,
+          action: AuditAction.REFRESH_TOKEN_REUSE_DETECTED,
+          resourceType: 'RefreshTokenFamily',
+          resourceId: current.familyId,
+          ipAddress: clientContext?.ip,
+          userAgent: clientContext?.userAgent,
+        }, tx);
         return { kind: 'replay' as const, userId: current.userId, familyId: current.familyId };
       }
 
@@ -334,32 +359,24 @@ export class AuthService {
         where: { id: current.id },
         data: { replacedByTokenId: next.id },
       });
+      await auditService.record({
+        actorId: user.id,
+        action: AuditAction.REFRESH_TOKEN_ROTATED,
+        resourceType: 'RefreshTokenFamily',
+        resourceId: current.familyId,
+        ipAddress: clientContext?.ip,
+        userAgent: clientContext?.userAgent,
+      }, tx);
       return { kind: 'rotated' as const, user, familyId: current.familyId, rawToken: nextRawToken, expiresAt };
     }, { isolationLevel: 'ReadCommitted' });
 
     if (outcome.kind === 'replay') {
-      await auditService.record({
-        actorId: outcome.userId,
-        action: AuditAction.REFRESH_TOKEN_REUSE_DETECTED,
-        resourceType: 'RefreshTokenFamily',
-        resourceId: outcome.familyId,
-        ipAddress: clientContext?.ip,
-        userAgent: clientContext?.userAgent,
-      });
       throw AppError.unauthorized('Refresh token reuse detected; sign in again', ErrorCodes.UNAUTHORIZED);
     }
     if (outcome.kind !== 'rotated') {
       throw AppError.unauthorized('Refresh session is invalid or expired', ErrorCodes.UNAUTHORIZED);
     }
 
-    await auditService.record({
-      actorId: outcome.user.id,
-      action: AuditAction.REFRESH_TOKEN_ROTATED,
-      resourceType: 'RefreshTokenFamily',
-      resourceId: outcome.familyId,
-      ipAddress: clientContext?.ip,
-      userAgent: clientContext?.userAgent,
-    });
     const accessToken = cryptoUtil.signAccessToken({
       userId: outcome.user.id,
       mobile: outcome.user.mobile,
