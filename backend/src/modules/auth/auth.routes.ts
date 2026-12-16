@@ -21,6 +21,12 @@ import { authService } from './auth.service.js';
 
 export const authRouter = Router();
 
+/** Refresh cookies are browser-only; Android continues using its bearer-token contract. */
+function isBrowserSessionRequest(req: AuthenticatedRequest): boolean {
+  return Boolean(req.get('origin') || req.get('sec-fetch-site'));
+}
+
+
 /**
  * POST /api/v1/auth/register
  * Rate-limited registration endpoint.
@@ -35,8 +41,10 @@ authRouter.post(
         userAgent: req.get('user-agent'),
       });
       setAuthSessionCookies(res, result.accessToken, req);
-      const refresh = await authService.createRefreshSession(result.user.id);
-      setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
+      if (isBrowserSessionRequest(req)) {
+        const refresh = await authService.createRefreshSession(result.user.id);
+        setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
+      }
       sendSuccess(res, result, 201);
     } catch (err) {
       next(err);
@@ -138,7 +146,9 @@ authRouter.post(
         throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
       }
       const cookies = parseCookieHeader(req.get('cookie'));
-      await authService.revokeRefreshSession(cookies[NITYAAYU_REFRESH_COOKIE], req.user.id);
+      if (cookies[NITYAAYU_REFRESH_COOKIE]) {
+        await authService.revokeRefreshSession(cookies[NITYAAYU_REFRESH_COOKIE]);
+      }
       const result = await authService.logout(req.user, {
         ip: req.ip || req.socket?.remoteAddress,
         userAgent: req.get('user-agent'),
