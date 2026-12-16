@@ -47,12 +47,9 @@ export const authApi = {
   },
 
   async logout(): Promise<void> {
-    try {
-      await apiRequest<{ message: string }>('/auth/logout', {
-        method: 'POST',
-      });
-    } finally {
-      clearInMemorySession();
-    }
+    await apiRequest<{ message: string }>('/auth/logout', {
+      method: 'POST',
+    });
+    clearInMemorySession();
   },
 };
