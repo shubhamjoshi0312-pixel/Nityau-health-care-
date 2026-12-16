@@ -148,6 +148,29 @@ export const env = {
   get JWT_ACCESS_EXPIRES_IN(): string {
     return process.env.JWT_ACCESS_EXPIRES_IN || '15m';
   },
+  /**
+   * Dedicated HMAC key for opaque refresh-token digests. Never reuse the access JWT key.
+   * In staging/production this getter fails closed until an owner-managed secret is configured.
+   */
+  get JWT_REFRESH_SECRET(): string {
+    const configured = process.env.JWT_REFRESH_SECRET?.trim() || '';
+    if (isStagingOrProductionEnv(this.NODE_ENV)) {
+      if (
+        !configured ||
+        PLACEHOLDER_JWT_SECRETS.has(configured) ||
+        Buffer.byteLength(configured, 'utf8') < MIN_JWT_SECRET_BYTES
+      ) {
+        throw new Error(
+          'JWT_REFRESH_SECRET must be explicitly configured with at least 32 bytes in staging and production.'
+        );
+      }
+      return configured;
+    }
+    return configured || `${DEFAULT_TEST_JWT_SECRET}-refresh-only`;
+  },
+  get JWT_REFRESH_EXPIRES_IN(): string {
+    return process.env.JWT_REFRESH_EXPIRES_IN || '30d';
+  },
   get JWT_ISSUER(): string {
     return process.env.JWT_ISSUER || 'nityaayu-healthcare-api';
   },
