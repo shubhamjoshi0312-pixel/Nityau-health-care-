@@ -995,11 +995,15 @@ export const PartnerMedicalRecordsSection: React.FC<
                       </label>
                       <select
                         className="form-select"
+                        required
                         value={sampleStatus}
                         onChange={(e) =>
-                          setSampleStatus(e.target.value as LabSampleStatusType)
+                          setSampleStatus(e.target.value as LabSampleStatusType | '')
                         }
                       >
+                        <option value="" disabled>
+                          {t('वास्तविक स्थिति चुनें', 'Select actual status')}
+                        </option>
                         {SAMPLE_STATUS_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
