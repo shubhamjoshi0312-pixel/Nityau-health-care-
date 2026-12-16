@@ -1309,8 +1309,8 @@ export class MedicalRecordsService {
         403
       );
     }
-    if (!ELIGIBLE_LAB_REPORT_BOOKING_STATUSES.has(booking.bookingStatus)) {
-      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'This booking is not eligible for sample tracking.', 422);
+    if (booking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Start the laboratory service before recording sample tracking.', 422);
     }
 
     const patient = await prisma.patient.findUnique({ where: { id: booking.patientId } });
@@ -1326,8 +1326,8 @@ export class MedicalRecordsService {
       if (currentBooking.partnerProfileId !== labProfile.id) {
         throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'You can only update sample status for bookings assigned to your own verified laboratory.', 403);
       }
-      if (!ELIGIBLE_LAB_REPORT_BOOKING_STATUSES.has(currentBooking.bookingStatus)) {
-        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'This booking is not eligible for sample tracking.', 422);
+      if (currentBooking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS) {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Start the laboratory service before recording sample tracking.', 422);
       }
 
       const existingSample = await tx.labSampleTracking.findUnique({
