@@ -271,6 +271,28 @@ medicalRecordsRouter.get(
   }
 );
 
+medicalRecordsRouter.post(
+  '/partner/medical-records/sample-status',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await medicalRecordsService.updateLabSampleStatus(
+        req.user!.id,
+        req.user!.role,
+        req.body,
+        {
+          ipAddress: req.ip || req.socket?.remoteAddress,
+          userAgent: req.get('user-agent'),
+        }
+      );
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 medicalRecordsRouter.get(
   '/partner/medical-records/lab-reports',
   authenticateToken,
