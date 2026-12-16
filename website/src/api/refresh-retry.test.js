@@ -88,3 +88,23 @@ test('invalid refresh credential returns original 401 without retry', async () =
   assert.equal(outcome.refreshResult.status, 'invalid');
   assert.equal(retryCalls, 0);
 });
+
+import { isRefreshExcludedPath } from './refresh-retry.js';
+
+test('all credential lifecycle endpoints are excluded from automatic refresh', () => {
+  for (const path of [
+    '/auth/login',
+    '/auth/register',
+    '/auth/logout',
+    '/auth/logout/refresh-session',
+    '/auth/refresh',
+    '/auth/change-password',
+  ]) {
+    assert.equal(isRefreshExcludedPath(path), true, path);
+  }
+});
+
+test('ordinary authenticated endpoints remain eligible for refresh', () => {
+  assert.equal(isRefreshExcludedPath('/auth/me'), false);
+  assert.equal(isRefreshExcludedPath('/patient/profile'), false);
+});
