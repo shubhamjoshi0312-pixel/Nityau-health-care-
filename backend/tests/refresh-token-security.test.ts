@@ -316,4 +316,50 @@ describe('Secure refresh-token rotation', () => {
     assert.equal(pruned, null, 'old expired token should be cleaned up');
   });
 
+
+  it('allows browser logout through the refresh cookie when the access cookie is unavailable', async () => {
+    process.env.TRUST_PROXY_HOPS = '1';
+    const app = createApp();
+    const registration = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Origin', 'http://ayuvdwar.test')
+      .set('X-Forwarded-Host', 'ayuvdwar.test')
+      .send({
+        mobile: '9000000006',
+        password: 'Password123!',
+        fullName: 'Expired Access Logout Patient',
+        role: UserRole.PATIENT,
+      });
+    assert.equal(registration.status, 201);
+    const cookies = registration.headers['set-cookie'] as string[];
+    const csrfPair = cookies.find((cookie) => cookie.startsWith('nityaayu_csrf='))!.split(';')[0];
+    const refreshPair = cookies.find((cookie) => cookie.startsWith('nityaayu_refresh='))!.split(';')[0];
+    const rawRefreshToken = decodeURIComponent(refreshPair.slice('nityaayu_refresh='.length));
+    const csrfValue = decodeURIComponent(csrfPair.slice('nityaayu_csrf='.length));
+    const cookieHeader = [csrfPair, refreshPair].join('; ');
+
+    const normalLogout = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Origin', 'http://ayuvdwar.test')
+      .set('X-Forwarded-Host', 'ayuvdwar.test')
+      .set('Cookie', cookieHeader)
+      .set('X-CSRF-Token', csrfValue);
+    assert.equal(normalLogout.status, 401);
+
+    const fallbackLogout = await request(app)
+      .post('/api/v1/auth/logout/refresh-session')
+      .set('Origin', 'http://ayuvdwar.test')
+      .set('X-Forwarded-Host', 'ayuvdwar.test')
+      .set('Cookie', cookieHeader)
+      .set('X-CSRF-Token', csrfValue);
+    assert.equal(fallbackLogout.status, 200, JSON.stringify(fallbackLogout.body));
+
+    const row = await prisma.refreshToken.findUnique({
+      where: { tokenHash: cryptoUtil.hashRefreshToken(rawRefreshToken) },
+    });
+    assert.ok(row?.revokedAt);
+    const clearCookies = fallbackLogout.headers['set-cookie'] as string[];
+    assert.ok(clearCookies.some((cookie) => cookie.startsWith('nityaayu_refresh=') && /Max-Age=0/.test(cookie)));
+  });
+
 });
