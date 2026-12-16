@@ -139,6 +139,41 @@ authRouter.get(
 );
 
 /**
+ * POST /api/v1/auth/logout/refresh-session
+ * Browser fallback when the short-lived access cookie has expired. Possession of the
+ * HttpOnly refresh cookie alone is insufficient: same-origin and double-submit CSRF
+ * checks are mandatory before revoking the refresh family.
+ */
+authRouter.post(
+  '/logout/refresh-session',
+  authRateLimiter.middleware,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const cookies = parseCookieHeader(req.get('cookie'));
+      if (
+        (!req.get('origin') && !req.get('referer')) ||
+        !verifySameOriginHeader(req)
+      ) {
+        throw AppError.forbidden('Logout request failed same-origin validation', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      if (!verifyCsrfDoubleSubmit(cookies[NITYAAYU_CSRF_COOKIE], req.get(CSRF_HEADER_NAME))) {
+        throw AppError.forbidden('Logout request CSRF token is missing or invalid', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      const rawToken = cookies[NITYAAYU_REFRESH_COOKIE];
+      if (!rawToken) {
+        throw AppError.unauthorized('Refresh session is missing or expired', ErrorCodes.UNAUTHORIZED);
+      }
+      await authService.revokeRefreshSession(rawToken);
+      clearAuthSessionCookies(res, req);
+      clearRefreshSessionCookie(res, req);
+      sendSuccess(res, { loggedOut: true, revokedAt: new Date().toISOString() }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * POST /api/v1/auth/logout
  * Revokes the current access token jti and clears HttpOnly session + CSRF cookies.
  */
