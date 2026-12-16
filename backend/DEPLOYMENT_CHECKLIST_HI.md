@@ -59,6 +59,8 @@
 | `DATABASE_URL` | `postgresql://<user>:<pass>@<host>:5432/<dbname>?sslmode=require` | **अनिवार्य**। `postgresql://` या `postgres://` से शुरू होना चाहिए और अंत में `?sslmode=require` होना चाहिए। |
 | `JWT_ACCESS_SECRET` | *(कम से कम 32 अक्षरों की रैंडम स्ट्रिंग)* | **अनिवार्य**। ध्यान दें: इसका नाम `JWT_SECRET` **नहीं** है, बल्कि **`JWT_ACCESS_SECRET`** है। यह कम से कम 32 बाइट्स (32+ अक्षर) लंबा होना चाहिए और `changeme` या `secret` जैसा प्लेसहोल्डर नहीं हो सकता। |
 | `JWT_ACCESS_EXPIRES_IN` | `15m` | वैकल्पिक (डिफ़ॉल्ट `15m` = 15 मिनट)। |
+| `JWT_REFRESH_SECRET` | *(कम से कम 32 बाइट्स की अलग, क्रिप्टोग्राफ़िक रैंडम स्ट्रिंग)* | **Refresh Token के लिए staging/production में अनिवार्य**। इसे `JWT_ACCESS_SECRET` से अलग रखें; Git, issue, log या chat में कभी न डालें। अनुपस्थित/placeholder होने पर backend start नहीं होना चाहिए। |
+| `JWT_REFRESH_EXPIRES_IN` | `30d` | वैकल्पिक (डिफ़ॉल्ट `30d`)। Refresh session की अधिकतम अवधि; access token की `15m` अवधि को इससे न बढ़ाएँ। |
 | `JWT_ISSUER` | `nityaayu-healthcare-api` | वैकल्पिक (डिफ़ॉल्ट `nityaayu-healthcare-api`)। |
 | `JWT_AUDIENCE` | `nityaayu-healthcare-client` | वैकल्पिक (डिफ़ॉल्ट `nityaayu-healthcare-client`)। |
 | `TRUST_PROXY_HOPS` | `1` | क्लाउड होस्टिंग (जैसे Render) के लिए **`1`** रखें ताकि रेट-लिमिटर को उपयोगकर्ता का सही IP मिले (`0` से `2` के बीच पूर्णांक मान्य)। |
