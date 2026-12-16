@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { AuditAction } from '@prisma/client';
 import { prisma, type UserEntity } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
@@ -238,7 +239,7 @@ export class AuthService {
     const expiresAt = new Date(Date.now() + AuthService.parseDurationMs(env.JWT_REFRESH_EXPIRES_IN));
     await prisma.refreshToken.create({
       data: {
-        familyId: cryptoUtil.generateRefreshToken().replace(/-/g, '').slice(0, 32),
+        familyId: crypto.randomUUID(),
         userId,
         tokenHash: cryptoUtil.hashRefreshToken(rawToken),
         expiresAt,
@@ -308,7 +309,7 @@ export class AuthService {
         where: { id: current.id },
         data: { replacedByTokenId: next.id },
       });
-      return { kind: 'rotated' as const, user, rawToken: nextRawToken, expiresAt };
+      return { kind: 'rotated' as const, user, familyId: current.familyId, rawToken: nextRawToken, expiresAt };
     }, { isolationLevel: 'Serializable' });
 
     if (outcome.kind === 'replay') {
@@ -330,7 +331,7 @@ export class AuthService {
       actorId: outcome.user.id,
       action: AuditAction.REFRESH_TOKEN_ROTATED,
       resourceType: 'RefreshTokenFamily',
-      resourceId: 'rotated',
+      resourceId: outcome.familyId,
       ipAddress: clientContext?.ip,
       userAgent: clientContext?.userAgent,
     });
