@@ -1616,7 +1616,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       'A newly verified payment must remain held in escrow before service completion',
     );
     assert.equal(
-      initialSettlement.eligibleForPayoutAt,
+      initialSettlement.eligibleForPayoutAt ?? null,
       null,
       'Payout eligibility must remain unset until the completion/dispute workflow assigns it',
     );
