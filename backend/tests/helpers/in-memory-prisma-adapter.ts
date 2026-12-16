@@ -1647,7 +1647,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
           throw createUniqueConstraintError(['id']);
         }
         const tableDefaults: Record<string, any> =
-          table === 'marketplaceBooking'
+          table === 'refreshToken'
+            ? { lastUsedAt: null, consumedAt: null, revokedAt: null, replacedByTokenId: null }
+            : table === 'marketplaceBooking'
             ? {
                 refundedGrossAmountPaise: 0,
                 refundedServiceGrossPaise: 0,
