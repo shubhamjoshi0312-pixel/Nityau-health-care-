@@ -282,4 +282,38 @@ describe('Secure refresh-token rotation', () => {
     assert.ok(clearCookies.some((cookie) => cookie.startsWith('nityaayu_refresh=') && /Max-Age=0/.test(cookie)));
   });
 
+
+  it('retains expired refresh rows for seven days so consumed-token replay can still be detected', async () => {
+    const recentlyExpiredRaw = cryptoUtil.generateRefreshToken();
+    const oldExpiredRaw = cryptoUtil.generateRefreshToken();
+    await prisma.refreshToken.create({
+      data: {
+        familyId: '8e90a65e-4d0e-4f0c-9f4f-2f3cbf8c7d12',
+        userId: 'refresh-user-001',
+        tokenHash: cryptoUtil.hashRefreshToken(recentlyExpiredRaw),
+        expiresAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
+        consumedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+      },
+    });
+    await prisma.refreshToken.create({
+      data: {
+        familyId: '8e90a65e-4d0e-4f4f-2f3cbf8c7d13',
+        userId: 'refresh-user-001',
+        tokenHash: cryptoUtil.hashRefreshToken(oldExpiredRaw),
+        expiresAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
+      },
+    });
+
+    await authService.pruneExpiredRefreshTokens(new Date(), true);
+
+    const retained = await prisma.refreshToken.findUnique({
+      where: { tokenHash: cryptoUtil.hashRefreshToken(recentlyExpiredRaw) },
+    });
+    const pruned = await prisma.refreshToken.findUnique({
+      where: { tokenHash: cryptoUtil.hashRefreshToken(oldExpiredRaw) },
+    });
+    assert.ok(retained, 'recently expired token must remain as a replay marker');
+    assert.equal(pruned, null, 'old expired token should be cleaned up');
+  });
+
 });
