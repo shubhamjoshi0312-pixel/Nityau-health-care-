@@ -135,6 +135,7 @@ enum AuditAction {
   MARKETPLACE_DISPUTE_OPENED
   MEDICAL_RECORD_UPLOADED
   LAB_REPORT_UPLOADED
+  LAB_SAMPLE_STATUS_UPDATED
   MEDICAL_RECORD_DOWNLOADED
   MEDICAL_RECORD_DELETED
   MEDICAL_RECORD_SHARED
@@ -226,6 +227,13 @@ enum MarketplaceBookingStatus {
   CANCELLED_BY_ADMIN
   EXPIRED_UNPAID
   DISPUTED
+}
+
+enum LabSampleStatus {
+  SAMPLE_COLLECTED
+  RECEIVED_AT_LAB
+  TESTING_IN_PROGRESS
+  REPORT_READY
 }
 
 enum MarketplacePaymentStatus {
@@ -802,6 +810,14 @@ model MarketplaceBooking {
   refundedCommissionPaise             Int                          @default(0)
   refundedPartnerAmountPaise          Int                          @default(0)
   bookingStatus                       MarketplaceBookingStatus     @default(PENDING_PAYMENT)
+  labSampleBarcode                    String?                        @unique
+  labSampleStatus                     LabSampleStatus?
+  labSampleCollectedAt                DateTime?                      @db.Timestamptz(3)
+  labSampleReceivedAt                 DateTime?                      @db.Timestamptz(3)
+  labTestingStartedAt                 DateTime?                      @db.Timestamptz(3)
+  labReportReadyAt                    DateTime?                      @db.Timestamptz(3)
+  labSampleUpdatedAt                  DateTime?                      @db.Timestamptz(3)
+  labSampleUpdatedByUserId            String?
   paymentStatus                       MarketplacePaymentStatus     @default(UNPAID)
   refundStatus                        MarketplaceRefundStatus      @default(NONE)
   settlementStatus                    MarketplaceSettlementStatus  @default(NOT_ELIGIBLE)
@@ -841,6 +857,7 @@ model MarketplaceBooking {
 
   @@index([patientId, bookingStatus, createdAt])
   @@index([partnerProfileId, bookingStatus, startDateTime])
+  @@index([partnerProfileId, labSampleStatus, startDateTime])
   @@index([settlementStatus, disputeWindowEndsAt])
   @@index([paymentStatus, paymentExpiresAt])
 }
