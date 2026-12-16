@@ -395,7 +395,7 @@ class BackendPatientRepository(
     // All 6 DAOs and the Room NityaAyuDatabase instance MUST be non-null before any deletion starts.
     // Non-transactional or partial single-DAO deletion fallbacks are strictly prohibited.
     val nonNullDb = checkNotNull(database) {
-      "FIND-CP4-002: NityaAyuDatabase must not be null during atomic 6-DAO session cleanup"
+      "FIND-CP4-002: AYUVDWARDatabase must not be null during atomic 6-DAO session cleanup"
     }
     val nonNullProfileDao = checkNotNull(profileDao) {
       "FIND-CP4-002: PatientLocalProfileDao must not be null during atomic 6-DAO session cleanup"
@@ -463,8 +463,8 @@ class BackendPatientRepository(
       return BackendApiResult.Unauthorized(
         code = BackendErrorCodes.UNAUTHORIZED,
         reason = SessionInvalidationReason.UNAUTHORIZED,
-        messageEn = "Please sign in with your NityaAyu account to access patient profile.",
-        messageHi = "कृपया मरीज प्रोफ़ाइल देखने के लिए अपने नित्यायु खाते से लॉगिन करें।"
+        messageEn = "Please sign in with your AYUVDWAR account to access patient profile.",
+        messageHi = "कृपया मरीज प्रोफ़ाइल देखने के लिए अपने आयुव्द्वार खाते से लॉगिन करें।"
       )
     }
     return null
