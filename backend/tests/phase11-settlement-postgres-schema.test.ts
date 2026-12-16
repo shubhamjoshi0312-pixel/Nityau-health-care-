@@ -5,12 +5,11 @@ import { evaluateDisposablePostgresTestGate } from './helpers/postgres-test-gate
 
 describe('Phase 11 — Partner settlement PostgreSQL schema compatibility', () => {
   const gateDecision = evaluateDisposablePostgresTestGate(process.env);
+  // Missing opt-in is an ordinary local-test skip. A rejected configuration is
+  // deliberately NOT skipped: the test must fail closed so an unsafe or
+  // misconfigured CI database target cannot appear as a green skipped check.
   const skipReason =
-    gateDecision.status === 'SKIP'
-      ? gateDecision.reason
-      : gateDecision.status === 'REJECT'
-        ? `Blocked by disposable database safety gate: ${gateDecision.reason}`
-        : false;
+    gateDecision.status === 'SKIP' ? gateDecision.reason : false;
 
   it(
     'allows eligibleForPayoutAt to remain NULL while a verified payment is held in escrow',
