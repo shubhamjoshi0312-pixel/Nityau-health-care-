@@ -4,6 +4,7 @@ import { env, isStagingOrProductionEnv } from '../../config/env.js';
 
 export const NITYAAYU_SESSION_COOKIE = 'nityaayu_session';
 export const NITYAAYU_CSRF_COOKIE = 'nityaayu_csrf';
+export const NITYAAYU_REFRESH_COOKIE = 'nityaayu_refresh';
 export const CSRF_HEADER_NAME = 'X-CSRF-Token';
 
 const STATE_CHANGING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
@@ -129,6 +130,40 @@ export function buildClearSessionCookies(req?: Request): [string, string] {
   const clearCsrf = `${NITYAAYU_CSRF_COOKIE}=; Path=/; Max-Age=0; Expires=${epoch}; SameSite=Strict${secureFlag}`;
 
   return [clearSession, clearCsrf];
+}
+
+/**
+ * Builds a narrowly scoped HttpOnly refresh cookie. It is never exposed to browser JS.
+ */
+export function buildRefreshSessionCookie(rawToken: string, expiresAt: Date, req?: Request): string {
+  const maxAge = Math.max(0, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
+  const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
+  return `${NITYAAYU_REFRESH_COOKIE}=${encodeURIComponent(rawToken)}; Path=/api/v1/auth/refresh; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secureFlag}`;
+}
+
+export function buildClearRefreshSessionCookie(req?: Request): string {
+  const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
+  const epoch = 'Thu, 01 Jan 1970 00:00:00 GMT';
+  return `${NITYAAYU_REFRESH_COOKIE}=; Path=/api/v1/auth/refresh; Max-Age=0; Expires=${epoch}; HttpOnly; SameSite=Strict${secureFlag}`;
+}
+
+export function setRefreshSessionCookie(
+  res: Response,
+  rawToken: string,
+  expiresAt: Date,
+  req?: Request
+): void {
+  const existing = res.getHeader('Set-Cookie');
+  const cookies = Array.isArray(existing) ? existing.map(String) : existing ? [String(existing)] : [];
+  cookies.push(buildRefreshSessionCookie(rawToken, expiresAt, req));
+  res.setHeader('Set-Cookie', cookies);
+}
+
+export function clearRefreshSessionCookie(res: Response, req?: Request): void {
+  const existing = res.getHeader('Set-Cookie');
+  const cookies = Array.isArray(existing) ? existing.map(String) : existing ? [String(existing)] : [];
+  cookies.push(buildClearRefreshSessionCookie(req));
+  res.setHeader('Set-Cookie', cookies);
 }
 
 /**
