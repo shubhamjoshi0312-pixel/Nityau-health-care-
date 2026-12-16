@@ -220,8 +220,12 @@ authRouter.post(
         userAgent: req.get('user-agent'),
       });
       setAuthSessionCookies(res, result.accessToken, req);
-      const refresh = await authService.createRefreshSession(result.user.id);
-      setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
+      if (isBrowserSessionRequest(req)) {
+        const refresh = await authService.createRefreshSession(result.user.id);
+        setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
+      } else {
+        clearRefreshSessionCookie(res, req);
+      }
       sendSuccess(res, result, 200);
     } catch (err) {
       next(err);
