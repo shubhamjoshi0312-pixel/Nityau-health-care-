@@ -233,6 +233,7 @@ export interface DatabaseClient {
       }>;
     }): Promise<UserEntity>;
   };
+  refreshToken: MarketplaceModelDelegate;
   revokedToken: {
     findUnique(args: { where: { jti: string } }): Promise<RevokedTokenEntity | null>;
     create(args: {
@@ -654,6 +655,9 @@ function getActiveClient(): DatabaseClient {
 export const prisma: DatabaseClient = {
   get user() {
     return getActiveClient().user;
+  },
+  get refreshToken() {
+    return getActiveClient().refreshToken;
   },
   get revokedToken() {
     return getActiveClient().revokedToken;
