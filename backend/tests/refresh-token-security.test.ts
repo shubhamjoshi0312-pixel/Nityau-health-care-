@@ -196,6 +196,11 @@ describe('Secure refresh-token rotation', () => {
       where: { tokenHash: cryptoUtil.hashRefreshToken(session.rawToken) },
     });
     assert.ok(row?.revokedAt);
+    await assert.rejects(
+      () => authService.rotateRefreshToken(session.rawToken),
+      /invalid or expired/i,
+      'a deactivated account refresh credential must not be accepted'
+    );
   });
 
   it('revokes every active refresh family after password change session revocation request', async () => {
@@ -360,6 +365,48 @@ describe('Secure refresh-token rotation', () => {
     assert.ok(row?.revokedAt);
     const clearCookies = fallbackLogout.headers['set-cookie'] as string[];
     assert.ok(clearCookies.some((cookie) => cookie.startsWith('nityaayu_refresh=') && /Max-Age=0/.test(cookie)));
+  });
+
+  it('rejects expired-access logout fallback without CSRF proof or from another origin', async () => {
+    process.env.TRUST_PROXY_HOPS = '1';
+    const app = createApp();
+    const registration = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Origin', 'http://ayuvdwar.test')
+      .set('X-Forwarded-Host', 'ayuvdwar.test')
+      .send({
+        mobile: '9000000007',
+        password: 'Password123!',
+        fullName: 'Logout CSRF Test Patient',
+        role: UserRole.PATIENT,
+      });
+    assert.equal(registration.status, 201);
+    const cookies = registration.headers['set-cookie'] as string[];
+    const csrfPair = cookies.find((cookie) => cookie.startsWith('nityaayu_csrf='))!.split(';')[0];
+    const refreshPair = cookies.find((cookie) => cookie.startsWith('nityaayu_refresh='))!.split(';')[0];
+    const csrfValue = decodeURIComponent(csrfPair.slice('nityaayu_csrf='.length));
+    const cookieHeader = [csrfPair, refreshPair].join('; ');
+
+    const missingCsrf = await request(app)
+      .post('/api/v1/auth/logout/refresh-session')
+      .set('Origin', 'http://ayuvdwar.test')
+      .set('X-Forwarded-Host', 'ayuvdwar.test')
+      .set('Cookie', cookieHeader);
+    assert.equal(missingCsrf.status, 403);
+
+    const crossOrigin = await request(app)
+      .post('/api/v1/auth/logout/refresh-session')
+      .set('Origin', 'http://attacker.test')
+      .set('X-Forwarded-Host', 'ayuvdwar.test')
+      .set('Cookie', cookieHeader)
+      .set('X-CSRF-Token', csrfValue);
+    assert.equal(crossOrigin.status, 403);
+
+    const rawRefreshToken = decodeURIComponent(refreshPair.slice('nityaayu_refresh='.length));
+    const row = await prisma.refreshToken.findUnique({
+      where: { tokenHash: cryptoUtil.hashRefreshToken(rawRefreshToken) },
+    });
+    assert.equal(row?.revokedAt, null, 'rejected logout attempts must not revoke a valid session');
   });
 
 });
