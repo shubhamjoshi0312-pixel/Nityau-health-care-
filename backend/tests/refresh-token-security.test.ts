@@ -11,6 +11,7 @@ describe('Secure refresh-token rotation', () => {
   beforeEach(() => {
     process.env.NODE_ENV = 'test';
     delete process.env.JWT_REFRESH_SECRET;
+    delete process.env.TRUST_PROXY_HOPS;
     testPrismaAdapter.reset();
     injectTestDatabaseAdapter(testPrismaAdapter);
     testPrismaAdapter.seedTestUser({
@@ -23,11 +24,12 @@ describe('Secure refresh-token rotation', () => {
 
 
   it('issues browser-only HttpOnly refresh cookies and detects replay through the HTTP route', async () => {
+    process.env.TRUST_PROXY_HOPS = '1';
     const app = createApp();
     const registration = await request(app)
       .post('/api/v1/auth/register')
-      .set('Host', 'ayuvdwar.test')
       .set('Origin', 'http://ayuvdwar.test')
+      .set('X-Forwarded-Host', 'ayuvdwar.test')
       .send({
         mobile: '9000000002',
         password: 'Password123!',
