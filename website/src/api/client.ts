@@ -1,6 +1,6 @@
 import { classifyRefreshResponse } from './refresh-result.js';
 import { createSingleFlight } from './refresh-single-flight.js';
-import { retryOnceAfterRefresh } from './refresh-retry.js';
+import { isRefreshExcludedPath, retryOnceAfterRefresh } from './refresh-retry.js';
 
 /**
  * NityaAyu / AYUVDWAR Healthcare Website — Secure API Client
@@ -322,19 +322,10 @@ export async function apiRequest<T>(
       window.clearTimeout(timeoutId);
     }
 
-    const refreshExcludedPaths = new Set([
-      '/auth/login',
-      '/auth/register',
-      '/auth/logout',
-      '/auth/logout/refresh-session',
-      '/auth/refresh',
-      '/auth/change-password',
-    ]);
-
     const refreshOutcome = await retryOnceAfterRefresh(
       response,
       (candidate) => candidate.status === 401,
-      refreshExcludedPaths.has(normalizedPath),
+      isRefreshExcludedPath(normalizedPath),
       refreshBrowserAccessToken,
       async () => {
         if (inMemoryAccessToken) {
