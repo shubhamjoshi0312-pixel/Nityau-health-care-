@@ -92,10 +92,12 @@ authRouter.post(
       const cookies = parseCookieHeader(req.get('cookie'));
       if (
         (!req.get('origin') && !req.get('referer')) ||
-        !verifySameOriginHeader(req) ||
-        !verifyCsrfDoubleSubmit(cookies[NITYAAYU_CSRF_COOKIE], req.get(CSRF_HEADER_NAME))
+        !verifySameOriginHeader(req)
       ) {
-        throw AppError.forbidden('CSRF or same-origin validation failed', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+        throw AppError.forbidden('Refresh request failed same-origin validation', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      if (!verifyCsrfDoubleSubmit(cookies[NITYAAYU_CSRF_COOKIE], req.get(CSRF_HEADER_NAME))) {
+        throw AppError.forbidden('Refresh request CSRF token is missing or invalid', ErrorCodes.INSUFFICIENT_PERMISSIONS);
       }
       const rawToken = cookies[NITYAAYU_REFRESH_COOKIE];
       const result = await authService.rotateRefreshToken(rawToken || '', {
