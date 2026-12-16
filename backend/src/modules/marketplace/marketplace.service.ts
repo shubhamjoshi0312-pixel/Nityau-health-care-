@@ -3720,6 +3720,16 @@ export class MarketplaceService {
       if (booking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS) {
         throw new AppError(`Service must be IN_PROGRESS before provider completion (current: ${booking.bookingStatus})`, 409, ErrorCodes.CONFLICT);
       }
+      if (
+        booking.partnerCategorySnapshot === PartnerCategory.LABORATORY &&
+        booking.labSampleStatus !== 'REPORT_READY'
+      ) {
+        throw new AppError(
+          'Laboratory service cannot be completed until sample tracking is finished and the report is uploaded.',
+          422,
+          ErrorCodes.VALIDATION_ERROR
+        );
+      }
 
       const now = new Date();
       const record = await tx.marketplaceBooking.update({
