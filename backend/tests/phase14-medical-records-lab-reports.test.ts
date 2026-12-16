@@ -882,7 +882,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       '/api/v1/partner/medical-records/eligible-bookings',
       { token: labUserA.token }
     );
-    assert.equal(labBookings.status, 200);
+    assert.equal(labBookings.status, 200, JSON.stringify(labBookings.body));
     const trackedBooking = labBookings.body.data.items.find((item: any) => item.bookingId === bookingForLabA.id);
     assert.equal(trackedBooking.sampleStatus, 'PROCESSING');
     assert.equal(trackedBooking.sampleBarcode, collectedSample.body.data.sampleBarcode);
