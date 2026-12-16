@@ -3,6 +3,7 @@ import {
   AuditAction,
   ConsentPurpose,
   MarketplaceBookingStatus,
+  LabSampleStatus,
   MedicalDocumentCategory,
   MedicalDocumentSourceType,
   MedicalDocumentStatus,
@@ -30,6 +31,7 @@ import {
   revokeGoogleDriveStorageSchema,
   sanitizeMedicalFileName,
   uploadLabPartnerReportSchema,
+  updateLabSampleStatusSchema,
   uploadPatientMedicalRecordSchema,
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
@@ -1077,6 +1079,142 @@ export class MedicalRecordsService {
     return profile;
   }
 
+  async updateLabSampleStatus(
+    userId: string,
+    role: UserRole,
+    rawBody: unknown,
+    trace?: RequestTraceContext
+  ) {
+    this.assertNotFinanceAdmin(role);
+    const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
+    const input = parseOrThrowMedicalValidation(updateLabSampleStatusSchema, rawBody);
+
+    const booking = await prisma.marketplaceBooking.findUnique({
+      where: { id: input.bookingId },
+    });
+    if (!booking) {
+      throw new AppError(
+        ErrorCodes.RESOURCE_NOT_FOUND,
+        'Referenced laboratory booking was not found.',
+        404
+      );
+    }
+    if (booking.partnerProfileId !== labProfile.id) {
+      await auditService.record({
+        actorId: userId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        resourceType: 'MarketplaceBooking',
+        resourceId: input.bookingId,
+        ipAddress: trace?.ipAddress,
+        userAgent: trace?.userAgent,
+        details: { reason: 'Cross-laboratory sample tracking update blocked' },
+      });
+      throw new AppError(
+        ErrorCodes.INSUFFICIENT_PERMISSIONS,
+        'You can update sample tracking only for bookings assigned to your own verified laboratory.',
+        403
+      );
+    }
+    if (booking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Start the laboratory service before updating sample tracking.',
+        422
+      );
+    }
+
+    if (booking.labSampleStatus === input.status) {
+      return {
+        bookingId: booking.id,
+        sampleBarcode: booking.labSampleBarcode,
+        sampleStatus: booking.labSampleStatus,
+        sampleCollectedAt: booking.labSampleCollectedAt?.toISOString() ?? null,
+        receivedAtLabAt: booking.labSampleReceivedAt?.toISOString() ?? null,
+        testingStartedAt: booking.labTestingStartedAt?.toISOString() ?? null,
+        updatedAt: booking.labSampleUpdatedAt?.toISOString() ?? null,
+      };
+    }
+
+    const expectedPreviousStatus =
+      input.status === 'SAMPLE_COLLECTED'
+        ? null
+        : input.status === 'RECEIVED_AT_LAB'
+          ? LabSampleStatus.SAMPLE_COLLECTED
+          : LabSampleStatus.RECEIVED_AT_LAB;
+    if (booking.labSampleStatus !== expectedPreviousStatus) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Sample steps must be completed in order: collected, received at lab, then testing started.',
+        422
+      );
+    }
+
+    const now = new Date();
+    const updateData = {
+      labSampleStatus: input.status as LabSampleStatus,
+      labSampleUpdatedAt: now,
+      labSampleUpdatedByUserId: userId,
+      ...(input.status === 'SAMPLE_COLLECTED'
+        ? {
+            labSampleBarcode:
+              booking.labSampleBarcode ?? `AYU-${crypto.randomBytes(6).toString('hex').toUpperCase()}`,
+            labSampleCollectedAt: now,
+          }
+        : {}),
+      ...(input.status === 'RECEIVED_AT_LAB' ? { labSampleReceivedAt: now } : {}),
+      ...(input.status === 'TESTING_IN_PROGRESS' ? { labTestingStartedAt: now } : {}),
+    };
+
+    const updatedCount = await prisma.marketplaceBooking.updateMany({
+      where: {
+        id: booking.id,
+        partnerProfileId: labProfile.id,
+        bookingStatus: MarketplaceBookingStatus.IN_PROGRESS,
+        labSampleStatus: expectedPreviousStatus,
+      },
+      data: updateData,
+    });
+    if (updatedCount.count !== 1) {
+      throw new AppError(
+        ErrorCodes.CONFLICT,
+        'Sample status changed in another request. Refresh the booking and try again.',
+        409
+      );
+    }
+
+    const updated = await prisma.marketplaceBooking.findUnique({
+      where: { id: booking.id },
+    });
+    if (!updated) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Booking no longer exists.', 404);
+    }
+
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.LAB_SAMPLE_STATUS_UPDATED,
+      resourceType: 'MarketplaceBooking',
+      resourceId: booking.id,
+      ipAddress: trace?.ipAddress,
+      userAgent: trace?.userAgent,
+      details: {
+        previousStatus: expectedPreviousStatus,
+        sampleStatus: updated.labSampleStatus,
+        sampleBarcode: updated.labSampleBarcode,
+        partnerProfileId: labProfile.id,
+      },
+    });
+
+    return {
+      bookingId: updated.id,
+      sampleBarcode: updated.labSampleBarcode,
+      sampleStatus: updated.labSampleStatus,
+      sampleCollectedAt: updated.labSampleCollectedAt?.toISOString() ?? null,
+      receivedAtLabAt: updated.labSampleReceivedAt?.toISOString() ?? null,
+      testingStartedAt: updated.labTestingStartedAt?.toISOString() ?? null,
+      updatedAt: updated.labSampleUpdatedAt?.toISOString() ?? null,
+    };
+  }
+
   async listLabPartnerEligibleBookings(userId: string, role: UserRole) {
     this.assertNotFinanceAdmin(role);
     const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
@@ -1145,6 +1283,12 @@ export class MedicalRecordsService {
         serviceTitle: service?.title ?? 'Laboratory Diagnostic Test',
         serviceCode: service?.serviceCode ?? 'LAB',
         uploadedReportCount: bookingReports.length,
+        sampleBarcode: booking.labSampleBarcode,
+        sampleStatus: booking.labSampleStatus,
+        sampleCollectedAt: booking.labSampleCollectedAt?.toISOString() ?? null,
+        receivedAtLabAt: booking.labSampleReceivedAt?.toISOString() ?? null,
+        testingStartedAt: booking.labTestingStartedAt?.toISOString() ?? null,
+        reportReadyAt: booking.labReportReadyAt?.toISOString() ?? null,
         uploadedReports: bookingReports.map((r) => ({
           id: r.id,
           title: r.title,
@@ -1347,6 +1491,16 @@ export class MedicalRecordsService {
         mimeType: createdDoc.mimeType,
         fileSizeBytes: createdDoc.fileSizeBytes,
         checksumSha256: createdDoc.checksumSha256,
+      },
+    });
+
+    await prisma.marketplaceBooking.update({
+      where: { id: booking.id },
+      data: {
+        labSampleStatus: LabSampleStatus.REPORT_READY,
+        labReportReadyAt: new Date(),
+        labSampleUpdatedAt: new Date(),
+        labSampleUpdatedByUserId: userId,
       },
     });
 
