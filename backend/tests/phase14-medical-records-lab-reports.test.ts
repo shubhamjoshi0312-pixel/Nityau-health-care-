@@ -806,6 +806,66 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(crossLabUpload.status, 403);
 
+    // Sample tracking is lab-scoped and enforces the real-world sequence.
+    const crossLabSampleUpdate = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/sample-status',
+      {
+        token: labUserB.token,
+        body: { bookingId: bookingForLabA.id, status: 'SAMPLE_COLLECTED' },
+      }
+    );
+    assert.equal(crossLabSampleUpdate.status, 403);
+
+    const skippedSampleStep = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/sample-status',
+      {
+        token: labUserA.token,
+        body: { bookingId: bookingForLabA.id, status: 'TESTING_IN_PROGRESS' },
+      }
+    );
+    assert.equal(skippedSampleStep.status, 422);
+
+    const collectedSample = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/sample-status',
+      {
+        token: labUserA.token,
+        body: { bookingId: bookingForLabA.id, status: 'SAMPLE_COLLECTED' },
+      }
+    );
+    assert.equal(collectedSample.status, 200);
+    assert.match(collectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{12}$/);
+    assert.equal(collectedSample.body.data.sampleStatus, 'SAMPLE_COLLECTED');
+
+    const receivedSample = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/sample-status',
+      {
+        token: labUserA.token,
+        body: { bookingId: bookingForLabA.id, status: 'RECEIVED_AT_LAB' },
+      }
+    );
+    assert.equal(receivedSample.status, 200);
+    assert.equal(receivedSample.body.data.sampleStatus, 'RECEIVED_AT_LAB');
+
+    const startedTesting = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/sample-status',
+      {
+        token: labUserA.token,
+        body: { bookingId: bookingForLabA.id, status: 'TESTING_IN_PROGRESS' },
+      }
+    );
+    assert.equal(startedTesting.status, 200);
+    assert.equal(startedTesting.body.data.sampleStatus, 'TESTING_IN_PROGRESS');
+
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
       baseUrl,
@@ -828,6 +888,12 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(validLabUpload.status, 201);
     assert.equal(validLabUpload.body.data.sourceType, 'LAB_PARTNER_UPLOADED');
     assert.equal(validLabUpload.body.data.isLabVerifiedReport, true);
+
+    const bookingAfterReport = await prisma.marketplaceBooking.findUnique({
+      where: { id: bookingForLabA.id },
+    });
+    assert.equal(bookingAfterReport?.labSampleStatus, 'REPORT_READY');
+    assert.ok(bookingAfterReport?.labReportReadyAt);
 
     // Patient immediately sees the verified lab report in their own Medical Records
     const patientRecordsRes = await sendRequest(
