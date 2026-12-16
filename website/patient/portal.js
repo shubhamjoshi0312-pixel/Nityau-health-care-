@@ -7,12 +7,10 @@
   let language = "hi";
   const $ = (id) => document.getElementById(id);
   const setText = (id, message) => { const el = $(id); if (el) el.textContent = message; };
-  const ready = (() => {
-    try {
-      const api = new URL(apiBaseUrl);
-      return allowedSite && api.protocol === "https:" && (api.hostname === "api.nityaayu.co.in");
-    } catch { return false; }
-  })();
+  // This legacy static preview is intentionally fail-closed. Do not enable it by
+  // setting an API URL: it does not implement the same-origin refresh-cookie flow.
+  // Production patient authentication belongs in the main AYUVDWAR application.
+  const ready = false;
 
   async function request(path, options = {}) {
     const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
