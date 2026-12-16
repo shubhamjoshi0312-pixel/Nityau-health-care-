@@ -1369,7 +1369,7 @@ export class MedicalRecordsService {
       );
     }
 
-    if (booking.labSampleStatus !== LabSampleStatus.TESTING_IN_PROGRESS) {
+    if (booking.labSampleStatus !== 'TESTING_IN_PROGRESS') {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
         'Record sample collection, receipt at the laboratory, and testing start before uploading the report.',
