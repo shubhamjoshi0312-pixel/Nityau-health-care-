@@ -139,13 +139,13 @@ export function buildClearSessionCookies(req?: Request): [string, string] {
 export function buildRefreshSessionCookie(rawToken: string, expiresAt: Date, req?: Request): string {
   const maxAge = Math.max(0, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
   const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
-  return `${NITYAAYU_REFRESH_COOKIE}=${encodeURIComponent(rawToken)}; Path=/api/v1/auth/refresh; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secureFlag}`;
+  return `${NITYAAYU_REFRESH_COOKIE}=${encodeURIComponent(rawToken)}; Path=/api/v1/auth; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secureFlag}`;
 }
 
 export function buildClearRefreshSessionCookie(req?: Request): string {
   const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
   const epoch = 'Thu, 01 Jan 1970 00:00:00 GMT';
-  return `${NITYAAYU_REFRESH_COOKIE}=; Path=/api/v1/auth/refresh; Max-Age=0; Expires=${epoch}; HttpOnly; SameSite=Strict${secureFlag}`;
+  return `${NITYAAYU_REFRESH_COOKIE}=; Path=/api/v1/auth; Max-Age=0; Expires=${epoch}; HttpOnly; SameSite=Strict${secureFlag}`;
 }
 
 export function setRefreshSessionCookie(
