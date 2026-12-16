@@ -1070,6 +1070,10 @@ export class PrivacyService {
             where: { id: targetRecord.patientUserId },
             data: { isActive: false },
           });
+          await tx.refreshToken.updateMany({
+            where: { userId: targetRecord.patientUserId, revokedAt: null },
+            data: { revokedAt: now },
+          });
         } else {
           // PERMANENT_DELETION: Atomically anonymize all personal & clinical identifiers in Patient,
           // revoke all active consents, pseudonymize User.mobile, deactivate login, and preserve
@@ -1151,6 +1155,10 @@ export class PrivacyService {
               fullName: null,
               isActive: false,
             },
+          });
+          await tx.refreshToken.updateMany({
+            where: { userId: targetRecord.patientUserId, revokedAt: null },
+            data: { revokedAt: now },
           });
         }
       }
