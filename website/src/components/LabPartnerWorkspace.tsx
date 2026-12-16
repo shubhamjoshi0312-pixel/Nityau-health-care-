@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '../api/client';
-import { labPartnerApi, type LabEligibleBooking, type LabMasterTest, type LabTestSelection } from '../api/lab-partner.api';
+import { labPartnerApi, type LabEligibleBooking, type LabMasterTest, type LabSampleType, type LabTestSelection } from '../api/lab-partner.api';
 import { partnerApi } from '../api/partner.api';
 import type { PartnerWorkspaceOverview } from '../api/types';
 import { useLanguage } from '../context/LanguageContext';
@@ -86,6 +86,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [reportNotes, setReportNotes] = useState('');
   const [reportFile, setReportFile] = useState<File | null>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
+  const [sampleTypeInputs, setSampleTypeInputs] = useState<Record<string, LabSampleType | ''>>({});
   const [editValues, setEditValues] = useState<Record<string, { price: string; duration: string; notes: string }>>({});
 
   // The report endpoint accepts only bookings whose service has actually started.
@@ -284,7 +285,7 @@ export const LabPartnerWorkspace: React.FC = () => {
     }
   };
 
-  const advanceSample = async (booking: LabEligibleBooking, status: LabSampleNextStatus) => {
+  const advanceSample = async (booking: LabEligibleBooking, status: LabSampleNextStatus, sampleType: LabSampleType) => {
     const messages: Record<LabSampleNextStatus, [string, string]> = {
       SAMPLE_COLLECTED: ['सैंपल एकत्र होने की पुष्टि दर्ज हुई।', 'Sample collection recorded.'],
       RECEIVED_AT_LAB: ['सैंपल लैब में प्राप्त दर्ज हुआ।', 'Sample receipt at lab recorded.'],
@@ -295,7 +296,7 @@ export const LabPartnerWorkspace: React.FC = () => {
       `sample-${booking.bookingId}`,
       () => labPartnerApi.updateSampleStatus(booking.bookingId, {
         status,
-        sampleType: booking.sampleType ?? 'BLOOD',
+        sampleType,
         collectionMode: booking.deliveryMode === 'CLINIC_OR_FACILITY' ? 'LAB_WALK_IN' : 'HOME_COLLECTION',
       }),
       t(hi, en),
@@ -387,6 +388,7 @@ export const LabPartnerWorkspace: React.FC = () => {
           <h3>{t('मरीजों की बुकिंग और रिपोर्ट', 'Patient Bookings & Reports')}</h3>
           {eligibleBookings.length === 0 ? <p>{t('अभी कोई योग्य लैब बुकिंग नहीं है।', 'No eligible lab bookings yet.')}</p> : eligibleBookings.map((booking) => {
             const nextStatus = nextLabSampleStep(booking.sampleStatus);
+            const selectedSampleType = sampleTypeInputs[booking.bookingId] ?? booking.sampleType ?? '';
             const nextStatusLabel = nextStatus === 'SAMPLE_COLLECTED' ? t('सैंपल एकत्र दर्ज करें', 'Record sample collected') : nextStatus === 'RECEIVED_AT_LAB' ? t('लैब में प्राप्त दर्ज करें', 'Record received at lab') : nextStatus === 'PROCESSING' ? t('जाँच शुरू करें', 'Start processing') : '';
             return (
             <article key={booking.bookingId} style={{ border: '1px solid var(--nitya-border)', borderRadius: '12px', padding: '1rem', marginBottom: '.75rem' }}>
@@ -398,7 +400,20 @@ export const LabPartnerWorkspace: React.FC = () => {
               <div style={{ margin: '.6rem 0', padding: '.7rem', borderRadius: '10px', background: 'var(--nitya-surface, #f5f7f5)' }}>
                 <strong>{t('सैंपल की स्थिति:', 'Sample status:')} {labSampleStatusText(booking.sampleStatus, t)}</strong>
                 {(booking.sampleBarcode || booking.sampleTracking?.sampleBarcode) && <p style={{ margin: '.25rem 0 0' }}>{t('बारकोड:', 'Barcode:')} <code>{booking.sampleBarcode || booking.sampleTracking?.sampleBarcode}</code></p>}
-                {booking.bookingStatus === 'IN_PROGRESS' && nextStatus && <button type="button" className="btn btn-outline" style={{ marginTop: '.5rem' }} disabled={busyId === `sample-${booking.bookingId}`} onClick={() => void advanceSample(booking, nextStatus)}>{busyId === `sample-${booking.bookingId}` ? t('सेव हो रहा है...', 'Saving...') : nextStatusLabel}</button>}
+                {booking.bookingStatus === 'IN_PROGRESS' && nextStatus === 'SAMPLE_COLLECTED' && <div className="form-group" style={{ marginTop: '.5rem', maxWidth: '280px' }}>
+                  <label className="form-label" htmlFor={`lab-sample-type-${booking.bookingId}`}>{t('सैंपल का प्रकार', 'Sample type')}</label>
+                  <select id={`lab-sample-type-${booking.bookingId}`} className="form-input" value={selectedSampleType} onChange={(e) => setSampleTypeInputs((old) => ({ ...old, [booking.bookingId]: e.target.value as LabSampleType | '' }))}>
+                    <option value="">{t('प्रकार चुनें', 'Choose sample type')}</option>
+                    <option value="BLOOD">{t('रक्त', 'Blood')}</option>
+                    <option value="URINE">{t('मूत्र', 'Urine')}</option>
+                    <option value="SWAB">{t('स्वाब', 'Swab')}</option>
+                    <option value="STOOL">{t('मल', 'Stool')}</option>
+                    <option value="SPUTUM">{t('बलगम', 'Sputum')}</option>
+                    <option value="BIOPSY">{t('बायोप्सी', 'Biopsy')}</option>
+                    <option value="OTHER">{t('अन्य', 'Other')}</option>
+                  </select>
+                </div>}
+                {booking.bookingStatus === 'IN_PROGRESS' && nextStatus && <button type="button" className="btn btn-outline" style={{ marginTop: '.5rem' }} disabled={busyId === `sample-${booking.bookingId}` || (nextStatus === 'SAMPLE_COLLECTED' && !selectedSampleType && !booking.sampleType)} onClick={() => void advanceSample(booking, nextStatus, selectedSampleType || booking.sampleType || 'BLOOD')}>{busyId === `sample-${booking.bookingId}` ? t('सेव हो रहा है...', 'Saving...') : nextStatusLabel}</button>}
                 {booking.sampleStatus === 'REPORT_READY' && booking.sampleTracking?.reportReadyAt && <p style={{ margin: '.25rem 0 0' }}>{t('रिपोर्ट तैयार:', 'Report ready:')} {new Date(booking.sampleTracking.reportReadyAt).toLocaleString()}</p>}
                 {booking.bookingStatus === 'IN_PROGRESS' && booking.sampleStatus !== 'REPORT_READY' && booking.sampleStatus !== 'REJECTED' && <p className="form-hint">{t('रिपोर्ट अपलोड करने से पहले सैंपल के सभी चरण पूरे करें।', 'Complete all sample steps before uploading the report.')}</p>}
               </div>
