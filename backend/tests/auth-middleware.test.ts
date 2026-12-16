@@ -18,6 +18,27 @@ describe('Auth & RBAC Middleware Foundation', () => {
   before(() => {
     testPrismaAdapter.reset();
     injectTestDatabaseAdapter(testPrismaAdapter);
+    testPrismaAdapter.seedTestUser({
+      id: 'test-user-123',
+      mobile: '9800011122',
+      role: UserRole.PATIENT,
+    });
+    testPrismaAdapter.seedTestUser({
+      id: 'patient-456',
+      mobile: '9811122233',
+      role: UserRole.PATIENT,
+    });
+    testPrismaAdapter.seedTestUser({
+      id: 'nurse-789',
+      mobile: '9822233344',
+      role: UserRole.STAFF_NURSE,
+    });
+    testPrismaAdapter.seedTestUser({
+      id: 'deactivated-user-999',
+      mobile: '9833344455',
+      role: UserRole.PATIENT,
+      isActive: false,
+    });
   });
 
   // Test express harness with protected test routes
@@ -153,6 +174,40 @@ describe('Auth & RBAC Middleware Foundation', () => {
     assert.strictEqual(res.body.data.user.id, 'test-user-123');
     assert.strictEqual(res.body.data.user.role, UserRole.PATIENT);
     assert.ok(res.body.data.user.jti);
+  });
+
+  test('Rejects a correctly signed token when its user record does not exist', async () => {
+    const token = cryptoUtil.signAccessToken({
+      userId: 'missing-user-999',
+      mobile: '9899999999',
+      role: UserRole.SUPER_ADMIN,
+    });
+
+    const res = await request(app)
+      .get('/protected-me')
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.success, false);
+    assert.strictEqual(res.body.error.code, 'UNAUTHORIZED');
+    assert.strictEqual(res.body.error.message, 'User account not found');
+  });
+
+  test('Rejects a correctly signed token when its user account is deactivated', async () => {
+    const token = cryptoUtil.signAccessToken({
+      userId: 'deactivated-user-999',
+      mobile: '9833344455',
+      role: UserRole.SUPER_ADMIN,
+    });
+
+    const res = await request(app)
+      .get('/protected-me')
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.success, false);
+    assert.strictEqual(res.body.error.code, 'UNAUTHORIZED');
+    assert.strictEqual(res.body.error.message, 'User account is deactivated');
   });
 
   test('Rejects request with 403 when user lacks required role (PATIENT accessing nurse area)', async () => {
