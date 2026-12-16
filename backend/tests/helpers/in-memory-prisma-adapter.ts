@@ -54,6 +54,7 @@ function createNotFoundError(entityName: string): Error {
 }
 
 type MarketplaceTableKey =
+  | 'refreshToken'
   | 'partnerProfile'
   | 'partnerPayoutAccount'
   | 'partnerServiceCatalog'
@@ -80,6 +81,7 @@ type MarketplaceTableKey =
   | 'medicalDocumentAccessLog';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
+  'refreshToken',
   'partnerProfile',
   'partnerPayoutAccount',
   'partnerServiceCatalog',
@@ -201,6 +203,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   private googleDriveStorageConfigs = new Map<string, Record<string, any>>();
 
   private marketplaceStores: Record<MarketplaceTableKey, Map<string, Record<string, any>>> = {
+    refreshToken: new Map(),
     partnerProfile: new Map(),
     partnerPayoutAccount: new Map(),
     partnerServiceCatalog: new Map(),
@@ -1248,7 +1251,14 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
-      if (table === 'partnerProfile') {
+      if (table === 'refreshToken') {
+      if (row.tokenHash === candidate.tokenHash) {
+        throw createUniqueConstraintError(['tokenHash']);
+      }
+      if (!this.usersById.has(String(candidate.userId))) {
+        throw createForeignKeyConstraintError('RefreshToken.userId');
+      }
+    } else if (table === 'partnerProfile') {
         if (row.userId === candidate.userId) {
           throw createUniqueConstraintError(['userId']);
         }
@@ -1820,6 +1830,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     };
   }
 
+  refreshToken = this.createMarketplaceDelegate('refreshToken');
   partnerProfile = this.createMarketplaceDelegate('partnerProfile');
   partnerPayoutAccount = this.createMarketplaceDelegate('partnerPayoutAccount');
   partnerServiceCatalog = this.createMarketplaceDelegate('partnerServiceCatalog');
