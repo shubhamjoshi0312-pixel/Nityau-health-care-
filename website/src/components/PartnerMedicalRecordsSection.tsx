@@ -135,7 +135,7 @@ export const PartnerMedicalRecordsSection: React.FC<
   const [sampleType, setSampleType] = useState<LabSampleTypeValue>('BLOOD');
   const [sampleBarcode, setSampleBarcode] = useState('');
   const [sampleStatus, setSampleStatus] =
-    useState<LabSampleStatusType>('SAMPLE_COLLECTED');
+    useState<LabSampleStatusType | ''>('');
   const [collectionMode, setCollectionMode] = useState<
     'HOME_COLLECTION' | 'LAB_WALK_IN'
   >('HOME_COLLECTION');
@@ -249,7 +249,7 @@ export const PartnerMedicalRecordsSection: React.FC<
         .toUpperCase()}`;
       setSampleType('BLOOD');
       setSampleBarcode(defaultBarcode);
-      setSampleStatus('SAMPLE_COLLECTED');
+      setSampleStatus('');
       setCollectionMode(
         selectedBooking.deliveryMode === 'CLINIC_OR_FACILITY'
           ? 'LAB_WALK_IN'
@@ -266,6 +266,11 @@ export const PartnerMedicalRecordsSection: React.FC<
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+
+    if (!sampleStatus) {
+      setErrorMsg(t('कृपया वास्तविक सैंपल स्थिति चुनें। बुकिंग स्वीकार करने से सैंपल एकत्र नहीं माना जाएगा।', 'Choose the actual sample status. Accepting a booking does not mean the sample has been collected.'));
+      return;
+    }
 
     if (!selectedBookingId) {
       setErrorMsg(
@@ -992,6 +997,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                           setSampleStatus(e.target.value as LabSampleStatusType)
                         }
                       >
+                        <option value="">{t('स्थिति चुनें…', 'Select status…')}</option>
                         {SAMPLE_STATUS_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
