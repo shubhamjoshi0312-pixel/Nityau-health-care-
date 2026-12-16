@@ -29,7 +29,7 @@ describe('Phase 11 — Partner settlement PostgreSQL schema compatibility', () =
           SELECT current_database() AS database_name
         `;
         const expectedDatabase = decodeURIComponent(
-          new URL(gateDecision.connectionUrl).pathname.replace(/^\\//, ''),
+          new URL(gateDecision.connectionUrl).pathname.slice(1),
         );
         assert.equal(
           databaseRows[0]?.database_name,
