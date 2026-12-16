@@ -1248,17 +1248,17 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     existingId?: string
   ): void {
     const store = this.marketplaceStores[table];
+    if (table === 'refreshToken' && !this.usersById.has(String(candidate.userId))) {
+      throw createForeignKeyConstraintError('RefreshToken.userId');
+    }
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
       if (table === 'refreshToken') {
-      if (row.tokenHash === candidate.tokenHash) {
-        throw createUniqueConstraintError(['tokenHash']);
-      }
-      if (!this.usersById.has(String(candidate.userId))) {
-        throw createForeignKeyConstraintError('RefreshToken.userId');
-      }
-    } else if (table === 'partnerProfile') {
+        if (row.tokenHash === candidate.tokenHash) {
+          throw createUniqueConstraintError(['tokenHash']);
+        }
+      } else if (table === 'partnerProfile') {
         if (row.userId === candidate.userId) {
           throw createUniqueConstraintError(['userId']);
         }
