@@ -852,7 +852,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       baseUrl,
       'POST',
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
-      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED' } }
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'Test address', notes: 'Collected at patient home' } }
     );
     assert.equal(collectedSample.status, 200);
     assert.match(collectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}$/);
@@ -915,6 +915,10 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     });
     assert.equal(savedSample?.status, 'REPORT_READY');
     assert.ok(savedSample?.reportReadyAt);
+    assert.equal(savedSample?.collectorName, null);
+    assert.equal(savedSample?.collectorMobile, null);
+    assert.match(savedSample?.collectorNameEncrypted ?? '', /^v2:/);
+    assert.match(savedSample?.collectorMobileEncrypted ?? '', /^v2:/);
 
     const completionAfterReport = await sendRequest(
       baseUrl,
@@ -942,6 +946,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientRecordsRes.body.data.items[0].sampleStatus, 'REPORT_READY');
     assert.equal(patientRecordsRes.body.data.items[0].sampleBarcode, savedSample?.sampleBarcode);
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].status, 'REPORT_READY');
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorName, 'Test Collector');
 
   });
 
