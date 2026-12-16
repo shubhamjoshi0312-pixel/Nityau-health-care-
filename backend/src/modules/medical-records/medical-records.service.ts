@@ -3,7 +3,6 @@ import {
   AuditAction,
   ConsentPurpose,
   MarketplaceBookingStatus,
-  LabSampleStatus,
   MedicalDocumentCategory,
   MedicalDocumentSourceType,
   MedicalDocumentStatus,
@@ -35,6 +34,8 @@ import {
   uploadPatientMedicalRecordSchema,
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
+
+type LabSampleTrackingStatus = 'SAMPLE_COLLECTED' | 'RECEIVED_AT_LAB' | 'TESTING_IN_PROGRESS' | 'REPORT_READY';
 
 const ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES = new Set<PartnerCategory>([
   PartnerCategory.DOCTOR,
@@ -1139,8 +1140,8 @@ export class MedicalRecordsService {
       input.status === 'SAMPLE_COLLECTED'
         ? null
         : input.status === 'RECEIVED_AT_LAB'
-          ? LabSampleStatus.SAMPLE_COLLECTED
-          : LabSampleStatus.RECEIVED_AT_LAB;
+          ? 'SAMPLE_COLLECTED'
+          : 'RECEIVED_AT_LAB';
     if (booking.labSampleStatus !== expectedPreviousStatus) {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
@@ -1151,7 +1152,7 @@ export class MedicalRecordsService {
 
     const now = new Date();
     const updateData = {
-      labSampleStatus: input.status as LabSampleStatus,
+      labSampleStatus: input.status as LabSampleTrackingStatus,
       labSampleUpdatedAt: now,
       labSampleUpdatedByUserId: userId,
       ...(input.status === 'SAMPLE_COLLECTED'
@@ -1191,7 +1192,7 @@ export class MedicalRecordsService {
 
     await auditService.record({
       actorId: userId,
-      action: AuditAction.LAB_SAMPLE_STATUS_UPDATED,
+      action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
       resourceType: 'MarketplaceBooking',
       resourceId: booking.id,
       ipAddress: trace?.ipAddress,
@@ -1505,7 +1506,7 @@ export class MedicalRecordsService {
     await prisma.marketplaceBooking.update({
       where: { id: booking.id },
       data: {
-        labSampleStatus: LabSampleStatus.REPORT_READY,
+        labSampleStatus: 'REPORT_READY',
         labReportReadyAt: new Date(),
         labSampleUpdatedAt: new Date(),
         labSampleUpdatedByUserId: userId,
