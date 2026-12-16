@@ -72,6 +72,42 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       })
     );
 
+    // The browser refresh-token HMAC key must be present, non-placeholder, and distinct
+    // from the access-token signing key before staging/production can start.
+    assert.throws(
+      () =>
+        validateRuntimeEnvironment({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu?sslmode=require',
+          JWT_ACCESS_SECRET: 'a'.repeat(64),
+          JWT_REFRESH_SECRET: '',
+          SMS_OTP_PROVIDER: 'DISABLED',
+        }),
+      /Invalid or missing JWT_REFRESH_SECRET/
+    );
+    assert.throws(
+      () =>
+        validateRuntimeEnvironment({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu?sslmode=require',
+          JWT_ACCESS_SECRET: 'a'.repeat(64),
+          JWT_REFRESH_SECRET: 'replace_with_a_different_32_byte_random_refresh_secret',
+          SMS_OTP_PROVIDER: 'DISABLED',
+        }),
+      /Invalid or missing JWT_REFRESH_SECRET/
+    );
+    assert.throws(
+      () =>
+        validateRuntimeEnvironment({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu?sslmode=require',
+          JWT_ACCESS_SECRET: 'a'.repeat(64),
+          JWT_REFRESH_SECRET: 'a'.repeat(64),
+          SMS_OTP_PROVIDER: 'DISABLED',
+        }),
+      /JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET/
+    );
+
     // Verify logger redaction strips PostgreSQL URIs and Bearer tokens
     const rawLeak =
       'Connection failed for postgresql://nitya_admin:SuperSecretDbPass!@pg.internal:5432/nityaayu with header Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
