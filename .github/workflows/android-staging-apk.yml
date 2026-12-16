@@ -2,18 +2,6 @@ name: AYUVDWAR Android Staging APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - staging/render-free-backend
-    paths:
-      - 'app/**'
-      - 'gradle/**'
-      - 'gradlew'
-      - 'gradlew.bat'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android-staging-apk.yml'
 
 permissions:
   contents: read

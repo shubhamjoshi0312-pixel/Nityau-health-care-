@@ -1,4 +1,4 @@
-# NityaAyu Patient Website — Deployment Guide
+# AYUVDWAR Patient Website — Deployment Guide
 
 ## Status
 
@@ -15,14 +15,14 @@ manual `workflow_dispatch` trigger. It does not publish on every push or pull re
 Before using it:
 
 1. In GitHub repository Settings → Pages, set the build/deployment source to **GitHub Actions**. This setting may require repository administrator access.
-2. Open Actions → **Deploy NityaAyu patient website to GitHub Pages** → Run workflow.
+2. Open Actions → **Deploy AYUVDWAR patient website to GitHub Pages** → Run workflow.
 3. Select `main` and run the workflow to publish the static information website.
 4. Wait for both build and deploy jobs to finish, then open the GitHub Pages-provided URL and test it on a phone and computer.
 5. Add the custom domain `nityaayu.co.in` in Pages settings only after confirming the exact DNS instructions shown by GitHub.
 6. In GoDaddy DNS, add only the records supplied by GitHub. Do not guess or reuse DNS values from tutorials; preserve unrelated mail and domain-verification records.
 7. Enable/verify HTTPS in Pages settings. Do not announce the custom domain until its certificate is active.
 
-GitHub Pages serves static files only. It does not host the NityaAyu backend, database, admin portal,
+GitHub Pages serves static files only. It does not host the AYUVDWAR backend, database, admin portal,
 authentication, bookings, or payment processing.
 
 ## Other free-hosting options
@@ -59,7 +59,7 @@ authentication, authorization, CSRF protections, privacy/legal notices, backups,
 partner verification, and end-to-end security testing have been completed.
 
 Do not expose administrative routes or secrets in the public website. Do not integrate a
-personal payment account as the NityaAyu business payment gateway.
+personal payment account as the AYUVDWAR business payment gateway.
 
 ## Owner decisions still required
 

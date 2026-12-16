@@ -233,6 +233,7 @@ export interface DatabaseClient {
       }>;
     }): Promise<UserEntity>;
   };
+  refreshToken: MarketplaceModelDelegate;
   revokedToken: {
     findUnique(args: { where: { jti: string } }): Promise<RevokedTokenEntity | null>;
     create(args: {
@@ -526,6 +527,7 @@ export interface MarketplaceModelDelegate<T = any> {
     data: Record<string, unknown>;
   }): Promise<{ count: number }>;
   delete(args: { where: Record<string, unknown> }): Promise<T>;
+  deleteMany(args?: { where?: Record<string, unknown> }): Promise<{ count: number }>;
   count(args?: { where?: Record<string, unknown> }): Promise<number>;
 }
 export const MarketplaceModelDelegate = {};
@@ -654,6 +656,9 @@ function getActiveClient(): DatabaseClient {
 export const prisma: DatabaseClient = {
   get user() {
     return getActiveClient().user;
+  },
+  get refreshToken() {
+    return getActiveClient().refreshToken;
   },
   get revokedToken() {
     return getActiveClient().revokedToken;

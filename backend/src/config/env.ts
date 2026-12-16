@@ -4,6 +4,7 @@ export const DEFAULT_TEST_JWT_SECRET =
 export const PLACEHOLDER_JWT_SECRETS = new Set([
   DEFAULT_TEST_JWT_SECRET,
   'replace_with_32_byte_minimum_random_secret_in_production',
+  'replace_with_a_different_32_byte_random_refresh_secret',
   'changeme',
   'secret',
 ]);
@@ -53,6 +54,7 @@ export function validateRuntimeEnvironment(
     NODE_ENV: string;
     DATABASE_URL: string;
     JWT_ACCESS_SECRET: string;
+    JWT_REFRESH_SECRET: string;
     SMS_OTP_PROVIDER: string;
     TRUST_PROXY_HOPS: string;
   }>
@@ -86,6 +88,24 @@ export function validateRuntimeEnvironment(
   ) {
     throw new Error(
       `Invalid or missing JWT_ACCESS_SECRET for ${currentEnv} environment: an explicit secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
+    );
+  }
+
+  const rawRefreshSecret = overrides?.JWT_REFRESH_SECRET ?? process.env.JWT_REFRESH_SECRET ?? '';
+  const trimmedRefreshSecret = rawRefreshSecret.trim();
+  if (
+    !trimmedRefreshSecret ||
+    PLACEHOLDER_JWT_SECRETS.has(trimmedRefreshSecret) ||
+    Buffer.byteLength(trimmedRefreshSecret, 'utf8') < MIN_JWT_SECRET_BYTES
+  ) {
+    throw new Error(
+      `Invalid or missing JWT_REFRESH_SECRET for ${currentEnv} environment: a dedicated secret of at least ${MIN_JWT_SECRET_BYTES} bytes is required.`
+    );
+  }
+
+  if (trimmedRefreshSecret === trimmedSecret) {
+    throw new Error(
+      `JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET in ${currentEnv} environment.`
     );
   }
 
@@ -147,6 +167,32 @@ export const env = {
   },
   get JWT_ACCESS_EXPIRES_IN(): string {
     return process.env.JWT_ACCESS_EXPIRES_IN || '15m';
+  },
+  /**
+   * Dedicated HMAC key for opaque refresh-token digests. Never reuse the access JWT key.
+   * In staging/production this getter fails closed until an owner-managed secret is configured.
+   */
+  get JWT_REFRESH_SECRET(): string {
+    const configured = process.env.JWT_REFRESH_SECRET?.trim() || '';
+    if (isStagingOrProductionEnv(this.NODE_ENV)) {
+      if (
+        !configured ||
+        PLACEHOLDER_JWT_SECRETS.has(configured) ||
+        Buffer.byteLength(configured, 'utf8') < MIN_JWT_SECRET_BYTES
+      ) {
+        throw new Error(
+          'JWT_REFRESH_SECRET must be explicitly configured with at least 32 bytes in staging and production.'
+        );
+      }
+      if (configured === (process.env.JWT_ACCESS_SECRET?.trim() || '')) {
+        throw new Error('JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET in staging and production.');
+      }
+      return configured;
+    }
+    return configured || `${DEFAULT_TEST_JWT_SECRET}-refresh-only`;
+  },
+  get JWT_REFRESH_EXPIRES_IN(): string {
+    return process.env.JWT_REFRESH_EXPIRES_IN || '30d';
   },
   get JWT_ISSUER(): string {
     return process.env.JWT_ISSUER || 'nityaayu-healthcare-api';

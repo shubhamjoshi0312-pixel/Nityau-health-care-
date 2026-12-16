@@ -1,4 +1,4 @@
-# नित्याआयु हेल्थकेयर (NityaAyu Healthcare) — स्टेजिंग डिप्लॉयमेंट और मोबाइल स्मोक-टेस्ट मार्गदर्शिका (टोडाभीम पायलट)
+# आयुव्द्वार हेल्थकेयर (AYUVDWAR Healthcare) — स्टेजिंग डिप्लॉयमेंट और मोबाइल स्मोक-टेस्ट मार्गदर्शिका (टोडाभीम पायलट)
 
 > **दस्तावेज़ की स्थिति (Phase 11C — Read-Only Guide)**:
 > - **लक्षित क्षेत्र**: टोडाभीम (Todabhim), राजस्थान — प्रारंभिक आंतरिक परीक्षण (Initial Internal Pilot)।
@@ -59,6 +59,8 @@
 | `DATABASE_URL` | `postgresql://<user>:<pass>@<host>:5432/<dbname>?sslmode=require` | **अनिवार्य**। `postgresql://` या `postgres://` से शुरू होना चाहिए और अंत में `?sslmode=require` होना चाहिए। |
 | `JWT_ACCESS_SECRET` | *(कम से कम 32 अक्षरों की रैंडम स्ट्रिंग)* | **अनिवार्य**। ध्यान दें: इसका नाम `JWT_SECRET` **नहीं** है, बल्कि **`JWT_ACCESS_SECRET`** है। यह कम से कम 32 बाइट्स (32+ अक्षर) लंबा होना चाहिए और `changeme` या `secret` जैसा प्लेसहोल्डर नहीं हो सकता। |
 | `JWT_ACCESS_EXPIRES_IN` | `15m` | वैकल्पिक (डिफ़ॉल्ट `15m` = 15 मिनट)। |
+| `JWT_REFRESH_SECRET` | *(कम से कम 32 बाइट्स की अलग, क्रिप्टोग्राफ़िक रैंडम स्ट्रिंग)* | **Refresh Token के लिए staging/production में अनिवार्य**। इसे `JWT_ACCESS_SECRET` से अलग रखें; Git, issue, log या chat में कभी न डालें। अनुपस्थित/placeholder होने पर backend start नहीं होना चाहिए। |
+| `JWT_REFRESH_EXPIRES_IN` | `30d` | वैकल्पिक (डिफ़ॉल्ट `30d`)। Refresh session की अधिकतम अवधि; access token की `15m` अवधि को इससे न बढ़ाएँ। |
 | `JWT_ISSUER` | `nityaayu-healthcare-api` | वैकल्पिक (डिफ़ॉल्ट `nityaayu-healthcare-api`)। |
 | `JWT_AUDIENCE` | `nityaayu-healthcare-client` | वैकल्पिक (डिफ़ॉल्ट `nityaayu-healthcare-client`)। |
 | `TRUST_PROXY_HOPS` | `1` | क्लाउड होस्टिंग (जैसे Render) के लिए **`1`** रखें ताकि रेट-लिमिटर को उपयोगकर्ता का सही IP मिले (`0` से `2` के बीच पूर्णांक मान्य)। |
@@ -266,7 +268,7 @@ Render के **Free Web Service** प्लान में वेब डैश
 3. **APK फ़ाइल का स्थान**:
    - `app/build/outputs/apk/debug/app-debug.apk`
 4. **महत्वपूर्ण जाँच**:
-   - जब आप फ़ोन पर ऐप खोलेंगे, तो कनेक्शन बैनर पर **"Connected to Verified NityaAyu Backend Server"** दिखना चाहिए (न कि "Local Offline Development Mode")।
+   - जब आप फ़ोन पर ऐप खोलेंगे, तो कनेक्शन बैनर पर **"Connected to Verified AYUVDWAR Backend Server"** दिखना चाहिए (न कि "Local Offline Development Mode")।
 
 ---
 

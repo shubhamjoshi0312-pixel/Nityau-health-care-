@@ -524,6 +524,20 @@ export class AdminService {
           data: { isActive: input.isActive },
         });
 
+        if (currentTarget.isActive && !input.isActive) {
+          await tx.refreshToken.updateMany({
+            where: { userId: currentTarget.id, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+          await auditService.record({
+            actorId: actor.id,
+            action: AuditAction.REFRESH_TOKEN_FAMILY_REVOKED,
+            resourceType: 'UserSessions',
+            resourceId: currentTarget.id,
+            details: { reason: 'ACCOUNT_DEACTIVATED' },
+          }, tx);
+        }
+
         if (currentTargetRole === UserRole.SUPER_ADMIN && !input.isActive) {
           const remainingActiveSuperAdmins = await tx.user.count({
             where: { role: UserRole.SUPER_ADMIN, isActive: true },
@@ -814,6 +828,17 @@ export class AdminService {
           passwordSalt: salt,
         },
       });
+      await tx.refreshToken.updateMany({
+        where: { userId: saved.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await auditService.record({
+        actorId: actor.id,
+        action: AuditAction.REFRESH_TOKEN_FAMILY_REVOKED,
+        resourceType: 'UserSessions',
+        resourceId: saved.id,
+        details: { reason: 'ADMIN_PASSWORD_RESET' },
+      }, tx);
 
       await auditService.record(
         {
@@ -936,6 +961,17 @@ export class AdminService {
           isActive: true,
         },
       });
+      await tx.refreshToken.updateMany({
+        where: { userId: saved.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await auditService.record({
+        actorId: saved.id,
+        action: AuditAction.REFRESH_TOKEN_FAMILY_REVOKED,
+        resourceType: 'UserSessions',
+        resourceId: saved.id,
+        details: { reason: 'SUPER_ADMIN_EMERGENCY_RECOVERY' },
+      }, tx);
 
       await auditService.record(
         {

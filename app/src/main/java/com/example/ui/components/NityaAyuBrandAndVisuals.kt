@@ -30,7 +30,7 @@ import com.example.R
 import com.example.ui.theme.*
 
 /**
- * Enumerates all 20 required visual assets in the NityaAyu Image Design System.
+ * Enumerates all required visual assets in the AYUVDWAR Healthcare visual system.
  */
 enum class NityaAyuVisualAsset(
     @DrawableRes val illustrationRes: Int,
@@ -41,7 +41,7 @@ enum class NityaAyuVisualAsset(
     val subtitleHi: String
 ) {
     PATIENT_HERO_BANNER(
-        illustrationRes = R.drawable.img_nityaayu_logo_symbol,
+        illustrationRes = R.drawable.ayuvdwar_logo_symbol,
         photoRes = R.drawable.img_patient_hero_banner,
         titleEn = "Trusted Indian Family & Home Healthcare",
         titleHi = "विश्वसनीय भारतीय पारिवारिक एवं होम हेल्थकेयर",
@@ -161,8 +161,8 @@ enum class NityaAyuUiStateIllustration(
 }
 
 /**
- * Full Official NityaAyu Brand Splash / Auth Hero Banner displaying the official full logo
- * (Emblem + "NityaAyu" + "— नित्यायु —") on the signature Ivory (#F7F8F3) surface framed by Gold (#D7B66D).
+ * Full Official AYUVDWAR Brand Splash / Auth Hero Banner displaying the official full logo
+ * (AYUVDWAR emblem + "AYUVDWAR" + "CARE WITH TRUST") on the signature Ivory (#F7F8F3) surface framed by Gold (#D7B66D).
  */
 @Composable
 fun NityaAyuOfficialBrandHeroCard(
@@ -192,15 +192,36 @@ fun NityaAyuOfficialBrandHeroCard(
                 border = BorderStroke(1.dp, NityaGold.copy(alpha = 0.55f)),
                 modifier = Modifier.size(136.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_nityaayu_logo_full),
-                    contentDescription = "NityaAyu Healthcare Official Brand Logo",
-                    contentScale = ContentScale.Fit,
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(6.dp)
-                        .testTag("nityaayu_full_logo_image")
-                )
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ayuvdwar_logo_symbol),
+                        contentDescription = "AYUVDWAR Healthcare Emblem",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(76.dp)
+                            .testTag("ayuvdwar_logo_symbol")
+                    )
+                    Text(
+                        text = "AYUVDWAR",
+                        color = NityaDeepEmerald,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = "CARE WITH TRUST",
+                        color = NityaDeepEmerald,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 7.sp,
+                        letterSpacing = 0.7.sp
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
@@ -209,7 +230,7 @@ fun NityaAyuOfficialBrandHeroCard(
                 border = BorderStroke(1.dp, NityaGold.copy(alpha = 0.7f))
             ) {
                 Text(
-                    text = if (isHindi) "नित्यायु हेल्थकेयर • आयुष्मान एवं ग्रामीण स्वास्थ्य" else "NITYAAYU HEALTHCARE • INTEGRATED CARE",
+                    text = if (isHindi) "आयुव्द्वार • CARE WITH TRUST" else "AYUVDWAR HEALTHCARE • CARE WITH TRUST",
                     color = NityaDeepEmerald,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
@@ -229,7 +250,7 @@ fun NityaAyuOfficialBrandHeroCard(
 }
 
 /**
- * Compact circular Official NityaAyu Emblem Badge for Portal Top Bars
+ * Compact circular Official AYUVDWAR Emblem Badge for Portal Top Bars
  * (Patient, Doctor, Nurse, GDA, Lab, Pharmacy, Hospital, and Admin portals).
  */
 @Composable
@@ -247,8 +268,8 @@ fun NityaAyuPortalLogoEmblem(
             .testTag("nityaayu_portal_logo_emblem")
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_nityaayu_logo_symbol),
-            contentDescription = "NityaAyu Healthcare Emblem",
+            painter = painterResource(id = R.drawable.ayuvdwar_logo_symbol),
+            contentDescription = "AYUVDWAR Healthcare Emblem",
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
@@ -260,7 +281,7 @@ fun NityaAyuPortalLogoEmblem(
 
 /**
  * Patient Dashboard Hero Banner (Asset #1) combining authentic Indian clinical photography,
- * Deep Emerald gradient overlay, official NityaAyu symbol emblem, and Gold accents.
+ * Deep Emerald gradient overlay, official AYUVDWAR symbol emblem, and Gold accents.
  */
 @Composable
 fun NityaAyuPatientDashboardHeroBanner(
@@ -285,7 +306,7 @@ fun NityaAyuPatientDashboardHeroBanner(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_patient_hero_banner),
-                contentDescription = if (isHindi) "नित्यायु परिवार स्वास्थ्य सेवा" else "NityaAyu Family Healthcare Banner",
+                contentDescription = if (isHindi) "आयुव्द्वार परिवार स्वास्थ्य सेवा" else "AYUVDWAR Family Healthcare Banner",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize()
             )
@@ -316,7 +337,7 @@ fun NityaAyuPatientDashboardHeroBanner(
                     NityaAyuPortalLogoEmblem(size = 38.dp)
                     Column {
                         Text(
-                            text = if (isHindi) "नित्यायु हेल्थकेयर (NityaAyu)" else "NityaAyu Healthcare • नित्यायु",
+                            text = if (isHindi) "आयुव्द्वार • CARE WITH TRUST" else "AYUVDWAR • CARE WITH TRUST",
                             color = NityaGold,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp
@@ -393,7 +414,7 @@ fun NityaAyuPatientDashboardHeroBanner(
 }
 
 /**
- * Horizontal visual strip showcasing the 12 NityaAyu Healthcare service domains
+ * Horizontal visual strip showcasing the 12 AYUVDWAR Healthcare service domains
  * (Assets #2 through #13) with both clinical photography and custom vector badges.
  */
 @Composable
@@ -429,7 +450,7 @@ fun NityaAyuServiceVisualGalleryStrip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isHindi) "नित्यायु स्वास्थ्य सेवाएं (12 श्रेणियां)" else "NityaAyu Healthcare Services (12 Specialties)",
+                text = if (isHindi) "आयुव्द्वार स्वास्थ्य सेवाएं (12 श्रेणियां)" else "AYUVDWAR Healthcare Services (12 Specialties)",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = NityaDeepEmerald

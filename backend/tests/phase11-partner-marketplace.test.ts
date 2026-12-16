@@ -1606,6 +1606,21 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(payVer.status, 200);
 
+    const initialSettlement = await prisma.partnerSettlementLedger.findUnique({
+      where: { bookingId },
+    });
+    assert.ok(initialSettlement, 'Verified payment must create a partner settlement ledger');
+    assert.equal(
+      initialSettlement.settlementStatus,
+      MarketplaceSettlementStatus.HELD_IN_ESCROW,
+      'A newly verified payment must remain held in escrow before service completion',
+    );
+    assert.equal(
+      initialSettlement.eligibleForPayoutAt ?? null,
+      null,
+      'Payout eligibility must remain unset until the completion/dispute workflow assigns it',
+    );
+
     // Partner accepts -> starts -> marks service completed
     const acceptRes = await sendRequest(
       baseUrl,

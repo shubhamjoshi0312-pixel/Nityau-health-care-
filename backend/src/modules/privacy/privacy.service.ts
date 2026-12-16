@@ -1070,6 +1070,17 @@ export class PrivacyService {
             where: { id: targetRecord.patientUserId },
             data: { isActive: false },
           });
+          await tx.refreshToken.updateMany({
+            where: { userId: targetRecord.patientUserId, revokedAt: null },
+            data: { revokedAt: now },
+          });
+          await auditService.record({
+            actorId: adminActor.userId,
+            action: AuditAction.REFRESH_TOKEN_FAMILY_REVOKED,
+            resourceType: 'UserSessions',
+            resourceId: targetRecord.patientUserId,
+            details: { reason: 'ACCOUNT_DEACTIVATED_OR_ANONYMIZED' },
+          }, tx);
         } else {
           // PERMANENT_DELETION: Atomically anonymize all personal & clinical identifiers in Patient,
           // revoke all active consents, pseudonymize User.mobile, deactivate login, and preserve
@@ -1152,6 +1163,17 @@ export class PrivacyService {
               isActive: false,
             },
           });
+          await tx.refreshToken.updateMany({
+            where: { userId: targetRecord.patientUserId, revokedAt: null },
+            data: { revokedAt: now },
+          });
+          await auditService.record({
+            actorId: adminActor.userId,
+            action: AuditAction.REFRESH_TOKEN_FAMILY_REVOKED,
+            resourceType: 'UserSessions',
+            resourceId: targetRecord.patientUserId,
+            details: { reason: 'ACCOUNT_DEACTIVATED_OR_ANONYMIZED' },
+          }, tx);
         }
       }
 

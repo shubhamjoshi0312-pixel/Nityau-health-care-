@@ -6,12 +6,26 @@ import { sendSuccess } from '../../common/utils/response.util.js';
 import {
   clearAuthSessionCookies,
   setAuthSessionCookies,
+  setRefreshSessionCookie,
+  clearRefreshSessionCookie,
+  parseCookieHeader,
+  NITYAAYU_REFRESH_COOKIE,
+  NITYAAYU_CSRF_COOKIE,
+  CSRF_HEADER_NAME,
+  verifyCsrfDoubleSubmit,
+  verifySameOriginHeader,
 } from '../../common/utils/cookie-session.util.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { authService } from './auth.service.js';
 
 export const authRouter = Router();
+
+/** Refresh cookies are browser-only; Android continues using its bearer-token contract. */
+function isBrowserSessionRequest(req: AuthenticatedRequest): boolean {
+  return Boolean(req.get('origin') || req.get('sec-fetch-site'));
+}
+
 
 /**
  * POST /api/v1/auth/register
@@ -27,6 +41,10 @@ authRouter.post(
         userAgent: req.get('user-agent'),
       });
       setAuthSessionCookies(res, result.accessToken, req);
+      if (isBrowserSessionRequest(req)) {
+        const refresh = await authService.createRefreshSession(result.user.id);
+        setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
+      }
       sendSuccess(res, result, 201);
     } catch (err) {
       next(err);
@@ -50,7 +68,49 @@ authRouter.post(
         userAgent: req.get('user-agent'),
       });
       setAuthSessionCookies(res, result.accessToken, req);
+      if (isBrowserSessionRequest(req)) {
+        const refresh = await authService.createRefreshSession(result.user.id);
+        setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
+      }
       sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/auth/refresh
+ * Rotates the HttpOnly refresh cookie. This route deliberately does not use
+ * authenticateToken because the access token may already be expired.
+ */
+authRouter.post(
+  '/refresh',
+  authRateLimiter.middleware,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const cookies = parseCookieHeader(req.get('cookie'));
+      if (
+        (!req.get('origin') && !req.get('referer')) ||
+        !verifySameOriginHeader(req)
+      ) {
+        throw AppError.forbidden('Refresh request failed same-origin validation', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      if (!verifyCsrfDoubleSubmit(cookies[NITYAAYU_CSRF_COOKIE], req.get(CSRF_HEADER_NAME))) {
+        throw AppError.forbidden('Refresh request CSRF token is missing or invalid', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      const rawToken = cookies[NITYAAYU_REFRESH_COOKIE];
+      const result = await authService.rotateRefreshToken(rawToken || '', {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      setAuthSessionCookies(res, result.accessToken, req);
+      setRefreshSessionCookie(res, result.rawToken, result.expiresAt, req);
+      sendSuccess(res, {
+        user: result.user,
+        accessToken: result.accessToken,
+        expiresIn: result.expiresIn,
+      }, 200);
     } catch (err) {
       next(err);
     }
@@ -79,6 +139,41 @@ authRouter.get(
 );
 
 /**
+ * POST /api/v1/auth/logout/refresh-session
+ * Browser fallback when the short-lived access cookie has expired. Possession of the
+ * HttpOnly refresh cookie alone is insufficient: same-origin and double-submit CSRF
+ * checks are mandatory before revoking the refresh family.
+ */
+authRouter.post(
+  '/logout/refresh-session',
+  authRateLimiter.middleware,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const cookies = parseCookieHeader(req.get('cookie'));
+      if (
+        (!req.get('origin') && !req.get('referer')) ||
+        !verifySameOriginHeader(req)
+      ) {
+        throw AppError.forbidden('Logout request failed same-origin validation', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      if (!verifyCsrfDoubleSubmit(cookies[NITYAAYU_CSRF_COOKIE], req.get(CSRF_HEADER_NAME))) {
+        throw AppError.forbidden('Logout request CSRF token is missing or invalid', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      const rawToken = cookies[NITYAAYU_REFRESH_COOKIE];
+      if (!rawToken) {
+        throw AppError.unauthorized('Refresh session is missing or expired', ErrorCodes.UNAUTHORIZED);
+      }
+      await authService.revokeRefreshSession(rawToken);
+      clearAuthSessionCookies(res, req);
+      clearRefreshSessionCookie(res, req);
+      sendSuccess(res, { loggedOut: true, revokedAt: new Date().toISOString() }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * POST /api/v1/auth/logout
  * Revokes the current access token jti and clears HttpOnly session + CSRF cookies.
  */
@@ -90,11 +185,16 @@ authRouter.post(
       if (!req.user) {
         throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
       }
+      const cookies = parseCookieHeader(req.get('cookie'));
+      if (cookies[NITYAAYU_REFRESH_COOKIE]) {
+        await authService.revokeRefreshSession(cookies[NITYAAYU_REFRESH_COOKIE]);
+      }
       const result = await authService.logout(req.user, {
         ip: req.ip || req.socket?.remoteAddress,
         userAgent: req.get('user-agent'),
       });
       clearAuthSessionCookies(res, req);
+      clearRefreshSessionCookie(res, req);
       sendSuccess(res, result, 200);
     } catch (err) {
       next(err);
@@ -120,6 +220,12 @@ authRouter.post(
         userAgent: req.get('user-agent'),
       });
       setAuthSessionCookies(res, result.accessToken, req);
+      if (isBrowserSessionRequest(req)) {
+        const refresh = await authService.createRefreshSession(result.user.id);
+        setRefreshSessionCookie(res, refresh.rawToken, refresh.expiresAt, req);
+      } else {
+        clearRefreshSessionCookie(res, req);
+      }
       sendSuccess(res, result, 200);
     } catch (err) {
       next(err);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dependency-free smoke checks for the static NityaAyu patient website."""
+"""Dependency-free smoke checks for the static AYUVDWAR patient website."""
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -80,6 +80,13 @@ else:
 if '<html lang="hi">' not in source or '<meta name="viewport"' not in source:
     errors.append("Default document language or responsive viewport metadata is missing")
 
+# User-facing patient pages must use the AYUVDWAR brand; the retained NityaAyu
+# domain and internal API hostnames are allowed, but legacy brand copy is not.
+for public_page in (HTML_FILE, ROOT / "portal.html", ROOT / "portal.js"):
+    page_text = public_page.read_text(encoding="utf-8")
+    if "NityaAyu" in page_text or "नित्यायु" in page_text:
+        errors.append(f"Legacy visible brand text remains in {public_page.name}")
+
 if re.search(r"<\s*(?:form|input|textarea|select)\b", source, re.I):
     errors.append("The information-only page must not collect patient data or credentials")
 
@@ -106,12 +113,12 @@ for required in (
     'bookingStatus:"Online bookings are not available on this website yet."',
     '<meta property="og:title"',
     '<meta property="og:description"',
-    'role="img" aria-label="NityaAyu healthcare emblem"',
+    'role="img" aria-label="AYUVDWAR healthcare emblem"',
     'aria-label="मुख्य मेन्यू खोलें"',
     'Open main menu',
     'aria-hidden="true"',
-    '<a class="brand" href="#home" aria-label="नित्यायु होम पेज">',
-    '<img class="symbol" src="assets/nityaayu-healthcare-mark.svg" alt="">',
+    '<a class="brand" href="#home" aria-label="आयुव्द्वार होम पेज">',
+    '<img class="symbol" src="assets/ayuvdwar-healthcare-mark.svg" alt="">',
 ):
     if required not in source:
         errors.append(f"Expected metadata or accessible label missing: {required}")
@@ -190,13 +197,34 @@ else:
     portal_script = portal_script_file.read_text(encoding="utf-8")
     if 'apiBaseUrl: ""' not in api_config:
         errors.append("Patient API URL must remain empty until HTTPS backend is deployed")
-    for required in ('api.protocol === "https:"', 'api.hostname === "api.nityaayu.co.in"',
-                     'credentials: "omit"', '"/api/v1/auth/login"', '"/api/v1/auth/register"',
+    if "const ready = false;" not in portal_script:
+        errors.append("Legacy patient preview must remain permanently disabled until secure reimplementation")
+    for required in ('credentials: "omit"', '"/api/v1/auth/login"', '"/api/v1/auth/register"',
                      'Authorization = "Bearer " + accessToken'):
         if required not in portal_script:
             errors.append(f"Patient portal security or API integration check missing: {required}")
     if "localStorage" in portal_script or "sessionStorage" in portal_script:
         errors.append("Patient access token must not be persisted in browser storage")
+    # The separate static portal is intentionally not the secure-refresh client.
+    # Keep it disabled until it is reimplemented and browser-tested against the same-origin API.
+    if 'credentials: "omit"' not in portal_script:
+        errors.append("Legacy patient preview must remain explicitly isolated from browser cookies")
+    if "nityaayu_refresh" in portal_script or "/api/v1/auth/refresh" in portal_script:
+        errors.append("Do not partially enable refresh-token handling in the legacy patient preview")
+
+    integration_doc = ROOT / "API_INTEGRATION.md"
+    if not integration_doc.is_file():
+        errors.append("Patient API integration security reference is missing")
+    else:
+        integration = integration_doc.read_text(encoding="utf-8")
+        for required in ("nityaayu_session", "nityaayu_csrf", "nityaayu_refresh",
+                         "POST /api/v1/auth/refresh", "X-CSRF-Token",
+                         'credentials: "omit"', "Android continues using the bearer-token contract"):
+            if required not in integration:
+                errors.append(f"API integration guide is missing secure-session detail: {required}")
+        if "feature/legal-policy-review-dec-2026" in integration:
+            errors.append("API integration guide contains a stale source-branch reference")
+
     for required in ('"/api/v1/patient/marketplace/catalog"',
                      '"/api/v1/patient/marketplace/consent"',
                      '"/api/v1/patient/marketplace/bookings"',
@@ -210,12 +238,12 @@ else:
             errors.append(f"Patient booking UI control missing: {required}")
 
 if errors:
-    print("NityaAyu website smoke test: FAIL")
+    print("AYUVDWAR website smoke test: FAIL")
     for error in errors:
         print(f"- {error}")
     sys.exit(1)
 
-print("NityaAyu website smoke test: PASS")
+print("AYUVDWAR website smoke test: PASS")
 print(f"- {len(audit.ids)} unique element IDs")
 print(f"- {len(set(audit.i18n_keys))} bilingual text keys")
 print(f"- {len(set(audit.local_assets))} local assets checked")

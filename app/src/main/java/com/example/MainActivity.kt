@@ -1153,9 +1153,9 @@ fun NityaAyuAppRoot(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
           text = if (userPreferences.isHindi)
-            "नित्यायु सर्वर (/api/v1/auth/me) से प्रमाणीकरण जाँचा जा रहा है"
+            "आयुव्द्वार सर्वर (/api/v1/auth/me) से प्रमाणीकरण जाँचा जा रहा है"
           else
-            "Verifying session token with NityaAyu server (/api/v1/auth/me)",
+            "Verifying session token with AYUVDWAR server (/api/v1/auth/me)",
           fontSize = 12.sp,
           color = TextMuted
         )

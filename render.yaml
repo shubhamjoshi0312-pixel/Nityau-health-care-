@@ -14,7 +14,7 @@ services:
       - key: NODE_ENV
         value: staging
       - key: WEB_APP_ORIGIN
-        value: https://nityaayu-website-staging.onrender.com
+        value: https://nityaayu-website-staging.onrender.com,https://nityaayu.co.in
       - key: MARKETPLACE_FIELD_ENCRYPTION_KEY
         sync: false
       - key: TRUST_PROXY_HOPS
@@ -25,5 +25,7 @@ services:
         value: SANDBOX_DISABLED
       - key: JWT_ACCESS_SECRET
         generateValue: true
+      - key: JWT_REFRESH_SECRET
+        sync: false
       - key: DATABASE_URL
         sync: false

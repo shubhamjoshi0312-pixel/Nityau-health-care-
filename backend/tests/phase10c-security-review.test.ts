@@ -154,7 +154,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     );
   });
 
-  it('2. enforces reverse-proxy trust rules for Secure cookies and Origin/Referer validation without weakening staging/production HTTPS enforcement', () => {
+  it('2. enforces reverse-proxy trust rules for Secure cookies and explicit Origin allowlisting without weakening staging/production HTTPS enforcement', () => {
     // Unconditional Secure=true in staging and production even if req.secure is false and x-forwarded-proto is http
     const spoofedHttpReq = {
       secure: false,
@@ -171,18 +171,28 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     assert.equal(shouldUseSecureCookies(proxyHttpsReq, 'development', 0), false);
     assert.equal(shouldUseSecureCookies(proxyHttpsReq, 'development', 1), true);
 
-    // verifySameOriginHeader honors X-Forwarded-Host only when trustProxyHops > 0
-    const proxiedOriginReq = {
-      get: (name: string) => {
-        const lower = name.toLowerCase();
-        if (lower === 'host') return 'internal-backend:3000';
-        if (lower === 'x-forwarded-host') return 'staging.nityaayu.example.com';
-        if (lower === 'origin') return 'https://staging.nityaayu.example.com';
-        return undefined;
-      },
-    } as any;
-    assert.equal(verifySameOriginHeader(proxiedOriginReq, 0), false);
-    assert.equal(verifySameOriginHeader(proxiedOriginReq, 1), true);
+    // Host-rewriting proxies are supported through an explicit configured website origin.
+    // A spoofed X-Forwarded-Host alone is never trusted, regardless of proxy hop configuration.
+    const previousWebOrigin = process.env.WEB_APP_ORIGIN;
+    try {
+      delete process.env.WEB_APP_ORIGIN;
+      const proxiedOriginReq = {
+        get: (name: string) => {
+          const lower = name.toLowerCase();
+          if (lower === 'host') return 'internal-backend:3000';
+          if (lower === 'x-forwarded-host') return 'staging.nityaayu.example.com';
+          if (lower === 'origin') return 'https://staging.nityaayu.example.com';
+          return undefined;
+        },
+      } as any;
+      assert.equal(verifySameOriginHeader(proxiedOriginReq), false);
+
+      process.env.WEB_APP_ORIGIN = 'https://staging.nityaayu.example.com';
+      assert.equal(verifySameOriginHeader(proxiedOriginReq), true);
+    } finally {
+      if (previousWebOrigin === undefined) delete process.env.WEB_APP_ORIGIN;
+      else process.env.WEB_APP_ORIGIN = previousWebOrigin;
+    }
   });
 
   it('3. prevents concurrent double-booking of the same staff availability slot or same booking and blocks mismatched/inactive staff dispatch', async () => {

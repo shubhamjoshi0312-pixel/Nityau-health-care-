@@ -743,7 +743,7 @@ class BackendMarketplaceRepository(
       return BackendApiResult.Unauthorized(
         code = BackendErrorCodes.UNAUTHORIZED,
         reason = SessionInvalidationReason.UNAUTHORIZED,
-        messageEn = "Please sign in with your verified NityaAyu account to access Partner Marketplace.",
+        messageEn = "Please sign in with your verified AYUVDWAR account to access Partner Marketplace.",
         messageHi = "कृपया पार्टनर मार्केटप्लेस का उपयोग करने के लिए अपने सत्यापित खाते से लॉगिन करें।"
       )
     }

@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- NityaAyu Brand Ivory Splash Canvas (#F7F8F3) -->
+    <!-- AYUVDWAR ivory splash canvas -->
     <item>
         <shape android:shape="rectangle">
             <solid android:color="#F7F8F3" />
         </shape>
     </item>
-
-    <!-- Centered Full Official NityaAyu Healthcare Brand Logo -->
+    <!-- AYUVDWAR emblem; the app hero displays the complete wordmark -->
     <item
-        android:width="240dp"
-        android:height="240dp"
+        android:width="112dp"
+        android:height="112dp"
         android:gravity="center"
-        android:drawable="@drawable/img_nityaayu_logo_full" />
+        android:drawable="@drawable/ayuvdwar_logo_symbol" />
 </layer-list>

@@ -1,3 +1,7 @@
+import { classifyRefreshResponse } from './refresh-result.js';
+import { createSingleFlight } from './refresh-single-flight.js';
+import { isRefreshExcludedPath, retryOnceAfterRefresh } from './refresh-retry.js';
+
 /**
  * NityaAyu / AYUVDWAR Healthcare Website — Secure API Client
  *
@@ -98,6 +102,84 @@ export function prewarmBackendHealth(): void {
       window.clearTimeout(timer);
     });
 }
+
+type BrowserRefreshResult =
+  | { status: 'refreshed' }
+  | { status: 'invalid' }
+  | { status: 'rejected'; error: ApiClientError }
+  | { status: 'transient'; error: ApiClientError };
+
+/**
+ * Uses only the HttpOnly refresh cookie; no refresh credential is exposed to JavaScript.
+ * A definitive 401 means the refresh credential is no longer usable. Network, 5xx,
+ * malformed responses, and CSRF/origin rejections must not silently log the user out.
+ */
+const refreshBrowserAccessToken = createSingleFlight(async (): Promise<BrowserRefreshResult> => {
+  const csrfToken = readCsrfCookie();
+  if (!csrfToken) {
+    return {
+      status: 'rejected',
+      error: new ApiClientError({
+        message: 'सुरक्षा सत्यापन उपलब्ध नहीं है। पेज रीफ्रेश करके पुनः प्रयास करें। (Security verification is unavailable. Refresh the page and try again.)',
+        statusCode: 403,
+        errorCode: 'REFRESH_CSRF_MISSING',
+      }),
+    };
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken },
+      credentials: 'same-origin',
+    });
+
+    let payload: unknown = null;
+    if (response.status >= 200 && response.status < 300) {
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+    }
+
+    const classification = classifyRefreshResponse(response.status, payload);
+    if (classification.status === 'invalid') return { status: 'invalid' };
+    if (classification.status === 'rejected') {
+      return {
+        status: 'rejected',
+        error: new ApiClientError({
+          message: 'सुरक्षा सत्यापन असफल हुआ। कृपया पेज रीफ्रेश करके पुनः प्रयास करें। (Refresh was blocked by a security check. Reload and try again.)',
+          statusCode: 403,
+          errorCode: 'REFRESH_SECURITY_REJECTED',
+        }),
+      };
+    }
+    if (classification.status === 'transient') {
+      return {
+        status: 'transient',
+        error: new ApiClientError({
+          message: 'सत्र सत्यापित करने वाला सर्वर अभी उपलब्ध नहीं है। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (Session recovery is temporarily unavailable. Your session has been preserved; please retry.)',
+          statusCode: response.status >= 500 ? response.status : 502,
+          errorCode: `REFRESH_HTTP_${response.status}`,
+        }),
+      };
+    }
+
+    setInMemoryAccessToken(classification.accessToken);
+    return { status: 'refreshed' };
+  } catch {
+    return {
+      status: 'transient',
+      error: new ApiClientError({
+        message: 'इंटरनेट या सर्वर की अस्थायी समस्या के कारण सत्र सत्यापित नहीं हो सका। आपका सत्र सुरक्षित रखा गया है; कृपया पुनः प्रयास करें। (A temporary network/server issue prevented session recovery. Your session has been preserved; please retry.)',
+        statusCode: 0,
+        errorCode: 'REFRESH_NETWORK_ERROR',
+        isNetworkError: true,
+      }),
+    };
+  }
+});
 
 function readCsrfCookie(): string | null {
   if (typeof document === 'undefined' || !document.cookie) {
@@ -238,6 +320,50 @@ export async function apiRequest<T>(
       });
     } finally {
       window.clearTimeout(timeoutId);
+    }
+
+    const refreshOutcome = await retryOnceAfterRefresh(
+      response,
+      (candidate) => candidate.status === 401,
+      isRefreshExcludedPath(normalizedPath),
+      refreshBrowserAccessToken,
+      async () => {
+        if (inMemoryAccessToken) {
+          headers.Authorization = `Bearer ${inMemoryAccessToken}`;
+        }
+        const refreshedCsrf = readCsrfCookie();
+        if (refreshedCsrf && method !== 'GET') {
+          headers['X-CSRF-Token'] = refreshedCsrf;
+        }
+        const retryController = new AbortController();
+        const retryTimer = window.setTimeout(() => retryController.abort(), 75000);
+        try {
+          return await fetch(url, {
+            method,
+            headers,
+            credentials: 'same-origin',
+            body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+            signal: retryController.signal,
+          });
+        } catch {
+          throw new ApiClientError({
+            message: 'AYUVDWAR सर्वर से सुरक्षित कनेक्शन नहीं हो सका। कृपया पुनः प्रयास करें।',
+            statusCode: 0,
+            errorCode: 'BACKEND_UNREACHABLE',
+            isNetworkError: true,
+          });
+        } finally {
+          window.clearTimeout(retryTimer);
+        }
+      }
+    );
+    response = refreshOutcome.response;
+
+    const refreshResult = refreshOutcome.refreshResult as BrowserRefreshResult | null;
+    if (refreshResult?.status === 'transient' || refreshResult?.status === 'rejected') {
+      // Preserve the current in-memory session for retryable outages and security
+      // rejections. Only a definitive invalid refresh credential may reach 401 logout handling.
+      throw refreshResult.error;
     }
 
     let payload: ApiEnvelope<T> | null = null;

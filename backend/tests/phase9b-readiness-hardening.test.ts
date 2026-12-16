@@ -147,6 +147,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
             NODE_ENV: targetEnv,
             DATABASE_URL: validDbUrl,
             JWT_ACCESS_SECRET: validSecret,
+            JWT_REFRESH_SECRET: 'refresh-test-secret-that-is-long-enough-64-bytes',
             SMS_OTP_PROVIDER: 'TEST_HARNESS',
           }),
         /Unsafe SMS_OTP_PROVIDER configuration: TEST_HARNESS is strictly prohibited/
@@ -184,6 +185,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
             NODE_ENV: targetEnv,
             DATABASE_URL: 'mysql://admin:my_db_pass_123@localhost:3306/nityaayu',
             JWT_ACCESS_SECRET: validSecret,
+            JWT_REFRESH_SECRET: 'refresh-test-secret-that-is-long-enough-64-bytes',
             SMS_OTP_PROVIDER: 'DISABLED',
           }),
         (err: Error) => {

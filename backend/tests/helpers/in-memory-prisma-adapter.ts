@@ -54,6 +54,7 @@ function createNotFoundError(entityName: string): Error {
 }
 
 type MarketplaceTableKey =
+  | 'refreshToken'
   | 'partnerProfile'
   | 'partnerPayoutAccount'
   | 'partnerServiceCatalog'
@@ -80,6 +81,7 @@ type MarketplaceTableKey =
   | 'medicalDocumentAccessLog';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
+  'refreshToken',
   'partnerProfile',
   'partnerPayoutAccount',
   'partnerServiceCatalog',
@@ -201,6 +203,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   private googleDriveStorageConfigs = new Map<string, Record<string, any>>();
 
   private marketplaceStores: Record<MarketplaceTableKey, Map<string, Record<string, any>>> = {
+    refreshToken: new Map(),
     partnerProfile: new Map(),
     partnerPayoutAccount: new Map(),
     partnerServiceCatalog: new Map(),
@@ -1245,10 +1248,17 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     existingId?: string
   ): void {
     const store = this.marketplaceStores[table];
+    if (table === 'refreshToken' && !this.usersById.has(String(candidate.userId))) {
+      throw createForeignKeyConstraintError('RefreshToken.userId');
+    }
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
-      if (table === 'partnerProfile') {
+      if (table === 'refreshToken') {
+        if (row.tokenHash === candidate.tokenHash) {
+          throw createUniqueConstraintError(['tokenHash']);
+        }
+      } else if (table === 'partnerProfile') {
         if (row.userId === candidate.userId) {
           throw createUniqueConstraintError(['userId']);
         }
@@ -1637,7 +1647,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
           throw createUniqueConstraintError(['id']);
         }
         const tableDefaults: Record<string, any> =
-          table === 'marketplaceBooking'
+          table === 'refreshToken'
+            ? { lastUsedAt: null, consumedAt: null, revokedAt: null, replacedByTokenId: null }
+            : table === 'marketplaceBooking'
             ? {
                 refundedGrossAmountPaise: 0,
                 refundedServiceGrossPaise: 0,
@@ -1820,6 +1832,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     };
   }
 
+  refreshToken = this.createMarketplaceDelegate('refreshToken');
   partnerProfile = this.createMarketplaceDelegate('partnerProfile');
   partnerPayoutAccount = this.createMarketplaceDelegate('partnerPayoutAccount');
   partnerServiceCatalog = this.createMarketplaceDelegate('partnerServiceCatalog');

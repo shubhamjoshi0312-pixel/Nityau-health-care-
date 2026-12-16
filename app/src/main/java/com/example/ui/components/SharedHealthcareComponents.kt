@@ -299,9 +299,9 @@ fun VoiceAssistantDialog(
   val currentResponseText = selectedPrompt?.let {
     if (isHindi) it.replyHi else it.replyEn
   } ?: if (isHindi) {
-    "नमस्ते! मैं नित्यायु सहायक हूँ। नीचे दिए गए विकल्पों को चुनकर अपने वास्तविक स्थानीय अनुस्मारक, स्वयं दर्ज स्वास्थ्य संकेत या आपातकालीन SOS खोलें। कोई भी काल्पनिक चिकित्सीय सलाह नहीं दी जाती।"
+    "नमस्ते! मैं आयुव्द्वार सहायक हूँ। नीचे दिए गए विकल्पों को चुनकर अपने वास्तविक स्थानीय अनुस्मारक, स्वयं दर्ज स्वास्थ्य संकेत या आपातकालीन SOS खोलें। कोई भी काल्पनिक चिकित्सीय सलाह नहीं दी जाती।"
   } else {
-    "Hello! I am the NityaAyu Assistant. Tap an option below to check your real local reminders, self-reported vitals, or open Emergency SOS. No fabricated clinical data is shown."
+    "Hello! I am the AYUVDWAR Assistant. Tap an option below to check your real local reminders, self-reported vitals, or open Emergency SOS. No fabricated clinical data is shown."
   }
 
   AlertDialog(
@@ -328,7 +328,7 @@ fun VoiceAssistantDialog(
         Spacer(modifier = Modifier.width(10.dp))
         Column {
           Text(
-            text = if (isHindi) "नित्यायु वाणी सहायक" else "NityaAyu Voice Assistant",
+            text = if (isHindi) "आयुव्द्वार वाणी सहायक" else "AYUVDWAR Voice Assistant",
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp
           )

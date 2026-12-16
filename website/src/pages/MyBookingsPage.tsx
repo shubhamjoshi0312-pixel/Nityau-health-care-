@@ -142,7 +142,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     try {
       await marketplaceApi.cancelBooking(
         bookingId,
-        'Cancelled by patient from NityaAyu web portal'
+        'Cancelled by patient from AYUVDWAR web portal'
       );
       setActionSuccess(
         t('मार्केटप्लेस बुकिंग रद्द कर दी गई है।', 'Marketplace booking has been cancelled.')
@@ -164,7 +164,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     try {
       await patientApi.cancelHomeCareBooking(
         bookingId,
-        'Cancelled by patient from NityaAyu web portal'
+        'Cancelled by patient from AYUVDWAR web portal'
       );
       setActionSuccess(
         t('होम-केयर शिफ्ट बुकिंग रद्द कर दी गई है।', 'Home-care shift booking cancelled.')

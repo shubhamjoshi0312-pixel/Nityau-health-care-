@@ -1,6 +1,6 @@
 # Patient Website API Integration Notes
 
-This document records routes verified in the backend source on branch `feature/legal-policy-review-dec-2026`. It is an integration reference, not proof that a production API is deployed or reachable.
+This document records routes reviewed against the AYUVDWAR secure-refresh implementation on branch `feat/secure-refresh-token-rotation`. It is an integration reference, not proof that a production API is deployed or reachable.
 
 ## Verified route map
 
@@ -67,12 +67,15 @@ Do not expose admin privacy routes in the patient website. Before wiring patient
 - Cancellation requires `cancellationReason`.
 - A payment-reference submission requires an idempotency key, amount in paise, and a UTR/reference string. It is a ledger submission workflow, **not** confirmation of a payment gateway transaction.
 
-## Web-session security requirements
+## Web-session security requirements (secure-refresh implementation)
 
-- Login and registration set an HttpOnly `nityaayu_session` cookie scoped to `/api/v1`, plus a readable `nityaayu_csrf` cookie.
-- Cookie-authenticated state-changing requests must follow the backend's CSRF double-submit and same-origin checks. Send the CSRF cookie value in `X-CSRF-Token`; verify the current middleware behavior before implementing the client.
-- Production/staging cookies enforce `Secure`; production website and API must use HTTPS.
-- Never store patient passwords, access tokens, clinical notes, addresses, or booking data in localStorage or analytics.
+- Login and registration preserve the JSON `{ user, accessToken, expiresIn }` response for Android and also set browser cookies when the request is identified as a browser session.
+- The short-lived access cookie is `nityaayu_session` (HttpOnly, Path=`/api/v1`, SameSite=Strict). The readable CSRF cookie is `nityaayu_csrf` (Path=`/`, SameSite=Strict). The rotating refresh credential is `nityaayu_refresh` (HttpOnly, Path=`/api/v1/auth`, SameSite=Strict). Staging/production cookies always include `Secure`.
+- Browser refresh uses `POST /api/v1/auth/refresh`, sends the readable CSRF cookie value in `X-CSRF-Token`, includes same-origin credentials, and must pass Origin/Referer same-origin validation. Refresh rotates the HttpOnly refresh cookie; JavaScript must never read or persist that credential.
+- Cookie-authenticated state-changing requests must follow the backend CSRF double-submit and same-origin checks. Do not weaken these checks or enable cross-origin credentialed cookies as a workaround.
+- Android continues using the bearer-token contract; do not introduce browser-cookie dependencies into Android authentication.
+- The separate `website/patient/portal.js` preview currently uses `credentials: "omit"`, stores only an in-memory access token, and has no refresh-cookie rotation flow. `website/patient/api-config.js` currently leaves the API URL empty. Keep this separate portal disabled; it is not compatible with the secure-refresh browser session until deliberately reworked and tested.
+- Never store patient passwords, access tokens, clinical notes, addresses, or booking data in localStorage, sessionStorage, IndexedDB, or analytics.
 
 ## Integration gates (do not bypass)
 
@@ -80,7 +83,7 @@ Do not expose admin privacy routes in the patient website. Before wiring patient
 2. Verify the auth and CSRF middleware end-to-end in a staging environment using a test account.
 3. Verify that catalog results contain only approved/publicly listed partners and services before rendering them.
 4. Test patient ownership checks, rate limits, logout/revocation, validation errors, and failure states.
-5. Do not enable payment collection until the official NityaAyu business payment account and verified server-side payment flow are approved and configured.
+5. Do not enable payment collection until an official AYUVDWAR business payment account and verified server-side payment flow are approved and configured.
 6. Do not expose partner/admin routes in the patient website.
 7. Until these gates pass, keep the current website informational and label booking/login as not yet enabled.
 

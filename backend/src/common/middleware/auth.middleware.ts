@@ -6,6 +6,7 @@ import { ErrorCodes } from '../errors/error-codes.js';
 import { cryptoUtil } from '../utils/crypto.util.js';
 import {
   clearAuthSessionCookies,
+  clearExpiredAccessSessionCookie,
   CSRF_HEADER_NAME,
   isStateChangingMethod,
   NITYAAYU_CSRF_COOKIE,
@@ -105,19 +106,24 @@ export const authenticateToken = async (
       const existingUser = await prisma.user.findUnique({
         where: { id: resolvedId },
       });
-      if (existingUser) {
-        if (!existingUser.isActive) {
-          if (authSource === 'COOKIE') {
-            clearAuthSessionCookies(res, req);
-          }
-          next(
-            AppError.unauthorized('User account is deactivated', ErrorCodes.UNAUTHORIZED)
-          );
-          return;
+      if (!existingUser) {
+        if (authSource === 'COOKIE') {
+          clearAuthSessionCookies(res, req);
         }
-        authoritativeRole = existingUser.role as UserRole;
-        authoritativeMobile = existingUser.mobile;
+        next(AppError.unauthorized('User account not found', ErrorCodes.UNAUTHORIZED));
+        return;
       }
+      if (!existingUser.isActive) {
+        if (authSource === 'COOKIE') {
+          clearAuthSessionCookies(res, req);
+        }
+        next(
+          AppError.unauthorized('User account is deactivated', ErrorCodes.UNAUTHORIZED)
+        );
+        return;
+      }
+      authoritativeRole = existingUser.role as UserRole;
+      authoritativeMobile = existingUser.mobile;
     }
 
     // Enforce Origin/Referer and Double-Submit CSRF verification on cookie-authenticated mutations
@@ -155,12 +161,15 @@ export const authenticateToken = async (
     };
     next();
   } catch (err: any) {
-    if (authSource === 'COOKIE') {
-      clearAuthSessionCookies(res, req);
-    }
     if (err?.name === 'TokenExpiredError') {
+      if (authSource === 'COOKIE') {
+        clearExpiredAccessSessionCookie(res, req);
+      }
       next(AppError.unauthorized('Access token has expired', ErrorCodes.TOKEN_EXPIRED));
       return;
+    }
+    if (authSource === 'COOKIE') {
+      clearAuthSessionCookies(res, req);
     }
     next(AppError.unauthorized('Invalid or tampered access token', ErrorCodes.INVALID_TOKEN));
   }

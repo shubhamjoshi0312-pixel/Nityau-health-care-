@@ -7,12 +7,10 @@
   let language = "hi";
   const $ = (id) => document.getElementById(id);
   const setText = (id, message) => { const el = $(id); if (el) el.textContent = message; };
-  const ready = (() => {
-    try {
-      const api = new URL(apiBaseUrl);
-      return allowedSite && api.protocol === "https:" && (api.hostname === "api.nityaayu.co.in");
-    } catch { return false; }
-  })();
+  // This legacy static preview is intentionally fail-closed. Do not enable it by
+  // setting an API URL: it does not implement the same-origin refresh-cookie flow.
+  // Production patient authentication belongs in the main AYUVDWAR application.
+  const ready = false;
 
   async function request(path, options = {}) {
     const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
@@ -37,7 +35,7 @@
     $("accountPanel").classList.remove("hidden");
     $("loginForm").classList.add("hidden");
     $("signupForm").classList.add("hidden");
-    setText("welcomeText", (user.fullName || "NityaAyu सदस्य") + " • " + user.mobile);
+    setText("welcomeText", (user.fullName || "आयुव्द्वार सदस्य") + " • " + user.mobile);
     setText("accountStatus", language === "hi" ? "आप सुरक्षित रूप से लॉगिन हैं।" : "You are securely signed in.");
     if (user.role === "PATIENT") {
       $("marketplacePanel").classList.remove("hidden");
@@ -72,7 +70,7 @@
         ? (item.service?.serviceNameHi || item.service?.serviceNameEn || "स्वास्थ्य सेवा")
         : (item.service?.serviceNameEn || "Healthcare service");
       const provider = document.createElement("span");
-      provider.textContent = item.partner?.displayName || "NityaAyu सत्यापित पार्टनर";
+      provider.textContent = item.partner?.displayName || "आयुव्द्वार सत्यापित पार्टनर";
       const price = document.createElement("p");
       price.textContent = formatPrice(item.service?.basePricePaise);
       card.append(title, provider, price);
@@ -128,7 +126,7 @@
       const row = document.createElement("article");
       row.className = "service";
       const name = document.createElement("strong");
-      name.textContent = item.serviceSummary?.serviceNameHi || item.serviceSummary?.serviceNameEn || "NityaAyu सेवा";
+      name.textContent = item.serviceSummary?.serviceNameHi || item.serviceSummary?.serviceNameEn || "आयुव्द्वार सेवा";
       const provider = document.createElement("p");
       provider.textContent = item.partnerSummary?.displayName || "सेवा प्रदाता";
       const status = document.createElement("p");

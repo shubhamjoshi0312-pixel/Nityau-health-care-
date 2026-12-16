@@ -3406,7 +3406,10 @@ class Phase8CBackendIntegrationTest {
         }
       }
       val results = jobs.map { it.await() }
-      assertTrue(results.all { it is BackendApiResult.Unauthorized })
+      assertTrue(
+        "Expected all four concurrent expired-session responses to be Unauthorized; actual results: ${results.map { it::class.qualifiedName }}",
+        results.all { it is BackendApiResult.Unauthorized }
+      )
 
       assertEquals(
         "4 concurrent 401s for the same session must increment generation exactly once",

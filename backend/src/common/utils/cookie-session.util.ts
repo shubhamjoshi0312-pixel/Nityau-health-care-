@@ -4,6 +4,7 @@ import { env, isStagingOrProductionEnv } from '../../config/env.js';
 
 export const NITYAAYU_SESSION_COOKIE = 'nityaayu_session';
 export const NITYAAYU_CSRF_COOKIE = 'nityaayu_csrf';
+export const NITYAAYU_REFRESH_COOKIE = 'nityaayu_refresh';
 export const CSRF_HEADER_NAME = 'X-CSRF-Token';
 
 const STATE_CHANGING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
@@ -105,6 +106,7 @@ export function buildAuthSessionCookies(
   req?: Request
 ): [string, string] {
   const maxAge = parseExpiryToSeconds(env.JWT_ACCESS_EXPIRES_IN);
+  const csrfMaxAge = parseExpiryToSeconds(env.JWT_REFRESH_EXPIRES_IN);
   const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
 
   const sessionCookie = `${NITYAAYU_SESSION_COOKIE}=${encodeURIComponent(
@@ -113,7 +115,7 @@ export function buildAuthSessionCookies(
 
   const csrfCookie = `${NITYAAYU_CSRF_COOKIE}=${encodeURIComponent(
     csrfToken
-  )}; Path=/; Max-Age=${maxAge}; SameSite=Strict${secureFlag}`;
+  )}; Path=/; Max-Age=${csrfMaxAge}; SameSite=Strict${secureFlag}`;
 
   return [sessionCookie, csrfCookie];
 }
@@ -132,6 +134,40 @@ export function buildClearSessionCookies(req?: Request): [string, string] {
 }
 
 /**
+ * Builds a narrowly scoped HttpOnly refresh cookie. It is never exposed to browser JS.
+ */
+export function buildRefreshSessionCookie(rawToken: string, expiresAt: Date, req?: Request): string {
+  const maxAge = Math.max(0, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
+  const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
+  return `${NITYAAYU_REFRESH_COOKIE}=${encodeURIComponent(rawToken)}; Path=/api/v1/auth; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secureFlag}`;
+}
+
+export function buildClearRefreshSessionCookie(req?: Request): string {
+  const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
+  const epoch = 'Thu, 01 Jan 1970 00:00:00 GMT';
+  return `${NITYAAYU_REFRESH_COOKIE}=; Path=/api/v1/auth; Max-Age=0; Expires=${epoch}; HttpOnly; SameSite=Strict${secureFlag}`;
+}
+
+export function setRefreshSessionCookie(
+  res: Response,
+  rawToken: string,
+  expiresAt: Date,
+  req?: Request
+): void {
+  const existing = res.getHeader('Set-Cookie');
+  const cookies = Array.isArray(existing) ? existing.map(String) : existing ? [String(existing)] : [];
+  cookies.push(buildRefreshSessionCookie(rawToken, expiresAt, req));
+  res.setHeader('Set-Cookie', cookies);
+}
+
+export function clearRefreshSessionCookie(res: Response, req?: Request): void {
+  const existing = res.getHeader('Set-Cookie');
+  const cookies = Array.isArray(existing) ? existing.map(String) : existing ? [String(existing)] : [];
+  cookies.push(buildClearRefreshSessionCookie(req));
+  res.setHeader('Set-Cookie', cookies);
+}
+
+/**
  * Sets both authentication session and CSRF cookies on the Express response.
  */
 export function setAuthSessionCookies(
@@ -143,6 +179,15 @@ export function setAuthSessionCookies(
   const cookies = buildAuthSessionCookies(accessToken, csrfToken, req);
   res.setHeader('Set-Cookie', cookies);
   return csrfToken;
+}
+
+/** Clears only the expired access cookie, preserving the CSRF cookie needed by refresh. */
+export function clearExpiredAccessSessionCookie(res: Response, req?: Request): void {
+  const secureFlag = shouldUseSecureCookies(req) ? '; Secure' : '';
+  const epoch = 'Thu, 01 Jan 1970 00:00:00 GMT';
+  res.setHeader('Set-Cookie', [
+    `${NITYAAYU_SESSION_COOKIE}=; Path=/api/v1; Max-Age=0; Expires=${epoch}; HttpOnly; SameSite=Strict${secureFlag}`,
+  ]);
 }
 
 /**
@@ -182,26 +227,29 @@ export function verifyCsrfDoubleSubmit(
 }
 
 /**
- * Validates that if an Origin or Referer header is present on a cookie-authenticated state-changing
- * request, its host matches the target Host header.
+ * Validates browser Origin/Referer against the request Host or the explicitly configured
+ * WEB_APP_ORIGIN allowlist. Never trust the raw X-Forwarded-Host header here: it can be
+ * supplied by a direct client unless every proxy in front is proven to overwrite it.
  */
-export function verifySameOriginHeader(
-  req: Request,
-  trustProxyHops: number = env.TRUST_PROXY_HOPS
-): boolean {
+export function verifySameOriginHeader(req: Request): boolean {
   const directHost = req.get('host')?.trim().toLowerCase();
-  const forwardedHost =
-    trustProxyHops > 0
-      ? req.get('x-forwarded-host')?.split(',')[0]?.trim().toLowerCase()
-      : undefined;
-
-  if (!directHost && !forwardedHost) {
-    return true;
-  }
+  const configuredOriginHosts = new Set(
+    env.WEB_APP_ORIGIN.split(',').map((value) => {
+      try {
+        const parsed = new URL(value.trim());
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+          ? parsed.host.toLowerCase()
+          : '';
+      } catch {
+        return '';
+      }
+    }).filter(Boolean)
+  );
 
   const matchesExpectedHost = (candidateHost: string): boolean => {
     const normalized = candidateHost.trim().toLowerCase();
-    return normalized === directHost || (Boolean(forwardedHost) && normalized === forwardedHost);
+    return Boolean(normalized) &&
+      (normalized === directHost || configuredOriginHosts.has(normalized));
   };
 
   const originHeader = req.get('origin')?.trim();
@@ -211,6 +259,9 @@ export function verifySameOriginHeader(
     }
     try {
       const parsedOrigin = new URL(originHeader);
+      if (parsedOrigin.protocol !== 'https:' && parsedOrigin.protocol !== 'http:') {
+        return false;
+      }
       return matchesExpectedHost(parsedOrigin.host);
     } catch {
       return false;
@@ -221,6 +272,9 @@ export function verifySameOriginHeader(
   if (refererHeader) {
     try {
       const parsedReferer = new URL(refererHeader);
+      if (parsedReferer.protocol !== 'https:' && parsedReferer.protocol !== 'http:') {
+        return false;
+      }
       return matchesExpectedHost(parsedReferer.host);
     } catch {
       return false;

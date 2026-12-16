@@ -67,8 +67,45 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
         NODE_ENV: 'production',
         DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu?sslmode=require',
         JWT_ACCESS_SECRET: 'a'.repeat(64),
+        JWT_REFRESH_SECRET: 'b'.repeat(64),
         SMS_OTP_PROVIDER: 'DISABLED',
       })
+    );
+
+    // The browser refresh-token HMAC key must be present, non-placeholder, and distinct
+    // from the access-token signing key before staging/production can start.
+    assert.throws(
+      () =>
+        validateRuntimeEnvironment({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu?sslmode=require',
+          JWT_ACCESS_SECRET: 'a'.repeat(64),
+          JWT_REFRESH_SECRET: '',
+          SMS_OTP_PROVIDER: 'DISABLED',
+        }),
+      /Invalid or missing JWT_REFRESH_SECRET/
+    );
+    assert.throws(
+      () =>
+        validateRuntimeEnvironment({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu?sslmode=require',
+          JWT_ACCESS_SECRET: 'a'.repeat(64),
+          JWT_REFRESH_SECRET: 'replace_with_a_different_32_byte_random_refresh_secret',
+          SMS_OTP_PROVIDER: 'DISABLED',
+        }),
+      /Invalid or missing JWT_REFRESH_SECRET/
+    );
+    assert.throws(
+      () =>
+        validateRuntimeEnvironment({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://user:pass@db.internal:5432/nityaayu?sslmode=require',
+          JWT_ACCESS_SECRET: 'a'.repeat(64),
+          JWT_REFRESH_SECRET: 'a'.repeat(64),
+          SMS_OTP_PROVIDER: 'DISABLED',
+        }),
+      /JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET/
     );
 
     // Verify logger redaction strips PostgreSQL URIs and Bearer tokens
@@ -107,6 +144,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       '20261023000000_phase10e_postgres_concurrency_indexes',
       '20261115000000_cp4_homecare_booking_active_unique_index',
       '20261119000000_cp45_partner_service_marketplace',
+      '20261216000000_secure_refresh_token_rotation',
     ];
 
     for (const dirName of expectedMigrations) {
@@ -129,6 +167,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     const requiredModels = [
       'User',
       'RevokedToken',
+      'RefreshToken',
       'Patient',
       'PatientConsent',
       'HomeCareBooking',
