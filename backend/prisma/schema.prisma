@@ -143,6 +143,9 @@ enum AuditAction {
   STORAGE_INTEGRATION_CONNECTED
   STORAGE_INTEGRATION_REVOKED
   STORAGE_INTEGRATION_ERROR
+  REFRESH_TOKEN_ROTATED
+  REFRESH_TOKEN_REUSE_DETECTED
+  REFRESH_TOKEN_FAMILY_REVOKED
 }
 
 enum PartnerCategory {
@@ -332,6 +335,7 @@ model User {
   lastLoginAt                           DateTime?
   patient                               Patient?
   revokedTokens                         RevokedToken[]
+  refreshTokens                         RefreshToken[]
   patientConsents                       PatientConsent[]
   patientBookings                       HomeCareBooking[]             @relation("PatientUserBookings")
   staffAvailabilities                   StaffAvailability[]
@@ -1245,4 +1249,24 @@ model GoogleDriveStorageConfig {
   lastErrorAt            DateTime?               @db.Timestamptz(3)
   createdAt              DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime                @updatedAt @db.Timestamptz(3)
+}
+
+/// Opaque, one-time refresh credentials. Only an HMAC digest is persisted;
+/// consumed rows remain available to detect replay of a previously rotated token.
+model RefreshToken {
+  id                String    @id @default(uuid())
+  familyId          String    @db.Uuid
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash         String    @unique
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt        DateTime? @db.Timestamptz(3)
+  expiresAt         DateTime  @db.Timestamptz(3)
+  consumedAt        DateTime? @db.Timestamptz(3)
+  revokedAt         DateTime? @db.Timestamptz(3)
+  replacedByTokenId String?
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([familyId, revokedAt])
+  @@index([expiresAt])
 }
