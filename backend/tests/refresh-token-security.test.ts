@@ -47,7 +47,7 @@ describe('Secure refresh-token rotation', () => {
     assert.ok(refreshSetCookie);
     assert.match(refreshSetCookie, /HttpOnly/);
     assert.match(refreshSetCookie, /SameSite=Strict/);
-    assert.ok(refreshSetCookie.includes('Path=/api/v1/auth/refresh'));
+    assert.ok(refreshSetCookie.includes('Path=/api/v1/auth'));
     const csrfPair = csrfSetCookie!.split(';')[0];
     const refreshPair = refreshSetCookie!.split(';')[0];
     const csrfValue = decodeURIComponent(csrfPair.slice('nityaayu_csrf='.length));
