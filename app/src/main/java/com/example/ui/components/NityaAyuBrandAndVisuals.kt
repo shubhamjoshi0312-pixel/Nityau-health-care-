@@ -41,7 +41,7 @@ enum class NityaAyuVisualAsset(
     val subtitleHi: String
 ) {
     PATIENT_HERO_BANNER(
-        illustrationRes = R.drawable.img_nityaayu_logo_symbol,
+        illustrationRes = R.drawable.ayuvdwar_logo_symbol,
         photoRes = R.drawable.img_patient_hero_banner,
         titleEn = "Trusted Indian Family & Home Healthcare",
         titleHi = "विश्वसनीय भारतीय पारिवारिक एवं होम हेल्थकेयर",
@@ -192,15 +192,36 @@ fun NityaAyuOfficialBrandHeroCard(
                 border = BorderStroke(1.dp, NityaGold.copy(alpha = 0.55f)),
                 modifier = Modifier.size(136.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_nityaayu_logo_full),
-                    contentDescription = "AYUVDWAR Healthcare Official Brand Logo",
-                    contentScale = ContentScale.Fit,
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(6.dp)
-                        .testTag("nityaayu_full_logo_image")
-                )
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ayuvdwar_logo_symbol),
+                        contentDescription = "AYUVDWAR Healthcare Emblem",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(76.dp)
+                            .testTag("ayuvdwar_logo_symbol")
+                    )
+                    Text(
+                        text = "AYUVDWAR",
+                        color = NityaDeepEmerald,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = "CARE WITH TRUST",
+                        color = NityaDeepEmerald,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 7.sp,
+                        letterSpacing = 0.7.sp
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
