@@ -1,5 +1,7 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import request from 'supertest';
+import { createApp } from '../src/app.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { authService } from '../src/modules/auth/auth.service.js';
@@ -17,6 +19,69 @@ describe('Secure refresh-token rotation', () => {
       role: UserRole.PATIENT,
       fullName: 'Refresh Test Patient',
     });
+  });
+
+
+  it('issues browser-only HttpOnly refresh cookies and detects replay through the HTTP route', async () => {
+    const app = createApp();
+    const registration = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Origin', 'http://127.0.0.1')
+      .send({
+        mobile: '9000000002',
+        password: 'Password123!',
+        fullName: 'Browser Refresh Patient',
+        role: UserRole.PATIENT,
+      });
+    assert.equal(registration.status, 201);
+
+    const initialCookies = registration.headers['set-cookie'] as string[];
+    const csrfSetCookie = initialCookies.find((cookie) => cookie.startsWith('nityaayu_csrf='));
+    const refreshSetCookie = initialCookies.find((cookie) => cookie.startsWith('nityaayu_refresh='));
+    assert.ok(csrfSetCookie);
+    assert.ok(refreshSetCookie);
+    assert.match(refreshSetCookie, /HttpOnly/);
+    assert.match(refreshSetCookie, /SameSite=Strict/);
+    assert.match(refreshSetCookie, /Path=\\/api\\/v1\\/auth\\/refresh/);
+    const csrfPair = csrfSetCookie!.split(';')[0];
+    const refreshPair = refreshSetCookie!.split(';')[0];
+    const csrfValue = decodeURIComponent(csrfPair.slice('nityaayu_csrf='.length));
+
+    const rotated = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('Origin', 'http://127.0.0.1')
+      .set('Cookie', [csrfPair, refreshPair].join('; '))
+      .set('X-CSRF-Token', csrfValue);
+    assert.equal(rotated.status, 200);
+    assert.ok(rotated.body.data.accessToken);
+    assert.ok(!JSON.stringify(rotated.body).includes(refreshPair.split('=')[1]));
+    const replacementCookie = (rotated.headers['set-cookie'] as string[]).find((cookie) =>
+      cookie.startsWith('nityaayu_refresh=')
+    );
+    assert.ok(replacementCookie);
+    assert.notEqual(replacementCookie!.split(';')[0], refreshPair);
+
+    const replay = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('Origin', 'http://127.0.0.1')
+      .set('Cookie', [csrfPair, refreshPair].join('; '))
+      .set('X-CSRF-Token', csrfValue);
+    assert.equal(replay.status, 401);
+    assert.match(replay.body.error.message, /reuse detected/i);
+  });
+
+  it('does not issue refresh credentials to requests without browser-origin signals', async () => {
+    const registration = await request(createApp())
+      .post('/api/v1/auth/register')
+      .send({
+        mobile: '9000000003',
+        password: 'Password123!',
+        fullName: 'Mobile Contract Patient',
+        role: UserRole.PATIENT,
+      });
+    assert.equal(registration.status, 201);
+    const cookies = registration.headers['set-cookie'] as string[];
+    assert.ok(!cookies.some((cookie) => cookie.startsWith('nityaayu_refresh=')));
   });
 
   it('persists only an HMAC digest and rotates a refresh credential exactly once', async () => {
