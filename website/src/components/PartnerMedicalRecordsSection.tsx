@@ -134,8 +134,9 @@ export const PartnerMedicalRecordsSection: React.FC<
   // Sample Lifecycle Form State
   const [sampleType, setSampleType] = useState<LabSampleTypeValue>('BLOOD');
   const [sampleBarcode, setSampleBarcode] = useState('');
+  // Require an explicit real-world sample status; a new booking is not yet collected.
   const [sampleStatus, setSampleStatus] =
-    useState<LabSampleStatusType>('SAMPLE_COLLECTED');
+    useState<LabSampleStatusType | ''>('');
   const [collectionMode, setCollectionMode] = useState<
     'HOME_COLLECTION' | 'LAB_WALK_IN'
   >('HOME_COLLECTION');
@@ -230,7 +231,7 @@ export const PartnerMedicalRecordsSection: React.FC<
     if (tracking) {
       setSampleType(tracking.sampleType || 'BLOOD');
       setSampleBarcode(tracking.sampleBarcode || '');
-      setSampleStatus(tracking.status || 'SAMPLE_COLLECTED');
+      setSampleStatus(tracking.status || '');
       setCollectionMode(
         tracking.collectionMode === 'LAB_WALK_IN'
           ? 'LAB_WALK_IN'
@@ -249,7 +250,7 @@ export const PartnerMedicalRecordsSection: React.FC<
         .toUpperCase()}`;
       setSampleType('BLOOD');
       setSampleBarcode(defaultBarcode);
-      setSampleStatus('SAMPLE_COLLECTED');
+      setSampleStatus('');
       setCollectionMode(
         selectedBooking.deliveryMode === 'CLINIC_OR_FACILITY'
           ? 'LAB_WALK_IN'
@@ -271,6 +272,11 @@ export const PartnerMedicalRecordsSection: React.FC<
       setErrorMsg(
         t('कृपया पहले बुकिंग चुनें।', 'Please select a booking first.')
       );
+      return;
+    }
+
+    if (!sampleStatus) {
+      setErrorMsg(t('कृपया सैंपल की वास्तविक स्थिति चुनें।', 'Please choose the actual sample status before saving.'));
       return;
     }
 
@@ -987,11 +993,13 @@ export const PartnerMedicalRecordsSection: React.FC<
                       </label>
                       <select
                         className="form-select"
+                        required
                         value={sampleStatus}
                         onChange={(e) =>
                           setSampleStatus(e.target.value as LabSampleStatusType)
                         }
                       >
+                        <option value="" disabled>{t('वास्तविक स्थिति चुनें', 'Select actual status')}</option>
                         {SAMPLE_STATUS_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
