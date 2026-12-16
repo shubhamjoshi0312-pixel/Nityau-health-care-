@@ -806,6 +806,58 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(crossLabUpload.status, 403);
 
+    const crossLabSampleUpdate = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserB.token, body: { status: 'SAMPLE_COLLECTED' } }
+    );
+    assert.equal(crossLabSampleUpdate.status, 403);
+
+    const prematureCompletion = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingForLabA.id}/complete`,
+      { token: labUserA.token }
+    );
+    assert.equal(prematureCompletion.status, 422);
+
+    const skippedSampleStep = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'PROCESSING' } }
+    );
+    assert.equal(skippedSampleStep.status, 409);
+
+    const collectedSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED' } }
+    );
+    assert.equal(collectedSample.status, 200);
+    assert.match(collectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}$/);
+    assert.equal(collectedSample.body.data.status, 'SAMPLE_COLLECTED');
+
+    const receivedSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'RECEIVED_AT_LAB' } }
+    );
+    assert.equal(receivedSample.status, 200);
+    assert.equal(receivedSample.body.data.status, 'RECEIVED_AT_LAB');
+
+    const processingSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'PROCESSING' } }
+    );
+    assert.equal(processingSample.status, 200);
+    assert.equal(processingSample.body.data.status, 'PROCESSING');
+
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
       baseUrl,
@@ -829,6 +881,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(validLabUpload.body.data.sourceType, 'LAB_PARTNER_UPLOADED');
     assert.equal(validLabUpload.body.data.isLabVerifiedReport, true);
 
+    const savedSample = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: bookingForLabA.id },
+    });
+    assert.equal(savedSample?.status, 'REPORT_READY');
+    assert.ok(savedSample?.reportReadyAt);
+
+    const completionAfterReport = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingForLabA.id}/complete`,
+      { token: labUserA.token }
+    );
+    assert.equal(completionAfterReport.status, 200);
+    assert.equal(completionAfterReport.body.data.bookingStatus, 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION');
+    assert.equal('patientCompletionOtp' in completionAfterReport.body.data, false);
+
     // Patient immediately sees the verified lab report in their own Medical Records
     const patientRecordsRes = await sendRequest(
       baseUrl,
@@ -842,6 +910,9 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       patientRecordsRes.body.data.items[0].title,
       'Complete Blood Count (CBC) Verified Report'
     );
+    assert.equal(patientRecordsRes.body.data.items[0].sampleStatus, 'REPORT_READY');
+    assert.equal(patientRecordsRes.body.data.items[0].sampleBarcode, savedSample?.sampleBarcode);
+
   });
 
   it('5. Patient-Consented Doctor Sharing, Access Audit Trail, Immediate Revocation & Expiry Enforcement', async () => {
