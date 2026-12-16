@@ -393,22 +393,44 @@ export class AuthService {
 
   async revokeRefreshSession(rawToken?: string, userId?: string): Promise<void> {
     const now = new Date();
-    if (rawToken) {
-      const current = await prisma.refreshToken.findUnique({
-        where: { tokenHash: cryptoUtil.hashRefreshToken(rawToken) },
-      });
-      if (current && !current.revokedAt) {
-        await prisma.refreshToken.updateMany({
-          where: { familyId: current.familyId, revokedAt: null },
+    await prisma.$transaction(async (tx) => {
+      if (rawToken) {
+        const current = await tx.refreshToken.findUnique({
+          where: { tokenHash: cryptoUtil.hashRefreshToken(rawToken) },
+        });
+        if (current && !current.revokedAt) {
+          await tx.refreshToken.updateMany({
+            where: { familyId: current.familyId, revokedAt: null },
+            data: { revokedAt: now },
+          });
+          await auditService.record({
+            actorId: current.userId,
+            action: AuditAction.REFRESH_TOKEN_FAMILY_REVOKED,
+            resourceType: 'RefreshTokenFamily',
+            resourceId: current.familyId,
+            details: { reason: 'USER_LOGOUT' },
+          }, tx);
+        }
+      } else if (userId) {
+        const activeRows = await tx.refreshToken.findMany({
+          where: { userId, revokedAt: null },
+        });
+        await tx.refreshToken.updateMany({
+          where: { userId, revokedAt: null },
           data: { revokedAt: now },
         });
+        const families = [...new Set(activeRows.map((row: any) => String(row.familyId)))];
+        for (const familyId of families) {
+          await auditService.record({
+            actorId: userId,
+            action: AuditAction.REFRESH_TOKEN_FAMILY_REVOKED,
+            resourceType: 'RefreshTokenFamily',
+            resourceId: familyId,
+            details: { reason: 'ALL_USER_SESSIONS_REVOKED' },
+          }, tx);
+        }
       }
-    } else if (userId) {
-      await prisma.refreshToken.updateMany({
-        where: { userId, revokedAt: null },
-        data: { revokedAt: now },
-      });
-    }
+    });
   }
 
   private static parseDurationMs(value: string): number {
