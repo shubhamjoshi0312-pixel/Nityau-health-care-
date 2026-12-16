@@ -93,12 +93,31 @@ export const errorHandler = (
     typeof (err as { code?: unknown }).code === 'string'
       ? (err as { code: string }).code
       : undefined;
+  // Prisma P2011 is a NOT NULL violation. Log only the allowlisted model and
+  // constraint identifiers so production diagnostics can identify the failing
+  // database field without exposing query parameters, row data, or raw metadata.
+  const prismaMeta =
+    err && typeof err === 'object' && 'meta' in err &&
+    (err as { meta?: unknown }).meta && typeof (err as { meta?: unknown }).meta === 'object'
+      ? (err as { meta: Record<string, unknown> }).meta
+      : undefined;
+  const prismaModelName =
+    typeof prismaMeta?.modelName === 'string'
+      ? redactSensitiveText(prismaMeta.modelName).slice(0, 80)
+      : undefined;
+  const prismaConstraint =
+    typeof prismaMeta?.constraint === 'string'
+      ? redactSensitiveText(prismaMeta.constraint).slice(0, 120)
+      : undefined;
+
   logger.error('Unhandled API request error', {
     requestId: authReq.id,
     method: req.method,
     path: req.path,
     errorName,
     ...(errorCode ? { errorCode } : {}),
+    ...(prismaModelName ? { prismaModelName } : {}),
+    ...(prismaConstraint ? { prismaConstraint } : {}),
   });
   const isSensitiveOrProd =
     isStagingOrProductionEnv(env.NODE_ENV) || SENSITIVE_INTERNAL_ERROR_PATTERNS.test(rawMessage);
