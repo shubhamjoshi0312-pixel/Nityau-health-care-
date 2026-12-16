@@ -296,7 +296,8 @@ export class AuthService {
       }
 
       const nextRawToken = cryptoUtil.generateRefreshToken();
-      const expiresAt = new Date(Date.now() + AuthService.parseDurationMs(env.JWT_REFRESH_EXPIRES_IN));
+      // Keep a fixed family expiry; rotation must not extend a compromised session indefinitely.
+      const expiresAt = current.expiresAt;
       const next = await tx.refreshToken.create({
         data: {
           familyId: current.familyId,
