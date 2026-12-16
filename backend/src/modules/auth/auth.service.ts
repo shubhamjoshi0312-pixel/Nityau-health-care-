@@ -435,7 +435,7 @@ export class AuthService {
   }
 
   private static parseDurationMs(value: string): number {
-    const match = /^(\\d+)\\s*([smhd]?)$/i.exec(value.trim());
+    const match = /^(\d+)\s*([smhd]?)$/i.exec(value.trim());
     if (!match) return 30 * 24 * 60 * 60 * 1000;
     const amount = Number(match[1]);
     const unit = (match[2] || 's').toLowerCase();
