@@ -7,7 +7,7 @@ import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { authService } from '../src/modules/auth/auth.service.js';
 import { adminService } from '../src/modules/admin/admin.service.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
-import { buildRefreshSessionCookie, shouldUseSecureCookies } from '../src/common/utils/cookie-session.util.js';
+import { buildRefreshSessionCookie, shouldUseSecureCookies, verifySameOriginHeader } from '../src/common/utils/cookie-session.util.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 import { env, validateRuntimeEnvironment } from '../src/config/env.js';
 
@@ -75,6 +75,42 @@ describe('Secure refresh-token rotation', () => {
     assert.match(cookie, /SameSite=Strict/);
     assert.ok(cookie.includes('Path=/api/v1/auth'));
     assert.ok(cookie.includes('opaque-refresh-secret'));
+  });
+
+  it('does not trust a spoofed X-Forwarded-Host when validating browser Origin', () => {
+    const previousOrigin = process.env.WEB_APP_ORIGIN;
+    try {
+      delete process.env.WEB_APP_ORIGIN;
+      const req = {
+        get: (name: string) => ({
+          host: 'backend.internal',
+          'x-forwarded-host': 'attacker.example',
+          origin: 'https://attacker.example',
+        }[name.toLowerCase()]),
+      } as unknown as import('express').Request;
+      assert.equal(verifySameOriginHeader(req), false);
+    } finally {
+      if (previousOrigin === undefined) delete process.env.WEB_APP_ORIGIN;
+      else process.env.WEB_APP_ORIGIN = previousOrigin;
+    }
+  });
+
+  it('accepts only the explicitly configured website origin behind a host-rewriting proxy', () => {
+    const previousOrigin = process.env.WEB_APP_ORIGIN;
+    try {
+      process.env.WEB_APP_ORIGIN = 'https://app.ayuvdwar.test';
+      const req = {
+        get: (name: string) => ({
+          host: 'backend.internal',
+          'x-forwarded-host': 'attacker.example',
+          origin: 'https://app.ayuvdwar.test',
+        }[name.toLowerCase()]),
+      } as unknown as import('express').Request;
+      assert.equal(verifySameOriginHeader(req), true);
+    } finally {
+      if (previousOrigin === undefined) delete process.env.WEB_APP_ORIGIN;
+      else process.env.WEB_APP_ORIGIN = previousOrigin;
+    }
   });
 
   it('honors configured refresh-session expiry durations', async () => {
