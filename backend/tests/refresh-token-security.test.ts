@@ -14,6 +14,7 @@ import { env, validateRuntimeEnvironment } from '../src/config/env.js';
 describe('Secure refresh-token rotation', () => {
   beforeEach(() => {
     process.env.NODE_ENV = 'test';
+    process.env.WEB_APP_ORIGIN = 'http://ayuvdwar.test';
     delete process.env.JWT_REFRESH_SECRET;
     delete process.env.TRUST_PROXY_HOPS;
     testPrismaAdapter.reset();
