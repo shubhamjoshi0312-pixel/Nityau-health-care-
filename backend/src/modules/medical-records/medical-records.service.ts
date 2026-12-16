@@ -339,15 +339,24 @@ export class MedicalRecordsService {
       rawQuery ?? {}
     );
 
-    const allDocs = await prisma.medicalDocument.findMany({
-      where: {
-        patientUserId,
-        status: MedicalDocumentStatus.ACTIVE,
-        ...(query.category ? { category: query.category } : {}),
-        ...(query.sourceType ? { sourceType: query.sourceType } : {}),
-      },
-      orderBy: { reportDate: 'desc' },
-    });
+    const [allDocs, patientSampleRows] = await Promise.all([
+      prisma.medicalDocument.findMany({
+        where: {
+          patientUserId,
+          status: MedicalDocumentStatus.ACTIVE,
+          ...(query.category ? { category: query.category } : {}),
+          ...(query.sourceType ? { sourceType: query.sourceType } : {}),
+        },
+        orderBy: { reportDate: 'desc' },
+      }),
+      prisma.labSampleTracking.findMany({
+        where: { patientUserId },
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
+    const sampleByBookingId = new Map(
+      patientSampleRows.map((sample) => [sample.marketplaceBookingId, sample])
+    );
 
     const filteredDocs = allDocs.filter((doc) => {
       const reportDateStr =
@@ -395,9 +404,21 @@ export class MedicalRecordsService {
 
     const storageStatus = await this.storageProvider.getConnectionStatus();
 
-    const items = filteredDocs.map((doc) =>
-      this.formatDocumentResponse(doc, sharesByDocId.get(doc.id) ?? [])
-    );
+    const items = filteredDocs.map((doc) => {
+      const sampleRow = doc.marketplaceBookingId
+        ? sampleByBookingId.get(doc.marketplaceBookingId)
+        : null;
+      const sampleTracking = this.formatSampleTrackingResponse(sampleRow);
+      return {
+        ...this.formatDocumentResponse(doc, sharesByDocId.get(doc.id) ?? []),
+        sampleStatus:
+          sampleTracking?.status ??
+          (doc.sourceType === MedicalDocumentSourceType.LAB_PARTNER_UPLOADED ? 'REPORT_READY' : null),
+        sampleBarcode: sampleTracking?.sampleBarcode ?? null,
+        sampleType: sampleTracking?.sampleType ?? null,
+        sampleTracking,
+      };
+    });
 
     return {
       patientId: patient.patientId,
@@ -410,6 +431,7 @@ export class MedicalRecordsService {
       labReportCount: items.filter(
         (d) => d.sourceType === MedicalDocumentSourceType.LAB_PARTNER_UPLOADED
       ).length,
+      sampleTrackings: patientSampleRows.map((sample) => this.formatSampleTrackingResponse(sample)).filter(Boolean),
       items,
     };
   }
