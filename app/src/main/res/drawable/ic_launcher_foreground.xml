@@ -8,11 +8,10 @@
             <solid android:color="@android:color/transparent" />
         </shape>
     </item>
-
-    <!-- Official NityaAyu Healthcare symbol emblem centered inside the 66dp safe zone -->
+    <!-- AYUVDWAR infinity emblem centered inside the adaptive icon safe zone -->
     <item
         android:width="68dp"
         android:height="68dp"
         android:gravity="center"
-        android:drawable="@drawable/img_nityaayu_logo_symbol" />
+        android:drawable="@drawable/ayuvdwar_logo_symbol" />
 </layer-list>
