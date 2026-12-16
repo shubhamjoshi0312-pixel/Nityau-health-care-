@@ -78,7 +78,8 @@ type MarketplaceTableKey =
   | 'googleDriveOAuthStateNonce'
   | 'medicalDocument'
   | 'medicalDocumentShare'
-  | 'medicalDocumentAccessLog';
+  | 'medicalDocumentAccessLog'
+  | 'labSampleTracking';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'refreshToken',
@@ -106,6 +107,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'medicalDocument',
   'medicalDocumentShare',
   'medicalDocumentAccessLog',
+  'labSampleTracking',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -228,6 +230,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     medicalDocument: new Map(),
     medicalDocumentShare: new Map(),
     medicalDocumentAccessLog: new Map(),
+    labSampleTracking: new Map(),
   };
 
   /**
