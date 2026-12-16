@@ -64,6 +64,14 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [editValues, setEditValues] = useState<Record<string, { price: string; duration: string; notes: string }>>({});
 
+  // The report endpoint accepts only bookings whose service has actually started.
+  // Keep the selector aligned with the backend state machine.
+  const reportUploadStatuses = new Set([
+    'IN_PROGRESS',
+    'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION',
+    'COMPLETED',
+  ]);
+
   const loadAll = useCallback(async () => {
     setBusy(true);
     setError('');
@@ -103,6 +111,27 @@ export const LabPartnerWorkspace: React.FC = () => {
       item.serviceCode.toLowerCase().includes(search.toLowerCase()))
   ), [masterTests, category, search]);
   const selectionByCode = useMemo(() => new Map(selections.map((item) => [item.serviceCode, item])), [selections]);
+
+  const reportableBookings = useMemo(
+    () => eligibleBookings.filter((booking) => reportUploadStatuses.has(booking.bookingStatus)),
+    [eligibleBookings],
+  );
+
+  useEffect(() => {
+    if (reportableBookings.length === 0) {
+      if (reportBookingId) setReportBookingId('');
+      return;
+    }
+
+    const currentSelectionIsValid = reportableBookings.some(
+      (booking) => booking.bookingId === reportBookingId,
+    );
+    if (!currentSelectionIsValid) {
+      const firstBooking = reportableBookings[0];
+      setReportBookingId(firstBooking.bookingId);
+      setReportTitle(firstBooking.serviceTitle || 'Laboratory Report');
+    }
+  }, [reportableBookings, reportBookingId]);
 
   const runAction = async (id: string, action: () => Promise<unknown>, message: string): Promise<boolean> => {
     setBusyId(id);
@@ -194,8 +223,8 @@ export const LabPartnerWorkspace: React.FC = () => {
 
   const uploadReport = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!reportBookingId || !reportFile) {
-      setError(t('बुकिंग और रिपोर्ट फ़ाइल चुनें।', 'Choose a booking and report file.'));
+    if (!reportBookingId || !reportableBookings.some((booking) => booking.bookingId === reportBookingId) || !reportFile) {
+      setError(t('रिपोर्ट के लिए पहले शुरू हो चुकी बुकिंग और रिपोर्ट फ़ाइल चुनें।', 'Choose a started booking and report file.'));
       return;
     }
     if (!['application/pdf', 'image/png', 'image/jpeg'].includes(reportFile.type)) {
@@ -334,7 +363,7 @@ export const LabPartnerWorkspace: React.FC = () => {
                   <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void confirmBookingOtp(booking.bookingId)}>{t('OTP सत्यापित करें', 'Verify OTP')}</button>
                 </div>
               </div>}
-              <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>
+              {reportUploadStatuses.has(booking.bookingStatus) && <button type="button" className="btn btn-outline" style={{ marginTop: '.6rem' }} onClick={() => { setReportBookingId(booking.bookingId); setReportTitle(booking.serviceTitle || 'Laboratory Report'); }}>{t('इस बुकिंग की रिपोर्ट अपलोड करें', 'Upload report for this booking')}</button>}
             </article>
           ))}
           <div style={{ borderTop: '1px solid var(--nitya-border)', marginTop: '1rem', paddingTop: '1rem' }}>
@@ -342,10 +371,11 @@ export const LabPartnerWorkspace: React.FC = () => {
             <form onSubmit={uploadReport}>
               <div className="form-group">
                 <label className="form-label" htmlFor="lab-report-booking">{t('बुकिंग चुनें', 'Select booking')}</label>
-                <select id="lab-report-booking" className="form-input" value={reportBookingId} onChange={(e) => setReportBookingId(e.target.value)} required>
+                <select id="lab-report-booking" className="form-input" value={reportBookingId} onChange={(e) => { const selected = reportableBookings.find((b) => b.bookingId === e.target.value); setReportBookingId(e.target.value); if (selected) setReportTitle(selected.serviceTitle || 'Laboratory Report'); }} required disabled={reportableBookings.length === 0}>
                   <option value="">{t('बुकिंग चुनें', 'Choose a booking')}</option>
-                  {eligibleBookings.map((b) => <option key={b.bookingId} value={b.bookingId}>{b.patientFullName} · {b.patientCode} · {b.serviceTitle}</option>)}
+                  {reportableBookings.map((b) => <option key={b.bookingId} value={b.bookingId}>{b.patientFullName} · {b.patientCode} · {b.serviceTitle}</option>)}
                 </select>
+                {reportableBookings.length === 0 && <p className="form-hint">{t('रिपोर्ट अपलोड करने से पहले बुकिंग स्वीकार करके काम शुरू करें।', 'Accept the booking and start the service before uploading a report.')}</p>}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
                 <div className="form-group"><label className="form-label" htmlFor="lab-report-title">{t('रिपोर्ट का नाम', 'Report title')}</label><input id="lab-report-title" className="form-input" value={reportTitle} onChange={(e) => setReportTitle(e.target.value)} placeholder="CBC Report" required /></div>
@@ -353,7 +383,7 @@ export const LabPartnerWorkspace: React.FC = () => {
               </div>
               <div className="form-group"><label className="form-label" htmlFor="lab-report-notes">{t('नोट (वैकल्पिक)', 'Notes (optional)')}</label><textarea id="lab-report-notes" className="form-input" rows={2} value={reportNotes} onChange={(e) => setReportNotes(e.target.value)} maxLength={1000} /></div>
               <div className="form-group"><label className="form-label" htmlFor="lab-report-file">{t('रिपोर्ट फ़ाइल (PDF / JPG / PNG, अधिकतम 10 MB)', 'Report file (PDF / JPG / PNG, max 10 MB)')}</label><input id="lab-report-file" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="form-input" onChange={(e) => setReportFile(e.target.files?.[0] ?? null)} required /></div>
-              <button type="submit" className="btn btn-primary" disabled={busyId === 'report-upload' || !eligibleBookings.length}>{busyId === 'report-upload' ? t('अपलोड हो रहा है...', 'Uploading...') : t('रिपोर्ट सुरक्षित अपलोड करें', 'Upload report securely')}</button>
+              <button type="submit" className="btn btn-primary" disabled={busyId === 'report-upload' || !reportableBookings.length || !reportBookingId}>{busyId === 'report-upload' ? t('अपलोड हो रहा है...', 'Uploading...') : t('रिपोर्ट सुरक्षित अपलोड करें', 'Upload report securely')}</button>
             </form>
           </div>
           {uploadedReports.length > 0 && <div style={{ marginTop: '1.25rem' }}><h4>{t('हाल में अपलोड की गई रिपोर्ट', 'Recently uploaded reports')}</h4>{uploadedReports.slice(0, 10).map((item: any) => <p key={item.id}>{item.patientFullName} · {item.title} · {item.reportDate}</p>)}</div>}
