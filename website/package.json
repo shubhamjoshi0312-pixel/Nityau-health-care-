@@ -9,7 +9,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/api/refresh-result.test.js"
+    "test": "node --test src/api/*.test.js"
   },
   "dependencies": {
     "react": "^19.0.0",
