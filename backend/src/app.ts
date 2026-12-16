@@ -51,7 +51,8 @@ export function createApp(): Express {
   app.set('trust proxy', proxyHops > 0 ? proxyHops : false);
 
   // Exact-origin CORS for the separately hosted patient website. No wildcard origins
-  // and no credentialed cookies: browser sessions use short-lived in-memory Bearer tokens.
+  // or cross-origin credentialed CORS; same-origin browser sessions use memory-only access
+  // Bearer tokens plus a narrowly scoped HttpOnly refresh cookie.
   app.use((req, res, next) => {
     const allowedOrigins = env.WEB_APP_ORIGIN
       .split(',')
