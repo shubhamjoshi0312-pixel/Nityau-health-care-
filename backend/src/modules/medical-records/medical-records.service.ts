@@ -1174,6 +1174,139 @@ export class MedicalRecordsService {
     return profile;
   }
 
+  private async assertActiveLabCollector(userId: string, role: UserRole) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only an authenticated phlebotomist account can access collector assignments.', 403);
+    }
+    const collector = await prisma.user.findUnique({ where: { id: userId } });
+    if (!collector || !collector.isActive || collector.role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'The collector account is inactive or does not have the phlebotomist role.', 403);
+    }
+    return collector;
+  }
+
+  async createLabCollectionAssignment(labOwnerUserId: string, role: UserRole, bookingId: string, rawBody: unknown) {
+    if (role !== UserRole.LAB) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the laboratory owner can assign a collector.', 403);
+    }
+    const labProfile = await this.resolveVerifiedLabPartnerProfile(labOwnerUserId);
+    const input = parseOrThrowMedicalValidation(createLabCollectionAssignmentSchema, rawBody);
+    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId } });
+    if (!booking || booking.partnerProfileId !== labProfile.id) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'The laboratory booking was not found.', 404);
+    }
+    if (booking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS || booking.deliveryMode !== 'SAMPLE_PICKUP') {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector assignment is available only for an in-progress home sample pickup booking.', 422);
+    }
+
+    const membership = await prisma.labCollectorMembership.findFirst({
+      where: { labPartnerProfileId: labProfile.id, collectorUserId: input.collectorUserId, status: 'ACTIVE' },
+    });
+    if (!membership || (membership.licenseExpiryDate && new Date(membership.licenseExpiryDate).getTime() <= Date.now())) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'This collector is not an active, currently eligible member of your laboratory.', 403);
+    }
+    const collector = await prisma.user.findUnique({ where: { id: input.collectorUserId } });
+    if (!collector || !collector.isActive || collector.role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'The selected collector account is not active.', 403);
+    }
+
+    return runSerializableTransaction(async (tx) => {
+      const currentBooking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
+      const currentMembership = await tx.labCollectorMembership.findUnique({ where: { id: membership.id } });
+      const currentCollector = await tx.user.findUnique({ where: { id: input.collectorUserId } });
+      if (!currentBooking || currentBooking.partnerProfileId !== labProfile.id ||
+          currentBooking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS ||
+          currentBooking.deliveryMode !== 'SAMPLE_PICKUP') {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'The booking is no longer eligible for collector assignment.', 409);
+      }
+      if (!currentMembership || currentMembership.labPartnerProfileId !== labProfile.id ||
+          currentMembership.collectorUserId !== input.collectorUserId || currentMembership.status !== 'ACTIVE' ||
+          (currentMembership.licenseExpiryDate && new Date(currentMembership.licenseExpiryDate).getTime() <= Date.now()) ||
+          !currentCollector || !currentCollector.isActive || currentCollector.role !== UserRole.PHLEBOTOMIST) {
+        throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'The collector membership is no longer active and eligible.', 403);
+      }
+      try {
+        return await tx.labSampleCollectionAssignment.create({
+          data: {
+            marketplaceBookingId: bookingId,
+            labPartnerProfileId: labProfile.id,
+            membershipId: currentMembership.id,
+            assignedByUserId: labOwnerUserId,
+            status: 'OFFERED',
+          },
+        });
+      } catch (error: any) {
+        if (error?.code === 'P2002') {
+          throw new AppError(ErrorCodes.VALIDATION_ERROR, 'This booking already has an active collector assignment. Cancel it before assigning another collector.', 409);
+        }
+        throw error;
+      }
+    });
+  }
+
+  async listLabCollectorAssignments(userId: string, role: UserRole) {
+    await this.assertActiveLabCollector(userId, role);
+    const memberships = await prisma.labCollectorMembership.findMany({ where: { collectorUserId: userId, status: 'ACTIVE' } });
+    if (memberships.length === 0) return { items: [] };
+    const assignments = await prisma.labSampleCollectionAssignment.findMany({
+      where: {
+        membershipId: { in: memberships.map((membership) => membership.id) },
+        status: { in: ['OFFERED', 'ACCEPTED'] },
+      },
+      orderBy: { offeredAt: 'desc' },
+    });
+    if (assignments.length === 0) return { items: [] };
+    const bookingIds = Array.from(new Set(assignments.map((assignment) => assignment.marketplaceBookingId)));
+    const bookings = await prisma.marketplaceBooking.findMany({ where: { id: { in: bookingIds } } });
+    const bookingById = new Map(bookings.map((booking) => [booking.id, booking]));
+    const serviceIds = Array.from(new Set(bookings.map((booking) => booking.serviceCatalogId).filter(Boolean)));
+    const services = serviceIds.length ? await prisma.partnerServiceCatalog.findMany({ where: { id: { in: serviceIds } } }) : [];
+    const serviceById = new Map(services.map((service) => [service.id, service]));
+    return {
+      items: assignments.flatMap((assignment) => {
+        const booking = bookingById.get(assignment.marketplaceBookingId);
+        if (!booking) return [];
+        const service = serviceById.get(booking.serviceCatalogId);
+        return [{
+          assignmentId: assignment.id,
+          bookingId: booking.id,
+          status: assignment.status,
+          offeredAt: assignment.offeredAt,
+          acceptedAt: assignment.acceptedAt,
+          startDateTime: booking.startDateTime instanceof Date ? booking.startDateTime.toISOString() : String(booking.startDateTime),
+          serviceTitle: service?.title ?? 'Laboratory sample collection',
+          // Patient identity, phone, address and clinical notes are withheld until collection proof is verified.
+        }];
+      }),
+    };
+  }
+
+  async respondToLabCollectionAssignment(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    await this.assertActiveLabCollector(userId, role);
+    const input = parseOrThrowMedicalValidation(labCollectionAssignmentDecisionSchema, rawBody);
+    return runSerializableTransaction(async (tx) => {
+      const assignment = await tx.labSampleCollectionAssignment.findUnique({ where: { id: assignmentId } });
+      if (!assignment) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'The collector assignment was not found.', 404);
+      const membership = await tx.labCollectorMembership.findUnique({ where: { id: assignment.membershipId } });
+      const collector = await tx.user.findUnique({ where: { id: userId } });
+      if (!membership || membership.collectorUserId !== userId ||
+          membership.labPartnerProfileId !== assignment.labPartnerProfileId || membership.status !== 'ACTIVE' ||
+          !collector || !collector.isActive || collector.role !== UserRole.PHLEBOTOMIST) {
+        throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'This assignment does not belong to your active lab membership.', 403);
+      }
+      if (assignment.status !== 'OFFERED') {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Only a pending offer can be accepted or declined.', 409);
+      }
+      const now = new Date();
+      return tx.labSampleCollectionAssignment.update({
+        where: { id: assignment.id },
+        data: input.decision === 'ACCEPT'
+          ? { status: 'ACCEPTED', acceptedAt: now }
+          : { status: 'REJECTED', rejectedAt: now, cancellationReason: input.reason ?? 'Declined by collector' },
+      });
+    });
+  }
+
   async listLabPartnerEligibleBookings(userId: string, role: UserRole) {
     this.assertNotFinanceAdmin(role);
     const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
