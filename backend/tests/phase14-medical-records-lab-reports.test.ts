@@ -848,6 +848,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(skippedSampleStep.status, 409);
 
+    const homeCollectionMissingDetails = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'HOME_COLLECTION' } }
+    );
+    assert.equal(homeCollectionMissingDetails.status, 422);
+
+    const homeCollectionInvalidMobile = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'HOME_COLLECTION', collectorName: 'Test Collector', collectorMobile: '12345', collectionAddress: 'Test address' } }
+    );
+    assert.equal(homeCollectionInvalidMobile.status, 422);
+
     const collectedSample = await sendRequest(
       baseUrl,
       'POST',
