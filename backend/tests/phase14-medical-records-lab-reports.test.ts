@@ -956,7 +956,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(recollectedSample.status, 200);
     assert.notEqual(recollectedSample.body.data.sampleBarcode, firstCycleBarcode);
-    assert.match(recollectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}-R\\d+$/);
+    assert.match(recollectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}-R\d+$/);
     assert.equal(recollectedSample.body.data.sampleType, 'URINE');
     assert.equal(recollectedSample.body.data.collectionMode, 'LAB_WALK_IN');
 
