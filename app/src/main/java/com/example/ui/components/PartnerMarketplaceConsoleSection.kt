@@ -1483,4 +1483,12 @@ fun PartnerMarketplaceConsoleSection(
       }
     }
   }
+
+  if (isLabPartner && isServerSessionActive) {
+    LabSampleTrackingSection(
+      isHindi = isHindi,
+      backendClient = backendClient,
+      onSessionExpired = onSessionExpired
+    )
+  }
 }
