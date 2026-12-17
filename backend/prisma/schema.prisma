@@ -108,6 +108,9 @@ enum AuditAction {
   PARTNER_PROFILE_REGISTERED
   PARTNER_PROFILE_UPDATED
   PARTNER_VERIFICATION_STATUS_UPDATED
+  PARTNER_CREDENTIAL_UPLOADED
+  PARTNER_CREDENTIAL_DOWNLOADED
+  PARTNER_CREDENTIAL_REVIEWED
   PARTNER_PAYOUT_ACCOUNT_CREATED
   PARTNER_PAYOUT_ACCOUNT_VERIFIED
   PARTNER_SERVICE_CREATED
@@ -169,6 +172,30 @@ enum PartnerVerificationStatus {
   CHANGES_REQUESTED
   REJECTED
   SUSPENDED
+}
+
+enum PartnerCredentialType {
+  PHARMACY_RETAIL_DRUG_LICENSE
+  PHARMACIST_REGISTRATION_CERTIFICATE
+  PHARMACIST_DECLARATION
+  PHARMACY_PREMISES_PROOF
+  DELIVERY_IDENTITY_PROOF
+  DELIVERY_ADDRESS_PROOF
+  OTHER
+}
+
+enum PartnerCredentialStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  SUPERSEDED
+  EXPIRED
+}
+
+enum PartnerCredentialReviewDecision {
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
 }
 
 enum PayoutMethodType {
@@ -363,6 +390,9 @@ model User {
   attendances                           HomeCareAttendance[]
   completedTasks                        HomeCareCareTask[]            @relation("TaskCompletedBy")
   partnerProfile                        PartnerProfile?               @relation("PartnerUser")
+  partnerCredentialUploads              PartnerCredentialDocument[]  @relation("PartnerCredentialUploadedBy")
+  reviewedPartnerCredentials             PartnerCredentialDocument[]  @relation("PartnerCredentialReviewedBy")
+  partnerCredentialReviews               PartnerCredentialReview[]    @relation("PartnerCredentialReviewer")
   verifiedPartnerProfiles               PartnerProfile[]              @relation("PartnerVerifiedByAdmin")
   verifiedPayoutAccounts                PartnerPayoutAccount[]        @relation("PayoutAccountVerifiedByAdmin")
   approvedServiceCatalogs               PartnerServiceCatalog[]       @relation("ServiceApprovedByAdmin")
@@ -624,6 +654,7 @@ model PartnerProfile {
   isPubliclyListed            Boolean                    @default(false)
   isAcceptingBookings         Boolean                    @default(false)
   weeklyScheduleJson          String?
+  credentialDocuments         PartnerCredentialDocument[]
   payoutAccounts              PartnerPayoutAccount[]
   serviceCatalog              PartnerServiceCatalog[]
   labTestSelections           PartnerLabTestSelection[]
@@ -638,6 +669,49 @@ model PartnerProfile {
 
   @@index([partnerCategory, verificationStatus, isPubliclyListed])
   @@index([serviceCity, servicePincode])
+}
+
+model PartnerCredentialDocument {
+  id                       String                   @id @default(uuid())
+  partnerProfileId         String
+  partnerProfile           PartnerProfile           @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
+  credentialType           PartnerCredentialType
+  status                   PartnerCredentialStatus @default(PENDING_REVIEW)
+  safeFileName             String
+  mimeType                 String
+  fileSizeBytes            Int
+  checksumSha256           String                   @db.VarChar(64)
+  storageProvider          String                   @db.VarChar(32)
+  storageObjectKeyEncrypted String
+  expiresAt                DateTime?                @db.Timestamptz(3)
+  uploadedByUserId         String
+  uploadedByUser           User                     @relation("PartnerCredentialUploadedBy", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  reviewedByAdminUserId    String?
+  reviewedByAdminUser      User?                    @relation("PartnerCredentialReviewedBy", fields: [reviewedByAdminUserId], references: [id], onDelete: Restrict)
+  reviewedAt               DateTime?                @db.Timestamptz(3)
+  rejectionReason          String?
+  supersededAt             DateTime?                @db.Timestamptz(3)
+  reviewHistory            PartnerCredentialReview[]
+  createdAt                DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime                 @updatedAt @db.Timestamptz(3)
+
+  @@index([partnerProfileId, credentialType, status], map: "partner_credential_doc_partner_type_status_idx")
+  @@index([status, expiresAt], map: "partner_credential_doc_status_expiry_idx")
+  @@index([uploadedByUserId, createdAt], map: "partner_credential_doc_uploader_created_idx")
+}
+
+model PartnerCredentialReview {
+  id                    String                          @id @default(uuid())
+  credentialDocumentId  String
+  credentialDocument    PartnerCredentialDocument      @relation(fields: [credentialDocumentId], references: [id], onDelete: Restrict)
+  reviewerUserId        String
+  reviewerUser          User                            @relation("PartnerCredentialReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict)
+  decision              PartnerCredentialReviewDecision
+  reason                String?
+  createdAt             DateTime                        @default(now()) @db.Timestamptz(3)
+
+  @@index([credentialDocumentId, createdAt], map: "partner_credential_review_doc_created_idx")
+  @@index([reviewerUserId, createdAt], map: "partner_credential_review_reviewer_created_idx")
 }
 
 model PartnerPayoutAccount {
