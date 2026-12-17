@@ -788,6 +788,18 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       },
     });
 
+    await prisma.partnerSettlementLedger.create({
+      data: {
+        bookingId: bookingForLabA.id,
+        partnerProfileId: labProfileA.id,
+        grossBookingAmountPaise: 40000,
+        platformCommissionPaise: 2000,
+        initialPartnerPayablePaise: 38000,
+        finalPartnerPayablePaise: 38000,
+        settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
+      },
+    });
+
     // Lab B attempts to upload a report for Lab A's booking -> strictly blocked with 403
     const crossLabUpload = await sendRequest(
       baseUrl,
