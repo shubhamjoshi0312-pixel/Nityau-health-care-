@@ -899,7 +899,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
       { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', sampleType: 'URINE', collectionMode: 'LAB_WALK_IN', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'Test address', notes: 'Collected at patient centre' } }
     );
-    assert.equal(collectedSample.status, 200);
+    assert.equal(collectedSample.status, 200, JSON.stringify(collectedSample.body));
     assert.match(collectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}$/);
     assert.equal(collectedSample.body.data.status, 'SAMPLE_COLLECTED');
     assert.equal(collectedSample.body.data.sampleType, 'URINE');
