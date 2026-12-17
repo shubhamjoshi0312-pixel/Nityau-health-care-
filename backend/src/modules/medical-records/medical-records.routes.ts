@@ -253,6 +253,42 @@ medicalRecordsRouter.post(
 // 2. LABORATORY PARTNER & PROVIDER SHARED RECORDS ROUTES (/api/v1/partner/medical-records)
 // ============================================================================
 
+medicalRecordsRouter.post(
+  '/partner/lab-bookings/:bookingId/collector-assignment',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await medicalRecordsService.createLabCollectionAssignment(req.user!.id, req.user!.role, req.params.bookingId as string, req.body);
+      sendSuccess(res, result);
+    } catch (err) { next(err); }
+  }
+);
+
+medicalRecordsRouter.get(
+  '/collector/assignments',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await medicalRecordsService.listLabCollectorAssignments(req.user!.id, req.user!.role);
+      sendSuccess(res, result);
+    } catch (err) { next(err); }
+  }
+);
+
+medicalRecordsRouter.post(
+  '/collector/assignments/:assignmentId/decision',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await medicalRecordsService.respondToLabCollectionAssignment(req.user!.id, req.user!.role, req.params.assignmentId as string, req.body);
+      sendSuccess(res, result);
+    } catch (err) { next(err); }
+  }
+);
+
 medicalRecordsRouter.get(
   '/partner/medical-records/eligible-bookings',
   authenticateToken,
