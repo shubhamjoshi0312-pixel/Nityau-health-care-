@@ -77,7 +77,7 @@ export function sanitizePartnerCredentialFileName(
     .replace(/[^a-zA-Z0-9._-]/g, '_')
     .replace(/^[.]+|[.]+$/g, '')
     .slice(0, 80);
-  return \`\${base || 'credential'}\${extension}\`;
+  return (base || 'credential') + extension;
 }
 
 export function decodeAndVerifyPartnerCredential(
