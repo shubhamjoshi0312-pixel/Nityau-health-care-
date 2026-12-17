@@ -1339,10 +1339,11 @@ fun PatientMarketplaceSection(
               )
               Text(
                 text = if (isHindi)
-                  "अपने UPI ऐप या बैंक से AYUVDWAR के अधिकृत भुगतान विवरण के अनुसार भुगतान करें। भुगतान के बाद UTR नंबर दर्ज करें।"
+                  "भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस स्क्रीन पर अभी QR/UPI ID प्रदर्शित नहीं है; किसी व्यक्तिगत खाते में पैसे न भेजें।"
                 else
-                  "Pay from your UPI app or bank using AYUVDWAR's authorized payment details. After payment, enter the UTR reference.",
-                fontSize = 12.sp
+                  "Pay only to UPI/bank details officially shared by AYUVDWAR. No QR/UPI ID is configured on this screen yet; do not transfer money to a personal account.",
+                fontSize = 12.sp,
+                color = WarningAmber
               )
               Text(
                 text = if (isHindi)
