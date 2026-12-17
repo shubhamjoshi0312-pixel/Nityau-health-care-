@@ -7,7 +7,7 @@ import { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { marketplaceService } from './marketplace.service.js';
-import { PARTNER_USER_ROLES } from './marketplace.types.js';
+import { PARTNER_USER_ROLES, USER_ROLE_TO_PARTNER_CATEGORY } from './marketplace.types.js';
 
 const ALL_PARTNER_ROLES = Array.from(PARTNER_USER_ROLES);
 const ALL_ADMIN_ROLES = [
@@ -46,6 +46,18 @@ async function requireApprovedPartner(
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       ));
     }
+
+    // A verified profile must still belong to the authenticated user's partner role.
+    // This prevents, for example, a DELIVERY account from operating a PHARMACY profile.
+    const expectedCategory = USER_ROLE_TO_PARTNER_CATEGORY[req.user!.role];
+    if (!expectedCategory || profile.partnerCategory !== expectedCategory) {
+      return next(new AppError(
+        'Partner category does not match the authenticated account role. Contact AYUVDWAR support.',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      ));
+    }
+
     return next();
   } catch (err) {
     return next(err);
