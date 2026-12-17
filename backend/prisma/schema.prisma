@@ -247,6 +247,21 @@ enum LabSampleType {
   OTHER
 }
 
+enum LabCollectorMembershipStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+enum LabCollectionAssignmentStatus {
+  OFFERED
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
 enum MarketplacePaymentStatus {
   UNPAID
   PAYMENT_PENDING_VERIFICATION
@@ -363,6 +378,9 @@ model User {
   attendances                           HomeCareAttendance[]
   completedTasks                        HomeCareCareTask[]            @relation("TaskCompletedBy")
   partnerProfile                        PartnerProfile?               @relation("PartnerUser")
+  labCollectorMemberships               LabCollectorMembership[]      @relation("LabCollectorUser")
+  verifiedLabCollectorMemberships       LabCollectorMembership[]      @relation("LabCollectorVerifiedByAdmin")
+  createdLabCollectionAssignments       LabSampleCollectionAssignment[] @relation("LabCollectionAssignedBy")
   verifiedPartnerProfiles               PartnerProfile[]              @relation("PartnerVerifiedByAdmin")
   verifiedPayoutAccounts                PartnerPayoutAccount[]        @relation("PayoutAccountVerifiedByAdmin")
   approvedServiceCatalogs               PartnerServiceCatalog[]       @relation("ServiceApprovedByAdmin")
@@ -633,6 +651,8 @@ model PartnerProfile {
   settlements                 PartnerSettlementLedger[]
   payoutRequests              PartnerPayoutRequest[]
   recoveryLedgers             PartnerRecoveryLedger[]
+  collectorMemberships        LabCollectorMembership[]
+  collectionAssignments       LabSampleCollectionAssignment[]
   createdAt                   DateTime                   @default(now()) @db.Timestamptz(3)
   updatedAt                   DateTime                   @updatedAt @db.Timestamptz(3)
 
@@ -857,6 +877,7 @@ model MarketplaceBooking {
   settlement                          PartnerSettlementLedger?
   disputeTickets                      ServiceDisputeTicket[]
   recoveryLedgers                     PartnerRecoveryLedger[]
+  labCollectionAssignments            LabSampleCollectionAssignment[]
   createdAt                           DateTime                     @default(now()) @db.Timestamptz(3)
   updatedAt                           DateTime                     @updatedAt @db.Timestamptz(3)
 
@@ -1191,6 +1212,87 @@ model MedicalDocument {
   @@index([patientId, status, category])
   @@index([partnerProfileId, createdAt])
   @@index([marketplaceBookingId])
+}
+
+
+/// A collector is scoped to one verified laboratory. This record does not
+/// grant access by itself until status=ACTIVE and the User role is PHLEBOTOMIST.
+model LabCollectorMembership {
+  id                       String                         @id @default(uuid())
+  labPartnerProfileId      String
+  labPartnerProfile        PartnerProfile                 @relation(fields: [labPartnerProfileId], references: [id], onDelete: Restrict)
+  collectorUserId          String
+  collectorUser            User                           @relation("LabCollectorUser", fields: [collectorUserId], references: [id], onDelete: Restrict)
+  status                   LabCollectorMembershipStatus   @default(PENDING_VERIFICATION)
+  qualificationSummary     String
+  licenseNumberHash        String?
+  licenseNumberMasked      String?
+  licenseAuthority         String?
+  licenseExpiryDate        DateTime?                      @db.Timestamptz(3)
+  verifiedByAdminUserId    String?
+  verifiedByAdminUser      User?                          @relation("LabCollectorVerifiedByAdmin", fields: [verifiedByAdminUserId], references: [id], onDelete: Restrict)
+  verifiedAt               DateTime?                      @db.Timestamptz(3)
+  suspendedAt              DateTime?                      @db.Timestamptz(3)
+  revokedAt                DateTime?                      @db.Timestamptz(3)
+  assignments               LabSampleCollectionAssignment[]
+  createdAt                DateTime                       @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime                       @updatedAt @db.Timestamptz(3)
+
+  @@unique([labPartnerProfileId, collectorUserId])
+  @@index([collectorUserId, status])
+  @@index([labPartnerProfileId, status])
+}
+
+/// Assignment is append-preserving: state changes are timestamped and proof
+/// records remain linked. A partial unique index permits only one live offer
+/// per booking and is installed in the accompanying SQL migration.
+model LabSampleCollectionAssignment {
+  id                       String                          @id @default(uuid())
+  marketplaceBookingId     String
+  marketplaceBooking       MarketplaceBooking              @relation(fields: [marketplaceBookingId], references: [id], onDelete: Restrict)
+  labPartnerProfileId      String
+  labPartnerProfile        PartnerProfile                  @relation(fields: [labPartnerProfileId], references: [id], onDelete: Restrict)
+  membershipId             String
+  membership               LabCollectorMembership          @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  assignedByUserId         String
+  assignedByUser           User                            @relation("LabCollectionAssignedBy", fields: [assignedByUserId], references: [id], onDelete: Restrict)
+  status                   LabCollectionAssignmentStatus   @default(OFFERED)
+  offeredAt                DateTime                        @default(now()) @db.Timestamptz(3)
+  acceptedAt               DateTime?                       @db.Timestamptz(3)
+  rejectedAt               DateTime?                       @db.Timestamptz(3)
+  cancelledAt              DateTime?                       @db.Timestamptz(3)
+  completedAt              DateTime?                       @db.Timestamptz(3)
+  cancellationReason       String?
+  collectionProofs         LabSampleCollectionProof[]
+  createdAt                DateTime                        @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime                        @updatedAt @db.Timestamptz(3)
+
+  @@index([marketplaceBookingId, status])
+  @@index([membershipId, status, offeredAt])
+  @@index([labPartnerProfileId, status, offeredAt])
+}
+
+/// One row per OTP issuance/collection attempt. Only a keyed hash is stored;
+/// plaintext OTPs must never be persisted or logged.
+model LabSampleCollectionProof {
+  id                       String                         @id @default(uuid())
+  assignmentId             String
+  assignment               LabSampleCollectionAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  otpHmac                  String
+  expiresAt                DateTime                       @db.Timestamptz(3)
+  failedAttempts           Int                            @default(0)
+  lockedUntil              DateTime?                      @db.Timestamptz(3)
+  verifiedAt               DateTime?                      @db.Timestamptz(3)
+  patientConfirmedByUserId String?
+  confirmationMethod       String?
+  consentGranted           Boolean                        @default(false)
+  consentPurpose           String?
+  consentVersion           String?
+  consentGrantedAt         DateTime?                      @db.Timestamptz(3)
+  createdAt                DateTime                       @default(now()) @db.Timestamptz(3)
+
+  @@index([assignmentId, createdAt])
+  @@index([expiresAt, verifiedAt])
 }
 
 model LabSampleTracking {
