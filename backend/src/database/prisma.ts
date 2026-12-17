@@ -195,6 +195,9 @@ export interface DatabaseClient {
   medicalDocumentAccessLog: PrismaClient['medicalDocumentAccessLog'];
   labSampleTracking: PrismaClient['labSampleTracking'];
   labSampleCustodyEvent: PrismaClient['labSampleCustodyEvent'];
+  labCollectorMembership: PrismaClient['labCollectorMembership'];
+  labSampleCollectionAssignment: PrismaClient['labSampleCollectionAssignment'];
+  labSampleCollectionProof: PrismaClient['labSampleCollectionProof'];
   user: {
     findUnique(args: { where: { id?: string; mobile?: string } }): Promise<UserEntity | null>;
     findMany(args?: {
@@ -709,6 +712,15 @@ export const prisma: DatabaseClient = {
   },
   get labSampleCustodyEvent() {
     return getActiveClient().labSampleCustodyEvent;
+  },
+  get labCollectorMembership() {
+    return getActiveClient().labCollectorMembership;
+  },
+  get labSampleCollectionAssignment() {
+    return getActiveClient().labSampleCollectionAssignment;
+  },
+  get labSampleCollectionProof() {
+    return getActiveClient().labSampleCollectionProof;
   },
   get partnerProfile() {
     return getActiveClient().partnerProfile;
