@@ -856,6 +856,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(homeCollectionMissingDetails.status, 422);
 
+    const homeCollectionMissingModeDetails = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED' } }
+    );
+    assert.equal(homeCollectionMissingModeDetails.status, 422);
+
+    const walkInMissingSampleType = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'LAB_WALK_IN' } }
+    );
+    assert.equal(walkInMissingSampleType.status, 422);
+
     const homeCollectionInvalidMobile = await sendRequest(
       baseUrl,
       'POST',
