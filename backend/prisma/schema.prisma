@@ -695,9 +695,9 @@ model PartnerCredentialDocument {
   createdAt                DateTime                 @default(now()) @db.Timestamptz(3)
   updatedAt                DateTime                 @updatedAt @db.Timestamptz(3)
 
-  @@index([partnerProfileId, credentialType, status])
-  @@index([status, expiresAt])
-  @@index([uploadedByUserId, createdAt])
+  @@index([partnerProfileId, credentialType, status], map: "partner_credential_doc_partner_type_status_idx")
+  @@index([status, expiresAt], map: "partner_credential_doc_status_expiry_idx")
+  @@index([uploadedByUserId, createdAt], map: "partner_credential_doc_uploader_created_idx")
 }
 
 model PartnerCredentialReview {
@@ -710,8 +710,8 @@ model PartnerCredentialReview {
   reason                String?
   createdAt             DateTime                        @default(now()) @db.Timestamptz(3)
 
-  @@index([credentialDocumentId, createdAt])
-  @@index([reviewerUserId, createdAt])
+  @@index([credentialDocumentId, createdAt], map: "partner_credential_review_doc_created_idx")
+  @@index([reviewerUserId, createdAt], map: "partner_credential_review_reviewer_created_idx")
 }
 
 model PartnerPayoutAccount {
