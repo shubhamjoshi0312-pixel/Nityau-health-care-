@@ -1521,7 +1521,7 @@ export class MedicalRecordsService {
           actorUserId: userId,
           actorRole: String(role),
           barcode: normalizedBarcode,
-          scanMethod: 'MANUAL_ENTRY',
+          scanMethod: null,
           specimenCondition: null,
           exceptionCode: input.status === 'REJECTED' || input.status === 'RECOLLECTION_REQUIRED'
             ? input.status
