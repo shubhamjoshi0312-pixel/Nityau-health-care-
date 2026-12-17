@@ -1791,6 +1791,23 @@ export class MedicalRecordsService {
         },
       });
 
+      // Report release is a custody milestone too; keep it atomic with the sample update.
+      await tx.labSampleCustodyEvent.create({
+        data: {
+          labSampleTrackingId: currentSample.id,
+          eventType: 'REPORT_READY',
+          fromStatus: currentSample.status,
+          toStatus: 'REPORT_READY',
+          actorUserId: userId,
+          actorRole: String(role),
+          barcode: currentSample.sampleBarcode,
+          scanMethod: null,
+          specimenCondition: null,
+          exceptionCode: null,
+          occurredAt: now,
+        },
+      });
+
       await tx.medicalDocumentAccessLog.create({
         data: {
           documentId: createdDoc.id,
