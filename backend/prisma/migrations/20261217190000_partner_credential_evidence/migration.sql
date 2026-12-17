@@ -60,15 +60,15 @@ CREATE TABLE "PartnerCredentialReview" (
   CONSTRAINT "PartnerCredentialReview_pkey" PRIMARY KEY ("id")
 );
 
-CREATE INDEX "PartnerCredentialDocument_partnerProfileId_credentialType_status_idx"
+CREATE INDEX "partner_credential_doc_partner_type_status_idx"
   ON "PartnerCredentialDocument"("partnerProfileId", "credentialType", "status");
-CREATE INDEX "PartnerCredentialDocument_status_expiresAt_idx"
+CREATE INDEX "partner_credential_doc_status_expiry_idx"
   ON "PartnerCredentialDocument"("status", "expiresAt");
-CREATE INDEX "PartnerCredentialDocument_uploadedByUserId_createdAt_idx"
+CREATE INDEX "partner_credential_doc_uploader_created_idx"
   ON "PartnerCredentialDocument"("uploadedByUserId", "createdAt");
-CREATE INDEX "PartnerCredentialReview_credentialDocumentId_createdAt_idx"
+CREATE INDEX "partner_credential_review_doc_created_idx"
   ON "PartnerCredentialReview"("credentialDocumentId", "createdAt");
-CREATE INDEX "PartnerCredentialReview_reviewerUserId_createdAt_idx"
+CREATE INDEX "partner_credential_review_reviewer_created_idx"
   ON "PartnerCredentialReview"("reviewerUserId", "createdAt");
 
 ALTER TABLE "PartnerCredentialDocument"
@@ -91,3 +91,15 @@ ALTER TABLE "PartnerCredentialReview"
   ADD CONSTRAINT "PartnerCredentialReview_reviewerUserId_fkey"
   FOREIGN KEY ("reviewerUserId") REFERENCES "User"("id")
   ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- Review history is append-only: even an application bug cannot rewrite or erase a decision.
+CREATE FUNCTION "prevent_partner_credential_review_mutation"()
+RETURNS TRIGGER AS $$
+BEGIN
+  RAISE EXCEPTION 'Partner credential review history is immutable';
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER "PartnerCredentialReview_immutable"
+BEFORE UPDATE OR DELETE ON "PartnerCredentialReview"
+FOR EACH ROW EXECUTE FUNCTION "prevent_partner_credential_review_mutation"();
