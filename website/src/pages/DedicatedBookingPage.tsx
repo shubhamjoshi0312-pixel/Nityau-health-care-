@@ -438,7 +438,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                       <button
                         type="button"
                         className="btn btn-primary"
-                        disabled={isPaymentSubmitting || !/^[A-Za-z0-9_-]{6,64}$/.test(paymentUtr.trim())}
+                        disabled={isPaymentSubmitting || !/^[A-Za-z0-9-]{6,64}$/.test(paymentUtr.trim())}
                         onClick={() => {
                           setIsPaymentSubmitting(true);
                           setPaymentSubmitError(null);
@@ -447,6 +447,9 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                             externalReferenceUtr: paymentUtr.trim(),
                           }).then(() => {
                             setPaymentSubmitted(true);
+                            setCreatedBooking((current) => current
+                              ? { ...current, paymentStatus: 'PAYMENT_SUBMITTED_AWAITING_VERIFICATION' }
+                              : current);
                           }).catch((err: unknown) => {
                             setPaymentSubmitError(
                               err instanceof ApiClientError ? err.message :
