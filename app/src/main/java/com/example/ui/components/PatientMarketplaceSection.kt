@@ -1355,7 +1355,10 @@ fun PatientMarketplaceSection(
               )
               OutlinedTextField(
                 value = paymentDialogUtr,
-                onValueChange = { paymentDialogUtr = it.take(64) },
+                onValueChange = { value ->
+                  paymentDialogUtr = value.take(64)
+                  utrInputByBookingId = utrInputByBookingId + (paymentBooking.id to value.take(64))
+                },
                 label = { Text(if (isHindi) "UTR / बैंक ट्रांजैक्शन ID" else "UTR / Bank transaction ID") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("marketplace_payment_dialog_utr")
