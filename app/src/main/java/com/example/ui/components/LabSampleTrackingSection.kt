@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.content.Context
+import java.io.ByteArrayOutputStream
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
@@ -310,11 +311,7 @@ fun LabSampleTrackingSection(
                       busyBookingId = booking.bookingId
                       errorMessage = null
                       try {
-                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                          ?: throw IllegalStateException("Could not read the selected report.")
-                        if (bytes.isEmpty() || bytes.size > MAX_LAB_REPORT_BYTES) {
-                          throw IllegalArgumentException("Report must be between 1 byte and 10 MB.")
-                        }
+                        val bytes = readReportBytesBounded(context, uri)
                         val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
                         when (val result = repository.uploadLabReport(
                           bookingId = booking.bookingId,
@@ -371,5 +368,26 @@ private fun queryDisplayName(context: Context, uri: Uri): String? {
     if (!cursor.moveToFirst()) return@use null
     val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
     if (index < 0) null else cursor.getString(index)
+  }
+}
+
+private fun readReportBytesBounded(context: Context, uri: Uri): ByteArray {
+  val input = context.contentResolver.openInputStream(uri)
+    ?: throw IllegalStateException("Could not read the selected report.")
+  input.use { stream ->
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    var total = 0
+    while (true) {
+      val count = stream.read(buffer)
+      if (count < 0) break
+      total += count
+      if (total > MAX_LAB_REPORT_BYTES) {
+        throw IllegalArgumentException("Report must not exceed 10 MB.")
+      }
+      output.write(buffer, 0, count)
+    }
+    if (total == 0) throw IllegalArgumentException("The selected report file is empty.")
+    return output.toByteArray()
   }
 }
