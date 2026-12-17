@@ -80,7 +80,10 @@ type MarketplaceTableKey =
   | 'medicalDocumentShare'
   | 'medicalDocumentAccessLog'
   | 'labSampleTracking'
-  | 'labSampleCustodyEvent';
+  | 'labSampleCustodyEvent'
+  | 'labCollectorMembership'
+  | 'labSampleCollectionAssignment'
+  | 'labSampleCollectionProof';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'refreshToken',
@@ -110,6 +113,9 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'medicalDocumentAccessLog',
   'labSampleTracking',
   'labSampleCustodyEvent',
+  'labCollectorMembership',
+  'labSampleCollectionAssignment',
+  'labSampleCollectionProof',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -234,6 +240,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     medicalDocumentAccessLog: new Map(),
     labSampleTracking: new Map(),
     labSampleCustodyEvent: new Map(),
+    labCollectorMembership: new Map(),
+    labSampleCollectionAssignment: new Map(),
+    labSampleCollectionProof: new Map(),
   };
 
   /**
@@ -1882,6 +1891,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   medicalDocumentAccessLog = this.createMarketplaceDelegate('medicalDocumentAccessLog');
   labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
   labSampleCustodyEvent = this.createMarketplaceDelegate('labSampleCustodyEvent');
+  labCollectorMembership = this.createMarketplaceDelegate('labCollectorMembership');
+  labSampleCollectionAssignment = this.createMarketplaceDelegate('labSampleCollectionAssignment');
+  labSampleCollectionProof = this.createMarketplaceDelegate('labSampleCollectionProof');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
