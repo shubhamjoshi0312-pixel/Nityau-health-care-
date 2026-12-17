@@ -1282,6 +1282,24 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         if (row.sampleBarcode === candidate.sampleBarcode) {
           throw createUniqueConstraintError(['sampleBarcode']);
         }
+      } else if (table === 'labCollectorMembership') {
+        if (
+          row.labPartnerProfileId === candidate.labPartnerProfileId &&
+          row.collectorUserId === candidate.collectorUserId
+        ) {
+          throw createUniqueConstraintError(['labPartnerProfileId', 'collectorUserId']);
+        }
+      } else if (table === 'labSampleCollectionAssignment') {
+        const liveStatuses = new Set(['OFFERED', 'ACCEPTED']);
+        if (
+          row.marketplaceBookingId === candidate.marketplaceBookingId &&
+          liveStatuses.has(row.status) &&
+          liveStatuses.has(candidate.status)
+        ) {
+          throw createUniqueConstraintError([
+            'LabSampleCollectionAssignment_one_live_per_booking_key',
+          ]);
+        }
       } else if (table === 'refreshToken') {
         if (row.tokenHash === candidate.tokenHash) {
           throw createUniqueConstraintError(['tokenHash']);
