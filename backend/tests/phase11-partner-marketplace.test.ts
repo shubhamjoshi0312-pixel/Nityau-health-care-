@@ -381,6 +381,27 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('blocks an approved partner profile when its category does not match the authenticated role', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.DOCTOR });
+
+    await prisma.partnerProfile.update({
+      where: { id: setup.profileId },
+      data: { partnerCategory: PartnerCategory.PHARMACY },
+    });
+
+    const workspace = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/marketplace/workspace',
+      { token: setup.partnerActor.token }
+    );
+    assert.equal(workspace.status, 403);
+    assert.match(
+      String(workspace.body.error?.message ?? workspace.body.message ?? ''),
+      /category does not match/i
+    );
+  });
+
   it('verified laboratories cannot turn bookings ON until an approved priced test exists', async () => {
     const labActor = seedActor(UserRole.LAB, 'LAB_NO_APPROVED_TEST');
     const ownerActor = seedActor(UserRole.SUPER_ADMIN, 'LAB_TEST_OWNER');
