@@ -402,7 +402,8 @@ jobs:
             '20261115000000_cp4_homecare_booking_active_unique_index',
             '20261119000000_cp45_partner_service_marketplace',
             '20261217000000_fix_partner_settlement_eligibility_nullability',
-            '20261217170000_lab_test_delivery_modes'
+            '20261217170000_lab_test_delivery_modes',
+            '20261217190000_partner_credential_evidence'
           ];
 
           try {
@@ -443,7 +444,7 @@ jobs:
             }
 
             if (!process.exitCode) {
-              console.log('Verified all 5 Prisma migrations, nullable settlement eligibility, and btree_gist extension are active in staging.');
+              console.log('Verified all 7 expected Prisma migrations, nullable settlement eligibility, and btree_gist extension are active in staging.');
             }
           } finally {
             await prisma.$disconnect();
