@@ -828,7 +828,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       baseUrl,
       'POST',
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
-      { token: labUserB.token, body: { status: 'SAMPLE_COLLECTED' } }
+      { token: labUserB.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'LAB_WALK_IN' } }
     );
     assert.equal(crossLabSampleUpdate.status, 403);
 
@@ -847,6 +847,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       { token: labUserA.token, body: { status: 'PROCESSING' } }
     );
     assert.equal(skippedSampleStep.status, 409);
+
+    const homeCollectionMissingDetails = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'HOME_COLLECTION' } }
+    );
+    assert.equal(homeCollectionMissingDetails.status, 422);
+
+    const homeCollectionInvalidMobile = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'HOME_COLLECTION', collectorName: 'Test Collector', collectorMobile: '12345', collectionAddress: 'Test address' } }
+    );
+    assert.equal(homeCollectionInvalidMobile.status, 422);
 
     const collectedSample = await sendRequest(
       baseUrl,
@@ -886,6 +902,18 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     const trackedBooking = labBookings.body.data.items.find((item: any) => item.bookingId === bookingForLabA.id);
     assert.equal(trackedBooking.sampleStatus, 'PROCESSING');
     assert.equal(trackedBooking.sampleBarcode, collectedSample.body.data.sampleBarcode);
+    assert.equal(trackedBooking.patientMobile, patient.mobile);
+    assert.equal(trackedBooking.patientCity, 'Todabhim');
+    assert.equal(trackedBooking.patientPincode, '321611');
+
+    const labBBookings = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/medical-records/eligible-bookings',
+      { token: labUserB.token }
+    );
+    assert.equal(labBBookings.status, 200);
+    assert.equal(labBBookings.body.data.items.some((item: any) => item.bookingId === bookingForLabA.id), false);
 
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
@@ -937,6 +965,10 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(savedSample?.collectorMobile, null);
     assert.match(savedSample?.collectorNameEncrypted ?? '', /^v2:/);
     assert.match(savedSample?.collectorMobileEncrypted ?? '', /^v2:/);
+    assert.equal(savedSample?.collectionAddress, null);
+    assert.equal(savedSample?.collectionNotes, null);
+    assert.match(savedSample?.collectionAddressEncrypted ?? '', /^v2:/);
+    assert.match(savedSample?.collectionNotesEncrypted ?? '', /^v2:/);
 
     const completionAfterReport = await sendRequest(
       baseUrl,
@@ -965,6 +997,9 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientRecordsRes.body.data.items[0].sampleBarcode, savedSample?.sampleBarcode);
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].status, 'REPORT_READY');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorName, 'Test Collector');
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorMobile, '9876543210');
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionAddress, 'Test address');
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionNotes, 'Collected at patient home');
 
   });
 

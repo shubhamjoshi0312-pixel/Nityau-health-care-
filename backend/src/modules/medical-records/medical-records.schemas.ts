@@ -115,6 +115,17 @@ export const updateLabSampleStatusSchema = z.object({
   collectionAddress: z.string().trim().max(300).optional().nullable(),
   notes: z.string().trim().max(500).optional().nullable(),
 }).superRefine((data, ctx) => {
+  if (data.status === 'SAMPLE_COLLECTED' && data.collectionMode === 'HOME_COLLECTION') {
+    if (!data.collectorName || data.collectorName.trim().length < 2) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['collectorName'], message: 'Collector name is required for home sample collection.' });
+    }
+    if (!data.collectorMobile && !data.collectorPhone) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['collectorMobile'], message: 'A valid collector mobile number is required for home sample collection.' });
+    }
+    if (!data.collectionAddress || data.collectionAddress.trim().length < 5) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['collectionAddress'], message: 'A complete collection address is required for home sample collection.' });
+    }
+  }
   if (
     (data.status === 'RECOLLECTION_REQUIRED' || data.status === 'REJECTED') &&
     (!data.reason || data.reason.trim().length < 5)

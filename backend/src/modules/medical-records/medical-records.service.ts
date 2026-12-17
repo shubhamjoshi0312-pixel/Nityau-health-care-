@@ -1209,6 +1209,14 @@ export class MedicalRecordsService {
         ? prisma.partnerServiceCatalog.findMany({ where: { id: { in: serviceCatalogIds } } })
         : Promise.resolve([]),
     ]);
+    const patientUserIds = Array.from(new Set(patients.map((patient) => patient.userId)));
+    const patientUsers = await Promise.all(
+      patientUserIds.map((id) => prisma.user.findUnique({ where: { id } }))
+    );
+    const patientMobileByUserId = new Map(
+      patientUsers.filter((user): user is NonNullable<typeof user> => user !== null)
+        .map((user) => [user.id, user.mobile])
+    );
     const patientsById = new Map(patients.map((patient) => [patient.id, patient]));
     const servicesById = new Map(services.map((service) => [service.id, service]));
 
@@ -1248,6 +1256,10 @@ export class MedicalRecordsService {
         patientInternalId: booking.patientId,
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
+        patientMobile: patient ? patientMobileByUserId.get(patient.userId) ?? null : null,
+        patientCity: booking.serviceCity ?? patient?.city ?? null,
+        patientPincode: booking.servicePincode ?? patient?.pincode ?? null,
+        serviceAddressLine: booking.serviceAddressLine ?? patient?.addressLine1 ?? null,
         serviceTitle: service?.title ?? 'Laboratory Diagnostic Test',
         serviceCode: service?.serviceCode ?? 'LAB',
         sampleTracking,
