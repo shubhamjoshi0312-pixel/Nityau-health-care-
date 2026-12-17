@@ -1203,7 +1203,7 @@ export class MedicalRecordsService {
     );
     const [patients, services] = await Promise.all([
       patientIds.length > 0
-        ? prisma.patient.findMany({ where: { id: { in: patientIds } } })
+        ? prisma.patient.findMany({ where: { id: { in: patientIds } }, include: { user: { select: { mobile: true } } } })
         : Promise.resolve([]),
       serviceCatalogIds.length > 0
         ? prisma.partnerServiceCatalog.findMany({ where: { id: { in: serviceCatalogIds } } })
@@ -1248,6 +1248,10 @@ export class MedicalRecordsService {
         patientInternalId: booking.patientId,
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
+        patientMobile: patient?.user?.mobile ?? null,
+        patientCity: booking.serviceCity ?? patient?.city ?? labProfile.serviceCity,
+        patientPincode: booking.servicePincode ?? patient?.pincode ?? labProfile.servicePincode,
+        serviceAddressLine: booking.serviceAddressLine ?? patient?.addressLine1 ?? null,
         serviceTitle: service?.title ?? 'Laboratory Diagnostic Test',
         serviceCode: service?.serviceCode ?? 'LAB',
         sampleTracking,
