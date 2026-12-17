@@ -671,7 +671,6 @@ model PartnerProfile {
   @@index([serviceCity, servicePincode])
 }
 
-model PartnerPayoutAccount {
 model PartnerCredentialDocument {
   id                       String                   @id @default(uuid())
   partnerProfileId         String
