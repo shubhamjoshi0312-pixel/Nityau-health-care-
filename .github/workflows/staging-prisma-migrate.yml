@@ -172,7 +172,8 @@ jobs:
           test -f backend/prisma/migrations/20261119000000_cp45_partner_service_marketplace/migration.sql
           test -f backend/prisma/migrations/20261217000000_fix_partner_settlement_eligibility_nullability/migration.sql
           test -f backend/prisma/migrations/20261217170000_lab_test_delivery_modes/migration.sql
-          echo "Verified Prisma schema and all 6 migration SQL files."
+          test -f backend/prisma/migrations/20261217190000_partner_credential_evidence/migration.sql
+          echo "Verified Prisma schema and all 7 migration SQL files."
 
       - name: Install locked backend dependencies (including devDependencies)
         working-directory: backend
