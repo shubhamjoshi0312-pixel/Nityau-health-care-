@@ -6,6 +6,7 @@ import {
   AuditAction,
   ConsentPurpose,
   MarketplaceBookingStatus,
+  MarketplaceSettlementStatus,
   PartnerCategory,
   PartnerVerificationStatus,
   ServiceApprovalStatus,
@@ -1097,6 +1098,53 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorMobile, '9876543210');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionAddress, 'Test address');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionNotes, 'Second sample collected');
+
+    // The patient receives the one-time completion code; the lab partner can
+    // confirm only by submitting that code after the report is ready.
+    const patientBookingView = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/patient/marketplace/bookings/${bookingForLabA.id}`,
+      { token: patient.token }
+    );
+    assert.equal(patientBookingView.status, 200);
+    const patientCompletionOtp = patientBookingView.body.data.completionOtpForPatient as string;
+    assert.match(patientCompletionOtp, /^[0-9]{6}$/);
+
+    const partnerOtpConfirmation = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingForLabA.id}/confirm-otp`,
+      {
+        token: labUserA.token,
+        body: {
+          confirmationChannel: 'OTP_VERIFIED',
+          otp: patientCompletionOtp,
+        },
+      }
+    );
+    assert.equal(partnerOtpConfirmation.status, 200);
+    assert.equal(partnerOtpConfirmation.body.data.bookingStatus, MarketplaceBookingStatus.COMPLETED);
+    assert.equal(
+      partnerOtpConfirmation.body.data.settlementStatus,
+      MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW
+    );
+
+    const completedLabBooking = await prisma.marketplaceBooking.findUnique({
+      where: { id: bookingForLabA.id },
+    });
+    assert.equal(completedLabBooking?.bookingStatus, MarketplaceBookingStatus.COMPLETED);
+    assert.equal(completedLabBooking?.completionConfirmationChannel, 'OTP_VERIFIED');
+    assert.equal(completedLabBooking?.completionOtpCiphertext, null);
+    assert.equal(completedLabBooking?.completionOtpHmac, null);
+    assert.ok(completedLabBooking?.patientConfirmedCompletedAt);
+    assert.ok(completedLabBooking?.disputeWindowEndsAt);
+
+    const labSettlement = await prisma.partnerSettlementLedger.findUnique({
+      where: { bookingId: bookingForLabA.id },
+    });
+    assert.ok(labSettlement, 'Patient OTP confirmation must retain a settlement ledger');
+    assert.equal(labSettlement?.settlementStatus, MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW);
 
   });
 
