@@ -115,7 +115,7 @@ export const updateLabSampleStatusSchema = z.object({
   collectionAddress: z.string().trim().max(300).optional().nullable(),
   notes: z.string().trim().max(500).optional().nullable(),
 }).superRefine((data, ctx) => {
-  if (data.status === 'SAMPLE_COLLECTED' && data.collectionMode === 'HOME_COLLECTION') {
+  if (data.status === 'SAMPLE_COLLECTED' && (data.collectionMode ?? 'HOME_COLLECTION') === 'HOME_COLLECTION') {
     if (!data.collectorName || data.collectorName.trim().length < 2) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['collectorName'], message: 'Collector name is required for home sample collection.' });
     }
