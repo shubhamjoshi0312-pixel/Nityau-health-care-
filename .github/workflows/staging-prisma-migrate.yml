@@ -449,15 +449,12 @@ jobs:
               ['PartnerServicePriceHistory', 'changeReason', 'text', 'YES'],
               ['PaymentWebhookEventReceipt', 'rawTimestampHeader', 'text', 'NO'],
               ['PaymentWebhookEventReceipt', 'eventTimestamp', 'timestamp with time zone', 'NO'],
-              ['PartnerServiceCatalog', 'homeCollectionAvailable', 'boolean', 'NO'],
-              ['PartnerServiceCatalog', 'centerVisitAvailable', 'boolean', 'NO'],
-              ['LabClinicalReview', 'testCode', 'text', 'NO'],
-              ['LabClinicalReview', 'status', 'USER-DEFINED', 'NO'],
-              ['LabClinicalReview', 'tubeOrContainer', 'text', 'NO'],
-              ['LabClinicalReview', 'requiredVolume', 'text', 'NO'],
-              ['LabClinicalReview', 'storageAndTransport', 'text', 'NO'],
-              ['LabClinicalReview', 'rejectionCriteria', 'text', 'NO'],
-              ['LabClinicalReview', 'contraindications', 'text', 'NO']
+              ['PartnerServiceCatalog', 'homeVisitFeePaise', 'integer', 'NO'],
+              ['PartnerServiceCatalog', 'durationMinutes', 'integer', 'NO'],
+              ['PartnerLabTestSelection', 'serviceCode', 'text', 'NO'],
+              ['PartnerLabTestSelection', 'specimen', 'text', 'NO'],
+              ['LabSampleTracking', 'sampleBarcode', 'text', 'NO'],
+              ['LabSampleTracking', 'collectorMobile', 'text', 'YES']
             ];
             const columnRows = await prisma.$queryRaw`
               SELECT table_name, column_name, data_type, is_nullable
@@ -466,8 +463,9 @@ jobs:
                 AND (
                   (table_name = 'PartnerServicePriceHistory' AND column_name = 'changeReason') OR
                   (table_name = 'PaymentWebhookEventReceipt' AND column_name IN ('rawTimestampHeader', 'eventTimestamp')) OR
-                  (table_name = 'PartnerServiceCatalog' AND column_name IN ('homeCollectionAvailable', 'centerVisitAvailable')) OR
-                  (table_name = 'LabClinicalReview' AND column_name IN ('testCode', 'status', 'tubeOrContainer', 'requiredVolume', 'storageAndTransport', 'rejectionCriteria', 'contraindications'))
+                  (table_name = 'PartnerServiceCatalog' AND column_name IN ('homeVisitFeePaise', 'durationMinutes')) OR
+                  (table_name = 'PartnerLabTestSelection' AND column_name IN ('serviceCode', 'specimen')) OR
+                  (table_name = 'LabSampleTracking' AND column_name IN ('sampleBarcode', 'collectorMobile'))
                 )
             `;
             for (const [tableName, columnName, dataType, nullable] of requiredColumns) {
@@ -506,7 +504,7 @@ jobs:
             }
 
             if (!process.exitCode) {
-              console.log('Verified all 13 Prisma migrations, CP46 and lab clinical review columns, 5 Medical Records tables, and btree_gist extension in staging.');
+              console.log('Verified all 13 Prisma migrations, marketplace and lab sample columns, 5 Medical Records tables, and btree_gist extension in staging.');
             }
           } finally {
             await prisma.$disconnect();
