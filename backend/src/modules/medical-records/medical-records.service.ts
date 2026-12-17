@@ -1203,12 +1203,17 @@ export class MedicalRecordsService {
     );
     const [patients, services] = await Promise.all([
       patientIds.length > 0
-        ? prisma.patient.findMany({ where: { id: { in: patientIds } }, include: { user: { select: { mobile: true } } } })
+        ? prisma.patient.findMany({ where: { id: { in: patientIds } } })
         : Promise.resolve([]),
       serviceCatalogIds.length > 0
         ? prisma.partnerServiceCatalog.findMany({ where: { id: { in: serviceCatalogIds } } })
         : Promise.resolve([]),
     ]);
+    const patientUserIds = Array.from(new Set(patients.map((patient) => patient.userId)));
+    const patientUsers = patientUserIds.length > 0
+      ? await prisma.user.findMany({ where: { id: { in: patientUserIds } } })
+      : [];
+    const patientMobileByUserId = new Map(patientUsers.map((user) => [user.id, user.mobile]));
     const patientsById = new Map(patients.map((patient) => [patient.id, patient]));
     const servicesById = new Map(services.map((service) => [service.id, service]));
 
@@ -1248,7 +1253,7 @@ export class MedicalRecordsService {
         patientInternalId: booking.patientId,
         patientCode: patient?.patientId ?? 'PATIENT',
         patientFullName: patient?.fullName ?? 'Patient',
-        patientMobile: patient?.user?.mobile ?? null,
+        patientMobile: patient ? patientMobileByUserId.get(patient.userId) ?? null : null,
         patientCity: booking.serviceCity ?? patient?.city ?? labProfile.serviceCity,
         patientPincode: booking.servicePincode ?? patient?.pincode ?? labProfile.servicePincode,
         serviceAddressLine: booking.serviceAddressLine ?? patient?.addressLine1 ?? null,
