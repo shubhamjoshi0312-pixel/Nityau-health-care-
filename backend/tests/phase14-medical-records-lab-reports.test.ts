@@ -852,7 +852,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       baseUrl,
       'POST',
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
-      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'Test address', notes: 'Collected at patient home' } }
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', sampleType: 'URINE', collectionMode: 'LAB_WALK_IN', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'Test address', notes: 'Collected at patient centre' } }
     );
     assert.equal(collectedSample.status, 200);
     assert.match(collectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}$/);
@@ -866,6 +866,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(receivedSample.status, 200);
     assert.equal(receivedSample.body.data.status, 'RECEIVED_AT_LAB');
+    assert.equal(receivedSample.body.data.sampleType, 'URINE');
+    assert.equal(receivedSample.body.data.collectionMode, 'LAB_WALK_IN');
 
     const processingSample = await sendRequest(
       baseUrl,
