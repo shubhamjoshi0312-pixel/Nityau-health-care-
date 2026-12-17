@@ -30,6 +30,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
   const [utrInputs, setUtrInputs] = useState<Record<string, string>>({});
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
+  const [paymentDialogBooking, setPaymentDialogBooking] = useState<MarketplaceBookingRecord | null>(null);
 
   const loadAllBookings = useCallback(async () => {
     if (!user || user.role !== 'PATIENT') {
@@ -91,6 +92,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
         )
       );
       await loadAllBookings();
+      setPaymentDialogBooking(null);
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
@@ -490,47 +492,14 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                         )}
 
                         {canSubmitUtr && (
-                          <div
-                            style={{
-                              backgroundColor: 'var(--nitya-soft-sage)',
-                              padding: '0.9rem',
-                              borderRadius: 'var(--radius-sm)',
-                              marginBottom: '0.85rem',
-                            }}
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => setPaymentDialogBooking(b)}
+                            style={{ width: '100%', marginBottom: '0.85rem' }}
                           >
-                            <label htmlFor={`utr-${b.id}`} className="form-label" style={{ fontSize: '0.88rem' }}>
-                              {t(
-                                `मैनुअल UPI / बैंक UTR संदर्भ जमा करें (${formatPaiseToInr(b.grossTotalAmountPaise)})`,
-                                `Submit Manual UPI / Bank UTR Reference (${formatPaiseToInr(b.grossTotalAmountPaise)})`
-                              )}
-                            </label>
-                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                              <input
-                                id={`utr-${b.id}`}
-                                type="text"
-                                className="form-input"
-                                value={utrInputs[b.id] || ''}
-                                onChange={(e) =>
-                                  setUtrInputs((prev) => ({ ...prev, [b.id]: e.target.value }))
-                                }
-                                placeholder="UTR1234567890"
-                              />
-                              <button
-                                type="button"
-                                className="btn btn-primary"
-                                disabled={busyBookingId === b.id}
-                                onClick={() => void handleSubmitUtr(b)}
-                              >
-                                {t('UTR जमा करें', 'Submit UTR')}
-                              </button>
-                            </div>
-                            <small style={{ color: 'var(--nitya-text-secondary)', display: 'block', marginTop: '0.35rem' }}>
-                              {t(
-                                'नोट: UTR जमा करने के बाद स्थिति PAYMENT_SUBMITTED_AWAITING_VERIFICATION रहेगी जब तक वित्त एडमिन सत्यापित न करे।',
-                                'Note: Submitting UTR sets status to PAYMENT_SUBMITTED_AWAITING_VERIFICATION until verified by Finance Admin.'
-                              )}
-                            </small>
-                          </div>
+                            {t('भुगतान विंडो खोलें', 'Open Payment Window')} ({formatPaiseToInr(b.grossTotalAmountPaise)})
+                          </button>
                         )}
 
                         {canConfirmCompletion && (
@@ -667,6 +636,74 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           </section>
         </>
       )}
+     {paymentDialogBooking && (
+      <div
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget && busyBookingId !== paymentDialogBooking.id) setPaymentDialogBooking(null);
+        }}
+        style={{
+          position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.55)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem',
+        }}
+      >
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="existing-booking-payment-title"
+          className="card"
+          style={{ width: 'min(100%, 32rem)', maxHeight: '90vh', overflowY: 'auto', padding: '1.25rem' }}
+        >
+          <h2 id="existing-booking-payment-title">{t('बुकिंग का भुगतान', 'Booking Payment')}</h2>
+          <p><strong>{t('बुकिंग:', 'Booking:')}</strong> {paymentDialogBooking.id}</p>
+          <p style={{ fontSize: '1.2rem', fontWeight: 800 }}>
+            {t('कुल देय राशि:', 'Total Payable:')} {formatPaiseToInr(paymentDialogBooking.grossTotalAmountPaise)}
+          </p>
+          <div className="alert alert-warning" role="note">
+            {t(
+              'भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस विंडो में अभी QR/UPI ID कॉन्फ़िगर नहीं है। किसी व्यक्तिगत खाते में पैसे न भेजें।',
+              'Pay only to UPI/bank details officially shared by AYUVDWAR. No QR/UPI ID is configured in this window yet. Do not transfer money to a personal account.'
+            )}
+          </div>
+          <label htmlFor="existing-booking-utr" className="form-label">
+            {t('भुगतान के बाद UTR / बैंक ट्रांजैक्शन ID', 'UTR / Bank Transaction ID after payment')}
+          </label>
+          <input
+            id="existing-booking-utr"
+            type="text"
+            className="form-input"
+            value={utrInputs[paymentDialogBooking.id] || ''}
+            maxLength={64}
+            onChange={(event) => setUtrInputs((prev) => ({ ...prev, [paymentDialogBooking.id]: event.target.value }))}
+            placeholder="UTR1234567890"
+          />
+          <p style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
+            {t(
+              'UTR जमा करने के बाद भुगतान वित्त एडमिन के सत्यापन तक लंबित रहेगा।',
+              'After UTR submission, payment remains pending until Finance Admin verifies it.'
+            )}
+          </p>
+          <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={busyBookingId === paymentDialogBooking.id}
+              onClick={() => setPaymentDialogBooking(null)}
+            >
+              {t('बाद में करें', 'Pay Later')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busyBookingId === paymentDialogBooking.id || !/^[A-Za-z0-9_-]{6,64}$/.test((utrInputs[paymentDialogBooking.id] || '').trim())}
+              onClick={() => void handleSubmitUtr(paymentDialogBooking)}
+            >
+              {busyBookingId === paymentDialogBooking.id ? t('जमा हो रहा है...', 'Submitting...') : t('UTR जमा करें', 'Submit UTR')}
+            </button>
+          </div>
+        </section>
+      </div>
+    )}
     </div>
   );
 };
