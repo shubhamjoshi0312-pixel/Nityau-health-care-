@@ -194,6 +194,7 @@ export interface DatabaseClient {
   medicalDocumentShare: PrismaClient['medicalDocumentShare'];
   medicalDocumentAccessLog: PrismaClient['medicalDocumentAccessLog'];
   labSampleTracking: PrismaClient['labSampleTracking'];
+  labSampleCustodyEvent: PrismaClient['labSampleCustodyEvent'];
   user: {
     findUnique(args: { where: { id?: string; mobile?: string } }): Promise<UserEntity | null>;
     findMany(args?: {
