@@ -1110,6 +1110,9 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorMobile, '9876543210');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionAddress, 'Test address');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionNotes, 'Second sample collected');
+    const patientSampleEvents = patientRecordsRes.body.data.sampleTrackings[0].eventHistory;
+    const patientRecollectionEvent = patientSampleEvents.find((event: any) => event.status === 'RECOLLECTION_REQUIRED');
+    assert.equal(patientRecollectionEvent?.reason, 'Original sample quantity insufficient');
     // The patient receives the one-time completion code; the lab partner can
     // confirm only by submitting that code after the report is ready.
     const patientBookingView = await sendRequest(
