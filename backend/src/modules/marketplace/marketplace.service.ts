@@ -785,14 +785,27 @@ export class MarketplaceService {
     if (!masterTest) {
       throw new AppError('Selected test code is not present in the approved master reference catalog', 400, ErrorCodes.VALIDATION_ERROR);
     }
+    if (
+      input.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP &&
+      input.deliveryMode !== ServiceDeliveryMode.CLINIC_OR_FACILITY
+    ) {
+      throw new AppError('Laboratory tests can only be offered as home sample collection or at the laboratory facility', 400, ErrorCodes.VALIDATION_ERROR);
+    }
     const existing = await prisma.partnerLabTestSelection.findUnique({
-      where: { partnerProfileId_serviceCode: { partnerProfileId: profile.id, serviceCode: input.serviceCode } },
+      where: {
+        partnerProfileId_serviceCode_deliveryMode: {
+          partnerProfileId: profile.id,
+          serviceCode: input.serviceCode,
+          deliveryMode: input.deliveryMode,
+        },
+      },
     });
     if (existing && ![LabTestSelectionStatus.DRAFT, LabTestSelectionStatus.REJECTED].includes(existing.status)) {
       throw new AppError('A submitted or approved lab test selection cannot be replaced by a draft', 409, ErrorCodes.CONFLICT);
     }
     const trustedMasterFields = {
       serviceCode: masterTest.serviceCode,
+      deliveryMode: input.deliveryMode,
       category: masterTest.category,
       title: masterTest.title,
       titleHindi: masterTest.titleHindi,
@@ -963,11 +976,17 @@ export class MarketplaceService {
       ) {
         throw new AppError('Lab test must have a valid price and duration before approval', 400, ErrorCodes.VALIDATION_ERROR);
       }
+      // Keep the historical service code for home sample collection. A
+      // second, facility-only offering gets a deterministic suffix so the
+      // same master test can be booked in either mode without collisions.
+      const catalogServiceCode = selection.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY
+        ? `${selection.serviceCode.slice(0, 38)}_C`
+        : selection.serviceCode;
       const existingService = await tx.partnerServiceCatalog.findUnique({
         where: {
           partnerProfileId_serviceCode: {
             partnerProfileId: partner.id,
-            serviceCode: selection.serviceCode,
+            serviceCode: catalogServiceCode,
           },
         },
       });
@@ -979,11 +998,11 @@ export class MarketplaceService {
       const serviceCatalog = await tx.partnerServiceCatalog.create({
         data: {
           partnerProfileId: partner.id,
-          serviceCode: selection.serviceCode,
+          serviceCode: catalogServiceCode,
           title: selection.title,
           titleHindi: selection.titleHindi,
           description: `${selection.category} laboratory test. Specimen: ${selection.specimen}. ${selection.fastingRequired ? 'Fasting required.' : 'Fasting not required.'}`,
-          deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+          deliveryMode: selection.deliveryMode,
           basePricePaise: selection.basePricePaise,
           homeVisitFeePaise: 0,
           durationMinutes: selection.durationMinutes,
