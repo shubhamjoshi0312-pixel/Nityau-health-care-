@@ -1511,6 +1511,25 @@ export class MedicalRecordsService {
             },
           });
 
+      // Keep normalized custody history atomic with the legacy status update.
+      await tx.labSampleCustodyEvent.create({
+        data: {
+          labSampleTrackingId: saved.id,
+          eventType: isRecollectionCycle ? 'RECOLLECTION_COLLECTED' : existingSample ? 'STATUS_TRANSITION' : 'SAMPLE_REGISTERED',
+          fromStatus: existingSample?.status ?? null,
+          toStatus: input.status,
+          actorUserId: userId,
+          actorRole: String(role),
+          barcode: normalizedBarcode,
+          scanMethod: 'MANUAL_ENTRY',
+          specimenCondition: null,
+          exceptionCode: input.status === 'REJECTED' || input.status === 'RECOLLECTION_REQUIRED'
+            ? input.status
+            : null,
+          occurredAt: now,
+        },
+      });
+
       await auditService.record({
         actorId: userId,
         action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
