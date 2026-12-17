@@ -1094,7 +1094,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorName, 'Test Collector');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorMobile, '9876543210');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionAddress, 'Test address');
-    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionNotes, 'Collected at patient centre');
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionNotes, 'Second sample collected');
 
   });
 
