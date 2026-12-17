@@ -87,6 +87,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [reportFile, setReportFile] = useState<File | null>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [sampleTypeInputs, setSampleTypeInputs] = useState<Record<string, LabSampleType | ''>>({});
+  const [collectorInputs, setCollectorInputs] = useState<Record<string, { name: string; mobile: string; address: string; notes: string }>>({});
   const [editValues, setEditValues] = useState<Record<string, { price: string; duration: string; notes: string }>>({});
 
   // The report endpoint accepts only bookings whose service has actually started.
@@ -292,12 +293,36 @@ export const LabPartnerWorkspace: React.FC = () => {
       PROCESSING: ['लैब जाँच शुरू दर्ज हुई।', 'Lab processing started.'],
     };
     const [hi, en] = messages[status];
+    const collectionMode = booking.deliveryMode === 'CLINIC_OR_FACILITY' ? 'LAB_WALK_IN' : 'HOME_COLLECTION';
+    const collector = collectorInputs[booking.bookingId] ?? {
+      name: '', mobile: '', address: booking.serviceAddressLine ?? '', notes: '',
+    };
+    if (status === 'SAMPLE_COLLECTED' && collectionMode === 'HOME_COLLECTION') {
+      if (collector.name.trim().length < 2) {
+        setError(t('कलेक्टर का नाम कम से कम 2 अक्षर का भरें।', 'Enter the collector name (at least 2 characters).'));
+        return;
+      }
+      if (!/^[6-9][0-9]{9}$/.test(collector.mobile.trim())) {
+        setError(t('कलेक्टर का सही 10 अंकों का मोबाइल नंबर भरें।', 'Enter a valid 10-digit collector mobile number.'));
+        return;
+      }
+      if (collector.address.trim().length < 5) {
+        setError(t('सैंपल लेने का पूरा पता भरें।', 'Enter the complete sample collection address.'));
+        return;
+      }
+    }
     await runAction(
       `sample-${booking.bookingId}`,
       () => labPartnerApi.updateSampleStatus(booking.bookingId, {
         status,
         sampleType,
-        collectionMode: booking.deliveryMode === 'CLINIC_OR_FACILITY' ? 'LAB_WALK_IN' : 'HOME_COLLECTION',
+        collectionMode,
+        ...(status === 'SAMPLE_COLLECTED' && collectionMode === 'HOME_COLLECTION' ? {
+          collectorName: collector.name.trim(),
+          collectorMobile: collector.mobile.trim(),
+          collectionAddress: collector.address.trim(),
+          notes: collector.notes.trim() || undefined,
+        } : {}),
       }),
       t(hi, en),
     );
@@ -400,6 +425,14 @@ export const LabPartnerWorkspace: React.FC = () => {
               <div style={{ margin: '.6rem 0', padding: '.7rem', borderRadius: '10px', background: 'var(--nitya-surface, #f5f7f5)' }}>
                 <strong>{t('सैंपल की स्थिति:', 'Sample status:')} {labSampleStatusText(booking.sampleStatus, t)}</strong>
                 {(booking.sampleBarcode || booking.sampleTracking?.sampleBarcode) && <p style={{ margin: '.25rem 0 0' }}>{t('बारकोड:', 'Barcode:')} <code>{booking.sampleBarcode || booking.sampleTracking?.sampleBarcode}</code></p>}
+                {booking.bookingStatus === 'IN_PROGRESS' && nextStatus === 'SAMPLE_COLLECTED' && booking.deliveryMode !== 'CLINIC_OR_FACILITY' && <div style={{ display: 'grid', gap: '.5rem', marginTop: '.75rem' }}>
+                  <strong>{t('होम सैंपल कलेक्शन विवरण', 'Home sample collection details')}</strong>
+                  <p style={{ margin: 0, color: 'var(--nitya-text-secondary)' }}>{booking.patientMobile ? `${t('मरीज का फोन:', 'Patient phone:')} ${booking.patientMobile} · ` : ''}{booking.patientCity ?? ''}{booking.patientPincode ? ` - ${booking.patientPincode}` : ''}</p>
+                  <div className="form-group"><label className="form-label" htmlFor={`collector-name-${booking.bookingId}`}>{t('कलेक्टर का नाम', 'Collector name')}</label><input id={`collector-name-${booking.bookingId}`} className="form-input" value={(collectorInputs[booking.bookingId]?.name ?? '')} onChange={(e) => setCollectorInputs((old) => ({ ...old, [booking.bookingId]: { name: e.target.value, mobile: old[booking.bookingId]?.mobile ?? '', address: old[booking.bookingId]?.address ?? booking.serviceAddressLine ?? '', notes: old[booking.bookingId]?.notes ?? '' } }))} /></div>
+                  <div className="form-group"><label className="form-label" htmlFor={`collector-mobile-${booking.bookingId}`}>{t('कलेक्टर का मोबाइल नंबर', 'Collector mobile number')}</label><input id={`collector-mobile-${booking.bookingId}`} className="form-input" inputMode="numeric" maxLength={10} value={(collectorInputs[booking.bookingId]?.mobile ?? '')} onChange={(e) => setCollectorInputs((old) => ({ ...old, [booking.bookingId]: { name: old[booking.bookingId]?.name ?? '', mobile: e.target.value.replace(/[^0-9]/g, '').slice(0, 10), address: old[booking.bookingId]?.address ?? booking.serviceAddressLine ?? '', notes: old[booking.bookingId]?.notes ?? '' } }))} /></div>
+                  <div className="form-group"><label className="form-label" htmlFor={`collection-address-${booking.bookingId}`}>{t('सैंपल लेने का पता', 'Sample collection address')}</label><textarea id={`collection-address-${booking.bookingId}`} className="form-input" rows={2} value={(collectorInputs[booking.bookingId]?.address ?? booking.serviceAddressLine ?? '')} onChange={(e) => setCollectorInputs((old) => ({ ...old, [booking.bookingId]: { name: old[booking.bookingId]?.name ?? '', mobile: old[booking.bookingId]?.mobile ?? '', address: e.target.value, notes: old[booking.bookingId]?.notes ?? '' } }))} /></div>
+                  <div className="form-group"><label className="form-label" htmlFor={`collection-notes-${booking.bookingId}`}>{t('कलेक्शन नोट (वैकल्पिक)', 'Collection note (optional)')}</label><input id={`collection-notes-${booking.bookingId}`} className="form-input" maxLength={500} value={(collectorInputs[booking.bookingId]?.notes ?? '')} onChange={(e) => setCollectorInputs((old) => ({ ...old, [booking.bookingId]: { name: old[booking.bookingId]?.name ?? '', mobile: old[booking.bookingId]?.mobile ?? '', address: old[booking.bookingId]?.address ?? booking.serviceAddressLine ?? '', notes: e.target.value } }))} /></div>
+                </div>}
                 {booking.bookingStatus === 'IN_PROGRESS' && nextStatus && !booking.sampleType && <div className="form-group" style={{ marginTop: '.5rem', maxWidth: '280px' }}>
                   <label className="form-label" htmlFor={`lab-sample-type-${booking.bookingId}`}>{t('सैंपल का प्रकार', 'Sample type')}</label>
                   <select id={`lab-sample-type-${booking.bookingId}`} className="form-input" value={selectedSampleType} onChange={(e) => setSampleTypeInputs((old) => ({ ...old, [booking.bookingId]: e.target.value as LabSampleType | '' }))}>
