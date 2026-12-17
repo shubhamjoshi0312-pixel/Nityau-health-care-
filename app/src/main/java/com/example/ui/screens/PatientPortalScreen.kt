@@ -40,6 +40,9 @@ import com.example.data.local.entity.PatientLocalProfileEntity
 import com.example.data.local.entity.SelfReportedVitalEntity
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.BackendPrivacyRepository
+import com.example.data.remote.BackendMarketplaceRepository
+import com.example.data.remote.RemoteMarketplaceBookingDto
+import com.example.data.remote.BackendApiResult
 import com.example.data.remote.MarketplacePartnerCategory
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.ui.components.HomeCareAndServerSyncSection
@@ -1118,6 +1121,19 @@ private fun HomeDashboardContent(
           onBookHomeCareClick = onOpenHomeCareBookings
         )
       }
+
+      item(key = "section_active_booking_progress") {
+        PatientActiveBookingProgressCard(
+          patientId = patientId,
+          isHindi = isHindi,
+          isServerAuthenticated = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED && !isReadOnlyGuest,
+          backendClient = backendClient,
+          authRepository = authRepository,
+          onOpenBookings = onExploreMarketplaceServices,
+          onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+        )
+      }
+
 
       item(key = "section_service_gallery") {
         NityaAyuServiceVisualGalleryStrip(
@@ -2329,6 +2345,150 @@ private fun HomeDashboardContent(
         }
       }
     )
+  }
+}
+
+@Composable
+private fun PatientActiveBookingProgressCard(
+  patientId: String,
+  isHindi: Boolean,
+  isServerAuthenticated: Boolean,
+  backendClient: NityaAyuBackendClient,
+  authRepository: com.example.data.remote.BackendAuthRepository?,
+  onOpenBookings: () -> Unit,
+  onSessionExpiredOrRevoked: () -> Unit
+) {
+  val repository = remember(backendClient, authRepository) {
+    BackendMarketplaceRepository(backendClient, authRepository)
+  }
+  val scope = rememberCoroutineScope()
+  var bookings by remember(patientId, isServerAuthenticated) {
+    mutableStateOf<List<RemoteMarketplaceBookingDto>>(emptyList())
+  }
+  var isLoading by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
+  var loadError by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
+
+  suspend fun refreshBookings() {
+    if (!isServerAuthenticated) return
+    isLoading = true
+    loadError = false
+    when (val result = repository.listPatientBookings()) {
+      is BackendApiResult.Success -> bookings = result.data
+      is BackendApiResult.Unauthorized -> {
+        loadError = true
+        onSessionExpiredOrRevoked()
+      }
+      else -> loadError = true
+    }
+    isLoading = false
+  }
+
+  LaunchedEffect(patientId, isServerAuthenticated) {
+    refreshBookings()
+  }
+
+  val activeBookings = bookings
+    .filterNot { it.bookingStatus in setOf(
+      "COMPLETED", "CANCELLED_BY_PATIENT", "CANCELLED_BY_PARTNER",
+      "CANCELLED_BY_ADMIN", "EXPIRED_UNPAID"
+    ) }
+    .take(3)
+
+  if (!isServerAuthenticated) return
+  Card(
+    modifier = Modifier.fillMaxWidth().testTag("patient_home_active_booking_progress"),
+    shape = RoundedCornerShape(14.dp),
+    colors = CardDefaults.cardColors(containerColor = CardWhite)
+  ) {
+    Column(
+      modifier = Modifier.padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Text(
+          if (isHindi) "मेरी सक्रिय बुकिंग" else "My active bookings",
+          fontWeight = FontWeight.Bold,
+          fontSize = 15.sp,
+          color = TealDark
+        )
+        TextButton(
+          onClick = { scope.launch { refreshBookings() } },
+          enabled = !isLoading,
+          modifier = Modifier.testTag("patient_home_refresh_bookings")
+        ) {
+          Text(if (isHindi) "रिफ्रेश" else "Refresh")
+        }
+      }
+      when {
+        isLoading && bookings.isEmpty() -> {
+          LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+          Text(if (isHindi) "बुकिंग की स्थिति लोड हो रही है..." else "Loading booking status…", fontSize = 12.sp)
+        }
+        loadError && bookings.isEmpty() -> {
+          Text(
+            if (isHindi) "बुकिंग की स्थिति अभी लोड नहीं हो सकी। पुनः प्रयास करें।"
+            else "Booking status could not be loaded. Please retry.",
+            fontSize = 12.sp,
+            color = WarningAmber
+          )
+        }
+        activeBookings.isEmpty() -> {
+          Text(
+            if (isHindi) "अभी कोई सक्रिय बुकिंग नहीं है।"
+            else "You have no active bookings right now.",
+            fontSize = 12.sp,
+            color = TextMuted
+          )
+        }
+        else -> activeBookings.forEach { booking ->
+          val (progress, stageHi, stageEn) = when {
+            booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_REJECTED" ->
+              Triple(0.05f, "भुगतान करना बाकी", "Payment required")
+            booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION" ->
+              Triple(0.12f, "भुगतान सत्यापन लंबित", "Payment verification pending")
+            booking.bookingStatus == "CONFIRMED" ->
+              Triple(0.25f, "लैब/पार्टनर की स्वीकृति बाकी", "Awaiting provider acceptance")
+            booking.bookingStatus == "PARTNER_ACCEPTED" ->
+              Triple(0.40f, "पार्टनर ने बुकिंग स्वीकार की", "Provider accepted")
+            booking.bookingStatus == "IN_PROGRESS" ->
+              Triple(0.65f, "सेवा/जाँच की प्रक्रिया जारी", "Service in progress")
+            booking.bookingStatus == "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" ->
+              Triple(0.90f, "आपकी पुष्टि बाकी", "Awaiting your confirmation")
+            else -> Triple(0.15f, "बुकिंग की स्थिति अपडेट हो रही है", "Booking status updating")
+          }
+          Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+              "${booking.serviceNameHi?.takeIf { isHindi && it.isNotBlank() } ?: booking.serviceNameEn ?: booking.partnerCategorySnapshot} • #${booking.id.take(8)}",
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 12.sp
+            )
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            Text(
+              if (isHindi) stageHi else stageEn,
+              fontSize = 11.sp,
+              color = TextMuted
+            )
+            Text(
+              if (isHindi) "यह बुकिंग की सामान्य प्रगति है; लैब सैंपल की अलग-अलग जाँच/रिपोर्ट स्थिति बुकिंग विवरण में देखें।"
+              else "This is overall booking progress; view the booking details for individual lab sample and report milestones.",
+              fontSize = 10.sp,
+              color = TextMuted
+            )
+          }
+          if (booking != activeBookings.last()) HorizontalDivider()
+        }
+      }
+      TextButton(
+        onClick = onOpenBookings,
+        modifier = Modifier.align(Alignment.End).testTag("patient_home_open_all_bookings")
+      ) {
+        Text(if (isHindi) "सभी बुकिंग देखें" else "View all bookings")
+      }
+    }
   }
 }
 
