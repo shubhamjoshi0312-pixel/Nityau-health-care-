@@ -953,6 +953,10 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(savedSample?.collectorMobile, null);
     assert.match(savedSample?.collectorNameEncrypted ?? '', /^v2:/);
     assert.match(savedSample?.collectorMobileEncrypted ?? '', /^v2:/);
+    assert.equal(savedSample?.collectionAddress, null);
+    assert.equal(savedSample?.collectionNotes, null);
+    assert.match(savedSample?.collectionAddressEncrypted ?? '', /^v2:/);
+    assert.match(savedSample?.collectionNotesEncrypted ?? '', /^v2:/);
 
     const completionAfterReport = await sendRequest(
       baseUrl,
@@ -981,6 +985,9 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientRecordsRes.body.data.items[0].sampleBarcode, savedSample?.sampleBarcode);
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].status, 'REPORT_READY');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorName, 'Test Collector');
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorMobile, '9876543210');
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionAddress, 'Test address');
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionNotes, 'Collected at patient home');
 
   });
 
