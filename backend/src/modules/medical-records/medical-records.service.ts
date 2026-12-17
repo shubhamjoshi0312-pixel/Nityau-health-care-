@@ -8,6 +8,7 @@ import {
   MedicalDocumentStatus,
   PartnerCategory,
   PartnerVerificationStatus,
+  ServiceDeliveryMode,
 } from '@prisma/client';
 import { AppError as BaseAppError } from '../../common/errors/app-error.js';
 import { decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
@@ -25,6 +26,8 @@ import { patientService } from '../patient/patient.service.js';
 import { googleDriveStorageProvider } from './google-drive-storage.provider.js';
 import {
   createMedicalDocumentShareSchema,
+  createLabCollectionAssignmentSchema,
+  labCollectionAssignmentDecisionSchema,
   decodeAndVerifyMedicalFileBytes,
   listPatientMedicalRecordsQuerySchema,
   updateLabSampleStatusSchema,
@@ -1195,7 +1198,7 @@ export class MedicalRecordsService {
     if (!booking || booking.partnerProfileId !== labProfile.id) {
       throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'The laboratory booking was not found.', 404);
     }
-    if (booking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS || booking.deliveryMode !== 'SAMPLE_PICKUP') {
+    if (booking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS || booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector assignment is available only for an in-progress home sample pickup booking.', 422);
     }
 
@@ -1216,7 +1219,7 @@ export class MedicalRecordsService {
       const currentCollector = await tx.user.findUnique({ where: { id: input.collectorUserId } });
       if (!currentBooking || currentBooking.partnerProfileId !== labProfile.id ||
           currentBooking.bookingStatus !== MarketplaceBookingStatus.IN_PROGRESS ||
-          currentBooking.deliveryMode !== 'SAMPLE_PICKUP') {
+          currentBooking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
         throw new AppError(ErrorCodes.VALIDATION_ERROR, 'The booking is no longer eligible for collector assignment.', 409);
       }
       if (!currentMembership || currentMembership.labPartnerProfileId !== labProfile.id ||
