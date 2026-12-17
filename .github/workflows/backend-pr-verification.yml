@@ -11,6 +11,7 @@ on:
     branches:
       - main
       - 'feature/owner-gated-partner-activation-dec-2026'
+      - 'feat/lab-specimen-custody-foundation-v2'
     paths:
       - 'backend/**'
       - '.github/workflows/backend-pr-verification.yml'
@@ -24,9 +25,23 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend build and tests (Node 22)
+    name: Backend build, migration and tests (Node 22)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: nityaayu_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_user -d nityaayu_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -49,6 +64,9 @@ jobs:
 
       - name: Validate Prisma schema
         run: npx --no-install prisma validate --schema ./prisma/schema.prisma
+
+      - name: Apply all migrations to disposable CI PostgreSQL
+        run: npm run migrate:deploy
 
       - name: Generate Prisma Client
         run: npm run db:generate
