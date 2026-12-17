@@ -902,6 +902,18 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     const trackedBooking = labBookings.body.data.items.find((item: any) => item.bookingId === bookingForLabA.id);
     assert.equal(trackedBooking.sampleStatus, 'PROCESSING');
     assert.equal(trackedBooking.sampleBarcode, collectedSample.body.data.sampleBarcode);
+    assert.equal(trackedBooking.patientMobile, patient.mobile);
+    assert.equal(trackedBooking.patientCity, 'Todabhim');
+    assert.equal(trackedBooking.patientPincode, '321611');
+
+    const labBBookings = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/medical-records/eligible-bookings',
+      { token: labUserB.token }
+    );
+    assert.equal(labBBookings.status, 200);
+    assert.equal(labBBookings.body.data.items.some((item: any) => item.bookingId === bookingForLabA.id), false);
 
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
