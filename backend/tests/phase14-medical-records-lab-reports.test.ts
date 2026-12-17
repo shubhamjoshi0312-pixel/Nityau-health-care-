@@ -996,7 +996,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(labBookings.status, 200, JSON.stringify(labBookings.body));
     const trackedBooking = labBookings.body.data.items.find((item: any) => item.bookingId === bookingForLabA.id);
     assert.equal(trackedBooking.sampleStatus, 'PROCESSING');
-    assert.equal(trackedBooking.sampleBarcode, collectedSample.body.data.sampleBarcode);
+    assert.equal(trackedBooking.sampleBarcode, recollectedSample.body.data.sampleBarcode);
     assert.equal(trackedBooking.patientMobile, patient.mobile);
     assert.equal(trackedBooking.patientCity, 'Todabhim');
     assert.equal(trackedBooking.patientPincode, '321611');
