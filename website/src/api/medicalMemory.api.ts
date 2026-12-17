@@ -12,7 +12,8 @@ export interface MedicalMemorySampleTracking {
   processingStartedAt: string | null;
   reportReadyAt: string | null;
   updatedAt: string | null;
-  eventHistory: Array<{ id: string; status: string; sampleBarcode: string; timestamp: string; actorName: string }>;
+  statusReason: string | null;
+  eventHistory: Array<{ id: string; status: string; sampleBarcode: string; timestamp: string; actorName: string; reason: string | null }>;
 }
 
 export interface MedicalMemoryDocument {
