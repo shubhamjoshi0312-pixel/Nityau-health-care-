@@ -104,6 +104,7 @@ export const adminVerifyPayoutAccountSchema = z
 export const createLabTestSelectionSchema = z
   .object({
     serviceCode: z.string().trim().toUpperCase().regex(/^LAB_[A-Z0-9_]{2,35}$/),
+    deliveryMode: z.nativeEnum(ServiceDeliveryMode).default(ServiceDeliveryMode.SAMPLE_PICKUP),
   })
   .strict();
 
