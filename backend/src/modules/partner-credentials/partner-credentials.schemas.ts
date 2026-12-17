@@ -47,10 +47,7 @@ export function parsePartnerCredentialUpload(payload: unknown): PartnerCredentia
     );
   }
 
-  if (
-    parsed.data.expiresAt &&
-    new Date(parsed.data.expiresAt).getTime() <= Date.now()
-  ) {
+  if (parsed.data.expiresAt && new Date(parsed.data.expiresAt).getTime() <= Date.now()) {
     throw new AppError(
       ErrorCodes.VALIDATION_ERROR,
       'Credential expiry date must be in the future.',
@@ -66,8 +63,8 @@ export function sanitizePartnerCredentialFileName(
   rawFileName: string,
   mimeType: (typeof ALLOWED_PARTNER_CREDENTIAL_MIME_TYPES)[number]
 ): string {
-  const leaf = rawFileName.split(/[\\\\/]/).pop() || 'credential';
-  if (/\\.(exe|sh|bat|cmd|js|mjs|cjs|ts|html?|svg|php|py|rb|pl|jar|apk|msi|dll|scr)(\\.|$)/i.test(leaf)) {
+  const leaf = rawFileName.split(/[\\/]/).pop() || 'credential';
+  if (/[.](exe|sh|bat|cmd|js|mjs|cjs|ts|html?|svg|php|py|rb|pl|jar|apk|msi|dll|scr)([.]|$)/i.test(leaf)) {
     throw new AppError(
       ErrorCodes.VALIDATION_ERROR,
       'Executable or script file extensions are not allowed.',
@@ -76,11 +73,11 @@ export function sanitizePartnerCredentialFileName(
   }
   const extension = mimeType === 'application/pdf' ? '.pdf' : mimeType === 'image/png' ? '.png' : '.jpg';
   const base = leaf
-    .replace(/\\.(pdf|png|jpe?g)$/i, '')
+    .replace(/[.](pdf|png|jpe?g)$/i, '')
     .replace(/[^a-zA-Z0-9._-]/g, '_')
-    .replace(/^\\.+|\\.+$/g, '')
+    .replace(/^[.]+|[.]+$/g, '')
     .slice(0, 80);
-  return `${base || 'credential'}${extension}`;
+  return \`\${base || 'credential'}\${extension}\`;
 }
 
 export function decodeAndVerifyPartnerCredential(
@@ -89,7 +86,7 @@ export function decodeAndVerifyPartnerCredential(
 ): { fileBuffer: Buffer; fileSizeBytes: number; checksumSha256: string } {
   const base64 = fileContentBase64
     .replace(/^data:[^;]+;base64,/i, '')
-    .replace(/\\s+/g, '');
+    .replace(/\s+/g, '');
   if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length % 4 !== 0) {
     throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid base64 credential file.', 422);
   }
@@ -101,7 +98,7 @@ export function decodeAndVerifyPartnerCredential(
   if (fileBuffer.length === 0 || fileBuffer.length > PARTNER_CREDENTIAL_UPLOAD_MAX_BYTES) {
     throw new AppError(
       ErrorCodes.VALIDATION_ERROR,
-      `Credential file must be between 1 byte and ${Math.round(PARTNER_CREDENTIAL_UPLOAD_MAX_BYTES / (1024 * 1024))} MB.`,
+      \`Credential file must be between 1 byte and \${Math.round(PARTNER_CREDENTIAL_UPLOAD_MAX_BYTES / (1024 * 1024))} MB.\`,
       422
     );
   }
