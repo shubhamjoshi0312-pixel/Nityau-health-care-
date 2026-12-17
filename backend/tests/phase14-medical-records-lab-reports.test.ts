@@ -1019,6 +1019,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         token: labUserA.token,
         body: {
           bookingId: bookingForLabA.id,
+          sampleBarcode: recollectedSample.body.data.sampleBarcode,
+          sampleType: 'URINE',
           title: 'Complete Blood Count (CBC) Verified Report',
           doctorName: 'Dr. Anil Verma (MD Pathology)',
           reportDate: '2026-11-21',
