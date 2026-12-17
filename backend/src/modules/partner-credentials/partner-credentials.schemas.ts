@@ -98,7 +98,7 @@ export function decodeAndVerifyPartnerCredential(
   if (fileBuffer.length === 0 || fileBuffer.length > PARTNER_CREDENTIAL_UPLOAD_MAX_BYTES) {
     throw new AppError(
       ErrorCodes.VALIDATION_ERROR,
-      \`Credential file must be between 1 byte and \${Math.round(PARTNER_CREDENTIAL_UPLOAD_MAX_BYTES / (1024 * 1024))} MB.\`,
+      'Credential file exceeds the allowed upload size.',
       422
     );
   }
