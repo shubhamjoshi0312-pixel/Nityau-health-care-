@@ -1386,6 +1386,16 @@ export class MedicalRecordsService {
         (isRecollectionCycle ? generatedBarcode : existingSample?.sampleBarcode || generatedBarcode))
         .toUpperCase();
 
+      if (existingSample && input.sampleType && input.sampleType !== existingSample.sampleType) {
+        throw new AppError(ErrorCodes.CONFLICT, 'The sample type cannot be changed after collection has been recorded.', 409);
+      }
+      if (existingSample && input.collectionMode && input.collectionMode !== existingSample.collectionMode) {
+        throw new AppError(ErrorCodes.CONFLICT, 'The collection mode cannot be changed after collection has been recorded.', 409);
+      }
+      if (existingSample && !isRecollectionCycle && input.sampleBarcode && normalizedBarcode !== existingSample.sampleBarcode) {
+        throw new AppError(ErrorCodes.CONFLICT, 'The sample barcode cannot be changed after collection; a recollection creates a new barcode.', 409);
+      }
+
       const existingBarcodeRow = await tx.labSampleTracking.findUnique({
         where: { sampleBarcode: normalizedBarcode },
       });
