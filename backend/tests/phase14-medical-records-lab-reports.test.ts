@@ -1088,7 +1088,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(custodyEvents[0].eventType, 'SAMPLE_REGISTERED');
     assert.equal(custodyEvents[0].fromStatus, null);
     assert.equal(custodyEvents[0].toStatus, 'SAMPLE_COLLECTED');
-    assert.ok(custodyEvents.every((event: any) => event.actorUserId === labUserA.user.id));
+    assert.ok(custodyEvents.every((event: any) => event.actorUserId === labUserA.userId));
     assert.ok(custodyEvents.every((event: any) => event.actorRole));
     assert.equal(custodyEvents.at(-1)?.toStatus, 'REPORT_READY');
     assert.equal(custodyEvents.at(-1)?.barcode, savedSample?.sampleBarcode);
