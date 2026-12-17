@@ -60,6 +60,10 @@ export interface LabEligibleBooking {
   patientInternalId: string;
   patientCode: string;
   patientFullName: string;
+  patientMobile?: string | null;
+  patientCity?: string | null;
+  patientPincode?: string | null;
+  serviceAddressLine?: string | null;
   serviceTitle: string;
   serviceCode: string;
   sampleTracking: LabSampleTracking | null;
