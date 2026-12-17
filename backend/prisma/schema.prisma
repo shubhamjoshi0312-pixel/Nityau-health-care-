@@ -1223,6 +1223,7 @@ model LabSampleTracking {
   updatedByUserId           String
   createdAt                 DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt                 DateTime        @updatedAt @db.Timestamptz(3)
+  custodyEvents             LabSampleCustodyEvent[]
 
   @@index([partnerProfileId, status, updatedAt])
   @@index([patientUserId, updatedAt])
@@ -1328,4 +1329,27 @@ model RefreshToken {
   @@index([userId, revokedAt, expiresAt])
   @@index([familyId, revokedAt])
   @@index([expiresAt])
+}
+
+
+/// Append-only specimen custody ledger. This is additive: existing sample rows remain unchanged.
+model LabSampleCustodyEvent {
+  id                    String          @id @default(uuid())
+  labSampleTrackingId   String
+  labSampleTracking     LabSampleTracking @relation(fields: [labSampleTrackingId], references: [id], onDelete: Restrict)
+  eventType             String
+  fromStatus            LabSampleStatus?
+  toStatus              LabSampleStatus?
+  actorUserId           String
+  actorRole             String
+  barcode               String?
+  scanMethod            String?
+  specimenCondition     String?
+  exceptionCode         String?
+  occurredAt            DateTime        @default(now()) @db.Timestamptz(3)
+  createdAt             DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@index([labSampleTrackingId, occurredAt])
+  @@index([actorUserId, occurredAt])
+  @@index([barcode, occurredAt])
 }
