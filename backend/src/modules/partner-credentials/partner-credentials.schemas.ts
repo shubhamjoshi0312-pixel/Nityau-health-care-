@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { PartnerCredentialType } from '@prisma/client';
 import { z } from 'zod';
 import { AppError as BaseAppError } from '../../common/errors/app-error.js';
 import { type ErrorCode, ErrorCodes } from '../../common/errors/error-codes.js';
@@ -22,8 +21,18 @@ export const PARTNER_CREDENTIAL_UPLOAD_MAX_BYTES = Math.min(
   10 * 1024 * 1024
 );
 
+export const PARTNER_CREDENTIAL_TYPES = [
+  'PHARMACY_RETAIL_DRUG_LICENSE',
+  'PHARMACIST_REGISTRATION_CERTIFICATE',
+  'PHARMACIST_DECLARATION',
+  'PHARMACY_PREMISES_PROOF',
+  'DELIVERY_IDENTITY_PROOF',
+  'DELIVERY_ADDRESS_PROOF',
+  'OTHER',
+] as const;
+
 const credentialUploadSchema = z.object({
-  credentialType: z.nativeEnum(PartnerCredentialType),
+  credentialType: z.enum(PARTNER_CREDENTIAL_TYPES),
   fileName: z.string().trim().min(1).max(200),
   mimeType: z.enum(ALLOWED_PARTNER_CREDENTIAL_MIME_TYPES),
   fileContentBase64: z.string().trim().min(8),
