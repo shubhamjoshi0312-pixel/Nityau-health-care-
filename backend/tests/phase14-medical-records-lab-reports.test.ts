@@ -858,6 +858,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.match(collectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}$/);
     assert.equal(collectedSample.body.data.status, 'SAMPLE_COLLECTED');
 
+    const changedSampleType = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'RECEIVED_AT_LAB', sampleType: 'BLOOD' } }
+    );
+    assert.equal(changedSampleType.status, 409);
+
+    const changedSampleBarcode = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'RECEIVED_AT_LAB', sampleBarcode: 'AYU-CHANGED-123' } }
+    );
+    assert.equal(changedSampleBarcode.status, 409);
+
     const receivedSample = await sendRequest(
       baseUrl,
       'POST',
