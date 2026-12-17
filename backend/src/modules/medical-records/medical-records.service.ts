@@ -1348,20 +1348,6 @@ export class MedicalRecordsService {
       if (existingSample && existingSample.status === input.status) {
         return existingSample;
       }
-      if (!existingSample && !input.sampleType) {
-        throw new AppError(
-          ErrorCodes.VALIDATION_ERROR,
-          'Choose the sample type before recording the first collection.',
-          422
-        );
-      }
-      const resolvedSampleType = input.sampleType ?? existingSample?.sampleType;
-      const resolvedCollectionMode =
-        input.collectionMode ?? existingSample?.collectionMode ?? 'HOME_COLLECTION';
-      if (!resolvedSampleType) {
-        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Sample type is required.', 422);
-      }
-
       const allowedNext: Record<string, string[]> = {
         SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
         RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
@@ -1380,6 +1366,20 @@ export class MedicalRecordsService {
           409
         );
       }
+      if (!existingSample && !input.sampleType) {
+        throw new AppError(
+          ErrorCodes.VALIDATION_ERROR,
+          'Choose the sample type before recording the first collection.',
+          422
+        );
+      }
+      const resolvedSampleType = input.sampleType ?? existingSample?.sampleType;
+      const resolvedCollectionMode =
+        input.collectionMode ?? existingSample?.collectionMode ?? 'HOME_COLLECTION';
+      if (!resolvedSampleType) {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Sample type is required.', 422);
+      }
+
       if (existingSample && !allowedNext[String(existingSample.status)]?.includes(input.status)) {
         throw new AppError(
           ErrorCodes.CONFLICT,
