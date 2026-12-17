@@ -1511,6 +1511,25 @@ export class MedicalRecordsService {
             },
           });
 
+      // Keep normalized custody history atomic with the legacy status update.
+      await tx.labSampleCustodyEvent.create({
+        data: {
+          labSampleTrackingId: saved.id,
+          eventType: isRecollectionCycle ? 'RECOLLECTION_COLLECTED' : existingSample ? 'STATUS_TRANSITION' : 'SAMPLE_REGISTERED',
+          fromStatus: existingSample?.status ?? null,
+          toStatus: input.status,
+          actorUserId: userId,
+          actorRole: String(role),
+          barcode: normalizedBarcode,
+          scanMethod: null,
+          specimenCondition: null,
+          exceptionCode: input.status === 'REJECTED' || input.status === 'RECOLLECTION_REQUIRED'
+            ? input.status
+            : null,
+          occurredAt: now,
+        },
+      });
+
       await auditService.record({
         actorId: userId,
         action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
@@ -1769,6 +1788,23 @@ export class MedicalRecordsService {
             reportReadyEvent,
           ]),
           updatedByUserId: userId,
+        },
+      });
+
+      // Report release is a custody milestone too; keep it atomic with the sample update.
+      await tx.labSampleCustodyEvent.create({
+        data: {
+          labSampleTrackingId: currentSample.id,
+          eventType: 'REPORT_READY',
+          fromStatus: currentSample.status,
+          toStatus: 'REPORT_READY',
+          actorUserId: userId,
+          actorRole: String(role),
+          barcode: currentSample.sampleBarcode,
+          scanMethod: null,
+          specimenCondition: null,
+          exceptionCode: null,
+          occurredAt: now,
         },
       });
 
