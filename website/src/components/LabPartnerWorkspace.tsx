@@ -88,6 +88,7 @@ export const LabPartnerWorkspace: React.FC = () => {
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [sampleTypeInputs, setSampleTypeInputs] = useState<Record<string, LabSampleType | ''>>({});
   const [collectorInputs, setCollectorInputs] = useState<Record<string, { name: string; mobile: string; address: string; notes: string }>>({});
+  const [sampleReasonInputs, setSampleReasonInputs] = useState<Record<string, string>>({});
   const [editValues, setEditValues] = useState<Record<string, { price: string; duration: string; notes: string }>>({});
 
   // The report endpoint accepts only bookings whose service has actually started.
@@ -313,6 +314,31 @@ export const LabPartnerWorkspace: React.FC = () => {
     );
   };
 
+  const recordSampleException = async (booking: LabEligibleBooking, status: 'RECOLLECTION_REQUIRED' | 'REJECTED') => {
+    const reason = (sampleReasonInputs[booking.bookingId] ?? '').trim();
+    if (reason.length < 5) {
+      setError(t('कृपया कम से कम 5 अक्षरों में कारण लिखें।', 'Enter a reason of at least 5 characters.'));
+      return;
+    }
+    const sampleType = sampleTypeInputs[booking.bookingId] || booking.sampleType;
+    if (!sampleType) {
+      setError(t('पहले सैंपल का प्रकार चुनें।', 'Choose the sample type first.'));
+      return;
+    }
+    await runAction(
+      `sample-${booking.bookingId}`,
+      () => labPartnerApi.updateSampleStatus(booking.bookingId, {
+        status,
+        sampleType,
+        collectionMode: booking.deliveryMode === 'CLINIC_OR_FACILITY' ? 'LAB_WALK_IN' : 'HOME_COLLECTION',
+        reason,
+      }),
+      status === 'RECOLLECTION_REQUIRED'
+        ? t('दोबारा सैंपल लेने का कारण दर्ज हुआ।', 'Recollection reason recorded.')
+        : t('सैंपल अस्वीकार करने का कारण दर्ज हुआ।', 'Sample rejection reason recorded.'),
+    );
+  };
+
   const createPayoutAccount = async (event: React.FormEvent) => {
     event.preventDefault();
     if (beneficiaryName.trim().length < 2 || !/^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/.test(upiId.trim())) {
@@ -433,6 +459,31 @@ export const LabPartnerWorkspace: React.FC = () => {
                 </div>}
                 {booking.bookingStatus === 'IN_PROGRESS' && nextStatus && <button type="button" className="btn btn-outline" style={{ marginTop: '.5rem' }} disabled={busyId === `sample-${booking.bookingId}` || (!selectedSampleType && !booking.sampleType)} onClick={() => void advanceSample(booking, nextStatus, selectedSampleType || booking.sampleType || 'BLOOD')}>{busyId === `sample-${booking.bookingId}` ? t('सेव हो रहा है...', 'Saving...') : nextStatusLabel}</button>}
                 {booking.sampleStatus === 'REPORT_READY' && booking.sampleTracking?.reportReadyAt && <p style={{ margin: '.25rem 0 0' }}>{t('रिपोर्ट तैयार:', 'Report ready:')} {new Date(booking.sampleTracking.reportReadyAt).toLocaleString()}</p>}
+                {booking.bookingStatus === 'IN_PROGRESS' && booking.sampleStatus !== 'REPORT_READY' && booking.sampleStatus !== 'REJECTED' && (
+                  <div style={{ display: 'grid', gap: '.5rem', marginTop: '.75rem' }}>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor={`sample-exception-reason-${booking.bookingId}`}>{t('दोबारा सैंपल / अस्वीकार करने का कारण', 'Reason for recollection / rejection')}</label>
+                      <textarea
+                        id={`sample-exception-reason-${booking.bookingId}`}
+                        className="form-input"
+                        rows={2}
+                        maxLength={400}
+                        value={sampleReasonInputs[booking.bookingId] ?? ''}
+                        onChange={(e) => setSampleReasonInputs((old) => ({ ...old, [booking.bookingId]: e.target.value }))}
+                        placeholder={t('जैसे: सैंपल पर्याप्त नहीं है', 'e.g. Insufficient sample quantity')}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-outline" disabled={busyId === `sample-${booking.bookingId}` || (sampleReasonInputs[booking.bookingId] ?? '').trim().length < 5 || (!selectedSampleType && !booking.sampleType)} onClick={() => void recordSampleException(booking, 'RECOLLECTION_REQUIRED')}>
+                        {t('दोबारा सैंपल चाहिए', 'Request recollection')}
+                      </button>
+                      <button type="button" className="btn btn-outline" disabled={busyId === `sample-${booking.bookingId}` || (sampleReasonInputs[booking.bookingId] ?? '').trim().length < 5 || (!selectedSampleType && !booking.sampleType)} onClick={() => void recordSampleException(booking, 'REJECTED')}>
+                        {t('सैंपल अस्वीकार करें', 'Reject sample')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {booking.bookingStatus === 'IN_PROGRESS' && booking.sampleStatus !== 'REPORT_READY' && booking.sampleStatus !== 'REJECTED' && <p className="form-hint">{t('रिपोर्ट अपलोड करने से पहले सैंपल के सभी चरण पूरे करें।', 'Complete all sample steps before uploading the report.')}</p>}
               </div>
               {booking.bookingStatus === 'CONFIRMED' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
