@@ -138,6 +138,19 @@ export const updateLabSampleStatusSchema = z.object({
   }
 });
 
+export const createLabCollectionAssignmentSchema = z.object({
+  collectorUserId: z.string().uuid('A valid collector account is required.'),
+});
+
+export const labCollectionAssignmentDecisionSchema = z.object({
+  decision: z.enum(['ACCEPT', 'REJECT']),
+  reason: z.string().trim().min(3).max(300).optional(),
+}).superRefine((data, ctx) => {
+  if (data.decision === 'REJECT' && (!data.reason || data.reason.trim().length < 3)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['reason'], message: 'A short reason is required when declining a collection assignment.' });
+  }
+});
+
 export const listLabPartnerDashboardQuerySchema = z.object({
   bookingStatus: z.string().trim().max(80).optional(),
   sampleStatus: z.enum(LAB_SAMPLE_STATUSES).optional(),
