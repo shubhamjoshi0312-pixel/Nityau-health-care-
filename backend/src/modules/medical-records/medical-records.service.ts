@@ -1438,7 +1438,7 @@ export class MedicalRecordsService {
 
       const collectorMobileInput = input.collectorMobile ?? input.collectorPhone;
       const data = {
-        sampleType: input.sampleType,
+        sampleType: resolvedSampleType,
         sampleBarcode: normalizedBarcode,
         collectionMode: resolvedCollectionMode,
         collectorNameEncrypted:
@@ -1500,7 +1500,7 @@ export class MedicalRecordsService {
           bookingId: currentBooking.id,
           partnerProfileId: labProfile.id,
           sampleBarcode: normalizedBarcode,
-          sampleType: input.sampleType,
+          sampleType: resolvedSampleType,
           status: input.status,
         },
       }, tx);
