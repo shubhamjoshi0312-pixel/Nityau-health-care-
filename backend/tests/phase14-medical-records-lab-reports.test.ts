@@ -828,7 +828,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       baseUrl,
       'POST',
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
-      { token: labUserB.token, body: { status: 'SAMPLE_COLLECTED' } }
+      { token: labUserB.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'LAB_WALK_IN' } }
     );
     assert.equal(crossLabSampleUpdate.status, 403);
 
