@@ -707,6 +707,9 @@ export const prisma: DatabaseClient = {
   get labSampleTracking() {
     return getActiveClient().labSampleTracking;
   },
+  get labSampleCustodyEvent() {
+    return getActiveClient().labSampleCustodyEvent;
+  },
   get partnerProfile() {
     return getActiveClient().partnerProfile;
   },
