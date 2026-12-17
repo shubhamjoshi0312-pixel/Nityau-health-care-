@@ -868,11 +868,29 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       baseUrl,
       'POST',
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
-      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'Test address', notes: 'Collected at patient home' } }
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', sampleType: 'URINE', collectionMode: 'LAB_WALK_IN', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'Test address', notes: 'Collected at patient centre' } }
     );
     assert.equal(collectedSample.status, 200);
     assert.match(collectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}$/);
     assert.equal(collectedSample.body.data.status, 'SAMPLE_COLLECTED');
+    assert.equal(collectedSample.body.data.sampleType, 'URINE');
+    assert.equal(collectedSample.body.data.collectionMode, 'LAB_WALK_IN');
+
+    const changedSampleType = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'RECEIVED_AT_LAB', sampleType: 'BLOOD' } }
+    );
+    assert.equal(changedSampleType.status, 409);
+
+    const changedSampleBarcode = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'RECEIVED_AT_LAB', sampleBarcode: 'AYU-CHANGED-123' } }
+    );
+    assert.equal(changedSampleBarcode.status, 409);
 
     const receivedSample = await sendRequest(
       baseUrl,
@@ -882,6 +900,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(receivedSample.status, 200);
     assert.equal(receivedSample.body.data.status, 'RECEIVED_AT_LAB');
+    assert.equal(receivedSample.body.data.sampleType, 'URINE');
+    assert.equal(receivedSample.body.data.collectionMode, 'LAB_WALK_IN');
 
     const processingSample = await sendRequest(
       baseUrl,
