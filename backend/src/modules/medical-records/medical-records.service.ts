@@ -1210,10 +1210,13 @@ export class MedicalRecordsService {
         : Promise.resolve([]),
     ]);
     const patientUserIds = Array.from(new Set(patients.map((patient) => patient.userId)));
-    const patientUsers = patientUserIds.length > 0
-      ? await prisma.user.findMany({ where: { id: { in: patientUserIds } } })
-      : [];
-    const patientMobileByUserId = new Map(patientUsers.map((user) => [user.id, user.mobile]));
+    const patientUsers = await Promise.all(
+      patientUserIds.map((id) => prisma.user.findUnique({ where: { id } }))
+    );
+    const patientMobileByUserId = new Map(
+      patientUsers.filter((user): user is NonNullable<typeof user> => user !== null)
+        .map((user) => [user.id, user.mobile])
+    );
     const patientsById = new Map(patients.map((patient) => [patient.id, patient]));
     const servicesById = new Map(services.map((service) => [service.id, service]));
 
