@@ -856,6 +856,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(homeCollectionMissingDetails.status, 422);
 
+    const homeCollectionMissingModeDetails = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED' } }
+    );
+    assert.equal(homeCollectionMissingModeDetails.status, 422);
+
+    const walkInMissingSampleType = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'LAB_WALK_IN' } }
+    );
+    assert.equal(walkInMissingSampleType.status, 422);
+
     const homeCollectionInvalidMobile = await sendRequest(
       baseUrl,
       'POST',
@@ -868,11 +884,29 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       baseUrl,
       'POST',
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
-      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'Test address', notes: 'Collected at patient home' } }
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', sampleType: 'URINE', collectionMode: 'LAB_WALK_IN', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'Test address', notes: 'Collected at patient centre' } }
     );
     assert.equal(collectedSample.status, 200);
     assert.match(collectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}$/);
     assert.equal(collectedSample.body.data.status, 'SAMPLE_COLLECTED');
+    assert.equal(collectedSample.body.data.sampleType, 'URINE');
+    assert.equal(collectedSample.body.data.collectionMode, 'LAB_WALK_IN');
+
+    const changedSampleType = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'RECEIVED_AT_LAB', sampleType: 'BLOOD' } }
+    );
+    assert.equal(changedSampleType.status, 409);
+
+    const changedSampleBarcode = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'RECEIVED_AT_LAB', sampleBarcode: 'AYU-CHANGED-123' } }
+    );
+    assert.equal(changedSampleBarcode.status, 409);
 
     const receivedSample = await sendRequest(
       baseUrl,
@@ -882,6 +916,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(receivedSample.status, 200);
     assert.equal(receivedSample.body.data.status, 'RECEIVED_AT_LAB');
+    assert.equal(receivedSample.body.data.sampleType, 'URINE');
+    assert.equal(receivedSample.body.data.collectionMode, 'LAB_WALK_IN');
 
     const processingSample = await sendRequest(
       baseUrl,
@@ -892,6 +928,65 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(processingSample.status, 200);
     assert.equal(processingSample.body.data.status, 'PROCESSING');
 
+    // A processing sample may require recollection. Preserve the old barcode in
+    // event history, issue a new barcode, and reset per-cycle timestamps.
+    const firstCycleSample = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: bookingForLabA.id },
+    });
+    assert.ok(firstCycleSample?.collectedAt);
+    assert.ok(firstCycleSample?.receivedAtLabAt);
+    assert.ok(firstCycleSample?.processingStartedAt);
+    const firstCycleBarcode = firstCycleSample?.sampleBarcode;
+
+    const recollectionRequired = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'RECOLLECTION_REQUIRED', reason: 'Original sample quantity insufficient' } }
+    );
+    assert.equal(recollectionRequired.status, 200);
+    assert.equal(recollectionRequired.body.data.status, 'RECOLLECTION_REQUIRED');
+    assert.equal(recollectionRequired.body.data.sampleBarcode, firstCycleBarcode);
+
+    const recollectedSample = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'LAB_WALK_IN', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'Test address', notes: 'Second sample collected' } }
+    );
+    assert.equal(recollectedSample.status, 200);
+    assert.notEqual(recollectedSample.body.data.sampleBarcode, firstCycleBarcode);
+    assert.match(recollectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}-R\d+$/);
+    assert.equal(recollectedSample.body.data.sampleType, 'URINE');
+    assert.equal(recollectedSample.body.data.collectionMode, 'LAB_WALK_IN');
+
+    const recollectedRow = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: bookingForLabA.id },
+    });
+    assert.ok(recollectedRow?.collectedAt);
+    assert.equal(recollectedRow?.receivedAtLabAt, null);
+    assert.equal(recollectedRow?.processingStartedAt, null);
+    assert.equal(recollectedRow?.reportReadyAt, null);
+    const recollectionEvents = JSON.parse(recollectedRow?.eventHistoryJson ?? '[]');
+    assert.ok(recollectionEvents.some((event: any) => event.status === 'RECOLLECTION_REQUIRED' && event.sampleBarcode === firstCycleBarcode));
+    assert.ok(recollectionEvents.some((event: any) => event.status === 'SAMPLE_COLLECTED' && event.sampleBarcode === recollectedSample.body.data.sampleBarcode));
+
+    const recollectedReceived = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'RECEIVED_AT_LAB' } }
+    );
+    assert.equal(recollectedReceived.status, 200);
+    const recollectedProcessing = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'PROCESSING' } }
+    );
+    assert.equal(recollectedProcessing.status, 200);
+    assert.equal(recollectedProcessing.body.data.sampleBarcode, recollectedSample.body.data.sampleBarcode);
+
     const labBookings = await sendRequest(
       baseUrl,
       'GET',
@@ -901,7 +996,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(labBookings.status, 200, JSON.stringify(labBookings.body));
     const trackedBooking = labBookings.body.data.items.find((item: any) => item.bookingId === bookingForLabA.id);
     assert.equal(trackedBooking.sampleStatus, 'PROCESSING');
-    assert.equal(trackedBooking.sampleBarcode, collectedSample.body.data.sampleBarcode);
+    assert.equal(trackedBooking.sampleBarcode, recollectedSample.body.data.sampleBarcode);
     assert.equal(trackedBooking.patientMobile, patient.mobile);
     assert.equal(trackedBooking.patientCity, 'Todabhim');
     assert.equal(trackedBooking.patientPincode, '321611');
@@ -924,6 +1019,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         token: labUserA.token,
         body: {
           bookingId: bookingForLabA.id,
+          sampleBarcode: recollectedSample.body.data.sampleBarcode,
+          sampleType: 'URINE',
           title: 'Complete Blood Count (CBC) Verified Report',
           doctorName: 'Dr. Anil Verma (MD Pathology)',
           reportDate: '2026-11-21',
@@ -999,7 +1096,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorName, 'Test Collector');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorMobile, '9876543210');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionAddress, 'Test address');
-    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionNotes, 'Collected at patient home');
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionNotes, 'Second sample collected');
 
   });
 

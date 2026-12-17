@@ -104,18 +104,18 @@ export const LAB_SAMPLE_TYPES = [
 export type LabSampleTypeValue = (typeof LAB_SAMPLE_TYPES)[number];
 
 export const updateLabSampleStatusSchema = z.object({
-  sampleType: z.enum(LAB_SAMPLE_TYPES).optional().default('BLOOD'),
+  sampleType: z.enum(LAB_SAMPLE_TYPES).optional(),
   sampleBarcode: z.string().trim().min(4).max(64).regex(/^[A-Za-z0-9._-]+$/).optional().nullable(),
   status: z.enum(LAB_SAMPLE_STATUSES),
   reason: z.string().trim().max(400).optional().nullable(),
-  collectionMode: z.enum(['HOME_COLLECTION', 'LAB_WALK_IN']).optional().default('HOME_COLLECTION'),
+  collectionMode: z.enum(['HOME_COLLECTION', 'LAB_WALK_IN']).optional(),
   collectorName: z.string().trim().max(120).optional().nullable(),
   collectorMobile: z.string().trim().regex(/^[6-9][0-9]{9}$/).optional().nullable(),
   collectorPhone: z.string().trim().regex(/^[6-9][0-9]{9}$/).optional().nullable(),
   collectionAddress: z.string().trim().max(300).optional().nullable(),
   notes: z.string().trim().max(500).optional().nullable(),
 }).superRefine((data, ctx) => {
-  if (data.status === 'SAMPLE_COLLECTED' && data.collectionMode === 'HOME_COLLECTION') {
+  if (data.status === 'SAMPLE_COLLECTED' && (data.collectionMode ?? 'HOME_COLLECTION') === 'HOME_COLLECTION') {
     if (!data.collectorName || data.collectorName.trim().length < 2) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['collectorName'], message: 'Collector name is required for home sample collection.' });
     }

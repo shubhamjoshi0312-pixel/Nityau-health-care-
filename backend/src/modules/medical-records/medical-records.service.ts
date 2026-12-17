@@ -1348,7 +1348,6 @@ export class MedicalRecordsService {
       if (existingSample && existingSample.status === input.status) {
         return existingSample;
       }
-
       const allowedNext: Record<string, string[]> = {
         SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
         RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
@@ -1367,12 +1366,32 @@ export class MedicalRecordsService {
           409
         );
       }
+      if (!existingSample && !input.sampleType) {
+        throw new AppError(
+          ErrorCodes.VALIDATION_ERROR,
+          'Choose the sample type before recording the first collection.',
+          422
+        );
+      }
+      const resolvedSampleType = input.sampleType ?? existingSample?.sampleType;
+      const resolvedCollectionMode =
+        input.collectionMode ?? existingSample?.collectionMode ?? 'HOME_COLLECTION';
+      if (!resolvedSampleType) {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Sample type is required.', 422);
+      }
+
       if (existingSample && !allowedNext[String(existingSample.status)]?.includes(input.status)) {
         throw new AppError(
           ErrorCodes.CONFLICT,
           `Invalid sample status transition from ${existingSample.status} to ${input.status}.`,
           409
         );
+      }
+      if (existingSample && input.sampleType && input.sampleType !== existingSample.sampleType) {
+        throw new AppError(ErrorCodes.CONFLICT, 'The sample type cannot be changed after collection has been recorded.', 409);
+      }
+      if (existingSample && input.collectionMode && input.collectionMode !== existingSample.collectionMode) {
+        throw new AppError(ErrorCodes.CONFLICT, 'The collection mode cannot be changed after collection has been recorded.', 409);
       }
 
       const previousEvents = this.parseSampleEventHistory(existingSample?.eventHistoryJson);
@@ -1384,6 +1403,10 @@ export class MedicalRecordsService {
       const normalizedBarcode = (input.sampleBarcode?.trim() ||
         (isRecollectionCycle ? generatedBarcode : existingSample?.sampleBarcode || generatedBarcode))
         .toUpperCase();
+
+      if (existingSample && !isRecollectionCycle && input.sampleBarcode && normalizedBarcode !== existingSample.sampleBarcode) {
+        throw new AppError(ErrorCodes.CONFLICT, 'The sample barcode cannot be changed after collection; a recollection creates a new barcode.', 409);
+      }
 
       const existingBarcodeRow = await tx.labSampleTracking.findUnique({
         where: { sampleBarcode: normalizedBarcode },
@@ -1425,7 +1448,7 @@ export class MedicalRecordsService {
         id: crypto.randomUUID(),
         status: input.status,
         sampleBarcode: normalizedBarcode,
-        sampleType: input.sampleType,
+        sampleType: resolvedSampleType,
         reasonEncrypted: this.encryptSampleField(input.reason),
         notesEncrypted: this.encryptSampleField(input.notes),
         collectorNameEncrypted: this.encryptSampleField(input.collectorName),
@@ -1437,9 +1460,9 @@ export class MedicalRecordsService {
 
       const collectorMobileInput = input.collectorMobile ?? input.collectorPhone;
       const data = {
-        sampleType: input.sampleType,
+        sampleType: resolvedSampleType,
         sampleBarcode: normalizedBarcode,
-        collectionMode: input.collectionMode ?? existingSample?.collectionMode ?? 'HOME_COLLECTION',
+        collectionMode: resolvedCollectionMode,
         collectorNameEncrypted:
           input.collectorName !== undefined
             ? this.encryptSampleField(input.collectorName)
