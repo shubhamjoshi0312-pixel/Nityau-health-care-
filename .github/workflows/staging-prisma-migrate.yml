@@ -174,9 +174,14 @@ jobs:
           test -f backend/prisma/migrations/20261119000000_cp45_partner_service_marketplace/migration.sql
           test -f backend/prisma/migrations/20261208020000_cp46_marketplace_audit_columns/migration.sql
           test -f backend/prisma/migrations/20261209000000_medical_records_google_drive/migration.sql
-          test -f backend/prisma/migrations/20261213000000_lab_dual_fulfillment/migration.sql
-          test -f backend/prisma/migrations/20261214000000_lab_clinical_specimen_review/migration.sql
-          echo "Verified Prisma schema and all 8 migration SQL files."
+          test -f backend/prisma/migrations/20261210000000_lab_test_selection_drafts/migration.sql
+          test -f backend/prisma/migrations/20261210010000_lab_sample_tracking_and_storage_health/migration.sql
+          test -f backend/prisma/migrations/20261211000000_lab_weekly_schedule_collector_contact/migration.sql
+          test -f backend/prisma/migrations/20261216000000_secure_refresh_token_rotation/migration.sql
+          test -f backend/prisma/migrations/20261216010000_allow_unset_settlement_eligibility/migration.sql
+          test -f backend/prisma/migrations/20261216120000_encrypt_lab_sample_pii/migration.sql
+          test -f backend/prisma/migrations/20261217000000_fix_partner_settlement_eligibility_nullability/migration.sql
+          echo "Verified Prisma schema and all 13 migration SQL files."
 
       - name: Install locked backend dependencies (including devDependencies)
         working-directory: backend
@@ -388,7 +393,7 @@ jobs:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
         run: npm run migrate:deploy
 
-      - name: Verify post-migration schema status and 6-migration invariants
+      - name: Verify post-migration schema status and 13-migration invariants
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.STAGING_DIRECT_DATABASE_URL }}
@@ -406,8 +411,13 @@ jobs:
             '20261119000000_cp45_partner_service_marketplace',
             '20261208020000_cp46_marketplace_audit_columns',
             '20261209000000_medical_records_google_drive',
-            '20261213000000_lab_dual_fulfillment',
-            '20261214000000_lab_clinical_specimen_review'
+            '20261210000000_lab_test_selection_drafts',
+            '20261210010000_lab_sample_tracking_and_storage_health',
+            '20261211000000_lab_weekly_schedule_collector_contact',
+            '20261216000000_secure_refresh_token_rotation',
+            '20261216010000_allow_unset_settlement_eligibility',
+            '20261216120000_encrypt_lab_sample_pii',
+            '20261217000000_fix_partner_settlement_eligibility_nullability'
           ];
 
           try {
@@ -496,7 +506,7 @@ jobs:
             }
 
             if (!process.exitCode) {
-              console.log('Verified all 8 Prisma migrations, CP46 and lab clinical review columns, 5 Medical Records tables, and btree_gist extension in staging.');
+              console.log('Verified all 13 Prisma migrations, CP46 and lab clinical review columns, 5 Medical Records tables, and btree_gist extension in staging.');
             }
           } finally {
             await prisma.$disconnect();
