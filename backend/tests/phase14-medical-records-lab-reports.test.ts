@@ -1416,4 +1416,151 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(downloadAfterConsentWithdrawal.status, 403);
   });
+  it('restricts collector assignment to active lab membership and withholds patient details before collection proof', async () => {
+    const patient = await seedUserAndPatient('Collector Workflow Patient');
+    const labOwner = await seedRoleActor(UserRole.LAB, 'Todabhim Collection Lab');
+    const collector = await seedRoleActor(UserRole.PHLEBOTOMIST, 'Verified Phlebotomist');
+    const otherCollector = await seedRoleActor(UserRole.PHLEBOTOMIST, 'Unassigned Phlebotomist');
+
+    const labProfile = await prisma.partnerProfile.create({
+      data: {
+        userId: labOwner.userId,
+        partnerCategory: PartnerCategory.LABORATORY,
+        displayName: 'Todabhim Collection Lab',
+        registrationNumberEncrypted: 'enc_collector_lab',
+        licenseNumberHash: `hash_collector_lab_${crypto.randomUUID()}`,
+        licenseNumberMasked: 'RJ-LAB-***71',
+        licenseAuthority: 'Rajasthan Clinical Establishment Board',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+        qualificationSummary: 'Registered pathology laboratory',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+      },
+    });
+    const service = await prisma.partnerServiceCatalog.create({
+      data: {
+        partnerProfileId: labProfile.id,
+        serviceCode: 'COLLECTOR_TEST_01',
+        title: 'CBC Home Sample Collection',
+        description: 'CBC diagnostic test',
+        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        basePricePaise: 25000,
+        homeVisitFeePaise: 5000,
+        durationMinutes: 30,
+        approvalStatus: ServiceApprovalStatus.APPROVED,
+        isActive: true,
+      },
+    });
+    const slot = await prisma.partnerAvailabilitySlot.create({
+      data: {
+        partnerProfileId: labProfile.id,
+        serviceCatalogId: service.id,
+        slotStartTime: new Date(Date.now() + 3600_000),
+        slotEndTime: new Date(Date.now() + 7200_000),
+        maxConcurrentCapacity: 2,
+        bookedCount: 1,
+      },
+    });
+    const commission = await prisma.platformCommissionConfig.create({
+      data: {
+        scopeType: 'GLOBAL_DEFAULT',
+        commissionBasisPoints: 500,
+        homeVisitFeeCommissionBps: 500,
+        isActive: true,
+        configuredByAdminUserId: labOwner.userId,
+        reason: 'Test default commission',
+      },
+    });
+    const marketplaceConsent = await prisma.patientConsent.create({
+      data: {
+        patientUserId: patient.userId,
+        patientProfileId: patient.patient.id,
+        purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+        isGranted: true,
+        consentVersion: '1.0',
+        grantedAt: new Date(),
+      },
+    });
+    const booking = await prisma.marketplaceBooking.create({
+      data: {
+        idempotencyKey: `collector_booking_${crypto.randomUUID()}`,
+        patientId: patient.patient.id,
+        bookedByUserId: patient.userId,
+        consentId: marketplaceConsent.id,
+        partnerProfileId: labProfile.id,
+        partnerCategorySnapshot: PartnerCategory.LABORATORY,
+        serviceCatalogId: service.id,
+        availabilitySlotId: slot.id,
+        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        startDateTime: slot.slotStartTime,
+        endDateTime: slot.slotEndTime,
+        quotedBasePricePaise: 25000,
+        quotedHomeVisitFeePaise: 5000,
+        grossTotalAmountPaise: 30000,
+        appliedCommissionConfigId: commission.id,
+        appliedCommissionBps: 500,
+        appliedHomeVisitCommissionBps: 500,
+        platformServiceCommissionPaise: 1250,
+        platformHomeVisitCommissionPaise: 250,
+        platformCommissionPaise: 1500,
+        partnerServiceSharePaise: 23750,
+        partnerHomeVisitSharePaise: 4750,
+        partnerNetPayablePaise: 28500,
+        bookingStatus: MarketplaceBookingStatus.IN_PROGRESS,
+      },
+    });
+    await prisma.labCollectorMembership.create({
+      data: {
+        labPartnerProfileId: labProfile.id,
+        collectorUserId: collector.userId,
+        status: 'ACTIVE',
+        qualificationSummary: 'DMLT',
+        licenseExpiryDate: new Date('2029-12-31T00:00:00Z'),
+      },
+    });
+
+    const assignmentResponse = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking.id}/collector-assignment`,
+      { token: labOwner.token, body: { collectorUserId: collector.userId } }
+    );
+    assert.equal(assignmentResponse.status, 200);
+    const assignmentId = assignmentResponse.body.data.id;
+    assert.ok(assignmentId);
+
+    const collectorList = await sendRequest(baseUrl, 'GET', '/api/v1/collector/assignments', { token: collector.token });
+    assert.equal(collectorList.status, 200);
+    assert.equal(collectorList.body.data.items.length, 1);
+    assert.equal(collectorList.body.data.items[0].bookingId, booking.id);
+    assert.equal('patientFullName' in collectorList.body.data.items[0], false);
+    assert.equal('patientMobile' in collectorList.body.data.items[0], false);
+    assert.equal('serviceAddressLine' in collectorList.body.data.items[0], false);
+
+    const otherCollectorList = await sendRequest(baseUrl, 'GET', '/api/v1/collector/assignments', { token: otherCollector.token });
+    assert.equal(otherCollectorList.status, 200);
+    assert.equal(otherCollectorList.body.data.items.length, 0);
+
+    const stolenDecision = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/collector/assignments/${assignmentId}/decision`,
+      { token: otherCollector.token, body: { decision: 'ACCEPT' } }
+    );
+    assert.equal(stolenDecision.status, 403);
+
+    const accepted = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/collector/assignments/${assignmentId}/decision`,
+      { token: collector.token, body: { decision: 'ACCEPT' } }
+    );
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.body.data.status, 'ACCEPTED');
+    assert.ok(accepted.body.data.acceptedAt);
+  });
+
 });
