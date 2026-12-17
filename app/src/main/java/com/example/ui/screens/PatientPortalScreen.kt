@@ -64,6 +64,7 @@ import com.example.ui.components.VoiceAssistantContextSummary
 import com.example.ui.components.VoiceAssistantDialog
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -2384,7 +2385,10 @@ private fun PatientActiveBookingProgressCard(
   }
 
   LaunchedEffect(patientId, isServerAuthenticated) {
-    refreshBookings()
+    while (isServerAuthenticated) {
+      refreshBookings()
+      delay(60_000L)
+    }
   }
 
   val activeBookings = bookings
@@ -2466,9 +2470,9 @@ private fun PatientActiveBookingProgressCard(
               fontWeight = FontWeight.SemiBold,
               fontSize = 12.sp
             )
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
             Text(
-              if (isHindi) stageHi else stageEn,
+              if (isHindi) "${(progress * 100).toInt()}% पूरा • $stageHi" else "${(progress * 100).toInt()}% complete • $stageEn",
               fontSize = 11.sp,
               color = TextMuted
             )
