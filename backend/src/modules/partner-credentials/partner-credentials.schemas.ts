@@ -66,7 +66,7 @@ export function sanitizePartnerCredentialFileName(
   rawFileName: string,
   mimeType: (typeof ALLOWED_PARTNER_CREDENTIAL_MIME_TYPES)[number]
 ): string {
-  const leaf = rawFileName.replace(/\\\\/g, '/').split('/').pop() || 'credential';
+  const leaf = rawFileName.split(/[\\\\/]/).pop() || 'credential';
   if (/\\.(exe|sh|bat|cmd|js|mjs|cjs|ts|html?|svg|php|py|rb|pl|jar|apk|msi|dll|scr)(\\.|$)/i.test(leaf)) {
     throw new AppError(
       ErrorCodes.VALIDATION_ERROR,
