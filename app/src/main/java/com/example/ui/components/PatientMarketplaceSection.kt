@@ -183,6 +183,8 @@ fun PatientMarketplaceSection(
   var bookingClinicalNotesInput by remember { mutableStateOf("") }
 
   var utrInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var paymentDialogBooking by remember { mutableStateOf<RemoteMarketplaceBookingDto?>(null) }
+  var paymentDialogUtr by remember { mutableStateOf("") }
   var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmittingAction by remember { mutableStateOf(false) }
 
@@ -1157,12 +1159,14 @@ fun PatientMarketplaceSection(
                   selectedCatalogItemForBooking = null
                   bookingAddressInput = ""
                   bookingClinicalNotesInput = ""
+                  paymentDialogBooking = res.data
+                  paymentDialogUtr = ""
                   actionFeedbackBanner = true to (
                     if (isHindi)
-                      "बुकिंग निर्मित (#${res.data.id.take(8)}): कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (प्लेटफ़ॉर्म कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). कृपया नीचे UTR भुगतान संदर्भ जमा करें।"
+                      "बुकिंग #${res.data.id.take(8)} बन गई है। अब भुगतान विंडो में भुगतान और UTR जमा करें।"
                     else
-                      "Booking created (#${res.data.id.take(8)}): Final Amount ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (Platform Commission: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). Submit your UTR payment reference below."
-                    )
+                      "Booking #${res.data.id.take(8)} created. Complete payment and submit the UTR in the payment window."
+                  )
                   loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                 }
                 is BackendApiResult.Unauthorized -> {
@@ -1317,6 +1321,103 @@ fun PatientMarketplaceSection(
         }
       }
 
+      paymentDialogBooking?.let { paymentBooking ->
+        AlertDialog(
+          onDismissRequest = { if (!isSubmittingAction) paymentDialogBooking = null },
+          title = { Text(if (isHindi) "बुकिंग का भुगतान" else "Booking payment", fontWeight = FontWeight.Bold) },
+          text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Text(
+                text = "Booking #${paymentBooking.id.take(8)}",
+                fontWeight = FontWeight.SemiBold
+              )
+              Text(
+                text = if (isHindi) "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(paymentBooking.grossTotalAmountPaise, true)}"
+                  else "Total payable: ${BackendMarketplaceRepository.formatPaiseToInr(paymentBooking.grossTotalAmountPaise, true)}",
+                fontWeight = FontWeight.Bold,
+                color = TealDark
+              )
+              Text(
+                text = if (isHindi)
+                  "अपने UPI ऐप या बैंक से AYUVDWAR के अधिकृत भुगतान विवरण के अनुसार भुगतान करें। भुगतान के बाद UTR नंबर दर्ज करें।"
+                else
+                  "Pay from your UPI app or bank using AYUVDWAR's authorized payment details. After payment, enter the UTR reference.",
+                fontSize = 12.sp
+              )
+              Text(
+                text = if (isHindi)
+                  "UTR जमा करने के बाद भी भुगतान वित्त एडमिन के सत्यापन तक लंबित रहेगा।"
+                else
+                  "Payment remains pending until Finance Admin verifies the submitted UTR.",
+                fontSize = 11.sp,
+                color = WarningAmber
+              )
+              OutlinedTextField(
+                value = paymentDialogUtr,
+                onValueChange = { paymentDialogUtr = it.take(64) },
+                label = { Text(if (isHindi) "UTR / बैंक ट्रांजैक्शन ID" else "UTR / Bank transaction ID") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("marketplace_payment_dialog_utr")
+              )
+            }
+          },
+          confirmButton = {
+            Button(
+              onClick = {
+                isSubmittingAction = true
+                coroutineScope.launch {
+                  val payRes = resolvedRepository.submitManualUtrPayment(
+                    bookingId = paymentBooking.id,
+                    amountPaise = paymentBooking.grossTotalAmountPaise,
+                    utrOrBankReference = paymentDialogUtr
+                  )
+                  isSubmittingAction = false
+                  when (payRes) {
+                    is BackendApiResult.Success -> {
+                      paymentDialogBooking = null
+                      paymentDialogUtr = ""
+                      actionFeedbackBanner = true to (
+                        if (isHindi)
+                          "UTR जमा हुआ। भुगतान सत्यापन लंबित है।"
+                        else
+                          "UTR submitted. Payment verification is pending."
+                      )
+                      loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                    }
+                    is BackendApiResult.ValidationError ->
+                      actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
+                    is BackendApiResult.ApiError ->
+                      actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
+                    is BackendApiResult.Unauthorized -> {
+                      paymentDialogBooking = null
+                      resolvedRepository.clearMarketplaceState()
+                      onSessionExpiredOrRevoked()
+                    }
+                    is BackendApiResult.NetworkError ->
+                      actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
+                    is BackendApiResult.OfflineMode ->
+                      actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
+                  }
+                }
+              },
+              enabled = !isSubmittingAction && paymentDialogUtr.trim().length in 6..64,
+              modifier = Modifier.testTag("marketplace_payment_dialog_submit_utr")
+            ) {
+              Text(if (isHindi) "UTR जमा करें" else "Submit UTR")
+            }
+          },
+          dismissButton = {
+            TextButton(
+              onClick = { paymentDialogBooking = null },
+              enabled = !isSubmittingAction
+            ) {
+              Text(if (isHindi) "बाद में करें" else "Pay later")
+            }
+          },
+          modifier = Modifier.testTag("marketplace_payment_dialog")
+        )
+      }
+
       HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
       // Patient Marketplace Booking History, Manual UTR Payment & Completion OTP Section
@@ -1446,94 +1547,20 @@ fun PatientMarketplaceSection(
                     }
                   }
 
-                  // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
-                  if (
-                    booking.paymentStatus == "UNPAID" ||
-                    booking.paymentStatus == "PAYMENT_REJECTED"
-                  ) {
-                    Card(
-                      shape = RoundedCornerShape(8.dp),
-                      colors = CardDefaults.cardColors(containerColor = CardWhite),
-                      modifier = Modifier.fillMaxWidth().testTag("marketplace_utr_submission_box_${booking.id}")
+                  // Payment is completed in a dedicated dialog, not inline in booking history.
+                  if (booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_REJECTED") {
+                    OutlinedButton(
+                      onClick = {
+                        paymentDialogBooking = booking
+                        paymentDialogUtr = utrInputByBookingId[booking.id] ?: ""
+                      },
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_open_payment_dialog_${booking.id}")
                     ) {
-                      Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                      ) {
-                         Text(
-                           text = if (isHindi)
-                             "मैनुअल बैंक/UPI UTR भुगतान निर्देश: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)} का भुगतान करने के बाद अपना 6-64 अंकों का UTR / बैंक संदर्भ नंबर दर्ज करें। वित्त एडमिन (Finance Admin) के सत्यापन तक भुगतान स्थिति PAYMENT_PENDING_VERIFICATION रहेगी।"
-                           else
-                             "Manual Bank/UPI UTR Payment Instructions: After transferring ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)}, submit your 6–64 character UTR reference below. Payment remains PAYMENT_PENDING_VERIFICATION until verified by Finance Admin.",
-                           fontSize = 12.sp,
-                           color = TextDark
-                         )
-                         val currentUtr = utrInputByBookingId[booking.id] ?: ""
-                         Row(
-                           modifier = Modifier.fillMaxWidth(),
-                           horizontalArrangement = Arrangement.spacedBy(8.dp),
-                           verticalAlignment = Alignment.CenterVertically
-                         ) {
-                           OutlinedTextField(
-                             value = currentUtr,
-                             onValueChange = { newVal ->
-                               utrInputByBookingId = utrInputByBookingId + (booking.id to newVal)
-                             },
-                             label = {
-                               Text(
-                                 if (isHindi) "UTR / बैंक संदर्भ नंबर" else "UTR / Bank Reference",
-                                 fontSize = 12.sp
-                               )
-                             },
-                             singleLine = true,
-                             modifier = Modifier.weight(1f).testTag("marketplace_utr_input_${booking.id}")
-                           )
-                           Button(
-                             onClick = {
-                               isSubmittingAction = true
-                               coroutineScope.launch {
-                                 val payRes = resolvedRepository.submitManualUtrPayment(
-                                   bookingId = booking.id,
-                                   amountPaise = booking.grossTotalAmountPaise,
-                                   utrOrBankReference = currentUtr
-                                 )
-                                 isSubmittingAction = false
-                                 when (payRes) {
-                                   is BackendApiResult.Success -> {
-                                     actionFeedbackBanner = true to (
-                                       if (isHindi)
-                                         "UTR (${payRes.data.utrOrBankReference}) जमा किया गया। स्थिति: ${paymentVerificationLabel(payRes.data.verificationStatus, true)}।"
-                                       else
-                                         "UTR (${payRes.data.utrOrBankReference}) submitted. Status: ${paymentVerificationLabel(payRes.data.verificationStatus, false)}."
-                                       )
-                                     loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
-                                   }
-                                   is BackendApiResult.ValidationError -> {
-                                     actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
-                                   }
-                                   is BackendApiResult.ApiError -> {
-                                     actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
-                                   }
-                                   is BackendApiResult.Unauthorized -> {
-                                     resolvedRepository.clearMarketplaceState()
-                                     onSessionExpiredOrRevoked()
-                                   }
-                                   else -> Unit
-                                 }
-                               }
-                             },
-                             enabled = !isSubmittingAction && currentUtr.isNotBlank(),
-                             colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                             modifier = Modifier
-                               .heightIn(min = 48.dp)
-                               .testTag("marketplace_submit_utr_btn_${booking.id}")
-                           ) {
-                             Text(if (isHindi) "UTR जमा करें" else "Submit UTR", fontSize = 12.sp)
-                           }
-                         }
-                       }
-                     }
-                   } else if (booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
+                      Icon(Icons.Filled.Payment, contentDescription = null)
+                      Spacer(modifier = Modifier.width(6.dp))
+                      Text(if (isHindi) "भुगतान विंडो खोलें" else "Open payment window")
+                    }
+                  } else if (booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
                      Text(
                        text = if (isHindi)
                          "UTR संदर्भ (${booking.latestPayment?.utrOrBankReference ?: "--"}) वित्त एडमिन सत्यापन की प्रतीक्षा में है (PAYMENT_PENDING_VERIFICATION)।"
