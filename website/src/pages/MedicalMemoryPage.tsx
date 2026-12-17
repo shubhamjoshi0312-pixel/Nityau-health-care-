@@ -169,9 +169,11 @@ export const MedicalMemoryPage: React.FC<Props> = ({ onNavigate }) => {
             <span className="badge">{sample.sampleType}</span>
           </div>
           <p style={{ margin: '.4rem 0' }}>{t('सैंपल बारकोड:', 'Sample barcode:')} <code>{sample.sampleBarcode}</code></p>
+          {sample.statusReason && (sample.status === 'RECOLLECTION_REQUIRED' || sample.status === 'REJECTED') && <p role="status" style={{ margin: '.45rem 0', padding: '.65rem', borderRadius: '8px', background: 'var(--nitya-surface, #f5f7f5)' }}><strong>{t('लैब का कारण:', 'Lab reason:')}</strong> {sample.statusReason}</p>}
           {sample.eventHistory.length > 0 && <ol style={{ margin: '.5rem 0 0', paddingLeft: '1.2rem' }}>
-            {sample.eventHistory.map((event) => <li key={event.id} style={{ marginBottom: '.3rem' }}>
+            {sample.eventHistory.map((event) => <li key={event.id} style={{ marginBottom: '.45rem' }}>
               {sampleStatusLabel(event.status as MedicalMemorySampleTracking['status'], t)} · {new Date(event.timestamp).toLocaleString()}
+              {event.reason && <div style={{ marginTop: '.15rem', color: 'var(--nitya-text-secondary)' }}>{t('कारण:', 'Reason:')} {event.reason}</div>}
             </li>)}
           </ol>}
         </article>)}
