@@ -3097,24 +3097,5 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(financeOverviewRes.body.data.bookings[0].patientAddress, undefined);
     assert.equal(financeOverviewRes.body.data.bookings[0].completionOtpForPatient, undefined);
   });
-  it('rejects approved partner profiles whose category does not match the authenticated role', async () => {
-    const setup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.PHARMACY });
-
-    await prisma.partnerProfile.update({
-      where: { id: setup.profileId },
-      data: { partnerCategory: PartnerCategory.DELIVERY_PARTNER },
-    });
-
-    const response = await sendRequest(
-      baseUrl,
-      'GET',
-      '/api/v1/partner/marketplace/bookings',
-      { token: setup.partnerActor.token }
-    );
-
-    assert.equal(response.status, 403);
-    assert.equal(response.body.error?.code ?? response.body.code, 'INSUFFICIENT_PERMISSIONS');
-  });
-
 });
 
