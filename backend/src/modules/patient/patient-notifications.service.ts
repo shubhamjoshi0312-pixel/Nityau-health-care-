@@ -50,12 +50,15 @@ export async function notifyPatientForMarketplaceBooking(
   try {
     const booking = await prisma.marketplaceBooking.findUnique({
       where: { id: bookingId },
-      select: { id: true, patient: { select: { userId: true } } },
     });
-    if (!booking?.patient?.userId) return false;
+    if (!booking) return false;
+    const patient = await prisma.patient.findUnique({
+      where: { id: String(booking.patientId) },
+    });
+    if (!patient?.userId) return false;
     return createPatientNotification({
       ...input,
-      userId: booking.patient.userId,
+      userId: patient.userId,
       targetType: 'MARKETPLACE_BOOKING',
       targetId: booking.id,
       dedupeKey: `marketplace-booking:${booking.id}:${dedupeSuffix}`,
@@ -73,18 +76,6 @@ export async function listPatientNotifications(userId: string, limit = 30) {
       where: { userId },
       orderBy: { createdAt: 'desc' },
       take: safeLimit,
-      select: {
-        id: true,
-        type: true,
-        titleHi: true,
-        titleEn: true,
-        bodyHi: true,
-        bodyEn: true,
-        targetType: true,
-        targetId: true,
-        readAt: true,
-        createdAt: true,
-      },
     }),
     prisma.patientNotification.count({ where: { userId, readAt: null } }),
   ]);
