@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { NityaAyuCrest } from './components/NityaAyuCrest';
 import { useLanguage } from './context/LanguageContext';
+import { GeminiAssistantWidget } from './components/GeminiAssistantWidget';
 
 const HomePage = lazy(() =>
   import('./pages/HomePage').then((m) => ({ default: m.HomePage }))
@@ -279,6 +280,7 @@ const AppContent: React.FC = () => {
         </Suspense>
       </main>
       <Footer onNavigate={handleNavigate} />
+      <GeminiAssistantWidget isHindi={language === 'HI'} />
     </div>
   );
 };
