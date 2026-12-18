@@ -8,12 +8,13 @@ import {
   HomeCareBookingStatus,
   HomeCareServiceType,
   HomeCareShiftType,
-  HomeCareShiftApprovalAction,
-  HomeCareShiftApprovalStatus,
   PrismaClient,
   ShiftAttendanceStatus,
   StaffAvailabilityStatus,
 } from '@prisma/client';
+
+type HomeCareShiftApprovalAction = 'START' | 'END';
+type HomeCareShiftApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED';
 import {
   env,
   isStagingOrProductionEnv,
