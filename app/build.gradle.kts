@@ -13,7 +13,7 @@ val releaseSigningConfigured =
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null &&
-    file(releaseStoreFilePath).isFile
+    rootProject.file(releaseStoreFilePath).isFile
 
 android {
     namespace = "com.example"
@@ -71,7 +71,7 @@ android {
     create("release") {
         // Never fall back to the public Android debug keystore for a release artifact.
         if (releaseSigningConfigured) {
-            storeFile = file(releaseStoreFilePath!!)
+            storeFile = rootProject.file(releaseStoreFilePath!!)
             storePassword = releaseStorePassword!!
             keyAlias = releaseKeyAlias!!
             keyPassword = releaseKeyPassword!!
