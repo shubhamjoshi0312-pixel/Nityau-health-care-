@@ -385,6 +385,45 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(rejectedVideoForPharmacy.status, 403);
   });
 
+  it('0. UTR submission fails closed outside the automated test runtime', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+    const patient = await seedPatientWithConsent('PaymentGate');
+    const booking = await sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+      token: patient.token,
+      body: {
+        idempotencyKey: `payment-gate-booking-${crypto.randomUUID()}`,
+        partnerProfileId: setup.profileId,
+        serviceCatalogId: setup.serviceId,
+        availabilitySlotId: setup.slotId,
+        patientAddress: 'Test Address, Jaipur',
+      },
+    });
+    assert.equal(booking.status, 201);
+    const previousNodeEnv = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+      const payment = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/patient/marketplace/bookings/${booking.body.data.id}/payments`,
+        {
+          token: patient.token,
+          body: {
+            idempotencyKey: `payment-gate-utr-${crypto.randomUUID()}`,
+            amountPaise: booking.body.data.grossTotalAmountPaise,
+            channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+            externalReferenceUtr: 'UTRTESTGATE0001',
+          },
+        }
+      );
+      assert.equal(payment.status, 503);
+      assert.equal(payment.body.error.code, 'SERVICE_UNAVAILABLE');
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
+  });
+
   it('0a. New bank-account payout registration is rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     const rejected = await sendRequest(
