@@ -21,6 +21,7 @@ export const HridULabGuide: React.FC<HridULabGuideProps> = ({ currentRoute, onNa
   const [isOpen, setIsOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [pendingDestination, setPendingDestination] = useState<GuideDestination | null>(null);
+  const [labStep, setLabStep] = useState(0);
   const [messages, setMessages] = useState<GuideMessage[]>([
     {
       role: 'assistant',
@@ -43,11 +44,48 @@ export const HridULabGuide: React.FC<HridULabGuideProps> = ({ currentRoute, onNa
         : 'Would you like me to open your bookings and notifications screen to check the latest status?'));
   };
 
+  const advanceLabStep = () => {
+    const nextStep = labStep + 1;
+    if (nextStep > 5) {
+      setLabStep(0);
+      say(isHindi
+        ? 'बहुत अच्छा। यदि बुकिंग सफलतापूर्वक बन गई है, तो बुकिंग की स्थिति देखने के लिए कहें। भुगतान के निर्देश उपलब्ध न हों तो पैसे न भेजें।'
+        : 'Great. If the booking was successfully created, ask me to check its status. Do not transfer money if official payment instructions are unavailable.');
+      return;
+    }
+    setLabStep(nextStep);
+    const stepsHi = [
+      'चरण 1/5: जाँच का नाम खोजें—जैसे CBC या LFT। सही सेवा और सत्यापित लैब की जानकारी पढ़ें, फिर “स्लॉट चुनें और बुक करें” दबाएँ।',
+      'चरण 2/5: उपलब्ध समय स्लॉट चुनें। तारीख और समय ध्यान से जाँचें।',
+      'चरण 3/5: चुनें कि आप लैब सेंटर जाएँगे या घर से सैंपल कलेक्शन चाहिए। वही विकल्प चुनें जो सेवा में उपलब्ध दिख रहा हो।',
+      'चरण 4/5: Home Collection चुना है तो पूरा पता भरें और GPS से लोकेशन जाँचें। Center Visit चुना है तो लैब का पता/मैप देख लें।',
+      'चरण 5/5: बुकिंग विवरण और सहमति ध्यान से पढ़ें, फिर “बुकिंग की पुष्टि करें” दबाएँ। सफल बुकिंग के बाद ही अगला भुगतान चरण देखें। अभी QR/UPI और UTR सुविधा बंद दिखती है—निर्देश न हों तो पैसे न भेजें।',
+    ];
+    const stepsEn = [
+      'Step 1/5: Search for the test, such as CBC or LFT. Review the service and verified lab, then select “Select Slot & Book Now”.',
+      'Step 2/5: Choose an available time slot. Check the date and time carefully.',
+      'Step 3/5: Choose whether you will visit the lab center or need home sample collection. Select only an option shown as available.',
+      'Step 4/5: For Home Collection, enter the full address and verify the GPS location. For Center Visit, review the lab address/map.',
+      'Step 5/5: Review the booking details and consent, then select “Confirm Booking”. Only proceed to payment after the booking is created. QR/UPI and UTR are currently disabled; do not transfer money without official instructions.',
+    ];
+    say(isHindi ? stepsHi[nextStep - 1] : stepsEn[nextStep - 1]);
+  };
+
   const sendMessage = (value = draft) => {
     const message = value.trim();
     if (!message) return;
     setMessages((current) => [...current, { role: 'user', text: message }]);
     setDraft('');
+
+    if (
+      labStep > 0 &&
+      currentRoute.page === 'SERVICE_BOOKING' &&
+      currentRoute.serviceKey === 'LABORATORY' &&
+      /(हो गया|हो गयी|कर लिया|पूरा हुआ|done|next|आगे|yes|हाँ)/i.test(message)
+    ) {
+      advanceLabStep();
+      return;
+    }
 
     if (URGENT_PATTERN.test(message)) {
       say(isHindi
@@ -72,9 +110,16 @@ export const HridULabGuide: React.FC<HridULabGuideProps> = ({ currentRoute, onNa
 
     if (LAB_PATTERN.test(message)) {
       if (currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'LABORATORY') {
-        say(isHindi
-          ? 'आप लैब टेस्ट स्क्रीन पर हैं। 1) जाँच का नाम खोजें, 2) सत्यापित लैब और उपलब्ध स्लॉट देखें, 3) लैब विज़िट या होम कलेक्शन चुनें, 4) पता और बुकिंग विवरण जाँचें। तैयारी के निर्देश लैब/सत्यापित जानकारी के अनुसार मानें; दवा अपने-आप बंद न करें।'
-          : 'You are on the lab-test screen. 1) Search for the test, 2) review verified labs and available slots, 3) choose lab visit or home collection, and 4) review the address and booking details. Follow verified lab preparation instructions; do not stop medicines on your own.');
+        if (labStep === 0) {
+          setLabStep(1);
+          say(isHindi
+            ? 'आप लैब टेस्ट स्क्रीन पर हैं। हम एक-एक चरण करेंगे। चरण 1/5: जाँच का नाम खोजें—जैसे CBC या LFT। सही सेवा और सत्यापित लैब की जानकारी पढ़ें, फिर “स्लॉट चुनें और बुक करें” दबाएँ।'
+            : 'You are on the lab-test screen. We will go one step at a time. Step 1/5: Search for the test, such as CBC or LFT. Review the service and verified lab, then select “Select Slot & Book Now”.');
+        } else {
+          say(isHindi
+            ? 'पहले मौजूदा चरण पूरा करें। फिर “हाँ, यह चरण पूरा हुआ” दबाएँ—मैं अगला चरण बताऊँगा।'
+            : 'Please complete the current step first, then select “Yes, this step is complete” and I will guide you to the next one.');
+        }
         setPendingDestination(null);
       } else {
         requestDestination('LABORATORY');
@@ -94,9 +139,10 @@ export const HridULabGuide: React.FC<HridULabGuideProps> = ({ currentRoute, onNa
     setPendingDestination(null);
     if (destination === 'LABORATORY') {
       onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' });
+      setLabStep(1);
       say(isHindi
-        ? 'लैब टेस्ट स्क्रीन खोल दी है। पहले जाँच का नाम खोजें। फिर उपलब्ध सत्यापित लैब और स्लॉट चुनें। हर विवरण पढ़कर ही बुकिंग की पुष्टि करें।'
-        : 'The lab-test screen is open. Search for the test first, then choose an available verified lab and slot. Review every detail before confirming the booking.');
+        ? 'लैब टेस्ट स्क्रीन खोल दी है। चरण 1/5: जाँच का नाम खोजें—जैसे CBC या LFT। सही सेवा और सत्यापित लैब की जानकारी पढ़ें, फिर “स्लॉट चुनें और बुक करें” दबाएँ।'
+        : 'The lab-test screen is open. Step 1/5: Search for the test, such as CBC or LFT. Review the service and verified lab, then select “Select Slot & Book Now”.');
     } else {
       onNavigate({ page: 'MY_BOOKINGS' });
       say(isHindi
@@ -140,6 +186,11 @@ export const HridULabGuide: React.FC<HridULabGuideProps> = ({ currentRoute, onNa
                   {isHindi ? 'अभी नहीं' : 'Not now'}
                 </button>
               </div>
+            )}
+            {labStep > 0 && currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'LABORATORY' && (
+              <button type="button" className="btn btn-primary" onClick={advanceLabStep} style={{ minHeight: 44, margin: '8px 0 12px', width: '100%' }}>
+                {isHindi ? 'हाँ, यह चरण पूरा हुआ — अगला चरण' : 'Yes, this step is complete — Next step'}
+              </button>
             )}
             {messages.length === 1 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
