@@ -87,7 +87,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     let hi = 'बुकिंग की स्थिति अपडेट हो रही है';
     let en = 'Booking status is updating';
 
-    if (booking.paymentStatus === 'UNPAID' || booking.paymentStatus === 'PAYMENT_REJECTED') {
+    if (booking.paymentStatus === 'UNPAID' || booking.paymentStatus === 'PAYMENT_FAILED') {
       hi = 'भुगतान करना बाकी'; en = 'Payment required';
     } else if (booking.paymentStatus === 'PAYMENT_PENDING_VERIFICATION') {
       hi = 'भुगतान सत्यापन लंबित'; en = 'Payment verification pending';
