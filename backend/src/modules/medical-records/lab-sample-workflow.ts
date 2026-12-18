@@ -28,6 +28,11 @@ export function isAllowedLabSampleTransition(
 export function hasCompletedLabSampleProcessingCycle(
   statuses: readonly string[]
 ): boolean {
+  // Report upload is allowed only while the current sample is actively in
+  // processing. Earlier processing events must not authorize an upload after
+  // the sample was rejected, sent for recollection, or already marked ready.
+  if (statuses.at(-1) !== 'PROCESSING') return false;
+
   const lastRecollectionIndex = statuses.lastIndexOf('RECOLLECTION_REQUIRED');
   const currentSampleCycle = statuses.slice(lastRecollectionIndex + 1);
   const collectedIndex = currentSampleCycle.indexOf('SAMPLE_COLLECTED');
