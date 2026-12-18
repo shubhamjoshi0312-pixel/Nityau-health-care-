@@ -1204,6 +1204,48 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(acceptRes.status, 200);
     assert.equal(acceptRes.body.data.bookingStatus, 'PARTNER_ACCEPTED');
 
+    // Starting service also re-checks payment and licence; acceptance alone is not sufficient.
+    await prisma.marketplaceBooking.update({
+      where: { id: androidBookingId },
+      data: { paymentStatus: 'UNPAID' },
+    });
+    const unpaidStartRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${androidBookingId}/start`,
+      { token: labToken }
+    );
+    assert.equal(unpaidStartRes.status, 409);
+    await prisma.marketplaceBooking.update({
+      where: { id: androidBookingId },
+      data: { paymentStatus: paymentBeforeAcceptance.paymentStatus },
+    });
+
+    await prisma.partnerProfile.update({
+      where: { id: labProfileId },
+      data: { licenseExpiryDate: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    });
+    const expiredLicenseStartRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${androidBookingId}/start`,
+      { token: labToken }
+    );
+    assert.equal(expiredLicenseStartRes.status, 403);
+    await prisma.partnerProfile.update({
+      where: { id: labProfileId },
+      data: { licenseExpiryDate: validLicenseExpiry },
+    });
+
+    const startRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${androidBookingId}/start`,
+      { token: labToken }
+    );
+    assert.equal(startRes.status, 200);
+    assert.equal(startRes.body.data.bookingStatus, 'IN_PROGRESS');
+
     // Verify UserRole.LAB can access Lab Eligible Bookings (RBAC fix verification)
     const eligibleRes = await sendRequest(
       baseUrl,
