@@ -1180,7 +1180,6 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       'SAMPLE_COLLECTED',
       'RECEIVED_AT_LAB',
       'PROCESSING',
-      'REPORT_READY',
     ]) {
       const sampleRes = await sendRequest(
         baseUrl,
@@ -1211,6 +1210,21 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(accept2Res.status, 200);
+
+    const secondBookingCollected = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
+      {
+        token: labToken,
+        body: {
+          status: 'SAMPLE_COLLECTED',
+          sampleBarcode: 'SMP-2026-8882',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(secondBookingCollected.status, 200);
 
     const recolRes = await sendRequest(
       baseUrl,
