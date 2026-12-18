@@ -401,6 +401,52 @@ export const medicalRecordsApi = {
   },
 
 
+
+  listMyCollectorAssignments(): Promise<Array<{
+    id: string; bookingId: string; status: string; createdAt: string; trackingStoppedAt: string | null;
+  }>> {
+    return apiRequest('/collector/lab-assignments', { method: 'GET' });
+  },
+
+  respondToCollectorAssignment(assignmentId: string, accept: boolean): Promise<{ assignmentId: string; status: string }> {
+    return apiRequest(
+      `/collector/lab-assignments/${encodeURIComponent(assignmentId)}/respond`,
+      { method: 'POST', body: { accept } }
+    );
+  },
+
+  updateCollectorAssignmentStatus(assignmentId: string, status: 'EN_ROUTE' | 'ARRIVED' | 'SAMPLE_COLLECTED'): Promise<{ assignmentId: string; status: string; trackingStopped: boolean }> {
+    return apiRequest(
+      `/collector/lab-assignments/${encodeURIComponent(assignmentId)}/status`,
+      { method: 'POST', body: { status } }
+    );
+  },
+
+  setCollectorLocationConsent(assignmentId: string, granted: boolean): Promise<{ assignmentId: string; locationSharing: 'CONSENTED' | 'REVOKED' }> {
+    return apiRequest(
+      `/collector/lab-assignments/${encodeURIComponent(assignmentId)}/location-consent`,
+      { method: 'POST', body: { granted } }
+    );
+  },
+
+  updateCollectorLocation(assignmentId: string, location: { latitude: number; longitude: number; accuracyM?: number; consentConfirmed: true }): Promise<{ assignmentId: string; recordedAt: string; status: string }> {
+    return apiRequest(
+      `/collector/lab-assignments/${encodeURIComponent(assignmentId)}/location`,
+      { method: 'POST', body: location }
+    );
+  },
+
+  getCollectorPatientPickupLocation(assignmentId: string): Promise<{
+    assignmentId: string;
+    locationSharing: 'LIVE' | 'STALE' | 'NOT_AVAILABLE';
+    location: { latitude: number; longitude: number; accuracyM: number | null; recordedAt: string } | null;
+  }> {
+    return apiRequest(
+      `/collector/lab-assignments/${encodeURIComponent(assignmentId)}/patient-pickup-location`,
+      { method: 'GET' }
+    );
+  },
+
   listLabCollectorRoster(): Promise<Array<{
     id: string; userId: string; fullName: string; isActive: boolean; approvedAt: string | null;
   }>> {
