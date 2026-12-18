@@ -1723,7 +1723,7 @@ export class MedicalRecordsService {
     if (updated.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
     if (input.status === 'SAMPLE_COLLECTED') {
       await prisma.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId } });
-      await prisma.labCollectorAssignment!.update({ where: { id: assignmentId }, data: { patientLocationConsentAt: null, collectorLocationConsentAt: null } });
+      await prisma.labCollectorAssignment!.update({ where: { id: assignmentId }, data: { patientLocationConsentAt: null, patientLocationCiphertext: null, patientLocationRecordedAt: null, collectorLocationConsentAt: null } });
     }
     await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignmentId, details: { action: 'COLLECTOR_STATUS_UPDATED', status: input.status } });
     return { assignmentId, status: input.status, trackingStopped: input.status === 'SAMPLE_COLLECTED' };
