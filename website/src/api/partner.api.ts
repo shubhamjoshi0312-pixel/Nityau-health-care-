@@ -9,7 +9,30 @@ import type {
   ServiceDeliveryMode,
 } from './types';
 
+
+export interface PartnerCredentialRecord {
+  id: string;
+  credentialType: string;
+  status: string;
+  safeFileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  expiresAt?: string | null;
+  reviewedAt?: string | null;
+  rejectionReason?: string | null;
+  supersededAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export const partnerApi = {
+  async listCredentials(): Promise<{ partnerProfileId: string; totalCount: number; items: PartnerCredentialRecord[] }> {
+    return apiRequest('/partner/credentials', { method: 'GET' });
+  },
+
+  async uploadCredential(input: { credentialType: string; fileName: string; mimeType: 'application/pdf' | 'image/png' | 'image/jpeg'; fileContentBase64: string; expiresAt?: string }): Promise<PartnerCredentialRecord> {
+    return apiRequest('/partner/credentials', { method: 'POST', body: input });
+  },
   async getOwnProfile(): Promise<MarketplacePartnerSummary> {
     return apiRequest<MarketplacePartnerSummary>('/partner/marketplace/profile', {
       method: 'GET',
