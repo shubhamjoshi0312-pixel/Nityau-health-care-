@@ -1208,6 +1208,26 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
                           })}`
                         : ''}
                     </small>
+                    {(sample.collectorName || sample.collectorMobile) && (
+                      <div
+                        style={{
+                          marginTop: '0.45rem',
+                          padding: '0.55rem 0.7rem',
+                          borderRadius: '0.45rem',
+                          background: 'var(--nitya-surface, #f3f7f4)',
+                          fontSize: '0.88rem',
+                        }}
+                      >
+                        <strong>{t('सैंपल कलेक्टर:', 'Sample collector:')}</strong>{' '}
+                        {sample.collectorName || t('नाम उपलब्ध नहीं', 'Name unavailable')}
+                        {sample.collectorMobile && (
+                          <div>
+                            <strong>{t('संपर्क नंबर:', 'Contact number:')}</strong>{' '}
+                            <a href={`tel:${sample.collectorMobile}`}>{sample.collectorMobile}</a>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {sample.statusReason && (
                       <div
                         style={{
