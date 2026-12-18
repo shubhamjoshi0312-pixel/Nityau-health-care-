@@ -93,7 +93,8 @@ data class RemoteLabCollectorAssignment(
   val status: String,
   val createdAt: String,
   val trackingStoppedAt: String? = null,
-  val collectorName: String? = null
+  val collectorName: String? = null,
+  val collectorLocationConsent: Boolean = false
 )
 
 data class RemoteLabCollectorLocation(
@@ -109,7 +110,8 @@ data class RemoteLabCollectorTracking(
   val locationSharing: String,
   val collectorName: String?,
   val location: RemoteLabCollectorLocation?,
-  val etaMinutes: Int? = null
+  val etaMinutes: Int? = null,
+  val patientLocationConsent: Boolean = false
 )
 
 data class RemoteLabDashboardSummary(
@@ -850,7 +852,8 @@ class BackendMedicalRecordsRepository(
             bookingId = item.optString("bookingId"),
             status = item.optString("status"),
             createdAt = item.optString("createdAt"),
-            trackingStoppedAt = item.optString("trackingStoppedAt").takeIf { it.isNotBlank() && it != "null" }
+            trackingStoppedAt = item.optString("trackingStoppedAt").takeIf { it.isNotBlank() && it != "null" },
+            collectorLocationConsent = item.optBoolean("collectorLocationConsent", false)
           ))
         }
       }
@@ -953,7 +956,8 @@ class BackendMedicalRecordsRepository(
       locationSharing = json.optString("locationSharing", "NOT_AVAILABLE"),
       collectorName = json.optString("collectorName").takeIf { it.isNotBlank() && it != "null" },
       location = location,
-      etaMinutes = if (json.isNull("etaMinutes")) null else json.optInt("etaMinutes")
+      etaMinutes = if (json.isNull("etaMinutes")) null else json.optInt("etaMinutes"),
+      patientLocationConsent = json.optBoolean("patientLocationConsent", false)
     )
   }
 

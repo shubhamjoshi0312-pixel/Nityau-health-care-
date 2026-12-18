@@ -1500,6 +1500,7 @@ export class MedicalRecordsService {
       status: assignment.status,
       createdAt: assignment.createdAt instanceof Date ? assignment.createdAt.toISOString() : String(assignment.createdAt),
       trackingStoppedAt: assignment.trackingStoppedAt ? (assignment.trackingStoppedAt instanceof Date ? assignment.trackingStoppedAt.toISOString() : String(assignment.trackingStoppedAt)) : null,
+      collectorLocationConsent: Boolean(assignment.collectorLocationConsentAt),
     }));
   }
 
@@ -1849,12 +1850,12 @@ export class MedicalRecordsService {
     const assignment = booking?.labCollectorAssignment;
     if (!booking || !assignment) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'No collector assignment found.', 404);
     if (!assignment.collectorLocationConsentAt || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
-      return { assignmentId: assignment.id, status: assignment.status, locationSharing: 'NOT_AVAILABLE', collectorName: assignment.staffMembership.user.fullName, location: null, etaMinutes: null };
+      return { assignmentId: assignment.id, status: assignment.status, locationSharing: 'NOT_AVAILABLE', collectorName: assignment.staffMembership.user.fullName, location: null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt) };
     }
     const latest = assignment.locations[0];
     const locationAgeMs = latest ? Date.now() - latest.recordedAt.getTime() : Number.POSITIVE_INFINITY;
     const fresh = Boolean(latest) && locationAgeMs >= 0 && locationAgeMs <= 2 * 60 * 1000;
-    return { assignmentId: assignment.id, status: assignment.status, locationSharing: fresh ? 'LIVE' : 'STALE', collectorName: assignment.staffMembership.user.fullName, location: fresh ? { latitude: Number(latest.latitude), longitude: Number(latest.longitude), accuracyM: latest.accuracyM ? Number(latest.accuracyM) : null, recordedAt: latest.recordedAt.toISOString() } : null, etaMinutes: null };
+    return { assignmentId: assignment.id, status: assignment.status, locationSharing: fresh ? 'LIVE' : 'STALE', collectorName: assignment.staffMembership.user.fullName, location: fresh ? { latitude: Number(latest.latitude), longitude: Number(latest.longitude), accuracyM: latest.accuracyM ? Number(latest.accuracyM) : null, recordedAt: latest.recordedAt.toISOString() } : null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt) };
   }
 
   async updateLabSampleStatus(

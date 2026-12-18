@@ -51,6 +51,10 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
     when (val result = repo.listMyCollectorAssignments()) {
       is BackendApiResult.Success -> {
         assignments = result.data
+        // Restore the server-recorded consent after process recreation so an existing share can be stopped.
+        sharingId = result.data.firstOrNull {
+          it.collectorLocationConsent && it.status in setOf("ACCEPTED", "EN_ROUTE", "ARRIVED")
+        }?.id
         val fresh = mutableMapOf<String, RemoteLabCollectorLocation>()
         result.data.filter { it.status in setOf("ACCEPTED", "EN_ROUTE", "ARRIVED") }.forEach { row ->
           when (val loc = repo.getCollectorPatientPickupLocation(row.id)) {
@@ -157,7 +161,10 @@ fun PatientLabCollectorTrackingCard(bookingId: String, isHindi: Boolean, backend
 
   suspend fun refresh() {
     when (val result = repo.getPatientCollectorTracking(bookingId)) {
-      is BackendApiResult.Success -> tracking = result.data
+      is BackendApiResult.Success -> {
+        tracking = result.data
+        gpsConsent = result.data.patientLocationConsent
+      }
       is BackendApiResult.Unauthorized -> onSessionExpired()
       else -> tracking = null
     }
