@@ -18,6 +18,7 @@ import { homeCareService } from './modules/home-care/home-care.service.js';
 import { staffAvailabilityService } from './modules/staff-availability/staff-availability.service.js';
 import { homeCareAssignmentController } from './modules/home-care-assignment/home-care-assignment.controller.js';
 import { homeCareAttendanceService } from './modules/home-care-attendance/home-care-attendance.service.js';
+import { homeCareShiftApprovalService } from './modules/home-care-attendance/home-care-shift-approval.service.js';
 import { homeCareCareTaskService } from './modules/home-care-care-task/home-care-care-task.service.js';
 import {
   adminMarketplaceRouter,
@@ -319,7 +320,31 @@ export function createApp(): Express {
       homeCareAssignmentController.rejectAssignment(req, res, next)
   );
 
-  // 5. Shift Attendance Start/End OTP Routes
+
+  // Patient-controlled in-app shift approval requests (SMS OTP is not used).
+  app.post(
+    '/api/v1/staff/home-care/assignments/:assignmentId/approval-request',
+    authenticateToken,
+    requireRole(...CLINICAL_STAFF_ROLES),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const action = req.body?.action;
+        if (action !== 'START' && action !== 'END') {
+          throw AppError.validation('action must be START or END');
+        }
+        const result = await homeCareShiftApprovalService.requestByStaff(
+          req.user!.id,
+          req.params.assignmentId as string,
+          action
+        );
+        sendSuccess(res, result, 201);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // 5. Legacy Shift Attendance OTP Routes (kept until all clients migrate)
   app.post(
     '/api/v1/staff/home-care/assignments/:assignmentId/start-otp/request',
     authenticateToken,
