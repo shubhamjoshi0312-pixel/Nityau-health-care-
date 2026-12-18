@@ -425,7 +425,7 @@ export interface DatabaseClient {
       data: Partial<
         Pick<
           HomeCareAssignmentEntity,
-          'status' | 'rejectionReason' | 'acceptedAt' | 'rejectedAt'
+          'status' | 'rejectionReason' | 'acceptedAt' | 'rejectedAt' | 'taskPolicyVersion'
         >
       >;
     }): Promise<HomeCareAssignmentEntity>;
@@ -474,6 +474,10 @@ export interface DatabaseClient {
           | 'completionNotes'
           | 'skippedReason'
           | 'completedByUserId'
+          | 'policyVersion'
+          | 'isRequired'
+          | 'clinicalReviewedAt'
+          | 'clinicalReviewedByUserId'
           | 'startedAt'
           | 'completedAt'
         >
