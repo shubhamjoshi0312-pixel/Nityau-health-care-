@@ -57,7 +57,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     } finally {
       setDashboardLoading(false);
     }
-  }, [user?.id, user?.role, t]);
+  }, [user, t]);
 
   useEffect(() => {
     if (!user || user.role !== 'PATIENT') {
@@ -232,7 +232,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 const progress = getBookingProgress(booking);
                 return (
                   <article key={booking.id} style={{ border: '1px solid var(--nitya-border)', borderRadius: '0.75rem', padding: '0.8rem', marginBottom: '0.65rem' }}>
-                    <strong>{booking.serviceSummary?.serviceNameHi && user ? booking.serviceSummary.serviceNameHi : booking.serviceSummary?.serviceNameEn || booking.partnerCategorySnapshot}</strong>
+                    <strong>{t(booking.serviceSummary?.serviceNameHi || booking.partnerCategorySnapshot, booking.serviceSummary?.serviceNameEn || booking.partnerCategorySnapshot)}</strong>
                     <p style={{ margin: '0.25rem 0', fontSize: '0.85rem', color: 'var(--nitya-text-secondary)' }}>#{booking.id.slice(0, 8)}</p>
                     <div role="progressbar" aria-label={t(progress.hi, progress.en)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} style={{ height: '0.55rem', background: 'var(--nitya-soft-sage)', borderRadius: '99px', overflow: 'hidden', margin: '0.55rem 0' }}>
                       <div style={{ width: `${progress.percent}%`, height: '100%', background: 'var(--nitya-primary)', borderRadius: '99px' }} />
