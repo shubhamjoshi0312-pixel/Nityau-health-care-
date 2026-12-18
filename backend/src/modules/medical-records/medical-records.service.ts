@@ -35,6 +35,7 @@ import {
   uploadPatientMedicalRecordSchema,
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
+import { hasCompletedLabSampleProcessingCycle } from './lab-sample-workflow.js';
 
 const ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES = new Set<PartnerCategory>([
   PartnerCategory.DOCTOR,
@@ -1351,18 +1352,18 @@ export class MedicalRecordsService {
       const allowedNext: Record<string, string[]> = {
         SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
         RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
-        PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+        PROCESSING: ['RECOLLECTION_REQUIRED', 'REJECTED'],
         RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
         REPORT_READY: [],
         REJECTED: [],
       };
       if (
         !existingSample &&
-        !['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED', 'REJECTED'].includes(input.status)
+        !['SAMPLE_COLLECTED'].includes(input.status)
       ) {
         throw new AppError(
           ErrorCodes.CONFLICT,
-          'A new sample must be recorded as collected, recollection-required, or rejected with a clinical reason.',
+          'A new sample must first be recorded as collected.',
           409
         );
       }
@@ -1375,7 +1376,9 @@ export class MedicalRecordsService {
       }
       const resolvedSampleType = input.sampleType ?? existingSample?.sampleType;
       const resolvedCollectionMode =
-        input.collectionMode ?? existingSample?.collectionMode ?? 'HOME_COLLECTION';
+        currentBooking.deliveryMode === 'CLINIC_OR_FACILITY'
+          ? 'LAB_WALK_IN'
+          : 'HOME_COLLECTION';
       if (!resolvedSampleType) {
         throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Sample type is required.', 422);
       }
@@ -1472,9 +1475,11 @@ export class MedicalRecordsService {
             ? this.encryptSampleField(collectorMobileInput)
             : existingSample?.collectorMobileEncrypted ?? this.encryptSampleField(existingSample?.collectorMobile),
         collectionAddressEncrypted:
-          input.collectionAddress !== undefined
-            ? this.encryptSampleField(input.collectionAddress)
-            : existingSample?.collectionAddressEncrypted ?? this.encryptSampleField(existingSample?.collectionAddress ?? currentBooking.serviceAddressLine ?? null),
+          resolvedCollectionMode === 'LAB_WALK_IN'
+            ? null
+            : input.collectionAddress !== undefined
+              ? this.encryptSampleField(input.collectionAddress)
+              : existingSample?.collectionAddressEncrypted ?? this.encryptSampleField(existingSample?.collectionAddress ?? currentBooking.serviceAddressLine ?? null),
         collectionNotesEncrypted:
           input.notes !== undefined
             ? this.encryptSampleField(input.notes)
@@ -1611,6 +1616,14 @@ export class MedicalRecordsService {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
         'Record sample collection, receipt at the laboratory, and processing before uploading the report.',
+        422
+      );
+    }
+    const sampleEventStatuses = this.parseSampleEventHistory(sampleTracking.eventHistoryJson).map((event) => event.status);
+    if (!hasCompletedLabSampleProcessingCycle(sampleEventStatuses)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A lab report requires a verified collection, lab receipt, and processing sequence for the current sample.',
         422
       );
     }
