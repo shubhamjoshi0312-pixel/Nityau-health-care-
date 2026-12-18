@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 15
     env:
       HRIDU_GEMINI_KEY_AVAILABLE: ${{ secrets.GEMINI_API_KEY != '' }}
+      # Gemini CLI requires an explicit trust decision in non-interactive CI.
+      GEMINI_CLI_TRUST_WORKSPACE: "true"
     steps:
       - name: Explain missing Gemini credential
         if: env.HRIDU_GEMINI_KEY_AVAILABLE != 'true'
