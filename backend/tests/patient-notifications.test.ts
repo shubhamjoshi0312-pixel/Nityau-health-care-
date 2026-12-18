@@ -83,6 +83,7 @@ describe('Patient notification inbox access control', () => {
         targetType: 'MARKETPLACE_BOOKING',
         targetId: 'booking-001',
         dedupeKey: 'notification-test:booking-001',
+        readAt: null,
       },
     });
 
@@ -106,6 +107,7 @@ describe('Patient notification inbox access control', () => {
         bodyHi: 'भुगतान सत्यापित हो गया।',
         bodyEn: 'Payment verified.',
         dedupeKey: 'notification-test:patient-002-payment',
+        readAt: null,
       },
     });
 
@@ -140,6 +142,7 @@ describe('Patient notification inbox access control', () => {
         bodyHi: 'रिपोर्ट तैयार है।',
         bodyEn: 'Your report is ready.',
         dedupeKey: 'notification-test:patient-002-report',
+        readAt: null,
       },
     });
     const allRead = await request(app)
