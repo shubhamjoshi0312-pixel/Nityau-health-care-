@@ -164,20 +164,38 @@ fun PatientLabCollectorTrackingCard(bookingId: String, isHindi: Boolean, backend
   }
   LaunchedEffect(bookingId) { while (true) { refresh(); delay(15_000L) } }
 
+  DisposableEffect(gpsConsent) {
+    if (!gpsConsent || !locationPermissionGranted(context)) return@DisposableEffect onDispose { }
+    val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    val listener = object : LocationListener {
+      override fun onLocationChanged(location: Location) {
+        scope.launch {
+          when (val result = repo.updatePatientPickupLocation(bookingId, location.latitude, location.longitude, location.accuracy.toDouble())) {
+            is BackendApiResult.Unauthorized -> onSessionExpired()
+            is BackendApiResult.Success -> error = null
+            else -> error = if (isHindi) "आपकी GPS अपडेट नहीं हुई।" else "Your GPS location update failed."
+          }
+        }
+      }
+      @Deprecated("Deprecated by Android") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+      override fun onProviderEnabled(provider: String) = Unit
+      override fun onProviderDisabled(provider: String) { error = if (isHindi) "डिवाइस GPS बंद है।" else "Device GPS is off." }
+    }
+    try {
+      val provider = if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
+      manager.requestLocationUpdates(provider, 10_000L, 0f, listener, Looper.getMainLooper())
+    } catch (_: SecurityException) { error = if (isHindi) "GPS अनुमति हट गई।" else "GPS permission was revoked." }
+    onDispose { runCatching { manager.removeUpdates(listener) } }
+  }
+
   val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
     val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
     if (granted) scope.launch {
       busy = true
       when (val consent = repo.setPatientCollectorLocationConsent(bookingId, true)) {
         is BackendApiResult.Success -> {
-          val location = latestDeviceLocation(context)
-          if (location != null) {
-            when (val update = repo.updatePatientPickupLocation(bookingId, location.latitude, location.longitude, location.accuracy.toDouble())) {
-              is BackendApiResult.Success -> { gpsConsent = true; error = null }
-              is BackendApiResult.Unauthorized -> onSessionExpired()
-              else -> error = if (isHindi) "GPS साझा नहीं हुई।" else "Could not share GPS."
-            }
-          } else error = if (isHindi) "वर्तमान GPS नहीं मिली। Location चालू करके दोबारा प्रयास करें।" else "Current GPS unavailable. Enable location and retry."
+          gpsConsent = true
+          error = null
         }
         is BackendApiResult.Unauthorized -> onSessionExpired()
         else -> error = if (isHindi) "GPS अनुमति सेव नहीं हुई।" else "Could not save GPS consent."
@@ -205,13 +223,3 @@ fun PatientLabCollectorTrackingCard(bookingId: String, isHindi: Boolean, backend
   }
 }
 
-private fun latestDeviceLocation(context: Context): Location? {
-  if (!locationPermissionGranted(context)) return null
-  val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-  return try {
-    val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    val providers = if (fine) listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER) else listOf(LocationManager.NETWORK_PROVIDER)
-    providers.firstNotNullOfOrNull { provider -> if (manager.isProviderEnabled(provider)) manager.getLastKnownLocation(provider) else null }
-      ?.takeIf { System.currentTimeMillis() - it.time in 0..120_000L }
-  } catch (_: SecurityException) { null }
-}
