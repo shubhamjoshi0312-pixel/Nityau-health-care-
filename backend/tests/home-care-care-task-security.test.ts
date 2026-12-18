@@ -289,4 +289,104 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
     assert.strictEqual(badInputRes.body.success, false);
     assert.strictEqual(badInputRes.body.error.code, 'VALIDATION_ERROR');
   });
+
+  // ==========================================================================
+  // OBJECTIVE 8: PATIENT-CONTROLLED SHIFT APPROVAL PERSISTENCE CONSTRAINTS
+  // ==========================================================================
+
+  test('Approval persistence: enforce assignment and user foreign keys', async () => {
+    const { assignmentId } = await setupAcceptedAssignmentOnly();
+    const base = {
+      assignmentId,
+      patientUserId: 'patient-uuid-5555',
+      staffUserId: 'nurse-uuid-1111',
+      action: 'START',
+      status: 'PENDING',
+      requestHash: 'approval-hash-fk-check',
+      expiresAt: new Date(Date.now() + 5 * 60_000),
+    };
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, assignmentId: 'missing-assignment' },
+      }),
+      { code: 'P2003' }
+    );
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, requestHash: 'approval-hash-missing-patient', patientUserId: 'missing-patient' },
+      }),
+      { code: 'P2003' }
+    );
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, requestHash: 'approval-hash-missing-staff', staffUserId: 'missing-staff' },
+      }),
+      { code: 'P2003' }
+    );
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, requestHash: 'approval-hash-missing-decider', decidedByUserId: 'missing-decider' },
+      }),
+      { code: 'P2003' }
+    );
+  });
+
+  test('Approval persistence: allow only one pending request per assignment/action and allow a fresh request after rejection', async () => {
+    const { assignmentId } = await setupAcceptedAssignmentOnly();
+    const base = {
+      assignmentId,
+      patientUserId: 'patient-uuid-5555',
+      staffUserId: 'nurse-uuid-1111',
+      action: 'START',
+      expiresAt: new Date(Date.now() + 5 * 60_000),
+    };
+
+    await testPrismaAdapter.homeCareShiftApprovalRequest.create({
+      data: { ...base, status: 'PENDING', requestHash: 'approval-pending-first' },
+    });
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, status: 'PENDING', requestHash: 'approval-pending-duplicate' },
+      }),
+      { code: 'P2002' }
+    );
+
+    await testPrismaAdapter.homeCareShiftApprovalRequest.create({
+      data: { ...base, status: 'REJECTED', requestHash: 'approval-rejected-second' },
+    });
+
+    const nextPending = await testPrismaAdapter.homeCareShiftApprovalRequest.create({
+      data: { ...base, status: 'PENDING', requestHash: 'approval-pending-after-rejection' },
+    });
+    assert.strictEqual(nextPending.status, 'PENDING');
+  });
+
+  test('Approval persistence: request hash remains globally unique', async () => {
+    const { assignmentId } = await setupAcceptedAssignmentOnly();
+    const base = {
+      assignmentId,
+      patientUserId: 'patient-uuid-5555',
+      staffUserId: 'nurse-uuid-1111',
+      status: 'REJECTED',
+      expiresAt: new Date(Date.now() + 5 * 60_000),
+      requestHash: 'approval-hash-must-be-unique',
+    };
+
+    await testPrismaAdapter.homeCareShiftApprovalRequest.create({
+      data: { ...base, action: 'START' },
+    });
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, action: 'END' },
+      }),
+      { code: 'P2002' }
+    );
+  });
+
 });
