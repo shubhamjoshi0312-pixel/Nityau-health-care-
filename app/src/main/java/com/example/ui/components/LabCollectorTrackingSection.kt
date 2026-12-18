@@ -183,7 +183,7 @@ fun PatientLabCollectorTrackingCard(bookingId: String, isHindi: Boolean, backend
     }
     try {
       val provider = if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
-      manager.requestLocationUpdates(provider, 10_000L, 0f, listener, Looper.getMainLooper())
+      manager.requestLocationUpdates(provider, 12_000L, 0f, listener, Looper.getMainLooper())
     } catch (_: SecurityException) { error = if (isHindi) "GPS अनुमति हट गई।" else "GPS permission was revoked." }
     onDispose { runCatching { manager.removeUpdates(listener) } }
   }
