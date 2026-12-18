@@ -432,3 +432,28 @@ export function decodeAndVerifyMedicalFileBytes(
     checksumSha256,
   };
 }
+
+
+export const createLabStaffMembershipSchema = z.object({
+  staffUserId: z.string().uuid(),
+});
+
+export const assignLabCollectorSchema = z.object({
+  staffMembershipId: z.string().uuid(),
+});
+
+export const collectorAssignmentDecisionSchema = z.object({
+  accept: z.boolean(),
+});
+
+export const collectorLocationUpdateSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracyM: z.number().min(0).max(10000).optional(),
+  consentConfirmed: z.literal(true),
+});
+
+export const patientCollectorLocationConsentSchema = z.object({
+  granted: z.literal(true),
+  consentVersion: z.string().trim().min(1).max(20).default('1.0'),
+});
