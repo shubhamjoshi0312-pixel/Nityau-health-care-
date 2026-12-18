@@ -35,6 +35,7 @@ import {
   uploadPatientMedicalRecordSchema,
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
+import { isAllowedLabSampleTransition } from './lab-sample-workflow.js';
 
 const ELIGIBLE_LAB_REPORT_BOOKING_STATUSES = new Set<string>([
   MarketplaceBookingStatus.CONFIRMED,
@@ -1558,6 +1559,30 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
 
+    if (!isAllowedLabSampleTransition(existingSample?.status ?? null, input.status)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        existingSample
+          ? `Invalid sample status transition: ${existingSample.status} → ${input.status}. Complete the current sample step first.`
+          : 'A new sample must first be recorded as SAMPLE_COLLECTED.',
+        422
+      );
+    }
+
+    const expectedCollectionMode =
+      booking.deliveryMode === 'CLINIC_OR_FACILITY'
+        ? 'LAB_WALK_IN'
+        : 'HOME_COLLECTION';
+    if (input.collectionMode && input.collectionMode !== expectedCollectionMode) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Collection mode must match the patient booking delivery mode.',
+        422
+      );
+    }
+    const resolvedCollectionMode =
+      existingSample?.collectionMode ?? expectedCollectionMode;
+
     const now = new Date();
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
@@ -1577,21 +1602,26 @@ export class MedicalRecordsService {
     };
     const updatedEvents = [...currentEvents, newEvent];
 
+    const isNewCollection =
+      input.status === 'SAMPLE_COLLECTED' &&
+      (!existingSample || existingSample.status === 'RECOLLECTION_REQUIRED');
     const statusTimestamps: Record<string, Date | null> = {
-      collectedAt:
-        input.status === 'SAMPLE_COLLECTED'
-          ? now
-          : existingSample?.collectedAt ?? now,
-      receivedAtLabAt:
-        input.status === 'RECEIVED_AT_LAB'
+      collectedAt: isNewCollection
+        ? now
+        : existingSample?.collectedAt ?? null,
+      receivedAtLabAt: isNewCollection
+        ? null
+        : input.status === 'RECEIVED_AT_LAB'
           ? now
           : existingSample?.receivedAtLabAt ?? null,
-      processingStartedAt:
-        input.status === 'PROCESSING'
+      processingStartedAt: isNewCollection
+        ? null
+        : input.status === 'PROCESSING'
           ? now
           : existingSample?.processingStartedAt ?? null,
-      reportReadyAt:
-        input.status === 'REPORT_READY'
+      reportReadyAt: isNewCollection
+        ? null
+        : input.status === 'REPORT_READY'
           ? now
           : existingSample?.reportReadyAt ?? null,
       recollectionRequiredAt:
@@ -1611,9 +1641,7 @@ export class MedicalRecordsService {
             sampleType: input.sampleType,
             sampleBarcode: normalizedBarcode,
             collectionMode:
-              input.collectionMode ??
-              existingSample.collectionMode ??
-              'HOME_COLLECTION',
+              resolvedCollectionMode,
             collectorName:
               input.collectorName ?? existingSample.collectorName ?? null,
             collectorMobile:
@@ -1644,7 +1672,7 @@ export class MedicalRecordsService {
             patientUserId: patient.userId,
             sampleType: input.sampleType,
             sampleBarcode: normalizedBarcode,
-            collectionMode: input.collectionMode ?? 'HOME_COLLECTION',
+            collectionMode: resolvedCollectionMode,
             collectorName: input.collectorName ?? null,
             collectorMobile: input.collectorMobile ?? null,
             collectionAddress:
@@ -1777,6 +1805,22 @@ export class MedicalRecordsService {
       );
     }
 
+    const existingSample = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    const reportUploadAllowed =
+      existingSample?.status === 'PROCESSING' ||
+      (existingSample?.status === 'REPORT_READY' && input.replaceExisting);
+    if (!reportUploadAllowed) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        existingSample
+          ? 'A lab report can be uploaded only after the sample reaches PROCESSING. A report already marked ready can only be replaced explicitly.'
+          : 'Record sample collection, lab receipt, and processing before uploading a report.',
+        422
+      );
+    }
+
     const safeFileName = sanitizeMedicalFileName(input.fileName, input.mimeType);
     const { fileBuffer, fileSizeBytes, checksumSha256 } =
       decodeAndVerifyMedicalFileBytes(input.fileContentBase64, input.mimeType);
@@ -1886,10 +1930,7 @@ export class MedicalRecordsService {
       },
     });
 
-    // Automatically advance or initialize the booking's LabSampleTracking to REPORT_READY
-    const existingSample = await prisma.labSampleTracking.findUnique({
-      where: { marketplaceBookingId: booking.id },
-    });
+    // Advance the already validated processing record to REPORT_READY.
     const now = new Date();
     const resolvedBarcode = (
       input.sampleBarcode ||
@@ -1922,7 +1963,6 @@ export class MedicalRecordsService {
             sampleType: resolvedSampleType,
             status: 'REPORT_READY',
             statusReason: null,
-            collectedAt: existingSample.collectedAt ?? now,
             reportReadyAt: now,
             eventHistoryJson: JSON.stringify([
               ...currentEvents,
@@ -1931,23 +1971,7 @@ export class MedicalRecordsService {
             updatedByUserId: userId,
           },
         })
-      : await prisma.labSampleTracking.create({
-          data: {
-            marketplaceBookingId: booking.id,
-            partnerProfileId: labProfile.id,
-            patientId: patient.id,
-            patientUserId: patient.userId,
-            sampleType: resolvedSampleType,
-            sampleBarcode: resolvedBarcode,
-            collectionMode: 'HOME_COLLECTION',
-            collectionAddress: booking.serviceAddressLine ?? null,
-            status: 'REPORT_READY',
-            collectedAt: now,
-            reportReadyAt: now,
-            eventHistoryJson: JSON.stringify([reportReadyEvent]),
-            updatedByUserId: userId,
-          },
-        });
+;
 
     await prisma.medicalDocumentAccessLog.create({
       data: {
