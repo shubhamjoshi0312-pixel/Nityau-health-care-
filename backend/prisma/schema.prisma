@@ -1319,6 +1319,7 @@ model LabPartnerStaff {
   approvedAt            DateTime?      @db.Timestamptz(3)
   createdAt             DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime       @updatedAt @db.Timestamptz(3)
+  assignments           LabCollectorAssignment[]
 
   @@unique([partnerProfileId, userId])
   @@index([userId, isActive])
