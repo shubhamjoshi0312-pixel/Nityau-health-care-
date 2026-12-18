@@ -11,6 +11,7 @@ import { env } from './config/env.js';
 import { checkDatabaseReadiness } from './database/prisma.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { medicalRecordsRouter } from './modules/medical-records/medical-records.routes.js';
+import { partnerCredentialsRouter } from './modules/partner-credentials/partner-credentials.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { patientRouter } from './modules/patient/patient.routes.js';
 import { adminWebRouter } from './web/admin/admin-web.routes.js';
@@ -80,7 +81,7 @@ export function createApp(): Express {
 
   // Allow bounded base64 payloads for medical documents and lab reports only.
   app.use(
-    ['/api/v1/patient/medical-records', '/api/v1/partner/medical-records/lab-reports'],
+    ['/api/v1/patient/medical-records', '/api/v1/partner/medical-records/lab-reports', '/api/v1/partner/credentials'],
     express.json({ limit: '16mb' })
   );
 
@@ -142,6 +143,7 @@ export function createApp(): Express {
   // 0. Authentication & Session Routes (/register, /login, /me, /logout)
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1', medicalRecordsRouter);
+  app.use('/api/v1', partnerCredentialsRouter);
 
   // 0A. Privacy, DPDP, Patient Data Rights & Account Lifecycle Routes
   app.use('/api/v1/privacy', publicPrivacyRouter);
