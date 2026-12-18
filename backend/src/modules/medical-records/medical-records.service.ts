@@ -1586,14 +1586,46 @@ export class MedicalRecordsService {
     });
     if (!membership) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Collector is not an active, approved member of this laboratory.', 403);
     try {
-      const assignment = await prisma.labCollectorAssignment!.create({
-        data: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, assignedByUserId: userId },
-        select: { id: true, bookingId: true, status: true, createdAt: true, staffMembership: { select: { user: { select: { fullName: true } } } } },
-      });
-      await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignment.id, details: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, action: 'COLLECTOR_ASSIGNED' } });
+      const existing = await prisma.labCollectorAssignment!.findUnique({ where: { bookingId } });
+      let assignment: any;
+      if (existing) {
+        if (!['DECLINED', 'CANCELLED', 'EXPIRED'].includes(existing.status)) {
+          throw new AppError(ErrorCodes.CONFLICT, 'This booking already has an active or completed collector assignment.', 409);
+        }
+        const reopened = await prisma.labCollectorAssignment!.updateMany({
+          where: { id: existing.id, status: existing.status, trackingStoppedAt: existing.trackingStoppedAt },
+          data: {
+            staffMembershipId: membership.id,
+            assignedByUserId: userId,
+            status: 'ASSIGNED',
+            patientLocationConsentAt: null,
+            patientLocationCiphertext: null,
+            patientLocationRecordedAt: null,
+            collectorLocationConsentAt: null,
+            acceptedAt: null,
+            declinedAt: null,
+            enRouteAt: null,
+            arrivedAt: null,
+            sampleCollectedAt: null,
+            trackingStoppedAt: null,
+          },
+        });
+        if (reopened.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh and retry.', 409);
+        await prisma.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId: existing.id } });
+        assignment = await prisma.labCollectorAssignment!.findUnique({
+          where: { id: existing.id },
+          include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
+        });
+      } else {
+        assignment = await prisma.labCollectorAssignment!.create({
+          data: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, assignedByUserId: userId },
+          select: { id: true, bookingId: true, status: true, createdAt: true, staffMembership: { select: { user: { select: { fullName: true } } } } },
+        });
+      }
+      await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignment.id, details: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, action: existing ? 'COLLECTOR_REASSIGNED' : 'COLLECTOR_ASSIGNED' } });
       return assignment;
     } catch (error) {
-      if ((error as { code?: string })?.code === 'P2002') throw new AppError(ErrorCodes.CONFLICT, 'This booking already has an assignment or the collector is assigned to another active booking.', 409);
+      if ((error as { code?: string })?.code === 'P2002') throw new AppError(ErrorCodes.CONFLICT, 'This collector is already assigned to another active booking.', 409);
       throw error;
     }
   }
