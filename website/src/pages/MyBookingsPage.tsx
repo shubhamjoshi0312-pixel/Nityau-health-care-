@@ -779,8 +779,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           />
           <p style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
             {t(
-              'UTR जमा करने के बाद भुगतान वित्त एडमिन के सत्यापन तक लंबित रहेगा।',
-              'After UTR submission, payment remains pending until Finance Admin verifies it.'
+              'कृपया भुगतान करने से पहले आयुव्द्वार के आधिकारिक भुगतान निर्देशों की प्रतीक्षा करें।',
+              'Please wait for official AYUVDWAR payment instructions before making any payment.'
             )}
           </p>
           <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
