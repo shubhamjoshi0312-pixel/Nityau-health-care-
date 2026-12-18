@@ -23,127 +23,6 @@ enum class MedicalRecordCategoryOption(
       entries.firstOrNull { it.apiCode.equals(code?.trim(), ignoreCase = true) } ?: OTHER
   }
 
-  suspend fun listMyCollectorAssignments(): BackendApiResult<List<RemoteLabCollectorAssignment>> {
-    return backendClient.executeJsonRequest(
-      method = "GET",
-      path = "/api/v1/collector/lab-assignments",
-      requiresAuth = true
-    ) { json ->
-      val items = json.optJSONArray("items") ?: json.optJSONArray("assignments") ?: JSONArray()
-      buildList {
-        for (i in 0 until items.length()) {
-          val item = items.optJSONObject(i) ?: continue
-          add(RemoteLabCollectorAssignment(
-            id = item.optString("id"),
-            bookingId = item.optString("bookingId"),
-            status = item.optString("status"),
-            createdAt = item.optString("createdAt"),
-            trackingStoppedAt = item.optString("trackingStoppedAt").takeIf { it.isNotBlank() && it != "null" }
-          ))
-        }
-      }
-    }
-  }
-
-  suspend fun respondToCollectorAssignment(assignmentId: String, accept: Boolean): BackendApiResult<Boolean> {
-    val body = JSONObject().put("accept", accept)
-    return backendClient.executeJsonRequest(
-      method = "POST",
-      path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/respond",
-      requiresAuth = true,
-      requestBodyJson = body
-    ) { json -> json.optString("status").isNotBlank() }
-  }
-
-  suspend fun updateCollectorAssignmentStatus(assignmentId: String, status: String): BackendApiResult<Boolean> {
-    require(status in setOf("EN_ROUTE", "ARRIVED", "SAMPLE_COLLECTED"))
-    return backendClient.executeJsonRequest(
-      method = "POST",
-      path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/status",
-      requiresAuth = true,
-      requestBodyJson = JSONObject().put("status", status)
-    ) { json -> json.optString("status").isNotBlank() }
-  }
-
-  suspend fun setCollectorLocationConsent(assignmentId: String, granted: Boolean): BackendApiResult<Boolean> {
-    return backendClient.executeJsonRequest(
-      method = "POST",
-      path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/location-consent",
-      requiresAuth = true,
-      requestBodyJson = JSONObject().put("granted", granted)
-    ) { json -> json.optString("locationSharing").isNotBlank() }
-  }
-
-  suspend fun updateCollectorLocation(assignmentId: String, latitude: Double, longitude: Double, accuracyM: Double?): BackendApiResult<Boolean> {
-    val body = JSONObject().apply {
-      put("latitude", latitude); put("longitude", longitude); put("consentConfirmed", true)
-      if (accuracyM != null && accuracyM.isFinite()) put("accuracyM", accuracyM.coerceIn(0.0, 10000.0))
-    }
-    return backendClient.executeJsonRequest(
-      method = "POST",
-      path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/location",
-      requiresAuth = true,
-      requestBodyJson = body
-    ) { json -> json.optString("recordedAt").isNotBlank() }
-  }
-
-  suspend fun getCollectorPatientPickupLocation(assignmentId: String): BackendApiResult<RemoteLabCollectorTracking> {
-    return backendClient.executeJsonRequest(
-      method = "GET",
-      path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/patient-pickup-location",
-      requiresAuth = true
-    ) { json -> parseCollectorTracking(json) }
-  }
-
-  suspend fun setPatientCollectorLocationConsent(bookingId: String, granted: Boolean): BackendApiResult<Boolean> {
-    return backendClient.executeJsonRequest(
-      method = "POST",
-      path = "/api/v1/patient/lab-bookings/${encodeParam(bookingId)}/collector-location-consent",
-      requiresAuth = true,
-      requestBodyJson = JSONObject().put("granted", granted)
-    ) { json -> json.optString("locationSharing").isNotBlank() }
-  }
-
-  suspend fun updatePatientPickupLocation(bookingId: String, latitude: Double, longitude: Double, accuracyM: Double?): BackendApiResult<Boolean> {
-    val body = JSONObject().apply {
-      put("latitude", latitude); put("longitude", longitude); put("consentConfirmed", true)
-      if (accuracyM != null && accuracyM.isFinite()) put("accuracyM", accuracyM.coerceIn(0.0, 10000.0))
-    }
-    return backendClient.executeJsonRequest(
-      method = "POST",
-      path = "/api/v1/patient/lab-bookings/${encodeParam(bookingId)}/collector-pickup-location",
-      requiresAuth = true,
-      requestBodyJson = body
-    ) { json -> json.optString("recordedAt").isNotBlank() }
-  }
-
-  suspend fun getPatientCollectorTracking(bookingId: String): BackendApiResult<RemoteLabCollectorTracking> {
-    return backendClient.executeJsonRequest(
-      method = "GET",
-      path = "/api/v1/patient/lab-bookings/${encodeParam(bookingId)}/collector-tracking",
-      requiresAuth = true
-    ) { json -> parseCollectorTracking(json) }
-  }
-
-  private fun parseCollectorTracking(json: JSONObject): RemoteLabCollectorTracking {
-    val locationJson = json.optJSONObject("location")
-    val location = if (locationJson == null || locationJson.isNull("latitude") || locationJson.isNull("longitude")) null else {
-      RemoteLabCollectorLocation(
-        latitude = locationJson.optDouble("latitude"),
-        longitude = locationJson.optDouble("longitude"),
-        accuracyM = if (locationJson.isNull("accuracyM")) null else locationJson.optDouble("accuracyM"),
-        recordedAt = locationJson.optString("recordedAt")
-      )
-    }
-    return RemoteLabCollectorTracking(
-      assignmentId = json.optString("assignmentId"),
-      status = json.optString("status"),
-      locationSharing = json.optString("locationSharing", "NOT_AVAILABLE"),
-      collectorName = json.optString("collectorName").takeIf { it.isNotBlank() && it != "null" },
-      location = location,
-      etaMinutes = if (json.isNull("etaMinutes")) null else json.optInt("etaMinutes")
-    )
-  }
 
 }
 
@@ -955,4 +834,127 @@ class BackendMedicalRecordsRepository(
       )
     }
   }
+
+  suspend fun listMyCollectorAssignments(): BackendApiResult<List<RemoteLabCollectorAssignment>> {
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/collector/lab-assignments",
+      requiresAuth = true
+    ) { json ->
+      val items = json.optJSONArray("items") ?: json.optJSONArray("assignments") ?: JSONArray()
+      buildList {
+        for (i in 0 until items.length()) {
+          val item = items.optJSONObject(i) ?: continue
+          add(RemoteLabCollectorAssignment(
+            id = item.optString("id"),
+            bookingId = item.optString("bookingId"),
+            status = item.optString("status"),
+            createdAt = item.optString("createdAt"),
+            trackingStoppedAt = item.optString("trackingStoppedAt").takeIf { it.isNotBlank() && it != "null" }
+          ))
+        }
+      }
+    }
+  }
+
+  suspend fun respondToCollectorAssignment(assignmentId: String, accept: Boolean): BackendApiResult<Boolean> {
+    val body = JSONObject().put("accept", accept)
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/respond",
+      requiresAuth = true,
+      requestBodyJson = body
+    ) { json -> json.optString("status").isNotBlank() }
+  }
+
+  suspend fun updateCollectorAssignmentStatus(assignmentId: String, status: String): BackendApiResult<Boolean> {
+    require(status in setOf("EN_ROUTE", "ARRIVED", "SAMPLE_COLLECTED"))
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/status",
+      requiresAuth = true,
+      requestBodyJson = JSONObject().put("status", status)
+    ) { json -> json.optString("status").isNotBlank() }
+  }
+
+  suspend fun setCollectorLocationConsent(assignmentId: String, granted: Boolean): BackendApiResult<Boolean> {
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/location-consent",
+      requiresAuth = true,
+      requestBodyJson = JSONObject().put("granted", granted)
+    ) { json -> json.optString("locationSharing").isNotBlank() }
+  }
+
+  suspend fun updateCollectorLocation(assignmentId: String, latitude: Double, longitude: Double, accuracyM: Double?): BackendApiResult<Boolean> {
+    val body = JSONObject().apply {
+      put("latitude", latitude); put("longitude", longitude); put("consentConfirmed", true)
+      if (accuracyM != null && accuracyM.isFinite()) put("accuracyM", accuracyM.coerceIn(0.0, 10000.0))
+    }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/location",
+      requiresAuth = true,
+      requestBodyJson = body
+    ) { json -> json.optString("recordedAt").isNotBlank() }
+  }
+
+  suspend fun getCollectorPatientPickupLocation(assignmentId: String): BackendApiResult<RemoteLabCollectorTracking> {
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/patient-pickup-location",
+      requiresAuth = true
+    ) { json -> parseCollectorTracking(json) }
+  }
+
+  suspend fun setPatientCollectorLocationConsent(bookingId: String, granted: Boolean): BackendApiResult<Boolean> {
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/patient/lab-bookings/${encodeParam(bookingId)}/collector-location-consent",
+      requiresAuth = true,
+      requestBodyJson = JSONObject().put("granted", granted)
+    ) { json -> json.optString("locationSharing").isNotBlank() }
+  }
+
+  suspend fun updatePatientPickupLocation(bookingId: String, latitude: Double, longitude: Double, accuracyM: Double?): BackendApiResult<Boolean> {
+    val body = JSONObject().apply {
+      put("latitude", latitude); put("longitude", longitude); put("consentConfirmed", true)
+      if (accuracyM != null && accuracyM.isFinite()) put("accuracyM", accuracyM.coerceIn(0.0, 10000.0))
+    }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/patient/lab-bookings/${encodeParam(bookingId)}/collector-pickup-location",
+      requiresAuth = true,
+      requestBodyJson = body
+    ) { json -> json.optString("recordedAt").isNotBlank() }
+  }
+
+  suspend fun getPatientCollectorTracking(bookingId: String): BackendApiResult<RemoteLabCollectorTracking> {
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/patient/lab-bookings/${encodeParam(bookingId)}/collector-tracking",
+      requiresAuth = true
+    ) { json -> parseCollectorTracking(json) }
+  }
+
+  private fun parseCollectorTracking(json: JSONObject): RemoteLabCollectorTracking {
+    val locationJson = json.optJSONObject("location")
+    val location = if (locationJson == null || locationJson.isNull("latitude") || locationJson.isNull("longitude")) null else {
+      RemoteLabCollectorLocation(
+        latitude = locationJson.optDouble("latitude"),
+        longitude = locationJson.optDouble("longitude"),
+        accuracyM = if (locationJson.isNull("accuracyM")) null else locationJson.optDouble("accuracyM"),
+        recordedAt = locationJson.optString("recordedAt")
+      )
+    }
+    return RemoteLabCollectorTracking(
+      assignmentId = json.optString("assignmentId"),
+      status = json.optString("status"),
+      locationSharing = json.optString("locationSharing", "NOT_AVAILABLE"),
+      collectorName = json.optString("collectorName").takeIf { it.isNotBlank() && it != "null" },
+      location = location,
+      etaMinutes = if (json.isNull("etaMinutes")) null else json.optInt("etaMinutes")
+    )
+  }
+
 }
