@@ -19,11 +19,11 @@ class GoogleDrivePartnerCredentialStorageProvider
     return googleDriveStorageProvider.uploadPartnerCredential(input);
   }
 
-  async downloadPartnerCredential(input: { driveFileId: string }) {
+  async downloadPartnerCredential(input: { storageObjectKeyEncrypted: string }) {
     return googleDriveStorageProvider.downloadPartnerCredential(input);
   }
 
-  async deletePartnerCredential(input: { driveFileId: string }): Promise<void> {
+  async deletePartnerCredential(input: { storageObjectKeyEncrypted: string }): Promise<void> {
     return googleDriveStorageProvider.deletePartnerCredential(input);
   }
 }
