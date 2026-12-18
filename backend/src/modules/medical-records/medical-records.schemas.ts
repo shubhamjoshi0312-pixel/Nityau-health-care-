@@ -459,7 +459,8 @@ export const patientCollectorLocationConsentSchema = z.object({
 });
 
 export const collectorAssignmentStatusSchema = z.object({
-  status: z.enum(['EN_ROUTE', 'ARRIVED', 'SAMPLE_COLLECTED']),
+  // Sample collection stays disabled until patient doorstep OTP verification exists.
+  status: z.enum(['EN_ROUTE', 'ARRIVED']),
 });
 
 export const collectorLocationConsentSchema = z.object({
