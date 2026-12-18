@@ -795,6 +795,23 @@ adminMarketplaceRouter.post(
         req.params.paymentId as string,
         req.body
       );
+      if (result.booking.paymentStatus === 'CAPTURED_VERIFIED') {
+        await notifyPatientForMarketplaceBooking(result.booking.id, {
+          type: 'PAYMENT_VERIFIED',
+          titleHi: 'भुगतान सत्यापित हो गया',
+          titleEn: 'Payment verified',
+          bodyHi: 'आपका भुगतान सत्यापित हो गया है। अब बुकिंग पार्टनर की पुष्टि के लिए आगे बढ़ेगी।',
+          bodyEn: 'Your payment has been verified. The booking can now proceed for provider confirmation.',
+        }, `payment-verified:${result.entry.id}`);
+      } else if (result.booking.paymentStatus === 'PAYMENT_FAILED') {
+        await notifyPatientForMarketplaceBooking(result.booking.id, {
+          type: 'PAYMENT_REJECTED',
+          titleHi: 'भुगतान सत्यापित नहीं हुआ',
+          titleEn: 'Payment could not be verified',
+          bodyHi: 'आपका भुगतान संदर्भ स्वीकार नहीं हुआ। कृपया सहायता टीम से संपर्क करें।',
+          bodyEn: 'Your payment reference was not accepted. Please contact support for assistance.',
+        }, `payment-rejected:${result.entry.id}`);
+      }
       sendSuccess(res, result, 200);
     } catch (err) {
       next(err);
