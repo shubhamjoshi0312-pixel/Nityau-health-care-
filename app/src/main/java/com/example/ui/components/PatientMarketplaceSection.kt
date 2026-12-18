@@ -1341,7 +1341,7 @@ fun PatientMarketplaceSection(
                 text = if (isHindi)
                   "भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस स्क्रीन पर अभी QR/UPI ID प्रदर्शित नहीं है; किसी व्यक्तिगत खाते में पैसे न भेजें।"
                 else
-                  "Pay only to UPI/bank details officially shared by AYUVDWAR. No QR/UPI ID is configured on this screen yet; do not transfer money to a personal account.",
+                  "Official AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.",
                 fontSize = 12.sp,
                 color = WarningAmber
               )
@@ -1361,6 +1361,7 @@ fun PatientMarketplaceSection(
                 },
                 label = { Text(if (isHindi) "UTR / बैंक ट्रांजैक्शन ID" else "UTR / Bank transaction ID") },
                 singleLine = true,
+                enabled = false,
                 modifier = Modifier.fillMaxWidth().testTag("marketplace_payment_dialog_utr")
               )
             }
@@ -1404,7 +1405,7 @@ fun PatientMarketplaceSection(
                   }
                 }
               },
-              enabled = !isSubmittingAction && paymentDialogUtr.trim().length in 6..64,
+              enabled = false,
               modifier = Modifier.testTag("marketplace_payment_dialog_submit_utr")
             ) {
               Text(if (isHindi) "UTR जमा करें" else "Submit UTR")
