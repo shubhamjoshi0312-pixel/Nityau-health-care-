@@ -3238,6 +3238,13 @@ export class MarketplaceService {
     bookingId: string,
     rawPayload: unknown
   ) {
+    // Fail closed until AYUVDWAR has published a verified collection destination.
+    // This protects both UI clients and direct API callers; partner payout accounts are never collection destinations.
+    throw new AppError(
+      'Official AYUVDWAR collection payment instructions are not configured. UTR submission is temporarily unavailable.',
+      503,
+      ErrorCodes.SERVICE_UNAVAILABLE
+    );
     const input = parseZodOrThrow<ReturnType<typeof submitBookingPaymentSchema.parse>>(
       submitBookingPaymentSchema,
       rawPayload
