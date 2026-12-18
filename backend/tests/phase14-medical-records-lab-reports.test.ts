@@ -1561,6 +1561,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(accepted.status, 200);
     assert.equal(accepted.body.data.status, 'ACCEPTED');
     assert.ok(accepted.body.data.acceptedAt);
+
+    const rejectWithoutReason = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/collector/assignments/${assignmentId}/decision`,
+      { token: collector.token, body: { decision: 'REJECT' } }
+    );
+    assert.equal(rejectWithoutReason.status, 422);
+
+    const duplicateLiveAssignment = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking.id}/collector-assignment`,
+      { token: labOwner.token, body: { collectorUserId: collector.userId } }
+    );
+    assert.equal(duplicateLiveAssignment.status, 409);
   });
 
 });
