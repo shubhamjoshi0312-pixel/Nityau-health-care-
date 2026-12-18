@@ -1737,7 +1737,7 @@ export class MedicalRecordsService {
 
 
 
-  async updatePatientPickupLocation(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
+    async updatePatientPickupLocation(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
     if (role !== UserRole.PATIENT) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the booking patient can share pickup location.', 403);
     const input = parseOrThrowMedicalValidation(patientPickupLocationUpdateSchema, rawBody);
     const booking = await prisma.marketplaceBooking.findFirst({
@@ -1759,10 +1759,22 @@ export class MedicalRecordsService {
       longitude: input.longitude,
       accuracyM: input.accuracyM ?? null,
     }));
-    await prisma.labCollectorAssignment!.update({
-      where: { id: assignment.id },
-      data: { patientLocationCiphertext: ciphertext, patientLocationRecordedAt: now },
+    // Conditional row update locks the consent-bearing assignment row. A revoke
+    // that wins the race makes this update fail; a revoke after it clears the data.
+    const saved = await prisma.$transaction(async (tx) => {
+      const guard = await tx.labCollectorAssignment!.updateMany({
+        where: {
+          id: assignment.id,
+          patientLocationConsentAt: assignment.patientLocationConsentAt,
+          status: { in: ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
+          trackingStoppedAt: null,
+          OR: [{ patientLocationRecordedAt: null }, { patientLocationRecordedAt: { lte: new Date(now.getTime() - 10_000) } }],
+        },
+        data: { patientLocationCiphertext: ciphertext, patientLocationRecordedAt: now },
+      });
+      return guard.count;
     });
+    if (saved !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Pickup-location consent or assignment changed. Refresh and try again.', 409);
     await auditService.record({
       actorId: userId,
       action: AuditAction.PARTNER_PROFILE_UPDATED,
@@ -1835,25 +1847,46 @@ export class MedicalRecordsService {
     return { assignmentId, locationSharing: input.granted ? 'CONSENTED' : 'REVOKED' };
   }
 
-  async updateCollectorLocation(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    async updateCollectorLocation(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
     if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can share location.', 403);
     const input = parseOrThrowMedicalValidation(collectorLocationUpdateSchema, rawBody);
-    const assignment = await prisma.labCollectorAssignment!.findFirst({ where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } } });
-    if (!assignment || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'No active assignment permits location sharing.', 403);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
+    });
+    if (!assignment || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'No active assignment permits location sharing.', 403);
+    }
     if (!assignment.collectorLocationConsentAt) {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Collector must explicitly grant location consent before sharing GPS.', 403);
     }
-    const lastLocation = await prisma.labCollectorLocationUpdate!.findFirst({ where: { assignmentId }, orderBy: { recordedAt: 'desc' } });
     const now = new Date();
-    if (lastLocation && now.getTime() - lastLocation.recordedAt.getTime() < 10_000) {
-      throw new AppError(ErrorCodes.CONFLICT, 'Location updates are limited to one every 10 seconds.', 429);
-    }
-    // GPS telemetry must never advance the collection workflow. The collector
-    // explicitly changes ACCEPTED → EN_ROUTE through the status endpoint.
-    await prisma.labCollectorLocationUpdate!.create({ data: { assignmentId, latitude: input.latitude, longitude: input.longitude, accuracyM: input.accuracyM, recordedAt: now } });
+    const created = await prisma.$transaction(async (tx) => {
+      // This conditional write serializes against consent revocation and
+      // collection completion. If either wins, no location point is stored.
+      const guard = await tx.labCollectorAssignment!.updateMany({
+        where: {
+          id: assignmentId,
+          collectorLocationConsentAt: assignment.collectorLocationConsentAt,
+          status: { in: ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
+          trackingStoppedAt: null,
+        },
+        data: { updatedAt: now },
+      });
+      if (guard.count !== 1) return false;
+      const lastLocation = await tx.labCollectorLocationUpdate!.findFirst({
+        where: { assignmentId }, orderBy: { recordedAt: 'desc' },
+      });
+      if (lastLocation && now.getTime() - lastLocation.recordedAt.getTime() < 10_000) {
+        throw new AppError(ErrorCodes.CONFLICT, 'Location updates are limited to one every 10 seconds.', 429);
+      }
+      await tx.labCollectorLocationUpdate!.create({
+        data: { assignmentId, latitude: input.latitude, longitude: input.longitude, accuracyM: input.accuracyM, recordedAt: now },
+      });
+      return true;
+    });
+    if (!created) throw new AppError(ErrorCodes.CONFLICT, 'Location consent or assignment changed. Refresh before sharing GPS.', 409);
     return { assignmentId, recordedAt: now.toISOString(), status: 'LOCATION_UPDATED' };
   }
-
 
   async updateCollectorAssignmentStatus(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
     if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can update collection progress.', 403);
