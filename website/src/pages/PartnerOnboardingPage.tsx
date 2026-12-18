@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
 import { LabPartnerWorkspace } from '../components/LabPartnerWorkspace';
+import { PartnerCredentialsPanel } from '../components/PartnerCredentialsPanel';
 import type {
   MarketplaceBookingRecord,
   PartnerWorkspaceOverview,
@@ -409,7 +410,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   };
 
   if (user?.role === 'LAB' && workspace?.profile?.verificationStatus === 'VERIFIED_APPROVED') {
-    return <LabPartnerWorkspace />;
+    return <><PartnerCredentialsPanel /><LabPartnerWorkspace /></>;
   }
 
   return (
@@ -752,6 +753,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   </button>
                 </div>
               )}
+
+              <PartnerCredentialsPanel />
 
               {workspace.profile.verificationStatus !== 'VERIFIED_APPROVED' ? (
                 <div className="card" role="status" aria-live="polite">

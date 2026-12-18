@@ -447,6 +447,13 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <div id="marketplace-partners-container" class="table-responsive"></div>
         </div>
 
+        <div id="partner-credential-review-card" class="card hidden">
+          <h3 class="subsection-title">Partner Licence &amp; Credential Evidence (Owner only)</h3>
+          <p class="section-note">Private partner documents. Only the Super Admin can inspect, download, approve, reject, or request changes.</p>
+          <div id="partner-credential-review-feedback" class="inline-alert hidden" role="status"></div>
+          <div id="partner-credential-review-container" class="table-responsive"></div>
+        </div>
+
         <!-- 7B. Service Catalog Approval (SUPER_ADMIN, OPERATIONS_ADMIN, CLINICAL_ADMIN) -->
         <div id="marketplace-services-card" class="card">
           <h3 class="subsection-title">2. Partner Service Catalog Approval Queue</h3>
@@ -2387,6 +2394,12 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         const labSelections = await apiRequest('/api/v1/admin/marketplace/lab-test-selections');
         renderMarketplaceLabTestSelections(labTestsBox, labSelections);
       }
+      if (state.currentUser && state.currentUser.role === 'SUPER_ADMIN') {
+        await loadPartnerCredentialReviewQueue();
+      } else {
+        const credentialCard = document.getElementById('partner-credential-review-card');
+        if (credentialCard) credentialCard.classList.add('hidden');
+      }
       if (caps && caps.canResolveDisputes) {
         renderMarketplaceDisputesTable(disputesBox, data ? data.disputes : []);
       }
@@ -2405,6 +2418,104 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     } catch (err) {
       showInlineAlert('marketplace-feedback', err.message, 'error');
     }
+  }
+
+  async function loadPartnerCredentialReviewQueue() {
+    const card = document.getElementById('partner-credential-review-card');
+    const container = document.getElementById('partner-credential-review-container');
+    if (!card || !container || !state.currentUser || state.currentUser.role !== 'SUPER_ADMIN') return;
+    card.classList.remove('hidden');
+    clearNode(container);
+    try {
+      const result = await apiRequest('/api/v1/admin/partner-credentials?status=PENDING_REVIEW');
+      renderPartnerCredentialReviewQueue(container, result && Array.isArray(result.items) ? result.items : []);
+    } catch (err) {
+      showInlineAlert('partner-credential-review-feedback', err.message, 'error');
+    }
+  }
+
+  function renderPartnerCredentialReviewQueue(container, items) {
+    clearNode(container);
+    showInlineAlert('partner-credential-review-feedback', '', 'info');
+    if (!items.length) {
+      container.appendChild(el('div', 'empty-state', 'No partner credential documents are waiting for review.'));
+      return;
+    }
+    const table = el('table', 'data-table');
+    const head = el('thead');
+    const header = el('tr');
+    ['Partner', 'Category', 'Document', 'Expiry', 'Uploaded', 'Action'].forEach(label => header.appendChild(el('th', '', label)));
+    head.appendChild(header); table.appendChild(head);
+    const body = el('tbody');
+    items.forEach(doc => {
+      const row = el('tr');
+      const profile = doc.partnerProfile || {};
+      row.appendChild(el('td', '', profile.displayName || profile.userId || profile.id || 'Partner'));
+      row.appendChild(el('td', '', profile.partnerCategory || '-'));
+      const fileCell = el('td');
+      fileCell.appendChild(el('div', '', doc.credentialType || '-'));
+      fileCell.appendChild(el('small', '', (doc.safeFileName || 'Document') + ' · ' + (doc.mimeType || '') + ' · ' + Math.ceil(Number(doc.fileSizeBytes || 0) / 1024) + ' KB'));
+      row.appendChild(fileCell);
+      row.appendChild(el('td', '', doc.expiresAt ? new Date(doc.expiresAt).toLocaleDateString() : '—'));
+      row.appendChild(el('td', '', doc.createdAt ? new Date(doc.createdAt).toLocaleString() : '—'));
+      const actions = el('td');
+      const download = el('button', 'btn btn-outline', 'View / Download');
+      download.type = 'button';
+      download.addEventListener('click', async () => {
+        try {
+          const response = await fetch('/api/v1/admin/partner-credentials/' + encodeURIComponent(doc.id) + '/download', { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/octet-stream' } });
+          if (!response.ok) throw new Error('Document download failed (' + response.status + ').');
+          const blob = await response.blob();
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = doc.safeFileName || 'partner-credential';
+          document.body.appendChild(link); link.click(); link.remove();
+          URL.revokeObjectURL(url);
+        } catch (err) {
+          showInlineAlert('partner-credential-review-feedback', err.message || 'Document download failed.', 'error');
+        }
+      });
+      actions.appendChild(download);
+      const approve = el('button', 'btn btn-primary', 'Approve');
+      approve.type = 'button';
+      approve.addEventListener('click', async () => {
+        if (!window.confirm('Approve this partner credential document?')) return;
+        try {
+          await apiRequest('/api/v1/admin/partner-credentials/' + encodeURIComponent(doc.id) + '/review', { method: 'POST', body: { decision: 'APPROVED' } });
+          showInlineAlert('partner-credential-review-feedback', 'Credential approved. The partner can see the updated status.', 'success');
+          await loadPartnerCredentialReviewQueue();
+        } catch (err) { showInlineAlert('partner-credential-review-feedback', err.message, 'error'); }
+      });
+      actions.appendChild(approve);
+      const changes = el('button', 'btn btn-outline', 'Request changes');
+      changes.type = 'button';
+      changes.addEventListener('click', async () => {
+        const reason = (window.prompt('Explain which document or detail must be corrected (at least 5 characters).') || '').trim();
+        if (reason.length < 5) return;
+        try {
+          await apiRequest('/api/v1/admin/partner-credentials/' + encodeURIComponent(doc.id) + '/review', { method: 'POST', body: { decision: 'CHANGES_REQUESTED', reason } });
+          showInlineAlert('partner-credential-review-feedback', 'Changes requested. The reason is recorded and visible to the partner.', 'warning');
+          await loadPartnerCredentialReviewQueue();
+        } catch (err) { showInlineAlert('partner-credential-review-feedback', err.message, 'error'); }
+      });
+      actions.appendChild(changes);
+      const reject = el('button', 'btn btn-danger', 'Reject');
+      reject.type = 'button';
+      reject.addEventListener('click', async () => {
+        const reason = (window.prompt('Enter the rejection reason (at least 5 characters).') || '').trim();
+        if (reason.length < 5) return;
+        if (!window.confirm('Reject this credential document? The partner will see the reason.')) return;
+        try {
+          await apiRequest('/api/v1/admin/partner-credentials/' + encodeURIComponent(doc.id) + '/review', { method: 'POST', body: { decision: 'REJECTED', reason } });
+          showInlineAlert('partner-credential-review-feedback', 'Credential rejected with reason recorded.', 'warning');
+          await loadPartnerCredentialReviewQueue();
+        } catch (err) { showInlineAlert('partner-credential-review-feedback', err.message, 'error'); }
+      });
+      actions.appendChild(reject);
+      row.appendChild(actions); body.appendChild(row);
+    });
+    table.appendChild(body); container.appendChild(table);
   }
 
   function renderMarketplaceLabTestSelections(container, selections) {
