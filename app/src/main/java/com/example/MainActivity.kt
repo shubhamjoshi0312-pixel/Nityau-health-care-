@@ -382,6 +382,17 @@ class SessionLifecycleCoordinator(
       alarmCanceller = alarmCanceller,
       preserveUnauthorizedState = preserveUnauthorizedState
     )
+
+    // Medical reports are private patient files; never retain them across logout or account switch.
+    appContext?.cacheDir?.let { cacheDirectory ->
+      val medicalRecordsCache = java.io.File(
+        cacheDirectory,
+        "nityaayu_private_medical_records"
+      )
+      if (medicalRecordsCache.exists() && !medicalRecordsCache.deleteRecursively()) {
+        throw IllegalStateException("Unable to clear private medical report cache.")
+      }
+    }
   }
 
   /**
