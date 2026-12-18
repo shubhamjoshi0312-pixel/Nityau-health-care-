@@ -773,7 +773,7 @@ export class GoogleDrivePrivateStorageProvider
     if (createRes.status < 200 || createRes.status >= 300 || !createJson?.id) {
       throw new AppError(
         ErrorCodes.SERVICE_UNAVAILABLE,
-        'Failed to initialize private AYUVDWAR Medical Reports folder in Google Drive.',
+        'Failed to initialize the requested private AYUVDWAR Drive vault.',
         503
       );
     }
@@ -782,10 +782,10 @@ export class GoogleDrivePrivateStorageProvider
   }
 
   /**
-   * Resolves or creates a private per-patient folder inside "AYUVDWAR Medical Reports"
-   * using strictly an opaque patient identifier (`patient_<uuid>`), never patient name or mobile.
+   * Resolves or creates a private owner-scoped folder using an opaque ID and
+   * explicit namespace prefix (patient_ or partner_); never a name or mobile.
    */
-  private async ensureOpaquePatientFolder(
+  private async ensureOpaqueOwnerFolder(
     accessToken: string,
     rootFolderId: string,
     opaquePatientUuid: string,
