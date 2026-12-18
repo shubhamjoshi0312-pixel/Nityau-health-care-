@@ -30,8 +30,9 @@ CREATE TABLE "LabPartnerStaff" (
     FOREIGN KEY ("approvedByUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
-CREATE UNIQUE INDEX "LabPartnerStaff_partnerProfileId_userId_key"
-  ON "LabPartnerStaff"("partnerProfileId", "userId");
+-- A collector is registered with one laboratory only; this makes the active-assignment guard global per collector.
+CREATE UNIQUE INDEX "LabPartnerStaff_userId_key"
+  ON "LabPartnerStaff"("userId");
 CREATE INDEX "LabPartnerStaff_userId_isActive_idx"
   ON "LabPartnerStaff"("userId", "isActive");
 CREATE INDEX "LabPartnerStaff_partnerProfileId_isActive_approvedAt_idx"
