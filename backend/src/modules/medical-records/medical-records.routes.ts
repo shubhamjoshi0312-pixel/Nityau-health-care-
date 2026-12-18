@@ -320,6 +320,19 @@ medicalRecordsRouter.post(
   }
 );
 
+medicalRecordsRouter.patch(
+  '/admin/lab-staff/:membershipId/approval',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await medicalRecordsService.reviewLabStaffMembership(
+        req.user!.id, req.user!.role, req.params.membershipId as string, req.body
+      ));
+    } catch (err) { next(err); }
+  }
+);
+
 medicalRecordsRouter.post(
   '/partner/lab-bookings/:bookingId/collector-assignment',
   authenticateToken,
