@@ -919,7 +919,20 @@ select:focus-visible {
     grid-template-columns: 1fr;
   }
 }
-`;
+
+
+.admin-ai-widget { position: fixed; right: 18px; bottom: 18px; z-index: 3000; font-family: inherit; }
+.admin-ai-panel { display: none; flex-direction: column; width: min(92vw, 360px); height: min(68vh, 500px); margin-bottom: 10px; overflow: hidden; color: #17352e; background: #fff; border: 1px solid #d8e7df; border-radius: 14px; box-shadow: 0 12px 38px rgba(0,0,0,.2); }
+.admin-ai-panel.open { display: flex; }
+.admin-ai-header { display: flex; align-items: center; justify-content: space-between; padding: 12px; color: #fff; background: #075B49; }
+.admin-ai-close { border: 0; color: #fff; background: transparent; font-size: 22px; cursor: pointer; }
+.admin-ai-chat { flex: 1; overflow-y: auto; padding: 12px; background: #f7faf8; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-ai-footer { padding: 10px; background: #fff; border-top: 1px solid #e1ebe5; }
+.admin-ai-consent { display: flex; gap: 7px; align-items: flex-start; margin-bottom: 7px; font-size: 11px; line-height: 1.35; }
+.admin-ai-input { width: 100%; box-sizing: border-box; resize: vertical; padding: 8px; border: 1px solid #cbdcd2; border-radius: 8px; font: inherit; }
+.admin-ai-send { margin-top: 7px; }
+.admin-ai-status { margin: 6px 0 0; color: #64766e; font-size: 11px; }
+\n`;
 
 export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
   'use strict';
@@ -1837,31 +1850,35 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (document.getElementById('admin-gemini-assistant')) return;
     const root = document.createElement('div');
     root.id = 'admin-gemini-assistant';
-    Object.assign(root.style, { position: 'fixed', right: '18px', bottom: '18px', zIndex: '3000', fontFamily: 'inherit' });
+    root.className = 'admin-ai-widget';
 
     const panel = document.createElement('section');
-    Object.assign(panel.style, { display: 'none', width: 'min(92vw, 360px)', height: 'min(68vh, 500px)', background: '#fff', color: '#17352e', border: '1px solid #d8e7df', borderRadius: '14px', boxShadow: '0 12px 38px rgba(0,0,0,.2)', overflow: 'hidden', marginBottom: '10px', flexDirection: 'column' });
+    panel.className = 'admin-ai-panel';
+    panel.setAttribute('aria-label', 'AYUVDWAR AI assistant');
 
     const header = document.createElement('div');
-    Object.assign(header.style, { padding: '12px', background: '#075B49', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' });
+    header.className = 'admin-ai-header';
     const heading = document.createElement('strong');
     heading.textContent = 'AYUVDWAR AI Assistant';
     const close = document.createElement('button');
     close.type = 'button';
+    close.className = 'admin-ai-close';
     close.textContent = '×';
     close.setAttribute('aria-label', 'Close AI assistant');
-    Object.assign(close.style, { background: 'transparent', border: '0', color: '#fff', fontSize: '22px', cursor: 'pointer' });
-    close.addEventListener('click', () => { panel.style.display = 'none'; });
+    close.addEventListener('click', () => {
+      panel.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    });
     header.append(heading, close);
 
     const chat = document.createElement('div');
-    Object.assign(chat.style, { flex: '1', overflowY: 'auto', padding: '12px', background: '#f7faf8', fontSize: '13px', whiteSpace: 'pre-wrap' });
+    chat.className = 'admin-ai-chat';
     chat.textContent = 'Ask about AYUVDWAR operations and admin workflows. Do not enter patient names, contact details, medical records, passwords or OTPs.';
 
     const footer = document.createElement('div');
-    Object.assign(footer.style, { padding: '10px', borderTop: '1px solid #e1ebe5', background: '#fff' });
+    footer.className = 'admin-ai-footer';
     const consentLabel = document.createElement('label');
-    Object.assign(consentLabel.style, { display: 'flex', gap: '7px', alignItems: 'flex-start', fontSize: '11px', lineHeight: '1.35', marginBottom: '7px' });
+    consentLabel.className = 'admin-ai-consent';
     const consent = document.createElement('input');
     consent.type = 'checkbox';
     const consentText = document.createElement('span');
@@ -1872,15 +1889,14 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     input.rows = 2;
     input.maxLength = 4000;
     input.placeholder = 'Write your question…';
-    Object.assign(input.style, { width: '100%', boxSizing: 'border-box', resize: 'vertical', border: '1px solid #cbdcd2', borderRadius: '8px', padding: '8px', font: 'inherit' });
+    input.className = 'admin-ai-input';
     const send = document.createElement('button');
     send.type = 'button';
     send.textContent = 'Send message';
-    send.className = 'btn btn-primary btn-block';
-    send.style.marginTop = '7px';
+    send.className = 'btn btn-primary btn-block admin-ai-send';
     const status = document.createElement('p');
+    status.className = 'admin-ai-status';
     status.setAttribute('role', 'status');
-    Object.assign(status.style, { fontSize: '11px', margin: '6px 0 0', color: '#64766e' });
 
     send.addEventListener('click', async () => {
       const message = input.value.trim();
@@ -1915,11 +1931,11 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.textContent = 'AI Assistant';
-    toggle.className = 'btn btn-primary';
+    toggle.className = 'btn btn-primary admin-ai-toggle';
     toggle.setAttribute('aria-expanded', 'false');
     toggle.addEventListener('click', () => {
-      const opening = panel.style.display !== 'flex';
-      panel.style.display = opening ? 'flex' : 'none';
+      const opening = !panel.classList.contains('open');
+      panel.classList.toggle('open', opening);
       toggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
     });
     root.append(panel, toggle);
