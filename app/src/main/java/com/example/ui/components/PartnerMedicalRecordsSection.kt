@@ -61,7 +61,7 @@ fun PartnerMedicalRecordsSection(
   var selectedBookingId by remember { mutableStateOf("") }
   var sampleType by remember { mutableStateOf("BLOOD") }
   var sampleBarcode by remember { mutableStateOf("") }
-  var sampleStatus by remember { mutableStateOf("SAMPLE_COLLECTED") }
+  var sampleStatus by remember { mutableStateOf("") }
   var sampleReason by remember { mutableStateOf("") }
   var collectorName by remember { mutableStateOf("") }
   var collectorPhone by remember { mutableStateOf("") }
@@ -90,14 +90,17 @@ fun PartnerMedicalRecordsSection(
     selectedBooking?.sampleTracking?.let { tr ->
       sampleType = tr.sampleType.ifBlank { "BLOOD" }
       sampleBarcode = tr.sampleBarcode
-      sampleStatus = tr.status.ifBlank { "SAMPLE_COLLECTED" }
+      sampleStatus = if (selectedBooking?.deliveryMode == "SAMPLE_PICKUP" && tr.status == "SAMPLE_COLLECTED") "" else tr.status
       collectorName = tr.collectorName.orEmpty()
       collectorPhone = tr.collectorPhone.orEmpty()
       sampleReason = tr.statusReason.orEmpty()
       sampleNotes = tr.notes.orEmpty()
     } ?: run {
-      if (selectedBooking != null && sampleBarcode.isBlank()) {
-        sampleBarcode = "NA-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
+      if (selectedBooking != null) {
+        sampleStatus = if (selectedBooking.deliveryMode == "SAMPLE_PICKUP") "" else "SAMPLE_COLLECTED"
+        if (sampleBarcode.isBlank()) {
+          sampleBarcode = "NA-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
+        }
       }
     }
   }
@@ -471,7 +474,7 @@ fun PartnerMedicalRecordsSection(
 
             Button(
               onClick = {
-                if (selectedBookingId.isBlank() || sampleBarcode.trim().length < 4) {
+                if (selectedBookingId.isBlank() || sampleBarcode.trim().length < 4 || sampleStatus.isBlank()) {
                   statusBanner = false to (
                     if (isHindi)
                       "कृपया बुकिंग चुनें और वैध यूनिक सैंपल बारकोड दर्ज करें।"
