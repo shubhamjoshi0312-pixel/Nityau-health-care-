@@ -1857,12 +1857,12 @@ export class MedicalRecordsService {
     });
     const reportUploadAllowed =
       existingSample?.status === 'PROCESSING' ||
-      (existingSample?.status === 'REPORT_READY' && input.replaceExisting);
+      existingSample?.status === 'REPORT_READY';
     if (!reportUploadAllowed) {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
         existingSample
-          ? 'A lab report can be uploaded only after the sample reaches PROCESSING. A report already marked ready can only be replaced explicitly.'
+          ? 'A lab report can be uploaded only after the sample reaches PROCESSING.'
           : 'Record sample collection, lab receipt, and processing before uploading a report.',
         422
       );
@@ -1911,6 +1911,13 @@ export class MedicalRecordsService {
         ErrorCodes.CONFLICT,
         `A lab report titled "${input.title}" is already active for this booking. Enable "Replace existing report" to upload a revised report version.`,
         409
+      );
+    }
+    if (existingSample.status === 'REPORT_READY' && !input.replaceExisting) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A distinct report added after REPORT_READY requires explicit replacement confirmation.',
+        422
       );
     }
 
