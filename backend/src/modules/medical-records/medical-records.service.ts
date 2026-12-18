@@ -21,6 +21,7 @@ import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { prisma } from '../../database/prisma.js';
 import { patientService } from '../patient/patient.service.js';
+import { decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
 import { googleDriveStorageProvider } from './google-drive-storage.provider.js';
 import {
   createMedicalDocumentShareSchema,
@@ -31,6 +32,7 @@ import {
   collectorLocationConsentSchema,
   collectorAssignmentStatusSchema,
   patientCollectorLocationConsentSchema,
+  patientPickupLocationUpdateSchema,
   decodeAndVerifyMedicalFileBytes,
   listLabPartnerDashboardQuerySchema,
   listPatientMedicalRecordsQuerySchema,
@@ -1574,11 +1576,88 @@ export class MedicalRecordsService {
     }
     const input = parseOrThrowMedicalValidation(patientCollectorLocationConsentSchema, rawBody);
     const now = new Date();
-    await prisma.labCollectorAssignment!.update({ where: { id: booking.labCollectorAssignment.id }, data: input.granted ? { patientLocationConsentAt: now } : { patientLocationConsentAt: null } });
+    await prisma.labCollectorAssignment!.update({
+      where: { id: booking.labCollectorAssignment.id },
+      data: input.granted
+        ? { patientLocationConsentAt: now }
+        : { patientLocationConsentAt: null, patientLocationCiphertext: null, patientLocationRecordedAt: null },
+    });
     await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: booking.labCollectorAssignment.id, details: { action: input.granted ? 'PATIENT_LOCATION_CONSENT_GRANTED' : 'PATIENT_LOCATION_CONSENT_REVOKED', bookingId } });
     return { bookingId, locationSharing: input.granted ? 'CONSENTED' : 'REVOKED' };
   }
 
+
+
+  async updatePatientPickupLocation(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
+    if (role !== UserRole.PATIENT) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the booking patient can share pickup location.', 403);
+    const input = parseOrThrowMedicalValidation(patientPickupLocationUpdateSchema, rawBody);
+    const booking = await prisma.marketplaceBooking.findFirst({
+      where: { id: bookingId, patient: { userId } },
+      include: { labCollectorAssignment: true },
+    });
+    const assignment = booking?.labCollectorAssignment;
+    if (!booking || booking.deliveryMode !== 'SAMPLE_PICKUP' || !assignment ||
+        !assignment.patientLocationConsentAt ||
+        !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Grant pickup-location consent and ensure the collector assignment is active before sharing GPS.', 403);
+    }
+    const now = new Date();
+    if (assignment.patientLocationRecordedAt && now.getTime() - assignment.patientLocationRecordedAt.getTime() < 10_000) {
+      throw new AppError(ErrorCodes.CONFLICT, 'Pickup location updates are limited to one every 10 seconds.', 429);
+    }
+    const ciphertext = encryptFieldAes256Gcm(JSON.stringify({
+      latitude: input.latitude,
+      longitude: input.longitude,
+      accuracyM: input.accuracyM ?? null,
+    }));
+    await prisma.labCollectorAssignment!.update({
+      where: { id: assignment.id },
+      data: { patientLocationCiphertext: ciphertext, patientLocationRecordedAt: now },
+    });
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: 'LabCollectorAssignment',
+      resourceId: assignment.id,
+      details: { action: 'PATIENT_PICKUP_LOCATION_UPDATED', bookingId },
+    });
+    return { bookingId, recordedAt: now.toISOString(), status: 'LOCATION_UPDATED' };
+  }
+
+  async getCollectorPatientPickupLocation(userId: string, role: UserRole, assignmentId: string) {
+    if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can view pickup location.', 403);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: {
+        id: assignmentId,
+        staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+      },
+    });
+    if (!assignment || !assignment.patientLocationConsentAt ||
+        !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) ||
+        assignment.trackingStoppedAt || !assignment.patientLocationCiphertext || !assignment.patientLocationRecordedAt) {
+      return { assignmentId, locationSharing: 'NOT_AVAILABLE', location: null };
+    }
+    const ageMs = Date.now() - assignment.patientLocationRecordedAt.getTime();
+    if (ageMs < 0 || ageMs > 2 * 60 * 1000) {
+      return { assignmentId, locationSharing: 'STALE', location: null };
+    }
+    try {
+      const location = JSON.parse(decryptFieldAes256Gcm(assignment.patientLocationCiphertext)) as {
+        latitude: number; longitude: number; accuracyM: number | null;
+      };
+      return {
+        assignmentId,
+        locationSharing: 'LIVE',
+        location: { ...location, recordedAt: assignment.patientLocationRecordedAt.toISOString() },
+      };
+    } catch {
+      await prisma.labCollectorAssignment!.update({
+        where: { id: assignmentId },
+        data: { patientLocationCiphertext: null, patientLocationRecordedAt: null },
+      });
+      return { assignmentId, locationSharing: 'NOT_AVAILABLE', location: null };
+    }
+  }
 
   async setCollectorLocationConsent(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
     if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can manage their location consent.', 403);
