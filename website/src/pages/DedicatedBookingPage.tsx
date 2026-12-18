@@ -409,7 +409,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     <div className="alert alert-warning" role="note">
                       {t(
                         'भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस विंडो में अभी QR/UPI ID कॉन्फ़िगर नहीं है। किसी व्यक्तिगत खाते में पैसे न भेजें।',
-                        'Pay only to UPI/bank details officially shared by AYUVDWAR. No QR/UPI ID is configured in this window yet. Do not transfer money to a personal account.'
+                        'AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.'
                       )}
                     </div>
                     <label htmlFor="booking-payment-utr" className="form-label">
@@ -419,6 +419,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                       id="booking-payment-utr"
                       type="text"
                       className="form-input"
+                      disabled
                       value={paymentUtr}
                       maxLength={64}
                       onChange={(event) => setPaymentUtr(event.target.value)}
@@ -438,7 +439,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                       <button
                         type="button"
                         className="btn btn-primary"
-                        disabled={isPaymentSubmitting || !/^[A-Za-z0-9_-]{6,64}$/.test(paymentUtr.trim())}
+                        disabled
                         onClick={() => {
                           setIsPaymentSubmitting(true);
                           setPaymentSubmitError(null);
