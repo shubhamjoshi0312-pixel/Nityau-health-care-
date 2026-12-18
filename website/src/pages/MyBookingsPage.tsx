@@ -68,6 +68,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
 
   useEffect(() => {
     void loadAllBookings();
+    const interval = window.setInterval(() => void loadAllBookings(), 60_000);
+    return () => window.clearInterval(interval);
   }, [loadAllBookings]);
   const loadNotifications = useCallback(async () => {
     if (!user || user.role !== 'PATIENT') return;
