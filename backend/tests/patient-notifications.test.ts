@@ -20,6 +20,12 @@ describe('Patient notification inbox access control', () => {
       fullName: 'Notification Patient',
     });
     testPrismaAdapter.seedTestUser({
+      id: 'notification-patient-002',
+      mobile: '9811100013',
+      role: UserRole.PATIENT,
+      fullName: 'Notification Patient Two',
+    });
+    testPrismaAdapter.seedTestUser({
       id: 'notification-staff-001',
       mobile: '9811100012',
       role: UserRole.STAFF_NURSE,
@@ -30,6 +36,11 @@ describe('Patient notification inbox access control', () => {
   const patientToken = cryptoUtil.signAccessToken({
     userId: 'notification-patient-001',
     mobile: '9811100011',
+    role: UserRole.PATIENT,
+  });
+  const patientTwoToken = cryptoUtil.signAccessToken({
+    userId: 'notification-patient-002',
+    mobile: '9811100013',
     role: UserRole.PATIENT,
   });
   const staffToken = cryptoUtil.signAccessToken({
@@ -58,5 +69,83 @@ describe('Patient notification inbox access control', () => {
       .set('Authorization', `Bearer ${staffToken}`);
     assert.strictEqual(response.status, 403);
     assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+  });
+
+  test('patient can list notifications and receives an accurate unread count', async () => {
+    await testPrismaAdapter.patientNotification.create({
+      data: {
+        userId: 'notification-patient-001',
+        type: 'BOOKING_CREATED',
+        titleHi: 'बुकिंग बन गई',
+        titleEn: 'Booking created',
+        bodyHi: 'बुकिंग दर्ज हो गई।',
+        bodyEn: 'Your booking has been created.',
+        targetType: 'MARKETPLACE_BOOKING',
+        targetId: 'booking-001',
+        dedupeKey: 'notification-test:booking-001',
+      },
+    });
+
+    const response = await request(app)
+      .get('/api/v1/patient/notifications?limit=10')
+      .set('Authorization', `Bearer ${patientToken}`);
+
+    assert.strictEqual(response.status, 200);
+    assert.strictEqual(response.body.data.items.length, 1);
+    assert.strictEqual(response.body.data.unreadCount, 1);
+    assert.strictEqual(response.body.data.items[0].targetId, 'booking-001');
+  });
+
+  test('patient cannot mark another patient notification as read', async () => {
+    const otherNotification = await testPrismaAdapter.patientNotification.create({
+      data: {
+        userId: 'notification-patient-002',
+        type: 'PAYMENT_VERIFIED',
+        titleHi: 'भुगतान सत्यापित',
+        titleEn: 'Payment verified',
+        bodyHi: 'भुगतान सत्यापित हो गया।',
+        bodyEn: 'Payment verified.',
+        dedupeKey: 'notification-test:patient-002-payment',
+      },
+    });
+
+    const blocked = await request(app)
+      .patch(`/api/v1/patient/notifications/${otherNotification.id}/read`)
+      .set('Authorization', `Bearer ${patientToken}`);
+    assert.strictEqual(blocked.status, 200);
+    assert.strictEqual(blocked.body.data.updated, false);
+
+    const ownerInbox = await request(app)
+      .get('/api/v1/patient/notifications')
+      .set('Authorization', `Bearer ${patientTwoToken}`);
+    assert.strictEqual(ownerInbox.body.data.unreadCount, 1);
+  });
+
+  test('patient can mark one notification and all remaining notifications as read', async () => {
+    const notification = await testPrismaAdapter.patientNotification.findFirst({
+      where: { userId: 'notification-patient-001', dedupeKey: 'notification-test:booking-001' },
+    });
+    const marked = await request(app)
+      .patch(`/api/v1/patient/notifications/${notification.id}/read`)
+      .set('Authorization', `Bearer ${patientToken}`);
+    assert.strictEqual(marked.status, 200);
+    assert.strictEqual(marked.body.data.updated, true);
+
+    const second = await testPrismaAdapter.patientNotification.create({
+      data: {
+        userId: 'notification-patient-002',
+        type: 'LAB_REPORT_READY',
+        titleHi: 'रिपोर्ट तैयार',
+        titleEn: 'Report ready',
+        bodyHi: 'रिपोर्ट तैयार है।',
+        bodyEn: 'Your report is ready.',
+        dedupeKey: 'notification-test:patient-002-report',
+      },
+    });
+    const allRead = await request(app)
+      .post('/api/v1/patient/notifications/read-all')
+      .set('Authorization', `Bearer ${patientTwoToken}`);
+    assert.strictEqual(allRead.status, 200);
+    assert.strictEqual(allRead.body.data.updatedCount, 2);
   });
 });
