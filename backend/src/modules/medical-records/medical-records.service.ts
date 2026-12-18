@@ -1482,6 +1482,26 @@ export class MedicalRecordsService {
 
 
 
+
+  async listCollectorLabAssignments(userId: string, role: UserRole) {
+    if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only an enrolled PHLEBOTOMIST can view collector assignments.', 403);
+    const membership = await prisma.labPartnerStaff!.findUnique({ where: { userId } });
+    if (!membership || !membership.isActive || !membership.approvedAt) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'You are not an active, approved collector for a laboratory.', 403);
+    }
+    const assignments = await prisma.labCollectorAssignment!.findMany({
+      where: { staffMembershipId: membership.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    return assignments.map((assignment: any) => ({
+      id: assignment.id,
+      bookingId: assignment.bookingId,
+      status: assignment.status,
+      createdAt: assignment.createdAt instanceof Date ? assignment.createdAt.toISOString() : String(assignment.createdAt),
+      trackingStoppedAt: assignment.trackingStoppedAt ? (assignment.trackingStoppedAt instanceof Date ? assignment.trackingStoppedAt.toISOString() : String(assignment.trackingStoppedAt)) : null,
+    }));
+  }
+
   async listLabCollectorAssignments(userId: string, role: UserRole) {
     if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the laboratory can view its collector assignments.', 403);
     const profile = await this.resolveVerifiedLabPartnerProfile(userId);
