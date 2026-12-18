@@ -116,6 +116,38 @@ export function decryptOAuthTokenAtRest(cipherPayload: string): string {
   return decrypted.toString('utf8');
 }
 
+
+/** Purpose-separated encryption for partner Drive object references. */
+function resolvePartnerStorageObjectKeyEncryptionKey(): Buffer {
+  return crypto.createHmac('sha256', resolveTokenEncryptionKeyBuffer())
+    .update('ayuvdwar:partner-credential-storage-object-key:v1', 'utf8')
+    .digest();
+}
+
+export function encryptPartnerStorageObjectKeyAtRest(plainObjectId: string): string {
+  if (!plainObjectId || plainObjectId.length > 1024) {
+    throw new Error('Invalid partner storage object reference.');
+  }
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', resolvePartnerStorageObjectKeyEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(plainObjectId, 'utf8'), cipher.final()]);
+  return `pck1:${iv.toString('hex')}:${cipher.getAuthTag().toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+export function decryptPartnerStorageObjectKeyAtRest(payload: string): string {
+  const parts = payload.split(':');
+  if (parts.length !== 4 || parts[0] !== 'pck1' ||
+      !/^[0-9a-f]{24}$/i.test(parts[1]) ||
+      !/^[0-9a-f]{32}$/i.test(parts[2]) ||
+      !/^(?:[0-9a-f]{2})+$/i.test(parts[3])) {
+    throw new Error('Malformed encrypted partner storage reference.');
+  }
+  const [, ivHex, tagHex, dataHex] = parts;
+  const decipher = crypto.createDecipheriv('aes-256-gcm', resolvePartnerStorageObjectKeyEncryptionKey(), Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+  return Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]).toString('utf8');
+}
+
 function sanitizeGoogleErrorMessage(rawMessage: unknown): string {
   const text = typeof rawMessage === 'string' ? rawMessage : 'Google Drive storage error';
   // Redact any accidental bearer or token strings
@@ -149,11 +181,11 @@ export class GoogleDrivePrivateStorageProvider
 {
   readonly providerType = 'GOOGLE_DRIVE' as const;
   private httpTransport: GoogleHttpTransport = defaultFetchTransport;
-  private patientFolderCache = new Map<string, string>();
+  private ownerFolderCache = new Map<string, string>();
 
   setCustomHttpTransportForTesting(transport: GoogleHttpTransport | null): void {
     this.httpTransport = transport ?? defaultFetchTransport;
-    this.patientFolderCache.clear();
+    this.ownerFolderCache.clear();
   }
 
   private isOAuthEnvConfigured(): boolean {
@@ -516,7 +548,7 @@ export class GoogleDrivePrivateStorageProvider
       },
     });
 
-    this.patientFolderCache.clear();
+    this.ownerFolderCache.clear();
 
     await auditService.record({
       actorId: actingAdminId,
@@ -557,7 +589,7 @@ export class GoogleDrivePrivateStorageProvider
       }
     }
 
-    this.patientFolderCache.clear();
+    this.ownerFolderCache.clear();
 
     const updated = await prisma.googleDriveStorageConfig.update({
       where: { id: row.id },
@@ -794,7 +826,8 @@ export class GoogleDrivePrivateStorageProvider
     const safeOpaqueId = opaquePatientUuid.replace(/[^a-zA-Z0-9_-]/g, '');
     const folderName = `${folderPrefix}_${safeOpaqueId}`;
 
-    const cached = this.patientFolderCache.get(folderName);
+    const cacheKey = `${rootFolderId}:${folderName}`;
+    const cached = this.ownerFolderCache.get(cacheKey);
     if (cached) {
       return cached;
     }
@@ -813,7 +846,7 @@ export class GoogleDrivePrivateStorageProvider
       const searchJson = await searchRes.json();
       if (Array.isArray(searchJson?.files) && searchJson.files.length > 0) {
         const foundId = String(searchJson.files[0].id);
-        this.patientFolderCache.set(folderName, foundId);
+        this.ownerFolderCache.set(cacheKey, foundId);
         return foundId;
       }
     }
@@ -845,7 +878,7 @@ export class GoogleDrivePrivateStorageProvider
     }
 
     const createdId = String(createJson.id);
-    this.patientFolderCache.set(folderName, createdId);
+    this.ownerFolderCache.set(cacheKey, createdId);
     return createdId;
   }
 
@@ -1015,7 +1048,7 @@ export class GoogleDrivePrivateStorageProvider
       }
       return {
         storageProvider: 'GOOGLE_DRIVE',
-        storageObjectKeyEncrypted: encryptOAuthTokenAtRest(String(uploadJson.id)),
+        storageObjectKeyEncrypted: encryptPartnerStorageObjectKeyAtRest(String(uploadJson.id)),
       };
     } catch (err) {
       if (err instanceof AppError) throw err;
@@ -1033,12 +1066,12 @@ export class GoogleDrivePrivateStorageProvider
   }
 
   async downloadPartnerCredential(input: { storageObjectKeyEncrypted: string }): Promise<DownloadPrivateDocumentResult> {
-    const driveFileId = decryptOAuthTokenAtRest(input.storageObjectKeyEncrypted);
+    const driveFileId = decryptPartnerStorageObjectKeyAtRest(input.storageObjectKeyEncrypted);
     return this.downloadPatientDocument({ driveFileId });
   }
 
   async deletePartnerCredential(input: { storageObjectKeyEncrypted: string }): Promise<void> {
-    const driveFileId = decryptOAuthTokenAtRest(input.storageObjectKeyEncrypted);
+    const driveFileId = decryptPartnerStorageObjectKeyAtRest(input.storageObjectKeyEncrypted);
     return this.deletePatientDocument({ driveFileId });
   }
 
