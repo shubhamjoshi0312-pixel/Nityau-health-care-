@@ -1848,7 +1848,8 @@ export class MedicalRecordsService {
     if (lastLocation && now.getTime() - lastLocation.recordedAt.getTime() < 10_000) {
       throw new AppError(ErrorCodes.CONFLICT, 'Location updates are limited to one every 10 seconds.', 429);
     }
-    await prisma.labCollectorAssignment!.update({ where: { id: assignmentId }, data: { status: assignment.status === 'ACCEPTED' ? 'EN_ROUTE' : assignment.status, enRouteAt: assignment.enRouteAt ?? now } });
+    // GPS telemetry must never advance the collection workflow. The collector
+    // explicitly changes ACCEPTED → EN_ROUTE through the status endpoint.
     await prisma.labCollectorLocationUpdate!.create({ data: { assignmentId, latitude: input.latitude, longitude: input.longitude, accuracyM: input.accuracyM, recordedAt: now } });
     return { assignmentId, recordedAt: now.toISOString(), status: 'LOCATION_UPDATED' };
   }
