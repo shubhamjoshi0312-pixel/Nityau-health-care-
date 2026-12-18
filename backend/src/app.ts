@@ -33,6 +33,7 @@ import {
   publicPrivacyRouter,
 } from './modules/privacy/privacy.routes.js';
 import { medicalRecordsRouter } from './modules/medical-records/medical-records.routes.js';
+import { aiRouter } from './modules/ai/ai.routes.js';
 
 const CLINICAL_STAFF_ROLES = [
   UserRole.STAFF_NURSE,
@@ -208,6 +209,9 @@ export function createApp(): Express {
       next(err);
     }
   });
+
+  // AI assistant: authenticated, role-aware and consent-gated; never auto-loads patient records.
+  app.use('/api/v1/ai', aiRouter);
 
   // 0. Authentication & Session Routes (/register, /login, /me, /logout)
   app.use('/api/v1/auth', authRouter);
