@@ -1588,7 +1588,7 @@ export class MedicalRecordsService {
     membershipId: string,
     rawBody: unknown
   ) {
-    if (![UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN].includes(role)) {
+    if (!new Set<UserRole>([UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN]).has(role)) {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only Super Admin or Operations Admin can approve collector enrollment.', 403);
     }
     if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody) ||
@@ -1596,8 +1596,11 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'approved must be a boolean.', 422);
     }
     const approved = (rawBody as { approved: boolean }).approved;
-    const membership = await prisma.labPartnerStaff!.findUnique({ where: { id: membershipId } });
+    const membership = await prisma.labPartnerStaff!.findUnique({ where: { id: membershipId }, include: { user: true } });
     if (!membership) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Collector enrollment request not found.', 404);
+    if (approved && (!membership.user.isActive || membership.user.role !== UserRole.PHLEBOTOMIST)) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Only an active PHLEBOTOMIST account can be approved as a collector.', 422);
+    }
     const updated = await prisma.labPartnerStaff!.update({
       where: { id: membershipId },
       data: approved
