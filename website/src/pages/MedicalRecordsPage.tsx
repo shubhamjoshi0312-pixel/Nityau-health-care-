@@ -151,6 +151,10 @@ export const MedicalRecordsPage: React.FC<MedicalRecordsPageProps> = ({
 
   useEffect(() => {
     void loadMedicalRecords();
+    const interval = window.setInterval(() => {
+      void loadMedicalRecords();
+    }, 60_000);
+    return () => window.clearInterval(interval);
   }, [loadMedicalRecords]);
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
