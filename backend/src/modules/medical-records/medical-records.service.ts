@@ -1518,7 +1518,6 @@ export class MedicalRecordsService {
       where: { userId: staff.id },
       create: { partnerProfileId: profile.id, userId: staff.id, isActive: true, approvedByUserId: userId, approvedAt: new Date() },
       update: { isActive: true, approvedByUserId: userId, approvedAt: new Date() },
-      select: { id: true, userId: true, isActive: true, approvedAt: true },
     });
     await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabPartnerStaff', resourceId: membership.id, details: { partnerProfileId: profile.id, staffUserId: staff.id, action: 'LAB_COLLECTOR_APPROVED' } });
     return membership;
