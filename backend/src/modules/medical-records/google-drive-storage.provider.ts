@@ -988,10 +988,10 @@ export class GoogleDrivePrivateStorageProvider
         },
       });
       const preamble = Buffer.from(
-        `--${boundary}\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n${metadataPart}\\r\\n--${boundary}\\r\\nContent-Type: ${input.mimeType}\\r\\n\\r\\n`,
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadataPart}\r\n--${boundary}\r\nContent-Type: ${input.mimeType}\r\n\r\n`,
         'utf8'
       );
-      const epilogue = Buffer.from(`\\r\\n--${boundary}--`, 'utf8');
+      const epilogue = Buffer.from(`\r\n--${boundary}--`, 'utf8');
       const multipartBody = Buffer.concat([preamble, input.fileBuffer, epilogue]);
       const uploadRes = await this.httpTransport(GOOGLE_DRIVE_UPLOAD_ENDPOINT, {
         method: 'POST',
