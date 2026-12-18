@@ -2557,6 +2557,20 @@ private fun PatientActiveBookingProgressCard(
                 fontSize = 10.sp,
                 color = TextMuted
               )
+              if (!sample.collectorName.isNullOrBlank()) {
+                Text(
+                  if (isHindi) "कलेक्टर: ${sample.collectorName}" else "Collector: ${sample.collectorName}",
+                  fontSize = 10.sp,
+                  color = TextMuted
+                )
+              }
+              if (!sample.collectorPhone.isNullOrBlank()) {
+                Text(
+                  if (isHindi) "संपर्क: ${sample.collectorPhone}" else "Contact: ${sample.collectorPhone}",
+                  fontSize = 10.sp,
+                  color = TextMuted
+                )
+              }
               if (!sample.statusReason.isNullOrBlank()) {
                 Text(
                   if (isHindi) "कारण: ${sample.statusReason}" else "Reason: ${sample.statusReason}",
