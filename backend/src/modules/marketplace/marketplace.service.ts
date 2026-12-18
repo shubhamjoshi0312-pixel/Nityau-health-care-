@@ -3144,6 +3144,27 @@ export class MarketplaceService {
         },
       });
 
+      // Stop collector tracking and erase both parties' precise coordinates on booking cancellation.
+      if (tx.labCollectorAssignment) {
+        const assignment = await tx.labCollectorAssignment.findUnique({ where: { bookingId } });
+        if (assignment) {
+          await tx.labCollectorAssignment.update({
+            where: { id: assignment.id },
+            data: {
+              status: 'CANCELLED',
+              trackingStoppedAt: new Date(),
+              patientLocationConsentAt: null,
+              patientLocationCiphertext: null,
+              patientLocationRecordedAt: null,
+              collectorLocationConsentAt: null,
+            },
+          });
+          if (tx.labCollectorLocationUpdate) {
+            await tx.labCollectorLocationUpdate.deleteMany({ where: { assignmentId: assignment.id } });
+          }
+        }
+      }
+
       await auditService.record(
         {
           actorId: actor.userId,

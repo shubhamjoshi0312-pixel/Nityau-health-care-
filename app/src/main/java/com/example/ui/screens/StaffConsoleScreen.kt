@@ -30,6 +30,7 @@ import com.example.data.remote.NityaAyuBackendClient
 import com.example.security.StaffAccessPolicy
 import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.components.PartnerMarketplaceConsoleSection
+import com.example.ui.components.LabCollectorDashboardSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StaffServerOperationsSection
 import com.example.ui.components.StatusPill
@@ -207,6 +208,16 @@ fun StaffConsoleScreen(
         .padding(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+      if (staffRole.equals("PHLEBOTOMIST", ignoreCase = true) && isServerSessionActive) {
+        item {
+          LabCollectorDashboardSection(
+            isHindi = isHindi,
+            backendClient = backendClient,
+            onSessionExpired = { onLogout() }
+          )
+        }
+      }
+
       // Phase 8D: Authenticated Staff Home-Care Server Operations (Availability, Assignments, Shift OTP, Care Tasks, Handover)
       item {
         StaffServerOperationsSection(
