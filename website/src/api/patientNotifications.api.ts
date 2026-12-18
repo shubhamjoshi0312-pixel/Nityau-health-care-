@@ -22,7 +22,7 @@ export const patientNotificationsApi = {
   async list(limit = 20): Promise<PatientNotificationInbox> {
     return apiRequest<PatientNotificationInbox>('/patient/notifications', {
       method: 'GET',
-      query: { limit: Math.min(50, Math.max(1, Math.trunc(limit))) },
+      query: { limit: String(Math.min(50, Math.max(1, Math.trunc(limit)))) },
     });
   },
 
