@@ -1337,6 +1337,8 @@ model LabCollectorAssignment {
   assignedByUser              User                           @relation("LabCollectorAssignedBy", fields: [assignedByUserId], references: [id], onDelete: Restrict)
   status                      LabCollectorAssignmentStatus  @default(ASSIGNED)
   patientLocationConsentAt     DateTime?                      @db.Timestamptz(3)
+  patientLocationCiphertext    String?                        @db.Text
+  patientLocationRecordedAt    DateTime?                      @db.Timestamptz(3)
   collectorLocationConsentAt   DateTime?                      @db.Timestamptz(3)
   acceptedAt                  DateTime?                      @db.Timestamptz(3)
   declinedAt                  DateTime?                      @db.Timestamptz(3)
