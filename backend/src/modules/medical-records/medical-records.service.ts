@@ -1606,7 +1606,17 @@ export class MedicalRecordsService {
     const now = new Date();
     const updated = await prisma.labCollectorAssignment!.updateMany({
       where: { id: assignmentId, status: 'ASSIGNED', staffMembership: { userId, isActive: true } },
-      data: input.accept ? { status: 'ACCEPTED', acceptedAt: now } : { status: 'DECLINED', declinedAt: now, trackingStoppedAt: now },
+      data: input.accept
+        ? { status: 'ACCEPTED', acceptedAt: now }
+        : {
+            status: 'DECLINED',
+            declinedAt: now,
+            trackingStoppedAt: now,
+            patientLocationConsentAt: null,
+            patientLocationCiphertext: null,
+            patientLocationRecordedAt: null,
+            collectorLocationConsentAt: null,
+          },
     });
     if (updated.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment has already changed. Refresh and try again.', 409);
     await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignmentId, details: { action: input.accept ? 'COLLECTOR_ACCEPTED' : 'COLLECTOR_DECLINED' } });
