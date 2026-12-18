@@ -1148,8 +1148,50 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     }
 
     // =========================================================================
-    // SYNC FLOW 3: Partner accepts booking -> Both Android and Website see PARTNER_ACCEPTED
+    // SYNC FLOW 3: Partner acceptance must re-check verified payment and current licence
     // =========================================================================
+    const paymentBeforeAcceptance = await prisma.marketplaceBooking.findUnique({
+      where: { id: androidBookingId },
+    });
+    assert.ok(paymentBeforeAcceptance);
+    await prisma.marketplaceBooking.update({
+      where: { id: androidBookingId },
+      data: { paymentStatus: 'UNPAID' },
+    });
+    const unpaidAcceptanceRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${androidBookingId}/respond`,
+      { token: labToken, body: { decision: 'ACCEPT' } }
+    );
+    assert.equal(unpaidAcceptanceRes.status, 409);
+    await prisma.marketplaceBooking.update({
+      where: { id: androidBookingId },
+      data: { paymentStatus: paymentBeforeAcceptance.paymentStatus },
+    });
+
+    const partnerBeforeAcceptance = await prisma.partnerProfile.findUnique({
+      where: { id: labProfileId },
+    });
+    assert.ok(partnerBeforeAcceptance);
+    const validLicenseExpiry = partnerBeforeAcceptance.licenseExpiryDate;
+    await prisma.partnerProfile.update({
+      where: { id: labProfileId },
+      data: { licenseExpiryDate: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    });
+    const expiredLicenseAcceptanceRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${androidBookingId}/respond`,
+      { token: labToken, body: { decision: 'ACCEPT' } }
+    );
+    assert.equal(expiredLicenseAcceptanceRes.status, 403);
+    await prisma.partnerProfile.update({
+      where: { id: labProfileId },
+      data: { licenseExpiryDate: validLicenseExpiry },
+    });
+
+    // Both Android and Website see PARTNER_ACCEPTED after all safeguards pass.
     const acceptRes = await sendRequest(
       baseUrl,
       'POST',
