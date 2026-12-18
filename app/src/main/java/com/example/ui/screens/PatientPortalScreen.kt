@@ -43,6 +43,8 @@ import com.example.data.remote.BackendPrivacyRepository
 import com.example.data.remote.BackendMarketplaceRepository
 import com.example.data.remote.RemoteMarketplaceBookingDto
 import com.example.data.remote.BackendApiResult
+import com.example.data.remote.BackendPatientNotificationsRepository
+import com.example.data.remote.RemotePatientNotificationDto
 import com.example.data.remote.MarketplacePartnerCategory
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.ui.components.HomeCareAndServerSyncSection
@@ -1125,6 +1127,18 @@ private fun HomeDashboardContent(
 
       item(key = "section_active_booking_progress") {
         PatientActiveBookingProgressCard(
+          patientId = patientId,
+          isHindi = isHindi,
+          isServerAuthenticated = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED && !isReadOnlyGuest,
+          backendClient = backendClient,
+          authRepository = authRepository,
+          onOpenBookings = onExploreMarketplaceServices,
+          onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+        )
+      }
+
+      item(key = "section_patient_notifications") {
+        PatientNotificationsInboxCard(
           patientId = patientId,
           isHindi = isHindi,
           isServerAuthenticated = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED && !isReadOnlyGuest,
@@ -2491,6 +2505,167 @@ private fun PatientActiveBookingProgressCard(
         modifier = Modifier.align(Alignment.End).testTag("patient_home_open_all_bookings")
       ) {
         Text(if (isHindi) "सभी बुकिंग देखें" else "View all bookings")
+      }
+    }
+  }
+}
+
+@Composable
+private fun PatientNotificationsInboxCard(
+  patientId: String,
+  isHindi: Boolean,
+  isServerAuthenticated: Boolean,
+  backendClient: NityaAyuBackendClient,
+  authRepository: com.example.data.remote.BackendAuthRepository?,
+  onOpenBookings: () -> Unit,
+  onSessionExpiredOrRevoked: () -> Unit
+) {
+  val repository = remember(backendClient, authRepository) {
+    BackendPatientNotificationsRepository(backendClient, authRepository)
+  }
+  val scope = rememberCoroutineScope()
+  var notifications by remember(patientId, isServerAuthenticated) {
+    mutableStateOf<List<RemotePatientNotificationDto>>(emptyList())
+  }
+  var unreadCount by remember(patientId, isServerAuthenticated) { mutableIntStateOf(0) }
+  var isLoading by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
+  var loadError by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
+
+  suspend fun refreshNotifications() {
+    if (!isServerAuthenticated) return
+    isLoading = true
+    loadError = false
+    when (val result = repository.listNotifications(limit = 20)) {
+      is BackendApiResult.Success -> {
+        notifications = result.data.items
+        unreadCount = result.data.unreadCount
+      }
+      is BackendApiResult.Unauthorized -> {
+        loadError = true
+        onSessionExpiredOrRevoked()
+      }
+      else -> loadError = true
+    }
+    isLoading = false
+  }
+
+  LaunchedEffect(patientId, isServerAuthenticated) {
+    while (isServerAuthenticated) {
+      refreshNotifications()
+      delay(60_000L)
+    }
+  }
+
+  if (!isServerAuthenticated) return
+  Card(
+    modifier = Modifier.fillMaxWidth().testTag("patient_home_notifications_inbox"),
+    shape = RoundedCornerShape(14.dp),
+    colors = CardDefaults.cardColors(containerColor = CardWhite)
+  ) {
+    Column(
+      modifier = Modifier.padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+          Icon(Icons.Filled.Notifications, contentDescription = null, tint = TealDark)
+          Text(if (isHindi) "सूचनाएँ" else "Notifications", fontWeight = FontWeight.Bold, color = TealDark)
+          if (unreadCount > 0) {
+            Surface(shape = CircleShape, color = TealLight) {
+              Text(
+                unreadCount.toString(),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = TealDark
+              )
+            }
+          }
+        }
+        Row {
+          TextButton(
+            onClick = { scope.launch { refreshNotifications() } },
+            enabled = !isLoading,
+            modifier = Modifier.testTag("patient_notifications_refresh")
+          ) { Text(if (isHindi) "रिफ्रेश" else "Refresh") }
+          if (unreadCount > 0) {
+            TextButton(
+              onClick = {
+                scope.launch {
+                  when (val result = repository.markAllRead()) {
+                    is BackendApiResult.Success -> {
+                      notifications = notifications.map { it.copy(readAt = it.readAt ?: "read") }
+                      unreadCount = 0
+                    }
+                    is BackendApiResult.Unauthorized -> onSessionExpiredOrRevoked()
+                    else -> loadError = true
+                  }
+                }
+              },
+              modifier = Modifier.testTag("patient_notifications_mark_all_read")
+            ) { Text(if (isHindi) "सब पढ़ें" else "Mark all read") }
+          }
+        }
+      }
+      when {
+        isLoading && notifications.isEmpty() -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        loadError && notifications.isEmpty() -> Text(
+          if (isHindi) "सूचनाएँ लोड नहीं हो सकीं। पुनः प्रयास करें।" else "Could not load notifications. Please retry.",
+          fontSize = 12.sp,
+          color = WarningAmber
+        )
+        notifications.isEmpty() -> Text(
+          if (isHindi) "अभी कोई नई सूचना नहीं है।" else "No notifications yet.",
+          fontSize = 12.sp,
+          color = TextMuted
+        )
+        else -> notifications.take(5).forEach { item ->
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(9.dp))
+              .background(if (item.isRead) Color.Transparent else TealLight.copy(alpha = 0.45f))
+              .clickable {
+                scope.launch {
+                  if (!item.isRead) {
+                    when (val result = repository.markRead(item.id)) {
+                      is BackendApiResult.Success -> {
+                        if (result.data) {
+                          notifications = notifications.map {
+                            if (it.id == item.id) it.copy(readAt = "read") else it
+                          }
+                          unreadCount = (unreadCount - 1).coerceAtLeast(0)
+                        }
+                      }
+                      is BackendApiResult.Unauthorized -> onSessionExpiredOrRevoked()
+                      else -> loadError = true
+                    }
+                  }
+                  if (item.targetType == "MARKETPLACE_BOOKING") onOpenBookings()
+                }
+              }
+              .padding(9.dp)
+              .testTag("patient_notification_${item.id}"),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+          ) {
+            Text(
+              if (isHindi) item.titleHi else item.titleEn,
+              fontWeight = if (item.isRead) FontWeight.Medium else FontWeight.Bold,
+              fontSize = 12.sp,
+              color = TextPrimary
+            )
+            Text(
+              if (isHindi) item.bodyHi else item.bodyEn,
+              fontSize = 11.sp,
+              color = TextMuted
+            )
+          }
+          if (item != notifications.take(5).lastOrNull()) HorizontalDivider()
+        }
       }
     }
   }
