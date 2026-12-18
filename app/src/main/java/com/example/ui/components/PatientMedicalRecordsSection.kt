@@ -101,7 +101,8 @@ fun PatientMedicalRecordsSection(
           val safeName = sanitizeDownloadFileName(res.data.fileName, res.data.mimeType)
           val savedFile = withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "nityaayu_private_medical_records").apply { mkdirs() }
-            val outFile = File(dir, safeName)
+            val uniqueName = "${doc.id}_${java.util.UUID.randomUUID()}_$safeName"
+            val outFile = File(dir, uniqueName)
             outFile.writeBytes(bytes)
             outFile
           }
