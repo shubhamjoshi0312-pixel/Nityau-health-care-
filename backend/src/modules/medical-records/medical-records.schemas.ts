@@ -185,10 +185,7 @@ export const updateLabSampleStatusSchema = z
       .max(400, 'Reason must not exceed 400 characters')
       .optional()
       .nullable(),
-    collectionMode: z
-      .enum(['HOME_COLLECTION', 'LAB_WALK_IN'])
-      .optional()
-      .default('HOME_COLLECTION'),
+    collectionMode: z.enum(['HOME_COLLECTION', 'LAB_WALK_IN']).optional(),
     collectorName: z
       .string()
       .trim()
