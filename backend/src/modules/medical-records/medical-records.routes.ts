@@ -286,6 +286,18 @@ medicalRecordsRouter.get(
 
 
 
+
+medicalRecordsRouter.get(
+  '/partner/lab-collector-assignments',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await medicalRecordsService.listLabCollectorAssignments(req.user!.id, req.user!.role));
+    } catch (err) { next(err); }
+  }
+);
+
 medicalRecordsRouter.get(
   '/partner/lab-staff',
   authenticateToken,
