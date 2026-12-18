@@ -330,6 +330,18 @@ medicalRecordsRouter.post(
   }
 );
 
+
+medicalRecordsRouter.post(
+  '/collector/lab-assignments/:assignmentId/location-consent',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await medicalRecordsService.setCollectorLocationConsent(req.user!.id, req.user!.role, req.params.assignmentId as string, req.body));
+    } catch (err) { next(err); }
+  }
+);
+
 medicalRecordsRouter.post(
   '/collector/lab-assignments/:assignmentId/location',
   authenticateToken,
