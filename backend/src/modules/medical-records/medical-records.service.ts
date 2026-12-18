@@ -1888,10 +1888,13 @@ export class MedicalRecordsService {
     return { assignmentId, recordedAt: now.toISOString(), status: 'LOCATION_UPDATED' };
   }
 
-  async updateCollectorAssignmentStatus(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    async updateCollectorAssignmentStatus(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
     if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can update collection progress.', 403);
     const input = parseOrThrowMedicalValidation(collectorAssignmentStatusSchema, rawBody);
-    const assignment = await prisma.labCollectorAssignment!.findFirst({ where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } } });
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
+      include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
+    });
     if (!assignment || assignment.trackingStoppedAt) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
     const allowed = (assignment.status === 'ACCEPTED' && input.status === 'EN_ROUTE') ||
       (assignment.status === 'EN_ROUTE' && input.status === 'ARRIVED') ||
@@ -1902,13 +1905,76 @@ export class MedicalRecordsService {
     const data = input.status === 'EN_ROUTE' ? { status: 'EN_ROUTE' as const, enRouteAt: assignment.enRouteAt ?? now } :
       input.status === 'ARRIVED' ? { status: 'ARRIVED' as const, arrivedAt: assignment.arrivedAt ?? now } :
       { status: 'SAMPLE_COLLECTED' as const, sampleCollectedAt: assignment.sampleCollectedAt ?? now, trackingStoppedAt: now };
-    const updated = await prisma.labCollectorAssignment!.updateMany({ where: { id: assignmentId, status: assignment.status, trackingStoppedAt: null }, data });
-    if (updated.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
-    if (input.status === 'SAMPLE_COLLECTED') {
-      await prisma.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId } });
-      await prisma.labCollectorAssignment!.update({ where: { id: assignmentId }, data: { patientLocationConsentAt: null, patientLocationCiphertext: null, patientLocationRecordedAt: null, collectorLocationConsentAt: null } });
-    }
-    await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignmentId, details: { action: 'COLLECTOR_STATUS_UPDATED', status: input.status } });
+
+    const transactionResult = await prisma.$transaction(async (tx) => {
+      // Assignment progress and canonical patient/lab sample tracking must commit
+      // together. A missing barcode/tracking row is a hard stop, not a false success.
+      if (input.status === 'SAMPLE_COLLECTED') {
+        const sample = await tx.labSampleTracking.findUnique({
+          where: { marketplaceBookingId: assignment.bookingId },
+        });
+        if (!sample || sample.partnerProfileId !== assignment.partnerProfileId) {
+          throw new AppError(ErrorCodes.CONFLICT, 'Lab sample tracking must be initialized by the assigned laboratory before the collector can complete collection.', 409);
+        }
+        if (sample.status !== 'SAMPLE_COLLECTED') {
+          throw new AppError(ErrorCodes.CONFLICT, 'The lab sample is not in a collectable lifecycle state. Ask the laboratory to review the sample record.', 409);
+        }
+        const events = this.parseSampleEventHistory(sample.eventHistoryJson);
+        const alreadyRecorded = events.some((event: any) =>
+          event?.status === 'SAMPLE_COLLECTED' &&
+          event?.actorUserId === userId &&
+          event?.collectorAssignmentId === assignmentId
+        );
+        const updatedEvents = alreadyRecorded ? events : [...events, {
+          id: crypto.randomUUID(),
+          status: 'SAMPLE_COLLECTED',
+          sampleBarcode: sample.sampleBarcode,
+          sampleType: sample.sampleType,
+          reason: null,
+          notes: 'Sample collection confirmed by assigned collector.',
+          collectorName: assignment.staffMembership.user.fullName,
+          actorUserId: userId,
+          actorName: assignment.staffMembership.user.fullName,
+          collectorAssignmentId: assignmentId,
+          timestamp: now.toISOString(),
+        }];
+        const changed = await tx.labCollectorAssignment!.updateMany({
+          where: { id: assignmentId, status: assignment.status, trackingStoppedAt: null },
+          data,
+        });
+        if (changed.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
+        await tx.labSampleTracking.update({
+          where: { id: sample.id },
+          data: {
+            status: 'SAMPLE_COLLECTED',
+            collectedAt: sample.collectedAt ?? now,
+            eventHistoryJson: JSON.stringify(updatedEvents),
+            updatedByUserId: userId,
+          },
+        });
+        await tx.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId } });
+        await tx.labCollectorAssignment!.update({
+          where: { id: assignmentId },
+          data: { patientLocationConsentAt: null, patientLocationCiphertext: null, patientLocationRecordedAt: null, collectorLocationConsentAt: null },
+        });
+        return { sampleTrackingId: sample.id };
+      }
+
+      const changed = await tx.labCollectorAssignment!.updateMany({
+        where: { id: assignmentId, status: assignment.status, trackingStoppedAt: null },
+        data,
+      });
+      if (changed.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
+      return { sampleTrackingId: null as string | null };
+    });
+
+    await auditService.record({
+      actorId: userId,
+      action: input.status === 'SAMPLE_COLLECTED' ? AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED : AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: input.status === 'SAMPLE_COLLECTED' ? 'LabSampleTracking' : 'LabCollectorAssignment',
+      resourceId: transactionResult.sampleTrackingId ?? assignmentId,
+      details: { action: 'COLLECTOR_STATUS_UPDATED', assignmentId, status: input.status },
+    });
     const notificationCopy = {
       EN_ROUTE: { type: 'LAB_COLLECTOR_EN_ROUTE', hi: 'कलेक्टर रास्ते में है', en: 'Collector is on the way', bodyHi: 'आपकी सैंपल कलेक्शन बुकिंग के लिए कलेक्टर रास्ते में है।', bodyEn: 'The assigned collector is on the way for your sample collection.' },
       ARRIVED: { type: 'LAB_COLLECTOR_ARRIVED', hi: 'कलेक्टर पहुँच गया', en: 'Collector has arrived', bodyHi: 'कलेक्टर ने आपके स्थान पर पहुँचने की सूचना दी है।', bodyEn: 'The collector has marked arrival at your pickup location.' },
@@ -1921,7 +1987,7 @@ export class MedicalRecordsService {
       bodyHi: notificationCopy.bodyHi,
       bodyEn: notificationCopy.bodyEn,
     }, 'collector:' + assignmentId + ':' + input.status.toLowerCase());
-    return { assignmentId, status: input.status, trackingStopped: input.status === 'SAMPLE_COLLECTED' };
+    return { assignmentId, status: input.status, trackingStopped: input.status === 'SAMPLE_COLLECTED', sampleTrackingId: transactionResult.sampleTrackingId };
   }
 
   async getPatientCollectorTracking(userId: string, role: UserRole, bookingId: string) {
