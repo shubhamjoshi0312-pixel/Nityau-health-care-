@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -193,6 +194,14 @@ fun PartnerMedicalRecordsSection(
     searchQuery
   ) {
     refreshPartnerClinicalRecords()
+    while (
+      isVerifiedApproved &&
+      backendClient.isBackendConfigured &&
+      backendClient.hasActiveSessionToken()
+    ) {
+      delay(60_000L)
+      refreshPartnerClinicalRecords()
+    }
   }
 
   Column(
