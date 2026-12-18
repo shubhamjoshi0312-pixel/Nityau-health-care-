@@ -9,8 +9,7 @@ export interface UploadPartnerCredentialInput {
 
 export interface UploadPartnerCredentialResult {
   storageProvider: 'GOOGLE_DRIVE';
-  driveFileId: string;
-  driveFolderId: string;
+  storageObjectKeyEncrypted: string;
 }
 
 /**
@@ -19,6 +18,6 @@ export interface UploadPartnerCredentialResult {
  */
 export interface IPrivatePartnerCredentialStorageProvider {
   uploadPartnerCredential(input: UploadPartnerCredentialInput): Promise<UploadPartnerCredentialResult>;
-  downloadPartnerCredential(input: { driveFileId: string }): Promise<{ fileBuffer: Buffer; mimeType?: string }>;
-  deletePartnerCredential(input: { driveFileId: string }): Promise<void>;
+  downloadPartnerCredential(input: { storageObjectKeyEncrypted: string }): Promise<{ fileBuffer: Buffer; mimeType?: string }>;
+  deletePartnerCredential(input: { storageObjectKeyEncrypted: string }): Promise<void>;
 }
