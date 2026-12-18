@@ -18,6 +18,7 @@ class AppError extends BaseAppError {
   }
 }
 import { auditService } from '../../common/services/audit.service.js';
+import { notifyPatientForMarketplaceBooking } from '../patient/patient-notifications.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { prisma } from '../../database/prisma.js';
 import { patientService } from '../patient/patient.service.js';
@@ -1706,6 +1707,47 @@ export class MedicalRecordsService {
       },
     });
 
+    const sampleNotificationCopy: Record<string, { hi: string; en: string }> = {
+      SAMPLE_COLLECTED: {
+        hi: 'आपका सैंपल एकत्र कर लिया गया है।',
+        en: 'Your sample has been collected.',
+      },
+      RECEIVED_AT_LAB: {
+        hi: 'आपका सैंपल लैब में प्राप्त हो गया है।',
+        en: 'Your sample has been received at the laboratory.',
+      },
+      PROCESSING: {
+        hi: 'आपके सैंपल की जाँच लैब में जारी है।',
+        en: 'Laboratory testing of your sample is in progress.',
+      },
+      RECOLLECTION_REQUIRED: {
+        hi: 'आपका सैंपल दोबारा देना आवश्यक है। कृपया लैब से संपर्क करें।',
+        en: 'A new sample is required. Please contact the laboratory.',
+      },
+      REJECTED: {
+        hi: 'आपका सैंपल स्वीकार नहीं किया जा सका। कृपया लैब से संपर्क करें।',
+        en: 'Your sample could not be accepted. Please contact the laboratory.',
+      },
+      REPORT_READY: {
+        hi: 'आपकी लैब रिपोर्ट तैयार है। आप मेडिकल रिकॉर्ड में देख सकते हैं।',
+        en: 'Your lab report is ready. You can view it in Medical Records.',
+      },
+    };
+    const notificationCopy = sampleNotificationCopy[input.status];
+    if (notificationCopy) {
+      await notifyPatientForMarketplaceBooking(
+        booking.id,
+        {
+          type: 'LAB_SAMPLE_STATUS_UPDATED',
+          titleHi: 'लैब सैंपल की स्थिति अपडेट हुई',
+          titleEn: 'Lab sample status updated',
+          bodyHi: notificationCopy.hi,
+          bodyEn: notificationCopy.en,
+        },
+        `lab-sample-status:${savedRow.id}:${newEvent.id}`
+      );
+    }
+
     return this.formatSampleTrackingResponse(savedRow);
   }
 
@@ -2005,6 +2047,18 @@ export class MedicalRecordsService {
         replacedExisting: Boolean(input.replaceExisting),
       },
     });
+
+    await notifyPatientForMarketplaceBooking(
+      booking.id,
+      {
+        type: 'LAB_REPORT_UPLOADED',
+        titleHi: 'आपकी लैब रिपोर्ट तैयार है',
+        titleEn: 'Your lab report is ready',
+        bodyHi: 'आपकी सत्यापित लैब रिपोर्ट AYUVDWAR मेडिकल रिकॉर्ड में उपलब्ध है।',
+        bodyEn: 'Your verified laboratory report is available in AYUVDWAR Medical Records.',
+      },
+      `lab-report-uploaded:${createdDoc.id}`
+    );
 
     return {
       ...this.formatDocumentResponse(createdDoc, [], [], updatedSampleRow),
