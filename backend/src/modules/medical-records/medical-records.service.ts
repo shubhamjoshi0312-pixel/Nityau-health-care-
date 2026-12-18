@@ -1562,13 +1562,56 @@ export class MedicalRecordsService {
     if (existingMembership && existingMembership.partnerProfileId !== profile.id) {
       throw new AppError(ErrorCodes.CONFLICT, 'This collector is already registered with another laboratory.', 409);
     }
-    const membership = await prisma.labPartnerStaff!.upsert({
-      where: { userId: staff.id },
-      create: { partnerProfileId: profile.id, userId: staff.id, isActive: true, approvedByUserId: userId, approvedAt: new Date() },
-      update: { isActive: true, approvedByUserId: userId, approvedAt: new Date() },
-    });
-    await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabPartnerStaff', resourceId: membership.id, details: { partnerProfileId: profile.id, staffUserId: staff.id, action: 'LAB_COLLECTOR_APPROVED' } });
+    const existing = await prisma.labPartnerStaff!.findUnique({ where: { userId: staff.id } });
+    if (existing && existing.partnerProfileId !== profile.id) {
+      throw new AppError(ErrorCodes.CONFLICT, 'This collector is already registered with another laboratory.', 409);
+    }
+    if (existing?.isActive) {
+      // A lab may submit an enrollment request, but cannot approve or reset an existing approval.
+      return existing;
+    }
+    const membership = existing
+      ? await prisma.labPartnerStaff!.update({
+          where: { id: existing.id },
+          data: { isActive: true, approvedByUserId: null, approvedAt: null },
+        })
+      : await prisma.labPartnerStaff!.create({
+          data: { partnerProfileId: profile.id, userId: staff.id, isActive: true, approvedByUserId: null, approvedAt: null },
+        });
+    await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabPartnerStaff', resourceId: membership.id, details: { partnerProfileId: profile.id, staffUserId: staff.id, action: 'LAB_COLLECTOR_ENROLLMENT_REQUESTED' } });
     return membership;
+  }
+
+  async reviewLabStaffMembership(
+    adminUserId: string,
+    role: UserRole,
+    membershipId: string,
+    rawBody: unknown
+  ) {
+    if (![UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN].includes(role)) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only Super Admin or Operations Admin can approve collector enrollment.', 403);
+    }
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody) ||
+        typeof (rawBody as Record<string, unknown>).approved !== 'boolean') {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'approved must be a boolean.', 422);
+    }
+    const approved = (rawBody as { approved: boolean }).approved;
+    const membership = await prisma.labPartnerStaff!.findUnique({ where: { id: membershipId } });
+    if (!membership) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Collector enrollment request not found.', 404);
+    const updated = await prisma.labPartnerStaff!.update({
+      where: { id: membershipId },
+      data: approved
+        ? { isActive: true, approvedByUserId: adminUserId, approvedAt: new Date() }
+        : { isActive: false, approvedByUserId: adminUserId, approvedAt: null },
+    });
+    await auditService.record({
+      actorId: adminUserId,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: 'LabPartnerStaff',
+      resourceId: membershipId,
+      details: { action: approved ? 'ADMIN_APPROVED_LAB_COLLECTOR' : 'ADMIN_REJECTED_LAB_COLLECTOR', partnerProfileId: membership.partnerProfileId },
+    });
+    return { id: updated.id, isActive: updated.isActive, approvedAt: updated.approvedAt?.toISOString() ?? null };
   }
 
   async assignLabCollector(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
