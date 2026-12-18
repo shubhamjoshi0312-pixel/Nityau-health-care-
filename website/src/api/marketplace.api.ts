@@ -6,6 +6,23 @@ import type {
   ServiceDeliveryMode,
 } from './types';
 
+async function stablePaymentIdempotencyKey(
+  bookingId: string,
+  externalReferenceUtr: string
+): Promise<string> {
+  if (!window.crypto?.subtle) {
+    throw new Error('Secure payment retry protection is unavailable in this browser.');
+  }
+  const material = new TextEncoder().encode(
+    `${bookingId.trim()}:${externalReferenceUtr.trim().toUpperCase()}`
+  );
+  const digest = await window.crypto.subtle.digest('SHA-256', material);
+  const hash = Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+  return `web-pay-${hash}`;
+}
+
 export const marketplaceApi = {
   /**
    * Queries GET /api/v1/patient/marketplace/catalog.
@@ -77,17 +94,22 @@ export const marketplaceApi = {
     input: {
       amountPaise: number;
       externalReferenceUtr: string;
+      idempotencyKey?: string;
     }
   ): Promise<Record<string, unknown>> {
+    const normalizedUtr = input.externalReferenceUtr.trim().toUpperCase();
+    const idempotencyKey =
+      input.idempotencyKey?.trim() ||
+      (await stablePaymentIdempotencyKey(bookingId, normalizedUtr));
     return apiRequest<Record<string, unknown>>(
       `/patient/marketplace/bookings/${bookingId}/payments`,
       {
         method: 'POST',
         body: {
-          idempotencyKey: generateIdempotencyKey('web-pay'),
+          idempotencyKey,
           amountPaise: input.amountPaise,
           channelType: 'MANUAL_UTR_VERIFIED',
-          externalReferenceUtr: input.externalReferenceUtr.trim().toUpperCase(),
+          externalReferenceUtr: normalizedUtr,
         },
       }
     );
