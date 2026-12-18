@@ -280,10 +280,10 @@ class Day2MarketplaceIntegrationTest {
       val payRecord = JSONObject()
         .put("id", "pay-mp-2001")
         .put("bookingId", "bk-mp-1001")
-        .put("paymentChannel", "MANUAL_UTR_VERIFIED")
+        .put("channelType", "MANUAL_UTR_VERIFIED")
         .put("amountPaise", 60000L)
         .put("currency", "INR")
-        .put("utrOrBankReference", "UTR202698765432")
+        .put("externalReferenceUtr", "UTR202698765432")
         .put("verificationStatus", "PAYMENT_PENDING_VERIFICATION")
       sendJson(
         exchange,
@@ -304,6 +304,22 @@ class Day2MarketplaceIntegrationTest {
     assertEquals("UTR202698765432", payData.utrOrBankReference)
     assertEquals("PAYMENT_PENDING_VERIFICATION", payData.verificationStatus)
     assertNotEquals("PAID", payData.verificationStatus)
+
+    val submittedPaymentBody = JSONObject(lastReceivedBody ?: "{}")
+    assertTrue(submittedPaymentBody.has("idempotencyKey"))
+    assertFalse(submittedPaymentBody.has("paymentIdempotencyKey"))
+    assertEquals("MANUAL_UTR_VERIFIED", submittedPaymentBody.getString("channelType"))
+    assertEquals("UTR202698765432", submittedPaymentBody.getString("externalReferenceUtr"))
+    val firstPaymentIdempotencyKey = submittedPaymentBody.getString("idempotencyKey")
+
+    // A network retry for the same booking + UTR must reuse the same key.
+    val retryPayRes = repo.submitManualUtrPayment(
+      bookingId = "bk-mp-1001",
+      amountPaise = 60000L,
+      utrOrBankReference = "utr202698765432"
+    )
+    assertTrue(retryPayRes is BackendApiResult.Success)
+    assertEquals(firstPaymentIdempotencyKey, JSONObject(lastReceivedBody ?: "{}").getString("idempotencyKey"))
 
     // 4. Patient booking detail includes completionOtpForPatient ONLY for patient owner
     customHandler = { exchange ->
