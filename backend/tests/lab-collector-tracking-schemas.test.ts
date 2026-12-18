@@ -65,7 +65,7 @@ describe('Lab collector tracking request validation', () => {
     assert.equal(collectorAssignmentDecisionSchema.safeParse({ accept: 'true' }).success, false);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'EN_ROUTE' }).success, true);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'ARRIVED' }).success, true);
-    assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'SAMPLE_COLLECTED' }).success, true);
+    assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'SAMPLE_COLLECTED' }).success, false);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'COMPLETED' }).success, false);
   });
 
