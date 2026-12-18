@@ -92,7 +92,7 @@ aiRouter.post(
       if (rawHistory.length > MAX_HISTORY_ITEMS) {
         throw AppError.validation(`History may contain at most ${MAX_HISTORY_ITEMS} messages.`);
       }
-      const history = rawHistory.map((item: unknown) => {
+      const history: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = rawHistory.map((item: unknown) => {
         if (!isRecord(item) || !['user', 'model'].includes(String(item.role)) ||
             typeof item.text !== 'string' || item.text.length > MAX_HISTORY_CHARS) {
           throw AppError.validation('Conversation history format is invalid.');
