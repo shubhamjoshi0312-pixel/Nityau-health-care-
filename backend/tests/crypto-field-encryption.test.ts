@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import {
+  decryptOAuthTokenAtRest,
+  decryptPartnerStorageObjectKeyAtRest,
+  encryptPartnerStorageObjectKeyAtRest,
+} from '../src/modules/medical-records/google-drive-storage.provider.js';
 import { test } from 'node:test';
 import {
   decryptFieldAes256Gcm,
@@ -108,4 +113,21 @@ test('invalid AES-256-GCM envelope hex is rejected before decryption', () => {
       /Invalid AES-256-GCM serialized ciphertext envelope/
     );
   });
+});
+
+
+
+test('partner Drive object references are encrypted with a purpose-separated key', () => {
+  const encrypted = encryptPartnerStorageObjectKeyAtRest('drive-file-id-secret');
+  assert.match(encrypted, /^pck1:/);
+  assert.equal(encrypted.includes('drive-file-id-secret'), false);
+  assert.equal(decryptPartnerStorageObjectKeyAtRest(encrypted), 'drive-file-id-secret');
+  const parts = encrypted.split(':');
+  parts[2] = (parts[2][0] === '0' ? '1' : '0') + parts[2].slice(1);
+  assert.throws(() => decryptPartnerStorageObjectKeyAtRest(parts.join(':')));
+});
+
+test('partner Drive references use a distinct envelope from OAuth token ciphertext', () => {
+  const encrypted = encryptPartnerStorageObjectKeyAtRest('drive-file-id-secret');
+  assert.throws(() => decryptOAuthTokenAtRest(encrypted), /Malformed encrypted OAuth token payload/);
 });

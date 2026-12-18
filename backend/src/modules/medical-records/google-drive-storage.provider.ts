@@ -22,6 +22,7 @@ import type {
 export const GOOGLE_DRIVE_LEAST_PRIVILEGE_SCOPE =
   'https://www.googleapis.com/auth/drive.file';
 export const GOOGLE_DRIVE_ROOT_FOLDER_NAME = 'AYUVDWAR Medical Reports';
+export const GOOGLE_DRIVE_PARTNER_CREDENTIALS_ROOT_FOLDER_NAME = 'AYUVDWAR Partner Credentials';
 const PRIMARY_CONFIG_KEY = 'PRIMARY_GOOGLE_DRIVE';
 const GOOGLE_OAUTH_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_OAUTH_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
@@ -115,6 +116,38 @@ export function decryptOAuthTokenAtRest(cipherPayload: string): string {
   return decrypted.toString('utf8');
 }
 
+
+/** Purpose-separated encryption for partner Drive object references. */
+function resolvePartnerStorageObjectKeyEncryptionKey(): Buffer {
+  return crypto.createHmac('sha256', resolveTokenEncryptionKeyBuffer())
+    .update('ayuvdwar:partner-credential-storage-object-key:v1', 'utf8')
+    .digest();
+}
+
+export function encryptPartnerStorageObjectKeyAtRest(plainObjectId: string): string {
+  if (!plainObjectId || plainObjectId.length > 1024) {
+    throw new Error('Invalid partner storage object reference.');
+  }
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', resolvePartnerStorageObjectKeyEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(plainObjectId, 'utf8'), cipher.final()]);
+  return `pck1:${iv.toString('hex')}:${cipher.getAuthTag().toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+export function decryptPartnerStorageObjectKeyAtRest(payload: string): string {
+  const parts = payload.split(':');
+  if (parts.length !== 4 || parts[0] !== 'pck1' ||
+      !/^[0-9a-f]{24}$/i.test(parts[1]) ||
+      !/^[0-9a-f]{32}$/i.test(parts[2]) ||
+      !/^(?:[0-9a-f]{2})+$/i.test(parts[3])) {
+    throw new Error('Malformed encrypted partner storage reference.');
+  }
+  const [, ivHex, tagHex, dataHex] = parts;
+  const decipher = crypto.createDecipheriv('aes-256-gcm', resolvePartnerStorageObjectKeyEncryptionKey(), Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+  return Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]).toString('utf8');
+}
+
 function sanitizeGoogleErrorMessage(rawMessage: unknown): string {
   const text = typeof rawMessage === 'string' ? rawMessage : 'Google Drive storage error';
   // Redact any accidental bearer or token strings
@@ -148,11 +181,11 @@ export class GoogleDrivePrivateStorageProvider
 {
   readonly providerType = 'GOOGLE_DRIVE' as const;
   private httpTransport: GoogleHttpTransport = defaultFetchTransport;
-  private patientFolderCache = new Map<string, string>();
+  private ownerFolderCache = new Map<string, string>();
 
   setCustomHttpTransportForTesting(transport: GoogleHttpTransport | null): void {
     this.httpTransport = transport ?? defaultFetchTransport;
-    this.patientFolderCache.clear();
+    this.ownerFolderCache.clear();
   }
 
   private isOAuthEnvConfigured(): boolean {
@@ -172,6 +205,20 @@ export class GoogleDrivePrivateStorageProvider
     return (
       /^[0-9a-fA-F]{64}$/.test(key) || Buffer.byteLength(key, 'utf8') >= 32
     );
+  }
+
+  private async getOrInitPartnerCredentialRootRow(): Promise<Record<string, any>> {
+    const configKey = 'PARTNER_CREDENTIALS_GOOGLE_DRIVE';
+    const existing = await prisma.googleDriveStorageConfig.findUnique({ where: { configKey } });
+    if (existing) return existing;
+    return prisma.googleDriveStorageConfig.create({
+      data: {
+        configKey,
+        status: StorageConnectionStatus.DISCONNECTED,
+        rootFolderName: GOOGLE_DRIVE_PARTNER_CREDENTIALS_ROOT_FOLDER_NAME,
+        uploadFailureCount: 0,
+      },
+    });
   }
 
   private async getOrInitConfigRow(): Promise<Record<string, any>> {
@@ -501,7 +548,7 @@ export class GoogleDrivePrivateStorageProvider
       },
     });
 
-    this.patientFolderCache.clear();
+    this.ownerFolderCache.clear();
 
     await auditService.record({
       actorId: actingAdminId,
@@ -542,7 +589,7 @@ export class GoogleDrivePrivateStorageProvider
       }
     }
 
-    this.patientFolderCache.clear();
+    this.ownerFolderCache.clear();
 
     const updated = await prisma.googleDriveStorageConfig.update({
       where: { id: row.id },
@@ -695,7 +742,8 @@ export class GoogleDrivePrivateStorageProvider
 
   private async ensureRootFolderWithToken(
     accessToken: string,
-    existingRootFolderId?: string | null
+    existingRootFolderId?: string | null,
+    rootFolderName: string = GOOGLE_DRIVE_ROOT_FOLDER_NAME
   ): Promise<string> {
     if (existingRootFolderId) {
       const checkRes = await this.httpTransport(
@@ -710,13 +758,13 @@ export class GoogleDrivePrivateStorageProvider
       );
       if (checkRes.status >= 200 && checkRes.status < 300 && checkRes.json) {
         const folderMeta = await checkRes.json();
-        if (folderMeta?.id && !folderMeta.trashed) {
+        if (folderMeta?.id && folderMeta.name === rootFolderName && !folderMeta.trashed) {
           return String(folderMeta.id);
         }
       }
     }
 
-    const query = `mimeType='application/vnd.google-apps.folder' and name='${GOOGLE_DRIVE_ROOT_FOLDER_NAME}' and trashed=false`;
+    const query = `mimeType='application/vnd.google-apps.folder' and name='${rootFolderName}' and trashed=false`;
     const searchUrl = `${GOOGLE_DRIVE_FILES_ENDPOINT}?q=${encodeURIComponent(query)}&fields=files(id,name)&spaces=drive`;
     const searchRes = await this.httpTransport(searchUrl, {
       method: 'GET',
@@ -743,10 +791,12 @@ export class GoogleDrivePrivateStorageProvider
           Accept: 'application/json',
         },
         body: JSON.stringify({
-          name: GOOGLE_DRIVE_ROOT_FOLDER_NAME,
+          name: rootFolderName,
           mimeType: 'application/vnd.google-apps.folder',
           description:
-            'AYUVDWAR Private Clinical Medical Records Root Vault (Strictly Private - No Public Links)',
+            rootFolderName === GOOGLE_DRIVE_PARTNER_CREDENTIALS_ROOT_FOLDER_NAME
+              ? 'AYUVDWAR private partner credential evidence vault (no public links)'
+              : 'AYUVDWAR private clinical medical records vault (no public links)',
         }),
       }
     );
@@ -755,7 +805,7 @@ export class GoogleDrivePrivateStorageProvider
     if (createRes.status < 200 || createRes.status >= 300 || !createJson?.id) {
       throw new AppError(
         ErrorCodes.SERVICE_UNAVAILABLE,
-        'Failed to initialize private AYUVDWAR Medical Reports folder in Google Drive.',
+        'Failed to initialize the requested private AYUVDWAR Drive vault.',
         503
       );
     }
@@ -764,18 +814,20 @@ export class GoogleDrivePrivateStorageProvider
   }
 
   /**
-   * Resolves or creates a private per-patient folder inside "AYUVDWAR Medical Reports"
-   * using strictly an opaque patient identifier (`patient_<uuid>`), never patient name or mobile.
+   * Resolves or creates a private owner-scoped folder using an opaque ID and
+   * explicit namespace prefix (patient_ or partner_); never a name or mobile.
    */
-  private async ensureOpaquePatientFolder(
+  private async ensureOpaqueOwnerFolder(
     accessToken: string,
     rootFolderId: string,
-    opaquePatientUuid: string
+    opaquePatientUuid: string,
+    folderPrefix = 'patient'
   ): Promise<string> {
     const safeOpaqueId = opaquePatientUuid.replace(/[^a-zA-Z0-9_-]/g, '');
-    const folderName = `patient_${safeOpaqueId}`;
+    const folderName = `${folderPrefix}_${safeOpaqueId}`;
 
-    const cached = this.patientFolderCache.get(folderName);
+    const cacheKey = `${rootFolderId}:${folderName}`;
+    const cached = this.ownerFolderCache.get(cacheKey);
     if (cached) {
       return cached;
     }
@@ -794,7 +846,7 @@ export class GoogleDrivePrivateStorageProvider
       const searchJson = await searchRes.json();
       if (Array.isArray(searchJson?.files) && searchJson.files.length > 0) {
         const foundId = String(searchJson.files[0].id);
-        this.patientFolderCache.set(folderName, foundId);
+        this.ownerFolderCache.set(cacheKey, foundId);
         return foundId;
       }
     }
@@ -826,7 +878,7 @@ export class GoogleDrivePrivateStorageProvider
     }
 
     const createdId = String(createJson.id);
-    this.patientFolderCache.set(folderName, createdId);
+    this.ownerFolderCache.set(cacheKey, createdId);
     return createdId;
   }
 
@@ -847,7 +899,7 @@ export class GoogleDrivePrivateStorageProvider
         });
       }
 
-      const patientFolderId = await this.ensureOpaquePatientFolder(
+      const patientFolderId = await this.ensureOpaqueOwnerFolder(
         accessToken,
         rootFolderId,
         input.opaquePatientUuid
@@ -924,6 +976,103 @@ export class GoogleDrivePrivateStorageProvider
         503
       );
     }
+  }
+
+  /** Upload partner evidence into a physically separate private Drive root. */
+  async uploadPartnerCredential(input: {
+    opaquePartnerUuid: string;
+    credentialDocumentId: string;
+    safeFileName: string;
+    mimeType: string;
+    fileBuffer: Buffer;
+    checksumSha256: string;
+  }): Promise<{ storageProvider: 'GOOGLE_DRIVE'; storageObjectKeyEncrypted: string }> {
+    const { accessToken, configRow: authConfigRow } = await this.getValidAccessToken();
+    const partnerRootRow = await this.getOrInitPartnerCredentialRootRow();
+
+    try {
+      const rootFolderId = await this.ensureRootFolderWithToken(
+        accessToken,
+        partnerRootRow.rootFolderId,
+        GOOGLE_DRIVE_PARTNER_CREDENTIALS_ROOT_FOLDER_NAME
+      );
+      if (rootFolderId !== partnerRootRow.rootFolderId) {
+        await prisma.googleDriveStorageConfig.update({
+          where: { id: partnerRootRow.id },
+          data: { rootFolderId, rootFolderName: GOOGLE_DRIVE_PARTNER_CREDENTIALS_ROOT_FOLDER_NAME },
+        });
+      }
+      const partnerFolderId = await this.ensureOpaqueOwnerFolder(
+        accessToken,
+        rootFolderId,
+        input.opaquePartnerUuid,
+        'partner'
+      );
+      const boundary = `ayuvdwar_partner_credential_${crypto.randomBytes(12).toString('hex')}`;
+      const metadataPart = JSON.stringify({
+        name: `${input.credentialDocumentId}_${input.safeFileName}`,
+        parents: [partnerFolderId],
+        mimeType: input.mimeType,
+        appProperties: {
+          ayuvdwarCredentialDocumentId: input.credentialDocumentId,
+          opaquePartnerId: input.opaquePartnerUuid,
+          checksumSha256: input.checksumSha256,
+          storagePurpose: 'PARTNER_CREDENTIAL_EVIDENCE',
+        },
+      });
+      const preamble = Buffer.from(
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadataPart}\r\n--${boundary}\r\nContent-Type: ${input.mimeType}\r\n\r\n`,
+        'utf8'
+      );
+      const epilogue = Buffer.from(`\r\n--${boundary}--`, 'utf8');
+      const multipartBody = Buffer.concat([preamble, input.fileBuffer, epilogue]);
+      const uploadRes = await this.httpTransport(GOOGLE_DRIVE_UPLOAD_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+          'Content-Length': String(multipartBody.byteLength),
+          Accept: 'application/json',
+        },
+        body: multipartBody,
+      });
+      const uploadJson = uploadRes.json ? await uploadRes.json() : {};
+      if (uploadRes.status < 200 || uploadRes.status >= 300 || !uploadJson?.id) {
+        const safeErr = sanitizeGoogleErrorMessage(uploadJson?.error?.message || `HTTP ${uploadRes.status}`);
+        await this.recordStorageError(authConfigRow.id, 'PARTNER_CREDENTIAL_UPLOAD_FAILED', safeErr);
+        throw new AppError(
+          ErrorCodes.SERVICE_UNAVAILABLE,
+          'Partner credential upload failed because private cloud storage returned an error.',
+          503
+        );
+      }
+      return {
+        storageProvider: 'GOOGLE_DRIVE',
+        storageObjectKeyEncrypted: encryptPartnerStorageObjectKeyAtRest(String(uploadJson.id)),
+      };
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      await this.recordStorageError(
+        authConfigRow.id,
+        'PARTNER_CREDENTIAL_DRIVE_NETWORK_ERROR',
+        err instanceof Error ? err.message : 'Unexpected partner credential storage error'
+      );
+      throw new AppError(
+        ErrorCodes.SERVICE_UNAVAILABLE,
+        'Unable to reach the private partner credential vault. No credential was saved.',
+        503
+      );
+    }
+  }
+
+  async downloadPartnerCredential(input: { storageObjectKeyEncrypted: string }): Promise<DownloadPrivateDocumentResult> {
+    const driveFileId = decryptPartnerStorageObjectKeyAtRest(input.storageObjectKeyEncrypted);
+    return this.downloadPatientDocument({ driveFileId });
+  }
+
+  async deletePartnerCredential(input: { storageObjectKeyEncrypted: string }): Promise<void> {
+    const driveFileId = decryptPartnerStorageObjectKeyAtRest(input.storageObjectKeyEncrypted);
+    return this.deletePatientDocument({ driveFileId });
   }
 
   async downloadPatientDocument(input: {
