@@ -3,7 +3,7 @@ import {
   AuditAction,
   PartnerCredentialReviewDecision,
   PartnerCredentialStatus,
-  PartnerCredentialType,
+  string,
 } from '@prisma/client';
 import { AppError as BaseAppError } from '../../common/errors/app-error.js';
 import { type ErrorCode, ErrorCodes } from '../../common/errors/error-codes.js';
@@ -23,6 +23,15 @@ class AppError extends BaseAppError {
     super(message, statusCode, code, details);
   }
 }
+
+const CREDENTIAL_STATUS = {
+  PENDING_REVIEW: 'PENDING_REVIEW',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  SUPERSEDED: 'SUPERSEDED',
+  EXPIRED: 'EXPIRED',
+} as const;
+const REVIEW_DECISIONS = ['APPROVED', 'REJECTED', 'CHANGES_REQUESTED'] as const;
 
 const ROLE_CATEGORY: Partial<Record<UserRole, string>> = {
   [UserRole.LAB]: 'LABORATORY',
@@ -143,14 +152,14 @@ export class PartnerCredentialsService {
             credentialType: input.credentialType as PartnerCredentialType,
             status: {
               in: [
-                PartnerCredentialStatus.PENDING_REVIEW,
-                PartnerCredentialStatus.APPROVED,
-                PartnerCredentialStatus.REJECTED,
+                CREDENTIAL_STATUS.PENDING_REVIEW,
+                CREDENTIAL_STATUS.APPROVED,
+                CREDENTIAL_STATUS.REJECTED,
               ],
             },
           },
           data: {
-            status: PartnerCredentialStatus.SUPERSEDED,
+            status: CREDENTIAL_STATUS.SUPERSEDED,
             supersededAt: new Date(),
           },
         });
@@ -211,7 +220,7 @@ export class PartnerCredentialsService {
         status: { in: [PartnerCredentialStatus.PENDING_REVIEW, PartnerCredentialStatus.APPROVED] },
         expiresAt: { lte: now },
       },
-      data: { status: PartnerCredentialStatus.EXPIRED },
+      data: { status: CREDENTIAL_STATUS.EXPIRED },
     });
     const documents = await prisma.partnerCredentialDocument.findMany({
       where: { partnerProfileId: profile.id },
@@ -228,8 +237,8 @@ export class PartnerCredentialsService {
 
   async listAdminQueue(adminUserId: string, role: UserRole, status?: string) {
     this.assertSuperAdmin(role);
-    const allowedStatuses = new Set(Object.values(PartnerCredentialStatus));
-    if (status && !allowedStatuses.has(status as PartnerCredentialStatus)) {
+    const allowedStatuses = new Set<string>(Object.values(CREDENTIAL_STATUS));
+    if (status && !allowedStatuses.has(status as any)) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid credential status filter.', 422);
     }
     await prisma.partnerCredentialDocument.updateMany({
@@ -294,10 +303,10 @@ export class PartnerCredentialsService {
     this.assertSuperAdmin(role);
     const decision = (rawBody as any)?.decision;
     const reason = typeof (rawBody as any)?.reason === 'string' ? (rawBody as any).reason.trim().slice(0, 500) : '';
-    if (!Object.values(PartnerCredentialReviewDecision).includes(decision)) {
+    if (!REVIEW_DECISIONS.includes(decision as any)) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Choose approve, reject, or request changes.', 422);
     }
-    if (decision !== PartnerCredentialReviewDecision.APPROVED && reason.length < 5) {
+    if (decision !== 'APPROVED' && reason.length < 5) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'A clear reason is required when rejecting or requesting changes.', 422);
     }
 
