@@ -466,3 +466,11 @@ export const collectorLocationConsentSchema = z.object({
   granted: z.boolean(),
   consentVersion: z.string().trim().min(1).max(20).default('1.0'),
 });
+
+
+export const patientPickupLocationUpdateSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracyM: z.number().min(0).max(10000).optional(),
+  consentConfirmed: z.literal(true),
+});
