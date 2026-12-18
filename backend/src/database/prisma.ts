@@ -707,6 +707,9 @@ export const prisma: DatabaseClient = {
   get homeCareAssignment() {
     return getActiveClient().homeCareAssignment;
   },
+  get homeCareShiftApprovalRequest() {
+    return getActiveClient().homeCareShiftApprovalRequest;
+  },
   get homeCareAttendance() {
     return getActiveClient().homeCareAttendance;
   },
