@@ -285,6 +285,18 @@ medicalRecordsRouter.get(
 );
 
 
+
+medicalRecordsRouter.get(
+  '/partner/lab-staff',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await medicalRecordsService.listLabStaffMemberships(req.user!.id, req.user!.role));
+    } catch (err) { next(err); }
+  }
+);
+
 medicalRecordsRouter.post(
   '/partner/lab-staff',
   authenticateToken,
