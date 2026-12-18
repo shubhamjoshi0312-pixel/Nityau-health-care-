@@ -1311,7 +1311,7 @@ model LabPartnerStaff {
   id                    String         @id @default(uuid())
   partnerProfileId      String
   partnerProfile        PartnerProfile @relation(fields: [partnerProfileId], references: [id], onDelete: Restrict)
-  userId                String
+  userId                String         @unique
   user                  User           @relation("LabStaffUser", fields: [userId], references: [id], onDelete: Restrict)
   isActive              Boolean        @default(true)
   approvedByUserId      String?
