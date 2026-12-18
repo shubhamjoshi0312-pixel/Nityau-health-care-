@@ -8,6 +8,8 @@ import {
   HomeCareBookingStatus,
   HomeCareServiceType,
   HomeCareShiftType,
+  HomeCareShiftApprovalAction,
+  HomeCareShiftApprovalStatus,
   PrismaClient,
   ShiftAttendanceStatus,
   StaffAvailabilityStatus,
@@ -135,6 +137,7 @@ export interface HomeCareAssignmentEntity {
   rejectionReason: string | null;
   acceptedAt: Date | null;
   rejectedAt: Date | null;
+  taskPolicyVersion?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -166,12 +169,32 @@ export interface HomeCareCareTaskEntity {
   completionNotes: string | null;
   skippedReason: string | null;
   completedByUserId: string | null;
+  policyVersion?: string | null;
+  isRequired?: boolean | null;
+  clinicalReviewedAt?: Date | null;
+  clinicalReviewedByUserId?: string | null;
   startedAt: Date | null;
   completedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
 export const HomeCareCareTaskEntity = {};
+
+export interface HomeCareShiftApprovalRequestEntity {
+  id: string;
+  assignmentId: string;
+  patientUserId: string;
+  staffUserId: string;
+  action: HomeCareShiftApprovalAction;
+  status: HomeCareShiftApprovalStatus;
+  requestHash: string;
+  expiresAt: Date;
+  decidedAt: Date | null;
+  decidedByUserId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export const HomeCareShiftApprovalRequestEntity = {};
 
 export interface AuditLogEntity {
   id: string;
@@ -407,6 +430,7 @@ export interface DatabaseClient {
       >;
     }): Promise<HomeCareAssignmentEntity>;
   };
+  homeCareShiftApprovalRequest: MarketplaceModelDelegate<HomeCareShiftApprovalRequestEntity>;
   homeCareAttendance: {
     findUnique(args: {
       where: { id?: string; assignmentId?: string };
