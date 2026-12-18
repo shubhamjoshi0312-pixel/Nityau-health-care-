@@ -154,7 +154,7 @@ export const HridULabGuide: React.FC<HridULabGuideProps> = ({ currentRoute, onNa
   const quickAction = (label: string) => sendMessage(label);
 
   return (
-    <div style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 1200, fontFamily: 'inherit' }}>
+    <div style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 900, fontFamily: 'inherit' }}>
       {isOpen && (
         <section
           role="dialog"
