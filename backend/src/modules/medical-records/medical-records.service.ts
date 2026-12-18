@@ -28,6 +28,7 @@ import {
   assignLabCollectorSchema,
   collectorAssignmentDecisionSchema,
   collectorLocationUpdateSchema,
+  collectorAssignmentStatusSchema,
   patientCollectorLocationConsentSchema,
   decodeAndVerifyMedicalFileBytes,
   listLabPartnerDashboardQuerySchema,
@@ -1542,9 +1543,11 @@ export class MedicalRecordsService {
     if (!booking || booking.deliveryMode !== 'SAMPLE_PICKUP' || !booking.labCollectorAssignment || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(booking.labCollectorAssignment.status)) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'There is no active home-collection assignment for this booking.', 422);
     }
-    await prisma.labCollectorAssignment.update({ where: { id: booking.labCollectorAssignment.id }, data: { patientLocationConsentAt: new Date() } });
-    await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: booking.labCollectorAssignment.id, details: { action: 'PATIENT_LOCATION_CONSENT_GRANTED', bookingId } });
-    return { bookingId, locationSharing: 'CONSENTED' };
+    const input = parseOrThrowMedicalValidation(patientCollectorLocationConsentSchema, rawBody);
+    const now = new Date();
+    await prisma.labCollectorAssignment.update({ where: { id: booking.labCollectorAssignment.id }, data: input.granted ? { patientLocationConsentAt: now } : { patientLocationConsentAt: null } });
+    await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: booking.labCollectorAssignment.id, details: { action: input.granted ? 'PATIENT_LOCATION_CONSENT_GRANTED' : 'PATIENT_LOCATION_CONSENT_REVOKED', bookingId } });
+    return { bookingId, locationSharing: input.granted ? 'CONSENTED' : 'REVOKED' };
   }
 
   async updateCollectorLocation(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
@@ -1556,6 +1559,27 @@ export class MedicalRecordsService {
     await prisma.labCollectorAssignment.update({ where: { id: assignmentId }, data: { collectorLocationConsentAt: assignment.collectorLocationConsentAt ?? now, status: assignment.status === 'ACCEPTED' ? 'EN_ROUTE' : assignment.status, enRouteAt: assignment.enRouteAt ?? now } });
     await prisma.labCollectorLocationUpdate.create({ data: { assignmentId, latitude: input.latitude, longitude: input.longitude, accuracyM: input.accuracyM, recordedAt: now } });
     return { assignmentId, recordedAt: now.toISOString(), status: 'LOCATION_UPDATED' };
+  }
+
+
+  async updateCollectorAssignmentStatus(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can update collection progress.', 403);
+    const input = parseOrThrowMedicalValidation(collectorAssignmentStatusSchema, rawBody);
+    const assignment = await prisma.labCollectorAssignment.findFirst({ where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } } });
+    if (!assignment || assignment.trackingStoppedAt) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    const allowed = (assignment.status === 'ACCEPTED' && input.status === 'EN_ROUTE') ||
+      (assignment.status === 'EN_ROUTE' && input.status === 'ARRIVED') ||
+      (assignment.status === 'ARRIVED' && input.status === 'SAMPLE_COLLECTED') ||
+      assignment.status === input.status;
+    if (!allowed) throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector progress must follow Accepted → En route → Arrived → Sample collected.', 422);
+    const now = new Date();
+    const data = input.status === 'EN_ROUTE' ? { status: 'EN_ROUTE' as const, enRouteAt: assignment.enRouteAt ?? now } :
+      input.status === 'ARRIVED' ? { status: 'ARRIVED' as const, arrivedAt: assignment.arrivedAt ?? now } :
+      { status: 'SAMPLE_COLLECTED' as const, sampleCollectedAt: assignment.sampleCollectedAt ?? now, trackingStoppedAt: now };
+    const updated = await prisma.labCollectorAssignment.updateMany({ where: { id: assignmentId, status: assignment.status, trackingStoppedAt: null }, data });
+    if (updated.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
+    await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignmentId, details: { action: 'COLLECTOR_STATUS_UPDATED', status: input.status } });
+    return { assignmentId, status: input.status, trackingStopped: input.status === 'SAMPLE_COLLECTED' };
   }
 
   async getPatientCollectorTracking(userId: string, role: UserRole, bookingId: string) {
