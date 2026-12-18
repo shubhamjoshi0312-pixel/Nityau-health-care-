@@ -1580,8 +1580,7 @@ export class MedicalRecordsService {
         422
       );
     }
-    const resolvedCollectionMode =
-      existingSample?.collectionMode ?? expectedCollectionMode;
+    const resolvedCollectionMode = expectedCollectionMode;
 
     const now = new Date();
     const currentEvents = this.parseSampleEventHistory(
@@ -1955,12 +1954,15 @@ export class MedicalRecordsService {
       actorName: labProfile.displayName,
       timestamp: now.toISOString(),
     };
-    const updatedSampleRow = existingSample
-      ? await prisma.labSampleTracking.update({
+    const updatedSampleRow = await prisma.labSampleTracking.update({
           where: { id: existingSample.id },
           data: {
             sampleBarcode: resolvedBarcode,
             sampleType: resolvedSampleType,
+            collectionMode:
+              booking.deliveryMode === 'CLINIC_OR_FACILITY'
+                ? 'LAB_WALK_IN'
+                : 'HOME_COLLECTION',
             status: 'REPORT_READY',
             statusReason: null,
             reportReadyAt: now,
@@ -1970,8 +1972,7 @@ export class MedicalRecordsService {
             ]),
             updatedByUserId: userId,
           },
-        })
-;
+        });
 
     await prisma.medicalDocumentAccessLog.create({
       data: {
