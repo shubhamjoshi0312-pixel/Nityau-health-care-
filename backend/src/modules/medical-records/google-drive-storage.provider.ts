@@ -726,7 +726,7 @@ export class GoogleDrivePrivateStorageProvider
       );
       if (checkRes.status >= 200 && checkRes.status < 300 && checkRes.json) {
         const folderMeta = await checkRes.json();
-        if (folderMeta?.id && !folderMeta.trashed) {
+        if (folderMeta?.id && folderMeta.name === rootFolderName && !folderMeta.trashed) {
           return String(folderMeta.id);
         }
       }
