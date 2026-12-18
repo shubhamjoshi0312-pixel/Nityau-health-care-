@@ -1574,13 +1574,19 @@ export class MedicalRecordsService {
       booking.deliveryMode === 'CLINIC_OR_FACILITY'
         ? 'LAB_WALK_IN'
         : 'HOME_COLLECTION';
-    if (input.collectionMode && input.collectionMode !== expectedCollectionMode) {
+    if (
+      !existingSample &&
+      input.collectionMode &&
+      input.collectionMode !== expectedCollectionMode
+    ) {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
         'Collection mode must match the patient booking delivery mode.',
         422
       );
     }
+    // The booking is authoritative; this also repairs legacy tracking rows created
+    // with the wrong default collection mode.
     const resolvedCollectionMode = expectedCollectionMode;
 
     const now = new Date();
