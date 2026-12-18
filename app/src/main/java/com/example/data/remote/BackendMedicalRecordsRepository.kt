@@ -272,7 +272,7 @@ class BackendMedicalRecordsRepository(
         notes = json.optString("notes").takeIf { it.isNotBlank() && it != "null" },
         eventHistory = events,
         updatedAt = json.optString("updatedAt"),
-        collectorPhone = json.optString("collectorPhone").takeIf { it.isNotBlank() && it != "null" }
+        collectorPhone = json.optString("collectorMobile", json.optString("collectorPhone")).takeIf { it.isNotBlank() && it != "null" }
       )
     }
 
