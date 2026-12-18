@@ -41,6 +41,8 @@ import com.example.data.local.entity.SelfReportedVitalEntity
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.BackendPrivacyRepository
 import com.example.data.remote.BackendMarketplaceRepository
+import com.example.data.remote.BackendMedicalRecordsRepository
+import com.example.data.remote.RemoteLabSampleTracking
 import com.example.data.remote.RemoteMarketplaceBookingDto
 import com.example.data.remote.BackendApiResult
 import com.example.data.remote.BackendPatientNotificationsRepository
@@ -2376,9 +2378,15 @@ private fun PatientActiveBookingProgressCard(
   val repository = remember(backendClient, authRepository) {
     BackendMarketplaceRepository(backendClient, authRepository)
   }
+  val medicalRecordsRepository = remember(backendClient) {
+    BackendMedicalRecordsRepository(backendClient)
+  }
   val scope = rememberCoroutineScope()
   var bookings by remember(patientId, isServerAuthenticated) {
     mutableStateOf<List<RemoteMarketplaceBookingDto>>(emptyList())
+  }
+  var sampleTrackings by remember(patientId, isServerAuthenticated) {
+    mutableStateOf<List<RemoteLabSampleTracking>>(emptyList())
   }
   var isLoading by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
   var loadError by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
@@ -2388,7 +2396,24 @@ private fun PatientActiveBookingProgressCard(
     isLoading = true
     loadError = false
     when (val result = repository.listPatientBookings()) {
-      is BackendApiResult.Success -> bookings = result.data
+      is BackendApiResult.Success -> {
+        bookings = result.data
+        val hasLabBookings = result.data.any {
+          it.partnerCategorySnapshot.uppercase() in setOf("LAB", "LABORATORY")
+        }
+        if (hasLabBookings) {
+          when (val records = medicalRecordsRepository.listMyMedicalRecords()) {
+            is BackendApiResult.Success -> sampleTrackings = records.data.sampleTrackings
+            is BackendApiResult.Unauthorized -> {
+              loadError = true
+              onSessionExpiredOrRevoked()
+            }
+            else -> sampleTrackings = emptyList()
+          }
+        } else {
+          sampleTrackings = emptyList()
+        }
+      }
       is BackendApiResult.Unauthorized -> {
         loadError = true
         onSessionExpiredOrRevoked()
@@ -2463,17 +2488,30 @@ private fun PatientActiveBookingProgressCard(
           )
         }
         else -> activeBookings.forEach { booking ->
+          val isLabBooking = booking.partnerCategorySnapshot.uppercase() in setOf("LAB", "LABORATORY")
+          val sample = if (isLabBooking) {
+            sampleTrackings.firstOrNull { it.marketplaceBookingId == booking.id }
+          } else null
           val (progress, stageHi, stageEn) = when {
             booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_REJECTED" ->
               Triple(0.05f, "भुगतान करना बाकी", "Payment required")
             booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION" ->
               Triple(0.12f, "भुगतान सत्यापन लंबित", "Payment verification pending")
+            isLabBooking -> when (sample?.status) {
+              "SAMPLE_COLLECTED" -> Triple(0.45f, "सैंपल एकत्र हो गया", "Sample collected")
+              "RECEIVED_AT_LAB" -> Triple(0.65f, "सैंपल लैब पहुँच गया", "Sample received at lab")
+              "PROCESSING" -> Triple(0.85f, "लैब में जाँच जारी है", "Laboratory testing in progress")
+              "REPORT_READY" -> Triple(1.0f, "रिपोर्ट तैयार है", "Report ready")
+              "RECOLLECTION_REQUIRED" -> Triple(0.25f, "दोबारा सैंपल देना होगा", "Sample recollection required")
+              "REJECTED" -> Triple(0.15f, "सैंपल स्वीकार नहीं हुआ", "Sample rejected")
+              else -> Triple(0.20f, "सैंपल कलेक्शन की प्रतीक्षा", "Waiting for sample collection")
+            }
             booking.bookingStatus == "CONFIRMED" ->
-              Triple(0.25f, "लैब/पार्टनर की स्वीकृति बाकी", "Awaiting provider acceptance")
+              Triple(0.25f, "पार्टनर की स्वीकृति बाकी", "Awaiting provider acceptance")
             booking.bookingStatus == "PARTNER_ACCEPTED" ->
               Triple(0.40f, "पार्टनर ने बुकिंग स्वीकार की", "Provider accepted")
             booking.bookingStatus == "IN_PROGRESS" ->
-              Triple(0.65f, "सेवा/जाँच की प्रक्रिया जारी", "Service in progress")
+              Triple(0.65f, "सेवा की प्रक्रिया जारी", "Service in progress")
             booking.bookingStatus == "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" ->
               Triple(0.90f, "आपकी पुष्टि बाकी", "Awaiting your confirmation")
             else -> Triple(0.15f, "बुकिंग की स्थिति अपडेट हो रही है", "Booking status updating")
@@ -2490,12 +2528,26 @@ private fun PatientActiveBookingProgressCard(
               fontSize = 11.sp,
               color = TextMuted
             )
-            Text(
-              if (isHindi) "यह बुकिंग की सामान्य प्रगति है; लैब सैंपल की अलग-अलग जाँच/रिपोर्ट स्थिति बुकिंग विवरण में देखें।"
-              else "This is overall booking progress; view the booking details for individual lab sample and report milestones.",
-              fontSize = 10.sp,
-              color = TextMuted
-            )
+            if (isLabBooking && sample != null) {
+              Text(
+                if (isHindi) "सैंपल बारकोड: ${sample.sampleBarcode}" else "Sample barcode: ${sample.sampleBarcode}",
+                fontSize = 10.sp,
+                color = TextMuted
+              )
+              if (!sample.statusReason.isNullOrBlank()) {
+                Text(
+                  if (isHindi) "कारण: ${sample.statusReason}" else "Reason: ${sample.statusReason}",
+                  fontSize = 10.sp,
+                  color = WarningAmber
+                )
+              }
+            } else {
+              Text(
+                if (isHindi) "यह बुकिंग की सामान्य प्रगति है।" else "This is overall booking progress.",
+                fontSize = 10.sp,
+                color = TextMuted
+              )
+            }
           }
           if (booking != activeBookings.last()) HorizontalDivider()
         }
