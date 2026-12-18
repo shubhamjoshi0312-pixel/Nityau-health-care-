@@ -258,9 +258,9 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
               {b.deliveryMode === 'SAMPLE_PICKUP' && ['PARTNER_ACCEPTED', 'IN_PROGRESS'].includes(b.bookingStatus) && (
                 <div className="lab-collector-assignment" style={{ marginTop: '0.7rem', padding: '0.75rem', border: '1px solid var(--nitya-border)', borderRadius: '10px' }}>
                   <strong>{t('होम कलेक्शन कलेक्टर', 'Home Collection Collector')}</strong>
-                  {collectorAssignments.find((a) => a.bookingId === b.bookingId) ? (
+                  {collectorAssignments.find((a) => a.bookingId === b.bookingId && !['DECLINED', 'CANCELLED', 'EXPIRED'].includes(a.status)) ? (
                     <p style={{ margin: '0.4rem 0 0' }}>
-                      {collectorAssignments.find((a) => a.bookingId === b.bookingId)?.collectorName} · {collectorAssignments.find((a) => a.bookingId === b.bookingId)?.status.replaceAll('_', ' ')}
+                      {collectorAssignments.find((a) => a.bookingId === b.bookingId && !['DECLINED', 'CANCELLED', 'EXPIRED'].includes(a.status))?.collectorName} · {collectorAssignments.find((a) => a.bookingId === b.bookingId && !['DECLINED', 'CANCELLED', 'EXPIRED'].includes(a.status))?.status.replaceAll('_', ' ')}
                     </p>
                   ) : collectorRoster.length > 0 ? (
                     <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
