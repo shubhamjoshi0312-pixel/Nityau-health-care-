@@ -1481,6 +1481,9 @@ export class MedicalRecordsService {
   async createLabStaffMembership(userId: string, role: UserRole, rawBody: unknown) {
     if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the verified lab owner can register its collectors.', 403);
     const profile = await this.resolveVerifiedLabPartnerProfile(userId);
+    if (profile.licenseExpiryDate <= new Date()) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Laboratory licence has expired; collector enrollment is blocked.', 403);
+    }
     const input = parseOrThrowMedicalValidation(createLabStaffMembershipSchema, rawBody);
     const staff = await prisma.user.findUnique({ where: { id: input.staffUserId } });
     if (!staff || !staff.isActive || staff.role !== UserRole.PHLEBOTOMIST) {
@@ -1499,6 +1502,9 @@ export class MedicalRecordsService {
   async assignLabCollector(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
     if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the verified laboratory can assign its collector.', 403);
     const profile = await this.resolveVerifiedLabPartnerProfile(userId);
+    if (profile.licenseExpiryDate <= new Date()) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Laboratory licence has expired; collector assignment is blocked.', 403);
+    }
     const input = parseOrThrowMedicalValidation(assignLabCollectorSchema, rawBody);
     const booking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId }, include: { patient: true } });
     if (!booking || booking.partnerProfileId !== profile.id) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Booking not found for this laboratory.', 404);
