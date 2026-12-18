@@ -26,23 +26,21 @@ export class HomeCareAttendanceService {
   }
 
   private getEffectiveOtpProvider(): string {
-    if (process.env.SMS_OTP_PROVIDER) {
-      return process.env.SMS_OTP_PROVIDER.trim();
-    }
-    if (!isStagingOrProductionEnv(env.NODE_ENV) && (env.NODE_ENV === 'test' || isUsingTestAdapter())) {
+    if (!isStagingOrProductionEnv(env.NODE_ENV) && !process.env.SMS_OTP_PROVIDER &&
+      (env.NODE_ENV === 'test' || isUsingTestAdapter())) {
       return 'TEST_HARNESS';
     }
-    return 'DISABLED';
+    return env.SMS_OTP_PROVIDER;
   }
 
   private assertOtpProviderAvailable(): string {
     const provider = this.getEffectiveOtpProvider();
-    if (
-      provider === 'DISABLED' ||
-      (isStagingOrProductionEnv(env.NODE_ENV) && provider.toUpperCase() === 'TEST_HARNESS')
-    ) {
+    // TEST_HARNESS is the only implemented dispatch path and is confined to
+    // isolated non-production tests. A provider-name string is never treated
+    // as proof that an SMS gateway delivered a message.
+    if (provider !== 'TEST_HARNESS' || isStagingOrProductionEnv(env.NODE_ENV)) {
       throw AppError.serviceUnavailable(
-        'SMS OTP provider is not configured. Shift OTP delivery is disabled until an approved SMS gateway is configured.',
+        'SMS OTP delivery is unavailable. No approved SMS gateway adapter is configured.',
         ErrorCodes.SERVICE_UNAVAILABLE
       );
     }
