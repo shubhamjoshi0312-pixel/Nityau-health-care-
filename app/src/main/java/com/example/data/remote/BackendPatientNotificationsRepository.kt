@@ -2,7 +2,6 @@ package com.example.data.remote
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.UUID
 
 data class RemotePatientNotificationDto(
   val id: String,
