@@ -932,7 +932,8 @@ select:focus-visible {
 .admin-ai-input { width: 100%; box-sizing: border-box; resize: vertical; padding: 8px; border: 1px solid #cbdcd2; border-radius: 8px; font: inherit; }
 .admin-ai-send { margin-top: 7px; }
 .admin-ai-status { margin: 6px 0 0; color: #64766e; font-size: 11px; }
-\n`;
+
+`;
 
 export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
   'use strict';
