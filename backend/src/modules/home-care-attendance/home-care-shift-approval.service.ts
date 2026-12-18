@@ -153,7 +153,7 @@ export class HomeCareShiftApprovalService {
   async decideByPatient(patientUserId: string, requestId: string, decision: 'APPROVE' | 'REJECT') {
     const now = new Date();
     try {
-      return await runSerializableTransaction(async (tx) => {
+      const result = await runSerializableTransaction(async (tx) => {
         const request = await tx.homeCareShiftApprovalRequest.findUnique({ where: { id: requestId } });
         if (!request) throw AppError.notFound('Approval request not found', ErrorCodes.RESOURCE_NOT_FOUND);
         if (request.patientUserId !== patientUserId) {
@@ -169,12 +169,12 @@ export class HomeCareShiftApprovalService {
         if (request.status !== 'PENDING') throw AppError.conflict('This approval request has already been decided', ErrorCodes.CONFLICT);
         if (request.expiresAt.getTime() <= now.getTime()) {
           await tx.homeCareShiftApprovalRequest.update({ where: { id: requestId }, data: { status: 'EXPIRED' } });
-          throw AppError.conflict('This approval request has expired', ErrorCodes.CONFLICT);
+          return { id: requestId, action: request.action, status: 'EXPIRED' as const };
         }
         const assignment = await tx.homeCareAssignment.findUnique({ where: { id: request.assignmentId } });
         if (!assignment || assignment.staffUserId !== request.staffUserId) {
           await tx.homeCareShiftApprovalRequest.update({ where: { id: requestId }, data: { status: 'CANCELLED' } });
-          throw AppError.conflict('The assigned care professional has changed; request a new approval', ErrorCodes.CONFLICT);
+          return { id: requestId, action: request.action, status: 'CANCELLED' as const };
         }
         const booking = await tx.homeCareBooking.findUnique({ where: { id: assignment.bookingId } });
         if (!booking || booking.patientUserId !== patientUserId) throw AppError.forbidden('Booking ownership could not be verified', ErrorCodes.INSUFFICIENT_PERMISSIONS);
@@ -243,6 +243,9 @@ export class HomeCareShiftApprovalService {
         }
         return { id: requestId, action: request.action, status: 'APPROVED' };
       });
+      if (result.status === 'EXPIRED') throw AppError.conflict('This approval request has expired', ErrorCodes.CONFLICT);
+      if (result.status === 'CANCELLED') throw AppError.conflict('The assigned care professional has changed; request a new approval', ErrorCodes.CONFLICT);
+      return result;
     } catch (error) {
       if (isPrismaSerializationError(error) || isPrismaUniqueConstraintError(error)) {
         throw AppError.conflict('Approval was modified concurrently; refresh and try again', ErrorCodes.CONFLICT);
