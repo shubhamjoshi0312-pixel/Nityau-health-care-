@@ -21,6 +21,7 @@ import { auditService } from '../../common/services/audit.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { prisma } from '../../database/prisma.js';
 import { patientService } from '../patient/patient.service.js';
+import { notifyPatientForMarketplaceBooking } from '../patient/patient-notifications.service.js';
 import { decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
 import { googleDriveStorageProvider } from './google-drive-storage.provider.js';
 import {
@@ -1623,6 +1624,13 @@ export class MedicalRecordsService {
         });
       }
       await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignment.id, details: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, action: existing ? 'COLLECTOR_REASSIGNED' : 'COLLECTOR_ASSIGNED' } });
+      await notifyPatientForMarketplaceBooking(bookingId, {
+        type: 'LAB_COLLECTOR_ASSIGNED',
+        titleHi: 'सैंपल कलेक्टर नियुक्त हो गया',
+        titleEn: 'Sample collector assigned',
+        bodyHi: 'आपकी होम कलेक्शन बुकिंग के लिए कलेक्टर नियुक्त किया गया है।',
+        bodyEn: 'A collector has been assigned to your home collection booking.',
+      }, 'collector:' + assignment.id + ':assigned:' + assignment.createdAt.toISOString());
       return assignment;
     } catch (error) {
       if ((error as { code?: string })?.code === 'P2002') throw new AppError(ErrorCodes.CONFLICT, 'This collector is already assigned to another active booking.', 409);
@@ -1652,6 +1660,13 @@ export class MedicalRecordsService {
     });
     if (updated.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment has already changed. Refresh and try again.', 409);
     await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignmentId, details: { action: input.accept ? 'COLLECTOR_ACCEPTED' : 'COLLECTOR_DECLINED' } });
+    await notifyPatientForMarketplaceBooking(assignment.bookingId, {
+      type: input.accept ? 'LAB_COLLECTOR_ACCEPTED' : 'LAB_COLLECTOR_DECLINED',
+      titleHi: input.accept ? 'कलेक्टर ने बुकिंग स्वीकार की' : 'कलेक्टर उपलब्ध नहीं है',
+      titleEn: input.accept ? 'Collector accepted the booking' : 'Collector is unavailable',
+      bodyHi: input.accept ? 'कलेक्टर आपकी सैंपल कलेक्शन बुकिंग के लिए आ रहा है।' : 'लैब से दूसरे कलेक्टर की नियुक्ति की प्रतीक्षा करें।',
+      bodyEn: input.accept ? 'Your sample collection is being prepared by the assigned collector.' : 'Please wait for the laboratory to assign another collector.',
+    }, 'collector:' + assignmentId + ':' + (input.accept ? 'accepted' : 'declined'));
     return { assignmentId, status: input.accept ? 'ACCEPTED' : 'DECLINED' };
   }
 
@@ -1813,6 +1828,18 @@ export class MedicalRecordsService {
       await prisma.labCollectorAssignment!.update({ where: { id: assignmentId }, data: { patientLocationConsentAt: null, patientLocationCiphertext: null, patientLocationRecordedAt: null, collectorLocationConsentAt: null } });
     }
     await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignmentId, details: { action: 'COLLECTOR_STATUS_UPDATED', status: input.status } });
+    const notificationCopy = {
+      EN_ROUTE: { type: 'LAB_COLLECTOR_EN_ROUTE', hi: 'कलेक्टर रास्ते में है', en: 'Collector is on the way', bodyHi: 'आपकी सैंपल कलेक्शन बुकिंग के लिए कलेक्टर रास्ते में है।', bodyEn: 'The assigned collector is on the way for your sample collection.' },
+      ARRIVED: { type: 'LAB_COLLECTOR_ARRIVED', hi: 'कलेक्टर पहुँच गया', en: 'Collector has arrived', bodyHi: 'कलेक्टर ने आपके स्थान पर पहुँचने की सूचना दी है।', bodyEn: 'The collector has marked arrival at your pickup location.' },
+      SAMPLE_COLLECTED: { type: 'LAB_SAMPLE_COLLECTED', hi: 'सैंपल ले लिया गया', en: 'Sample collected', bodyHi: 'आपका सैंपल एकत्र हो गया है और आगे लैब प्रक्रिया में जाएगा।', bodyEn: 'Your sample has been collected and will proceed to laboratory processing.' },
+    }[input.status];
+    await notifyPatientForMarketplaceBooking(assignment.bookingId, {
+      type: notificationCopy.type,
+      titleHi: notificationCopy.hi,
+      titleEn: notificationCopy.en,
+      bodyHi: notificationCopy.bodyHi,
+      bodyEn: notificationCopy.bodyEn,
+    }, 'collector:' + assignmentId + ':' + input.status.toLowerCase());
     return { assignmentId, status: input.status, trackingStopped: input.status === 'SAMPLE_COLLECTED' };
   }
 
