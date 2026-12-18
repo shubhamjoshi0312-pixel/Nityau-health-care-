@@ -4,6 +4,17 @@ plugins {
     alias(libs.plugins.google.devtools.ksp)
 }
 
+val releaseStoreFilePath = System.getenv("RELEASE_STORE_FILE")?.trim()?.takeIf { it.isNotEmpty() }
+val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")?.takeIf { it.isNotEmpty() }
+val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")?.takeIf { it.isNotEmpty() }
+val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")?.takeIf { it.isNotEmpty() }
+val releaseSigningConfigured =
+    releaseStoreFilePath != null &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null &&
+    file(releaseStoreFilePath).isFile
+
 android {
     namespace = "com.example"
     compileSdk = 36
@@ -58,10 +69,13 @@ android {
         keyPassword = "android"
     }
     create("release") {
-        storeFile = rootProject.file("debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
+        // Never fall back to the public Android debug keystore for a release artifact.
+        if (releaseSigningConfigured) {
+            storeFile = file(releaseStoreFilePath!!)
+            storePassword = releaseStorePassword!!
+            keyAlias = releaseKeyAlias!!
+            keyPassword = releaseKeyPassword!!
+        }
     }
 }
 
@@ -79,7 +93,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             signingConfig = signingConfigs.getByName("debug")
@@ -107,6 +123,19 @@ android {
                     "https://maven-central.storage-download.googleapis.com/maven2/"
                 )
                 it.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+            }
+        }
+    }
+}
+
+// Fail closed before producing any release package when dedicated signing secrets are absent.
+tasks.configureEach {
+    if (name == "packageRelease" || name == "assembleRelease" || name == "bundleRelease") {
+        doFirst {
+            if (!releaseSigningConfigured) {
+                throw GradleException(
+                    "Release signing is not configured. Provide RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD. Debug signing is never permitted for release builds."
+                )
             }
         }
     }
