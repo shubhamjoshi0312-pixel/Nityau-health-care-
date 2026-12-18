@@ -799,7 +799,7 @@ export const prisma: DatabaseClient = {
   },
   get labClinicalReview() {
     return getActiveClient().labClinicalReview;
-  }
+  },
   get patientNotification() {
     return getActiveClient().patientNotification;
   },
