@@ -806,6 +806,24 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(crossLabUpload.status, 403);
 
+    // Record the real sample lifecycle before allowing report upload.
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const sampleStage = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+        {
+          token: labUserA.token,
+          body: {
+            sampleType: 'BLOOD',
+            sampleBarcode: 'LABA-CBC-0001',
+            status,
+          },
+        }
+      );
+      assert.equal(sampleStage.status, 200);
+    }
+
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
       baseUrl,
@@ -1241,6 +1259,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage3.status, 200);
     assert.equal(stage3.body.data.eventHistory.length, 3);
 
+    // Booking 2 must have a collected sample before a recollection can be requested.
+    const booking2Collected = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90002',
+          status: 'SAMPLE_COLLECTED',
+        },
+      }
+    );
+    assert.equal(booking2Collected.status, 200);
+
     // Mandatory reason enforcement: RECOLLECTION_REQUIRED or REJECTED without reason -> 422
     const missingReasonRes = await sendRequest(
       baseUrl,
@@ -1396,6 +1430,24 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         bookingStatus: MarketplaceBookingStatus.IN_PROGRESS,
       },
     });
+
+    // Report upload is allowed only after the sample has reached PROCESSING.
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const sampleStage = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${booking.id}/sample-status`,
+        {
+          token: labUser.token,
+          body: {
+            sampleType: 'BLOOD',
+            sampleBarcode: 'NA-HBA1C-7701',
+            status,
+          },
+        }
+      );
+      assert.equal(sampleStage.status, 200);
+    }
 
     // First upload succeeds and automatically transitions sample status to REPORT_READY
     const firstUpload = await sendRequest(
