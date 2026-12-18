@@ -217,7 +217,7 @@ fun PatientLabCollectorTrackingCard(bookingId: String, isHindi: Boolean, backend
       } ?: Text(if (isHindi) "कलेक्टर नियुक्त होने पर स्थिति यहाँ दिखेगी।" else "Tracking appears after a collector is assigned.")
       error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
       if (gpsConsent) OutlinedButton(enabled = !busy, onClick = { scope.launch { busy = true; when (val r = repo.setPatientCollectorLocationConsent(bookingId, false)) { is BackendApiResult.Success -> { gpsConsent = false; error = null }; is BackendApiResult.Unauthorized -> onSessionExpired(); else -> error = if (isHindi) "GPS sharing बंद नहीं हुई।" else "Could not revoke GPS sharing." }; busy = false } }) { Text(if (isHindi) "अपनी GPS बंद करें" else "Stop sharing my GPS") }
-      else Button(enabled = !busy, onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text(if (isHindi) "कलेक्टर को GPS साझा करें" else "Share pickup GPS") }
+      else Button(enabled = !busy && tracking?.status in setOf("ACCEPTED", "EN_ROUTE", "ARRIVED"), onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text(if (isHindi) "कलेक्टर को GPS साझा करें" else "Share pickup GPS") }
       Text(if (isHindi) "आपकी GPS केवल नियुक्त कलेक्टर को दिखेगी। अनुमति कभी भी वापस ले सकते हैं।" else "Your GPS is visible only to the assigned collector. You can revoke consent anytime.", color = TextMuted)
     }
   }
