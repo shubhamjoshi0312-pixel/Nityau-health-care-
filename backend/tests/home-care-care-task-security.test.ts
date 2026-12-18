@@ -345,7 +345,7 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
       expiresAt: new Date(Date.now() + 5 * 60_000),
     };
 
-    await testPrismaAdapter.homeCareShiftApprovalRequest.create({
+    const firstPending = await testPrismaAdapter.homeCareShiftApprovalRequest.create({
       data: { ...base, status: 'PENDING', requestHash: 'approval-pending-first' },
     });
 
@@ -356,8 +356,9 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
       { code: 'P2002' }
     );
 
-    await testPrismaAdapter.homeCareShiftApprovalRequest.create({
-      data: { ...base, status: 'REJECTED', requestHash: 'approval-rejected-second' },
+    await testPrismaAdapter.homeCareShiftApprovalRequest.update({
+      where: { id: firstPending.id },
+      data: { status: 'REJECTED', decidedAt: new Date(), decidedByUserId: 'patient-uuid-5555' },
     });
 
     const nextPending = await testPrismaAdapter.homeCareShiftApprovalRequest.create({
