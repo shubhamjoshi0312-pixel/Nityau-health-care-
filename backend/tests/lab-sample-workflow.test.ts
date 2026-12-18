@@ -44,5 +44,11 @@ describe('lab sample processing evidence', () => {
       'SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING',
       'RECOLLECTION_REQUIRED', 'SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING',
     ]), true);
+    assert.equal(hasCompletedLabSampleProcessingCycle([
+      'SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING', 'REJECTED',
+    ]), false);
+    assert.equal(hasCompletedLabSampleProcessingCycle([
+      'SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING', 'REPORT_READY',
+    ]), false);
   });
 });
