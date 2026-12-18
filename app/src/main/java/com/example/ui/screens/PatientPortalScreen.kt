@@ -2492,29 +2492,52 @@ private fun PatientActiveBookingProgressCard(
           val sample = if (isLabBooking) {
             sampleTrackings.firstOrNull { it.marketplaceBookingId == booking.id }
           } else null
-          val (progress, stageHi, stageEn) = when {
-            booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_REJECTED" ->
-              Triple(0.05f, "भुगतान करना बाकी", "Payment required")
-            booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION" ->
-              Triple(0.12f, "भुगतान सत्यापन लंबित", "Payment verification pending")
+          val totalStages = if (isLabBooking) 6 else 5
+          val completedStages = when {
+            booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_REJECTED" -> 0
+            booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION" -> 0
             isLabBooking -> when (sample?.status) {
-              "SAMPLE_COLLECTED" -> Triple(0.45f, "सैंपल एकत्र हो गया", "Sample collected")
-              "RECEIVED_AT_LAB" -> Triple(0.65f, "सैंपल लैब पहुँच गया", "Sample received at lab")
-              "PROCESSING" -> Triple(0.85f, "लैब में जाँच जारी है", "Laboratory testing in progress")
-              "REPORT_READY" -> Triple(1.0f, "रिपोर्ट तैयार है", "Report ready")
-              "RECOLLECTION_REQUIRED" -> Triple(0.25f, "दोबारा सैंपल देना होगा", "Sample recollection required")
-              "REJECTED" -> Triple(0.15f, "सैंपल स्वीकार नहीं हुआ", "Sample rejected")
-              else -> Triple(0.20f, "सैंपल कलेक्शन की प्रतीक्षा", "Waiting for sample collection")
+              "SAMPLE_COLLECTED" -> 3
+              "RECEIVED_AT_LAB" -> 4
+              "PROCESSING" -> 5
+              "REPORT_READY" -> 6
+              "RECOLLECTION_REQUIRED", "REJECTED" -> 2
+              else -> when (booking.bookingStatus) {
+                "PARTNER_ACCEPTED", "IN_PROGRESS" -> 2
+                else -> 1
+              }
+            }
+            booking.bookingStatus == "CONFIRMED" -> 1
+            booking.bookingStatus == "PARTNER_ACCEPTED" -> 2
+            booking.bookingStatus == "IN_PROGRESS" -> 3
+            booking.bookingStatus == "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" -> 4
+            booking.bookingStatus == "COMPLETED" -> 5
+            else -> 0
+          }
+          val progress = (completedStages.toFloat() / totalStages.toFloat()).coerceIn(0f, 1f)
+          val (stageHi, stageEn) = when {
+            booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_REJECTED" ->
+              "भुगतान करना बाकी" to "Payment required"
+            booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION" ->
+              "भुगतान सत्यापन लंबित" to "Payment verification pending"
+            isLabBooking -> when (sample?.status) {
+              "SAMPLE_COLLECTED" -> "सैंपल एकत्र हो गया" to "Sample collected"
+              "RECEIVED_AT_LAB" -> "सैंपल लैब पहुँच गया" to "Sample received at lab"
+              "PROCESSING" -> "लैब में जाँच जारी है" to "Laboratory testing in progress"
+              "REPORT_READY" -> "रिपोर्ट तैयार है" to "Report ready"
+              "RECOLLECTION_REQUIRED" -> "दोबारा सैंपल देना होगा" to "Sample recollection required"
+              "REJECTED" -> "सैंपल स्वीकार नहीं हुआ" to "Sample rejected"
+              else -> "सैंपल कलेक्शन की प्रतीक्षा" to "Waiting for sample collection"
             }
             booking.bookingStatus == "CONFIRMED" ->
-              Triple(0.25f, "पार्टनर की स्वीकृति बाकी", "Awaiting provider acceptance")
+              "पार्टनर की स्वीकृति बाकी" to "Awaiting provider acceptance"
             booking.bookingStatus == "PARTNER_ACCEPTED" ->
-              Triple(0.40f, "पार्टनर ने बुकिंग स्वीकार की", "Provider accepted")
+              "पार्टनर ने बुकिंग स्वीकार की" to "Provider accepted"
             booking.bookingStatus == "IN_PROGRESS" ->
-              Triple(0.65f, "सेवा की प्रक्रिया जारी", "Service in progress")
+              "सेवा की प्रक्रिया जारी" to "Service in progress"
             booking.bookingStatus == "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" ->
-              Triple(0.90f, "आपकी पुष्टि बाकी", "Awaiting your confirmation")
-            else -> Triple(0.15f, "बुकिंग की स्थिति अपडेट हो रही है", "Booking status updating")
+              "आपकी पुष्टि बाकी" to "Awaiting your confirmation"
+            else -> "बुकिंग की स्थिति अपडेट हो रही है" to "Booking status updating"
           }
           Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(
