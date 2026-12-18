@@ -911,7 +911,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
       { token: labUserA.token, body: { status: 'RECEIVED_AT_LAB', sampleType: 'BLOOD' } }
     );
-    assert.equal(changedSampleType.status, 409);
+    assert.equal(changedSampleType.status, 409, JSON.stringify(changedSampleType.body));
 
     const changedSampleBarcode = await sendRequest(
       baseUrl,
