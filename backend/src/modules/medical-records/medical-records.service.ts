@@ -2065,6 +2065,20 @@ export class MedicalRecordsService {
       );
     }
 
+    // Home sample pickup must be confirmed through the separate patient-side
+    // doorstep verification flow. Never trust collectionMode from the request
+    // body: derive the collection path from the persisted booking.
+    if (
+      input.status === 'SAMPLE_COLLECTED' &&
+      booking.deliveryMode === 'SAMPLE_PICKUP'
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Home collection cannot be marked as collected until patient doorstep verification is implemented and completed.',
+        422
+      );
+    }
+
     const patient = await prisma.patient.findUnique({
       where: { id: booking.patientId },
     });
