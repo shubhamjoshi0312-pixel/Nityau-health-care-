@@ -4,6 +4,7 @@ import { type AppPageRoute, Navbar } from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { HomePage } from './pages/HomePage';
+import { GeminiAssistantWidget } from './components/GeminiAssistantWidget';
 
 const AuthPage = lazy(() =>
   import('./pages/AuthPage').then((m) => ({ default: m.AuthPage }))
@@ -106,6 +107,7 @@ const AppContent: React.FC = () => {
           </main>
 
           <Footer onNavigate={handleNavigate} />
+          {user && <GeminiAssistantWidget />}
         </div>
   );
 };
