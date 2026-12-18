@@ -2494,7 +2494,7 @@ private fun PatientActiveBookingProgressCard(
           } else null
           val totalStages = if (isLabBooking) 6 else 5
           val completedStages = when {
-            booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_REJECTED" -> 0
+            booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_FAILED" -> 0
             booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION" -> 0
             isLabBooking -> when (sample?.status) {
               "SAMPLE_COLLECTED" -> 3
@@ -2516,7 +2516,7 @@ private fun PatientActiveBookingProgressCard(
           }
           val progress = (completedStages.toFloat() / totalStages.toFloat()).coerceIn(0f, 1f)
           val (stageHi, stageEn) = when {
-            booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_REJECTED" ->
+            booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_FAILED" ->
               "भुगतान करना बाकी" to "Payment required"
             booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION" ->
               "भुगतान सत्यापन लंबित" to "Payment verification pending"
