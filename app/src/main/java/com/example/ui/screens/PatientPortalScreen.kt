@@ -2527,7 +2527,7 @@ private fun PatientNotificationsInboxCard(
   var notifications by remember(patientId, isServerAuthenticated) {
     mutableStateOf<List<RemotePatientNotificationDto>>(emptyList())
   }
-  var unreadCount by remember(patientId, isServerAuthenticated) { mutableIntStateOf(0) }
+  var unreadCount by remember(patientId, isServerAuthenticated) { mutableStateOf(0) }
   var isLoading by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
   var loadError by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
 
@@ -2656,7 +2656,7 @@ private fun PatientNotificationsInboxCard(
               if (isHindi) item.titleHi else item.titleEn,
               fontWeight = if (item.isRead) FontWeight.Medium else FontWeight.Bold,
               fontSize = 12.sp,
-              color = TextPrimary
+              color = TealDark
             )
             Text(
               if (isHindi) item.bodyHi else item.bodyEn,
