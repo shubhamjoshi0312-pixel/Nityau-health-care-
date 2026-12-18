@@ -1896,11 +1896,17 @@ export class MedicalRecordsService {
       include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
     });
     if (!assignment || assignment.trackingStoppedAt) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    // Fail closed: doorstep patient verification is not implemented yet.
+    // Do not permit a collector to mark a sample collected from ARRIVED until
+    // a separate, patient-authenticated, single-use arrival OTP is verified.
     const allowed = (assignment.status === 'ACCEPTED' && input.status === 'EN_ROUTE') ||
       (assignment.status === 'EN_ROUTE' && input.status === 'ARRIVED') ||
-      (assignment.status === 'ARRIVED' && input.status === 'SAMPLE_COLLECTED') ||
       assignment.status === input.status;
-    if (!allowed) throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector progress must follow Accepted → En route → Arrived → Sample collected.', 422);
+    if (!allowed) throw new AppError(
+      ErrorCodes.VALIDATION_ERROR,
+      'Patient doorstep verification is required before sample collection can be confirmed. This step is not enabled yet.',
+      422
+    );
     const now = new Date();
     const data = input.status === 'EN_ROUTE' ? { status: 'EN_ROUTE' as const, enRouteAt: assignment.enRouteAt ?? now } :
       input.status === 'ARRIVED' ? { status: 'ARRIVED' as const, arrivedAt: assignment.arrivedAt ?? now } :
