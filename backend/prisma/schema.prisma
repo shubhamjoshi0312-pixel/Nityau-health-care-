@@ -1321,7 +1321,6 @@ model LabPartnerStaff {
   updatedAt             DateTime       @updatedAt @db.Timestamptz(3)
   assignments           LabCollectorAssignment[]
 
-  @@unique([partnerProfileId, userId])
   @@index([userId, isActive])
   @@index([partnerProfileId, isActive, approvedAt])
 }
