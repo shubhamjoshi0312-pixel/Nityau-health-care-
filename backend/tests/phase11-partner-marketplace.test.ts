@@ -406,22 +406,19 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const previousNodeEnv = process.env.NODE_ENV;
     try {
       process.env.NODE_ENV = 'production';
-      const payment = await sendRequest(
-        baseUrl,
-        'POST',
-        `/api/v1/patient/marketplace/bookings/${booking.body.data.id}/payments`,
-        {
-          token: patient.token,
-          body: {
+      await assert.rejects(
+        marketplaceService.submitBookingPayment(
+          { userId: patient.id, role: UserRole.PATIENT },
+          booking.body.data.id,
+          {
             idempotencyKey: `payment-gate-utr-${crypto.randomUUID()}`,
             amountPaise: booking.body.data.grossTotalAmountPaise,
             channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
             externalReferenceUtr: 'UTRTESTGATE0001',
-          },
-        }
+          }
+        ),
+        (error: any) => error.statusCode === 503 && error.code === 'SERVICE_UNAVAILABLE'
       );
-      assert.equal(payment.status, 503);
-      assert.equal(payment.body.error.code, 'SERVICE_UNAVAILABLE');
     } finally {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = previousNodeEnv;
