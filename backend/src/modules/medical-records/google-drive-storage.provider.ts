@@ -866,7 +866,7 @@ export class GoogleDrivePrivateStorageProvider
         });
       }
 
-      const patientFolderId = await this.ensureOpaquePatientFolder(
+      const patientFolderId = await this.ensureOpaqueOwnerFolder(
         accessToken,
         rootFolderId,
         input.opaquePatientUuid
@@ -969,7 +969,7 @@ export class GoogleDrivePrivateStorageProvider
           data: { rootFolderId, rootFolderName: GOOGLE_DRIVE_PARTNER_CREDENTIALS_ROOT_FOLDER_NAME },
         });
       }
-      const partnerFolderId = await this.ensureOpaquePatientFolder(
+      const partnerFolderId = await this.ensureOpaqueOwnerFolder(
         accessToken,
         rootFolderId,
         input.opaquePartnerUuid,
