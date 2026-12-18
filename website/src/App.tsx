@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { NityaAyuCrest } from './components/NityaAyuCrest';
 import { useLanguage } from './context/LanguageContext';
+import { HridULabGuide } from './components/HridULabGuide';
 
 const HomePage = lazy(() =>
   import('./pages/HomePage').then((m) => ({ default: m.HomePage }))
@@ -279,6 +280,9 @@ const AppContent: React.FC = () => {
         </Suspense>
       </main>
       <Footer onNavigate={handleNavigate} />
+      {user.role === 'PATIENT' && (
+        <HridULabGuide currentRoute={activeRoute} onNavigate={handleNavigate} />
+      )}
     </div>
   );
 };
