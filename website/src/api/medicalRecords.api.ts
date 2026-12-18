@@ -365,6 +365,41 @@ export const medicalRecordsApi = {
     );
   },
 
+
+  grantPatientCollectorLocationConsent(
+    bookingId: string,
+    granted: boolean
+  ): Promise<{ bookingId: string; locationSharing: 'CONSENTED' | 'REVOKED' }> {
+    return apiRequest(
+      `/patient/lab-bookings/${encodeURIComponent(bookingId)}/collector-location-consent`,
+      { method: 'POST', body: { granted } }
+    );
+  },
+
+  updatePatientPickupLocation(
+    bookingId: string,
+    location: { latitude: number; longitude: number; accuracyM?: number; consentConfirmed: true }
+  ): Promise<{ bookingId: string; recordedAt: string; status: string }> {
+    return apiRequest(
+      `/patient/lab-bookings/${encodeURIComponent(bookingId)}/collector-pickup-location`,
+      { method: 'POST', body: location }
+    );
+  },
+
+  getPatientCollectorTracking(bookingId: string): Promise<{
+    assignmentId: string;
+    status: string;
+    locationSharing: 'LIVE' | 'STALE' | 'NOT_AVAILABLE';
+    collectorName: string;
+    location: { latitude: number; longitude: number; accuracyM: number | null; recordedAt: string } | null;
+    etaMinutes: number | null;
+  }> {
+    return apiRequest(
+      `/patient/lab-bookings/${encodeURIComponent(bookingId)}/collector-tracking`,
+      { method: 'GET' }
+    );
+  },
+
   listLabEligibleBookings(filters?: {
     bookingStatus?: string;
     sampleStatus?: string;
