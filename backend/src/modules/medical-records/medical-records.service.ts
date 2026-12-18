@@ -1375,10 +1375,18 @@ export class MedicalRecordsService {
         );
       }
       const resolvedSampleType = input.sampleType ?? existingSample?.sampleType;
-      const resolvedCollectionMode =
+      const expectedCollectionMode =
         currentBooking.deliveryMode === 'CLINIC_OR_FACILITY'
           ? 'LAB_WALK_IN'
           : 'HOME_COLLECTION';
+      if (input.collectionMode && input.collectionMode !== expectedCollectionMode) {
+        throw new AppError(
+          ErrorCodes.VALIDATION_ERROR,
+          'Collection mode must match the patient booking delivery mode.',
+          422
+        );
+      }
+      const resolvedCollectionMode = expectedCollectionMode;
       if (!resolvedSampleType) {
         throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Sample type is required.', 422);
       }
