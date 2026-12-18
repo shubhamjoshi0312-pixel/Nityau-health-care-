@@ -50,6 +50,7 @@ import com.example.data.remote.BackendPrivacyRepository
 import com.example.data.remote.BackendApiResult
 import com.example.data.remote.MarketplacePartnerCategory
 import com.example.data.remote.NityaAyuBackendClient
+import com.example.ui.components.GeminiAssistantDialog
 import com.example.ui.components.HomeCareAndServerSyncSection
 import com.example.ui.components.NityaAyuConsentGovernanceManager
 import com.example.ui.components.NityaAyuIllustratedStateCard
@@ -272,6 +273,7 @@ fun PatientPortalScreen(
 
   var activeTab by remember { mutableStateOf(initialTab) }
   var showVoiceModal by remember { mutableStateOf(false) }
+  var showGeminiModal by remember { mutableStateOf(false) }
   var showGuestDemoExitConfirmDialog by remember { mutableStateOf(false) }
 
   // Phase 1B Contextual CARE_RECORD_PROCESSING gate for server medical profile sync
@@ -308,6 +310,9 @@ fun PatientPortalScreen(
     when {
       showGuestDemoExitConfirmDialog -> {
         showGuestDemoExitConfirmDialog = false
+      }
+      showGeminiModal -> {
+        showGeminiModal = false
       }
       showVoiceModal -> {
         showVoiceModal = false
@@ -656,6 +661,8 @@ fun PatientPortalScreen(
             onOpenMedicines = { activeTab = NavigationTab.MEDICINE },
             onOpenEmergency = { activeTab = NavigationTab.EMERGENCY },
             onOpenVoice = { showVoiceModal = true },
+            onOpenGemini = { showGeminiModal = true },
+            canUseGemini = isServerAuthenticated,
             onExploreMarketplaceServices = {
               activeHomeFocusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE
               activeFocusedAsset = null
@@ -857,6 +864,14 @@ fun PatientPortalScreen(
     )
   }
 
+  if (showGeminiModal) {
+    GeminiAssistantDialog(
+      backendClient = backendClient,
+      isHindi = isHindi,
+      onDismiss = { showGeminiModal = false }
+    )
+  }
+
   // Phase 1F-B Guest Preview / Local Debug Demo Exit Confirmation Dialog
   if (showGuestDemoExitConfirmDialog) {
     AlertDialog(
@@ -928,6 +943,8 @@ private fun HomeDashboardContent(
   onOpenMedicines: () -> Unit,
   onOpenEmergency: () -> Unit,
   onOpenVoice: () -> Unit,
+  onOpenGemini: () -> Unit = {},
+  canUseGemini: Boolean = false,
   portalCareRecordDeclinedNotice: String? = null,
   onOpenPrivacyCenter: () -> Unit = {},
   onExploreMarketplaceServices: () -> Unit = {},
@@ -1173,6 +1190,36 @@ private fun HomeDashboardContent(
                 fontSize = 12.sp,
                 color = TextDark,
                 lineHeight = 16.sp
+              )
+            }
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TealPrimary)
+          }
+        }
+      }
+
+      item(key = "section_gemini_assistant") {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3EE)),
+          border = BorderStroke(1.dp, TealPrimary.copy(alpha = 0.2f)),
+          modifier = Modifier.fillMaxWidth().clickable(enabled = canUseGemini) { onOpenGemini() }
+            .testTag("gemini_assistant_card")
+        ) {
+          Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(48.dp).clip(CircleShape).background(TealPrimary), contentAlignment = Alignment.Center) {
+              Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(text = if (isHindi) "AYUVDWAR AI सहायक" else "AYUVDWAR AI Assistant", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TealDark)
+              Spacer(modifier = Modifier.height(2.dp))
+              Text(
+                text = if (canUseGemini) {
+                  if (isHindi) "सवाल लिखें और AI से सामान्य जानकारी पाएँ।" else "Type a question and get general information from AI."
+                } else {
+                  if (isHindi) "AI सहायक के लिए ऑनलाइन सर्वर में लॉगिन करें।" else "Sign in online to use the AI assistant."
+                },
+                fontSize = 12.sp, color = TextDark, lineHeight = 16.sp
               )
             }
             Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TealPrimary)
