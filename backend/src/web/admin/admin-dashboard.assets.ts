@@ -2387,6 +2387,19 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         } catch (err) { showInlineAlert('partner-credential-review-feedback', err.message, 'error'); }
       });
       actions.appendChild(changes);
+      const reject = el('button', 'btn btn-danger', 'Reject');
+      reject.type = 'button';
+      reject.addEventListener('click', async () => {
+        const reason = (window.prompt('Enter the rejection reason (at least 5 characters).') || '').trim();
+        if (reason.length < 5) return;
+        if (!window.confirm('Reject this credential document? The partner will see the reason.')) return;
+        try {
+          await apiRequest('/api/v1/admin/partner-credentials/' + encodeURIComponent(doc.id) + '/review', { method: 'POST', body: { decision: 'REJECTED', reason } });
+          showInlineAlert('partner-credential-review-feedback', 'Credential rejected with reason recorded.', 'warning');
+          await loadPartnerCredentialReviewQueue();
+        } catch (err) { showInlineAlert('partner-credential-review-feedback', err.message, 'error'); }
+      });
+      actions.appendChild(reject);
       row.appendChild(actions); body.appendChild(row);
     });
     table.appendChild(body); container.appendChild(table);
