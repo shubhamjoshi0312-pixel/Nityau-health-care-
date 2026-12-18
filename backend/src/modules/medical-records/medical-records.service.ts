@@ -1382,13 +1382,6 @@ export class MedicalRecordsService {
         throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Sample type is required.', 422);
       }
 
-      if (existingSample && !allowedNext[String(existingSample.status)]?.includes(input.status)) {
-        throw new AppError(
-          ErrorCodes.CONFLICT,
-          `Invalid sample status transition from ${existingSample.status} to ${input.status}.`,
-          409
-        );
-      }
       if (existingSample && input.sampleType && input.sampleType !== existingSample.sampleType) {
         throw new AppError(ErrorCodes.CONFLICT, 'The sample type cannot be changed after collection has been recorded.', 409);
       }
