@@ -795,7 +795,7 @@ adminMarketplaceRouter.post(
         req.params.paymentId as string,
         req.body
       );
-      if (result.booking.paymentStatus === 'CAPTURED_VERIFIED') {
+      if (result.booking.paymentStatus === 'PAID_VERIFIED') {
         await notifyPatientForMarketplaceBooking(result.booking.id, {
           type: 'PAYMENT_VERIFIED',
           titleHi: 'भुगतान सत्यापित हो गया',
