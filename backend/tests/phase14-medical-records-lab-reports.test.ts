@@ -930,7 +930,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(receivedSample.status, 200);
     assert.equal(receivedSample.body.data.status, 'RECEIVED_AT_LAB');
     assert.equal(receivedSample.body.data.sampleType, 'URINE');
-    assert.equal(receivedSample.body.data.collectionMode, 'LAB_WALK_IN');
+    assert.equal(receivedSample.body.data.collectionMode, 'HOME_COLLECTION');
 
     const processingSample = await sendRequest(
       baseUrl,
