@@ -6,6 +6,7 @@ import { sendSuccess } from '../../common/utils/response.util.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { patientService } from './patient.service.js';
+import { homeCareShiftApprovalService } from '../home-care-attendance/home-care-shift-approval.service.js';
 import {
   validateUpdatePatientConsentInput,
   validateUpdatePatientProfileInput,
@@ -114,6 +115,49 @@ patientRouter.put(
         userAgent: req.get('user-agent'),
       });
       sendSuccess(res, saved, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/patient/home-care/shift-approvals
+ * In-app source of truth for pending start/end approvals.
+ */
+patientRouter.get(
+  '/home-care/shift-approvals',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user?.id || req.user?.userId;
+      if (!userId) throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
+      const result = await homeCareShiftApprovalService.listPendingForPatient(userId);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/patient/home-care/shift-approvals/:requestId/decision
+ */
+patientRouter.post(
+  '/home-care/shift-approvals/:requestId/decision',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user?.id || req.user?.userId;
+      if (!userId) throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
+      const decision = req.body?.decision;
+      if (decision !== 'APPROVE' && decision !== 'REJECT') {
+        throw AppError.validation('decision must be APPROVE or REJECT');
+      }
+      const result = await homeCareShiftApprovalService.decideByPatient(
+        userId,
+        req.params.requestId as string,
+        decision
+      );
+      sendSuccess(res, result, 200);
     } catch (err) {
       next(err);
     }

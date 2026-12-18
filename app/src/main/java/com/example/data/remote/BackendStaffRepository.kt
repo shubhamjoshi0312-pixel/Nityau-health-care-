@@ -300,7 +300,43 @@ class BackendStaffRepository(
   }
 
   // ===========================================================================
-  // 3. SHIFT START & END OTP ATTENDANCE
+  // 3. PATIENT-CONTROLLED SHIFT APPROVAL (SMS-FREE)
+  // ===========================================================================
+
+  data class RemoteShiftApprovalRequestDto(
+    val id: String,
+    val assignmentId: String,
+    val action: String,
+    val status: String,
+    val expiresAt: String
+  )
+
+  private fun parseShiftApprovalRequestJson(json: JSONObject) = RemoteShiftApprovalRequestDto(
+    id = json.getString("id"),
+    assignmentId = json.getString("assignmentId"),
+    action = json.getString("action"),
+    status = json.getString("status"),
+    expiresAt = json.getString("expiresAt")
+  )
+
+  suspend fun requestPatientShiftApproval(
+    assignmentId: String,
+    action: String
+  ): BackendApiResult<RemoteShiftApprovalRequestDto> {
+    require(assignmentId.isNotBlank()) { "assignmentId must not be blank" }
+    require(action == "START" || action == "END") { "action must be START or END" }
+    val body = JSONObject().put("action", action)
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/staff/home-care/assignments/${assignmentId.trim()}/approval-request",
+      requiresAuth = true,
+      requestBodyJson = body,
+      responseParser = ::parseShiftApprovalRequestJson
+    )
+  }
+
+  // ===========================================================================
+  // 4. LEGACY SHIFT OTP ATTENDANCE (kept only for old client compatibility)
   // ===========================================================================
 
   suspend fun requestStartOtp(
