@@ -1568,7 +1568,6 @@ export class MedicalRecordsService {
 
   async grantPatientCollectorLocationConsent(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
     if (role !== UserRole.PATIENT) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the patient can grant location-sharing consent.', 403);
-    parseOrThrowMedicalValidation(patientCollectorLocationConsentSchema, rawBody);
     const booking = await prisma.marketplaceBooking.findFirst({ where: { id: bookingId, patient: { userId } }, include: { labCollectorAssignment: true } });
     if (!booking || booking.deliveryMode !== 'SAMPLE_PICKUP' || !booking.labCollectorAssignment || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(booking.labCollectorAssignment.status)) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'There is no active home-collection assignment for this booking.', 422);
