@@ -2091,6 +2091,14 @@ export class MedicalRecordsService {
       );
     }
 
+    // Persist collection mode from the booking, never from a partner-supplied
+    // request field. SAMPLE_PICKUP is the server-side home-collection mode;
+    // facility bookings are recorded as LAB_WALK_IN.
+    const trustedCollectionMode =
+      booking.deliveryMode === 'SAMPLE_PICKUP'
+        ? 'HOME_COLLECTION'
+        : 'LAB_WALK_IN';
+
     const normalizedBarcode = input.sampleBarcode.trim().toUpperCase();
 
     // Ensure barcode is not already assigned to a different booking
@@ -2164,10 +2172,7 @@ export class MedicalRecordsService {
           data: {
             sampleType: input.sampleType,
             sampleBarcode: normalizedBarcode,
-            collectionMode:
-              input.collectionMode ??
-              existingSample.collectionMode ??
-              'HOME_COLLECTION',
+            collectionMode: trustedCollectionMode,
             collectorName:
               input.collectorName ?? existingSample.collectorName ?? null,
             collectorMobile:
@@ -2198,7 +2203,7 @@ export class MedicalRecordsService {
             patientUserId: patient.userId,
             sampleType: input.sampleType,
             sampleBarcode: normalizedBarcode,
-            collectionMode: input.collectionMode ?? 'HOME_COLLECTION',
+            collectionMode: trustedCollectionMode,
             collectorName: input.collectorName ?? null,
             collectorMobile: input.collectorMobile ?? null,
             collectionAddress:
