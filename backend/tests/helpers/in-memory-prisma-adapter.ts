@@ -56,6 +56,8 @@ function createNotFoundError(entityName: string): Error {
 type MarketplaceTableKey =
   | 'refreshToken'
   | 'partnerProfile'
+  | 'partnerCredentialDocument'
+  | 'partnerCredentialReview'
   | 'partnerPayoutAccount'
   | 'partnerServiceCatalog'
   | 'partnerLabTestSelection'
@@ -84,6 +86,8 @@ type MarketplaceTableKey =
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'refreshToken',
   'partnerProfile',
+  'partnerCredentialDocument',
+  'partnerCredentialReview',
   'partnerPayoutAccount',
   'partnerServiceCatalog',
   'partnerLabTestSelection',
@@ -207,6 +211,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   private marketplaceStores: Record<MarketplaceTableKey, Map<string, Record<string, any>>> = {
     refreshToken: new Map(),
     partnerProfile: new Map(),
+    partnerCredentialDocument: new Map(),
+    partnerCredentialReview: new Map(),
     partnerPayoutAccount: new Map(),
     partnerServiceCatalog: new Map(),
     partnerLabTestSelection: new Map(),
@@ -1854,6 +1860,8 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
 
   refreshToken = this.createMarketplaceDelegate('refreshToken');
   partnerProfile = this.createMarketplaceDelegate('partnerProfile');
+  partnerCredentialDocument = this.createMarketplaceDelegate('partnerCredentialDocument');
+  partnerCredentialReview = this.createMarketplaceDelegate('partnerCredentialReview');
   partnerPayoutAccount = this.createMarketplaceDelegate('partnerPayoutAccount');
   partnerServiceCatalog = this.createMarketplaceDelegate('partnerServiceCatalog');
   partnerLabTestSelection = this.createMarketplaceDelegate('partnerLabTestSelection');

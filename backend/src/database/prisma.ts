@@ -483,6 +483,8 @@ export interface DatabaseClient {
     }): Promise<number>;
   };
   partnerProfile: MarketplaceModelDelegate;
+  partnerCredentialDocument: MarketplaceModelDelegate;
+  partnerCredentialReview: MarketplaceModelDelegate;
   partnerLabTestSelection: MarketplaceModelDelegate;
   partnerPayoutAccount: MarketplaceModelDelegate;
   partnerServiceCatalog: MarketplaceModelDelegate;
@@ -520,6 +522,8 @@ export interface MarketplaceModelDelegate<T = any> {
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
     take?: number;
     skip?: number;
+    select?: Record<string, unknown>;
+    include?: Record<string, unknown>;
   }): Promise<T[]>;
   create(args: { data: Record<string, unknown> }): Promise<T>;
   update(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<T>;
@@ -708,6 +712,12 @@ export const prisma: DatabaseClient = {
   },
   get partnerProfile() {
     return getActiveClient().partnerProfile;
+  },
+  get partnerCredentialDocument() {
+    return getActiveClient().partnerCredentialDocument;
+  },
+  get partnerCredentialReview() {
+    return getActiveClient().partnerCredentialReview;
   },
   get partnerLabTestSelection() {
     return getActiveClient().partnerLabTestSelection;
