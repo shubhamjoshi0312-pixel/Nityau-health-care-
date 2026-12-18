@@ -1508,8 +1508,12 @@ export class MedicalRecordsService {
     if (!staff || !staff.isActive || staff.role !== UserRole.PHLEBOTOMIST) {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Collector must be an active PHLEBOTOMIST account.', 403);
     }
+    const existingMembership = await prisma.labPartnerStaff!.findUnique({ where: { userId: staff.id } });
+    if (existingMembership && existingMembership.partnerProfileId !== profile.id) {
+      throw new AppError(ErrorCodes.CONFLICT, 'This collector is already registered with another laboratory.', 409);
+    }
     const membership = await prisma.labPartnerStaff!.upsert({
-      where: { partnerProfileId_userId: { partnerProfileId: profile.id, userId: staff.id } },
+      where: { userId: staff.id },
       create: { partnerProfileId: profile.id, userId: staff.id, isActive: true, approvedByUserId: userId, approvedAt: new Date() },
       update: { isActive: true, approvedByUserId: userId, approvedAt: new Date() },
       select: { id: true, userId: true, isActive: true, approvedAt: true },
