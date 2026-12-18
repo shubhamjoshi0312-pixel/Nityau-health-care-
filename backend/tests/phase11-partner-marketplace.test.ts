@@ -102,8 +102,10 @@ async function sendRequest(
 describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suite [IN_MEMORY_ADAPTER]', () => {
   let server: http.Server;
   let baseUrl: string;
+  const originalNodeEnv = process.env.NODE_ENV;
 
   before(async () => {
+    process.env.NODE_ENV = 'test';
     injectTestDatabaseAdapter(testPrismaAdapter);
     const app = createApp();
     server = http.createServer(app);
@@ -115,6 +117,8 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
   after(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     injectTestDatabaseAdapter(null);
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
   });
 
   beforeEach(() => {
