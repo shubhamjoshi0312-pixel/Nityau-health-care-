@@ -70,6 +70,19 @@ enum ShiftAttendanceStatus {
   COMPLETED
 }
 
+enum HomeCareShiftApprovalAction {
+  START
+  END
+}
+
+enum HomeCareShiftApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
 enum CareTaskStatus {
   PENDING
   IN_PROGRESS
@@ -388,6 +401,10 @@ model User {
   staffAssignments                      HomeCareAssignment[]          @relation("StaffAssignments")
   createdAssignments                    HomeCareAssignment[]          @relation("AssignedByOperator")
   attendances                           HomeCareAttendance[]
+  patientShiftApprovalRequests          HomeCareShiftApprovalRequest[] @relation("HomeCareShiftApprovalPatient")
+  staffShiftApprovalRequests            HomeCareShiftApprovalRequest[] @relation("HomeCareShiftApprovalStaff")
+  decidedShiftApprovalRequests          HomeCareShiftApprovalRequest[] @relation("HomeCareShiftApprovalDecider")
+  reviewedCareTasks                     HomeCareCareTask[]             @relation("CareTaskClinicalReviewer")
   completedTasks                        HomeCareCareTask[]            @relation("TaskCompletedBy")
   partnerProfile                        PartnerProfile?               @relation("PartnerUser")
   partnerCredentialUploads              PartnerCredentialDocument[]  @relation("PartnerCredentialUploadedBy")
@@ -563,14 +580,39 @@ model HomeCareAssignment {
   rejectionReason  String?
   acceptedAt       DateTime?
   rejectedAt       DateTime?
-  attendance       HomeCareAttendance?
-  careTasks        HomeCareCareTask[]
+  attendance          HomeCareAttendance?
+  careTasks           HomeCareCareTask[]
+  shiftApprovalRequests HomeCareShiftApprovalRequest[]
+  taskPolicyVersion   String?
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
 
   @@unique([bookingId, staffUserId])
   @@index([staffUserId, status])
   @@index([bookingId, status])
+}
+
+model HomeCareShiftApprovalRequest {
+  id                String                      @id @default(uuid())
+  assignmentId      String
+  assignment        HomeCareAssignment           @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  patientUserId     String
+  patientUser       User                        @relation("HomeCareShiftApprovalPatient", fields: [patientUserId], references: [id], onDelete: Restrict)
+  staffUserId       String
+  staffUser         User                        @relation("HomeCareShiftApprovalStaff", fields: [staffUserId], references: [id], onDelete: Restrict)
+  action            HomeCareShiftApprovalAction
+  status            HomeCareShiftApprovalStatus @default(PENDING)
+  requestHash       String                      @unique
+  expiresAt         DateTime
+  decidedAt         DateTime?
+  decidedByUserId   String?
+  decidedByUser     User?                       @relation("HomeCareShiftApprovalDecider", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+  createdAt         DateTime                    @default(now())
+  updatedAt         DateTime                    @updatedAt
+
+  @@index([assignmentId, action, status])
+  @@index([patientUserId, status, expiresAt])
+  @@index([staffUserId, createdAt])
 }
 
 model HomeCareAttendance {
@@ -604,6 +646,11 @@ model HomeCareCareTask {
   skippedReason     String?
   completedByUserId String?
   completedByUser   User?              @relation("TaskCompletedBy", fields: [completedByUserId], references: [id], onDelete: SetNull)
+  policyVersion     String?
+  isRequired        Boolean?
+  clinicalReviewedAt DateTime?
+  clinicalReviewedByUserId String?
+  clinicalReviewedByUser User? @relation("CareTaskClinicalReviewer", fields: [clinicalReviewedByUserId], references: [id], onDelete: SetNull)
   startedAt         DateTime?
   completedAt       DateTime?
   createdAt         DateTime           @default(now())
