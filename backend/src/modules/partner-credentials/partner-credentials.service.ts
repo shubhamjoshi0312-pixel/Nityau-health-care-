@@ -1,10 +1,5 @@
 import crypto from 'node:crypto';
-import {
-  AuditAction,
-  any,
-  any,
-  string,
-} from '@prisma/client';
+import { AuditAction } from '@prisma/client';
 import { AppError as BaseAppError } from '../../common/errors/app-error.js';
 import { type ErrorCode, ErrorCodes } from '../../common/errors/error-codes.js';
 import { auditService } from '../../common/services/audit.service.js';
@@ -169,7 +164,7 @@ export class PartnerCredentialsService {
             id: documentId,
             partnerProfileId: profile.id,
             credentialType: input.credentialType as any,
-            status: any.PENDING_REVIEW,
+            status: CREDENTIAL_STATUS.PENDING_REVIEW,
             safeFileName,
             mimeType: input.mimeType,
             fileSizeBytes,
@@ -217,7 +212,7 @@ export class PartnerCredentialsService {
     await prisma.partnerCredentialDocument.updateMany({
       where: {
         partnerProfileId: profile.id,
-        status: { in: [any.PENDING_REVIEW, any.APPROVED] },
+        status: { in: [CREDENTIAL_STATUS.PENDING_REVIEW, CREDENTIAL_STATUS.APPROVED] },
         expiresAt: { lte: now },
       },
       data: { status: CREDENTIAL_STATUS.EXPIRED },
@@ -243,10 +238,10 @@ export class PartnerCredentialsService {
     }
     await prisma.partnerCredentialDocument.updateMany({
       where: {
-        status: { in: [any.PENDING_REVIEW, any.APPROVED] },
+        status: { in: [CREDENTIAL_STATUS.PENDING_REVIEW, CREDENTIAL_STATUS.APPROVED] },
         expiresAt: { lte: new Date() },
       },
-      data: { status: any.EXPIRED },
+      data: { status: CREDENTIAL_STATUS.EXPIRED },
     });
     const documents = await prisma.partnerCredentialDocument.findMany({
       where: status ? { status: status as any } : {},
@@ -275,7 +270,7 @@ export class PartnerCredentialsService {
     if (!document) {
       throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Partner credential document not found.', 404);
     }
-    if (document.status === any.SUPERSEDED) {
+    if (document.status === CREDENTIAL_STATUS.SUPERSEDED) {
       throw new AppError(ErrorCodes.CONFLICT, 'Superseded credential evidence cannot be downloaded from the review queue.', 409);
     }
     const downloaded = await this.storage.downloadPartnerCredential({
@@ -315,23 +310,23 @@ export class PartnerCredentialsService {
       if (!document) {
         throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Partner credential document not found.', 404);
       }
-      if (document.status !== any.PENDING_REVIEW) {
+      if (document.status !== CREDENTIAL_STATUS.PENDING_REVIEW) {
         throw new AppError(ErrorCodes.CONFLICT, 'Only pending credential documents can be reviewed.', 409);
       }
-      if (document.expiresAt && document.expiresAt <= new Date() && decision === any.APPROVED) {
+      if (document.expiresAt && document.expiresAt <= new Date() && decision === 'APPROVED') {
         throw new AppError(ErrorCodes.CONFLICT, 'Expired evidence cannot be approved. Ask the partner to upload a current document.', 409);
       }
 
-      const status = decision === any.APPROVED
-        ? any.APPROVED
-        : any.REJECTED;
+      const status = decision === 'APPROVED'
+        ? CREDENTIAL_STATUS.APPROVED
+        : CREDENTIAL_STATUS.REJECTED;
       const saved = await tx.partnerCredentialDocument.update({
         where: { id: document.id },
         data: {
           status,
           reviewedByAdminUserId: adminUserId,
           reviewedAt: new Date(),
-          rejectionReason: decision === any.APPROVED ? null : reason,
+          rejectionReason: decision === 'APPROVED' ? null : reason,
         },
       });
       await tx.partnerCredentialReview.create({
@@ -527,7 +522,7 @@ export class PartnerCredentialsService {
             id: documentId,
             partnerProfileId: profile.id,
             credentialType: input.credentialType as any,
-            status: any.PENDING_REVIEW,
+            status: CREDENTIAL_STATUS.PENDING_REVIEW,
             safeFileName,
             mimeType: input.mimeType,
             fileSizeBytes,
@@ -575,7 +570,7 @@ export class PartnerCredentialsService {
     await prisma.partnerCredentialDocument.updateMany({
       where: {
         partnerProfileId: profile.id,
-        status: { in: [any.PENDING_REVIEW, any.APPROVED] },
+        status: { in: [CREDENTIAL_STATUS.PENDING_REVIEW, CREDENTIAL_STATUS.APPROVED] },
         expiresAt: { lte: now },
       },
       data: { status: CREDENTIAL_STATUS.EXPIRED },
@@ -601,10 +596,10 @@ export class PartnerCredentialsService {
     }
     await prisma.partnerCredentialDocument.updateMany({
       where: {
-        status: { in: [any.PENDING_REVIEW, any.APPROVED] },
+        status: { in: [CREDENTIAL_STATUS.PENDING_REVIEW, CREDENTIAL_STATUS.APPROVED] },
         expiresAt: { lte: new Date() },
       },
-      data: { status: any.EXPIRED },
+      data: { status: CREDENTIAL_STATUS.EXPIRED },
     });
     const documents = await prisma.partnerCredentialDocument.findMany({
       where: status ? { status: status as any } : {},
@@ -633,7 +628,7 @@ export class PartnerCredentialsService {
     if (!document) {
       throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Partner credential document not found.', 404);
     }
-    if (document.status === any.SUPERSEDED) {
+    if (document.status === CREDENTIAL_STATUS.SUPERSEDED) {
       throw new AppError(ErrorCodes.CONFLICT, 'Superseded credential evidence cannot be downloaded from the review queue.', 409);
     }
     const downloaded = await this.storage.downloadPartnerCredential({
@@ -673,23 +668,23 @@ export class PartnerCredentialsService {
       if (!document) {
         throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Partner credential document not found.', 404);
       }
-      if (document.status !== any.PENDING_REVIEW) {
+      if (document.status !== CREDENTIAL_STATUS.PENDING_REVIEW) {
         throw new AppError(ErrorCodes.CONFLICT, 'Only pending credential documents can be reviewed.', 409);
       }
-      if (document.expiresAt && document.expiresAt <= new Date() && decision === any.APPROVED) {
+      if (document.expiresAt && document.expiresAt <= new Date() && decision === 'APPROVED') {
         throw new AppError(ErrorCodes.CONFLICT, 'Expired evidence cannot be approved. Ask the partner to upload a current document.', 409);
       }
 
-      const status = decision === any.APPROVED
-        ? any.APPROVED
-        : any.REJECTED;
+      const status = decision === 'APPROVED'
+        ? CREDENTIAL_STATUS.APPROVED
+        : CREDENTIAL_STATUS.REJECTED;
       const saved = await tx.partnerCredentialDocument.update({
         where: { id: document.id },
         data: {
           status,
           reviewedByAdminUserId: adminUserId,
           reviewedAt: new Date(),
-          rejectionReason: decision === any.APPROVED ? null : reason,
+          rejectionReason: decision === 'APPROVED' ? null : reason,
         },
       });
       await tx.partnerCredentialReview.create({
