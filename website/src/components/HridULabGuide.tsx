@@ -24,7 +24,9 @@ export const HridULabGuide: React.FC<HridULabGuideProps> = ({ currentRoute, onNa
   const [messages, setMessages] = useState<GuideMessage[]>([
     {
       role: 'assistant',
-      text: 'नमस्ते! मैं HridU हूँ। मैं आपको AYUVDWAR में लैब टेस्ट बुक करने और बुकिंग की स्थिति देखने के लिए स्क्रीन-दर-स्क्रीन रास्ता बताऊँगा। मैं मेडिकल निदान या इलाज की सलाह नहीं देता।',
+      text: isHindi
+        ? 'नमस्ते! मैं HridU हूँ। मैं आपको AYUVDWAR में लैब टेस्ट बुक करने और बुकिंग की स्थिति देखने के लिए स्क्रीन-दर-स्क्रीन रास्ता बताऊँगा। मैं मेडिकल निदान या इलाज की सलाह नहीं देता।'
+        : 'Hello! I am HridU. I can guide you step by step through lab-test booking and checking booking status in AYUVDWAR. I do not diagnose or provide treatment advice.',
     },
   ]);
 
