@@ -1046,6 +1046,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         ...(data.rejectionReason !== undefined ? { rejectionReason: data.rejectionReason } : {}),
         ...(data.acceptedAt !== undefined ? { acceptedAt: data.acceptedAt } : {}),
         ...(data.rejectedAt !== undefined ? { rejectedAt: data.rejectedAt } : {}),
+        ...(data.taskPolicyVersion !== undefined ? { taskPolicyVersion: data.taskPolicyVersion } : {}),
         updatedAt: new Date(),
       };
       this.assignmentsById.set(where.id, updated);
