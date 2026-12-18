@@ -7,6 +7,7 @@ import {
   collectorLocationConsentSchema,
   collectorLocationUpdateSchema,
   patientCollectorLocationConsentSchema,
+  patientPickupLocationUpdateSchema,
 } from '../src/modules/medical-records/medical-records.schemas.js';
 
 describe('Lab collector tracking request validation', () => {
@@ -33,6 +34,25 @@ describe('Lab collector tracking request validation', () => {
     assert.equal(patientCollectorLocationConsentSchema.safeParse({ granted: true }).success, true);
     assert.equal(patientCollectorLocationConsentSchema.safeParse({ granted: false }).success, true);
     assert.equal(patientCollectorLocationConsentSchema.safeParse({ granted: 'yes' }).success, false);
+  });
+
+  it('validates patient pickup coordinates and requires explicit consent', () => {
+    assert.equal(patientPickupLocationUpdateSchema.safeParse({
+      latitude: 26.012345,
+      longitude: 76.123456,
+      accuracyM: 30,
+      consentConfirmed: true,
+    }).success, true);
+    assert.equal(patientPickupLocationUpdateSchema.safeParse({
+      latitude: 26.012345,
+      longitude: 76.123456,
+      consentConfirmed: false,
+    }).success, false);
+    assert.equal(patientPickupLocationUpdateSchema.safeParse({
+      latitude: 26.012345,
+      longitude: 181,
+      consentConfirmed: true,
+    }).success, false);
   });
 
   it('accepts collector consent grant and revocation', () => {
