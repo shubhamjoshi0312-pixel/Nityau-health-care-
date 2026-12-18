@@ -11,6 +11,10 @@ export const PLACEHOLDER_JWT_SECRETS = new Set([
 
 export const MIN_JWT_SECRET_BYTES = 32;
 
+// No live SMS gateway adapter is registered yet. Only explicit disablement and
+// the isolated non-production test harness are valid until a real adapter ships.
+const SUPPORTED_SMS_OTP_PROVIDERS = new Set(['DISABLED', 'TEST_HARNESS']);
+
 export function isStagingOrProductionEnv(nodeEnv: string = env.NODE_ENV): boolean {
   const normalized = nodeEnv.trim().toLowerCase();
   return normalized === 'production' || normalized === 'staging';
@@ -122,6 +126,11 @@ export function validateRuntimeEnvironment(
       `Unsafe SMS_OTP_PROVIDER configuration: TEST_HARNESS is strictly prohibited in ${currentEnv} environment.`
     );
   }
+  if (!SUPPORTED_SMS_OTP_PROVIDERS.has(rawOtpProvider)) {
+    throw new Error(
+      'Unsupported SMS_OTP_PROVIDER configuration: no real SMS delivery adapter is registered.'
+    );
+  }
 
   const rawProxyHops = overrides?.TRUST_PROXY_HOPS ?? process.env.TRUST_PROXY_HOPS;
   if (rawProxyHops !== undefined && rawProxyHops.trim() !== '') {
@@ -227,16 +236,19 @@ export const env = {
     return parsed;
   },
   get SMS_OTP_PROVIDER(): string {
-    if (process.env.SMS_OTP_PROVIDER) {
-      const configured = process.env.SMS_OTP_PROVIDER.trim();
-      if (isStagingOrProductionEnv(this.NODE_ENV) && configured.toUpperCase() === 'TEST_HARNESS') {
-        throw new Error(
-          `Unsafe SMS_OTP_PROVIDER configuration: TEST_HARNESS is strictly prohibited in ${this.NODE_ENV} environment.`
-        );
-      }
-      return configured;
+    const configured = (process.env.SMS_OTP_PROVIDER?.trim() ||
+      (this.NODE_ENV === 'test' ? 'TEST_HARNESS' : 'DISABLED')).toUpperCase();
+    if (isStagingOrProductionEnv(this.NODE_ENV) && configured === 'TEST_HARNESS') {
+      throw new Error(
+        `Unsafe SMS_OTP_PROVIDER configuration: TEST_HARNESS is strictly prohibited in ${this.NODE_ENV} environment.`
+      );
     }
-    return this.NODE_ENV === 'test' ? 'TEST_HARNESS' : 'DISABLED';
+    if (!SUPPORTED_SMS_OTP_PROVIDERS.has(configured)) {
+      throw new Error(
+        'Unsupported SMS_OTP_PROVIDER configuration: no real SMS delivery adapter is registered.'
+      );
+    }
+    return configured;
   },
   get ABDM_GATEWAY_ENV(): string {
     return process.env.ABDM_GATEWAY_ENV || 'SANDBOX_DISABLED';
