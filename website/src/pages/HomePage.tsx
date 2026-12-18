@@ -154,58 +154,63 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
   return (
     <div>
-      <section className="hero-banner" aria-labelledby="hero-heading">
+      <section className="hero-banner" aria-labelledby="hero-heading" style={{ padding: '1.15rem', marginBottom: '1rem' }}>
         <div className="hero-badge">
-          <span>★</span>
-          <span>
-            {t(
-              'टोडाभीम सेवा क्षेत्र • पार्टनर सत्यापन एवं उपलब्धता के अधीन',
-              'Todabhim Service Area • Subject to Partner Verification & Availability'
-            )}
-          </span>
+          <span aria-hidden="true">★</span>
+          <span>{t('टोडाभीम सेवा क्षेत्र • सत्यापित पार्टनर की उपलब्धता के अनुसार', 'Todabhim Service Area • Subject to verified partner availability')}</span>
         </div>
-
-        <h1 id="hero-heading" className="hero-title">
-          {t(
-            'आयुव्द्वार (AYUVDWAR) — स्वास्थ्य सेवा, आपके द्वार',
-            'AYUVDWAR (आयुव्द्वार) — स्वास्थ्य सेवा, आपके द्वार | Healthcare at Your Doorstep'
-          )}
+        <h1 id="hero-heading" className="hero-title" style={{ marginBottom: '0.45rem' }}>
+          {t('आयुव्द्वार — स्वास्थ्य सेवा, आपके द्वार', 'AYUVDWAR — Healthcare at Your Doorstep')}
         </h1>
-
-        <p className="hero-subtitle">
-          {t(
-            'डॉक्टर परामर्श (क्लिनिक, घर व वीडियो कॉल), लैब जांच, घर से सैंपल संग्रह, फार्मेसी दवा डिलीवरी, फिजियोथेरेपी, अस्पताल और होम-केयर सेवाएँ बुक करें। वास्तविक बुकिंग सत्यापित पार्टनर की उपलब्धता और पुष्टि के बाद सुनिश्चित होती है।',
-            'Book verified doctors (clinic, home & video consultation), diagnostic labs, home sample collection, pharmacy medicine delivery, physiotherapy, hospitals, and home-care services. Bookings are confirmed once an approved partner accepts.'
-          )}
+        <p className="hero-subtitle" style={{ marginBottom: user ? 0 : '0.85rem' }}>
+          {t('अपनी ज़रूरत की सेवा चुनें। बुकिंग की स्थिति और रिपोर्ट यहीं देखें।', 'Choose the care you need. Track bookings and reports here.')}
         </p>
-
-        <div className="hero-actions">
-          <button
-            type="button"
-            className="btn btn-gold"
-            onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}
-          >
-            {t('डॉक्टर सेवा विकल्प देखें', 'View Doctor Service Options')}
+        {!user && (
+          <button type="button" className="btn btn-outline" onClick={() => onNavigate({ page: 'AUTH', initialMode: 'REGISTER' })}>
+            {t('नया रोगी खाता बनाएँ', 'Create Patient Account')}
           </button>
+        )}
+      </section>
 
-          <button
-            type="button"
-            className="btn btn-outline"
-            style={{ backgroundColor: 'rgba(255,255,255,0.12)', color: '#ffffff', borderColor: '#ffffff' }}
-            onClick={() => onNavigate({ page: 'HOME_CARE' })}
-          >
-            {t('होम-केयर सेवा विकल्प देखें', 'View Home-Care Service Options')}
-          </button>
-
-          {!user && (
+      <section aria-labelledby="quick-actions-heading" style={{ marginBottom: '1.25rem' }}>
+        <h2 id="quick-actions-heading" style={{ fontSize: '1.25rem', margin: '0 0 0.75rem', color: 'var(--nitya-deep-emerald)' }}>
+          {t('आपको क्या चाहिए?', 'What do you need today?')}
+        </h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.7rem' }}>
+          {([
+            { icon: '🧪', hi: 'लैब टेस्ट बुक करें', en: 'Book Lab Tests', action: () => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' }) },
+            { icon: '🩺', hi: 'डॉक्टर दिखाएँ', en: 'See a Doctor', action: () => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' }) },
+            { icon: '📋', hi: 'मेरी बुकिंग और रिपोर्ट', en: 'My Bookings & Reports', action: () => onNavigate({ page: 'MY_BOOKINGS' }) },
+            { icon: '🏠', hi: 'घर पर नर्स / देखभाल', en: 'Nursing & Home Care', action: () => onNavigate({ page: 'HOME_CARE' }) },
+          ] as const).map((item) => (
             <button
+              key={item.hi}
               type="button"
-              className="btn btn-outline"
-              onClick={() => onNavigate({ page: 'AUTH', initialMode: 'REGISTER' })}
+              onClick={item.action}
+              className="card card-interactive"
+              style={{
+                minHeight: 116,
+                padding: '1rem 0.7rem',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.5rem',
+                textAlign: 'center',
+                border: '2px solid var(--nitya-primary)',
+                background: '#ffffff',
+                color: 'var(--nitya-deep-emerald)',
+                fontSize: '1rem',
+                fontWeight: 750,
+                lineHeight: 1.35,
+                cursor: 'pointer',
+                touchAction: 'manipulation',
+              }}
             >
-              {t('नया रोगी खाता बनाएं', 'Create Patient Account')}
+              <span aria-hidden="true" style={{ fontSize: '2rem', lineHeight: 1 }}>{item.icon}</span>
+              <span>{t(item.hi, item.en)}</span>
             </button>
-          )}
+          ))}
         </div>
       </section>
 
@@ -263,85 +268,44 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         </section>
       )}
 
-      <section aria-labelledby="services-heading" style={{ marginBottom: '2.5rem' }}>
-        <div style={{ marginBottom: '1.25rem' }}>
-          <h2 id="services-heading" style={{ fontSize: '1.5rem', marginBottom: '0.35rem' }}>
-            {t(
-              'समर्पित स्वास्थ्य सेवाएं चुनें (Dedicated Full-Page Booking Services)',
-              'Select a Dedicated Healthcare Service'
-            )}
-          </h2>
-          <p style={{ color: 'var(--nitya-text-secondary)', margin: 0 }}>
-            {t(
-              'हर सेवा का अलग पृष्ठ उपलब्ध है। पार्टनर की सूची और स्लॉट तभी दिखेंगे जब प्रशासनिक सत्यापन पूरा हो और वास्तविक उपलब्धता दर्ज हो; अनुरोध की पुष्टि पार्टनर की स्वीकृति के बाद होगी।',
-              'Each service has a dedicated page. Providers and slots appear only after administrative verification and real availability is recorded; requests are confirmed only after partner acceptance.'
-            )}
+      <section aria-labelledby="services-heading" style={{ marginBottom: '1.25rem' }}>
+        <details className="card" style={{ padding: '1rem' }}>
+          <summary id="services-heading" style={{ cursor: 'pointer', color: 'var(--nitya-deep-emerald)', fontSize: '1.1rem', fontWeight: 750, minHeight: 44, display: 'flex', alignItems: 'center' }}>
+            {t('अन्य सेवाएँ', 'Other Services')}
+          </summary>
+          <p style={{ color: 'var(--nitya-text-secondary)', margin: '0.5rem 0 1rem' }}>
+            {t('नीचे दी गई सेवाओं में से अपनी ज़रूरत चुनें।', 'Choose from the additional services below.')}
           </p>
-        </div>
-
-        <div className="grid-3">
-          {serviceKeys.map((key) => {
-            const meta = DEDICATED_SERVICES[key];
-            return (
-              <article key={key} className="card card-interactive">
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                    <span className="badge badge-gold">{t('पार्टनर सत्यापन आवश्यक', 'Partner verification required')}</span>
-                  </div>
-                  <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>
-                    {tb(meta.title)}
-                  </h3>
-                  <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.95rem' }}>
-                    {tb(meta.subtitle)}
-                  </p>
-                </div>
-
-                <div style={{ marginTop: '1rem', paddingTop: '0.9rem', borderTop: '1px solid var(--nitya-border)' }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    style={{ width: '100%' }}
-                    onClick={() => handleOpenService(key)}
-                  >
-                    {t('सेवा विकल्प खोलें →', 'View Service Options →')}
+          <div className="grid-3">
+            {(['PHLEBOTOMIST', 'PHARMACY', 'PHYSIOTHERAPIST', 'HOSPITAL', 'DELIVERY'] as ServiceRouteKey[]).map((key) => {
+              const meta = DEDICATED_SERVICES[key];
+              return (
+                <article key={key} className="card card-interactive">
+                  <h3 style={{ fontSize: '1.05rem', margin: '0 0 0.45rem' }}>{tb(meta.title)}</h3>
+                  <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.9rem' }}>{tb(meta.subtitle)}</p>
+                  <button type="button" className="btn btn-primary" style={{ width: '100%', minHeight: 44 }} onClick={() => handleOpenService(key)}>
+                    {t('सेवा खोलें', 'Open Service')}
                   </button>
-                </div>
-              </article>
-            );
-          })}
-
-          <article className="card card-interactive" style={{ backgroundColor: 'var(--nitya-gold-soft)', borderColor: 'var(--nitya-gold)' }}>
-            <div>
-              <div style={{ marginBottom: '0.75rem' }}>
-                <span className="badge badge-gold">
-                  {t('पार्टनर नेटवर्क (Todabhim Partners)', 'Healthcare Partner Network')}
-                </span>
-              </div>
-              <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>
-                {t('चिकित्सक, लैब एवं फार्मेसी पार्टनर जुड़ें', 'Partner Onboarding & KYC Portal')}
-              </h3>
-              <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.95rem' }}>
-                {t(
-                  'टोडाभीम और करौली के अधिकृत डॉक्टर, लैब, फ्लेबोटोमिस्ट, नर्स, फार्मेसी, अस्पताल और डिलीवरी पार्टनर मालिक द्वारा बनाए गए खाते से KYC, सेवाएँ और उपलब्धता जमा कर सकते हैं।',
-                  'Authorized doctors, labs, phlebotomists, nurses, pharmacies, hospitals, and delivery partners can submit KYC, services, and availability through owner-created accounts.'
-                )}
-              </p>
-            </div>
-
-            <div style={{ marginTop: '1rem', paddingTop: '0.9rem', borderTop: '1px solid rgba(215, 182, 109, 0.45)' }}>
-              <button
-                type="button"
-                className="btn btn-gold"
-                style={{ width: '100%' }}
-                onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
-              >
-                {t('पार्टनर ऑनबोर्डिंग खोलें →', 'Open Partner Portal →')}
-              </button>
-            </div>
+                </article>
+              );
+            })}
+          </div>
+          <article className="card card-interactive" style={{ marginTop: '1rem', backgroundColor: 'var(--nitya-gold-soft)', borderColor: 'var(--nitya-gold)' }}>
+            <h3 style={{ fontSize: '1.1rem', marginTop: 0 }}>{t('स्वास्थ्य सेवा पार्टनर बनें', 'Become a Healthcare Partner')}</h3>
+            <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.92rem' }}>
+              {t('डॉक्टर, लैब, नर्स, फार्मेसी और अन्य सेवा प्रदाता अपना सत्यापन और सेवाएँ जमा कर सकते हैं।', 'Doctors, labs, nurses, pharmacies and other providers can submit verification and services.')}
+            </p>
+            <button type="button" className="btn btn-gold" style={{ width: '100%', minHeight: 44 }} onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}>
+              {t('पार्टनर पोर्टल खोलें', 'Open Partner Portal')}
+            </button>
           </article>
-        </div>
+        </details>
       </section>
 
+      <details style={{ marginTop: '1rem' }}>
+        <summary style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center', padding: '0.75rem 1rem', border: '1px solid var(--nitya-border)', borderRadius: '0.75rem', fontWeight: 750, color: 'var(--nitya-deep-emerald)', background: '#ffffff' }}>
+          {t('सुरक्षा और गोपनीयता की जानकारी', 'Safety & Privacy Information')}
+        </summary>
       <section aria-labelledby="trust-heading" className="card" style={{ backgroundColor: 'var(--nitya-soft-sage)' }}>
         <h2 id="trust-heading" style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
           {t(
@@ -388,6 +352,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
+      </details>
+
+      <details style={{ marginTop: '1rem' }}>
+        <summary style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center', padding: '0.75rem 1rem', border: '1px solid var(--nitya-border)', borderRadius: '0.75rem', fontWeight: 750, color: 'var(--nitya-deep-emerald)', background: '#ffffff' }}>
+          {t('Android ऐप की जानकारी', 'Android App Information')}
+        </summary>
       <section
         aria-labelledby="android-apk-heading"
         className="card"
@@ -446,6 +416,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
+      </details>
+
+      <details style={{ marginTop: '1rem' }}>
+        <summary style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center', padding: '0.75rem 1rem', border: '1px solid var(--nitya-border)', borderRadius: '0.75rem', fontWeight: 750, color: 'var(--nitya-deep-emerald)', background: '#ffffff' }}>
+          {t('अपने क्षेत्र का नक्शा देखें', 'Explore the Area Map')}
+        </summary>
       <section
         aria-labelledby="google-maps-hub-heading"
         className="card"
@@ -533,6 +509,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           zoom={14}
         />
       </section>
+      </details>
+
     </div>
   );
 };
