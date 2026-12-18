@@ -9,6 +9,7 @@ import type {
   MarketplaceBookingRecord,
 } from '../api/types';
 import { GoogleMapEmbedCard } from '../components/GoogleMapLocationWidget';
+import { PatientCollectorTrackingPanel } from '../components/PatientCollectorTrackingPanel';
 import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -483,6 +484,10 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                             defaultExpanded={false}
                           />
                         </div>
+
+                        {b.deliveryMode === 'SAMPLE_PICKUP' && b.bookingStatus !== 'PENDING_PAYMENT' && b.bookingStatus !== 'CANCELLED' && (
+                          <PatientCollectorTrackingPanel bookingId={b.id} />
+                        )}
 
                         {b.latestPayment && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
