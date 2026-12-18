@@ -40,6 +40,13 @@ import com.example.data.local.entity.PatientLocalProfileEntity
 import com.example.data.local.entity.SelfReportedVitalEntity
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.BackendPrivacyRepository
+import com.example.data.remote.BackendMarketplaceRepository
+import com.example.data.remote.BackendMedicalRecordsRepository
+import com.example.data.remote.RemoteLabSampleTracking
+import com.example.data.remote.RemoteMarketplaceBookingDto
+import com.example.data.remote.BackendApiResult
+import com.example.data.remote.BackendPatientNotificationsRepository
+import com.example.data.remote.RemotePatientNotificationDto
 import com.example.data.remote.MarketplacePartnerCategory
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.ui.components.HomeCareAndServerSyncSection
@@ -61,6 +68,7 @@ import com.example.ui.components.VoiceAssistantContextSummary
 import com.example.ui.components.VoiceAssistantDialog
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1118,6 +1126,31 @@ private fun HomeDashboardContent(
           onBookHomeCareClick = onOpenHomeCareBookings
         )
       }
+
+      item(key = "section_active_booking_progress") {
+        PatientActiveBookingProgressCard(
+          patientId = patientId,
+          isHindi = isHindi,
+          isServerAuthenticated = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED && !isReadOnlyGuest,
+          backendClient = backendClient,
+          authRepository = authRepository,
+          onOpenBookings = onExploreMarketplaceServices,
+          onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+        )
+      }
+
+      item(key = "section_patient_notifications") {
+        PatientNotificationsInboxCard(
+          patientId = patientId,
+          isHindi = isHindi,
+          isServerAuthenticated = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED && !isReadOnlyGuest,
+          backendClient = backendClient,
+          authRepository = authRepository,
+          onOpenBookings = onExploreMarketplaceServices,
+          onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
+        )
+      }
+
 
       item(key = "section_service_gallery") {
         NityaAyuServiceVisualGalleryStrip(
@@ -2329,6 +2362,387 @@ private fun HomeDashboardContent(
         }
       }
     )
+  }
+}
+
+@Composable
+private fun PatientActiveBookingProgressCard(
+  patientId: String,
+  isHindi: Boolean,
+  isServerAuthenticated: Boolean,
+  backendClient: NityaAyuBackendClient,
+  authRepository: com.example.data.remote.BackendAuthRepository?,
+  onOpenBookings: () -> Unit,
+  onSessionExpiredOrRevoked: () -> Unit
+) {
+  val repository = remember(backendClient, authRepository) {
+    BackendMarketplaceRepository(backendClient, authRepository)
+  }
+  val medicalRecordsRepository = remember(backendClient) {
+    BackendMedicalRecordsRepository(backendClient)
+  }
+  val scope = rememberCoroutineScope()
+  var bookings by remember(patientId, isServerAuthenticated) {
+    mutableStateOf<List<RemoteMarketplaceBookingDto>>(emptyList())
+  }
+  var sampleTrackings by remember(patientId, isServerAuthenticated) {
+    mutableStateOf<List<RemoteLabSampleTracking>>(emptyList())
+  }
+  var isLoading by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
+  var loadError by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
+
+  suspend fun refreshBookings() {
+    if (!isServerAuthenticated) return
+    isLoading = true
+    loadError = false
+    when (val result = repository.listPatientBookings()) {
+      is BackendApiResult.Success -> {
+        bookings = result.data
+        val hasLabBookings = result.data.any {
+          it.partnerCategorySnapshot.uppercase() in setOf("LAB", "LABORATORY")
+        }
+        if (hasLabBookings) {
+          when (val records = medicalRecordsRepository.listMyMedicalRecords()) {
+            is BackendApiResult.Success -> sampleTrackings = records.data.sampleTrackings
+            is BackendApiResult.Unauthorized -> {
+              loadError = true
+              onSessionExpiredOrRevoked()
+            }
+            else -> sampleTrackings = emptyList()
+          }
+        } else {
+          sampleTrackings = emptyList()
+        }
+      }
+      is BackendApiResult.Unauthorized -> {
+        loadError = true
+        onSessionExpiredOrRevoked()
+      }
+      else -> loadError = true
+    }
+    isLoading = false
+  }
+
+  LaunchedEffect(patientId, isServerAuthenticated) {
+    while (isServerAuthenticated) {
+      refreshBookings()
+      delay(60_000L)
+    }
+  }
+
+  val activeBookings = bookings
+    .filterNot { it.bookingStatus in setOf(
+      "COMPLETED", "CANCELLED_BY_PATIENT", "CANCELLED_BY_PARTNER",
+      "CANCELLED_BY_ADMIN", "EXPIRED_UNPAID"
+    ) }
+    .take(3)
+
+  if (!isServerAuthenticated) return
+  Card(
+    modifier = Modifier.fillMaxWidth().testTag("patient_home_active_booking_progress"),
+    shape = RoundedCornerShape(14.dp),
+    colors = CardDefaults.cardColors(containerColor = CardWhite)
+  ) {
+    Column(
+      modifier = Modifier.padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Text(
+          if (isHindi) "मेरी सक्रिय बुकिंग" else "My active bookings",
+          fontWeight = FontWeight.Bold,
+          fontSize = 15.sp,
+          color = TealDark
+        )
+        TextButton(
+          onClick = { scope.launch { refreshBookings() } },
+          enabled = !isLoading,
+          modifier = Modifier.testTag("patient_home_refresh_bookings")
+        ) {
+          Text(if (isHindi) "रिफ्रेश" else "Refresh")
+        }
+      }
+      when {
+        isLoading && bookings.isEmpty() -> {
+          LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+          Text(if (isHindi) "बुकिंग की स्थिति लोड हो रही है..." else "Loading booking status…", fontSize = 12.sp)
+        }
+        loadError && bookings.isEmpty() -> {
+          Text(
+            if (isHindi) "बुकिंग की स्थिति अभी लोड नहीं हो सकी। पुनः प्रयास करें।"
+            else "Booking status could not be loaded. Please retry.",
+            fontSize = 12.sp,
+            color = WarningAmber
+          )
+        }
+        activeBookings.isEmpty() -> {
+          Text(
+            if (isHindi) "अभी कोई सक्रिय बुकिंग नहीं है।"
+            else "You have no active bookings right now.",
+            fontSize = 12.sp,
+            color = TextMuted
+          )
+        }
+        else -> activeBookings.forEach { booking ->
+          val isLabBooking = booking.partnerCategorySnapshot.uppercase() in setOf("LAB", "LABORATORY")
+          val sample = if (isLabBooking) {
+            sampleTrackings.firstOrNull { it.marketplaceBookingId == booking.id }
+          } else null
+          val totalStages = if (isLabBooking) 6 else 5
+          val completedStages = when {
+            booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_FAILED" -> 0
+            booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION" -> 0
+            isLabBooking -> when (sample?.status) {
+              "SAMPLE_COLLECTED" -> 3
+              "RECEIVED_AT_LAB" -> 4
+              "PROCESSING" -> 5
+              "REPORT_READY" -> 6
+              "RECOLLECTION_REQUIRED", "REJECTED" -> 2
+              else -> when (booking.bookingStatus) {
+                "PARTNER_ACCEPTED", "IN_PROGRESS" -> 2
+                else -> 1
+              }
+            }
+            booking.bookingStatus == "CONFIRMED" -> 1
+            booking.bookingStatus == "PARTNER_ACCEPTED" -> 2
+            booking.bookingStatus == "IN_PROGRESS" -> 3
+            booking.bookingStatus == "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" -> 4
+            booking.bookingStatus == "COMPLETED" -> 5
+            else -> 0
+          }
+          val progress = (completedStages.toFloat() / totalStages.toFloat()).coerceIn(0f, 1f)
+          val (stageHi, stageEn) = when {
+            booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_FAILED" ->
+              "भुगतान करना बाकी" to "Payment required"
+            booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION" ->
+              "भुगतान सत्यापन लंबित" to "Payment verification pending"
+            isLabBooking -> when (sample?.status) {
+              "SAMPLE_COLLECTED" -> "सैंपल एकत्र हो गया" to "Sample collected"
+              "RECEIVED_AT_LAB" -> "सैंपल लैब पहुँच गया" to "Sample received at lab"
+              "PROCESSING" -> "लैब में जाँच जारी है" to "Laboratory testing in progress"
+              "REPORT_READY" -> "रिपोर्ट तैयार है" to "Report ready"
+              "RECOLLECTION_REQUIRED" -> "दोबारा सैंपल देना होगा" to "Sample recollection required"
+              "REJECTED" -> "सैंपल स्वीकार नहीं हुआ" to "Sample rejected"
+              else -> "सैंपल कलेक्शन की प्रतीक्षा" to "Waiting for sample collection"
+            }
+            booking.bookingStatus == "CONFIRMED" ->
+              "पार्टनर की स्वीकृति बाकी" to "Awaiting provider acceptance"
+            booking.bookingStatus == "PARTNER_ACCEPTED" ->
+              "पार्टनर ने बुकिंग स्वीकार की" to "Provider accepted"
+            booking.bookingStatus == "IN_PROGRESS" ->
+              "सेवा की प्रक्रिया जारी" to "Service in progress"
+            booking.bookingStatus == "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" ->
+              "आपकी पुष्टि बाकी" to "Awaiting your confirmation"
+            else -> "बुकिंग की स्थिति अपडेट हो रही है" to "Booking status updating"
+          }
+          Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+              "${booking.serviceNameHi?.takeIf { isHindi && it.isNotBlank() } ?: booking.serviceNameEn ?: booking.partnerCategorySnapshot} • #${booking.id.take(8)}",
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 12.sp
+            )
+            LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
+            Text(
+              if (isHindi) "${(progress * 100).toInt()}% पूरा • $stageHi" else "${(progress * 100).toInt()}% complete • $stageEn",
+              fontSize = 11.sp,
+              color = TextMuted
+            )
+            if (isLabBooking && sample != null) {
+              Text(
+                if (isHindi) "सैंपल बारकोड: ${sample.sampleBarcode}" else "Sample barcode: ${sample.sampleBarcode}",
+                fontSize = 10.sp,
+                color = TextMuted
+              )
+              if (!sample.statusReason.isNullOrBlank()) {
+                Text(
+                  if (isHindi) "कारण: ${sample.statusReason}" else "Reason: ${sample.statusReason}",
+                  fontSize = 10.sp,
+                  color = WarningAmber
+                )
+              }
+            } else {
+              Text(
+                if (isHindi) "यह बुकिंग की सामान्य प्रगति है।" else "This is overall booking progress.",
+                fontSize = 10.sp,
+                color = TextMuted
+              )
+            }
+          }
+          if (booking != activeBookings.last()) HorizontalDivider()
+        }
+      }
+      TextButton(
+        onClick = onOpenBookings,
+        modifier = Modifier.align(Alignment.End).testTag("patient_home_open_all_bookings")
+      ) {
+        Text(if (isHindi) "सभी बुकिंग देखें" else "View all bookings")
+      }
+    }
+  }
+}
+
+@Composable
+private fun PatientNotificationsInboxCard(
+  patientId: String,
+  isHindi: Boolean,
+  isServerAuthenticated: Boolean,
+  backendClient: NityaAyuBackendClient,
+  authRepository: com.example.data.remote.BackendAuthRepository?,
+  onOpenBookings: () -> Unit,
+  onSessionExpiredOrRevoked: () -> Unit
+) {
+  val repository = remember(backendClient, authRepository) {
+    BackendPatientNotificationsRepository(backendClient, authRepository)
+  }
+  val scope = rememberCoroutineScope()
+  var notifications by remember(patientId, isServerAuthenticated) {
+    mutableStateOf<List<RemotePatientNotificationDto>>(emptyList())
+  }
+  var unreadCount by remember(patientId, isServerAuthenticated) { mutableStateOf(0) }
+  var isLoading by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
+  var loadError by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
+
+  suspend fun refreshNotifications() {
+    if (!isServerAuthenticated) return
+    isLoading = true
+    loadError = false
+    when (val result = repository.listNotifications(limit = 20)) {
+      is BackendApiResult.Success -> {
+        notifications = result.data.items
+        unreadCount = result.data.unreadCount
+      }
+      is BackendApiResult.Unauthorized -> {
+        loadError = true
+        onSessionExpiredOrRevoked()
+      }
+      else -> loadError = true
+    }
+    isLoading = false
+  }
+
+  LaunchedEffect(patientId, isServerAuthenticated) {
+    while (isServerAuthenticated) {
+      refreshNotifications()
+      delay(60_000L)
+    }
+  }
+
+  if (!isServerAuthenticated) return
+  Card(
+    modifier = Modifier.fillMaxWidth().testTag("patient_home_notifications_inbox"),
+    shape = RoundedCornerShape(14.dp),
+    colors = CardDefaults.cardColors(containerColor = CardWhite)
+  ) {
+    Column(
+      modifier = Modifier.padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+          Icon(Icons.Filled.Notifications, contentDescription = null, tint = TealDark)
+          Text(if (isHindi) "सूचनाएँ" else "Notifications", fontWeight = FontWeight.Bold, color = TealDark)
+          if (unreadCount > 0) {
+            Surface(shape = CircleShape, color = TealLight) {
+              Text(
+                unreadCount.toString(),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = TealDark
+              )
+            }
+          }
+        }
+        Row {
+          TextButton(
+            onClick = { scope.launch { refreshNotifications() } },
+            enabled = !isLoading,
+            modifier = Modifier.testTag("patient_notifications_refresh")
+          ) { Text(if (isHindi) "रिफ्रेश" else "Refresh") }
+          if (unreadCount > 0) {
+            TextButton(
+              onClick = {
+                scope.launch {
+                  when (val result = repository.markAllRead()) {
+                    is BackendApiResult.Success -> {
+                      notifications = notifications.map { it.copy(readAt = it.readAt ?: "read") }
+                      unreadCount = 0
+                    }
+                    is BackendApiResult.Unauthorized -> onSessionExpiredOrRevoked()
+                    else -> loadError = true
+                  }
+                }
+              },
+              modifier = Modifier.testTag("patient_notifications_mark_all_read")
+            ) { Text(if (isHindi) "सब पढ़ें" else "Mark all read") }
+          }
+        }
+      }
+      when {
+        isLoading && notifications.isEmpty() -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        loadError && notifications.isEmpty() -> Text(
+          if (isHindi) "सूचनाएँ लोड नहीं हो सकीं। पुनः प्रयास करें।" else "Could not load notifications. Please retry.",
+          fontSize = 12.sp,
+          color = WarningAmber
+        )
+        notifications.isEmpty() -> Text(
+          if (isHindi) "अभी कोई नई सूचना नहीं है।" else "No notifications yet.",
+          fontSize = 12.sp,
+          color = TextMuted
+        )
+        else -> notifications.take(5).forEach { item ->
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(9.dp))
+              .background(if (item.isRead) Color.Transparent else TealLight.copy(alpha = 0.45f))
+              .clickable {
+                scope.launch {
+                  if (!item.isRead) {
+                    when (val result = repository.markRead(item.id)) {
+                      is BackendApiResult.Success -> {
+                        if (result.data) {
+                          notifications = notifications.map {
+                            if (it.id == item.id) it.copy(readAt = "read") else it
+                          }
+                          unreadCount = (unreadCount - 1).coerceAtLeast(0)
+                        }
+                      }
+                      is BackendApiResult.Unauthorized -> onSessionExpiredOrRevoked()
+                      else -> loadError = true
+                    }
+                  }
+                  if (item.targetType == "MARKETPLACE_BOOKING") onOpenBookings()
+                }
+              }
+              .padding(9.dp)
+              .testTag("patient_notification_${item.id}"),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+          ) {
+            Text(
+              if (isHindi) item.titleHi else item.titleEn,
+              fontWeight = if (item.isRead) FontWeight.Medium else FontWeight.Bold,
+              fontSize = 12.sp,
+              color = TealDark
+            )
+            Text(
+              if (isHindi) item.bodyHi else item.bodyEn,
+              fontSize = 11.sp,
+              color = TextMuted
+            )
+          }
+          if (item != notifications.take(5).lastOrNull()) HorizontalDivider()
+        }
+      }
+    }
   }
 }
 

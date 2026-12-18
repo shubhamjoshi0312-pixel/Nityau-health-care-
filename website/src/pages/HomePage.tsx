@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   GoogleMapEmbedCard,
   GpsLocationDetectorButton,
@@ -7,6 +7,10 @@ import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { DEDICATED_SERVICES, type ServiceRouteKey } from '../i18n/translations';
+import { marketplaceApi } from '../api/marketplace.api';
+import type { MarketplaceBookingRecord } from '../api/types';
+import { medicalRecordsApi, type LabSampleTrackingRecord } from '../api/medicalRecords.api';
+import { patientNotificationsApi, type PatientNotificationRecord } from '../api/patientNotifications.api';
 
 interface HomePageProps {
   onNavigate: (route: AppPageRoute) => void;
@@ -18,6 +22,116 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const [hubMapQuery, setHubMapQuery] = useState(
     'Todabhim, District Karauli, Rajasthan 321611'
   );
+  const [patientBookings, setPatientBookings] = useState<MarketplaceBookingRecord[]>([]);
+  const [patientSamples, setPatientSamples] = useState<LabSampleTrackingRecord[]>([]);
+  const [patientNotifications, setPatientNotifications] = useState<PatientNotificationRecord[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+
+  const refreshPatientDashboard = useCallback(async () => {
+    if (!user || user.role !== 'PATIENT') return;
+    setDashboardLoading(true);
+    try {
+      const [bookingResult, notificationResult, recordsResult] = await Promise.allSettled([
+        marketplaceApi.listPatientBookings(),
+        patientNotificationsApi.list(5),
+        medicalRecordsApi.listMyRecords(),
+      ]);
+      if (bookingResult.status === 'fulfilled') {
+        setPatientBookings(bookingResult.value);
+      }
+      if (notificationResult.status === 'fulfilled') {
+        setPatientNotifications(notificationResult.value.items);
+        setUnreadNotifications(notificationResult.value.unreadCount);
+      }
+      if (recordsResult.status === 'fulfilled') {
+        setPatientSamples(recordsResult.value.sampleTrackings ?? []);
+      }
+      if ([bookingResult, notificationResult, recordsResult].every((result) => result.status === 'rejected')) {
+        throw new Error(t('डैशबोर्ड जानकारी लोड नहीं हो सकी।', 'Dashboard information could not be loaded.'));
+      }
+      setDashboardError(null);
+    } catch (error) {
+      setDashboardError(error instanceof Error ? error.message : t('डैशबोर्ड जानकारी लोड नहीं हो सकी।', 'Dashboard information could not be loaded.'));
+    } finally {
+      setDashboardLoading(false);
+    }
+  }, [user, t]);
+
+  useEffect(() => {
+    if (!user || user.role !== 'PATIENT') {
+      setPatientBookings([]);
+      setPatientSamples([]);
+      setPatientNotifications([]);
+      setUnreadNotifications(0);
+      return;
+    }
+    void refreshPatientDashboard();
+    const interval = window.setInterval(() => void refreshPatientDashboard(), 60_000);
+    return () => window.clearInterval(interval);
+  }, [user?.id, user?.role, refreshPatientDashboard]);
+
+  const activePatientBookings = patientBookings
+    .filter((booking) => ![
+      'COMPLETED', 'CANCELLED_BY_PATIENT', 'CANCELLED_BY_PARTNER',
+      'CANCELLED_BY_ADMIN', 'EXPIRED_UNPAID',
+    ].includes(booking.bookingStatus))
+    .slice(0, 3);
+
+  const getBookingProgress = (booking: MarketplaceBookingRecord) => {
+    const isLab = ['LAB', 'LABORATORY'].includes(booking.partnerCategorySnapshot);
+    const sample = patientSamples.find((item) => item.marketplaceBookingId === booking.id);
+    const total = isLab ? 6 : 5;
+    let completed = 0;
+    let hi = 'बुकिंग की स्थिति अपडेट हो रही है';
+    let en = 'Booking status is updating';
+
+    if (booking.paymentStatus === 'UNPAID' || booking.paymentStatus === 'PAYMENT_FAILED') {
+      hi = 'भुगतान करना बाकी'; en = 'Payment required';
+    } else if (booking.paymentStatus === 'PAYMENT_PENDING_VERIFICATION') {
+      hi = 'भुगतान सत्यापन लंबित'; en = 'Payment verification pending';
+    } else if (isLab) {
+      switch (sample?.status) {
+        case 'SAMPLE_COLLECTED': completed = 3; hi = 'सैंपल एकत्र हो गया'; en = 'Sample collected'; break;
+        case 'RECEIVED_AT_LAB': completed = 4; hi = 'सैंपल लैब पहुँच गया'; en = 'Sample received at lab'; break;
+        case 'PROCESSING': completed = 5; hi = 'लैब में जाँच जारी है'; en = 'Testing in progress'; break;
+        case 'REPORT_READY': completed = 6; hi = 'रिपोर्ट तैयार है'; en = 'Report ready'; break;
+        case 'RECOLLECTION_REQUIRED': completed = 2; hi = 'दोबारा सैंपल देना होगा'; en = 'Sample recollection required'; break;
+        case 'REJECTED': completed = 2; hi = 'सैंपल स्वीकार नहीं हुआ'; en = 'Sample rejected'; break;
+        default:
+          completed = booking.bookingStatus === 'PARTNER_ACCEPTED' || booking.bookingStatus === 'IN_PROGRESS' ? 2 : 1;
+          hi = booking.bookingStatus === 'PARTNER_ACCEPTED' ? 'लैब ने बुकिंग स्वीकार की' : 'सैंपल कलेक्शन की प्रतीक्षा';
+          en = booking.bookingStatus === 'PARTNER_ACCEPTED' ? 'Lab accepted booking' : 'Waiting for sample collection';
+      }
+    } else {
+      switch (booking.bookingStatus) {
+        case 'CONFIRMED': completed = 1; hi = 'पार्टनर की स्वीकृति बाकी'; en = 'Awaiting provider acceptance'; break;
+        case 'PARTNER_ACCEPTED': completed = 2; hi = 'पार्टनर ने बुकिंग स्वीकार की'; en = 'Provider accepted'; break;
+        case 'IN_PROGRESS': completed = 3; hi = 'सेवा की प्रक्रिया जारी'; en = 'Service in progress'; break;
+        case 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION': completed = 4; hi = 'आपकी पुष्टि बाकी'; en = 'Awaiting your confirmation'; break;
+        default: completed = 1; hi = 'भुगतान सत्यापित'; en = 'Payment verified';
+      }
+    }
+    return { percent: Math.round((completed / total) * 100), hi, en, sample };
+  };
+
+  const markHomeNotificationRead = async (item: PatientNotificationRecord) => {
+    if (!item.readAt) {
+      try {
+        const result = await patientNotificationsApi.markRead(item.id);
+        if (result.updated) {
+          setPatientNotifications((current) => current.map((entry) =>
+            entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry
+          ));
+          setUnreadNotifications((count) => Math.max(0, count - 1));
+        }
+      } catch {
+        setDashboardError(t('सूचना पढ़ी नहीं जा सकी।', 'Could not mark notification as read.'));
+      }
+    }
+    onNavigate({ page: 'MY_BOOKINGS' });
+  };
 
   const serviceKeys: ServiceRouteKey[] = [
     'DOCTOR',
@@ -94,6 +208,60 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           )}
         </div>
       </section>
+
+      {user?.role === 'PATIENT' && (
+        <section aria-label={t('आपकी बुकिंग और सूचनाएँ', 'Your bookings and notifications')} className="card" style={{ marginBottom: '2rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <h2 style={{ margin: 0, fontSize: '1.25rem' }}>{t('आपकी स्वास्थ्य सेवाएँ', 'Your healthcare activity')}</h2>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-outline" onClick={() => void refreshPatientDashboard()} disabled={dashboardLoading}>
+                {dashboardLoading ? t('लोड हो रहा है…', 'Loading…') : t('रिफ्रेश', 'Refresh')}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}>
+                {t('सभी बुकिंग देखें', 'View all bookings')}
+              </button>
+            </div>
+          </div>
+          {dashboardError && <p className="alert alert-warning" role="status">{dashboardError}</p>}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 18rem), 1fr))', gap: '1rem', marginTop: '1rem' }}>
+            <div>
+              <h3 style={{ fontSize: '1rem', margin: '0 0 0.75rem' }}>{t('सक्रिय बुकिंग', 'Active bookings')}</h3>
+              {activePatientBookings.length === 0 ? (
+                <p style={{ color: 'var(--nitya-text-secondary)' }}>{t('अभी कोई सक्रिय बुकिंग नहीं है।', 'No active bookings right now.')}</p>
+              ) : activePatientBookings.map((booking) => {
+                const progress = getBookingProgress(booking);
+                return (
+                  <article key={booking.id} style={{ border: '1px solid var(--nitya-border)', borderRadius: '0.75rem', padding: '0.8rem', marginBottom: '0.65rem' }}>
+                    <strong>{t(booking.serviceSummary?.serviceNameHi || booking.partnerCategorySnapshot, booking.serviceSummary?.serviceNameEn || booking.partnerCategorySnapshot)}</strong>
+                    <p style={{ margin: '0.25rem 0', fontSize: '0.85rem', color: 'var(--nitya-text-secondary)' }}>#{booking.id.slice(0, 8)}</p>
+                    <div role="progressbar" aria-label={t(progress.hi, progress.en)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} style={{ height: '0.55rem', background: 'var(--nitya-soft-sage)', borderRadius: '99px', overflow: 'hidden', margin: '0.55rem 0' }}>
+                      <div style={{ width: `${progress.percent}%`, height: '100%', background: 'var(--nitya-primary)', borderRadius: '99px' }} />
+                    </div>
+                    <p style={{ margin: 0, fontSize: '0.88rem' }}>{progress.percent}% • {t(progress.hi, progress.en)}</p>
+                    {progress.sample?.sampleBarcode && <p style={{ margin: '0.25rem 0 0', fontSize: '0.78rem', color: 'var(--nitya-text-secondary)' }}>{t('सैंपल बारकोड:', 'Sample barcode:')} {progress.sample.sampleBarcode}</p>}
+                    {progress.sample?.statusReason && <p style={{ margin: '0.25rem 0 0', fontSize: '0.78rem', color: 'var(--nitya-text-secondary)' }}>{t('कारण:', 'Reason:')} {progress.sample.statusReason}</p>}
+                  </article>
+                );
+              })}
+            </div>
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' }}>
+                <h3 style={{ fontSize: '1rem', margin: 0 }}>{t('सूचनाएँ', 'Notifications')} {unreadNotifications > 0 ? `(${unreadNotifications})` : ''}</h3>
+                {unreadNotifications > 0 && <button type="button" className="btn btn-outline" onClick={() => void patientNotificationsApi.markAllRead().then(() => { setPatientNotifications((items) => items.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() }))); setUnreadNotifications(0); }).catch(() => setDashboardError(t('सूचनाएँ अपडेट नहीं हो सकीं।', 'Could not update notifications.')))}>{t('सब पढ़ें', 'Mark all read')}</button>}
+              </div>
+              {patientNotifications.length === 0 ? (
+                <p style={{ color: 'var(--nitya-text-secondary)' }}>{t('अभी कोई सूचना नहीं है।', 'No notifications yet.')}</p>
+              ) : patientNotifications.slice(0, 5).map((item) => (
+                <button key={item.id} type="button" className="btn btn-outline" onClick={() => void markHomeNotificationRead(item)} style={{ width: '100%', display: 'block', textAlign: 'left', whiteSpace: 'normal', marginTop: '0.55rem', background: item.readAt ? 'transparent' : 'var(--nitya-soft-sage)' }}>
+                  <strong>{t(item.titleHi, item.titleEn)}</strong>
+                  <span style={{ display: 'block', fontSize: '0.82rem', marginTop: '0.2rem', color: 'var(--nitya-text-secondary)' }}>{t(item.bodyHi, item.bodyEn)}</span>
+                  {!item.readAt && <span className="badge badge-warning">{t('नई', 'New')}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="services-heading" style={{ marginBottom: '2.5rem' }}>
         <div style={{ marginBottom: '1.25rem' }}>

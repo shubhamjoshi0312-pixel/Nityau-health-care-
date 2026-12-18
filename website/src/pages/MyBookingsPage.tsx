@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { marketplaceApi } from '../api/marketplace.api';
 import { patientApi } from '../api/patient.api';
+import { patientNotificationsApi } from '../api/patientNotifications.api';
+import type { PatientNotificationRecord } from '../api/patientNotifications.api';
 import type {
   HomeCareBookingRecord,
   MarketplaceBookingRecord,
@@ -25,11 +27,15 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<PatientNotificationRecord[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
 
   // Manual UTR submission inputs keyed by bookingId
   const [utrInputs, setUtrInputs] = useState<Record<string, string>>({});
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
+  const [paymentDialogBooking, setPaymentDialogBooking] = useState<MarketplaceBookingRecord | null>(null);
 
   const loadAllBookings = useCallback(async () => {
     if (!user || user.role !== 'PATIENT') {
@@ -63,6 +69,28 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
   useEffect(() => {
     void loadAllBookings();
   }, [loadAllBookings]);
+  const loadNotifications = useCallback(async () => {
+    if (!user || user.role !== 'PATIENT') return;
+    try {
+      const inbox = await patientNotificationsApi.list(20);
+      setNotifications(inbox.items);
+      setUnreadNotificationCount(inbox.unreadCount);
+      setNotificationError(null);
+    } catch (err) {
+      setNotificationError(
+        err instanceof ApiClientError
+          ? err.message
+          : t('सूचनाएँ लोड नहीं हो सकीं।', 'Could not load notifications.')
+      );
+    }
+  }, [user, t]);
+
+  useEffect(() => {
+    void loadNotifications();
+    const interval = window.setInterval(() => void loadNotifications(), 60_000);
+    return () => window.clearInterval(interval);
+  }, [loadNotifications]);
+
 
   const handleSubmitUtr = async (booking: MarketplaceBookingRecord) => {
     const rawUtr = (utrInputs[booking.id] || '').trim().toUpperCase();
@@ -91,6 +119,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
         )
       );
       await loadAllBookings();
+      setPaymentDialogBooking(null);
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
@@ -262,6 +291,78 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             </div>
           )}
 
+          <section className="card" aria-label={t('सूचनाएँ', 'Notifications')} style={{ marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <h2 style={{ fontSize: '1.15rem', margin: 0 }}>
+                {t('सूचनाएँ', 'Notifications')}
+                {unreadNotificationCount > 0 ? ` (${unreadNotificationCount})` : ''}
+              </h2>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-outline" onClick={() => void loadNotifications()}>
+                  {t('रिफ्रेश', 'Refresh')}
+                </button>
+                {unreadNotificationCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => {
+                      void patientNotificationsApi.markAllRead().then(() => {
+                        setNotifications((current) => current.map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() })));
+                        setUnreadNotificationCount(0);
+                      }).catch((err: unknown) => {
+                        setNotificationError(err instanceof ApiClientError ? err.message : t('सूचनाएँ अपडेट नहीं हो सकीं।', 'Could not update notifications.'));
+                      });
+                    }}
+                  >
+                    {t('सब पढ़ें', 'Mark all read')}
+                  </button>
+                )}
+              </div>
+            </div>
+            {notificationError && <div className="alert alert-warning" role="status" style={{ marginTop: '0.75rem' }}>{notificationError}</div>}
+            {notifications.length === 0 ? (
+              <p style={{ margin: '0.75rem 0 0', color: 'var(--nitya-text-secondary)' }}>
+                {t('अभी कोई सूचना नहीं है।', 'No notifications yet.')}
+              </p>
+            ) : (
+              <div style={{ marginTop: '0.75rem', display: 'grid', gap: '0.55rem' }}>
+                {notifications.slice(0, 8).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="btn btn-outline"
+                    style={{
+                      textAlign: 'left',
+                      display: 'block',
+                      borderColor: item.readAt ? 'var(--nitya-border)' : 'var(--nitya-primary)',
+                      background: item.readAt ? 'transparent' : 'var(--nitya-soft-sage)',
+                      whiteSpace: 'normal',
+                    }}
+                    onClick={() => {
+                      if (!item.readAt) {
+                        void patientNotificationsApi.markRead(item.id).then((result) => {
+                          if (result.updated) {
+                            setNotifications((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
+                            setUnreadNotificationCount((count) => Math.max(0, count - 1));
+                          }
+                        }).catch((err: unknown) => setNotificationError(err instanceof ApiClientError ? err.message : t('सूचना पढ़ी नहीं जा सकी।', 'Could not mark notification read.')));
+                      }
+                      if (item.targetType === 'MARKETPLACE_BOOKING') {
+                        document.getElementById(`marketplace-booking-${item.targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }
+                    }}
+                  >
+                    <strong>{t(item.titleHi, item.titleEn)}</strong>
+                    <span style={{ display: 'block', fontSize: '0.88rem', color: 'var(--nitya-text-secondary)', marginTop: '0.2rem' }}>
+                      {t(item.bodyHi, item.bodyEn)}
+                    </span>
+                    {!item.readAt && <span className="badge badge-warning" style={{ marginTop: '0.35rem' }}>{t('नई', 'New')}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
           {/* Section 1: Marketplace Bookings */}
           <section style={{ marginBottom: '2.5rem' }}>
             <h2 style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
@@ -319,7 +420,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                     null;
 
                   return (
-                    <article key={b.id} className="card">
+                    <article key={b.id} id={`marketplace-booking-${b.id}`} className="card">
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.75rem' }}>
                           <span className="badge badge-gold">{b.bookingStatus}</span>
@@ -490,47 +591,14 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                         )}
 
                         {canSubmitUtr && (
-                          <div
-                            style={{
-                              backgroundColor: 'var(--nitya-soft-sage)',
-                              padding: '0.9rem',
-                              borderRadius: 'var(--radius-sm)',
-                              marginBottom: '0.85rem',
-                            }}
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => setPaymentDialogBooking(b)}
+                            style={{ width: '100%', marginBottom: '0.85rem' }}
                           >
-                            <label htmlFor={`utr-${b.id}`} className="form-label" style={{ fontSize: '0.88rem' }}>
-                              {t(
-                                `मैनुअल UPI / बैंक UTR संदर्भ जमा करें (${formatPaiseToInr(b.grossTotalAmountPaise)})`,
-                                `Submit Manual UPI / Bank UTR Reference (${formatPaiseToInr(b.grossTotalAmountPaise)})`
-                              )}
-                            </label>
-                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                              <input
-                                id={`utr-${b.id}`}
-                                type="text"
-                                className="form-input"
-                                value={utrInputs[b.id] || ''}
-                                onChange={(e) =>
-                                  setUtrInputs((prev) => ({ ...prev, [b.id]: e.target.value }))
-                                }
-                                placeholder="UTR1234567890"
-                              />
-                              <button
-                                type="button"
-                                className="btn btn-primary"
-                                disabled={busyBookingId === b.id}
-                                onClick={() => void handleSubmitUtr(b)}
-                              >
-                                {t('UTR जमा करें', 'Submit UTR')}
-                              </button>
-                            </div>
-                            <small style={{ color: 'var(--nitya-text-secondary)', display: 'block', marginTop: '0.35rem' }}>
-                              {t(
-                                'नोट: UTR जमा करने के बाद स्थिति PAYMENT_SUBMITTED_AWAITING_VERIFICATION रहेगी जब तक वित्त एडमिन सत्यापित न करे।',
-                                'Note: Submitting UTR sets status to PAYMENT_SUBMITTED_AWAITING_VERIFICATION until verified by Finance Admin.'
-                              )}
-                            </small>
-                          </div>
+                            {t('भुगतान विंडो खोलें', 'Open Payment Window')} ({formatPaiseToInr(b.grossTotalAmountPaise)})
+                          </button>
                         )}
 
                         {canConfirmCompletion && (
@@ -667,6 +735,75 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           </section>
         </>
       )}
+     {paymentDialogBooking && (
+      <div
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget && busyBookingId !== paymentDialogBooking.id) setPaymentDialogBooking(null);
+        }}
+        style={{
+          position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.55)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem',
+        }}
+      >
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="existing-booking-payment-title"
+          className="card"
+          style={{ width: 'min(100%, 32rem)', maxHeight: '90vh', overflowY: 'auto', padding: '1.25rem' }}
+        >
+          <h2 id="existing-booking-payment-title">{t('बुकिंग का भुगतान', 'Booking Payment')}</h2>
+          <p><strong>{t('बुकिंग:', 'Booking:')}</strong> {paymentDialogBooking.id}</p>
+          <p style={{ fontSize: '1.2rem', fontWeight: 800 }}>
+            {t('कुल देय राशि:', 'Total Payable:')} {formatPaiseToInr(paymentDialogBooking.grossTotalAmountPaise)}
+          </p>
+          <div className="alert alert-warning" role="note">
+            {t(
+              'भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस विंडो में अभी QR/UPI ID कॉन्फ़िगर नहीं है। किसी व्यक्तिगत खाते में पैसे न भेजें।',
+              'AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.'
+            )}
+          </div>
+          <label htmlFor="existing-booking-utr" className="form-label">
+            {t('भुगतान के बाद UTR / बैंक ट्रांजैक्शन ID', 'UTR / Bank Transaction ID after payment')}
+          </label>
+          <input
+            id="existing-booking-utr"
+            type="text"
+            className="form-input"
+            disabled
+            value={utrInputs[paymentDialogBooking.id] || ''}
+            maxLength={64}
+            onChange={(event) => setUtrInputs((prev) => ({ ...prev, [paymentDialogBooking.id]: event.target.value }))}
+            placeholder="UTR1234567890"
+          />
+          <p style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
+            {t(
+              'कृपया भुगतान करने से पहले आयुव्द्वार के आधिकारिक भुगतान निर्देशों की प्रतीक्षा करें।',
+              'Please wait for official AYUVDWAR payment instructions before making any payment.'
+            )}
+          </p>
+          <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={busyBookingId === paymentDialogBooking.id}
+              onClick={() => setPaymentDialogBooking(null)}
+            >
+              {t('बाद में करें', 'Pay Later')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled
+              onClick={() => void handleSubmitUtr(paymentDialogBooking)}
+            >
+              {t('अभी उपलब्ध नहीं', 'Not available yet')}
+            </button>
+          </div>
+        </section>
+      </div>
+    )}
     </div>
   );
 };

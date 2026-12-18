@@ -147,7 +147,8 @@ data class RemotePatientMedicalRecordsOverview(
   val totalCount: Int,
   val patientUploadedCount: Int,
   val labReportCount: Int,
-  val items: List<RemoteMedicalDocument>
+  val items: List<RemoteMedicalDocument>,
+  val sampleTrackings: List<RemoteLabSampleTracking> = emptyList()
 )
 
 data class RemoteVerifiedHealthcareProvider(
@@ -392,6 +393,12 @@ class BackendMedicalRecordsRepository(
           itemsArr.optJSONObject(i)?.let { add(parseDocument(it)) }
         }
       }
+      val sampleTrackingsArr = data.optJSONArray("sampleTrackings") ?: JSONArray()
+      val sampleTrackings = buildList {
+        for (i in 0 until sampleTrackingsArr.length()) {
+          sampleTrackingsArr.optJSONObject(i)?.let { add(parseSampleTracking(it)) }
+        }
+      }
       RemotePatientMedicalRecordsOverview(
         patientId = data.optString("patientId"),
         storageReady = data.optBoolean("storageReady", false),
@@ -399,7 +406,8 @@ class BackendMedicalRecordsRepository(
         totalCount = data.optInt("totalCount", items.size),
         patientUploadedCount = data.optInt("patientUploadedCount", 0),
         labReportCount = data.optInt("labReportCount", 0),
-        items = items
+        items = items,
+        sampleTrackings = sampleTrackings
       )
     }
   }

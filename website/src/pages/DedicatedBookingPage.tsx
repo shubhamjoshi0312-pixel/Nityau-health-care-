@@ -54,6 +54,11 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const [isBookingSubmitting, setIsBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = useState<MarketplaceBookingRecord | null>(null);
+  const [isPaymentDialogOpen, setIsPaymentDialogOpen] = useState(false);
+  const [paymentUtr, setPaymentUtr] = useState('');
+  const [isPaymentSubmitting, setIsPaymentSubmitting] = useState(false);
+  const [paymentSubmitError, setPaymentSubmitError] = useState<string | null>(null);
+  const [paymentSubmitted, setPaymentSubmitted] = useState(false);
 
   const loadCatalog = useCallback(async () => {
     if (!user) {
@@ -187,6 +192,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
       setCreatedBooking(booking);
+      setPaymentUtr('');
+      setPaymentSubmitError(null);
+      setPaymentSubmitted(false);
+      setIsPaymentDialogOpen(true);
       await loadCatalog();
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -360,21 +369,114 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               <p style={{ margin: '0 0 0.5rem' }}>
                 <strong>{t('बुकिंग आईडी:', 'Booking ID:')}</strong> {createdBooking.id}
                 <br />
-                <strong>{t('स्थिति:', 'Booking Status:')}</strong> {createdBooking.bookingStatus}
+                <strong>{t('भुगतान की स्थिति:', 'Payment Status:')}</strong> {createdBooking.paymentStatus}
                 <br />
-                <strong>{t('भुगतान की स्थिति:', 'Payment Status:')}</strong>{' '}
-                {createdBooking.paymentStatus}
-                <br />
-                <strong>{t('कुल शुल्क:', 'Gross Total:')}</strong>{' '}
-                {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
+                <strong>{t('कुल शुल्क:', 'Gross Total:')}</strong> {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
               </p>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
-              >
-                {t('मेरी बुकिंग और UTR भुगतान पृष्ठ पर जाएं →', 'Go to My Bookings & Submit UTR Payment →')}
+              <button type="button" className="btn btn-primary" onClick={() => setIsPaymentDialogOpen(true)}>
+                {t('भुगतान विंडो खोलें', 'Open Payment Window')}
               </button>
+            </div>
+          )}
+
+          {isPaymentDialogOpen && createdBooking && (
+            <div
+              role="presentation"
+              onClick={(event) => {
+                if (event.target === event.currentTarget && !isPaymentSubmitting) setIsPaymentDialogOpen(false);
+              }}
+              style={{
+                position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.55)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem',
+              }}
+            >
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="booking-payment-dialog-title"
+                className="card"
+                style={{ width: 'min(100%, 32rem)', maxHeight: '90vh', overflowY: 'auto', padding: '1.25rem' }}
+              >
+                <h2 id="booking-payment-dialog-title" style={{ marginTop: 0 }}>
+                  {t('बुकिंग का भुगतान', 'Booking Payment')}
+                </h2>
+                <p><strong>{t('बुकिंग आईडी:', 'Booking ID:')}</strong> {createdBooking.id}</p>
+                <p style={{ fontSize: '1.2rem', fontWeight: 800 }}>
+                  {t('कुल देय राशि:', 'Total Payable:')} {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
+                </p>
+                {!paymentSubmitted ? (
+                  <>
+                    <div className="alert alert-warning" role="note">
+                      {t(
+                        'भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस विंडो में अभी QR/UPI ID कॉन्फ़िगर नहीं है। किसी व्यक्तिगत खाते में पैसे न भेजें।',
+                        'AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.'
+                      )}
+                    </div>
+                    <label htmlFor="booking-payment-utr" className="form-label">
+                      {t('भुगतान के बाद UTR / बैंक ट्रांजैक्शन ID', 'UTR / Bank Transaction ID after payment')}
+                    </label>
+                    <input
+                      id="booking-payment-utr"
+                      type="text"
+                      className="form-input"
+                      disabled
+                      value={paymentUtr}
+                      maxLength={64}
+                      onChange={(event) => setPaymentUtr(event.target.value)}
+                      placeholder="UTR1234567890"
+                    />
+                    {paymentSubmitError && <div className="alert alert-error" role="alert">{paymentSubmitError}</div>}
+                    <p style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
+                      {t(
+                        'कृपया भुगतान करने से पहले आयुव्द्वार के आधिकारिक भुगतान निर्देशों की प्रतीक्षा करें।',
+                        'Please wait for official AYUVDWAR payment instructions before making any payment.'
+                      )}
+                    </p>
+                    <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-outline" disabled={isPaymentSubmitting} onClick={() => setIsPaymentDialogOpen(false)}>
+                        {t('बाद में करें', 'Pay Later')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled
+                        onClick={() => {
+                          setIsPaymentSubmitting(true);
+                          setPaymentSubmitError(null);
+                          void marketplaceApi.submitManualUtrPayment(createdBooking.id, {
+                            amountPaise: createdBooking.grossTotalAmountPaise,
+                            externalReferenceUtr: paymentUtr.trim(),
+                          }).then(() => {
+                            setPaymentSubmitted(true);
+                            setCreatedBooking((current) => current
+                              ? { ...current, paymentStatus: 'PAYMENT_SUBMITTED_AWAITING_VERIFICATION' }
+                              : current);
+                          }).catch((err: unknown) => {
+                            setPaymentSubmitError(
+                              err instanceof ApiClientError ? err.message :
+                                t('UTR जमा नहीं हो सका। कृपया पुनः प्रयास करें।', 'Could not submit UTR. Please try again.')
+                            );
+                          }).finally(() => setIsPaymentSubmitting(false));
+                        }}
+                      >
+                        {isPaymentSubmitting ? t('जमा हो रहा है...', 'Submitting...') : t('UTR जमा करें', 'Submit UTR')}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="alert alert-success" role="status">
+                      {t(
+                        'UTR जमा हो गया है। भुगतान वित्त एडमिन के सत्यापन की प्रतीक्षा में है।',
+                        'UTR submitted. Payment is awaiting Finance Admin verification.'
+                      )}
+                    </div>
+                    <button type="button" className="btn btn-primary" onClick={() => setIsPaymentDialogOpen(false)}>
+                      {t('ठीक है', 'Done')}
+                    </button>
+                  </>
+                )}
+              </section>
             </div>
           )}
 

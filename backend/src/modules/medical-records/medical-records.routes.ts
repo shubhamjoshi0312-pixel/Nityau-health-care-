@@ -7,6 +7,7 @@ import type { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { medicalRecordsService } from './medical-records.service.js';
+import { notifyPatientForMarketplaceBooking } from '../patient/patient-notifications.service.js';
 
 export const medicalRecordsRouter = Router();
 
@@ -299,6 +300,57 @@ medicalRecordsRouter.post(
           userAgent: req.get('user-agent'),
         }
       );
+      if (updated) {
+        const sampleNotice = {
+          SAMPLE_COLLECTED: {
+            type: 'LAB_SAMPLE_COLLECTED',
+            titleHi: 'सैंपल एकत्र हो गया',
+            titleEn: 'Sample collected',
+            bodyHi: 'आपका लैब सैंपल कलेक्ट कर लिया गया है।',
+            bodyEn: 'Your laboratory sample has been collected.',
+          },
+          RECEIVED_AT_LAB: {
+            type: 'LAB_SAMPLE_RECEIVED',
+            titleHi: 'सैंपल लैब पहुँच गया',
+            titleEn: 'Sample received at lab',
+            bodyHi: 'लैब ने आपका सैंपल प्राप्त कर लिया है।',
+            bodyEn: 'The laboratory has received your sample.',
+          },
+          PROCESSING: {
+            type: 'LAB_TEST_PROCESSING',
+            titleHi: 'जाँच जारी है',
+            titleEn: 'Testing in progress',
+            bodyHi: 'लैब में आपके सैंपल की जाँच चल रही है।',
+            bodyEn: 'Your sample is being processed by the laboratory.',
+          },
+          REPORT_READY: {
+            type: 'LAB_REPORT_READY',
+            titleHi: 'लैब रिपोर्ट तैयार है',
+            titleEn: 'Lab report is ready',
+            bodyHi: 'आपकी लैब रिपोर्ट तैयार है। मेडिकल रिकॉर्ड में जाकर रिपोर्ट देखें।',
+            bodyEn: 'Your lab report is ready. Open Medical Records to view it.',
+          },
+          RECOLLECTION_REQUIRED: {
+            type: 'LAB_RECOLLECTION_REQUIRED',
+            titleHi: 'दोबारा सैंपल देना होगा',
+            titleEn: 'Sample recollection required',
+            bodyHi: 'लैब ने दोबारा सैंपल लेने को कहा है। बुकिंग विवरण में कारण देखें।',
+            bodyEn: 'The lab requires a new sample. View the reason in your booking details.',
+          },
+          REJECTED: {
+            type: 'LAB_SAMPLE_REJECTED',
+            titleHi: 'सैंपल स्वीकार नहीं हुआ',
+            titleEn: 'Sample rejected',
+            bodyHi: 'लैब सैंपल स्वीकार नहीं कर सकी। बुकिंग विवरण में कारण देखें।',
+            bodyEn: 'The laboratory could not accept the sample. View the reason in your booking details.',
+          },
+        } as const;
+        const notice = sampleNotice[updated.status as keyof typeof sampleNotice];
+        if (notice) {
+          await notifyPatientForMarketplaceBooking(req.params.bookingId as string, notice, `lab-sample:${updated.sampleBarcode}:${updated.status}`);
+        }
+  
+      }
       sendSuccess(res, updated);
     } catch (err) {
       next(err);
@@ -339,6 +391,13 @@ medicalRecordsRouter.post(
           userAgent: req.get('user-agent'),
         }
       );
+      await notifyPatientForMarketplaceBooking(created.bookingId, {
+        type: 'LAB_REPORT_UPLOADED',
+        titleHi: 'नई लैब रिपोर्ट उपलब्ध है',
+        titleEn: 'New lab report available',
+        bodyHi: 'आपकी लैब रिपोर्ट सुरक्षित रूप से अपलोड हो गई है। मेडिकल रिकॉर्ड में जाकर देखें।',
+        bodyEn: 'Your lab report has been securely uploaded. Open Medical Records to view it.',
+      }, `lab-report-uploaded:${created.id}`);
       sendSuccess(res, created, 201);
     } catch (err) {
       next(err);
