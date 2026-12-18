@@ -461,3 +461,8 @@ export const patientCollectorLocationConsentSchema = z.object({
 export const collectorAssignmentStatusSchema = z.object({
   status: z.enum(['EN_ROUTE', 'ARRIVED', 'SAMPLE_COLLECTED']),
 });
+
+export const collectorLocationConsentSchema = z.object({
+  granted: z.boolean(),
+  consentVersion: z.string().trim().min(1).max(20).default('1.0'),
+});
