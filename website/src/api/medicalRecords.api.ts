@@ -400,6 +400,30 @@ export const medicalRecordsApi = {
     );
   },
 
+
+  listLabCollectorRoster(): Promise<Array<{
+    id: string; userId: string; fullName: string; isActive: boolean; approvedAt: string | null;
+  }>> {
+    return apiRequest('/partner/lab-staff', { method: 'GET' });
+  },
+
+  listLabCollectorAssignments(): Promise<Array<{
+    id: string; bookingId: string; staffMembershipId: string; collectorName: string;
+    status: string; createdAt: string; trackingStoppedAt: string | null;
+  }>> {
+    return apiRequest('/partner/lab-collector-assignments', { method: 'GET' });
+  },
+
+  assignLabCollector(bookingId: string, staffMembershipId: string): Promise<{
+    id: string; bookingId: string; status: string; createdAt: string;
+    staffMembership?: { user?: { fullName?: string } };
+  }> {
+    return apiRequest(
+      `/partner/lab-bookings/${encodeURIComponent(bookingId)}/collector-assignment`,
+      { method: 'POST', body: { staffMembershipId } }
+    );
+  },
+
   listLabEligibleBookings(filters?: {
     bookingStatus?: string;
     sampleStatus?: string;
