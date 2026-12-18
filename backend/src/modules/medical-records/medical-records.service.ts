@@ -2002,6 +2002,10 @@ export class MedicalRecordsService {
               booking.deliveryMode === 'CLINIC_OR_FACILITY'
                 ? 'LAB_WALK_IN'
                 : 'HOME_COLLECTION',
+            collectionAddress:
+              booking.deliveryMode === 'CLINIC_OR_FACILITY'
+                ? null
+                : existingSample.collectionAddress ?? booking.serviceAddressLine ?? null,
             status: 'REPORT_READY',
             statusReason: null,
             reportReadyAt: now,
