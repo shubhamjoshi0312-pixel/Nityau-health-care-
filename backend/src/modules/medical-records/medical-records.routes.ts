@@ -347,7 +347,7 @@ medicalRecordsRouter.post(
         } as const;
         const notice = sampleNotice[updated.status as keyof typeof sampleNotice];
         if (notice) {
-          await notifyPatientForMarketplaceBooking(req.params.bookingId as string, notice, `lab-sample:${updated.sampleBarcode}:${updated.status}`);
+          await notifyPatientForMarketplaceBooking(req.params.bookingId as string, notice, `lab-sample:${updated.id}:${updated.updatedAt}`);
         }
   
       }
