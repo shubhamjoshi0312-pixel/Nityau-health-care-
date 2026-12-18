@@ -167,6 +167,36 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
     }
   });
 
+  it('rejects provider-name-only SMS configuration until a real delivery adapter is registered', async () => {
+    const validDbUrl = 'postgresql://dbuser:supersecretpass@db.example.internal:5432/nityaayu?sslmode=require';
+    const validAccessSecret = 'staging-and-prod-safe-jwt-secret-with-at-least-32-bytes!';
+    const validRefreshSecret = 'different-refresh-secret-with-at-least-32-bytes-long!';
+
+    for (const targetEnv of ['staging', 'production']) {
+      assert.throws(
+        () => validateRuntimeEnvironment({
+          NODE_ENV: targetEnv,
+          DATABASE_URL: validDbUrl,
+          JWT_ACCESS_SECRET: validAccessSecret,
+          JWT_REFRESH_SECRET: validRefreshSecret,
+          SMS_OTP_PROVIDER: 'DLT_GATEWAY',
+        }),
+        /Unsupported SMS_OTP_PROVIDER configuration: no real SMS delivery adapter is registered/
+      );
+
+      process.env.NODE_ENV = targetEnv;
+      process.env.SMS_OTP_PROVIDER = 'DLT_GATEWAY';
+      assert.throws(
+        () => env.SMS_OTP_PROVIDER,
+        /Unsupported SMS_OTP_PROVIDER configuration: no real SMS delivery adapter is registered/
+      );
+      await assert.rejects(
+        () => homeCareAttendanceService.requestStartOtp('staff-1', 'assignment-1'),
+        /Unsupported SMS_OTP_PROVIDER configuration: no real SMS delivery adapter is registered/
+      );
+    }
+  });
+
   it('rejects missing or non-PostgreSQL DATABASE_URL in staging and production without leaking credentials', () => {
     const validSecret = 'staging-and-prod-safe-jwt-secret-with-at-least-32-bytes!';
 
