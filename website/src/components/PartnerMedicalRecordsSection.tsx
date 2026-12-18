@@ -215,6 +215,10 @@ export const PartnerMedicalRecordsSection: React.FC<
 
   useEffect(() => {
     void loadPartnerClinicalData();
+    const interval = window.setInterval(() => {
+      void loadPartnerClinicalData();
+    }, 60_000);
+    return () => window.clearInterval(interval);
   }, [loadPartnerClinicalData]);
 
   const selectedBooking = useMemo(
