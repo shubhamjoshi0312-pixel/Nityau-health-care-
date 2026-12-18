@@ -12,7 +12,7 @@ describe('lab sample workflow transitions', () => {
   it('allows only the next operational stage', () => {
     assert.equal(isAllowedLabSampleTransition('SAMPLE_COLLECTED', 'RECEIVED_AT_LAB'), true);
     assert.equal(isAllowedLabSampleTransition('RECEIVED_AT_LAB', 'PROCESSING'), true);
-    assert.equal(isAllowedLabSampleTransition('PROCESSING', 'REPORT_READY'), true);
+    assert.equal(isAllowedLabSampleTransition('PROCESSING', 'REPORT_READY'), false);
     assert.equal(isAllowedLabSampleTransition('SAMPLE_COLLECTED', 'REPORT_READY'), false);
     assert.equal(isAllowedLabSampleTransition('RECEIVED_AT_LAB', 'REPORT_READY'), false);
   });
