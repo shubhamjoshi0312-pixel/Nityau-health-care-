@@ -953,7 +953,7 @@ export class GoogleDrivePrivateStorageProvider
     mimeType: string;
     fileBuffer: Buffer;
     checksumSha256: string;
-  }): Promise<{ storageProvider: 'GOOGLE_DRIVE'; driveFileId: string; driveFolderId: string }> {
+  }): Promise<{ storageProvider: 'GOOGLE_DRIVE'; storageObjectKeyEncrypted: string }> {
     const { accessToken, configRow: authConfigRow } = await this.getValidAccessToken();
     const partnerRootRow = await this.getOrInitPartnerCredentialRootRow();
 
@@ -1015,8 +1015,7 @@ export class GoogleDrivePrivateStorageProvider
       }
       return {
         storageProvider: 'GOOGLE_DRIVE',
-        driveFileId: String(uploadJson.id),
-        driveFolderId: partnerFolderId,
+        storageObjectKeyEncrypted: encryptOAuthTokenAtRest(String(uploadJson.id)),
       };
     } catch (err) {
       if (err instanceof AppError) throw err;
@@ -1033,12 +1032,14 @@ export class GoogleDrivePrivateStorageProvider
     }
   }
 
-  async downloadPartnerCredential(input: { driveFileId: string }): Promise<DownloadPrivateDocumentResult> {
-    return this.downloadPatientDocument(input);
+  async downloadPartnerCredential(input: { storageObjectKeyEncrypted: string }): Promise<DownloadPrivateDocumentResult> {
+    const driveFileId = decryptOAuthTokenAtRest(input.storageObjectKeyEncrypted);
+    return this.downloadPatientDocument({ driveFileId });
   }
 
-  async deletePartnerCredential(input: { driveFileId: string }): Promise<void> {
-    return this.deletePatientDocument(input);
+  async deletePartnerCredential(input: { storageObjectKeyEncrypted: string }): Promise<void> {
+    const driveFileId = decryptOAuthTokenAtRest(input.storageObjectKeyEncrypted);
+    return this.deletePatientDocument({ driveFileId });
   }
 
   async downloadPatientDocument(input: {
