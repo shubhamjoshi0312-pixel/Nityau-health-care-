@@ -343,6 +343,18 @@ medicalRecordsRouter.post(
 );
 
 
+
+medicalRecordsRouter.get(
+  '/collector/lab-assignments/:assignmentId/patient-pickup-location',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await medicalRecordsService.getCollectorPatientPickupLocation(req.user!.id, req.user!.role, req.params.assignmentId as string));
+    } catch (err) { next(err); }
+  }
+);
+
 medicalRecordsRouter.post(
   '/collector/lab-assignments/:assignmentId/location-consent',
   authenticateToken,
@@ -372,6 +384,18 @@ medicalRecordsRouter.post(
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       sendSuccess(res, await medicalRecordsService.grantPatientCollectorLocationConsent(req.user!.id, req.user!.role, req.params.bookingId as string, req.body));
+    } catch (err) { next(err); }
+  }
+);
+
+
+medicalRecordsRouter.post(
+  '/patient/lab-bookings/:bookingId/collector-pickup-location',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await medicalRecordsService.updatePatientPickupLocation(req.user!.id, req.user!.role, req.params.bookingId as string, req.body));
     } catch (err) { next(err); }
   }
 );
