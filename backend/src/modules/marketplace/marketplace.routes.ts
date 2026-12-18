@@ -9,6 +9,7 @@ import { sendSuccess } from '../../common/utils/response.util.js';
 import { marketplaceService } from './marketplace.service.js';
 import { ensureLabWeeklyScheduleHorizon, saveLabWeeklySchedule } from './lab-weekly-schedule.js';
 import { PARTNER_USER_ROLES } from './marketplace.types.js';
+import { notifyPatientForMarketplaceBooking } from '../patient/patient-notifications.service.js';
 
 const ALL_PARTNER_ROLES = Array.from(PARTNER_USER_ROLES);
 const ALL_ADMIN_ROLES = [
@@ -272,6 +273,23 @@ partnerMarketplaceRouter.post(
         req.params.bookingId as string,
         req.body
       );
+      if (booking.bookingStatus === 'PARTNER_ACCEPTED') {
+        await notifyPatientForMarketplaceBooking(booking.id, {
+          type: 'BOOKING_ACCEPTED',
+          titleHi: 'बुकिंग स्वीकार हुई',
+          titleEn: 'Booking accepted',
+          bodyHi: 'आपके सेवा प्रदाता ने बुकिंग स्वीकार कर ली है।',
+          bodyEn: 'Your service provider has accepted the booking.',
+        }, 'partner-accepted');
+      } else if (booking.bookingStatus === 'PARTNER_REJECTED') {
+        await notifyPatientForMarketplaceBooking(booking.id, {
+          type: 'BOOKING_REJECTED',
+          titleHi: 'बुकिंग स्वीकार नहीं हुई',
+          titleEn: 'Booking not accepted',
+          bodyHi: 'सेवा प्रदाता इस बुकिंग को पूरा नहीं कर पाएगा। सहायता के लिए AYUVDWAR से संपर्क करें।',
+          bodyEn: 'The provider cannot fulfil this booking. Contact AYUVDWAR support for help.',
+        }, 'partner-rejected');
+      }
       sendSuccess(res, booking, 200);
     } catch (err) {
       next(err);
@@ -290,6 +308,13 @@ partnerMarketplaceRouter.post(
         getActor(req),
         req.params.bookingId as string
       );
+      await notifyPatientForMarketplaceBooking(booking.id, {
+        type: 'SERVICE_STARTED',
+        titleHi: 'सेवा शुरू हो गई',
+        titleEn: 'Service started',
+        bodyHi: 'आपकी बुक की गई सेवा की प्रक्रिया शुरू हो गई है।',
+        bodyEn: 'Your booked service is now in progress.',
+      }, 'service-started');
       sendSuccess(res, booking, 200);
     } catch (err) {
       next(err);
@@ -308,6 +333,13 @@ partnerMarketplaceRouter.post(
         getActor(req),
         req.params.bookingId as string
       );
+      await notifyPatientForMarketplaceBooking(booking.id, {
+        type: 'SERVICE_COMPLETED_PENDING_CONFIRMATION',
+        titleHi: 'सेवा पूरी हुई — पुष्टि बाकी',
+        titleEn: 'Service completed — confirmation needed',
+        bodyHi: 'सेवा प्रदाता ने सेवा पूरी बताई है। कृपया बुकिंग विवरण देखकर पुष्टि करें।',
+        bodyEn: 'The provider marked the service complete. Please review the booking and confirm.',
+      }, 'service-completed-pending-confirmation');
       sendSuccess(res, booking, 200);
     } catch (err) {
       next(err);
@@ -454,6 +486,13 @@ patientMarketplaceRouter.post(
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.createMarketplaceBooking(getActor(req), req.body);
+      await notifyPatientForMarketplaceBooking(booking.id, {
+        type: 'BOOKING_CREATED',
+        titleHi: 'बुकिंग बन गई',
+        titleEn: 'Booking created',
+        bodyHi: 'आपकी बुकिंग दर्ज हो गई है। अगला कदम भुगतान जमा करना है।',
+        bodyEn: 'Your booking has been created. The next step is to submit payment.',
+      }, 'booking-created');
       sendSuccess(res, booking, 201);
     } catch (err) {
       next(err);
@@ -522,6 +561,13 @@ patientMarketplaceRouter.post(
         req.params.bookingId as string,
         req.body
       );
+      await notifyPatientForMarketplaceBooking(req.params.bookingId as string, {
+        type: 'PAYMENT_SUBMITTED',
+        titleHi: 'भुगतान संदर्भ जमा हुआ',
+        titleEn: 'Payment reference submitted',
+        bodyHi: 'आपका UTR जमा हो गया है। वित्त एडमिन के सत्यापन के बाद बुकिंग आगे बढ़ेगी।',
+        bodyEn: 'Your UTR has been submitted. The booking will proceed after Finance Admin verification.',
+      }, `payment-submitted:${entry.id}`);
       sendSuccess(res, entry, 201);
     } catch (err) {
       next(err);
