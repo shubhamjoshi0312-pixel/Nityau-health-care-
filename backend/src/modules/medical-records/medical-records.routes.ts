@@ -331,6 +331,18 @@ medicalRecordsRouter.post(
   }
 );
 
+
+medicalRecordsRouter.get(
+  '/collector/lab-assignments',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await medicalRecordsService.listCollectorLabAssignments(req.user!.id, req.user!.role));
+    } catch (err) { next(err); }
+  }
+);
+
 medicalRecordsRouter.post(
   '/collector/lab-assignments/:assignmentId/respond',
   authenticateToken,
