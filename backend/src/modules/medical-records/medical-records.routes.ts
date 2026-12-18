@@ -300,53 +300,56 @@ medicalRecordsRouter.post(
           userAgent: req.get('user-agent'),
         }
       );
-      const sampleNotice = {
-        SAMPLE_COLLECTED: {
-          type: 'LAB_SAMPLE_COLLECTED',
-          titleHi: 'सैंपल एकत्र हो गया',
-          titleEn: 'Sample collected',
-          bodyHi: 'आपका लैब सैंपल कलेक्ट कर लिया गया है।',
-          bodyEn: 'Your laboratory sample has been collected.',
-        },
-        RECEIVED_AT_LAB: {
-          type: 'LAB_SAMPLE_RECEIVED',
-          titleHi: 'सैंपल लैब पहुँच गया',
-          titleEn: 'Sample received at lab',
-          bodyHi: 'लैब ने आपका सैंपल प्राप्त कर लिया है।',
-          bodyEn: 'The laboratory has received your sample.',
-        },
-        PROCESSING: {
-          type: 'LAB_TEST_PROCESSING',
-          titleHi: 'जाँच जारी है',
-          titleEn: 'Testing in progress',
-          bodyHi: 'लैब में आपके सैंपल की जाँच चल रही है।',
-          bodyEn: 'Your sample is being processed by the laboratory.',
-        },
-        REPORT_READY: {
-          type: 'LAB_REPORT_READY',
-          titleHi: 'लैब रिपोर्ट तैयार है',
-          titleEn: 'Lab report is ready',
-          bodyHi: 'आपकी लैब रिपोर्ट तैयार है। मेडिकल रिकॉर्ड में जाकर रिपोर्ट देखें।',
-          bodyEn: 'Your lab report is ready. Open Medical Records to view it.',
-        },
-        RECOLLECTION_REQUIRED: {
-          type: 'LAB_RECOLLECTION_REQUIRED',
-          titleHi: 'दोबारा सैंपल देना होगा',
-          titleEn: 'Sample recollection required',
-          bodyHi: 'लैब ने दोबारा सैंपल लेने को कहा है। बुकिंग विवरण में कारण देखें।',
-          bodyEn: 'The lab requires a new sample. View the reason in your booking details.',
-        },
-        REJECTED: {
-          type: 'LAB_SAMPLE_REJECTED',
-          titleHi: 'सैंपल स्वीकार नहीं हुआ',
-          titleEn: 'Sample rejected',
-          bodyHi: 'लैब सैंपल स्वीकार नहीं कर सकी। बुकिंग विवरण में कारण देखें।',
-          bodyEn: 'The laboratory could not accept the sample. View the reason in your booking details.',
-        },
-      } as const;
-      const notice = sampleNotice[updated.status as keyof typeof sampleNotice];
-      if (notice) {
-        await notifyPatientForMarketplaceBooking(req.params.bookingId as string, notice, `lab-sample:${updated.sampleBarcode}:${updated.status}`);
+      if (updated) {
+        const sampleNotice = {
+          SAMPLE_COLLECTED: {
+            type: 'LAB_SAMPLE_COLLECTED',
+            titleHi: 'सैंपल एकत्र हो गया',
+            titleEn: 'Sample collected',
+            bodyHi: 'आपका लैब सैंपल कलेक्ट कर लिया गया है।',
+            bodyEn: 'Your laboratory sample has been collected.',
+          },
+          RECEIVED_AT_LAB: {
+            type: 'LAB_SAMPLE_RECEIVED',
+            titleHi: 'सैंपल लैब पहुँच गया',
+            titleEn: 'Sample received at lab',
+            bodyHi: 'लैब ने आपका सैंपल प्राप्त कर लिया है।',
+            bodyEn: 'The laboratory has received your sample.',
+          },
+          PROCESSING: {
+            type: 'LAB_TEST_PROCESSING',
+            titleHi: 'जाँच जारी है',
+            titleEn: 'Testing in progress',
+            bodyHi: 'लैब में आपके सैंपल की जाँच चल रही है।',
+            bodyEn: 'Your sample is being processed by the laboratory.',
+          },
+          REPORT_READY: {
+            type: 'LAB_REPORT_READY',
+            titleHi: 'लैब रिपोर्ट तैयार है',
+            titleEn: 'Lab report is ready',
+            bodyHi: 'आपकी लैब रिपोर्ट तैयार है। मेडिकल रिकॉर्ड में जाकर रिपोर्ट देखें।',
+            bodyEn: 'Your lab report is ready. Open Medical Records to view it.',
+          },
+          RECOLLECTION_REQUIRED: {
+            type: 'LAB_RECOLLECTION_REQUIRED',
+            titleHi: 'दोबारा सैंपल देना होगा',
+            titleEn: 'Sample recollection required',
+            bodyHi: 'लैब ने दोबारा सैंपल लेने को कहा है। बुकिंग विवरण में कारण देखें।',
+            bodyEn: 'The lab requires a new sample. View the reason in your booking details.',
+          },
+          REJECTED: {
+            type: 'LAB_SAMPLE_REJECTED',
+            titleHi: 'सैंपल स्वीकार नहीं हुआ',
+            titleEn: 'Sample rejected',
+            bodyHi: 'लैब सैंपल स्वीकार नहीं कर सकी। बुकिंग विवरण में कारण देखें।',
+            bodyEn: 'The laboratory could not accept the sample. View the reason in your booking details.',
+          },
+        } as const;
+        const notice = sampleNotice[updated.status as keyof typeof sampleNotice];
+        if (notice) {
+          await notifyPatientForMarketplaceBooking(req.params.bookingId as string, notice, `lab-sample:${updated.sampleBarcode}:${updated.status}`);
+        }
+  
       }
       sendSuccess(res, updated);
     } catch (err) {
