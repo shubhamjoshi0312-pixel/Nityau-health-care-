@@ -55,7 +55,7 @@ fun PatientMedicalRecordsSection(
   DisposableEffect(activity) {
     val window = activity?.window
     val wasSecure = window?.let {
-      it.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+      (it.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
     } ?: false
     window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     onDispose {
