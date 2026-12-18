@@ -35,7 +35,7 @@ import {
   uploadPatientMedicalRecordSchema,
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
-import { hasCompletedLabSampleProcessingCycle } from './lab-sample-workflow.js';
+import { hasCompletedLabSampleProcessingCycle, isAllowedLabSampleTransition } from './lab-sample-workflow.js';
 
 const ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES = new Set<PartnerCategory>([
   PartnerCategory.DOCTOR,
@@ -1349,21 +1349,12 @@ export class MedicalRecordsService {
       if (existingSample && existingSample.status === input.status) {
         return existingSample;
       }
-      const allowedNext: Record<string, string[]> = {
-        SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
-        RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
-        PROCESSING: ['RECOLLECTION_REQUIRED', 'REJECTED'],
-        RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
-        REPORT_READY: [],
-        REJECTED: [],
-      };
-      if (
-        !existingSample &&
-        !['SAMPLE_COLLECTED'].includes(input.status)
-      ) {
+      if (!isAllowedLabSampleTransition(existingSample?.status, input.status)) {
         throw new AppError(
           ErrorCodes.CONFLICT,
-          'A new sample must first be recorded as collected.',
+          existingSample
+            ? `Invalid sample status transition from ${existingSample.status} to ${input.status}.`
+            : 'A new sample must first be recorded as collected.',
           409
         );
       }
