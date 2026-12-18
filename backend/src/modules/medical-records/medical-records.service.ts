@@ -1481,6 +1481,32 @@ export class MedicalRecordsService {
 
 
 
+
+  async listLabCollectorAssignments(userId: string, role: UserRole) {
+    if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the laboratory can view its collector assignments.', 403);
+    const profile = await this.resolveVerifiedLabPartnerProfile(userId);
+    if (profile.licenseExpiryDate <= new Date()) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Laboratory licence has expired; assignment access is blocked.', 403);
+    }
+    const assignments = await prisma.labCollectorAssignment!.findMany({
+      where: { partnerProfileId: profile.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    return Promise.all(assignments.map(async (assignment: any) => {
+      const membership = await prisma.labPartnerStaff!.findUnique({ where: { id: assignment.staffMembershipId } });
+      const staff = membership ? await prisma.user.findUnique({ where: { id: membership.userId } }) : null;
+      return {
+        id: assignment.id,
+        bookingId: assignment.bookingId,
+        staffMembershipId: assignment.staffMembershipId,
+        collectorName: staff?.fullName ?? 'Assigned collector',
+        status: assignment.status,
+        createdAt: assignment.createdAt instanceof Date ? assignment.createdAt.toISOString() : String(assignment.createdAt),
+        trackingStoppedAt: assignment.trackingStoppedAt ? (assignment.trackingStoppedAt instanceof Date ? assignment.trackingStoppedAt.toISOString() : String(assignment.trackingStoppedAt)) : null,
+      };
+    }));
+  }
+
   async listLabStaffMemberships(userId: string, role: UserRole) {
     if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the laboratory can view its collector roster.', 403);
     const profile = await this.resolveVerifiedLabPartnerProfile(userId);
