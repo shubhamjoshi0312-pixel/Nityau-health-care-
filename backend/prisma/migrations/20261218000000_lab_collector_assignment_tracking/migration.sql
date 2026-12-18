@@ -98,3 +98,9 @@ CREATE TABLE "LabCollectorLocationUpdate" (
 
 CREATE INDEX "LabCollectorLocationUpdate_assignmentId_recordedAt_idx"
   ON "LabCollectorLocationUpdate"("assignmentId", "recordedAt" DESC);
+
+
+-- Patient pickup coordinates are encrypted at application level and retained only while consent is active.
+ALTER TABLE "LabCollectorAssignment"
+  ADD COLUMN "patientLocationCiphertext" TEXT,
+  ADD COLUMN "patientLocationRecordedAt" TIMESTAMPTZ(3);
