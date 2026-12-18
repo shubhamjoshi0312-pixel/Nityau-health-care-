@@ -411,7 +411,8 @@ fun PartnerMedicalRecordsSection(
               fontWeight = FontWeight.SemiBold,
               color = TextDark
             )
-            val lifecycleStages = listOf(
+            val isHomeCollectionBooking = selectedBooking?.deliveryMode == "SAMPLE_PICKUP"
+            val allLifecycleStages = listOf(
               "SAMPLE_COLLECTED" to (if (isHindi) "1. सैंपल लिया गया" else "1. Collected"),
               "RECEIVED_AT_LAB" to (if (isHindi) "2. लैब में प्राप्त" else "2. Received at Lab"),
               "PROCESSING" to (if (isHindi) "3. जांच प्रक्रिया में" else "3. Processing"),
@@ -419,6 +420,23 @@ fun PartnerMedicalRecordsSection(
               "RECOLLECTION_REQUIRED" to (if (isHindi) "5. पुनः सैंपल आवश्यक" else "5. Recollection"),
               "REJECTED" to (if (isHindi) "6. सैंपल अस्वीकृत" else "6. Rejected")
             )
+            // Home pickup collection is confirmed only by the patient's doorstep
+            // verification flow; do not expose a manual lab-side completion chip.
+            val lifecycleStages = if (isHomeCollectionBooking) {
+              allLifecycleStages.filterNot { it.first == "SAMPLE_COLLECTED" }
+            } else {
+              allLifecycleStages
+            }
+            if (isHomeCollectionBooking) {
+              Text(
+                text = if (isHindi)
+                  "घर से सैंपल लेने पर 'सैंपल लिया गया' स्थिति मरीज के OTP सत्यापन के बाद ही अपडेट होगी।"
+                else
+                  "For home collection, the patient must verify doorstep arrival before the sample can be marked collected.",
+                fontSize = 11.sp,
+                color = TextDark
+              )
+            }
             lifecycleStages.chunked(2).forEach { pairRow ->
               Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 pairRow.forEach { (stageCode, stageLabel) ->
