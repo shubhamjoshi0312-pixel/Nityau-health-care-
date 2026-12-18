@@ -162,7 +162,7 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
 
       await assert.rejects(
         () => homeCareAttendanceService.requestStartOtp('staff-1', 'assignment-1'),
-        /SMS OTP provider is not configured/
+        /Unsafe SMS_OTP_PROVIDER configuration: TEST_HARNESS is strictly prohibited/
       );
     }
   });
