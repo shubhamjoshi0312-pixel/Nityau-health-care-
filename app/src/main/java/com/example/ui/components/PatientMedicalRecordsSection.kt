@@ -1,8 +1,11 @@
 package com.example.ui.components
 
 import android.content.Intent
+import android.app.Activity
+import android.content.ContextWrapper
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.view.WindowManager
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,6 +47,21 @@ fun PatientMedicalRecordsSection(
   onSessionExpiredOrRevoked: () -> Unit = {}
 ) {
   val context = LocalContext.current
+  val activity = remember(context) {
+    generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+      .filterIsInstance<Activity>()
+      .firstOrNull()
+  }
+  DisposableEffect(activity) {
+    val window = activity?.window
+    val wasSecure = window?.let {
+      (it.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
+    } ?: false
+    window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    onDispose {
+      if (!wasSecure) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+  }
   val coroutineScope = rememberCoroutineScope()
   val repository = remember(backendClient) { BackendMedicalRecordsRepository(backendClient) }
 
@@ -101,7 +119,8 @@ fun PatientMedicalRecordsSection(
           val safeName = sanitizeDownloadFileName(res.data.fileName, res.data.mimeType)
           val savedFile = withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "nityaayu_private_medical_records").apply { mkdirs() }
-            val outFile = File(dir, safeName)
+            val uniqueName = "${doc.id}_${java.util.UUID.randomUUID()}_$safeName"
+            val outFile = File(dir, uniqueName)
             outFile.writeBytes(bytes)
             outFile
           }

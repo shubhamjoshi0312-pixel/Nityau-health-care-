@@ -35,6 +35,7 @@ import {
   uploadPatientMedicalRecordSchema,
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
+import { hasCompletedLabSampleProcessingCycle, isAllowedLabSampleTransition } from './lab-sample-workflow.js';
 
 const ELIGIBLE_LAB_REPORT_BOOKING_STATUSES = new Set<string>([
   MarketplaceBookingStatus.CONFIRMED,
@@ -1558,6 +1559,35 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
 
+    if (!isAllowedLabSampleTransition(existingSample?.status ?? null, input.status)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        existingSample
+          ? `Invalid sample status transition: ${existingSample.status} → ${input.status}. Complete the current sample step first.`
+          : 'A new sample must first be recorded as SAMPLE_COLLECTED.',
+        422
+      );
+    }
+
+    const expectedCollectionMode =
+      booking.deliveryMode === 'CLINIC_OR_FACILITY'
+        ? 'LAB_WALK_IN'
+        : 'HOME_COLLECTION';
+    if (
+      !existingSample &&
+      input.collectionMode &&
+      input.collectionMode !== expectedCollectionMode
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Collection mode must match the patient booking delivery mode.',
+        422
+      );
+    }
+    // The booking is authoritative; this also repairs legacy tracking rows created
+    // with the wrong default collection mode.
+    const resolvedCollectionMode = expectedCollectionMode;
+
     const now = new Date();
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
@@ -1577,29 +1607,41 @@ export class MedicalRecordsService {
     };
     const updatedEvents = [...currentEvents, newEvent];
 
+    const isNewCollection =
+      input.status === 'SAMPLE_COLLECTED' &&
+      (!existingSample || existingSample.status === 'RECOLLECTION_REQUIRED');
+    const hasRecordedCollectionEvent = currentEvents.some(
+      (event) => event.status === 'SAMPLE_COLLECTED'
+    );
     const statusTimestamps: Record<string, Date | null> = {
-      collectedAt:
-        input.status === 'SAMPLE_COLLECTED'
-          ? now
-          : existingSample?.collectedAt ?? now,
-      receivedAtLabAt:
-        input.status === 'RECEIVED_AT_LAB'
+      collectedAt: isNewCollection
+        ? now
+        : hasRecordedCollectionEvent
+          ? existingSample?.collectedAt ?? null
+          : null,
+      receivedAtLabAt: isNewCollection
+        ? null
+        : input.status === 'RECEIVED_AT_LAB'
           ? now
           : existingSample?.receivedAtLabAt ?? null,
-      processingStartedAt:
-        input.status === 'PROCESSING'
+      processingStartedAt: isNewCollection
+        ? null
+        : input.status === 'PROCESSING'
           ? now
           : existingSample?.processingStartedAt ?? null,
-      reportReadyAt:
-        input.status === 'REPORT_READY'
+      reportReadyAt: isNewCollection
+        ? null
+        : input.status === 'REPORT_READY'
           ? now
           : existingSample?.reportReadyAt ?? null,
-      recollectionRequiredAt:
-        input.status === 'RECOLLECTION_REQUIRED'
+      recollectionRequiredAt: isNewCollection
+        ? null
+        : input.status === 'RECOLLECTION_REQUIRED'
           ? now
           : existingSample?.recollectionRequiredAt ?? null,
-      rejectedAt:
-        input.status === 'REJECTED'
+      rejectedAt: isNewCollection
+        ? null
+        : input.status === 'REJECTED'
           ? now
           : existingSample?.rejectedAt ?? null,
     };
@@ -1611,18 +1653,18 @@ export class MedicalRecordsService {
             sampleType: input.sampleType,
             sampleBarcode: normalizedBarcode,
             collectionMode:
-              input.collectionMode ??
-              existingSample.collectionMode ??
-              'HOME_COLLECTION',
+              resolvedCollectionMode,
             collectorName:
               input.collectorName ?? existingSample.collectorName ?? null,
             collectorMobile:
               input.collectorMobile ?? existingSample.collectorMobile ?? null,
             collectionAddress:
-              input.collectionAddress ??
-              existingSample.collectionAddress ??
-              booking.serviceAddressLine ??
-              null,
+              resolvedCollectionMode === 'LAB_WALK_IN'
+                ? null
+                : input.collectionAddress ??
+                  existingSample.collectionAddress ??
+                  booking.serviceAddressLine ??
+                  null,
             collectionNotes:
               input.notes ?? existingSample.collectionNotes ?? null,
             status: input.status,
@@ -1644,7 +1686,7 @@ export class MedicalRecordsService {
             patientUserId: patient.userId,
             sampleType: input.sampleType,
             sampleBarcode: normalizedBarcode,
-            collectionMode: input.collectionMode ?? 'HOME_COLLECTION',
+            collectionMode: resolvedCollectionMode,
             collectorName: input.collectorName ?? null,
             collectorMobile: input.collectorMobile ?? null,
             collectionAddress:
@@ -1777,6 +1819,28 @@ export class MedicalRecordsService {
       );
     }
 
+    const existingSample = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    const existingSampleEvents = this.parseSampleEventHistory(
+      existingSample?.eventHistoryJson
+    );
+    const hasValidSampleProcessingCycle = hasCompletedLabSampleProcessingCycle(
+      existingSampleEvents.map((event) => event.status)
+    );
+    const reportUploadAllowed =
+      (existingSample?.status === 'PROCESSING' && hasValidSampleProcessingCycle) ||
+      existingSample?.status === 'REPORT_READY';
+    if (!reportUploadAllowed) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        existingSample
+          ? 'A lab report can be uploaded only after the sample reaches PROCESSING.'
+          : 'Record sample collection, lab receipt, and processing before uploading a report.',
+        422
+      );
+    }
+
     const safeFileName = sanitizeMedicalFileName(input.fileName, input.mimeType);
     const { fileBuffer, fileSizeBytes, checksumSha256 } =
       decodeAndVerifyMedicalFileBytes(input.fileContentBase64, input.mimeType);
@@ -1820,6 +1884,24 @@ export class MedicalRecordsService {
         ErrorCodes.CONFLICT,
         `A lab report titled "${input.title}" is already active for this booking. Enable "Replace existing report" to upload a revised report version.`,
         409
+      );
+    }
+    if (existingSample.status === 'REPORT_READY' && !input.replaceExisting) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A distinct report added after REPORT_READY requires explicit replacement confirmation.',
+        422
+      );
+    }
+    if (
+      existingSample.status === 'REPORT_READY' &&
+      input.replaceExisting &&
+      !hasValidSampleProcessingCycle
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A replacement report requires a verified collection, lab receipt, and processing history.',
+        422
       );
     }
 
@@ -1886,10 +1968,7 @@ export class MedicalRecordsService {
       },
     });
 
-    // Automatically advance or initialize the booking's LabSampleTracking to REPORT_READY
-    const existingSample = await prisma.labSampleTracking.findUnique({
-      where: { marketplaceBookingId: booking.id },
-    });
+    // Advance the already validated processing record to REPORT_READY.
     const now = new Date();
     const resolvedBarcode = (
       input.sampleBarcode ||
@@ -1914,37 +1993,26 @@ export class MedicalRecordsService {
       actorName: labProfile.displayName,
       timestamp: now.toISOString(),
     };
-    const updatedSampleRow = existingSample
-      ? await prisma.labSampleTracking.update({
+    const updatedSampleRow = await prisma.labSampleTracking.update({
           where: { id: existingSample.id },
           data: {
             sampleBarcode: resolvedBarcode,
             sampleType: resolvedSampleType,
+            collectionMode:
+              booking.deliveryMode === 'CLINIC_OR_FACILITY'
+                ? 'LAB_WALK_IN'
+                : 'HOME_COLLECTION',
+            collectionAddress:
+              booking.deliveryMode === 'CLINIC_OR_FACILITY'
+                ? null
+                : existingSample.collectionAddress ?? booking.serviceAddressLine ?? null,
             status: 'REPORT_READY',
             statusReason: null,
-            collectedAt: existingSample.collectedAt ?? now,
             reportReadyAt: now,
             eventHistoryJson: JSON.stringify([
               ...currentEvents,
               reportReadyEvent,
             ]),
-            updatedByUserId: userId,
-          },
-        })
-      : await prisma.labSampleTracking.create({
-          data: {
-            marketplaceBookingId: booking.id,
-            partnerProfileId: labProfile.id,
-            patientId: patient.id,
-            patientUserId: patient.userId,
-            sampleType: resolvedSampleType,
-            sampleBarcode: resolvedBarcode,
-            collectionMode: 'HOME_COLLECTION',
-            collectionAddress: booking.serviceAddressLine ?? null,
-            status: 'REPORT_READY',
-            collectedAt: now,
-            reportReadyAt: now,
-            eventHistoryJson: JSON.stringify([reportReadyEvent]),
             updatedByUserId: userId,
           },
         });

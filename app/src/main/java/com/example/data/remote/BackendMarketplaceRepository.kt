@@ -546,10 +546,10 @@ class BackendMarketplaceRepository(
       return RemoteMarketplacePaymentDto(
         id = json.optString("id", ""),
         bookingId = json.optString("bookingId", ""),
-        paymentChannel = json.optString("paymentChannel", "MANUAL_UTR_VERIFIED"),
+        paymentChannel = json.optString("channelType", json.optString("paymentChannel", "MANUAL_UTR_VERIFIED")),
         amountPaise = json.optLong("amountPaise", 0L),
         currency = json.optString("currency", "INR"),
-        utrOrBankReference = json.optString("utrOrBankReference").takeIf { it.isNotBlank() && it != "null" },
+        utrOrBankReference = json.optString("externalReferenceUtr", json.optString("utrOrBankReference")).takeIf { it.isNotBlank() && it != "null" },
         gatewayPaymentId = json.optString("gatewayPaymentId").takeIf { it.isNotBlank() && it != "null" },
         verificationStatus = json.optString("verificationStatus", "PAYMENT_PENDING_VERIFICATION"),
         verificationNotes = json.optString("verificationNotes").takeIf { it.isNotBlank() && it != "null" },
@@ -977,11 +977,22 @@ class BackendMarketplaceRepository(
     bookingId: String,
     amountPaise: Long,
     utrOrBankReference: String,
-    paymentIdempotencyKey: String = "mp_pay_${UUID.randomUUID()}"
+    paymentIdempotencyKey: String? = null
   ): BackendApiResult<RemoteMarketplacePaymentDto> {
     require(bookingId.isNotBlank()) { "bookingId must not be blank" }
     checkProtectedSessionGuard()?.let { return it }
     val cleanUtr = utrOrBankReference.trim().uppercase(Locale.ROOT)
+    val suppliedIdempotencyKey = paymentIdempotencyKey?.trim()
+    if (suppliedIdempotencyKey != null && suppliedIdempotencyKey.length !in 6..128) {
+      return BackendApiResult.ValidationError(
+        messageEn = "Payment idempotency key must contain 6–128 characters.",
+        messageHi = "भुगतान अनुरोध कुंजी 6–128 अक्षरों की होनी चाहिए।",
+        fieldIssues = listOf("idempotencyKey: Must be 6-128 characters"),
+        requestId = UUID.randomUUID().toString()
+      )
+    }
+    val stableIdempotencyKey = suppliedIdempotencyKey
+      ?: "mp_pay_${UUID.nameUUIDFromBytes("${bookingId.trim()}:$cleanUtr".toByteArray(StandardCharsets.UTF_8))}"
     if (!Regex("^[A-Za-z0-9\\-_]{6,64}$").matches(cleanUtr)) {
       return BackendApiResult.ValidationError(
         messageEn = "Please enter a valid 6–64 character alphanumeric UTR / bank transaction reference.",
@@ -991,10 +1002,10 @@ class BackendMarketplaceRepository(
       )
     }
     val body = JSONObject().apply {
-      put("paymentIdempotencyKey", paymentIdempotencyKey)
-      put("paymentChannel", "MANUAL_UTR_VERIFIED")
+      put("idempotencyKey", stableIdempotencyKey)
+      put("channelType", "MANUAL_UTR_VERIFIED")
       put("amountPaise", amountPaise)
-      put("utrOrBankReference", cleanUtr)
+      put("externalReferenceUtr", cleanUtr)
     }
     return backendClient.executeJsonRequest(
       method = "POST",

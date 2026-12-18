@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -193,6 +194,14 @@ fun PartnerMedicalRecordsSection(
     searchQuery
   ) {
     refreshPartnerClinicalRecords()
+    while (
+      isVerifiedApproved &&
+      backendClient.isBackendConfigured &&
+      backendClient.hasActiveSessionToken()
+    ) {
+      delay(60_000L)
+      refreshPartnerClinicalRecords()
+    }
   }
 
   Column(
@@ -411,14 +420,25 @@ fun PartnerMedicalRecordsSection(
               fontWeight = FontWeight.SemiBold,
               color = TextDark
             )
+            val currentSampleStatus = selectedBooking?.sampleTracking?.status
+            val nextSampleStatuses = when (currentSampleStatus) {
+              null -> setOf("SAMPLE_COLLECTED")
+              "SAMPLE_COLLECTED" -> setOf("SAMPLE_COLLECTED", "RECEIVED_AT_LAB", "RECOLLECTION_REQUIRED", "REJECTED")
+              "RECEIVED_AT_LAB" -> setOf("RECEIVED_AT_LAB", "PROCESSING", "RECOLLECTION_REQUIRED", "REJECTED")
+              "PROCESSING" -> setOf("PROCESSING", "RECOLLECTION_REQUIRED", "REJECTED")
+              "RECOLLECTION_REQUIRED" -> setOf("RECOLLECTION_REQUIRED", "SAMPLE_COLLECTED", "REJECTED")
+              "REPORT_READY" -> setOf("REPORT_READY")
+              "REJECTED" -> setOf("REJECTED")
+              else -> emptySet()
+            }
             val lifecycleStages = listOf(
               "SAMPLE_COLLECTED" to (if (isHindi) "1. सैंपल लिया गया" else "1. Collected"),
               "RECEIVED_AT_LAB" to (if (isHindi) "2. लैब में प्राप्त" else "2. Received at Lab"),
               "PROCESSING" to (if (isHindi) "3. जांच प्रक्रिया में" else "3. Processing"),
-              "REPORT_READY" to (if (isHindi) "4. रिपोर्ट तैयार" else "4. Report Ready"),
-              "RECOLLECTION_REQUIRED" to (if (isHindi) "5. पुनः सैंपल आवश्यक" else "5. Recollection"),
-              "REJECTED" to (if (isHindi) "6. सैंपल अस्वीकृत" else "6. Rejected")
-            )
+              "REPORT_READY" to (if (isHindi) "रिपोर्ट अपलोड होने पर तैयार" else "Ready after report upload"),
+              "RECOLLECTION_REQUIRED" to (if (isHindi) "पुनः सैंपल आवश्यक" else "Recollection"),
+              "REJECTED" to (if (isHindi) "सैंपल अस्वीकृत" else "Rejected")
+            ).filter { it.first in nextSampleStatuses }
             lifecycleStages.chunked(2).forEach { pairRow ->
               Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 pairRow.forEach { (stageCode, stageLabel) ->
@@ -460,6 +480,15 @@ fun PartnerMedicalRecordsSection(
                     else
                       "Please select a booking and enter a valid unique sample barcode."
                     )
+                  return@Button
+                }
+                if (currentSampleStatus != null && sampleStatus == currentSampleStatus) {
+                  statusBanner = false to (
+                    if (isHindi)
+                      "कृपया अगली वैध स्थिति चुनें। रिपोर्ट तैयार स्थिति केवल रिपोर्ट अपलोड करने पर बदलेगी।"
+                    else
+                      "Select the next valid status. Report Ready is set only after a report upload."
+                  )
                   return@Button
                 }
                 if (requiresReason && sampleReason.trim().length < 5) {

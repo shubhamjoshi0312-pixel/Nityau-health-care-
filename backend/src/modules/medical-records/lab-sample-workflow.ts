@@ -1,0 +1,39 @@
+export type LabSampleWorkflowStatus =
+  | 'SAMPLE_COLLECTED'
+  | 'RECEIVED_AT_LAB'
+  | 'PROCESSING'
+  | 'REPORT_READY'
+  | 'RECOLLECTION_REQUIRED'
+  | 'REJECTED';
+
+const ALLOWED_NEXT_SAMPLE_STATUSES: Record<string, readonly LabSampleWorkflowStatus[]> = {
+  SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+  RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+  PROCESSING: ['RECOLLECTION_REQUIRED', 'REJECTED'],
+  RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
+  REPORT_READY: [],
+  REJECTED: [],
+};
+
+export function isAllowedLabSampleTransition(
+  currentStatus: string | null | undefined,
+  nextStatus: string
+): nextStatus is LabSampleWorkflowStatus {
+  if (!currentStatus) return nextStatus === 'SAMPLE_COLLECTED';
+  return ALLOWED_NEXT_SAMPLE_STATUSES[currentStatus]?.includes(
+    nextStatus as LabSampleWorkflowStatus
+  ) ?? false;
+}
+
+export function hasCompletedLabSampleProcessingCycle(
+  statuses: readonly string[]
+): boolean {
+  const lastRecollectionIndex = statuses.lastIndexOf('RECOLLECTION_REQUIRED');
+  const currentSampleCycle = statuses.slice(lastRecollectionIndex + 1);
+  const collectedIndex = currentSampleCycle.indexOf('SAMPLE_COLLECTED');
+  if (collectedIndex < 0) return false;
+  const receivedIndex = currentSampleCycle.indexOf('RECEIVED_AT_LAB', collectedIndex + 1);
+  if (receivedIndex < 0) return false;
+  const processingIndex = currentSampleCycle.indexOf('PROCESSING', receivedIndex + 1);
+  return processingIndex > receivedIndex;
+}

@@ -3848,11 +3848,21 @@ export class MarketplaceService {
       }
 
       if (input.decision === 'ACCEPT') {
-        if (partner.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
+        if (
+          partner.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED ||
+          new Date(partner.licenseExpiryDate).getTime() <= Date.now()
+        ) {
           throw new AppError(
-            'Suspended partner accounts cannot accept marketplace bookings',
+            'Only currently verified partners with a valid professional licence can accept marketplace bookings',
             403,
             ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
+        if (booking.paymentStatus !== MarketplacePaymentStatus.PAID_VERIFIED) {
+          throw new AppError(
+            'Booking payment must be verified before partner acceptance',
+            409,
+            ErrorCodes.CONFLICT
           );
         }
         const record = await tx.marketplaceBooking.update({
@@ -3937,11 +3947,22 @@ export class MarketplaceService {
       if (!partner || !booking || partner.userId !== partnerActor.userId) {
         throw new AppError('Only the assigned partner can start service', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
       }
-      if (partner.verificationStatus === PartnerVerificationStatus.SUSPENDED) {
+      if (
+        partner.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED ||
+        new Date(partner.licenseExpiryDate).getTime() <= Date.now()
+      ) {
         throw new AppError(
-          'Suspended partner accounts cannot start marketplace services',
+          'Only currently verified partners with a valid professional licence can start marketplace services',
           403,
           ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+
+      if (booking.paymentStatus !== MarketplacePaymentStatus.PAID_VERIFIED) {
+        throw new AppError(
+          'Booking payment must be verified before service starts',
+          409,
+          ErrorCodes.CONFLICT
         );
       }
 
