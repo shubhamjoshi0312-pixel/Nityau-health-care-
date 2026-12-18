@@ -35,7 +35,7 @@ import {
   uploadPatientMedicalRecordSchema,
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
-import { isAllowedLabSampleTransition } from './lab-sample-workflow.js';
+import { hasCompletedLabSampleProcessingCycle, isAllowedLabSampleTransition } from './lab-sample-workflow.js';
 
 const ELIGIBLE_LAB_REPORT_BOOKING_STATUSES = new Set<string>([
   MarketplaceBookingStatus.CONFIRMED,
@@ -1610,10 +1610,15 @@ export class MedicalRecordsService {
     const isNewCollection =
       input.status === 'SAMPLE_COLLECTED' &&
       (!existingSample || existingSample.status === 'RECOLLECTION_REQUIRED');
+    const hasRecordedCollectionEvent = currentEvents.some(
+      (event) => event.status === 'SAMPLE_COLLECTED'
+    );
     const statusTimestamps: Record<string, Date | null> = {
       collectedAt: isNewCollection
         ? now
-        : existingSample?.collectedAt ?? null,
+        : hasRecordedCollectionEvent
+          ? existingSample?.collectedAt ?? null
+          : null,
       receivedAtLabAt: isNewCollection
         ? null
         : input.status === 'RECEIVED_AT_LAB'
@@ -1629,12 +1634,14 @@ export class MedicalRecordsService {
         : input.status === 'REPORT_READY'
           ? now
           : existingSample?.reportReadyAt ?? null,
-      recollectionRequiredAt:
-        input.status === 'RECOLLECTION_REQUIRED'
+      recollectionRequiredAt: isNewCollection
+        ? null
+        : input.status === 'RECOLLECTION_REQUIRED'
           ? now
           : existingSample?.recollectionRequiredAt ?? null,
-      rejectedAt:
-        input.status === 'REJECTED'
+      rejectedAt: isNewCollection
+        ? null
+        : input.status === 'REJECTED'
           ? now
           : existingSample?.rejectedAt ?? null,
     };
@@ -1652,10 +1659,12 @@ export class MedicalRecordsService {
             collectorMobile:
               input.collectorMobile ?? existingSample.collectorMobile ?? null,
             collectionAddress:
-              input.collectionAddress ??
-              existingSample.collectionAddress ??
-              booking.serviceAddressLine ??
-              null,
+              resolvedCollectionMode === 'LAB_WALK_IN'
+                ? null
+                : input.collectionAddress ??
+                  existingSample.collectionAddress ??
+                  booking.serviceAddressLine ??
+                  null,
             collectionNotes:
               input.notes ?? existingSample.collectionNotes ?? null,
             status: input.status,
@@ -1813,8 +1822,14 @@ export class MedicalRecordsService {
     const existingSample = await prisma.labSampleTracking.findUnique({
       where: { marketplaceBookingId: booking.id },
     });
+    const existingSampleEvents = this.parseSampleEventHistory(
+      existingSample?.eventHistoryJson
+    );
+    const hasValidSampleProcessingCycle = hasCompletedLabSampleProcessingCycle(
+      existingSampleEvents.map((event) => event.status)
+    );
     const reportUploadAllowed =
-      existingSample?.status === 'PROCESSING' ||
+      (existingSample?.status === 'PROCESSING' && hasValidSampleProcessingCycle) ||
       existingSample?.status === 'REPORT_READY';
     if (!reportUploadAllowed) {
       throw new AppError(
@@ -1875,6 +1890,17 @@ export class MedicalRecordsService {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
         'A distinct report added after REPORT_READY requires explicit replacement confirmation.',
+        422
+      );
+    }
+    if (
+      existingSample.status === 'REPORT_READY' &&
+      input.replaceExisting &&
+      !hasValidSampleProcessingCycle
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A replacement report requires a verified collection, lab receipt, and processing history.',
         422
       );
     }
