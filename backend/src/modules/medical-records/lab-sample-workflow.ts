@@ -24,3 +24,16 @@ export function isAllowedLabSampleTransition(
     nextStatus as LabSampleWorkflowStatus
   ) ?? false;
 }
+
+export function hasCompletedLabSampleProcessingCycle(
+  statuses: readonly string[]
+): boolean {
+  const lastRecollectionIndex = statuses.lastIndexOf('RECOLLECTION_REQUIRED');
+  const currentSampleCycle = statuses.slice(lastRecollectionIndex + 1);
+  const collectedIndex = currentSampleCycle.indexOf('SAMPLE_COLLECTED');
+  if (collectedIndex < 0) return false;
+  const receivedIndex = currentSampleCycle.indexOf('RECEIVED_AT_LAB', collectedIndex + 1);
+  if (receivedIndex < 0) return false;
+  const processingIndex = currentSampleCycle.indexOf('PROCESSING', receivedIndex + 1);
+  return processingIndex > receivedIndex;
+}
