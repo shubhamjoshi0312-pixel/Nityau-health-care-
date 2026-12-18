@@ -761,7 +761,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           <div className="alert alert-warning" role="note">
             {t(
               'भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस विंडो में अभी QR/UPI ID कॉन्फ़िगर नहीं है। किसी व्यक्तिगत खाते में पैसे न भेजें।',
-              'Pay only to UPI/bank details officially shared by AYUVDWAR. No QR/UPI ID is configured in this window yet. Do not transfer money to a personal account.'
+              'AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.'
             )}
           </div>
           <label htmlFor="existing-booking-utr" className="form-label">
@@ -771,6 +771,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             id="existing-booking-utr"
             type="text"
             className="form-input"
+            disabled
             value={utrInputs[paymentDialogBooking.id] || ''}
             maxLength={64}
             onChange={(event) => setUtrInputs((prev) => ({ ...prev, [paymentDialogBooking.id]: event.target.value }))}
@@ -794,10 +795,10 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busyBookingId === paymentDialogBooking.id || !/^[A-Za-z0-9_-]{6,64}$/.test((utrInputs[paymentDialogBooking.id] || '').trim())}
+              disabled
               onClick={() => void handleSubmitUtr(paymentDialogBooking)}
             >
-              {busyBookingId === paymentDialogBooking.id ? t('जमा हो रहा है...', 'Submitting...') : t('UTR जमा करें', 'Submit UTR')}
+              {t('अभी उपलब्ध नहीं', 'Not available yet')}
             </button>
           </div>
         </section>
