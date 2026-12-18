@@ -7,6 +7,11 @@ import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { patientService } from './patient.service.js';
 import {
+  listPatientNotifications,
+  markPatientNotificationRead,
+  markAllPatientNotificationsRead,
+} from './patient-notifications.service.js';
+import {
   validateUpdatePatientConsentInput,
   validateUpdatePatientProfileInput,
 } from './patient.schemas.js';
@@ -114,6 +119,72 @@ patientRouter.put(
         userAgent: req.get('user-agent'),
       });
       sendSuccess(res, saved, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+
+/**
+ * GET /api/v1/patient/notifications
+ * Returns only the authenticated patient's notification inbox and unread count.
+ */
+patientRouter.get(
+  '/notifications',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user?.id || req.user?.userId;
+      if (!userId) {
+        throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
+      }
+      const requestedLimit = Number(req.query.limit);
+      const limit = Number.isFinite(requestedLimit) ? requestedLimit : 30;
+      const result = await listPatientNotifications(userId, limit);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * PATCH /api/v1/patient/notifications/:notificationId/read
+ * Ownership is part of the update predicate; another patient's ID can never be marked read.
+ */
+patientRouter.patch(
+  '/notifications/:notificationId/read',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user?.id || req.user?.userId;
+      if (!userId) {
+        throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
+      }
+      const notificationId = String(req.params.notificationId || '').trim();
+      if (!notificationId || notificationId.length > 128) {
+        throw AppError.validation('Invalid notification ID');
+      }
+      const result = await markPatientNotificationRead(userId, notificationId);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/patient/notifications/read-all
+ */
+patientRouter.post(
+  '/notifications/read-all',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user?.id || req.user?.userId;
+      if (!userId) {
+        throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
+      }
+      const result = await markAllPatientNotificationsRead(userId);
+      sendSuccess(res, result, 200);
     } catch (err) {
       next(err);
     }
