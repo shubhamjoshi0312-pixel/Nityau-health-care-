@@ -43,6 +43,15 @@ const sampleStatusLabel = (value: string, translate: (hi: string, en: string) =>
   return label ? translate(label[0], label[1]) : translate('अपडेट आवश्यक', 'Update required');
 };
 
+const NEXT_SAMPLE_STATUS: Record<LabSampleStatusType, LabSampleStatusType[]> = {
+  SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+  RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+  PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+  REPORT_READY: [],
+  RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
+  REJECTED: [],
+};
+
 const SAMPLE_STATUS_OPTIONS: Array<{
   value: LabSampleStatusType;
   hi: string;
@@ -227,6 +236,13 @@ export const PartnerMedicalRecordsSection: React.FC<
     [eligibleBookings, selectedBookingId]
   );
 
+  const allowedSampleStatusOptions = useMemo(() => {
+    const currentStatus = selectedBooking?.sampleTracking?.status as LabSampleStatusType | undefined;
+    if (!currentStatus) return SAMPLE_STATUS_OPTIONS.filter((option) => option.value === 'SAMPLE_COLLECTED');
+    const allowedValues = new Set([currentStatus, ...NEXT_SAMPLE_STATUS[currentStatus]]);
+    return SAMPLE_STATUS_OPTIONS.filter((option) => allowedValues.has(option.value));
+  }, [selectedBooking]);
+
   // Sync sample tracking form fields whenever selected booking changes
   useEffect(() => {
     if (!selectedBooking) return;
@@ -275,6 +291,11 @@ export const PartnerMedicalRecordsSection: React.FC<
       setErrorMsg(
         t('कृपया पहले बुकिंग चुनें।', 'Please select a booking first.')
       );
+      return;
+    }
+
+    if (selectedBooking?.sampleTracking?.status === sampleStatus) {
+      setErrorMsg(t('कृपया अगली वैध सैंपल स्थिति चुनें।', 'Select the next valid sample status.'));
       return;
     }
 
@@ -996,7 +1017,7 @@ export const PartnerMedicalRecordsSection: React.FC<
                           setSampleStatus(e.target.value as LabSampleStatusType)
                         }
                       >
-                        {SAMPLE_STATUS_OPTIONS.map((opt) => (
+                        {allowedSampleStatusOptions.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {t(opt.hi, opt.en)}
                           </option>
