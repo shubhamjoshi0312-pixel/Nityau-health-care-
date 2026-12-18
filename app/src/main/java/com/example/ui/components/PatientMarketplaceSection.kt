@@ -1347,9 +1347,9 @@ fun PatientMarketplaceSection(
               )
               Text(
                 text = if (isHindi)
-                  "UTR जमा करने के बाद भी भुगतान वित्त एडमिन के सत्यापन तक लंबित रहेगा।"
+                  "UTR जमा करने के बाद भी कृपया भुगतान करने से पहले आयुव्द्वार के आधिकारिक भुगतान निर्देशों की प्रतीक्षा करें।"
                 else
-                  "Payment remains pending until Finance Admin verifies the submitted UTR.",
+                  "Please wait for official AYUVDWAR payment instructions before making any payment.",
                 fontSize = 11.sp,
                 color = WarningAmber
               )
