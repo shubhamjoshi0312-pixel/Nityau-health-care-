@@ -131,7 +131,7 @@ describe('Patient notification inbox access control', () => {
     assert.strictEqual(marked.status, 200);
     assert.strictEqual(marked.body.data.updated, true);
 
-    const second = await testPrismaAdapter.patientNotification.create({
+    await testPrismaAdapter.patientNotification.create({
       data: {
         userId: 'notification-patient-002',
         type: 'LAB_REPORT_READY',
