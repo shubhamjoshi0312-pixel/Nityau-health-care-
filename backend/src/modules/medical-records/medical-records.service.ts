@@ -1478,6 +1478,25 @@ export class MedicalRecordsService {
   }
 
 
+
+  async listLabStaffMemberships(userId: string, role: UserRole) {
+    if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the laboratory can view its collector roster.', 403);
+    const profile = await this.resolveVerifiedLabPartnerProfile(userId);
+    if (profile.licenseExpiryDate <= new Date()) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Laboratory licence has expired; collector roster access is blocked.', 403);
+    }
+    const memberships = await prisma.labPartnerStaff!.findMany({
+      where: { partnerProfileId: profile.id, isActive: true, approvedAt: { not: null } },
+      orderBy: { createdAt: 'desc' },
+    });
+    const roster = await Promise.all(memberships.map(async (membership: any) => {
+      const staff = await prisma.user.findUnique({ where: { id: membership.userId } });
+      if (!staff || !staff.isActive || staff.role !== UserRole.PHLEBOTOMIST) return null;
+      return { id: membership.id, userId: staff.id, fullName: staff.fullName, isActive: membership.isActive, approvedAt: membership.approvedAt };
+    }));
+    return roster.filter(Boolean);
+  }
+
   async createLabStaffMembership(userId: string, role: UserRole, rawBody: unknown) {
     if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the verified lab owner can register its collectors.', 403);
     const profile = await this.resolveVerifiedLabPartnerProfile(userId);
