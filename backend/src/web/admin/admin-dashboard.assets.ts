@@ -919,6 +919,20 @@ select:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+
+.admin-ai-widget { position: fixed; right: 18px; bottom: 18px; z-index: 3000; font-family: inherit; }
+.admin-ai-panel { display: none; flex-direction: column; width: min(92vw, 360px); height: min(68vh, 500px); margin-bottom: 10px; overflow: hidden; color: #17352e; background: #fff; border: 1px solid #d8e7df; border-radius: 14px; box-shadow: 0 12px 38px rgba(0,0,0,.2); }
+.admin-ai-panel.open { display: flex; }
+.admin-ai-header { display: flex; align-items: center; justify-content: space-between; padding: 12px; color: #fff; background: #075B49; }
+.admin-ai-close { border: 0; color: #fff; background: transparent; font-size: 22px; cursor: pointer; }
+.admin-ai-chat { flex: 1; overflow-y: auto; padding: 12px; background: #f7faf8; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-ai-footer { padding: 10px; background: #fff; border-top: 1px solid #e1ebe5; }
+.admin-ai-consent { display: flex; gap: 7px; align-items: flex-start; margin-bottom: 7px; font-size: 11px; line-height: 1.35; }
+.admin-ai-input { width: 100%; box-sizing: border-box; resize: vertical; padding: 8px; border: 1px solid #cbdcd2; border-radius: 8px; font: inherit; }
+.admin-ai-send { margin-top: 7px; }
+.admin-ai-status { margin: 6px 0 0; color: #64766e; font-size: 11px; }
+
 `;
 
 export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
@@ -1089,6 +1103,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
 
   function handleUnauthorizedSession(reason) {
     state.currentUser = null;
+    const aiWidget = document.getElementById('admin-gemini-assistant');
+    if (aiWidget) aiWidget.remove();
     const loginView = document.getElementById('login-view');
     const appShell = document.getElementById('app-shell');
     const sessionBar = document.getElementById('session-bar');
@@ -1831,6 +1847,102 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     container.appendChild(table);
   }
 
+  function initAdminAiAssistant() {
+    if (document.getElementById('admin-gemini-assistant')) return;
+    const root = document.createElement('div');
+    root.id = 'admin-gemini-assistant';
+    root.className = 'admin-ai-widget';
+
+    const panel = document.createElement('section');
+    panel.className = 'admin-ai-panel';
+    panel.setAttribute('aria-label', 'AYUVDWAR AI assistant');
+
+    const header = document.createElement('div');
+    header.className = 'admin-ai-header';
+    const heading = document.createElement('strong');
+    heading.textContent = 'AYUVDWAR AI Assistant';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'admin-ai-close';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Close AI assistant');
+    close.addEventListener('click', () => {
+      panel.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    });
+    header.append(heading, close);
+
+    const chat = document.createElement('div');
+    chat.className = 'admin-ai-chat';
+    chat.textContent = 'Ask about AYUVDWAR operations and admin workflows. Do not enter patient names, contact details, medical records, passwords or OTPs.';
+
+    const footer = document.createElement('div');
+    footer.className = 'admin-ai-footer';
+    const consentLabel = document.createElement('label');
+    consentLabel.className = 'admin-ai-consent';
+    const consent = document.createElement('input');
+    consent.type = 'checkbox';
+    const consentText = document.createElement('span');
+    consentText.textContent = 'I agree that this message will be sent to Google Gemini to generate a reply. Do not include patient-identifying or clinical information.';
+    consentLabel.append(consent, consentText);
+
+    const input = document.createElement('textarea');
+    input.rows = 2;
+    input.maxLength = 4000;
+    input.placeholder = 'Write your question…';
+    input.className = 'admin-ai-input';
+    const send = document.createElement('button');
+    send.type = 'button';
+    send.textContent = 'Send message';
+    send.className = 'btn btn-primary btn-block admin-ai-send';
+    const status = document.createElement('p');
+    status.className = 'admin-ai-status';
+    status.setAttribute('role', 'status');
+
+    send.addEventListener('click', async () => {
+      const message = input.value.trim();
+      if (!message || !consent.checked || send.disabled) return;
+      send.disabled = true;
+      consent.checked = false;
+      input.value = '';
+      const userLine = document.createElement('p');
+      userLine.textContent = 'You: ' + message;
+      chat.appendChild(userLine);
+      status.textContent = 'Preparing a reply…';
+      try {
+        const result = await apiRequest('/api/v1/ai/chat', {
+          method: 'POST',
+          body: { message, externalAiConsent: true },
+        });
+        const answerLine = document.createElement('p');
+        answerLine.textContent = 'AYUVDWAR AI: ' + (result && result.answer ? result.answer : 'No response returned.');
+        chat.appendChild(answerLine);
+        status.textContent = 'AI-generated information. Not a substitute for professional judgement.';
+      } catch (err) {
+        status.textContent = err && err.message ? err.message : 'Unable to get a reply. Please try again.';
+      } finally {
+        send.disabled = false;
+        chat.scrollTop = chat.scrollHeight;
+      }
+    });
+
+    footer.append(consentLabel, input, send, status);
+    panel.append(header, chat, footer);
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.textContent = 'AI Assistant';
+    toggle.className = 'btn btn-primary admin-ai-toggle';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.addEventListener('click', () => {
+      const opening = !panel.classList.contains('open');
+      panel.classList.toggle('open', opening);
+      toggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+    });
+    root.append(panel, toggle);
+    document.body.appendChild(root);
+  }
+
   async function establishSession(user) {
     if (!user || !ALLOWED_ADMIN_ROLES.has(user.role)) {
       try {
@@ -1847,6 +1959,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     }
 
     state.currentUser = user;
+    initAdminAiAssistant();
     document.getElementById('session-user-name').textContent =
       (user.fullName || 'Admin') + ' (' + (user.mobile || '-') + ')';
     document.getElementById('session-user-role').textContent = user.role;

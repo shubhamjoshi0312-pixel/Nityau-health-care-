@@ -241,6 +241,12 @@ export const env = {
   get ABDM_GATEWAY_ENV(): string {
     return process.env.ABDM_GATEWAY_ENV || 'SANDBOX_DISABLED';
   },
+  get GEMINI_API_KEY(): string {
+    return process.env.GEMINI_API_KEY?.trim() || '';
+  },
+  get GEMINI_MODEL(): string {
+    return process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
+  },
   get GOOGLE_DRIVE_CLIENT_ID(): string {
     if (process.env.GOOGLE_DRIVE_CLIENT_ID !== undefined) {
       return process.env.GOOGLE_DRIVE_CLIENT_ID.trim();
