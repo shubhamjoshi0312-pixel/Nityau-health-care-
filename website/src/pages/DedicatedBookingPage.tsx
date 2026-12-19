@@ -18,6 +18,12 @@ import {
   type ServiceRouteKey,
 } from '../i18n/translations';
 
+const getTomorrowIndiaDate = () => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(tomorrow);
+};
+
 interface DedicatedBookingPageProps {
   serviceKey: ServiceRouteKey;
   onNavigate: (route: AppPageRoute) => void;
@@ -43,6 +49,9 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   // Active booking modal/form state
   const [selectedItem, setSelectedItem] = useState<PublicCatalogItem | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [selectedBookingMode, setSelectedBookingMode] = useState<'INSTANT' | 'SCHEDULED'>('SCHEDULED');
+  const [selectedSchedulePeriod, setSelectedSchedulePeriod] = useState<'MORNING' | 'AFTERNOON' | 'EVENING'>('MORNING');
+  const [scheduledDate, setScheduledDate] = useState(getTomorrowIndiaDate);
   const [patientAddress, setPatientAddress] = useState('');
   const [liveLocation, setLiveLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [isLocating, setIsLocating] = useState(false);
@@ -144,6 +153,9 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     const serviceSlots = getSlotsForItem(item);
     setSelectedItem(item);
     setSelectedSlotId(serviceSlots[0]?.id || '');
+    setSelectedBookingMode('SCHEDULED');
+    setSelectedSchedulePeriod('MORNING');
+    setScheduledDate(getTomorrowIndiaDate());
     setConsentChecked(false);
     setCareRecordConsentChecked(false);
     setBookingError(null);
@@ -186,13 +198,21 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     if (!selectedItem) return;
     setBookingError(null);
 
-    if (!selectedSlotId) {
-      setBookingError(
-        t(
-          'कृपया उपलब्ध समय स्लॉट चुनें।',
-          'Please select an available time slot.'
-        )
-      );
+    const isHybridLabCollection =
+      (serviceKey === 'LABORATORY' || serviceKey === 'PHLEBOTOMIST') &&
+      selectedItem.service.deliveryMode === 'SAMPLE_PICKUP';
+    const liveStatus = liveAvailabilityByPartner[selectedItem.partner.id];
+
+    if (isHybridLabCollection && selectedBookingMode === 'INSTANT' && !liveStatus?.canInstant) {
+      setBookingError(t('अभी कोई सत्यापित स्टाफ ऑनलाइन नहीं है। कृपया बाद का समय चुनें।', 'No verified collector is online now. Please choose a later period.'));
+      return;
+    }
+    if (isHybridLabCollection && selectedBookingMode === 'SCHEDULED' && (!selectedSchedulePeriod || !scheduledDate)) {
+      setBookingError(t('कृपया तारीख और समय अवधि चुनें।', 'Please choose a date and collection period.'));
+      return;
+    }
+    if (!isHybridLabCollection && !selectedSlotId) {
+      setBookingError(t('कृपया उपलब्ध समय स्लॉट चुनें।', 'Please select an available time slot.'));
       return;
     }
 
@@ -248,7 +268,14 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
       const booking = await marketplaceApi.createBooking({
         partnerProfileId: selectedItem.partner.id,
         serviceCatalogId: selectedItem.service.id,
-        availabilitySlotId: selectedSlotId,
+        ...(isHybridLabCollection
+          ? {
+              bookingMode: selectedBookingMode,
+              ...(selectedBookingMode === 'INSTANT'
+                ? { servicePinCode: pincodeFilter.trim() }
+                : { schedulePeriod: selectedSchedulePeriod, scheduledDate }),
+            }
+          : { availabilitySlotId: selectedSlotId }),
         patientAddress: bookingAddress || undefined,
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
@@ -716,34 +743,73 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               )}
 
               <form onSubmit={handleConfirmBooking}>
-                <div className="form-group">
-                  <label htmlFor="booking-slot" className="form-label">
-                    {t('उपलब्ध समय स्लॉट चुनें (Select Available Time Slot) *', 'Select Available Time Slot *')}
-                  </label>
-                  <select
-                    id="booking-slot"
-                    className="form-select"
-                    value={selectedSlotId}
-                    onChange={(e) => setSelectedSlotId(e.target.value)}
-                    required
-                  >
-                    {getSlotsForItem(selectedItem).map((slot) => {
-                      const start = new Date(slot.slotStartTime).toLocaleString('en-IN', {
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      });
-                      const end = new Date(slot.slotEndTime).toLocaleTimeString('en-IN', {
-                        timeStyle: 'short',
-                      });
-                      const remaining = slot.maxConcurrentCapacity - slot.bookedCount;
-                      return (
-                        <option key={slot.id} value={slot.id}>
-                          {start} – {end} ({remaining} {t('सीट उपलब्ध', 'open')})
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
+                {(serviceKey === 'LABORATORY' || serviceKey === 'PHLEBOTOMIST') && selectedItem.service.deliveryMode === 'SAMPLE_PICKUP' ? (
+                  <div className="form-group">
+                    <label className="form-label">{t('सैंपल कब लेना है?', 'When should we collect your sample?')}</label>
+                    {liveAvailabilityByPartner[selectedItem.partner.id]?.canInstant && (
+                      <button
+                        type="button"
+                        className={selectedBookingMode === 'INSTANT' ? 'btn btn-primary' : 'btn btn-outline'}
+                        style={{ width: '100%', marginBottom: '0.65rem', textAlign: 'left' }}
+                        onClick={() => setSelectedBookingMode('INSTANT')}
+                      >
+                        🟢 {t('अभी बुलाएँ (Live Now)', 'Call now (Live Now)')}
+                        <small style={{ display: 'block' }}>
+                          {t(
+                            `अनुमानित पहुँचने का समय लगभग ${liveAvailabilityByPartner[selectedItem.partner.id].etaMinutes ?? 30} मिनट।`,
+                            `Estimated arrival about ${liveAvailabilityByPartner[selectedItem.partner.id].etaMinutes ?? 30} minutes.`
+                          )}
+                        </small>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={selectedBookingMode === 'SCHEDULED' ? 'btn btn-primary' : 'btn btn-outline'}
+                      style={{ width: '100%', textAlign: 'left' }}
+                      disabled={liveAvailabilityByPartner[selectedItem.partner.id] ? !liveAvailabilityByPartner[selectedItem.partner.id].canSchedule : getSlotsForItem(selectedItem).length === 0}
+                      onClick={() => setSelectedBookingMode('SCHEDULED')}
+                    >
+                      🟡 {t('कल सुबह / बाद में बुक करें', 'Tomorrow morning / schedule for later')}
+                    </button>
+                    {selectedBookingMode === 'SCHEDULED' && (
+                      <div style={{ marginTop: '0.8rem' }}>
+                        <label htmlFor="scheduled-date" className="form-label">{t('तारीख चुनें', 'Choose date')}</label>
+                        <input id="scheduled-date" type="date" className="form-input" min={getTomorrowIndiaDate()} value={scheduledDate} onChange={(event) => setScheduledDate(event.target.value)} />
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.5rem', marginTop: '0.65rem' }}>
+                          {([
+                            ['MORNING', t('सुबह (खाली पेट)', 'Morning (fasting)')],
+                            ['AFTERNOON', t('दोपहर', 'Afternoon')],
+                            ['EVENING', t('शाम', 'Evening')],
+                          ] as const).map(([period, label]) => (
+                            <button key={period} type="button" className={selectedSchedulePeriod === period ? 'btn btn-primary' : 'btn btn-outline'} onClick={() => setSelectedSchedulePeriod(period)}>{label}</button>
+                          ))}
+                        </div>
+                        <small style={{ display: 'block', marginTop: '0.45rem', color: 'var(--nitya-text-secondary)' }}>
+                          {t('सुबह का विकल्प खाली पेट वाली जाँचों के लिए चुनें। तैयारी के निर्देश जाँच के अनुसार दिखेंगे।', 'Choose morning for fasting tests. Preparation instructions depend on the selected test.')}
+                        </small>
+                      </div>
+                    )}
+                    {selectedBookingMode === 'INSTANT' && (
+                      <p style={{ marginTop: '0.6rem', color: 'var(--nitya-text-secondary)' }}>
+                        {t('लैब और स्टाफ की लाइव उपलब्धता के अनुसार बुकिंग स्वीकार होगी।', 'Instant booking is subject to live lab and collector availability.')}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="form-group">
+                    <label htmlFor="booking-slot" className="form-label">
+                      {t('उपलब्ध समय स्लॉट चुनें', 'Select available time slot')}
+                    </label>
+                    <select id="booking-slot" className="form-select" value={selectedSlotId} onChange={(e) => setSelectedSlotId(e.target.value)} required>
+                      {getSlotsForItem(selectedItem).map((slot) => {
+                        const start = new Date(slot.slotStartTime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+                        const end = new Date(slot.slotEndTime).toLocaleTimeString('en-IN', { timeStyle: 'short' });
+                        const remaining = slot.maxConcurrentCapacity - slot.bookedCount;
+                        return <option key={slot.id} value={slot.id}>{start} – {end} ({remaining} {t('सीट उपलब्ध', 'open')})</option>;
+                      })}
+                    </select>
+                  </div>
+                )}
 
                 <div className="form-group">
                   <label className="form-label">{t('1. अपनी वर्तमान लोकेशन जोड़ें (वैकल्पिक)', '1. Add Your Current Location (Optional)')}</label>
