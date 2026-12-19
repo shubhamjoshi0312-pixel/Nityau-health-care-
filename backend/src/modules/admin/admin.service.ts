@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { z } from 'zod';
 import { AuditAction, HomeCareBookingStatus } from '@prisma/client';
 import {
   isPrismaSerializationError,
@@ -6,6 +7,7 @@ import {
   prisma,
   runSerializableTransaction,
   type UserEntity,
+  type NursingStaffProfileEntity,
 } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
@@ -1482,6 +1484,89 @@ export class AdminService {
     };
   }
 }
+
+
+  async listNursingStaffProfiles(query: Record<string, unknown> = {}) {
+    const limit = Math.min(50, Math.max(1, Number(query.limit) || 20));
+    const offset = Math.max(0, Number(query.offset) || 0);
+    const status = typeof query.status === 'string' ? query.status.trim() : undefined;
+    const where = status ? { verificationStatus: status } : undefined;
+    const [profiles, total] = await Promise.all([
+      prisma.nursingStaffProfile.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, skip: offset }),
+      prisma.nursingStaffProfile.count({ where }),
+    ]);
+    const items = await Promise.all(profiles.map(async (profile) => {
+      const user = await prisma.user.findUnique({ where: { id: profile.userId } });
+      return {
+        userId: profile.userId, fullName: user?.fullName ?? null, mobile: user?.mobile ?? null,
+        gender: profile.gender, qualification: profile.qualification,
+        registrationAuthority: profile.registrationAuthority,
+        registrationNumberMasked: profile.registrationNumberMasked,
+        registrationExpiryDate: profile.registrationExpiryDate?.toISOString() ?? null,
+        governmentIdStatus: profile.governmentIdStatus,
+        policeVerificationStatus: profile.policeVerificationStatus,
+        verificationStatus: profile.verificationStatus,
+        reviewedAt: profile.reviewedAt?.toISOString() ?? null,
+        rejectionReason: profile.rejectionReason, createdAt: profile.createdAt.toISOString(),
+      };
+    }));
+    return { items, total, limit, offset };
+  }
+
+  async reviewNursingStaffProfile(
+    actor: { id: string; role: UserRole },
+    userId: string,
+    rawInput: unknown,
+    clientContext?: { ip?: string; userAgent?: string }
+  ) {
+    const inputSchema = z.object({
+      governmentIdStatus: z.enum(['PENDING', 'VERIFIED', 'REJECTED']).optional(),
+      policeVerificationStatus: z.enum(['PENDING', 'VERIFIED', 'REJECTED']).optional(),
+      decision: z.enum(['PENDING_REVIEW', 'VERIFIED', 'REJECTED']),
+      rejectionReason: z.string().trim().min(5).max(500).optional(),
+    }).strict();
+    const parsed = inputSchema.safeParse(rawInput);
+    if (!parsed.success) throw AppError.validation('Invalid nurse verification review payload', parsed.error.issues);
+    const profile = await prisma.nursingStaffProfile.findUnique({ where: { userId } });
+    if (!profile) throw AppError.notFound('Nursing staff profile not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    const governmentIdStatus = parsed.data.governmentIdStatus ?? profile.governmentIdStatus;
+    const policeVerificationStatus = parsed.data.policeVerificationStatus ?? profile.policeVerificationStatus;
+    if (parsed.data.decision === 'VERIFIED' && (
+      governmentIdStatus !== 'VERIFIED' || policeVerificationStatus !== 'VERIFIED' ||
+      !['ANM', 'GNM', 'BSC_NURSING'].includes(profile.qualification) ||
+      !profile.registrationNumberHash ||
+      (profile.registrationExpiryDate !== null && profile.registrationExpiryDate.getTime() <= Date.now())
+    )) {
+      throw AppError.conflict(
+        'Nurse cannot be verified until ID, police check, recognized qualification, and current registration are approved',
+        ErrorCodes.CONFLICT
+      );
+    }
+    if (parsed.data.decision === 'REJECTED' && !parsed.data.rejectionReason) {
+      throw AppError.validation('A rejection reason is required');
+    }
+    const updated = await prisma.nursingStaffProfile.update({
+      where: { userId },
+      data: {
+        governmentIdStatus, policeVerificationStatus,
+        verificationStatus: parsed.data.decision,
+        reviewedByAdminUserId: actor.id, reviewedAt: new Date(),
+        rejectionReason: parsed.data.decision === 'REJECTED' ? parsed.data.rejectionReason! : null,
+      },
+    });
+    await auditService.record({
+      actorId: actor.id, action: AuditAction.PARTNER_VERIFICATION_STATUS_UPDATED,
+      resourceType: 'NursingStaffProfile', resourceId: updated.id,
+      ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
+      details: { userId, decision: updated.verificationStatus, governmentIdStatus, policeVerificationStatus },
+    });
+    return {
+      userId: updated.userId, governmentIdStatus: updated.governmentIdStatus,
+      policeVerificationStatus: updated.policeVerificationStatus,
+      verificationStatus: updated.verificationStatus,
+      reviewedAt: updated.reviewedAt?.toISOString() ?? null, rejectionReason: updated.rejectionReason,
+    };
+  }
 
 export const adminService = new AdminService();
 
