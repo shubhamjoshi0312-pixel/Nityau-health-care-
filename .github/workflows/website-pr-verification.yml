@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - staging/render-free-backend
+      - integration/staging-lab-workflow-2026-12-18
     paths:
       - 'website/**'
       - '.github/workflows/website-pr-verification.yml'
