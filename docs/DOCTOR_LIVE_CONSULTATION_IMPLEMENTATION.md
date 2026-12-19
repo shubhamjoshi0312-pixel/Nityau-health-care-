@@ -1,0 +1,101 @@
+# AYUVDWAR Live Doctor Consultation — Repository Audit & Implementation Plan
+
+## Scope
+Add real-time doctor audio/video consultation to the existing AYUVDWAR web and Android applications without replacing authentication, patient records, partner profiles, lab workflows, pharmacy workflows, or the existing payment ledger.
+
+Non-negotiable product constraints:
+- No SMS OTP and no WhatsApp API for consultation alerts or workflow.
+- Use existing authenticated users and role-based access.
+- In-app inbox + FCM + Web Push + authenticated WebSocket delivery.
+- Doctor verification must be admin-approved before public listing.
+- All payment, timeout, refund, completion, and prescription state changes are server-authoritative.
+- Hindi-first UI with English/Hinglish-ready translation keys.
+
+## Repository facts verified on 2026-12-19
+- Repository: `shubhamjoshi0312-pixel/Nityau-health-care-`
+- Default branch: `main`
+- Backend: Express + TypeScript + Prisma 5.22 + PostgreSQL.
+- Existing user roles include `DOCTOR`, `PATIENT`, `SUPER_ADMIN`, `FINANCE_ADMIN`, `OPERATIONS_ADMIN`, and `CLINICAL_ADMIN`.
+- Existing `PartnerProfile` already stores partner category, encrypted registration number, hashed/masked license number, authority, qualification, verification status, public-listing state, schedule, payout accounts, commission overrides and marketplace relations. Prefer extending/reusing this profile for doctors; do not create a duplicate doctor identity.
+- Existing `Patient` records are linked to `User`.
+- Existing `PatientNotification` is a persistent, deduplicated Hindi/English in-app notification inbox.
+- Existing marketplace models include commission configuration, payment ledger, webhook receipts, refunds, partner settlement ledger, payout requests and disputes. These should be reused where their existing foreign-key semantics fit; do not force a consultation into `MarketplaceBooking` because that model requires a service catalog and availability slot.
+- Existing private medical-record module and Google Drive storage integration should be reused for consultation attachments and finalized prescription PDFs after checking its ownership/share APIs.
+- Backend currently mounts auth, patient, admin, marketplace, privacy and medical-record routers in `backend/src/app.ts`.
+- The backend currently sets `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`. This blocks browser RTC capture and must be changed narrowly for the trusted AYUVDWAR origin(s), not globally opened.
+- Existing LiveKit Cloud project: `AYUVDWAR Video Consultation`, project ID `p_1b41b5sg1al`, URL `wss://ayuvdwar-video-consultation-mw4ni2w8.livekit.cloud`.
+- LiveKit project has `disableTokenEndpoint=true`, `enableAutoCreate=true`, analytics enabled, no webhook destinations, `userDataRegion=us`, no pinned media regions, and user-data recording enabled. The backend must issue participant tokens; never enable a public sandbox token endpoint. Review recording/analytics settings and regional latency/data obligations before production. Do not assume the user-data region is the same as the media SFU route.
+- Backend dependencies currently do not include LiveKit server SDK, Socket.IO, FCM Admin, or a payment gateway SDK. No consultation routes or consultation/prescription models were found in the inspected schema/modules.
+
+## Architecture decisions
+1. Keep `User`, `Patient`, and `PartnerProfile` as the identity foundation.
+2. Add a doctor-consultation domain module with separate consultation lifecycle and financial records.
+3. Reuse `PartnerProfile` for doctor verification and payout identity; add a doctor-specific settings/availability relation rather than duplicating registration credentials.
+4. Keep consultations separate from `MarketplaceBooking` to avoid false catalog/slot dependencies.
+5. Reuse the existing partner payout account and payout request process where practical by adding a consultation-settlement relation, after confirming the existing payout service can safely aggregate multiple settlement sources.
+6. Use a dedicated immutable consultation financial ledger with integer paise, idempotency keys, provider references, and auditable state transitions. Do not describe an internal balance as a regulated escrow account.
+7. Payment design must support the provider's actual authorization/capture/void/refund capabilities. If authorization is not supported, capture and refund must be modelled explicitly; never represent an uncollected amount as held funds.
+8. Use a durable outbox for notification fan-out. FCM/Web Push/WebSocket are delivery channels; the database is the source of truth.
+9. Use LiveKit room tokens minted only by the backend after authorization and acceptance. Room names must be unguessable; tokens short-lived and participant-scoped.
+10. Consultation completion must require server-recorded participant/session evidence plus doctor completion, with explicit handling for very short failed calls. A client-side timer alone cannot trigger settlement.
+11. Prescription voice transcription is a draft-assistance tool only. The doctor reviews, corrects, and finalizes the prescription.
+12. Use verified catalog IDs for lab orders and structured medicine items for pharmacy queues. Patient confirms each downstream order independently.
+
+## LiveKit blockers / pre-production actions
+- Add server-side LiveKit SDK and token minting service; keep API secret only in backend secret store.
+- Configure and verify a signed LiveKit webhook receiver for room/participant lifecycle events.
+- Test Android and browser connectivity on weak 4G, including TURN fallback and audio-only downgrade.
+- Review project analytics and user-data recording against consultation privacy policy.
+- Measure end-to-end call quality from Rajasthan; project metadata currently reports user-data region US and no pinned regions.
+- Do not change the project's region or recording settings without an explicit migration/retention review.
+
+## Implementation sequence
+### Milestone A — additive schema foundation
+- Add consultation status/mode enums.
+- Add doctor consultation settings and live availability fields/records related to existing PartnerProfile.
+- Add Consultation, ConsultationEvent, ConsultationPayment, ConsultationFinancialEntry, Prescription, PrescriptionItem, FollowUpAccess, and OutboxEvent models.
+- Add relations to existing Patient, PartnerProfile, User, and existing payout request only where referential semantics are verified.
+- Create an additive Prisma migration with indexes and constraints; no destructive changes or production migration.
+
+### Milestone B — backend lifecycle
+- Doctor discovery and availability endpoints.
+- Atomic doctor lock/accept logic and heartbeat expiry.
+- Payment provider adapter and verified webhooks.
+- 120-second timeout worker with idempotent authorization void/refund.
+- LiveKit token endpoint and signed webhook receiver.
+- Consultation event history and notification outbox.
+- Admin verification and operational review endpoints.
+
+### Milestone C — prescription and ecosystem
+- Draft transcription API and doctor review/finalize workflow.
+- Secure prescription PDF generation/storage.
+- Prescription-to-lab-cart mapping against approved catalog IDs.
+- Prescription-to-pharmacy request with prescription validation and patient confirmation.
+- Follow-up messaging with a doctor-defined 3–7 day expiry.
+
+### Milestone D — web and Android
+- Hindi-first patient discovery and emergency warning.
+- Doctor online/busy/offline toggle, incoming-call screen and earnings.
+- Patient call screen with audio-only fallback, network state and secure document sharing.
+- FCM/Web Push/in-app notification recovery.
+- Same lifecycle/status labels and permissions on Android and web.
+
+### Milestone E — quality gates
+- Prisma schema validation and migration deploy on staging only.
+- Backend unit/integration tests for race conditions, idempotency, timeout/refund, webhook replay and RBAC.
+- Web typecheck/build and Android build/test.
+- End-to-end calls on two physical devices, background/foreground push, network interruption and reconnect.
+- Financial reconciliation tests for commission, refund, payout and failed payout.
+- Privacy, consent, audit and access-control tests.
+- Production release only after staging sign-off.
+
+## Explicitly unresolved before production
+- Payment provider and its marketplace authorization/capture/split-settlement capabilities.
+- Whether consultation payment should be gateway-authorized or captured immediately.
+- FCM project/server credentials and Web Push VAPID configuration availability.
+- Actual doctor registration verification process and admin authority.
+- Regional latency and data-retention acceptance for the existing LiveKit project.
+- Whether existing payout services can aggregate the new consultation settlement records without changing current lab/pharmacy payouts.
+
+## Safety
+No production secrets, credentials, medical records, real patient data, or production database changes belong in this branch. No feature should be advertised as live until both Android and website pass the release gates.
