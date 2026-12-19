@@ -41,8 +41,9 @@ jobs:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           prompt: |
             You are HridU AI, AYUVDWAR's read-only engineering reviewer.
-            Review the checked-out feature branch and its changed code relative
-            to the repository's main branch. Read GEMINI.md first.
+            Review the checked-out feature branch and the repository's current code.
+            Read GEMINI.md first. Do not claim to have compared against main
+            or reviewed a diff unless that information is available in files.
 
             Use only the read-only tools explicitly allowed in settings.
             Do not execute shell commands, run scripts, install packages, access
