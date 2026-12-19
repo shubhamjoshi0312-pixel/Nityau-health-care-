@@ -130,7 +130,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     void loadAllBookings();
   }, [loadAllBookings]);
 
-  const handleSubmitUtr = async (booking: MarketplaceBookingRecord) => {
+  const handleSubmitUtr = async (booking: MarketplaceBookingRecord): Promise<boolean> => {
     const rawUtr = (utrInputs[booking.id] || '').trim().toUpperCase();
     if (!/^[A-Z0-9\-_]{6,64}$/.test(rawUtr)) {
       setErrorMsg(
@@ -139,7 +139,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           'Please enter the payment reference number shown by your UPI app.'
         )
       );
-      return;
+      return false;
     }
 
     setBusyBookingId(booking.id);
@@ -157,10 +157,14 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
         )
       );
       await loadAllBookings();
+      return true;
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(getFriendlyError(err, language !== 'EN'));
+      } else {
+        setErrorMsg(t('भुगतान संदर्भ जमा नहीं हो सका। फिर प्रयास करें।', 'Could not submit the payment reference. Please try again.'));
       }
+      return false;
     } finally {
       setBusyBookingId(null);
     }
@@ -714,8 +718,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-outline" disabled={busyBookingId === selectedPaymentBooking.id} onClick={() => setSelectedPaymentBooking(null)}>{t('बाद में', 'Cancel')}</button>
               <button type="button" className="btn btn-primary" disabled={busyBookingId === selectedPaymentBooking.id || !(utrInputs[selectedPaymentBooking.id] || '').trim()} onClick={async () => {
-                await handleSubmitUtr(selectedPaymentBooking);
-                if (!errorMsg) setSelectedPaymentBooking(null);
+                const submitted = await handleSubmitUtr(selectedPaymentBooking);
+                if (submitted) setSelectedPaymentBooking(null);
               }}>{busyBookingId === selectedPaymentBooking.id ? t('जमा हो रहा है…', 'Submitting…') : t('भुगतान संदर्भ जमा करें', 'Submit payment reference')}</button>
             </div>
           </section>
