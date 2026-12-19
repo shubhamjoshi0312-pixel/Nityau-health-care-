@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { Router, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { authenticateToken, requireRole } from '../../common/middleware/auth.middleware.js';
@@ -362,7 +361,6 @@ doctorConsultationsRouter.post(
             id: consultationId,
             patientId: patient.id,
             status: 'PAYMENT_PENDING',
-            expiresAt: { gt: now },
           },
           data: {
             status: 'PATIENT_CANCELLED',
