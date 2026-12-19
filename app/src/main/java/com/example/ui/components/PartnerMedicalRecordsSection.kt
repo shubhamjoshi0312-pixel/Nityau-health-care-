@@ -423,8 +423,8 @@ fun PartnerMedicalRecordsSection(
               "RECOLLECTION_REQUIRED" to (if (isHindi) "5. पुनः सैंपल आवश्यक" else "5. Recollection"),
               "REJECTED" to (if (isHindi) "6. सैंपल अस्वीकृत" else "6. Rejected")
             )
-            // Home pickup collection is confirmed only by the patient's doorstep
-            // verification flow; do not expose a manual lab-side completion chip.
+            // For home pickup, the assigned collector confirms collection in the
+            // collector workspace. The lab partner records only subsequent stages.
             val lifecycleStages = if (isHomeCollectionBooking) {
               allLifecycleStages.filterNot { it.first == "SAMPLE_COLLECTED" }
             } else {
@@ -433,9 +433,9 @@ fun PartnerMedicalRecordsSection(
             if (isHomeCollectionBooking) {
               Text(
                 text = if (isHindi)
-                  "घर से सैंपल लेने पर 'सैंपल लिया गया' स्थिति मरीज के OTP सत्यापन के बाद ही अपडेट होगी।"
+                  "घर से सैंपल लेने पर नियुक्त कलेक्टर ऐप में 'सैंपल लिया गया' की पुष्टि करेगा। OTP की जरूरत नहीं है। उसके बाद लैब आगे की स्थिति अपडेट करेगी।"
                 else
-                  "For home collection, the patient must verify doorstep arrival before the sample can be marked collected.",
+                  "For home collection, the assigned collector confirms “Sample collected” in the app. No OTP is needed. The lab then updates the remaining stages.",
                 fontSize = 11.sp,
                 color = TextDark
               )
