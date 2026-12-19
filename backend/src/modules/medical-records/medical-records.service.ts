@@ -2711,7 +2711,7 @@ export class MedicalRecordsService {
               where: { id: availability.id },
               data: {
                 status: heartbeatFresh ? 'ONLINE' : 'OFFLINE',
-                etaMinutes: heartbeatFresh ? (availability.etaMinutes ?? 25) : null,
+                etaMinutes: heartbeatFresh ? 25 : null,
                 availableAt: null,
                 lastHeartbeatAt: heartbeatFresh ? now : availability.lastHeartbeatAt,
               },
