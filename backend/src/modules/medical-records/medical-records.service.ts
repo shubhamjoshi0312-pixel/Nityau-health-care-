@@ -1400,6 +1400,32 @@ export class MedicalRecordsService {
     return membership;
   }
 
+  async listPendingLabStaffMemberships(adminUserId: string, role: UserRole) {
+    if (!new Set<UserRole>([UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN]).has(role)) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only Super Admin or Operations Admin can review collector enrollment.', 403);
+    }
+    const pending = await prisma.labPartnerStaff!.findMany({
+      where: { isActive: true, approvedAt: null },
+      orderBy: { createdAt: 'asc' },
+    });
+    const rows = await Promise.all(pending.map(async (membership: any) => {
+      const [staff, profile] = await Promise.all([
+        prisma.user.findUnique({ where: { id: membership.userId } }),
+        prisma.partnerProfile.findUnique({ where: { id: membership.partnerProfileId } }),
+      ]);
+      if (!staff || !staff.isActive || staff.role !== UserRole.PHLEBOTOMIST || !profile) return null;
+      return {
+        id: membership.id,
+        collectorName: staff.fullName,
+        collectorMobile: staff.mobile,
+        labName: profile.displayName,
+        labCity: profile.serviceCity,
+        requestedAt: membership.createdAt,
+      };
+    }));
+    return rows.filter(Boolean);
+  }
+
   async reviewLabStaffMembership(
     adminUserId: string,
     role: UserRole,
