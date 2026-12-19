@@ -442,7 +442,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate, init
             ) : (
               <div className="grid-2">
                 {marketplaceBookings.map((b) => {
-                  const canSubmitUtr = b.bookingStatus === 'PENDING_PAYMENT';
+                  const isLabWalkIn = b.partnerCategorySnapshot === 'LABORATORY' && b.deliveryMode === 'CLINIC_OR_FACILITY';
+                  const canSubmitUtr = b.bookingStatus === 'PENDING_PAYMENT' && !isLabWalkIn;
                   const canConfirmCompletion =
                     b.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION';
                   const isServiceInProgress = b.bookingStatus === 'IN_PROGRESS';
