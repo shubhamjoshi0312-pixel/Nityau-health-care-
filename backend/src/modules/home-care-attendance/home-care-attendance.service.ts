@@ -35,6 +35,24 @@ export class HomeCareAttendanceService {
     return 'IN_APP';
   }
 
+  private async clearOtpIfMatches(
+    assignmentId: string,
+    phase: 'start' | 'end',
+    expectedHash: string
+  ): Promise<void> {
+    await runSerializableTransaction(async (tx) => {
+      const current = await tx.homeCareAttendance.findUnique({ where: { assignmentId } });
+      const hashField = phase === 'start' ? current?.startOtpHash : current?.endOtpHash;
+      if (!current || hashField !== expectedHash) return;
+      await tx.homeCareAttendance.update({
+        where: { assignmentId },
+        data: phase === 'start'
+          ? { startOtpHash: null, startOtpExpiresAt: null }
+          : { endOtpHash: null, endOtpExpiresAt: null },
+      });
+    });
+  }
+
   private async deliverInAppOtp(input: {
     userId: string;
     assignmentId: string;
@@ -182,10 +200,7 @@ export class HomeCareAttendanceService {
         })
       : false;
     if (!delivered) {
-      await prisma.homeCareAttendance.updateMany({
-        where: { assignmentId, startOtpHash: otpHash },
-        data: { startOtpHash: null, startOtpExpiresAt: null },
-      });
+      await this.clearOtpIfMatches(assignmentId, 'start', otpHash);
       throw AppError.serviceUnavailable(
         'Could not deliver the Start OTP to the patient in-app inbox. Please retry.',
         ErrorCodes.SERVICE_UNAVAILABLE
@@ -441,10 +456,7 @@ export class HomeCareAttendanceService {
         })
       : false;
     if (!delivered) {
-      await prisma.homeCareAttendance.updateMany({
-        where: { assignmentId, endOtpHash: otpHash },
-        data: { endOtpHash: null, endOtpExpiresAt: null },
-      });
+      await this.clearOtpIfMatches(assignmentId, 'end', otpHash);
       throw AppError.serviceUnavailable(
         'Could not deliver the End OTP to the patient in-app inbox. Please retry.',
         ErrorCodes.SERVICE_UNAVAILABLE
