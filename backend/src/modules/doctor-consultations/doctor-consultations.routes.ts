@@ -847,6 +847,29 @@ doctorConsultationsRouter.patch(
   }
 );
 
+doctorConsultationsRouter.get(
+  '/me/settings',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const profile = await getVerifiedDoctorProfile(req.user!.id);
+      const settings = await delegate(prisma.doctorConsultationSettings, 'doctorConsultationSettings').findUnique({
+        where: { doctorProfileId: profile.id },
+      }) as any;
+      sendSuccess(res, settings ?? {
+        doctorProfileId: profile.id,
+        videoFeePaise: 0,
+        audioFeePaise: 0,
+        currency: 'INR',
+        maxConcurrentCalls: 1,
+        followUpDays: 3,
+        isLiveConsultationOn: true,
+      }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 doctorConsultationsRouter.post(
   '/me/heartbeat',
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
