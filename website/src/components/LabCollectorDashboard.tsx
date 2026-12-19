@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiClientError } from '../api/client';
 import { labCollectorApi } from '../api/labCollector.api';
 import { useLanguage } from '../context/LanguageContext';
 
