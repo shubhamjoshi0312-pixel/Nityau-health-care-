@@ -4,6 +4,7 @@ import {
   AuditAction,
   HomeCareServiceType,
   HomeCareShiftType,
+  HomeCareGenderPreference,
   StaffAvailabilityStatus,
 } from '@prisma/client';
 import type {
@@ -76,7 +77,8 @@ export class StaffAvailabilityService {
   static async findEligible(
     serviceType: HomeCareServiceType,
     shiftType: HomeCareShiftType,
-    serviceDate: string
+    serviceDate: string,
+    genderPreference: HomeCareGenderPreference = HomeCareGenderPreference.ANY
   ): Promise<StaffAvailabilityResponse[]> {
     const records = await prisma.staffAvailability.findMany({
       where: {
@@ -91,14 +93,27 @@ export class StaffAvailabilityService {
 
     const eligible: StaffAvailabilityResponse[] = [];
     for (const r of records) {
-      const [staffUser, existingAssignments] = await Promise.all([
+      const [staffUser, nurseProfile, existingAssignments] = await Promise.all([
         prisma.user.findUnique({ where: { id: r.staffUserId } }),
+        prisma.nursingStaffProfile.findUnique({ where: { userId: r.staffUserId } }),
         prisma.homeCareAssignment.findMany({
           where: { availabilityId: r.id },
         }),
       ]);
 
-      if (staffUser && !staffUser.isActive) {
+      if (
+        !staffUser ||
+        !staffUser.isActive ||
+        !nurseProfile ||
+        nurseProfile.verificationStatus !== 'VERIFIED' ||
+        !['ANM', 'GNM', 'BSC_NURSING'].includes(nurseProfile.qualification) ||
+        nurseProfile.governmentIdStatus !== 'VERIFIED' ||
+        nurseProfile.policeVerificationStatus !== 'VERIFIED' ||
+        !nurseProfile.registrationExpiryDate ||
+        nurseProfile.registrationExpiryDate.getTime() <= Date.now() ||
+        (genderPreference !== HomeCareGenderPreference.ANY &&
+          nurseProfile.gender !== genderPreference)
+      ) {
         continue;
       }
 
