@@ -3,10 +3,10 @@ import { apiRequest } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 
 type LiveStatus = 'ONLINE' | 'BUSY' | 'OFFLINE';
-type DoctorPublicProfile = {
+type DoctorConsultationSettings = {
   videoFeePaise: number;
   audioFeePaise: number;
-  availability: LiveStatus;
+  isLiveConsultationOn: boolean;
 };
 type DoctorAvailability = {
   status: LiveStatus;
@@ -33,7 +33,7 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
     setError(null);
     try {
       const [profile, availability] = await Promise.all([
-        apiRequest<DoctorPublicProfile>(`/doctors/${doctorProfileId}`),
+        apiRequest<DoctorConsultationSettings>('/doctors/me/settings'),
         apiRequest<DoctorAvailability>('/doctors/me/availability'),
       ]);
       setVideoFee(String(profile.videoFeePaise / 100));
@@ -94,6 +94,10 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
   };
 
   const changeStatus = async (next: 'ONLINE' | 'OFFLINE') => {
+    if (next === 'ONLINE' && Number(videoFee) <= 0 && Number(audioFee) <= 0) {
+      setError(t('ऑनलाइन होने से पहले कम से कम वीडियो या ऑडियो शुल्क सहेजें।', 'Save a positive video or audio fee before going online.'));
+      return;
+    }
     setBusy(true); setError(null); setNotice(null);
     try {
       const result = await apiRequest<DoctorAvailability>('/doctors/me/availability', {
@@ -154,12 +158,12 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
               <div className="form-group">
                 <label htmlFor="doctor-video-fee" className="form-label">{t('वीडियो कॉल शुल्क (₹)', 'Video call fee (₹)')}</label>
                 <input id="doctor-video-fee" className="form-input" type="number" min="0" step="0.01" max="1000000" value={videoFee} onChange={(e) => setVideoFee(e.target.value)} required />
-                <small>{inr(Math.round(Number(videoFee || 0) * 100))}</small>
+                <small>{inr(Math.round(Number(videoFee || 0) * 100))} {Number(videoFee) === 0 ? t('यह विकल्प बंद रहेगा', 'This option will be unavailable') : ''}</small>
               </div>
               <div className="form-group">
                 <label htmlFor="doctor-audio-fee" className="form-label">{t('ऑडियो कॉल शुल्क (₹)', 'Audio call fee (₹)')}</label>
                 <input id="doctor-audio-fee" className="form-input" type="number" min="0" step="0.01" max="1000000" value={audioFee} onChange={(e) => setAudioFee(e.target.value)} required />
-                <small>{inr(Math.round(Number(audioFee || 0) * 100))}</small>
+                <small>{inr(Math.round(Number(audioFee || 0) * 100))} {Number(audioFee) === 0 ? t('यह विकल्प बंद रहेगा', 'This option will be unavailable') : ''}</small>
               </div>
             </div>
             <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t('सहेज रहे हैं…', 'Saving…') : t('शुल्क सहेजें', 'Save Fees')}</button>
