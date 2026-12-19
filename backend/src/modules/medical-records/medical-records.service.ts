@@ -1830,10 +1830,16 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
     }
     const now = new Date();
-    await prisma.labCollectorAssignment!.update({
-      where: { id: assignmentId },
+    const consentUpdated = await prisma.labCollectorAssignment!.updateMany({
+      where: {
+        id: assignmentId,
+        staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+        status: { in: ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
+        trackingStoppedAt: null,
+      },
       data: input.granted ? { collectorLocationConsentAt: now } : { collectorLocationConsentAt: null },
     });
+    if (consentUpdated.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Collector approval or assignment changed. Refresh and try again.', 409);
     if (!input.granted) {
       await prisma.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId } });
     }
@@ -1867,6 +1873,7 @@ export class MedicalRecordsService {
         where: {
           id: assignmentId,
           collectorLocationConsentAt: assignment.collectorLocationConsentAt,
+          staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
           status: { in: ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
           trackingStoppedAt: null,
         },
@@ -1923,7 +1930,12 @@ export class MedicalRecordsService {
 
     await prisma.$transaction(async (tx) => {
       const changed = await tx.labCollectorAssignment!.updateMany({
-        where: { id: assignmentId, status: assignment.status, trackingStoppedAt: null },
+        where: {
+          id: assignmentId,
+          status: assignment.status,
+          trackingStoppedAt: null,
+          staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+        },
         data,
       });
       if (changed.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
