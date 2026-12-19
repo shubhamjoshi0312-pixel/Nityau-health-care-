@@ -2373,6 +2373,9 @@ export class MarketplaceService {
           if (service.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP || partner.partnerCategory !== PartnerCategory.LABORATORY) {
             throw new AppError('Period-based scheduling is available only for laboratory sample-pickup services.', 400, ErrorCodes.VALIDATION_ERROR);
           }
+          if (partner.servicePincode !== input.servicePinCode) {
+            throw new AppError('The selected laboratory does not serve this PIN code.', 409, ErrorCodes.CONFLICT);
+          }
           const dateText = input.scheduledDate!;
           const period = input.schedulePeriod!;
           const windows: Record<string, [string, string]> = {
