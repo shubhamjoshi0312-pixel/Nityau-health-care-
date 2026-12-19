@@ -1654,50 +1654,86 @@ export class MedicalRecordsService {
     });
     if (!membership) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Collector is not an active, approved member of this laboratory.', 403);
     try {
-      const existing = await prisma.labCollectorAssignment!.findUnique({ where: { bookingId } });
-      let assignment: any;
-      if (existing) {
-        if (!['DECLINED', 'CANCELLED', 'EXPIRED'].includes(existing.status)) {
-          throw new AppError(ErrorCodes.CONFLICT, 'This booking already has an active or completed collector assignment.', 409);
-        }
-        const reopened = await prisma.labCollectorAssignment!.updateMany({
-          where: { id: existing.id, status: existing.status, trackingStoppedAt: existing.trackingStoppedAt },
-          data: {
+      const assignment = await prisma.$transaction(async (tx) => {
+        const existing = await tx.labCollectorAssignment!.findUnique({ where: { bookingId } });
+        const activeForStaff = await tx.labCollectorAssignment!.findFirst({
+          where: {
             staffMembershipId: membership.id,
-            assignedByUserId: userId,
-            status: 'ASSIGNED',
-            patientLocationConsentAt: null,
-            patientLocationCiphertext: null,
-            patientLocationRecordedAt: null,
-            collectorLocationConsentAt: null,
-            acceptedAt: null,
-            declinedAt: null,
-            enRouteAt: null,
-            arrivedAt: null,
-            sampleCollectedAt: null,
+            status: { in: ['ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
             trackingStoppedAt: null,
-            pickupOtpHmac: null,
-            pickupOtpCiphertext: null,
-            pickupOtpExpiresAt: null,
-            pickupOtpFailedAttempts: 0,
-            pickupOtpLockedUntil: null,
-            pickupOtpVerifiedAt: null,
-            pickupOtpVerifiedByUserId: null,
           },
         });
-        if (reopened.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh and retry.', 409);
-        await prisma.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId: existing.id } });
-        assignment = await prisma.labCollectorAssignment!.findUnique({
-          where: { id: existing.id },
-          include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
-        });
-      } else {
-        assignment = await prisma.labCollectorAssignment!.create({
-          data: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, assignedByUserId: userId },
-          select: { id: true, bookingId: true, status: true, createdAt: true, staffMembership: { select: { user: { select: { fullName: true } } } } },
-        });
-      }
-      await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignment.id, details: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, action: existing ? 'COLLECTOR_REASSIGNED' : 'COLLECTOR_ASSIGNED' } });
+        if (activeForStaff && activeForStaff.bookingId !== bookingId) {
+          throw new AppError(ErrorCodes.CONFLICT, 'This collector already has an active home collection. Choose another collector.', 409);
+        }
+        let saved: any;
+        if (existing) {
+          if (!['DECLINED', 'CANCELLED', 'EXPIRED'].includes(existing.status)) {
+            throw new AppError(ErrorCodes.CONFLICT, 'This booking already has an active or completed collector assignment.', 409);
+          }
+          const reopened = await tx.labCollectorAssignment!.updateMany({
+            where: { id: existing.id, status: existing.status, trackingStoppedAt: existing.trackingStoppedAt },
+            data: {
+              staffMembershipId: membership.id,
+              assignedByUserId: userId,
+              status: 'ASSIGNED',
+              patientLocationConsentAt: null,
+              patientLocationCiphertext: null,
+              patientLocationRecordedAt: null,
+              collectorLocationConsentAt: null,
+              acceptedAt: null,
+              declinedAt: null,
+              enRouteAt: null,
+              arrivedAt: null,
+              sampleCollectedAt: null,
+              trackingStoppedAt: null,
+              pickupOtpHmac: null,
+              pickupOtpCiphertext: null,
+              pickupOtpExpiresAt: null,
+              pickupOtpFailedAttempts: 0,
+              pickupOtpLockedUntil: null,
+              pickupOtpVerifiedAt: null,
+              pickupOtpVerifiedByUserId: null,
+            },
+          });
+          if (reopened.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh and retry.', 409);
+          await tx.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId: existing.id } });
+          if (existing.staffMembershipId !== membership.id) {
+            await tx.labCollectorAvailability!.updateMany({
+              where: { staffMembershipId: existing.staffMembershipId },
+              data: { status: 'OFFLINE', etaMinutes: null, availableAt: null },
+            });
+          }
+          saved = await tx.labCollectorAssignment!.findUnique({
+            where: { id: existing.id },
+            include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
+          });
+        } else {
+          saved = await tx.labCollectorAssignment!.create({
+            data: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, assignedByUserId: userId },
+            include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
+          });
+        }
+        const now = new Date();
+        const availability = await tx.labCollectorAvailability!.findUnique({ where: { staffMembershipId: membership.id } });
+        const availabilityData = {
+          status: 'BUSY',
+          servicePinCodes: availability?.servicePinCodes?.length
+            ? availability.servicePinCodes
+            : (profile.servicePincode ? [profile.servicePincode] : []),
+          serviceRadiusKm: availability?.serviceRadiusKm ?? profile.serviceRadiusKm ?? 10,
+          etaMinutes: 15,
+          availableAt: new Date(now.getTime() + 15 * 60_000),
+          lastHeartbeatAt: now,
+        };
+        if (availability) {
+          await tx.labCollectorAvailability!.update({ where: { id: availability.id }, data: availabilityData });
+        } else {
+          await tx.labCollectorAvailability!.create({ data: { staffMembershipId: membership.id, ...availabilityData } });
+        }
+        return saved;
+      });
+      await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignment.id, details: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, action: 'COLLECTOR_ASSIGNED' } });
       await notifyPatientForMarketplaceBooking(bookingId, {
         type: 'LAB_COLLECTOR_ASSIGNED',
         titleHi: 'सैंपल कलेक्टर नियुक्त हो गया',
