@@ -15,6 +15,57 @@ interface MyBookingsPageProps {
   onNavigate: (route: AppPageRoute) => void;
 }
 
+const BOOKING_STATUS_LABELS: Record<string, [string, string]> = {
+  PENDING_PAYMENT: ['भुगतान बाकी', 'Payment required'],
+  PAYMENT_SUBMITTED_AWAITING_VERIFICATION: ['भुगतान की जाँच हो रही है', 'Payment being checked'],
+  CONFIRMED: ['बुकिंग पक्की हो गई', 'Booking confirmed'],
+  PARTNER_ACCEPTED: ['पार्टनर ने बुकिंग स्वीकार की', 'Accepted by provider'],
+  IN_PROGRESS: ['सेवा जारी है', 'Service in progress'],
+  SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['सेवा पूरी — आपकी पुष्टि बाकी', 'Service complete — your confirmation needed'],
+  COMPLETED: ['सेवा पूरी हो गई', 'Service completed'],
+  CANCELLED_BY_PATIENT: ['आपने बुकिंग रद्द की', 'Cancelled by you'],
+  CANCELLED_BY_PARTNER: ['पार्टनर ने बुकिंग रद्द की', 'Cancelled by provider'],
+  EXPIRED_UNPAID: ['समय पर भुगतान नहीं हुआ', 'Payment window expired'],
+  REFUND_PENDING: ['रिफंड की प्रक्रिया शुरू है', 'Refund being processed'],
+  REFUNDED: ['रिफंड पूरा हो गया', 'Refund completed'],
+};
+
+const PAYMENT_STATUS_LABELS: Record<string, [string, string]> = {
+  UNPAID: ['भुगतान बाकी', 'Payment due'],
+  PAYMENT_PENDING_VERIFICATION: ['भुगतान की जाँच हो रही है', 'Payment being checked'],
+  PAID_VERIFIED: ['भुगतान की पुष्टि हो गई', 'Payment verified'],
+  CAPTURED_VERIFIED: ['भुगतान की पुष्टि हो गई', 'Payment verified'],
+  PAYMENT_FAILED: ['भुगतान सफल नहीं हुआ', 'Payment not successful'],
+  PAYMENT_REJECTED: ['भुगतान की पुष्टि नहीं हो सकी', 'Payment could not be verified'],
+  REFUND_PENDING: ['रिफंड की प्रक्रिया जारी है', 'Refund in progress'],
+  REFUNDED: ['रिफंड पूरा हो गया', 'Refund completed'],
+};
+
+function getBookingStatusLabel(status: string, hindi: boolean): string {
+  const labels = BOOKING_STATUS_LABELS[status];
+  return labels ? labels[hindi ? 0 : 1] : (hindi ? 'स्थिति अपडेट हो रही है' : 'Status updating');
+}
+
+function getPaymentStatusLabel(status: string, hindi: boolean): string {
+  const labels = PAYMENT_STATUS_LABELS[status];
+  return labels ? labels[hindi ? 0 : 1] : (hindi ? 'भुगतान की स्थिति अपडेट हो रही है' : 'Payment status updating');
+}
+
+function getFriendlyError(err: unknown, hindi: boolean): string {
+  if (err instanceof ApiClientError) {
+    if (err.isNetworkError || err.statusCode === 0) {
+      return hindi ? 'इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।' : 'Please check your internet connection and try again.';
+    }
+    if (err.statusCode === 401) return hindi ? 'आपका सत्र समाप्त हो गया है। कृपया दोबारा लॉगिन करें।' : 'Your session has expired. Please sign in again.';
+    if (err.statusCode === 403) return hindi ? 'इस काम की अनुमति उपलब्ध नहीं है। सहायता के लिए संपर्क करें।' : 'You do not have permission to do this. Please contact support.';
+    if (err.statusCode === 409) return hindi ? 'यह बुकिंग अभी इस काम के लिए उपलब्ध नहीं है। स्थिति ताज़ा करके देखें।' : 'This booking is not ready for that action. Refresh and check its status.';
+    if (err.statusCode === 422 || err.statusCode === 400) return hindi ? 'दी गई जानकारी जाँचें और दोबारा प्रयास करें।' : 'Please check the information and try again.';
+    if (err.statusCode === 429) return hindi ? 'अभी बहुत सारे अनुरोध आ रहे हैं। थोड़ी देर बाद फिर प्रयास करें।' : 'There are too many requests right now. Please try again shortly.';
+    if (err.statusCode >= 500) return hindi ? 'सेवा अभी अस्थायी रूप से उपलब्ध नहीं है। आपका डेटा सुरक्षित है; थोड़ी देर बाद प्रयास करें।' : 'The service is temporarily unavailable. Your information is safe; please try again shortly.';
+  }
+  return hindi ? 'अभी यह काम पूरा नहीं हो सका। कृपया फिर प्रयास करें।' : 'We could not complete that action. Please try again.';
+}
+
 export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) => {
   const { user } = useAuth();
   const { t } = useLanguage();
@@ -45,7 +96,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       setHomeCareBookings(hc);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(getFriendlyError(err, true));
       } else {
         setErrorMsg(
           t(
@@ -192,12 +243,12 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           </button>
           <div>
             <h1 style={{ fontSize: '1.35rem', margin: 0 }}>
-              {t('मेरी बुकिंग, UTR भुगतान और सेवा OTP', 'My Bookings, Manual UTR Payments & Completion OTP')}
+              {t('मेरी बुकिंग, UTR भुगतान और सेवा OTP', 'My Bookings, Payments & Service Confirmation')}
             </h1>
             <span style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
               {t(
-                'वास्तविक समय बुकिंग स्थिति, मैनुअल UTR सत्यापन और 6-अंकीय पूर्णता OTP',
-                'Live booking status from PostgreSQL, truthful manual UTR verification status, and 6-digit completion OTP'
+                'अपनी बुकिंग, भुगतान और सेवा की स्थिति यहाँ देखें।',
+                'View your booking, payment and service updates in one place.'
               )}
             </span>
           </div>
@@ -321,7 +372,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                     <article key={b.id} className="card">
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.75rem' }}>
-                          <span className="badge badge-gold">{b.bookingStatus}</span>
+                          <span className="badge badge-gold">{getBookingStatusLabel(b.bookingStatus, true)}</span>
                           <span
                             className={`badge ${
                               b.paymentStatus === 'CAPTURED_VERIFIED'
@@ -329,7 +380,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                                 : 'badge-warning'
                             }`}
                           >
-                            {t('भुगतान:', 'Payment:')} {b.paymentStatus}
+                            {t('भुगतान:', 'Payment:')} {getPaymentStatusLabel(b.paymentStatus, true)}
                           </span>
                         </div>
 
@@ -366,15 +417,15 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                             {b.latestPayment.externalReferenceUtr}
                             <br />
                             <strong>{t('सत्यापन स्थिति:', 'UTR Verification Status:')}</strong>{' '}
-                            {b.latestPayment.verificationStatus}
+                            {b.latestPayment.verificationStatus === 'PENDING' ? t('जाँच बाकी', 'Under review') : b.latestPayment.verificationStatus === 'VERIFIED' ? t('पुष्टि हो गई', 'Verified') : b.latestPayment.verificationStatus === 'REJECTED' ? t('पुष्टि नहीं हुई', 'Not verified') : t('स्थिति अपडेट हो रही है', 'Status updating')}
                           </div>
                         )}
 
                         {isServiceInProgress && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
                             {t(
-                              'सेवा वर्तमान में प्रगति पर (IN_PROGRESS) है। प्रदाता द्वारा सेवा पूर्ण चिह्नित करने के बाद आपका 6-अंकीय पूर्णता OTP और पुष्टि विकल्प सक्रिय हो जाएगा।',
-                              'Service is currently IN_PROGRESS. Your 6-digit completion OTP and confirmation button will unlock once the provider marks the service completed.'
+                              'आपकी सेवा जारी है। प्रदाता के सेवा पूरी करने के बाद पुष्टि का विकल्प दिखाई देगा।',
+                              'Your service is in progress. You can confirm it after the provider marks it complete.'
                             )}
                           </div>
                         )}
@@ -432,7 +483,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                             <small style={{ color: 'var(--nitya-text-secondary)', display: 'block', marginTop: '0.35rem' }}>
                               {t(
                                 'नोट: UTR जमा करने के बाद स्थिति PAYMENT_SUBMITTED_AWAITING_VERIFICATION रहेगी जब तक वित्त एडमिन सत्यापित न करे।',
-                                'Note: Submitting UTR sets status to PAYMENT_SUBMITTED_AWAITING_VERIFICATION until verified by Finance Admin.'
+                                'Your booking will remain under review until the payment is verified.'
                               )}
                             </small>
                           </div>
