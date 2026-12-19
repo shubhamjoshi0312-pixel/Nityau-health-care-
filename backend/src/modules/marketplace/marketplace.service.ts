@@ -2299,7 +2299,7 @@ export class MarketplaceService {
         let slot: any = null;
         let persistedSchedulePeriod: SchedulePeriod | null = input.schedulePeriod as SchedulePeriod | undefined ?? null;
         let persistedScheduledDate: Date | null = input.scheduledDate
-          ? new Date(`${input.scheduledDate}T00:00:00+05:30`)
+          ? new Date(`${input.scheduledDate}T00:00:00.000Z`)
           : null;
 
         if (bookingMode === MarketplaceBookingMode.INSTANT) {
@@ -2328,13 +2328,13 @@ export class MarketplaceService {
           const slotStartTime = new Date(Math.ceil((now.getTime() + etaMinutes * 60_000) / 300_000) * 300_000);
           const slotEndTime = new Date(slotStartTime.getTime() + 60 * 60_000);
           slot = await tx.partnerAvailabilitySlot.findFirst({
-            where: { partnerProfileId: partner.id, serviceCatalogId: service.id, slotStartTime, slotEndTime, isSystemGenerated: true },
+            where: { partnerProfileId: partner.id, slotStartTime, slotEndTime, isSystemGenerated: true },
           });
           if (!slot) {
             slot = await tx.partnerAvailabilitySlot.create({
               data: {
                 partnerProfileId: partner.id,
-                serviceCatalogId: service.id,
+                serviceCatalogId: null,
                 slotStartTime,
                 slotEndTime,
                 maxConcurrentCapacity: onlineStaff.length,
