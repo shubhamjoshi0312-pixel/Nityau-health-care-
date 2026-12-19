@@ -487,4 +487,78 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
     assert.strictEqual(invalidActionRes.status, 422);
     assert.strictEqual(invalidActionRes.body.error.code, 'VALIDATION_ERROR');
   });
+  test('Nursing verification queue rejects invalid filters and blocks non-nursing or expired profiles', async () => {
+    const { superAdminToken, superAdminId } = await bootstrapAndLoginSuperAdmin();
+
+    testPrismaAdapter.seedTestUser({
+      id: 'gda-review-user',
+      mobile: '9900000091',
+      role: UserRole.GDA,
+      fullName: 'GDA Candidate',
+      isActive: true,
+    });
+    testPrismaAdapter.seedNursingStaffProfile({
+      id: 'gda-review-profile',
+      userId: 'gda-review-user',
+      gender: 'FEMALE',
+      qualification: 'GNM',
+      registrationAuthority: 'Rajasthan Nursing Council',
+      registrationNumberHash: 'gda-review-hash',
+      registrationNumberMasked: '******7890',
+      registrationExpiryDate: new Date('2036-01-01T00:00:00.000Z'),
+      governmentIdStatus: 'VERIFIED',
+      policeVerificationStatus: 'VERIFIED',
+      verificationStatus: 'PENDING_REVIEW',
+    });
+
+    const invalidFilter = await request(app)
+      .get('/api/v1/admin/nursing-profiles?status=NOT_A_STATUS')
+      .set('Authorization', `Bearer ${superAdminToken}`);
+    assert.strictEqual(invalidFilter.status, 422);
+
+    const wrongRoleReview = await request(app)
+      .patch('/api/v1/admin/nursing-profiles/gda-review-user/review')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({ decision: 'VERIFIED' });
+    assert.strictEqual(wrongRoleReview.status, 409);
+    assert.match(wrongRoleReview.body.error.message, /Only registered nursing roles/);
+
+    testPrismaAdapter.seedTestUser({
+      id: 'expired-nurse-user',
+      mobile: '9900000092',
+      role: UserRole.STAFF_NURSE,
+      fullName: 'Expired Nurse',
+      isActive: true,
+    });
+    testPrismaAdapter.seedNursingStaffProfile({
+      id: 'expired-nurse-profile',
+      userId: 'expired-nurse-user',
+      gender: 'FEMALE',
+      qualification: 'GNM',
+      registrationAuthority: 'Rajasthan Nursing Council',
+      registrationNumberHash: 'expired-nurse-hash',
+      registrationNumberMasked: '******1234',
+      registrationExpiryDate: new Date('2020-01-01T00:00:00.000Z'),
+      governmentIdStatus: 'VERIFIED',
+      policeVerificationStatus: 'VERIFIED',
+      verificationStatus: 'PENDING_REVIEW',
+    });
+
+    const expiredReview = await request(app)
+      .patch('/api/v1/admin/nursing-profiles/expired-nurse-user/review')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({ decision: 'VERIFIED' });
+    assert.strictEqual(expiredReview.status, 409);
+    assert.match(expiredReview.body.error.message, /cannot be verified until ID/);
+
+    const clinicalAdminForbidden = await request(app)
+      .get('/api/v1/admin/nursing-profiles')
+      .set('Authorization', `Bearer ${(await request(app).post('/api/v1/auth/login').send({
+        mobile: '9900000099',
+        password: 'NotARealPassword123!',
+      })).body.data?.accessToken ?? ''}`);
+    assert.ok([401, 403].includes(clinicalAdminForbidden.status));
+    assert.ok(superAdminId);
+  });
+
 });
