@@ -279,6 +279,9 @@ export const createMarketplaceBookingSchema = z
     if (input.bookingMode === 'SCHEDULED' && !input.availabilitySlotId && (!input.schedulePeriod || !input.scheduledDate)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['schedulePeriod'], message: 'Choose a schedule period and date.' });
     }
+    if (input.bookingMode === 'SCHEDULED' && !input.availabilitySlotId && !input.servicePinCode) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['servicePinCode'], message: 'A valid service PIN code is required for period-based home collection.' });
+    }
     if (input.bookingMode === 'INSTANT' && (input.schedulePeriod || input.scheduledDate)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['bookingMode'], message: 'Instant bookings cannot include a scheduled period.' });
     }
