@@ -365,6 +365,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         ...existing,
         ...(data.mobile !== undefined ? { mobile: data.mobile } : {}),
         ...(data.fullName !== undefined ? { fullName: data.fullName } : {}),
+        ...(data.preferredLocale !== undefined ? { preferredLocale: data.preferredLocale } : {}),
         ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
         ...(data.lastLoginAt !== undefined ? { lastLoginAt: data.lastLoginAt } : {}),
         ...(data.passwordHash !== undefined ? { passwordHash: data.passwordHash } : {}),
