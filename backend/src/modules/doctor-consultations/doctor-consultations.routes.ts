@@ -341,6 +341,66 @@ doctorConsultationsRouter.get(
   }
 );
 
+/**
+ * Patients may cancel only an unpaid intent. Once a trusted provider authorizes
+ * payment, cancellation must go through the payment lifecycle (void/refund), so
+ * this endpoint deliberately refuses those states.
+ */
+doctorConsultationsRouter.post(
+  '/consultations/:consultationId/cancel',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const patient = await prisma.patient.findUnique({ where: { userId: req.user!.id } });
+      if (!patient) throw AppError.notFound('Patient profile was not found.');
+      const consultationId = String(req.params.consultationId);
+      const now = new Date();
+
+      await prisma.$transaction(async (tx) => {
+        const changed = await delegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
+          where: {
+            id: consultationId,
+            patientId: patient.id,
+            status: 'PAYMENT_PENDING',
+            expiresAt: { gt: now },
+          },
+          data: {
+            status: 'PATIENT_CANCELLED',
+            endedAt: now,
+            failureReason: 'Patient cancelled before payment authorization.',
+          },
+        });
+        if (changed.count !== 1) {
+          throw AppError.conflict('This request can no longer be cancelled here. If payment was made, contact support for a verified payment review.');
+        }
+
+        await delegate(tx.consultationEvent, 'consultationEvent').create({
+          data: {
+            consultationId,
+            eventType: 'PATIENT_CANCELLED',
+            actorUserId: req.user!.id,
+            metadata: { cancelledAt: now.toISOString(), beforePaymentAuthorization: true },
+          },
+        });
+        await delegate(tx.consultationOutboxEvent, 'consultationOutboxEvent').create({
+          data: {
+            dedupeKey: `consultation:${consultationId}:patient-cancelled`,
+            aggregateType: 'DOCTOR_CONSULTATION',
+            aggregateId: consultationId,
+            eventType: 'PATIENT_CANCELLED',
+            payload: { consultationId, patientId: patient.id },
+          },
+        });
+      }, { isolationLevel: 'Serializable', timeout: 10000 });
+
+      sendSuccess(res, { id: consultationId, status: 'PATIENT_CANCELLED' }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 doctorConsultationsRouter.use(authenticateToken, requireRole(UserRole.DOCTOR));
 
 doctorConsultationsRouter.get(
