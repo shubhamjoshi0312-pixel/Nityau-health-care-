@@ -185,7 +185,7 @@ fun StaffConsoleScreen(
       )
     },
     floatingActionButton = {
-      if (showLocalDemoSandboxSections && authorizedScopeId != null) {
+      if (showLocalDemoSandboxSections && authorizedScopeId != null && staffRole != "PHLEBOTOMIST") {
         ExtendedFloatingActionButton(
           onClick = { showAddTaskDialog = true },
           containerColor = StaffNavy,
@@ -227,7 +227,31 @@ fun StaffConsoleScreen(
         )
       }
 
-      if (showLocalDemoSandboxSections) {
+      if (staffRole == "PHLEBOTOMIST") {
+        item(key = "lab_collector_dashboard") {
+          if (isServerSessionActive) {
+            LabCollectorDashboardSection(
+              isHindi = isHindi,
+              backendClient = backendClient,
+              onSessionExpired = onLogout
+            )
+          } else {
+            Card(
+              modifier = Modifier.fillMaxWidth(),
+              colors = CardDefaults.cardColors(containerColor = CardWhite)
+            ) {
+              Text(
+                text = if (isHindi) "कलेक्टर की बुकिंग देखने के लिए अपने सत्यापित खाते से लॉगिन करें।"
+                  else "Sign in to your verified account to view collector assignments.",
+                modifier = Modifier.padding(16.dp),
+                color = TextMuted
+              )
+            }
+          }
+        }
+      }
+
+      if (showLocalDemoSandboxSections && staffRole != "PHLEBOTOMIST") {
         // Prominent Local Demo & Patient Data Protection Banner
         item {
           Card(
