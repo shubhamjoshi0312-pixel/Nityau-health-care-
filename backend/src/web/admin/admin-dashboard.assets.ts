@@ -2065,7 +2065,6 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       paymentsRefresh.disabled = true;
       try {
         await loadMarketplaceOperations();
-        showInlineAlert('marketplace-feedback', 'भुगतान सूची अपडेट हो गई है।', 'success');
       } finally {
         paymentsRefresh.disabled = false;
       }
