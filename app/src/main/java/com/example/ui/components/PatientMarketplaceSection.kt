@@ -159,6 +159,10 @@ fun PatientMarketplaceSection(
 
   var selectedCatalogItemForBooking by remember { mutableStateOf<RemoteMarketplaceCatalogItemDto?>(null) }
   var selectedSlotIdForBooking by remember { mutableStateOf<String?>(null) }
+  var liveAvailabilityByPartner by remember { mutableStateOf<Map<String, RemoteLabCollectionAvailabilityDto>>(emptyMap()) }
+  var selectedBookingMode by remember { mutableStateOf("SCHEDULED") }
+  var selectedSchedulePeriod by remember { mutableStateOf("MORNING") }
+  var scheduledDateInput by remember { mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(1).toString()) }
   var bookingAddressInput by remember { mutableStateOf("") }
   var bookingClinicalNotesInput by remember { mutableStateOf("") }
 
@@ -198,6 +202,14 @@ fun PatientMarketplaceSection(
             )
           } else {
             RemoteResourceState.Success(catRes.data, catRes.requestId)
+          }
+          if (categoryOverride == MarketplacePartnerCategory.LABORATORY.apiCode && pincodeFilterInput.trim().isNotEmpty()) {
+            when (val liveRes = resolvedRepository.getLabCollectionAvailability(pincodeFilterInput.trim())) {
+              is BackendApiResult.Success -> liveAvailabilityByPartner = liveRes.data.associateBy { it.partnerProfileId }
+              else -> liveAvailabilityByPartner = emptyMap()
+            }
+          } else {
+            liveAvailabilityByPartner = emptyMap()
           }
         }
         is BackendApiResult.OfflineMode -> {
@@ -769,7 +781,37 @@ fun PatientMarketplaceSection(
                     color = TealPrimary
                   )
 
-                  if (itemSlots.isEmpty()) {
+                  if (svc.deliveryMode == "SAMPLE_PICKUP" && partner.partnerCategory == "LABORATORY") {
+                    val live = liveAvailabilityByPartner[partner.id]
+                    Text(
+                      text = when (live?.status) {
+                        "ONLINE" -> if (isHindi) "🟢 स्टाफ ऑनलाइन • लगभग ${live.etaMinutes ?: 30} मिनट" else "🟢 Staff online • about ${live.etaMinutes ?: 30} min"
+                        "BUSY" -> if (isHindi) "🟡 स्टाफ व्यस्त • लगभग ${live.freeInMinutes ?: 15} मिनट में उपलब्ध" else "🟡 Staff busy • free in about ${live.freeInMinutes ?: 15} min"
+                        else -> if (isHindi) "⚪ अभी ऑफलाइन • बाद में बुकिंग उपलब्ध" else "⚪ Offline now • scheduling available"
+                      },
+                      fontSize = 11.sp,
+                      color = if (live?.status == "ONLINE") SuccessGreen else WarningAmber
+                    )
+                    Button(
+                      enabled = live?.canSchedule == true || live?.canInstant == true,
+                      onClick = {
+                        selectedCatalogItemForBooking = item
+                        selectedSlotIdForBooking = null
+                        selectedBookingMode = "SCHEDULED"
+                        selectedSchedulePeriod = "MORNING"
+                        scheduledDateInput = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(1).toString()
+                      },
+                      colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                      shape = RoundedCornerShape(8.dp),
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_select_service_btn_${svc.id}")
+                    ) {
+                      Text(
+                        text = if (isHindi) "कलेक्शन विकल्प चुनें (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})" else "Choose Collection (${BackendMarketplaceRepository.formatPaiseToInr(svc.totalIndicativePricePaise)})",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                      )
+                    }
+                  } else if (itemSlots.isEmpty()) {
                     Text(
                       text = if (isHindi) "वर्तमान में कोई खुला समय स्लॉट उपलब्ध नहीं है।" else "No open availability slots currently published.",
                       fontSize = 11.sp,
@@ -788,6 +830,7 @@ fun PatientMarketplaceSection(
                       onClick = {
                         selectedCatalogItemForBooking = item
                         selectedSlotIdForBooking = itemSlots.first().id
+                        selectedBookingMode = "SCHEDULED"
                       },
                       colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                       shape = RoundedCornerShape(8.dp),
@@ -815,6 +858,8 @@ fun PatientMarketplaceSection(
         val svc = selectedItem.service
         val partner = selectedItem.partner
         val requiresAddress = svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")
+        val isHybridLabCollection = svc.deliveryMode == "SAMPLE_PICKUP" && partner.partnerCategory == "LABORATORY"
+        val liveCollection = liveAvailabilityByPartner[partner.id]
         Card(
           shape = RoundedCornerShape(12.dp),
           colors = CardDefaults.cardColors(containerColor = TealLight),
@@ -848,29 +893,65 @@ fun PatientMarketplaceSection(
               color = TextDark
             )
 
-            // Slot selection chips
-            Text(
-              text = if (isHindi) "उपलब्ध समय स्लॉट चुनें:" else "Select Availability Slot:",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = TextDark
-            )
-            Row(
-              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              selectedItem.availableSlots.forEach { slot ->
+            if (isHybridLabCollection) {
+              Text(if (isHindi) "सैंपल कब लेना है?" else "When should we collect your sample?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextDark)
+              if (liveCollection?.canInstant == true) {
                 FilterChip(
-                  selected = selectedSlotIdForBooking == slot.id,
-                  onClick = { selectedSlotIdForBooking = slot.id },
-                  label = {
-                    Text(
-                      "${slot.slotStartTime.take(16)} (${slot.remainingCapacity} left)",
-                      fontSize = 12.sp
-                    )
-                  },
-                  modifier = Modifier.testTag("marketplace_slot_chip_${slot.id}")
+                  selected = selectedBookingMode == "INSTANT",
+                  onClick = { selectedBookingMode = "INSTANT"; selectedSlotIdForBooking = null },
+                  label = { Text(if (isHindi) "🟢 अभी बुलाएँ • लगभग ${liveCollection.etaMinutes ?: 30} मिनट" else "🟢 Live now • about ${liveCollection.etaMinutes ?: 30} min") }
                 )
+              }
+              FilterChip(
+                selected = selectedBookingMode == "SCHEDULED",
+                onClick = { selectedBookingMode = "SCHEDULED"; selectedSlotIdForBooking = null },
+                label = { Text(if (isHindi) "🟡 कल / बाद में" else "🟡 Schedule for later") }
+              )
+              if (selectedBookingMode == "SCHEDULED") {
+                OutlinedTextField(
+                  value = scheduledDateInput,
+                  onValueChange = { scheduledDateInput = it.filter { ch -> ch.isDigit() || ch == '-' }.take(10) },
+                  label = { Text(if (isHindi) "तारीख (YYYY-MM-DD)" else "Date (YYYY-MM-DD)") },
+                  singleLine = true,
+                  modifier = Modifier.fillMaxWidth()
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  listOf("MORNING", "AFTERNOON", "EVENING").forEach { period ->
+                    FilterChip(
+                      selected = selectedSchedulePeriod == period,
+                      onClick = { selectedSchedulePeriod = period },
+                      label = {
+                        Text(when (period) {
+                          "MORNING" -> if (isHindi) "सुबह (खाली पेट)" else "Morning (fasting)"
+                          "AFTERNOON" -> if (isHindi) "दोपहर" else "Afternoon"
+                          else -> if (isHindi) "शाम" else "Evening"
+                        })
+                      }
+                    )
+                  }
+                }
+              } else {
+                Text(if (isHindi) "अनुमानित पहुँचने का समय: ${liveCollection?.etaMinutes ?: 30} मिनट" else "Estimated arrival: ${liveCollection?.etaMinutes ?: 30} minutes", color = SuccessGreen, fontSize = 11.sp)
+              }
+            } else {
+              Text(
+                text = if (isHindi) "उपलब्ध समय स्लॉट चुनें:" else "Select Availability Slot:",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextDark
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                selectedItem.availableSlots.forEach { slot ->
+                  FilterChip(
+                    selected = selectedSlotIdForBooking == slot.id,
+                    onClick = { selectedSlotIdForBooking = slot.id },
+                    label = { Text("${slot.slotStartTime.take(16)} (${slot.remainingCapacity} left)", fontSize = 12.sp) },
+                    modifier = Modifier.testTag("marketplace_slot_chip_${slot.id}")
+                  )
+                }
               }
             }
 
@@ -900,13 +981,17 @@ fun PatientMarketplaceSection(
               modifier = Modifier.fillMaxWidth().testTag("marketplace_booking_notes_input")
             )
 
-            suspend fun executeConfirmedMarketplaceBooking(slotId: String) {
+            suspend fun executeConfirmedMarketplaceBooking(slotId: String?) {
               isSubmittingAction = true
               val res = resolvedRepository.createBooking(
                 CreateMarketplaceBookingInput(
                   partnerProfileId = partner.id,
                   serviceCatalogId = svc.id,
-                  availabilitySlotId = slotId,
+                  availabilitySlotId = if (isHybridLabCollection) null else slotId,
+                  bookingMode = if (isHybridLabCollection) selectedBookingMode else "SCHEDULED",
+                  servicePinCode = if (isHybridLabCollection && selectedBookingMode == "INSTANT") pincodeFilterInput.trim() else null,
+                  schedulePeriod = if (isHybridLabCollection && selectedBookingMode == "SCHEDULED") selectedSchedulePeriod else null,
+                  scheduledDate = if (isHybridLabCollection && selectedBookingMode == "SCHEDULED") scheduledDateInput else null,
                   patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() },
                   clinicalNotes = bookingClinicalNotesInput.trim().takeIf { it.isNotEmpty() }
                 )
@@ -958,7 +1043,8 @@ fun PatientMarketplaceSection(
                 dataSharedSummaryEn = "Data shared: Patient name/contact, selected service (${svc.serviceNameEn}), address, and optional clinical notes. You can withdraw this consent anytime.",
                 dataSharedSummaryHi = "साझा डेटा: मरीज का नाम/संपर्क, चयनित सेवा (${svc.serviceNameHi.ifBlank { svc.serviceNameEn }}), सेवा का पता और ऐच्छिक क्लिनिकल नोट्स। आप इस सहमति को कभी भी वापस ले सकते हैं।",
                 onGrantConsent = {
-                  val slotId = selectedSlotIdForBooking ?: run {
+                  val slotId = if (isHybridLabCollection) null else selectedSlotIdForBooking
+                  if (!isHybridLabCollection && slotId == null) {
                     showMarketplaceConsentDialog = false
                     return@ServicePurposeConsentDialog
                   }
@@ -1039,7 +1125,16 @@ fun PatientMarketplaceSection(
               }
               Button(
                 onClick = {
-                  val slotId = selectedSlotIdForBooking ?: return@Button
+                  val slotId = if (isHybridLabCollection) null else selectedSlotIdForBooking
+                  if (!isHybridLabCollection && slotId == null) return@Button
+                  if (isHybridLabCollection && selectedBookingMode == "INSTANT" && liveCollection?.canInstant != true) {
+                    actionFeedbackBanner = false to (if (isHindi) "अभी स्टाफ उपलब्ध नहीं है। बाद का समय चुनें।" else "No collector is online now. Choose a later period.")
+                    return@Button
+                  }
+                  if (isHybridLabCollection && selectedBookingMode == "SCHEDULED" && (scheduledDateInput.length != 10 || scheduledDateInput[4] != '-' || scheduledDateInput[7] != '-')) {
+                    actionFeedbackBanner = false to (if (isHindi) "सही तारीख दर्ज करें।" else "Enter a valid date.")
+                    return@Button
+                  }
                   if (requiresAddress && bookingAddressInput.trim().length < 5) {
                     actionFeedbackBanner = false to (if (isHindi) "घर पर सेवा के लिए पूरा पता लिखें।" else "Enter the complete service address for a home visit or delivery.")
                     return@Button
@@ -1062,7 +1157,7 @@ fun PatientMarketplaceSection(
                     }
                   }
                 },
-                enabled = !isSubmittingAction && selectedSlotIdForBooking != null,
+                enabled = !isSubmittingAction && (if (isHybridLabCollection) { if (selectedBookingMode == "INSTANT") liveCollection?.canInstant == true else liveCollection?.canSchedule == true } else selectedSlotIdForBooking != null),
                 colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
                 modifier = Modifier.weight(1.4f).testTag("marketplace_confirm_booking_btn")
               ) {
