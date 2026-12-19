@@ -392,6 +392,26 @@ medicalRecordsRouter.get(
 );
 
 medicalRecordsRouter.post(
+  '/collector/lab-assignments/:assignmentId/specimens/scan',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await medicalRecordsService.scanCollectorSpecimenBarcode(req.user!.id, req.user!.role, req.params.assignmentId, req.body)); }
+    catch (err) { next(err); }
+  }
+);
+
+medicalRecordsRouter.get(
+  '/partner/lab-bookings/:bookingId/specimens',
+  authenticateToken,
+  requireRole(UserRole.LAB_PARTNER),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await medicalRecordsService.listLabSpecimensForBooking(req.user!.id, req.user!.role, req.params.bookingId)); }
+    catch (err) { next(err); }
+  }
+);
+
+medicalRecordsRouter.post(
   '/collector/lab-assignments/:assignmentId/respond',
   authenticateToken,
   requireRole(UserRole.PHLEBOTOMIST),
