@@ -2822,7 +2822,22 @@ export class MedicalRecordsService {
       }
     }
     if (input.sampleType && input.sampleType !== sampleTracking.sampleType) {
-      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report sample type does not match the tracked sample.', 422);
+      const reportSpecimen = input.sampleBarcode
+        ? await prisma.labSampleSpecimen!.findFirst({
+            where: { bookingId: booking.id, barcode: input.sampleBarcode.trim().toUpperCase() },
+            select: { specimenType: true },
+          })
+        : null;
+      const specimenSampleType = reportSpecimen
+        ? reportSpecimen.specimenType === 'URINE'
+          ? 'URINE'
+          : ['EDTA', 'SERUM', 'FLUORIDE'].includes(reportSpecimen.specimenType)
+            ? 'BLOOD'
+            : 'OTHER'
+        : null;
+      if (specimenSampleType !== input.sampleType) {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report sample type does not match the tracked specimen.', 422);
+      }
     }
 
 
