@@ -1210,6 +1210,23 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage1Retry.status, 200);
     assert.equal(stage1Retry.body.data.eventHistory.length, 1);
 
+    // Same status with a different barcode is not an idempotent retry and must conflict.
+    const conflictingSameStatus = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90099',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(conflictingSameStatus.status, 409);
+
     // Barcode uniqueness: Booking 2 cannot reuse barcode NA-BC-90001 -> 409 CONFLICT
     const duplicateBarcodeRes = await sendRequest(
       baseUrl,
