@@ -1783,6 +1783,7 @@ export class MedicalRecordsService {
     });
     return specimens.map((row: any) => ({
       id: row.id,
+      bookingId: row.bookingId,
       barcode: row.barcode,
       specimenType: row.specimenType,
       status: row.status,
@@ -2344,6 +2345,7 @@ export class MedicalRecordsService {
     });
     const specimenSummary = specimens.map((specimen: any) => ({
       id: specimen.id,
+      bookingId: specimen.bookingId,
       barcode: specimen.barcode,
       specimenType: specimen.specimenType,
       status: specimen.status,
