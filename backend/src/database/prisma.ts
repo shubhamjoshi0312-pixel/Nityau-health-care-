@@ -504,6 +504,17 @@ export interface DatabaseClient {
   labSampleTracking: MarketplaceModelDelegate;
   labClinicalReview: MarketplaceModelDelegate;
   patientNotification: MarketplaceModelDelegate;
+  doctorConsultationSettings?: MarketplaceModelDelegate;
+  doctorLiveAvailability?: MarketplaceModelDelegate;
+  doctorAvailabilitySlot?: MarketplaceModelDelegate;
+  doctorConsultation?: MarketplaceModelDelegate;
+  consultationPayment?: MarketplaceModelDelegate;
+  consultationLedgerEntry?: MarketplaceModelDelegate;
+  consultationEvent?: MarketplaceModelDelegate;
+  consultationPrescription?: MarketplaceModelDelegate;
+  consultationPrescriptionItem?: MarketplaceModelDelegate;
+  consultationFollowUpAccess?: MarketplaceModelDelegate;
+  consultationOutboxEvent?: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
@@ -802,6 +813,39 @@ export const prisma: DatabaseClient = {
   },
   get patientNotification() {
     return getActiveClient().patientNotification;
+  },
+  get doctorConsultationSettings() {
+    return getActiveClient().doctorConsultationSettings;
+  },
+  get doctorLiveAvailability() {
+    return getActiveClient().doctorLiveAvailability;
+  },
+  get doctorAvailabilitySlot() {
+    return getActiveClient().doctorAvailabilitySlot;
+  },
+  get doctorConsultation() {
+    return getActiveClient().doctorConsultation;
+  },
+  get consultationPayment() {
+    return getActiveClient().consultationPayment;
+  },
+  get consultationLedgerEntry() {
+    return getActiveClient().consultationLedgerEntry;
+  },
+  get consultationEvent() {
+    return getActiveClient().consultationEvent;
+  },
+  get consultationPrescription() {
+    return getActiveClient().consultationPrescription;
+  },
+  get consultationPrescriptionItem() {
+    return getActiveClient().consultationPrescriptionItem;
+  },
+  get consultationFollowUpAccess() {
+    return getActiveClient().consultationFollowUpAccess;
+  },
+  get consultationOutboxEvent() {
+    return getActiveClient().consultationOutboxEvent;
   },
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
