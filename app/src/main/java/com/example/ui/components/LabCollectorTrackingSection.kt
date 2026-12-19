@@ -55,6 +55,15 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
     when (val result = repo.listMyCollectorAssignments()) {
       is BackendApiResult.Success -> {
         assignments = result.data
+        when (val live = repo.getMyCollectorAvailability()) {
+          is BackendApiResult.Success -> {
+            availability = live.data
+            if (servicePinCodesText.isBlank()) servicePinCodesText = live.data.servicePinCodes.joinToString(", ")
+            live.data.etaMinutes?.let { if (etaMinutesText == "25") etaMinutesText = it.toString() }
+          }
+          is BackendApiResult.Unauthorized -> onSessionExpired()
+          else -> Unit
+        }
         // Restore the server-recorded consent after process recreation so an existing share can be stopped.
         sharingId = result.data.firstOrNull {
           it.collectorLocationConsent && it.status in setOf("ACCEPTED", "EN_ROUTE", "ARRIVED")
