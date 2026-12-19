@@ -2415,7 +2415,7 @@ export class MedicalRecordsService {
         where: { bookingId: currentBooking.id },
         orderBy: { createdAt: 'asc' },
       });
-      const primarySpecimen = linkedSpecimens[0] ?? null;
+      const primarySpecimen = linkedSpecimens.find((specimen: any) => specimen.status === 'COLLECTED') ?? linkedSpecimens[0] ?? null;
       let confirmedAssignment: any = null;
 
       // Home collection is confirmed only by the authenticated assigned collector.
