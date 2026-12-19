@@ -26,6 +26,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { assertActivePatientConsent } from '../../common/middleware/consent.middleware.js';
 import { auditService } from '../../common/services/audit.service.js';
+import { createPatientNotification } from '../patient/patient-notifications.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { LAB_TEST_MASTER_CATALOG, findLabMasterTest } from './lab-test-master-catalog.js';
 
@@ -3025,6 +3026,31 @@ export class MarketplaceService {
         return ledgerEntry;
       });
       this.recordLockTrace(tracker);
+
+      // In-app alert to active Finance/Super Admin accounts. This is deliberately
+      // best-effort: notification delivery must never undo a valid payment submission.
+      try {
+        const financeAdmins = await prisma.user.findMany({
+          where: {
+            isActive: true,
+            role: { in: [UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN] },
+          },
+          select: { id: true },
+        });
+        await Promise.all(financeAdmins.map((admin) => createPatientNotification({
+          userId: admin.id,
+          type: 'MARKETPLACE_PAYMENT_SUBMITTED',
+          titleHi: 'नया भुगतान सत्यापन के लिए आया है',
+          titleEn: 'New payment awaiting verification',
+          bodyHi: 'एक बुकिंग का भुगतान संदर्भ जाँच के लिए आया है। बैंक में राशि मिलने के बाद ही पुष्टि करें।',
+          bodyEn: 'A booking payment reference is ready for review. Confirm only after matching the bank credit.',
+          targetType: 'PAYMENT_LEDGER_ENTRY',
+          targetId: entry.id,
+          dedupeKey: 'admin-payment-submitted:' + admin.id + ':' + entry.id,
+        })));
+      } catch (notificationError) {
+        console.error('[marketplace-payment] Could not notify finance admins:', notificationError);
+      }
       return entry;
     } catch (err) {
       if (isPrismaUniqueConstraintError(err)) {
