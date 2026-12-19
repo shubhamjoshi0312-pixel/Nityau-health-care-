@@ -145,7 +145,7 @@ export class HomeCareAssignmentService {
           !['ANM', 'GNM', 'BSC_NURSING'].includes(nurseProfile.qualification) ||
           nurseProfile.governmentIdStatus !== 'VERIFIED' ||
           nurseProfile.policeVerificationStatus !== 'VERIFIED' ||
-          (nurseProfile.registrationExpiryDate !== null &&
+          (!nurseProfile.registrationExpiryDate ||
             nurseProfile.registrationExpiryDate.getTime() <= Date.now())
         ) {
           throw AppError.conflict(
@@ -378,6 +378,28 @@ export class HomeCareAssignmentService {
         if (!booking || booking.status !== HomeCareBookingStatus.PENDING_ASSIGNMENT) {
           throw AppError.conflict(
             `Cannot accept assignment: booking is in status ${booking?.status ?? 'UNKNOWN'}`,
+            ErrorCodes.CONFLICT
+          );
+        }
+
+        const staffUser = await tx.user.findUnique({ where: { id: staffUserId } });
+        const nurseProfile = await tx.nursingStaffProfile.findUnique({ where: { userId: staffUserId } });
+        if (
+          !staffUser ||
+          !staffUser.isActive ||
+          !nurseProfile ||
+          nurseProfile.verificationStatus !== 'VERIFIED' ||
+          !['ANM', 'GNM', 'BSC_NURSING'].includes(nurseProfile.qualification) ||
+          nurseProfile.governmentIdStatus !== 'VERIFIED' ||
+          nurseProfile.policeVerificationStatus !== 'VERIFIED' ||
+          !nurseProfile.registrationExpiryDate ||
+          nurseProfile.registrationExpiryDate.getTime() <= Date.now() ||
+          (booking.genderPreference !== 'ANY' && nurseProfile.gender !== booking.genderPreference) ||
+          (booking.shiftType === 'NIGHT' &&
+            (booking.familyMemberPresentAtNight !== true || !booking.familyPresenceConfirmedAt))
+        ) {
+          throw AppError.conflict(
+            'Nurse safety verification or booking safeguards are no longer valid',
             ErrorCodes.CONFLICT
           );
         }
