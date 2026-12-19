@@ -311,7 +311,10 @@ export class MedicalRecordsService {
       rawQuery ?? {}
     );
 
-    const [allDocs, allShares, patientSampleRows, storageStatus] = await Promise.all([
+    // Patient booking/sample visibility must not depend on the external file
+    // storage health check. A Drive outage should not hide already-persisted
+    // sample tracking or medical-record metadata from the patient.
+    const [allDocs, allShares, patientSampleRows] = await Promise.all([
       prisma.medicalDocument.findMany({
         where: {
           patientUserId,
@@ -329,8 +332,13 @@ export class MedicalRecordsService {
         where: { patientUserId },
         orderBy: { updatedAt: 'desc' },
       }),
-      this.storageProvider.getConnectionStatus(),
     ]);
+
+    // Storage status is informational for uploads; fail closed for upload
+    // readiness without failing the independent patient read operation.
+    const storageStatus = await this.storageProvider
+      .getConnectionStatus()
+      .catch(() => ({ isReadyForUploads: false, status: 'UNAVAILABLE' }));
 
     const filteredDocs = allDocs.filter((doc) => {
       const reportDateStr =
