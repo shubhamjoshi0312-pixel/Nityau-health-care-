@@ -2385,13 +2385,13 @@ export class MarketplaceService {
             throw new AppError('This lab has no approved active phlebotomist for scheduled home collection.', 409, ErrorCodes.CONFLICT);
           }
           slot = await tx.partnerAvailabilitySlot.findFirst({
-            where: { partnerProfileId: partner.id, serviceCatalogId: service.id, slotStartTime, slotEndTime, isSystemGenerated: true },
+            where: { partnerProfileId: partner.id, slotStartTime, slotEndTime, isSystemGenerated: true },
           });
           if (!slot) {
             slot = await tx.partnerAvailabilitySlot.create({
               data: {
                 partnerProfileId: partner.id,
-                serviceCatalogId: service.id,
+                serviceCatalogId: null,
                 slotStartTime,
                 slotEndTime,
                 maxConcurrentCapacity: approvedCollectorCount,
