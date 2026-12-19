@@ -341,3 +341,24 @@ adminRouter.patch(
   }
 );
 
+
+/**
+ * POST /api/v1/admin/nursing-profile
+ * Staff self-service nursing profile and private credential submission.
+ */
+adminRouter.post(
+  '/nursing-profile',
+  authenticateToken,
+  requireRole(UserRole.STAFF_NURSE, UserRole.CRITICAL_CARE_NURSE, UserRole.ICU_NURSE),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.submitNursingStaffProfile(req.user!, req.body, {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      sendSuccess(res, result, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
