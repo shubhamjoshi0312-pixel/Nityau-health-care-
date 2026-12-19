@@ -1890,15 +1890,19 @@ export class MedicalRecordsService {
 
   async updateCollectorAssignmentStatus(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
     if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can update collection progress.', 403);
-    const input = parseOrThrowMedicalValidation(collectorAssignmentStatusSchema, rawBody);
-    // Fail closed until the dedicated patient-authenticated doorstep OTP flow exists.
-    if (input.status === 'SAMPLE_COLLECTED') {
+    const requestedStatus = rawBody && typeof rawBody === 'object'
+      ? String((rawBody as Record<string, unknown>).status ?? '')
+      : '';
+    // Fail closed before schema parsing so attempts to submit SAMPLE_COLLECTED
+    // receive the explicit verification-required response, not a generic schema error.
+    if (requestedStatus === 'SAMPLE_COLLECTED') {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
         'Patient doorstep verification is required before sample collection can be confirmed. This step is not enabled yet.',
         422
       );
     }
+    const input = parseOrThrowMedicalValidation(collectorAssignmentStatusSchema, rawBody);
     const assignment = await prisma.labCollectorAssignment!.findFirst({
       where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
       include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
