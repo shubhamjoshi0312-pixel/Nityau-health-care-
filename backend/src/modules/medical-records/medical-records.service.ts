@@ -1781,6 +1781,12 @@ export class MedicalRecordsService {
           },
     });
     if (updated.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment has already changed. Refresh and try again.', 409);
+    if (!input.accept) {
+      await prisma.labCollectorAvailability!.updateMany({
+        where: { staffMembershipId: assignment.staffMembershipId },
+        data: { status: 'OFFLINE', etaMinutes: null, availableAt: null },
+      });
+    }
     await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignmentId, details: { action: input.accept ? 'COLLECTOR_ACCEPTED' : 'COLLECTOR_DECLINED' } });
     await notifyPatientForMarketplaceBooking(assignment.bookingId, {
       type: input.accept ? 'LAB_COLLECTOR_ACCEPTED' : 'LAB_COLLECTOR_DECLINED',
