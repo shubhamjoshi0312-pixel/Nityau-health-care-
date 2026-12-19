@@ -1354,6 +1354,14 @@ fun PatientMarketplaceSection(
                       )
                     }
                   }
+                  if (booking.deliveryMode == "SAMPLE_PICKUP") {
+                    PatientLabCollectorTrackingCard(
+                      bookingId = booking.id,
+                      isHindi = isHindi,
+                      backendClient = backendClient,
+                      onSessionExpired = onSessionExpiredOrRevoked
+                    )
+                  }
                 }
               }
             }
