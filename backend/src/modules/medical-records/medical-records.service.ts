@@ -34,6 +34,7 @@ import {
   collectorAssignmentStatusSchema,
   collectorPickupOtpVerificationSchema,
   collectorLiveAvailabilitySchema,
+  collectorSpecimenScanSchema,
   patientCollectorLocationConsentSchema,
   patientPickupLocationUpdateSchema,
   decodeAndVerifyMedicalFileBytes,
@@ -1658,6 +1659,133 @@ export class MedicalRecordsService {
       etaMinutes: item.etaMinutes,
       freeInMinutes: item.freeInMinutes,
       checkedAt: now.toISOString(),
+    }));
+  }
+
+  async scanCollectorSpecimenBarcode(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned phlebotomist can scan a specimen barcode.', 403);
+    }
+    const input = parseOrThrowMedicalValidation(collectorSpecimenScanSchema, rawBody);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: {
+        id: assignmentId,
+        status: 'SAMPLE_COLLECTED',
+        pickupOtpVerifiedAt: { not: null },
+        staffMembership: {
+          userId,
+          isActive: true,
+          approvedAt: { not: null },
+          user: { isActive: true, role: UserRole.PHLEBOTOMIST },
+        },
+      },
+      include: {
+        booking: {
+          select: {
+            id: true,
+            partnerProfileId: true,
+            patientId: true,
+            serviceCatalogId: true,
+            deliveryMode: true,
+            bookingStatus: true,
+          },
+        },
+      },
+    });
+    if (!assignment?.booking) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'A pickup-verified active collection assignment was not found.', 404);
+    }
+    const booking = assignment.booking;
+    if (booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Specimen barcodes can only be linked to home sample collection bookings.', 400);
+    }
+    const testServiceCatalogId = input.testServiceCatalogId ?? booking.serviceCatalogId;
+    if (testServiceCatalogId !== booking.serviceCatalogId) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'The scanned specimen test does not belong to this booking.', 400);
+    }
+    const existing = await prisma.labSampleSpecimen!.findUnique({ where: { barcode: input.barcode } });
+    if (existing) {
+      if (existing.bookingId === booking.id && existing.collectedByUserId === userId) {
+        return {
+          id: existing.id,
+          bookingId: existing.bookingId,
+          barcode: existing.barcode,
+          specimenType: existing.specimenType,
+          status: existing.status,
+          collectedAt: existing.collectedAt.toISOString(),
+          idempotentReplay: true,
+        };
+      }
+      throw new AppError(ErrorCodes.CONFLICT, 'This vial barcode is already linked to another specimen or booking.', 409);
+    }
+    let specimen: any;
+    try {
+      specimen = await prisma.labSampleSpecimen!.create({
+        data: {
+          bookingId: booking.id,
+          partnerProfileId: booking.partnerProfileId,
+          patientId: booking.patientId,
+          collectedByUserId: userId,
+          testServiceCatalogId,
+          barcode: input.barcode,
+          specimenType: input.specimenType,
+          status: 'COLLECTED',
+        },
+      });
+    } catch (error) {
+      if (isPrismaUniqueConstraintError(error)) {
+        throw new AppError(ErrorCodes.CONFLICT, 'This vial barcode was just linked to another specimen. Scan a unique barcode.', 409);
+      }
+      throw error;
+    }
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: 'LabSampleSpecimen',
+      resourceId: specimen.id,
+      details: { bookingId: booking.id, barcode: input.barcode, specimenType: input.specimenType, action: 'SPECIMEN_BARCODE_LINKED' },
+    });
+    await notifyPatientForMarketplaceBooking(booking.id, {
+      type: 'LAB_SPECIMEN_LINKED',
+      titleHi: 'सैंपल बारकोड लिंक हो गया',
+      titleEn: 'Sample barcode linked',
+      bodyHi: 'आपके सैंपल की पहचान सुरक्षित रूप से बुकिंग से जोड़ दी गई है।',
+      bodyEn: 'Your specimen barcode has been securely linked to the booking.',
+    }, 'specimen:' + specimen.id + ':linked');
+    return {
+      id: specimen.id,
+      bookingId: specimen.bookingId,
+      barcode: specimen.barcode,
+      specimenType: specimen.specimenType,
+      status: specimen.status,
+      collectedAt: specimen.collectedAt.toISOString(),
+      idempotentReplay: false,
+    };
+  }
+
+  async listLabSpecimensForBooking(userId: string, role: UserRole, bookingId: string) {
+    if (role !== UserRole.LAB_PARTNER) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the owning laboratory can view specimen barcodes.', 403);
+    }
+    const booking = await prisma.marketplaceBooking!.findFirst({
+      where: { id: bookingId, partnerProfile: { userId }, partnerCategorySnapshot: 'LABORATORY' },
+      select: { id: true },
+    });
+    if (!booking) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Laboratory booking not found.', 404);
+    }
+    const specimens = await prisma.labSampleSpecimen!.findMany({
+      where: { bookingId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return specimens.map((row: any) => ({
+      id: row.id,
+      barcode: row.barcode,
+      specimenType: row.specimenType,
+      status: row.status,
+      testServiceCatalogId: row.testServiceCatalogId,
+      collectedAt: row.collectedAt.toISOString(),
+      receivedAtLabAt: row.receivedAtLabAt?.toISOString?.() ?? null,
     }));
   }
 
