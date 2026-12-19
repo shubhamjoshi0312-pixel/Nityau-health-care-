@@ -87,6 +87,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const [isBookingSubmitting, setIsBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = useState<MarketplaceBookingRecord | null>(null);
+  const [showCreatedBookingPaymentDialog, setShowCreatedBookingPaymentDialog] = useState(false);
+  const [createdBookingUtr, setCreatedBookingUtr] = useState('');
+  const [isSubmittingCreatedBookingUtr, setIsSubmittingCreatedBookingUtr] = useState(false);
+  const [createdBookingPaymentError, setCreatedBookingPaymentError] = useState<string | null>(null);
 
   const loadCatalog = useCallback(async () => {
     if (!user) {
@@ -483,6 +487,38 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   type="button"
                   className="btn btn-primary"
                   onClick={() => {
+                    setCreatedBookingUtr('');
+                    setCreatedBookingPaymentError(null);
+                    setShowCreatedBookingPaymentDialog(true);
+                  }}
+                >
+                  {t('भुगतान करें और संदर्भ नंबर दर्ज करें', 'Pay and enter payment reference')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {showCreatedBookingPaymentDialog && createdBooking && (
+            <div
+              role="presentation"
+              onClick={() => { if (!isSubmittingCreatedBookingUtr) setShowCreatedBookingPaymentDialog(false); }}
+              style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
+            >
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="new-booking-payment-title"
+                className="card"
+                onClick={(event) => event.stopPropagation()}
+                style={{ width: 'min(100%, 480px)', maxHeight: '90vh', overflowY: 'auto', background: 'var(--nitya-surface, #fff)', boxShadow: '0 18px 55px rgba(0,0,0,.28)' }}
+              >
+                <h3 id="new-booking-payment-title">{t('भुगतान पूरा करें', 'Complete payment')}</h3>
+                <p><strong>{t('देय राशि:', 'Amount due:')} {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}</strong></p>
+                <p>{t('UPI ID:', 'UPI ID:')} <strong>9314410801-2@ybl</strong></p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
                     const params = new URLSearchParams({
                       pa: '9314410801-2@ybl',
                       pn: 'AYUVDWAR',
@@ -494,19 +530,58 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     window.location.href = `upi://pay?${params.toString()}`;
                   }}
                 >
-                  {t('भुगतान के लिए UPI ऐप चुनें', 'Choose UPI App to Pay')}
+                  {t('UPI ऐप खोलें', 'Open UPI app')}
                 </button>
-                <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', margin: '0.6rem 0' }}>
-                  {t('UPI ऐप से वापस आने के बाद नीचे दिए बटन से UTR दर्ज करें। केवल ऐप खुलना भुगतान की पुष्टि नहीं है।', 'After returning from your UPI app, submit the UTR below. Opening the app alone does not confirm payment.')}
+                <label htmlFor="new-booking-payment-utr" className="form-label" style={{ display: 'block', marginTop: '1rem' }}>
+                  {t('UPI भुगतान के बाद संदर्भ नंबर दर्ज करें', 'After paying, enter the UPI reference number')}
+                </label>
+                <input
+                  id="new-booking-payment-utr"
+                  type="text"
+                  className="form-input"
+                  value={createdBookingUtr}
+                  onChange={(event) => setCreatedBookingUtr(event.target.value)}
+                  placeholder={t('उदाहरण: 123456789012', 'Example: 123456789012')}
+                  autoComplete="off"
+                  maxLength={64}
+                />
+                {createdBookingPaymentError && <div className="alert alert-error" role="alert">{createdBookingPaymentError}</div>}
+                <p style={{ fontSize: '0.86rem', color: 'var(--nitya-text-secondary)' }}>
+                  {t('संदर्भ नंबर जमा करने के बाद एडमिन बैंक में भुगतान जाँचेंगे। केवल UPI ऐप खुलना भुगतान की पुष्टि नहीं है।', 'After submission, an admin will verify the bank credit. Opening the UPI app alone does not confirm payment.')}
                 </p>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => onNavigate({ page: 'MY_BOOKINGS', bookingId: createdBooking.id })}
-                >
-                  {t('मैंने भुगतान कर दिया — UTR दर्ज करें', 'I have paid — Submit UTR')}
-                </button>
-              </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '.6rem', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-outline" disabled={isSubmittingCreatedBookingUtr} onClick={() => setShowCreatedBookingPaymentDialog(false)}>{t('बंद करें', 'Close')}</button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={isSubmittingCreatedBookingUtr || !createdBookingUtr.trim()}
+                    onClick={async () => {
+                      const utr = createdBookingUtr.trim().toUpperCase();
+                      if (!/^[A-Z0-9\\-_]{6,64}$/.test(utr)) {
+                        setCreatedBookingPaymentError(t('कृपया सही भुगतान संदर्भ नंबर दर्ज करें।', 'Enter a valid payment reference number.'));
+                        return;
+                      }
+                      setIsSubmittingCreatedBookingUtr(true);
+                      setCreatedBookingPaymentError(null);
+                      try {
+                        await marketplaceApi.submitManualUtrPayment(createdBooking.id, {
+                          amountPaise: createdBooking.grossTotalAmountPaise,
+                          externalReferenceUtr: utr,
+                        });
+                        setCreatedBooking((current) => current ? { ...current, paymentStatus: 'PAYMENT_SUBMITTED_AWAITING_VERIFICATION' } : current);
+                        setShowCreatedBookingPaymentDialog(false);
+                        setCreatedBookingUtr('');
+                      } catch (error) {
+                        setCreatedBookingPaymentError(error instanceof ApiClientError ? error.message : t('भुगतान संदर्भ जमा नहीं हो सका। फिर प्रयास करें।', 'Could not submit the payment reference. Please try again.'));
+                      } finally {
+                        setIsSubmittingCreatedBookingUtr(false);
+                      }
+                    }}
+                  >
+                    {isSubmittingCreatedBookingUtr ? t('जमा हो रहा है…', 'Submitting…') : t('भुगतान संदर्भ जमा करें', 'Submit payment reference')}
+                  </button>
+                </div>
+              </section>
             </div>
           )}
 
