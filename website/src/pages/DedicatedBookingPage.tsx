@@ -550,8 +550,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     )
                   : (serviceKey === 'LABORATORY' || serviceKey === 'PHLEBOTOMIST')
                     ? t(
-                        'लैब की सूची तभी दिखती है जब लैब सत्यापित हो, जाँच स्वीकृत और सक्रिय हो, बुकिंग चालू हो तथा आगे की तारीख का खुला समय स्लॉट उपलब्ध हो। लैब पार्टनर से नया भविष्य का स्लॉट जोड़ने और बुकिंग चालू रखने को कहें।',
-                        'A lab appears only when it is verified, has an approved active test, is accepting bookings, and has a future open time slot. Ask the lab partner to add a future slot and keep bookings enabled.'
+                        'लैब तभी दिखती है जब सत्यापन, जाँच की स्वीकृति और बुकिंग चालू हो। स्टाफ ऑनलाइन होने पर तुरंत कलेक्शन और ऑफलाइन होने पर सुबह, दोपहर या शाम चुनें।',
+                        'A lab appears when verified, its test is approved and bookings are enabled. Choose live collection when staff are online, or morning, afternoon or evening when offline.'
                       )
                     : serviceKey === 'DOCTOR' ? t('डॉक्टर तभी दिखाई देते हैं जब उनका सत्यापन पूरा हो, परामर्श सेवा स्वीकृत हो और आगे की तारीख का खुला स्लॉट उपलब्ध हो।', 'Doctors appear only after verification, approval of a consultation service, and publication of a future open slot.') : t('AYUVDWAR केवल सत्यापित प्रदाताओं और स्वीकृत सक्रिय सेवाओं को दिखाता है। कृपया पिनकोड हटाकर दोबारा देखें या बाद में प्रयास करें।', 'AYUVDWAR shows only verified providers and approved active services. Clear the pincode filter or try again later.')}
               </p>
@@ -585,6 +585,9 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 const totalPaise =
                   (item.service.basePricePaise || 0) + (item.service.homeVisitFeePaise || 0);
                 const serviceSlots = getSlotsForItem(item);
+                const isHybridLab = (serviceKey === 'LABORATORY' || serviceKey === 'PHLEBOTOMIST') && item.service.deliveryMode === 'SAMPLE_PICKUP';
+                const live = liveAvailabilityByPartner[item.partner.id];
+                const canOpenBooking = isHybridLab ? Boolean(live?.canInstant || live?.canSchedule) : serviceSlots.length > 0;
 
                 return (
                   <article key={item.service.id} className="card">
@@ -678,22 +681,27 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     </div>
 
                     <div>
-                      <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem' }}>
-                        {t(
-                          `उपलब्ध समय स्लॉट: ${serviceSlots.length}`,
-                          `Available Time Slots: ${serviceSlots.length}`
-                        )}
-                      </p>
+                      {isHybridLab ? (
+                        <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem' }}>
+                          {live?.status === 'ONLINE'
+                            ? t('स्टाफ ऑनलाइन है — तुरंत कलेक्शन या बाद का समय चुनें।', 'Staff is online — choose live collection or schedule for later.')
+                            : live?.status === 'BUSY'
+                              ? t('स्टाफ व्यस्त है — बाद का समय बुक करें।', 'Staff is busy — schedule for later.')
+                              : t('अभी स्टाफ ऑफलाइन है — सुबह, दोपहर या शाम बुक करें।', 'Staff is offline — book morning, afternoon or evening.')}
+                        </p>
+                      ) : (
+                        <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem' }}>
+                          {t(`उपलब्ध समय स्लॉट: ${serviceSlots.length}`, `Available Time Slots: ${serviceSlots.length}`)}
+                        </p>
+                      )}
                       <button
                         type="button"
                         className="btn btn-primary"
                         style={{ width: '100%' }}
-                        disabled={serviceSlots.length === 0}
+                        disabled={!canOpenBooking}
                         onClick={() => handleSelectListing(item)}
                       >
-                        {serviceSlots.length > 0
-                          ? t('समय चुनें और बुक करें', 'Choose Time & Book')
-                          : t('कोई खुला स्लॉट उपलब्ध नहीं', 'No Open Slots Available')}
+                        {isHybridLab ? t('कलेक्शन विकल्प चुनें', 'Choose collection option') : serviceSlots.length > 0 ? t('समय चुनें और बुक करें', 'Choose Time & Book') : t('कोई खुला स्लॉट उपलब्ध नहीं', 'No Open Slots Available')}
                       </button>
                     </div>
                   </article>
@@ -715,7 +723,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                 <h2 id="booking-form-heading" style={{ fontSize: '1.3rem', margin: 0 }}>
-                  {t('बुकिंग विवरण और समय स्लॉट की पुष्टि करें', 'Confirm Time Slot & Booking Details')}
+                  {t('बुकिंग और कलेक्शन की पुष्टि करें', 'Confirm Collection Details')}
                 </h2>
                 <button
                   type="button"
