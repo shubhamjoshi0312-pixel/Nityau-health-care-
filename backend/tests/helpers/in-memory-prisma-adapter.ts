@@ -1602,6 +1602,13 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         return items.slice(start, end).map((item) => ({ ...item }));
       },
 
+      count: async (args?: { where?: Record<string, unknown> }) => {
+        const store = this.marketplaceStores[table];
+        return Array.from(store.values()).filter((item) =>
+          matchesWhereClause(item, args?.where)
+        ).length;
+      },
+
       upsert: async ({
         where,
         create,
