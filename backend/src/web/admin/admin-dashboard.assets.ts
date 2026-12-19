@@ -119,6 +119,9 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
               <button type="button" id="btn-toggle-unread-notifications" class="btn btn-secondary">
                 Show Unread Only
               </button>
+              <button type="button" id="btn-enable-admin-notifications" class="btn btn-secondary">
+                Enable Browser Notifications
+              </button>
               <button type="button" id="btn-mark-all-notifications-read" class="btn btn-primary">
                 Mark All Read
               </button>
@@ -1417,6 +1420,52 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
   }
 
   let showUnreadNotificationsOnly = false;
+  let notificationBaselineReady = false;
+  const seenPaymentNotificationIds = new Set();
+
+  function requestAdminBrowserNotificationPermission() {
+    if (!('Notification' in window)) {
+      showInlineAlert('overview-notifications-feedback', 'This browser does not support notifications. Keep the Admin inbox open to see updates.', 'warning');
+      return;
+    }
+    Notification.requestPermission().then((permission) => {
+      const message = permission === 'granted'
+        ? 'Browser notifications enabled on this device.'
+        : 'Browser notifications were not enabled. You can still use the Admin inbox.';
+      showInlineAlert('overview-notifications-feedback', message, permission === 'granted' ? 'success' : 'warning');
+    }).catch(() => {
+      showInlineAlert('overview-notifications-feedback', 'Could not request browser notification permission.', 'warning');
+    });
+  }
+
+  function notifyNewPendingPayments(items) {
+    const pendingPayments = items.filter((n) => n.category === 'PAYMENT_VERIFICATION' && !n.isRead);
+    if (!notificationBaselineReady) {
+      pendingPayments.forEach((n) => seenPaymentNotificationIds.add(n.id));
+      notificationBaselineReady = true;
+      return;
+    }
+    pendingPayments.forEach((n) => {
+      if (seenPaymentNotificationIds.has(n.id)) return;
+      seenPaymentNotificationIds.add(n.id);
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      const notice = new Notification('AYUVDWAR: नया भुगतान अनुरोध', {
+        body: n.title + '. UTR सत्यापन के लिए Admin Panel खोलें।',
+        tag: 'ayuvdwar-payment-' + n.id,
+        renotify: false,
+      });
+      notice.onclick = () => {
+        window.focus();
+        void switchScreen('marketplace');
+        notice.close();
+      };
+    });
+  }
+
+  const enableAdminNotificationsBtn = document.getElementById('btn-enable-admin-notifications');
+  if (enableAdminNotificationsBtn) {
+    enableAdminNotificationsBtn.addEventListener('click', requestAdminBrowserNotificationPermission);
+  }
 
   async function loadAdminLoginNotifications() {
     const listContainer = document.getElementById('overview-notifications-list');
@@ -1430,6 +1479,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       const unreadCount = (notifData && typeof notifData.unreadCount === 'number') ? notifData.unreadCount : 0;
       const totalCount = (notifData && typeof notifData.totalCount === 'number') ? notifData.totalCount : 0;
       const items = (notifData && Array.isArray(notifData.items)) ? notifData.items : [];
+      notifyNewPendingPayments(items);
 
       if (unreadBadge) {
         unreadBadge.textContent = unreadCount + ' Unread / ' + totalCount + ' Total';
