@@ -28,6 +28,12 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
     role: UserRole.OPERATIONS_ADMIN,
   });
 
+  const clinicalAdminToken = cryptoUtil.signAccessToken({
+    userId: 'clinical-admin-uuid-8888',
+    mobile: '9877766655',
+    role: UserRole.CLINICAL_ADMIN,
+  });
+
   const testDate = '2027-04-10';
 
   beforeEach(async () => {
@@ -47,6 +53,11 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
       id: 'admin-uuid-9999',
       mobile: '9899988877',
       role: UserRole.OPERATIONS_ADMIN,
+    });
+    testPrismaAdapter.seedTestUser({
+      id: 'clinical-admin-uuid-8888',
+      mobile: '9877766655',
+      role: UserRole.CLINICAL_ADMIN,
     });
     await testPrismaAdapter.nursingStaffProfile.create({
       data: {
@@ -173,6 +184,43 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
     assert.strictEqual(result.assignmentResponse.body.success, false);
     assert.strictEqual(result.assignmentResponse.body.error.code, 'CONFLICT');
     assert.ok(result.assignmentResponse.body.error.message.includes('Only nurses with approved credentials'));
+  });
+
+
+  test('Nursing admin review: VERIFIED decision requires both document checks', async () => {
+    await testPrismaAdapter.nursingStaffProfile.update({
+      where: { userId: 'nurse-uuid-1111' },
+      data: { governmentIdStatus: 'PENDING', verificationStatus: 'PENDING_REVIEW' },
+    });
+
+    const blocked = await request(app)
+      .patch('/api/v1/admin/nursing-profiles/nurse-uuid-1111/review')
+      .set('Authorization', `Bearer ${clinicalAdminToken}`)
+      .send({ decision: 'VERIFIED' });
+    assert.strictEqual(blocked.status, 409);
+    assert.strictEqual(blocked.body.error.code, 'CONFLICT');
+
+    const approved = await request(app)
+      .patch('/api/v1/admin/nursing-profiles/nurse-uuid-1111/review')
+      .set('Authorization', `Bearer ${clinicalAdminToken}`)
+      .send({
+        decision: 'VERIFIED',
+        governmentIdStatus: 'VERIFIED',
+        policeVerificationStatus: 'VERIFIED',
+      });
+    assert.strictEqual(approved.status, 200);
+    assert.strictEqual(approved.body.data.verificationStatus, 'VERIFIED');
+  });
+
+  test('Nursing admin queue: returns masked registration details only', async () => {
+    const res = await request(app)
+      .get('/api/v1/admin/nursing-profiles?status=VERIFIED')
+      .set('Authorization', `Bearer ${clinicalAdminToken}`);
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.body.data.items.length, 1);
+    assert.strictEqual(res.body.data.items[0].registrationNumberMasked, '****1111');
+    assert.strictEqual('registrationNumberHash' in res.body.data.items[0], false);
+    assert.strictEqual('governmentIdReference' in res.body.data.items[0], false);
   });
 
   // OBJECTIVE 1, 2 & 3: ATTENDANCE COUPLING (IN_PROGRESS REQUIRED)
