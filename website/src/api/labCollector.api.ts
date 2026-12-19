@@ -57,6 +57,7 @@ export interface CollectorTracking {
   location: LabCollectorLocation | null;
   etaMinutes?: number | null;
   patientLocationConsent?: boolean;
+  specimens?: LabSampleSpecimen[];
 }
 
 export const labCollectorApi = {
