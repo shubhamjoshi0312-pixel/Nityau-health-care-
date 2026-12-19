@@ -1246,6 +1246,51 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.equal(rejectSampleRes.status, 200);
     assert.equal(rejectSampleRes.body.data.status, 'REJECTED');
 
+    // Patient-facing tracking must expose persisted sample status, not only
+    // partner-side success. The patient inbox must also receive every state event.
+    const patientRecordsAfterSamples = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/medical-records',
+      { token: patientWebToken }
+    );
+    assert.equal(patientRecordsAfterSamples.status, 200);
+    const patientSampleRows = patientRecordsAfterSamples.body.data.sampleTrackings;
+    assert.ok(Array.isArray(patientSampleRows));
+    assert.equal(
+      patientSampleRows.some((row: any) =>
+        row.marketplaceBookingId === androidBookingId && row.status === 'REPORT_READY'
+      ),
+      true
+    );
+    assert.equal(
+      patientSampleRows.some((row: any) =>
+        row.marketplaceBookingId === webBookingId && row.status === 'REJECTED'
+      ),
+      true
+    );
+
+    const patientNotificationsAfterSamples = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/notifications?limit=50',
+      { token: patientWebToken }
+    );
+    assert.equal(patientNotificationsAfterSamples.status, 200);
+    const notificationTypes = patientNotificationsAfterSamples.body.data.items.map(
+      (item: any) => item.type
+    );
+    for (const expectedType of [
+      'LAB_SAMPLE_COLLECTED',
+      'LAB_SAMPLE_RECEIVED',
+      'LAB_TEST_PROCESSING',
+      'LAB_REPORT_READY',
+      'LAB_RECOLLECTION_REQUIRED',
+      'LAB_SAMPLE_REJECTED',
+    ]) {
+      assert.equal(notificationTypes.includes(expectedType), true, `Missing patient notification: ${expectedType}`);
+    }
+
     // =========================================================================
     // SYNC FLOW 4: Lab uploads Report -> Immediately visible & downloadable on Android & Website
     // =========================================================================
