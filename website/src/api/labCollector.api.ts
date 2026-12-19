@@ -11,6 +11,15 @@ export interface LabCollectorAssignment {
   collectorName?: string;
 }
 
+export interface LabCollectorAvailability {
+  status: 'ONLINE' | 'BUSY' | 'OFFLINE';
+  servicePinCodes: string[];
+  serviceRadiusKm: number;
+  etaMinutes: number | null;
+  availableAt: string | null;
+  lastHeartbeatAt: string | null;
+}
+
 export interface LabCollectorLocation {
   latitude: number;
   longitude: number;
@@ -29,6 +38,15 @@ export interface CollectorTracking {
 }
 
 export const labCollectorApi = {
+  getMyAvailability(): Promise<LabCollectorAvailability> {
+    return apiRequest('/collector/availability', { method: 'GET' });
+  },
+  updateMyAvailability(input: { status: 'ONLINE' | 'BUSY' | 'OFFLINE'; servicePinCodes: string[]; serviceRadiusKm: number; etaMinutes?: number }): Promise<LabCollectorAvailability> {
+    return apiRequest('/collector/availability', { method: 'PUT', body: input });
+  },
+  heartbeatAvailability(): Promise<{ heartbeatAccepted: boolean; recordedAt: string }> {
+    return apiRequest('/collector/availability/heartbeat', { method: 'POST' });
+  },
   listMyAssignments(): Promise<LabCollectorAssignment[]> {
     return apiRequest('/collector/lab-assignments', { method: 'GET' });
   },
