@@ -1507,6 +1507,18 @@ export class MedicalRecordsService {
     if (input.status === 'ONLINE' && input.etaMinutes == null) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Provide an arrival estimate before going online.', 422);
     }
+    if (input.status === 'ONLINE') {
+      const activeAssignment = await prisma.labCollectorAssignment!.findFirst({
+        where: {
+          staffMembershipId: membership.id,
+          status: { in: ['ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
+          trackingStoppedAt: null,
+        },
+      });
+      if (activeAssignment) {
+        throw new AppError(ErrorCodes.CONFLICT, 'You have an active collection assignment. Complete or decline it before going online.', 409);
+      }
+    }
     const now = new Date();
     const data = {
       status: input.status,
@@ -1717,7 +1729,7 @@ export class MedicalRecordsService {
         const now = new Date();
         const availability = await tx.labCollectorAvailability!.findUnique({ where: { staffMembershipId: membership.id } });
         const availabilityData = {
-          status: 'BUSY',
+          status: 'BUSY' as const,
           servicePinCodes: availability?.servicePinCodes?.length
             ? availability.servicePinCodes
             : (profile.servicePincode ? [profile.servicePincode] : []),
