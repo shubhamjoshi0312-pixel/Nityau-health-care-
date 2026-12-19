@@ -1500,7 +1500,7 @@ export class AdminService {
       governmentIdFile: z.object({
         fileName: z.string().trim().min(1).max(160),
         mimeType: z.enum(['application/pdf', 'image/png', 'image/jpeg']),
-        fileContentBase64: z.string().min(8),
+        fileContentBase64: z.string().min(8).max(8_000_000),
       }).strict(),
       policeVerificationFile: z.object({
         fileName: z.string().trim().min(1).max(160),
@@ -1623,6 +1623,8 @@ export class AdminService {
         registrationExpiryDate: profile.registrationExpiryDate?.toISOString() ?? null,
         governmentIdStatus: profile.governmentIdStatus,
         policeVerificationStatus: profile.policeVerificationStatus,
+        hasGovernmentIdDocument: Boolean(profile.governmentIdReference),
+        hasPoliceVerificationDocument: Boolean(profile.policeVerificationReference),
         verificationStatus: profile.verificationStatus,
         reviewedAt: profile.reviewedAt?.toISOString() ?? null,
         rejectionReason: profile.rejectionReason, createdAt: profile.createdAt.toISOString(),
