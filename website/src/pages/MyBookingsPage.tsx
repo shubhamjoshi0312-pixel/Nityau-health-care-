@@ -546,7 +546,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                                     upiUrl.searchParams.set('pn', 'AYUVDWAR');
                                     upiUrl.searchParams.set('am', (b.grossTotalAmountPaise / 100).toFixed(2));
                                     upiUrl.searchParams.set('cu', 'INR');
-                                    upiUrl.searchParams.set('tn', `AYUVDWAR Booking ${b.id}`);
+                                    upiUrl.searchParams.set('tn', 'AYUVDWAR Healthcare Payment');
                                     window.location.href = upiUrl.toString();
                                   }}
                                 >
