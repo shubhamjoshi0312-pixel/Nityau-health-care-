@@ -2333,13 +2333,26 @@ export class MedicalRecordsService {
     const booking = await prisma.marketplaceBooking.findFirst({ where: { id: bookingId, patient: { userId } }, include: { labCollectorAssignment: { include: { staffMembership: { include: { user: { select: { fullName: true } } } }, locations: { orderBy: { recordedAt: 'desc' }, take: 1 } } } } });
     const assignment = booking?.labCollectorAssignment;
     if (!booking || !assignment) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'No collector assignment found.', 404);
+    const specimens = await prisma.labSampleSpecimen!.findMany({
+      where: { bookingId },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, barcode: true, specimenType: true, status: true, collectedAt: true, receivedAtLabAt: true },
+    });
+    const specimenSummary = specimens.map((specimen: any) => ({
+      id: specimen.id,
+      barcode: specimen.barcode,
+      specimenType: specimen.specimenType,
+      status: specimen.status,
+      collectedAt: specimen.collectedAt.toISOString(),
+      receivedAtLabAt: specimen.receivedAtLabAt?.toISOString?.() ?? null,
+    }));
     if (!assignment.collectorLocationConsentAt || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
-      return { assignmentId: assignment.id, status: assignment.status, locationSharing: 'NOT_AVAILABLE', collectorName: assignment.staffMembership.user.fullName, location: null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt) };
+      return { assignmentId: assignment.id, status: assignment.status, locationSharing: 'NOT_AVAILABLE', collectorName: assignment.staffMembership.user.fullName, location: null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt), specimens: specimenSummary };
     }
     const latest = assignment.locations[0];
     const locationAgeMs = latest ? Date.now() - latest.recordedAt.getTime() : Number.POSITIVE_INFINITY;
     const fresh = Boolean(latest) && locationAgeMs >= 0 && locationAgeMs <= 2 * 60 * 1000;
-    return { assignmentId: assignment.id, status: assignment.status, locationSharing: fresh ? 'LIVE' : 'STALE', collectorName: assignment.staffMembership.user.fullName, location: fresh ? { latitude: Number(latest.latitude), longitude: Number(latest.longitude), accuracyM: latest.accuracyM ? Number(latest.accuracyM) : null, recordedAt: latest.recordedAt.toISOString() } : null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt) };
+    return { assignmentId: assignment.id, status: assignment.status, locationSharing: fresh ? 'LIVE' : 'STALE', collectorName: assignment.staffMembership.user.fullName, location: fresh ? { latitude: Number(latest.latitude), longitude: Number(latest.longitude), accuracyM: latest.accuracyM ? Number(latest.accuracyM) : null, recordedAt: latest.recordedAt.toISOString() } : null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt), specimens: specimenSummary };
   }
 
   async updateLabSampleStatus(
