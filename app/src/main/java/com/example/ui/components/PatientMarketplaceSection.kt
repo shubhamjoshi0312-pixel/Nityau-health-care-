@@ -1256,8 +1256,7 @@ fun PatientMarketplaceSection(
                         isSubmittingAction = true
                         coroutineScope.launch {
                           val confRes = resolvedRepository.confirmServiceCompletionByPatient(
-                            bookingId = booking.id,
-                            confirmationNotes = "Confirmed directly by patient in AYUVDWAR Android app"
+                            bookingId = booking.id
                           )
                           isSubmittingAction = false
                           if (confRes is BackendApiResult.Success) {
