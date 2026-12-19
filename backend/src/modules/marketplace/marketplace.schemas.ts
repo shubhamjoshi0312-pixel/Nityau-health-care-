@@ -265,9 +265,9 @@ export const createMarketplaceBookingSchema = z
     serviceCatalogId: z.string().uuid(),
     availabilitySlotId: z.string().uuid().optional(),
     bookingMode: z.enum(['INSTANT', 'SCHEDULED']).default('SCHEDULED'),
-    servicePinCode: z.string().trim().regex(/^[1-9]\\d{5}$/).optional(),
+    servicePinCode: z.string().trim().regex(/^[1-9]\d{5}$/).optional(),
     schedulePeriod: z.enum(['MORNING', 'AFTERNOON', 'EVENING']).optional(),
-    scheduledDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+    scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     patientAddress: z.string().trim().min(5).max(500).optional(),
     clinicalNotes: z.string().trim().max(1000).optional(),
   })
