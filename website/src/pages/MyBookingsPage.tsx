@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { marketplaceApi } from '../api/marketplace.api';
 import { patientApi } from '../api/patient.api';
+import { patientNotificationsApi, type PatientNotificationRecord } from '../api/patientNotifications.api';
 import type {
   HomeCareBookingRecord,
   MarketplaceBookingRecord,
@@ -76,6 +77,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
 
   const [marketplaceBookings, setMarketplaceBookings] = useState<MarketplaceBookingRecord[]>([]);
   const [homeCareBookings, setHomeCareBookings] = useState<HomeCareBookingRecord[]>([]);
+  const [notifications, setNotifications] = useState<PatientNotificationRecord[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -98,6 +101,13 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       ]);
       setMarketplaceBookings(mkt);
       setHomeCareBookings(hc);
+      try {
+        const inbox = await patientNotificationsApi.list(15);
+        setNotifications(inbox.items);
+        setUnreadNotifications(inbox.unreadCount);
+      } catch {
+        // Booking access remains available if the optional notification inbox is temporarily unavailable.
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(getFriendlyError(err, language !== 'EN'));
@@ -234,6 +244,28 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     }
   };
 
+  const handleMarkNotificationRead = async (notificationId: string) => {
+    try {
+      const result = await patientNotificationsApi.markRead(notificationId);
+      if (result.updated) {
+        setNotifications((items) => items.map((item) => item.id === notificationId ? { ...item, readAt: new Date().toISOString() } : item));
+        setUnreadNotifications((count) => Math.max(0, count - 1));
+      }
+    } catch {
+      setErrorMsg(t('सूचना अपडेट नहीं हो सकी। फिर प्रयास करें।', 'Could not update the notification. Please try again.'));
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      await patientNotificationsApi.markAllRead();
+      setNotifications((items) => items.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() })));
+      setUnreadNotifications(0);
+    } catch {
+      setErrorMsg(t('सूचनाएँ अपडेट नहीं हो सकीं। फिर प्रयास करें।', 'Could not update notifications. Please try again.'));
+    }
+  };
+
   return (
     <div>
       <div className="page-toolbar">
@@ -268,6 +300,46 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           </button>
         )}
       </div>
+
+
+      {user?.role === 'PATIENT' && (
+        <section className="card" aria-label={t('बुकिंग सूचनाएँ', 'Booking notifications')} style={{ marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <h2 style={{ fontSize: '1.05rem', margin: 0 }}>
+              {t('बुकिंग अपडेट', 'Booking updates')} {unreadNotifications > 0 ? '(' + unreadNotifications + ')' : ''}
+            </h2>
+            {unreadNotifications > 0 && (
+              <button type="button" className="btn btn-outline" onClick={() => void handleMarkAllNotificationsRead()}>
+                {t('सभी पढ़ें', 'Mark all read')}
+              </button>
+            )}
+          </div>
+          {notifications.length === 0 ? (
+            <p style={{ color: 'var(--nitya-text-secondary)', marginBottom: 0 }}>
+              {t('अभी कोई नया अपडेट नहीं है। आपकी बुकिंग की स्थिति यहाँ दिखाई देगी।', 'No new updates yet. Your booking progress will appear here.')}
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gap: '0.65rem', marginTop: '0.75rem' }}>
+              {notifications.map((item) => (
+                <article key={item.id} style={{ padding: '0.75rem', borderRadius: '0.65rem', border: '1px solid var(--nitya-border)', background: item.readAt ? 'transparent' : 'var(--nitya-soft-sage)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'flex-start' }}>
+                    <div>
+                      <strong>{language === 'EN' ? item.titleEn : item.titleHi}</strong>
+                      <p style={{ margin: '0.25rem 0', color: 'var(--nitya-text-secondary)' }}>{language === 'EN' ? item.bodyEn : item.bodyHi}</p>
+                      <small style={{ color: 'var(--nitya-text-muted)' }}>{new Date(item.createdAt).toLocaleString(language === 'EN' ? 'en-IN' : 'hi-IN')}</small>
+                    </div>
+                    {!item.readAt && (
+                      <button type="button" className="btn btn-outline" onClick={() => void handleMarkNotificationRead(item.id)}>
+                        {t('पढ़ लिया', 'Read')}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {!user ? (
         <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
