@@ -404,7 +404,7 @@ medicalRecordsRouter.post(
 medicalRecordsRouter.get(
   '/partner/lab-bookings/:bookingId/specimens',
   authenticateToken,
-  requireRole(UserRole.LAB_PARTNER),
+  requireRole(UserRole.LAB),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try { sendSuccess(res, await medicalRecordsService.listLabSpecimensForBooking(req.user!.id, req.user!.role, req.params.bookingId)); }
     catch (err) { next(err); }
