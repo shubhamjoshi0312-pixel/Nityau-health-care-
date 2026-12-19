@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 
@@ -1279,7 +1282,16 @@ fun PatientMarketplaceSection(
                       else
                         "Amount due: ${BackendMarketplaceRepository.formatPaiseToInr(selectedPaymentAmountPaise)}"
                     )
-                    Text("UPI ID: $AYUVDWAR_COLLECTION_UPI_VPA")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      Text("UPI ID: $AYUVDWAR_COLLECTION_UPI_VPA", modifier = Modifier.weight(1f))
+                      TextButton(
+                        onClick = {
+                          val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                          clipboard.setPrimaryClip(ClipData.newPlainText("AYUVDWAR UPI ID", AYUVDWAR_COLLECTION_UPI_VPA))
+                          actionFeedbackBanner = true to if (isHindi) "UPI ID कॉपी हो गई है।" else "UPI ID copied."
+                        }
+                      ) { Text(if (isHindi) "कॉपी करें" else "Copy") }
+                    }
                     Button(
                       onClick = {
                         val amount = "%.2f".format(java.util.Locale.US, selectedPaymentAmountPaise / 100.0)
