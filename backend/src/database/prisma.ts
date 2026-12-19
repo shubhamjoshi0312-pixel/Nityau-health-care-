@@ -355,7 +355,7 @@ export interface DatabaseClient {
       };
     }): Promise<number>;
     create(args: {
-      data: Omit<HomeCareBookingEntity, 'id' | 'createdAt' | 'updatedAt'> & { id?: string };
+      data: Omit<HomeCareBookingEntity, 'id' | 'createdAt' | 'updatedAt' | 'genderPreference' | 'familyMemberPresentAtNight' | 'familyPresenceConfirmedAt'> & Partial<Pick<HomeCareBookingEntity, 'genderPreference' | 'familyMemberPresentAtNight' | 'familyPresenceConfirmedAt'>> & { id?: string };
     }): Promise<HomeCareBookingEntity>;
     update(args: {
       where: { id: string };
