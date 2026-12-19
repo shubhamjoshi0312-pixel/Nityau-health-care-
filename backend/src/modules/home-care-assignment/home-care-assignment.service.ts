@@ -134,6 +134,17 @@ export class HomeCareAssignmentService {
           );
         }
 
+        if (
+          booking.serviceType !== HomeCareServiceType.STAFF_NURSE &&
+          booking.serviceType !== HomeCareServiceType.CRITICAL_CARE_NURSE &&
+          booking.serviceType !== HomeCareServiceType.ICU_NURSE
+        ) {
+          throw AppError.conflict(
+            'This home care service requires its own verified staff credential profile before assignment',
+            ErrorCodes.CONFLICT
+          );
+        }
+
         const staffUser = await tx.user.findUnique({
           where: { id: input.staffUserId },
         });
