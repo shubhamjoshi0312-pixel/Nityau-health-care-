@@ -28,6 +28,7 @@ fun LabCollectorAssignmentSection(
   var bookings by remember { mutableStateOf<List<RemoteLabEligibleBookingDto>>(emptyList()) }
   var assignments by remember { mutableStateOf<List<com.example.data.remote.RemoteLabCollectorAssignment>>(emptyList()) }
   var selectedByBooking by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var staffMobile by remember { mutableStateOf("") }
   var expandedBooking by remember { mutableStateOf<String?>(null) }
   var loading by remember { mutableStateOf(false) }
   var busyBooking by remember { mutableStateOf<String?>(null) }
@@ -40,7 +41,7 @@ fun LabCollectorAssignmentSection(
     val rosterResult = repo.listLabCollectorRoster()
     val bookingResult = repo.getEligibleBookings()
     val assignmentResult = repo.listLabCollectorAssignments()
-    if (rosterResult is BackendApiResult.Success) roster = rosterResult.data.filter { it.approvedAt != null }
+    if (rosterResult is BackendApiResult.Success) roster = rosterResult.data
     else if (rosterResult is BackendApiResult.Unauthorized) onSessionExpired()
     if (bookingResult is BackendApiResult.Success) bookings = bookingResult.data
     else if (bookingResult is BackendApiResult.Unauthorized) onSessionExpired()
@@ -71,9 +72,36 @@ fun LabCollectorAssignmentSection(
         color = TextMuted,
         style = MaterialTheme.typography.bodySmall
       )
+      OutlinedTextField(
+        value = staffMobile,
+        onValueChange = { value -> staffMobile = value.filter { it.isDigit() }.take(10) },
+        label = { Text(if (isHindi) "कलेक्टर का पंजीकृत मोबाइल नंबर" else "Collector registered mobile number") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+      )
+      Button(
+        onClick = {
+          scope.launch {
+            when (val result = repo.registerLabCollector(staffMobile)) {
+              is BackendApiResult.Success -> {
+                staffMobile = ""
+                notice = if (isHindi) "कलेक्टर का अनुरोध भेज दिया गया है। मंजूरी के बाद नियुक्त कर सकेंगे।" else "Collector request submitted. You can assign them after approval."
+                refresh()
+              }
+              is BackendApiResult.Unauthorized -> onSessionExpired()
+              else -> error = if (isHindi) "कलेक्टर अनुरोध नहीं भेजा जा सका। नंबर और खाता जाँचें।" else "Could not submit collector request. Check the number and account."
+            }
+          }
+        },
+        enabled = staffMobile.length == 10 && !loading
+      ) { Text(if (isHindi) "कलेक्टर जोड़ें" else "Add collector") }
+      if (roster.any { it.approvedAt == null }) {
+        Text(if (isHindi) "कुछ कलेक्टर अनुरोध मंजूरी की प्रतीक्षा में हैं।" else "Some collector requests are awaiting approval.", color = TextMuted)
+      }
       error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
       notice?.let { Text(it, color = TealDark) }
       if (loading && bookings.isEmpty()) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+      val approvedRoster = roster.filter { it.approvedAt != null }
       val homeBookings = bookings.filter { it.deliveryMode == "SAMPLE_PICKUP" }
       if (homeBookings.isEmpty()) {
         Text(if (isHindi) "अभी कोई होम कलेक्शन बुकिंग नहीं है।" else "No home collection bookings yet.", color = TextMuted)
@@ -94,7 +122,7 @@ fun LabCollectorAssignmentSection(
                   else -> if (isHindi) "स्थिति अपडेट हो रही है" else "Status updating"
                 }
               )
-            } else if (roster.isEmpty()) {
+            } else if (approvedRoster.isEmpty()) {
               Text(if (isHindi) "अभी कोई मंजूर कलेक्टर उपलब्ध नहीं है।" else "No approved collectors are available.", color = TextMuted)
             } else {
               Box {
@@ -103,7 +131,7 @@ fun LabCollectorAssignmentSection(
                   Text(selectedName ?: if (isHindi) "कलेक्टर चुनें" else "Choose collector")
                 }
                 DropdownMenu(expanded = expandedBooking == booking.bookingId, onDismissRequest = { expandedBooking = null }) {
-                  roster.forEach { member ->
+                  approvedRoster.forEach { member ->
                     DropdownMenuItem(
                       text = { Text(member.fullName) },
                       onClick = {
