@@ -46,6 +46,18 @@ function partnerFriendlyError(error: unknown, t: (hi: string, en: string) => str
   return t('अभी यह काम पूरा नहीं हो सका। कृपया फिर प्रयास करें।', 'We could not complete that action. Please try again.');
 }
 
+function partnerVerificationLabel(status: string, t: (hi: string, en: string) => string): string {
+  const labels: Record<string, [string, string]> = {
+    PENDING_ADMIN_REVIEW: ['दस्तावेज़ों की जाँच जारी', 'Documents under review'],
+    VERIFIED_APPROVED: ['सत्यापित और मंजूर', 'Verified and approved'],
+    CHANGES_REQUESTED: ['सुधार आवश्यक', 'Changes requested'],
+    REJECTED: ['मंजूर नहीं हुआ', 'Not approved'],
+    SUSPENDED: ['अस्थायी रूप से रोका गया', 'Temporarily suspended'],
+  };
+  const label = labels[status];
+  return label ? t(label[0], label[1]) : t('स्थिति उपलब्ध नहीं', 'Status unavailable');
+}
+
 export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   onNavigate,
 }) => {
@@ -750,7 +762,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         : 'badge-warning'
                     }`}
                   >
-                    KYC Status: {workspace.profile.verificationStatus}
+                    {t('स्थिति:', 'Status:')} {partnerVerificationLabel(workspace.profile.verificationStatus, t)}
                   </span>
                 </div>
               </div>
@@ -775,7 +787,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 <div className="card" role="status" aria-live="polite">
                   <h3 style={{ fontSize: '1.12rem', marginTop: 0 }}>
                     {workspace.profile.verificationStatus === 'PENDING_ADMIN_REVIEW'
-                      ? t('आपकी प्रोफ़ाइल Owner की जाँच में है', 'Your profile is awaiting AYUVDWAR Admin review')
+                      ? t('आपकी प्रोफ़ाइल आयुव्द्वार टीम की जाँच में है', 'Your profile is being reviewed by the AYUVDWAR team')
                       : workspace.profile.verificationStatus === 'CHANGES_REQUESTED'
                         ? t('प्रोफ़ाइल में सुधार आवश्यक है', 'Changes are requested on your profile')
                         : workspace.profile.verificationStatus === 'REJECTED'
