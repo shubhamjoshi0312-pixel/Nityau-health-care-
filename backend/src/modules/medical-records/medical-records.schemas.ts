@@ -396,6 +396,12 @@ export const assignLabCollectorSchema = z.object({
   staffMembershipId: z.string().uuid(),
 });
 
+export const collectorSpecimenScanSchema = z.object({
+  barcode: z.string().trim().min(6).max(64).regex(/^[A-Za-z0-9_-]+$/),
+  specimenType: z.enum(['EDTA', 'SERUM', 'FLUORIDE', 'URINE', 'OTHER']),
+  testServiceCatalogId: z.string().uuid().optional(),
+}).strict();
+
 export const collectorLiveAvailabilitySchema = z.object({
   status: z.enum(['ONLINE', 'BUSY', 'OFFLINE']),
   servicePinCodes: z.array(z.string().trim().regex(/^[1-9]\d{5}$/)).min(1).max(30),
