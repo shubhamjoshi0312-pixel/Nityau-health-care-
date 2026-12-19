@@ -35,29 +35,23 @@ describe('Home care verified nurse eligibility', () => {
       role: 'STAFF_NURSE',
       isActive: input.active ?? true,
     });
-    await prisma.nursingStaffProfile.create({
-      data: {
-        id: `profile-${id}`,
-        userId: id,
-        gender: input.gender ?? 'FEMALE',
-        qualification: input.qualification ?? 'GNM',
-        qualificationOther: null,
-        registrationAuthority: 'Rajasthan Nursing Council',
-        registrationNumberHash: `hash-${id}`,
-        registrationNumberMasked: '******1234',
-        registrationExpiryDate:
-          input.registrationExpiryDate === undefined
-            ? new Date('2036-01-01T00:00:00.000Z')
-            : input.registrationExpiryDate,
-        governmentIdStatus: input.governmentIdStatus ?? 'VERIFIED',
-        governmentIdReference: 'private-ref',
-        policeVerificationStatus: input.policeVerificationStatus ?? 'VERIFIED',
-        policeVerificationReference: 'private-police-ref',
-        verificationStatus: input.verificationStatus ?? 'VERIFIED',
-        reviewedByAdminUserId: null,
-        reviewedAt: new Date(),
-        rejectionReason: null,
-      },
+    testPrismaAdapter.seedNursingStaffProfile({
+      id: `profile-${id}`,
+      userId: id,
+      gender: input.gender ?? 'FEMALE',
+      qualification: input.qualification ?? 'GNM',
+      registrationAuthority: 'Rajasthan Nursing Council',
+      registrationNumberHash: `hash-${id}`,
+      registrationNumberMasked: '******1234',
+      registrationExpiryDate:
+        input.registrationExpiryDate === undefined
+          ? new Date('2036-01-01T00:00:00.000Z')
+          : input.registrationExpiryDate,
+      governmentIdStatus: input.governmentIdStatus ?? 'VERIFIED',
+      governmentIdReference: 'private-ref',
+      policeVerificationStatus: input.policeVerificationStatus ?? 'VERIFIED',
+      policeVerificationReference: 'private-police-ref',
+      verificationStatus: input.verificationStatus ?? 'VERIFIED',
     });
     const startDateTime = new Date('2035-06-15T02:30:00.000Z');
     const endDateTime = new Date('2035-06-15T08:30:00.000Z');
