@@ -493,14 +493,14 @@ fun PatientMarketplaceSection(
               Text(
                 text = if (hasMarketplaceConsent) {
                   if (isHindi)
-                    "पार्टनर सेवा डेटा साझाकरण सहमति: सक्रिय (MARKETPLACE_SERVICE_DELIVERY)"
+                    "पार्टनर को सेवा देने के लिए जरूरी जानकारी साझा करने की अनुमति चालू है।"
                   else
-                    "Partner Service Data-Sharing Consent: GRANTED (MARKETPLACE_SERVICE_DELIVERY)"
+                    "Permission to share necessary details with your service partner is on."
                 } else {
                   if (isHindi)
-                    "पार्टनर डेटा साझाकरण सहमति: निष्क्रिय (बुकिंग से पहले स्पष्ट अनुमति आवश्यक)"
+                    "बुकिंग से पहले पार्टनर के साथ जरूरी जानकारी साझा करने की अनुमति दें।"
                   else
-                    "Partner Data-Sharing Consent: NOT GRANTED (Explicit consent required before booking)"
+                    "Please allow sharing the necessary details with your service partner before booking."
                 },
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
@@ -538,9 +538,9 @@ fun PatientMarketplaceSection(
                         hasMarketplaceConsent = false
                         actionFeedbackBanner = false to (
                           if (isHindi)
-                            "पार्टनर मार्केटप्लेस सहमति (MARKETPLACE_SERVICE_DELIVERY) वापस ले ली गई है। नई बुकिंग के लिए पुनः अनुमति आवश्यक होगी।"
+                            "आपकी अनुमति वापस ले ली गई है। नई बुकिंग करने से पहले दोबारा अनुमति देनी होगी।"
                           else
-                            "Partner Marketplace consent (MARKETPLACE_SERVICE_DELIVERY) withdrawn. New partner bookings are blocked until you grant consent again."
+                            "Your permission has been withdrawn. Allow it again before making a new booking."
                           )
                       }
                       is BackendApiResult.Unauthorized -> {
