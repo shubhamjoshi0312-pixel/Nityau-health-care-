@@ -133,7 +133,7 @@ export function createApp(): Express {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), payment=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
 
     // Never allow public/shared caches to store API or Admin responses (Medical Records, Lab Reports, Bookings, Admin Data)
     if (req.path.startsWith('/api/') || req.path.startsWith('/admin')) {
