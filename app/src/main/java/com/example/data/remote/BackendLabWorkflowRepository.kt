@@ -62,7 +62,8 @@ data class RemoteLabCollectorTracking(
   val collectorName: String?,
   val location: RemoteLabCollectorLocation?,
   val etaMinutes: Int? = null,
-  val patientLocationConsent: Boolean = false
+  val patientLocationConsent: Boolean = false,
+  val specimens: List<RemoteLabSpecimen> = emptyList()
 )
 
 data class RemoteLabEligibleBookingDto(
@@ -424,7 +425,21 @@ class BackendLabWorkflowRepository(
       locationSharing = json.optString("locationSharing", "NOT_AVAILABLE"),
       collectorName = json.nullableString("collectorName"), location = location,
       etaMinutes = if (json.isNull("etaMinutes")) null else json.optInt("etaMinutes"),
-      patientLocationConsent = json.optBoolean("patientLocationConsent", false)
+      patientLocationConsent = json.optBoolean("patientLocationConsent", false),
+      specimens = buildList {
+        val items = json.optJSONArray("specimens") ?: org.json.JSONArray()
+        for (index in 0 until items.length()) {
+          val item = items.optJSONObject(index) ?: continue
+          add(RemoteLabSpecimen(
+            id = item.optString("id"),
+            bookingId = item.optString("bookingId"),
+            barcode = item.optString("barcode"),
+            specimenType = item.optString("specimenType"),
+            status = item.optString("status"),
+            collectedAt = item.optString("collectedAt")
+          ))
+        }
+      }
     )
   }
 
