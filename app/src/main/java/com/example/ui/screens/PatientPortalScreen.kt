@@ -225,7 +225,6 @@ fun PatientPortalScreen(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
-  var focusedMarketplaceBookingId by remember { mutableStateOf<String?>(null) }
   val preferencesRepo = remember(context) {
     AppPreferencesRepository.getInstance(context.applicationContext)
   }
@@ -1013,6 +1012,7 @@ private fun HomeDashboardContent(
   onSessionExpiredOrRevoked: () -> Unit = {},
   isDebugDemoModeEnabled: Boolean = com.example.BuildConfig.DEBUG && com.example.DemoCredentialsProvider.isDemoModeActive
 ) {
+  var focusedMarketplaceBookingId by remember { mutableStateOf<String?>(null) }
   // Normal patient dashboard never displays fabricated clinical readings by default
   var showSampleVitalsPreview by remember { mutableStateOf(false) }
   val canShowSampleVitalsDemo =
