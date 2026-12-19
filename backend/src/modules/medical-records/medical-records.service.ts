@@ -44,6 +44,16 @@ const ELIGIBLE_LAB_REPORT_BOOKING_STATUSES = new Set<string>([
   MarketplaceBookingStatus.COMPLETED,
 ]);
 
+const ALLOWED_LAB_SAMPLE_TRANSITIONS: Record<string, ReadonlySet<string>> = {
+  SAMPLE_COLLECTED: new Set(['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED']),
+  RECEIVED_AT_LAB: new Set(['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED']),
+  PROCESSING: new Set(['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED']),
+  // A fresh collection may restart the workflow after a recollection request.
+  RECOLLECTION_REQUIRED: new Set(['SAMPLE_COLLECTED', 'REJECTED']),
+  REPORT_READY: new Set(),
+  REJECTED: new Set(),
+};
+
 export interface RequestTraceContext {
   ipAddress?: string;
   userAgent?: string;
@@ -1545,6 +1555,27 @@ export class MedicalRecordsService {
       );
     }
 
+    const expectedCollectionMode =
+      booking.deliveryMode === 'SAMPLE_PICKUP'
+        ? 'HOME_COLLECTION'
+        : booking.deliveryMode === 'CLINIC_OR_FACILITY'
+          ? 'LAB_WALK_IN'
+          : null;
+    if (!expectedCollectionMode) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Sample tracking is only available for home sample collection or laboratory center-visit bookings.',
+        422
+      );
+    }
+    if (input.collectionMode && input.collectionMode !== expectedCollectionMode) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Collection mode does not match the patient booking fulfillment choice.',
+        422
+      );
+    }
+
     const normalizedBarcode = input.sampleBarcode.trim().toUpperCase();
 
     // Ensure barcode is not already assigned to a different booking
@@ -1565,6 +1596,25 @@ export class MedicalRecordsService {
     const existingSample = await prisma.labSampleTracking.findUnique({
       where: { marketplaceBookingId: booking.id },
     });
+
+    if (!existingSample && input.status !== 'SAMPLE_COLLECTED') {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A sample must first be marked SAMPLE_COLLECTED before later processing states can be recorded.',
+        422
+      );
+    }
+    if (
+      existingSample &&
+      existingSample.status !== input.status &&
+      !ALLOWED_LAB_SAMPLE_TRANSITIONS[existingSample.status]?.has(input.status)
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        `Invalid lab sample status transition: ${existingSample.status} → ${input.status}.`,
+        422
+      );
+    }
 
     const now = new Date();
     const currentEvents = this.parseSampleEventHistory(
@@ -1618,10 +1668,7 @@ export class MedicalRecordsService {
           data: {
             sampleType: input.sampleType,
             sampleBarcode: normalizedBarcode,
-            collectionMode:
-              input.collectionMode ??
-              existingSample.collectionMode ??
-              'HOME_COLLECTION',
+            collectionMode: expectedCollectionMode,
             collectorName:
               input.collectorName ?? existingSample.collectorName ?? null,
             collectorMobile:
@@ -1652,7 +1699,7 @@ export class MedicalRecordsService {
             patientUserId: patient.userId,
             sampleType: input.sampleType,
             sampleBarcode: normalizedBarcode,
-            collectionMode: input.collectionMode ?? 'HOME_COLLECTION',
+            collectionMode: expectedCollectionMode,
             collectorName: input.collectorName ?? null,
             collectorMobile: input.collectorMobile ?? null,
             collectionAddress:
