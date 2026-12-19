@@ -1541,6 +1541,7 @@ model ConsultationEvent {
   consultationId String
   consultation   DoctorConsultation @relation(fields: [consultationId], references: [id], onDelete: Restrict)
   eventType       String             @db.VarChar(64)
+  providerEventId String?            @unique
   actorUserId     String?
   metadata        Json?
   createdAt       DateTime           @default(now()) @db.Timestamptz(3)
