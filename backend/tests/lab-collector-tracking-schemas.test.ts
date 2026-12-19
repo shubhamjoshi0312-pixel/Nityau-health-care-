@@ -5,6 +5,7 @@ import {
   collectorAssignmentDecisionSchema,
   collectorAssignmentStatusSchema,
   collectorPickupOtpVerificationSchema,
+  collectorLiveAvailabilitySchema,
   collectorLocationConsentSchema,
   collectorLocationUpdateSchema,
   patientCollectorLocationConsentSchema,
@@ -68,6 +69,24 @@ describe('Lab collector tracking request validation', () => {
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'ARRIVED' }).success, true);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'SAMPLE_COLLECTED' }).success, false);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'COMPLETED' }).success, false);
+  });
+
+  it('validates online, busy and offline live availability with Indian PIN coverage', () => {
+    assert.equal(collectorLiveAvailabilitySchema.safeParse({
+      status: 'ONLINE', servicePinCodes: ['321611'], serviceRadiusKm: 10, etaMinutes: 25,
+    }).success, true);
+    assert.equal(collectorLiveAvailabilitySchema.safeParse({
+      status: 'BUSY', servicePinCodes: ['321611'], serviceRadiusKm: 10, etaMinutes: 15,
+    }).success, true);
+    assert.equal(collectorLiveAvailabilitySchema.safeParse({
+      status: 'OFFLINE', servicePinCodes: ['321611'], serviceRadiusKm: 10,
+    }).success, true);
+    assert.equal(collectorLiveAvailabilitySchema.safeParse({
+      status: 'ONLINE', servicePinCodes: ['32161'], etaMinutes: 25,
+    }).success, false);
+    assert.equal(collectorLiveAvailabilitySchema.safeParse({
+      status: 'ONLINE', servicePinCodes: ['321611'],
+    }).success, false);
   });
 
   it('requires an exact four-digit in-app pickup code', () => {
