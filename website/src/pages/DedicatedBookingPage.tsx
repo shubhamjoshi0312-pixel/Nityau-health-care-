@@ -476,7 +476,13 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 <strong>{t('कुल शुल्क (Total Amount):', 'Gross Total:')}</strong>{' '}
                 {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
               </p>
-              <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
+              {serviceKey === 'LABORATORY' && createdBooking.deliveryMode === 'CLINIC_OR_FACILITY' ? (
+                <div className="alert alert-info" role="status" style={{ marginTop: '0.75rem' }}>
+                  {t('लैब विज़िट चुनी गई है। कृपया चुने गए समय पर लैब पहुँचें और शुल्क लैब काउंटर पर दें। इस बुकिंग के लिए ऑनलाइन UPI भुगतान आवश्यक नहीं है।', 'Lab visit selected. Please arrive at the lab at your chosen time and pay at the lab counter. Online UPI payment is not required for this booking.')}
+                </div>
+              ) : (
+                <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
+
                 <h4 style={{ margin: '0 0 0.5rem' }}>{t('UPI से भुगतान करें', 'Pay using UPI')}</h4>
                 <p style={{ margin: '0 0 0.5rem' }}>
                   <strong>{t('UPI ID:', 'UPI ID:')}</strong> 9314410801-2@ybl
@@ -495,6 +501,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   {t('भुगतान करें और संदर्भ नंबर दर्ज करें', 'Pay and enter payment reference')}
                 </button>
               </div>
+              )}              </div>
             </div>
           )}
 
