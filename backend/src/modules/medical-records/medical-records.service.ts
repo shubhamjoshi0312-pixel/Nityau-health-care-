@@ -1899,7 +1899,7 @@ export class MedicalRecordsService {
         titleEn: 'Sample collector assigned',
         bodyHi: 'आपकी होम कलेक्शन बुकिंग के लिए कलेक्टर नियुक्त किया गया है।',
         bodyEn: 'A collector has been assigned to your home collection booking.',
-      }, 'collector:' + assignment.id + ':assigned:' + assignment.createdAt.toISOString());
+      }, 'collector:' + assignment.id + ':assigned:' + (assignment.updatedAt?.toISOString?.() ?? assignment.createdAt.toISOString()));
       return assignment;
     } catch (error) {
       if ((error as { code?: string })?.code === 'P2002') throw new AppError(ErrorCodes.CONFLICT, 'This collector is already assigned to another active booking.', 409);
