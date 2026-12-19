@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.preferences.AppPreferencesRepository
-import com.example.data.preferences.PREF_IS_HINDI
-import com.example.data.preferences.PREF_PREFERRED_LOCALE
+import com.example.data.preferences.AppPreferencesRepository.PREF_IS_HINDI
+import com.example.data.preferences.AppPreferencesRepository.PREF_PREFERRED_LOCALE
 import com.example.data.preferences.appPreferencesDataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
