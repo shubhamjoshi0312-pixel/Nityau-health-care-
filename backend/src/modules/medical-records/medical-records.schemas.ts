@@ -398,7 +398,7 @@ export const assignLabCollectorSchema = z.object({
 
 export const collectorLiveAvailabilitySchema = z.object({
   status: z.enum(['ONLINE', 'BUSY', 'OFFLINE']),
-  servicePinCodes: z.array(z.string().trim().regex(/^[1-9]\\d{5}$/)).min(1).max(30),
+  servicePinCodes: z.array(z.string().trim().regex(/^[1-9]\d{5}$/)).min(1).max(30),
   serviceRadiusKm: z.number().int().min(1).max(100).default(10),
   etaMinutes: z.number().int().min(1).max(240).optional(),
 }).strict();
