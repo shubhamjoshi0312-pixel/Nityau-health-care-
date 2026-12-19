@@ -687,12 +687,23 @@ doctorConsultationsRouter.post(
           }
           const now = new Date();
           const completed = current.status === 'IN_PROGRESS';
-          await delegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
+          const finished = await delegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
             where: { id: consultation.id, status: current.status },
             data: completed
               ? { status: 'COMPLETED', endedAt: now, completedAt: now }
               : { status: 'FAILED', endedAt: now, failureReason: 'The video/audio room closed before both participants established a media connection.' },
           });
+          if (finished.count !== 1) {
+            await delegate(tx.consultationEvent, 'consultationEvent').create({
+              data: {
+                consultationId: consultation.id,
+                providerEventId: event.id,
+                eventType: 'LIVEKIT_ROOM_FINISHED_IGNORED',
+                metadata: { previousStatus: current.status, reason: 'state_changed_concurrently' },
+              },
+            });
+            return;
+          }
           await delegate(tx.consultationEvent, 'consultationEvent').create({
             data: {
               consultationId: consultation.id,
