@@ -2410,25 +2410,45 @@ export class MedicalRecordsService {
       const existingSample = await tx.labSampleTracking.findUnique({
         where: { marketplaceBookingId: currentBooking.id },
       });
+      const linkedSpecimens = await tx.labSampleSpecimen!.findMany({
+        where: { bookingId: currentBooking.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      const primarySpecimen = linkedSpecimens[0] ?? null;
+      let confirmedAssignment: any = null;
 
       // Home collection is confirmed only by the authenticated assigned collector.
-      // The lab portal may advance the sample after that collector event is persisted.
+      // The lab portal can now rely on the scanned vial record and booking details.
       if (input.status === 'SAMPLE_COLLECTED' && currentBooking.deliveryMode === 'SAMPLE_PICKUP') {
-        const confirmedAssignment = await tx.labCollectorAssignment!.findFirst({
+        confirmedAssignment = await tx.labCollectorAssignment!.findFirst({
           where: {
             bookingId: currentBooking.id,
             partnerProfileId: labProfile.id,
             status: 'SAMPLE_COLLECTED',
             trackingStoppedAt: { not: null },
+            pickupOtpVerifiedAt: { not: null },
           },
-          select: { id: true },
+          include: {
+            staffMembership: { include: { user: { select: { fullName: true } } } },
+          },
         });
         if (!confirmedAssignment) {
           throw new AppError(
             ErrorCodes.VALIDATION_ERROR,
-            'The assigned collector must confirm home sample collection before the lab records it.',
+            'The assigned collector must verify the patient pickup code before the lab records home collection.',
             422
           );
+        }
+        if (!input.sampleBarcode && linkedSpecimens.length === 0) {
+          throw new AppError(
+            ErrorCodes.VALIDATION_ERROR,
+            'Scan and link at least one vial barcode in the collector app before the lab records sample collection.',
+            422
+          );
+        }
+        if (input.sampleBarcode && linkedSpecimens.length > 0 &&
+          !linkedSpecimens.some((specimen: any) => specimen.barcode === input.sampleBarcode!.trim().toUpperCase())) {
+          throw new AppError(ErrorCodes.CONFLICT, 'The entered barcode is not linked to this booking. Scan the vial in the collector app first.', 409);
         }
       }
 
@@ -2444,14 +2464,21 @@ export class MedicalRecordsService {
           409
         );
       }
-      if (!existingSample && !input.sampleType) {
+      const derivedSpecimenSampleType = primarySpecimen
+        ? primarySpecimen.specimenType === 'URINE'
+          ? 'URINE'
+          : ['EDTA', 'SERUM', 'FLUORIDE'].includes(primarySpecimen.specimenType)
+            ? 'BLOOD'
+            : 'OTHER'
+        : undefined;
+      if (!existingSample && !input.sampleType && !derivedSpecimenSampleType) {
         throw new AppError(
           ErrorCodes.VALIDATION_ERROR,
-          'Choose the sample type before recording the first collection.',
+          'Scan a specimen or choose the sample type before recording the first collection.',
           422
         );
       }
-      const resolvedSampleType = input.sampleType ?? existingSample?.sampleType;
+      const resolvedSampleType = input.sampleType ?? existingSample?.sampleType ?? derivedSpecimenSampleType;
       const expectedCollectionMode = resolveLabCollectionMode(String(currentBooking.deliveryMode));
       if (!expectedCollectionMode) {
         throw new AppError(
@@ -2486,6 +2513,7 @@ export class MedicalRecordsService {
         ? `AYU-${currentBooking.id.slice(0, 8).toUpperCase()}-R${previousEvents.length + 1}`
         : `AYU-${currentBooking.id.slice(0, 8).toUpperCase()}`;
       const normalizedBarcode = (input.sampleBarcode?.trim() ||
+        primarySpecimen?.barcode ||
         (isRecollectionCycle ? generatedBarcode : existingSample?.sampleBarcode || generatedBarcode))
         .toUpperCase();
 
@@ -2536,7 +2564,7 @@ export class MedicalRecordsService {
         sampleType: resolvedSampleType,
         reasonEncrypted: this.encryptSampleField(input.reason),
         notesEncrypted: this.encryptSampleField(input.notes),
-        collectorNameEncrypted: this.encryptSampleField(input.collectorName),
+        collectorNameEncrypted: this.encryptSampleField(input.collectorName ?? confirmedAssignment?.staffMembership?.user?.fullName ?? existingSample?.collectorName),
         actorUserId: userId,
         actorName: labProfile.displayName,
         timestamp: now.toISOString(),
@@ -2551,7 +2579,9 @@ export class MedicalRecordsService {
         collectorNameEncrypted:
           input.collectorName !== undefined
             ? this.encryptSampleField(input.collectorName)
-            : existingSample?.collectorNameEncrypted ?? this.encryptSampleField(existingSample?.collectorName),
+            : confirmedAssignment?.staffMembership?.user?.fullName
+              ? this.encryptSampleField(confirmedAssignment.staffMembership.user.fullName)
+              : existingSample?.collectorNameEncrypted ?? this.encryptSampleField(existingSample?.collectorName),
         collectorMobileEncrypted:
           collectorMobileInput !== undefined
             ? this.encryptSampleField(collectorMobileInput)
@@ -2561,7 +2591,7 @@ export class MedicalRecordsService {
             ? null
             : input.collectionAddress !== undefined
               ? this.encryptSampleField(input.collectionAddress)
-              : existingSample?.collectionAddressEncrypted ?? this.encryptSampleField(existingSample?.collectionAddress ?? currentBooking.serviceAddressLine ?? null),
+              : existingSample?.collectionAddressEncrypted ?? this.encryptSampleField(currentBooking.serviceAddressLine ?? existingSample?.collectionAddress ?? null),
         collectionNotesEncrypted:
           input.notes !== undefined
             ? this.encryptSampleField(input.notes)
