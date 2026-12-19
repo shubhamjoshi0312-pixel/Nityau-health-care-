@@ -893,6 +893,34 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(homeCollectionInvalidMobile.status, 422);
 
+    // A home-collection booking cannot be marked collected by the lab portal
+    // until its authenticated assigned collector has confirmed the pickup.
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingForLabA.id },
+      data: { deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP },
+    });
+    const labCannotSelfConfirmHomePickup = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          status: 'SAMPLE_COLLECTED',
+          sampleType: 'URINE',
+          collectionMode: 'HOME_COLLECTION',
+          collectorName: 'Test Collector',
+          collectorMobile: '9876543210',
+          collectionAddress: 'Patient pickup address',
+        },
+      }
+    );
+    assert.equal(labCannotSelfConfirmHomePickup.status, 422);
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingForLabA.id },
+      data: { deliveryMode: ServiceDeliveryMode.CLINIC_OR_FACILITY },
+    });
+
     const homeModeOverride = await sendRequest(
       baseUrl,
       'POST',
