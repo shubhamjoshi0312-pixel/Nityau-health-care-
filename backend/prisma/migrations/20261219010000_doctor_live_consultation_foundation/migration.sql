@@ -181,6 +181,7 @@ CREATE TABLE "ConsultationEvent" (
   "id" TEXT NOT NULL,
   "consultationId" TEXT NOT NULL,
   "eventType" VARCHAR(64) NOT NULL,
+  "providerEventId" TEXT,
   "actorUserId" TEXT,
   "metadata" JSONB,
   "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -188,6 +189,7 @@ CREATE TABLE "ConsultationEvent" (
   CONSTRAINT "ConsultationEvent_consultationId_fkey"
     FOREIGN KEY ("consultationId") REFERENCES "DoctorConsultation"("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
+CREATE UNIQUE INDEX "ConsultationEvent_providerEventId_key" ON "ConsultationEvent"("providerEventId");
 CREATE INDEX "ConsultationEvent_consultationId_createdAt_idx" ON "ConsultationEvent"("consultationId", "createdAt");
 CREATE INDEX "ConsultationEvent_eventType_createdAt_idx" ON "ConsultationEvent"("eventType", "createdAt");
 
