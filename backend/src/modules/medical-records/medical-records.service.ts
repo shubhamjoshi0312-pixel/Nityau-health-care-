@@ -1730,6 +1730,11 @@ export class MedicalRecordsService {
         id: booking.labCollectorAssignment.id,
         status: { in: ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
         trackingStoppedAt: null,
+        staffMembership: {
+          isActive: true,
+          approvedAt: { not: null },
+          user: { isActive: true, role: UserRole.PHLEBOTOMIST },
+        },
       },
       data: input.granted
         ? { patientLocationConsentAt: now }
