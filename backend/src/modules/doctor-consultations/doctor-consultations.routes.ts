@@ -1,4 +1,5 @@
 import { Router, type Response, type NextFunction } from 'express';
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import jwt from 'jsonwebtoken';
 import { authenticateToken, requireRole } from '../../common/middleware/auth.middleware.js';
@@ -11,6 +12,33 @@ import { sendSuccess } from '../../common/utils/response.util.js';
 import { prisma, type MarketplaceModelDelegate } from '../../database/prisma.js';
 
 export const doctorConsultationsRouter = Router();
+
+export function verifyLiveKitWebhook(
+  body: Buffer | string,
+  authorizationHeader: string,
+  apiKey: string,
+  apiSecret: string
+): Record<string, any> {
+  const claims = jwt.verify(authorizationHeader, apiSecret, {
+    issuer: apiKey,
+    algorithms: ['HS256'],
+  }) as jwt.JwtPayload;
+  if (typeof claims.exp !== 'number' || typeof claims.sha256 !== 'string') {
+    throw new Error('LiveKit webhook token is missing required expiry or body checksum claims.');
+  }
+  const rawBody = Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8');
+  const actualDigest = crypto.createHash('sha256').update(rawBody).digest('base64');
+  const expected = Buffer.from(claims.sha256, 'utf8');
+  const actual = Buffer.from(actualDigest, 'utf8');
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+    throw new Error('LiveKit webhook body checksum does not match.');
+  }
+  const event = JSON.parse(rawBody.toString('utf8')) as Record<string, any>;
+  if (typeof event.id !== 'string' || typeof event.event !== 'string' || typeof event.room?.name !== 'string') {
+    throw new Error('LiveKit webhook event is missing its event id, type, or room name.');
+  }
+  return event;
+}
 
 export function matchesConsultationIdempotencyReplay(
   existing: { patientId: string; doctorProfileId: string; mode: 'VIDEO' | 'AUDIO' },
@@ -551,6 +579,184 @@ doctorConsultationsRouter.post(
         roomName: consultation.roomName,
         expiresInSeconds: 300,
       }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * LiveKit signed webhook receiver. The raw request body is required for SHA-256
+ * verification; app.ts mounts express.raw for this exact content type before JSON parsing.
+ */
+doctorConsultationsRouter.post(
+  '/webhooks/livekit',
+  async (req: any, res: Response, next: NextFunction) => {
+    try {
+      const apiKey = env.LIVEKIT_API_KEY;
+      const apiSecret = env.LIVEKIT_API_SECRET;
+      const authorization = req.header('Authorization') || '';
+      if (!apiKey || !apiSecret) {
+        throw AppError.serviceUnavailable('LiveKit webhook verification is not configured.');
+      }
+      if (!Buffer.isBuffer(req.body) || !authorization) {
+        throw AppError.validation('LiveKit webhook must include a signed authorization header and raw body.');
+      }
+      let event: Record<string, any>;
+      try {
+        event = verifyLiveKitWebhook(req.body, authorization, apiKey, apiSecret);
+      } catch {
+        throw AppError.unauthorized('LiveKit webhook signature or payload verification failed.', ErrorCodes.INVALID_TOKEN);
+      }
+
+      const consultation = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
+        where: { roomName: event.room.name },
+        include: { patient: { select: { userId: true } } },
+      }) as any;
+      if (!consultation) {
+        // Acknowledge unrelated/expired rooms to prevent endless retries.
+        sendSuccess(res, { received: true, ignored: true }, 200);
+        return;
+      }
+
+      await prisma.$transaction(async (tx) => {
+        const duplicate = await delegate(tx.consultationEvent, 'consultationEvent').findUnique({
+          where: { providerEventId: event.id },
+        });
+        if (duplicate) return;
+
+        if (event.event === 'participant_joined') {
+          const identity = String(event.participant?.identity || '');
+          const role = identity === `patient-${consultation.patient?.userId}`
+            ? 'PATIENT'
+            : identity === `doctor-${consultation.doctorUserId}`
+              ? 'DOCTOR'
+              : null;
+          if (!role) {
+            // Never let an unexpected participant advance the clinical call lifecycle.
+            await delegate(tx.consultationEvent, 'consultationEvent').create({
+              data: {
+                consultationId: consultation.id,
+                providerEventId: event.id,
+                eventType: 'LIVEKIT_UNEXPECTED_PARTICIPANT',
+                metadata: { ignored: true },
+              },
+            });
+            return;
+          }
+
+          await delegate(tx.consultationEvent, 'consultationEvent').create({
+            data: {
+              consultationId: consultation.id,
+              providerEventId: event.id,
+              eventType: 'LIVEKIT_PARTICIPANT_JOINED',
+              metadata: { participantRole: role },
+            },
+          });
+          const joinedEvents = await delegate(tx.consultationEvent, 'consultationEvent').findMany({
+            where: { consultationId: consultation.id, eventType: 'LIVEKIT_PARTICIPANT_JOINED' },
+          }) as any[];
+          const roles = new Set(joinedEvents.map((item) => item.metadata?.participantRole));
+          const bothParticipantsJoined = roles.has('PATIENT') && roles.has('DOCTOR');
+          await delegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
+            where: {
+              id: consultation.id,
+              status: { in: ['ACCEPTED', 'CONNECTING', 'IN_PROGRESS'] },
+            },
+            data: bothParticipantsJoined
+              ? { status: 'IN_PROGRESS', connectedAt: consultation.connectedAt ?? new Date(), startedAt: consultation.startedAt ?? new Date() }
+              : { status: 'CONNECTING', connectedAt: consultation.connectedAt ?? new Date() },
+          });
+          return;
+        }
+
+        if (event.event === 'room_finished') {
+          const current = await delegate(tx.doctorConsultation, 'doctorConsultation').findUnique({
+            where: { id: consultation.id },
+          }) as any;
+          if (!current || !['ACCEPTED', 'CONNECTING', 'IN_PROGRESS'].includes(current.status)) {
+            await delegate(tx.consultationEvent, 'consultationEvent').create({
+              data: {
+                consultationId: consultation.id,
+                providerEventId: event.id,
+                eventType: 'LIVEKIT_ROOM_FINISHED_IGNORED',
+                metadata: { previousStatus: current?.status ?? 'MISSING' },
+              },
+            });
+            return;
+          }
+          const now = new Date();
+          const completed = current.status === 'IN_PROGRESS';
+          await delegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
+            where: { id: consultation.id, status: current.status },
+            data: completed
+              ? { status: 'COMPLETED', endedAt: now, completedAt: now }
+              : { status: 'FAILED', endedAt: now, failureReason: 'The video/audio room closed before both participants established a media connection.' },
+          });
+          await delegate(tx.consultationEvent, 'consultationEvent').create({
+            data: {
+              consultationId: consultation.id,
+              providerEventId: event.id,
+              eventType: completed ? 'LIVEKIT_CALL_COMPLETED' : 'LIVEKIT_CALL_FAILED',
+              metadata: { previousStatus: current.status },
+            },
+          });
+          await delegate(tx.consultationOutboxEvent, 'consultationOutboxEvent').create({
+            data: {
+              dedupeKey: `consultation:${consultation.id}:livekit-room-finished`,
+              aggregateType: 'DOCTOR_CONSULTATION',
+              aggregateId: consultation.id,
+              eventType: completed ? 'CONSULTATION_COMPLETED' : 'CONSULTATION_FAILED',
+              payload: {
+                consultationId: consultation.id,
+                patientId: consultation.patientId,
+                doctorProfileId: consultation.doctorProfileId,
+              },
+            },
+          });
+          const availability = await delegate(tx.doctorLiveAvailability, 'doctorLiveAvailability').findUnique({
+            where: { doctorProfileId: consultation.doctorProfileId },
+          }) as any;
+          if (availability?.status === 'BUSY') {
+            const heartbeatFresh = Boolean(
+              availability.lastHeartbeatAt &&
+              new Date(availability.lastHeartbeatAt).getTime() >= now.getTime() - 60_000
+            );
+            await delegate(tx.doctorLiveAvailability, 'doctorLiveAvailability').updateMany({
+              where: { doctorProfileId: consultation.doctorProfileId, status: 'BUSY' },
+              data: {
+                status: heartbeatFresh ? 'ONLINE' : 'OFFLINE',
+                acceptingCalls: heartbeatFresh,
+                statusChangedAt: now,
+              },
+            });
+          }
+          return;
+        }
+
+        if (['participant_left', 'participant_connection_aborted'].includes(event.event)) {
+          await delegate(tx.consultationEvent, 'consultationEvent').create({
+            data: {
+              consultationId: consultation.id,
+              providerEventId: event.id,
+              eventType: event.event === 'participant_left' ? 'LIVEKIT_PARTICIPANT_LEFT' : 'LIVEKIT_CONNECTION_ABORTED',
+              metadata: { observed: true },
+            },
+          });
+          return;
+        }
+
+        await delegate(tx.consultationEvent, 'consultationEvent').create({
+          data: {
+            consultationId: consultation.id,
+            providerEventId: event.id,
+            eventType: 'LIVEKIT_EVENT_IGNORED',
+            metadata: { eventType: event.event },
+          },
+        });
+      }, { isolationLevel: 'Serializable', timeout: 10000 });
+
+      sendSuccess(res, { received: true }, 200);
     } catch (err) {
       next(err);
     }
