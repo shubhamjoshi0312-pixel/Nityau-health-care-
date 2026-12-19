@@ -18,6 +18,7 @@ export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) =>
     try {
       const result = await medicalRecordsApi.getPatientCollectorTracking(bookingId);
       setTracking(result);
+      setError('');
       // Restore the server-authoritative consent state after reload/navigation.
       // This keeps the Stop Sharing control available and restarts GPS only
       // while the patient’s persisted consent remains active.
