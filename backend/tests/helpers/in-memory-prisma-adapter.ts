@@ -1827,7 +1827,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   googleDriveOAuthStateNonce = this.createMarketplaceDelegate('googleDriveOAuthStateNonce');
   labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
   labClinicalReview = this.createMarketplaceDelegate('labClinicalReview');
-  patientNotification = this.createMarketplaceDelegate('patientNotification');
+  patientNotification = this.createMarketplaceDelegate('patientNotification');\n  nursingStaffProfile = this.createMarketplaceDelegate('nursingStaffProfile');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
