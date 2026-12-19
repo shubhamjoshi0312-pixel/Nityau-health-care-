@@ -1198,7 +1198,24 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       );
       assert.equal(sampleRes.status, 200);
       assert.equal(sampleRes.body.data.status, status);
+      assert.equal(sampleRes.body.data.collectionMode, 'HOME_COLLECTION');
     }
+
+    // A terminal REPORT_READY sample cannot move backwards into processing.
+    const invalidBackwardsTransitionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${androidBookingId}/sample-status`,
+      {
+        token: labToken,
+        body: {
+          status: 'PROCESSING',
+          sampleBarcode: 'SMP-2026-8881',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(invalidBackwardsTransitionRes.status, 422);
 
     // Also test RECOLLECTION_REQUIRED and REJECTED on second booking to verify all 6 states
     const accept2Res = await sendRequest(
@@ -1211,6 +1228,22 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(accept2Res.status, 200);
+
+    const initialWebSampleRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${webBookingId}/sample-status`,
+      {
+        token: labToken,
+        body: {
+          status: 'SAMPLE_COLLECTED',
+          sampleBarcode: 'SMP-2026-8882',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(initialWebSampleRes.status, 200);
+    assert.equal(initialWebSampleRes.body.data.collectionMode, 'HOME_COLLECTION');
 
     const recolRes = await sendRequest(
       baseUrl,
