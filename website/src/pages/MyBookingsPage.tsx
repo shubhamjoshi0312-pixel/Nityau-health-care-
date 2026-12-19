@@ -280,7 +280,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           </button>
           <div>
             <h1 style={{ fontSize: '1.35rem', margin: 0 }}>
-              {t('मेरी बुकिंग, UTR भुगतान और सेवा OTP', 'My Bookings, Payments & Service Confirmation')}
+              {t('मेरी बुकिंग, भुगतान और सेवा की पुष्टि', 'My Bookings, Payments & Service Confirmation')}
             </h1>
             <span style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
               {t(
@@ -490,7 +490,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
 
                         {b.latestPayment && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
-                            <strong>{t('जमा किया गया UTR:', 'Payment reference submitted:')}</strong>{' '}
+                            <strong>{t('जमा किया गया भुगतान संदर्भ:', 'Payment reference submitted:')}</strong>{' '}
                             {b.latestPayment.externalReferenceUtr}
                             <br />
                             <strong>{t('सत्यापन स्थिति:', 'Payment review status:')}</strong>{' '}
