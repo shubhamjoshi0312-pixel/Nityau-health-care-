@@ -484,7 +484,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                             </div>
                             <small style={{ color: 'var(--nitya-text-secondary)', display: 'block', marginTop: '0.35rem' }}>
                               {t(
-                                'नोट: UTR जमा करने के बाद स्थिति PAYMENT_SUBMITTED_AWAITING_VERIFICATION रहेगी जब तक वित्त एडमिन सत्यापित न करे।',
+                                'भुगतान की पुष्टि होने तक आपकी बुकिंग जाँच में रहेगी।',
                                 'Your booking will remain under review until the payment is verified.'
                               )}
                             </small>
