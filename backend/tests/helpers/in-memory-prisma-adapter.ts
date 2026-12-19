@@ -79,7 +79,8 @@ type MarketplaceTableKey =
   | 'googleDriveOAuthStateNonce'
   | 'labSampleTracking'
   | 'labClinicalReview'
-  | 'patientNotification';
+  | 'patientNotification'
+  | 'nursingStaffProfile';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
@@ -226,6 +227,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     labSampleTracking: new Map(),
     labClinicalReview: new Map(),
     patientNotification: new Map(),
+    nursingStaffProfile: new Map(),
   };
 
   /**
