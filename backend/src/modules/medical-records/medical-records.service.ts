@@ -1692,7 +1692,7 @@ export class MedicalRecordsService {
     if (!assignment || assignment.status !== 'ASSIGNED') throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
     const now = new Date();
     const updated = await prisma.labCollectorAssignment!.updateMany({
-      where: { id: assignmentId, status: 'ASSIGNED', staffMembership: { userId, isActive: true, approvedAt: { not: null } } },
+      where: { id: assignmentId, status: 'ASSIGNED', staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
       data: input.accept
         ? { status: 'ACCEPTED', acceptedAt: now }
         : {
