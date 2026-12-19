@@ -1822,7 +1822,9 @@ export class MedicalRecordsService {
         }
         let saved: any;
         if (existing) {
-          if (!['DECLINED', 'CANCELLED', 'EXPIRED'].includes(existing.status)) {
+          const currentSample = await tx.labSampleTracking.findUnique({ where: { marketplaceBookingId: bookingId } });
+          const recollectionCanReassign = existing.status === 'SAMPLE_COLLECTED' && currentSample?.status === 'RECOLLECTION_REQUIRED';
+          if (!['DECLINED', 'CANCELLED', 'EXPIRED'].includes(existing.status) && !recollectionCanReassign) {
             throw new AppError(ErrorCodes.CONFLICT, 'This booking already has an active or completed collector assignment.', 409);
           }
           const reopened = await tx.labCollectorAssignment!.updateMany({
