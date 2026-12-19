@@ -280,6 +280,35 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     return entity;
   }
 
+  seedNursingStaffProfile(input: {
+    id: string;
+    userId: string;
+    gender: 'MALE' | 'FEMALE' | 'OTHER' | 'NOT_SPECIFIED';
+    qualification: 'ANM' | 'GNM' | 'BSC_NURSING' | 'OTHER';
+    registrationAuthority: string;
+    registrationNumberHash: string;
+    registrationNumberMasked: string;
+    registrationExpiryDate: Date | null;
+    governmentIdStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
+    governmentIdReference?: string | null;
+    policeVerificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
+    policeVerificationReference?: string | null;
+    verificationStatus: 'DRAFT' | 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED' | 'SUSPENDED';
+  }): void {
+    const now = new Date();
+    this.marketplaceStores.nursingStaffProfile.set(input.id, {
+      ...input,
+      governmentIdReference: input.governmentIdReference ?? null,
+      policeVerificationReference: input.policeVerificationReference ?? null,
+      qualificationOther: null,
+      reviewedByAdminUserId: null,
+      reviewedAt: null,
+      rejectionReason: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
   user: DatabaseClient['user'] = {
     findUnique: async ({ where }) => {
       if (where.id) {
