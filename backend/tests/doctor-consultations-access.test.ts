@@ -73,19 +73,19 @@ describe('Doctor live consultation access boundaries', () => {
     const now = new Date('2026-12-19T20:00:00.000Z');
     assert.strictEqual(shouldMarkDoctorNoAnswer({
       status: 'RINGING',
-      expiresAt: new Date('2026-12-19T19:59:59.000Z'),
+      ringExpiresAt: new Date('2026-12-19T19:59:59.000Z'),
     }, now), true);
     assert.strictEqual(shouldMarkDoctorNoAnswer({
       status: 'RINGING',
-      expiresAt: new Date('2026-12-19T20:00:01.000Z'),
+      ringExpiresAt: new Date('2026-12-19T20:00:01.000Z'),
     }, now), false);
     assert.strictEqual(shouldMarkDoctorNoAnswer({
       status: 'ACCEPTED',
-      expiresAt: new Date('2026-12-19T19:00:00.000Z'),
+      ringExpiresAt: new Date('2026-12-19T19:00:00.000Z'),
     }, now), false);
     assert.strictEqual(shouldMarkDoctorNoAnswer({
       status: 'RINGING',
-      expiresAt: null,
+      ringExpiresAt: null,
     }, now), false);
   });
 
