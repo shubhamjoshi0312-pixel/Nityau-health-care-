@@ -134,7 +134,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     if (!/^[A-Z0-9\-_]{6,64}$/.test(rawUtr)) {
       setErrorMsg(
         t(
-          'कृपया वैध 6 से 64 अक्षरों/अंकों का UPI या बैंक UTR संदर्भ नंबर दर्ज करें।',
+          'कृपया अपने UPI ऐप में दिख रहा सही भुगतान संदर्भ नंबर दर्ज करें।',
           'Please enter the payment reference number shown by your UPI app.'
         )
       );
@@ -211,7 +211,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
         'Cancelled by patient from AYUVDWAR web portal'
       );
       setActionSuccess(
-        t('मार्केटप्लेस बुकिंग रद्द कर दी गई है।', 'Marketplace booking has been cancelled.')
+        t('आपकी बुकिंग रद्द कर दी गई है।', 'Your booking has been cancelled.')
       );
       await loadAllBookings();
     } catch (err) {
@@ -393,8 +393,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           <section style={{ marginBottom: '2.5rem' }}>
             <h2 style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
               {t(
-                `1. डॉक्टर, लैब एवं फार्मेसी बुकिंग (${marketplaceBookings.length})`,
-                `1. Doctor, Lab, Sample Collection & Pharmacy Bookings (${marketplaceBookings.length})`
+                `डॉक्टर, लैब एवं फार्मेसी बुकिंग (${marketplaceBookings.length})`,
+                `Doctor, Lab, Sample Collection & Pharmacy Bookings (${marketplaceBookings.length})`
               )}
             </h2>
 
@@ -407,7 +407,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                 <p style={{ color: 'var(--nitya-text-secondary)', margin: '0 0 1rem' }}>
                   {t(
                     'अभी आपकी कोई मार्केटप्लेस बुकिंग दर्ज नहीं है।',
-                    'You have no marketplace bookings yet.'
+                    'You have no bookings yet.'
                   )}
                 </p>
                 <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
