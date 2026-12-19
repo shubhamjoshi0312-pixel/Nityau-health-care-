@@ -69,7 +69,7 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
   /**
    * Helper: Accepted booking and assignment without starting attendance
    */
-  async function setupAcceptedAssignmentOnly() {
+  async function setupAcceptedAssignmentOnly(profileOverrides: Record<string, unknown> = {}) {
     await request(app)
       .put('/api/v1/patient/consents')
       .set('Authorization', `Bearer ${patientToken}`)
@@ -93,6 +93,25 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
       });
     const bookingId = bookingRes.body.data.id;
 
+    if (Object.keys(profileOverrides).length > 0) {
+      await testPrismaAdapter.nursingStaffProfile.upsert({
+        where: { userId: 'nurse-uuid-1111' },
+        create: {
+          userId: 'nurse-uuid-1111',
+          gender: 'FEMALE',
+          qualification: 'GNM',
+          registrationAuthority: 'Rajasthan Nursing Council',
+          registrationNumberHash: 'test-registration-hash-nurse-1111',
+          registrationNumberMasked: '****1111',
+          governmentIdStatus: 'VERIFIED',
+          policeVerificationStatus: 'VERIFIED',
+          verificationStatus: 'VERIFIED',
+          registrationExpiryDate: new Date('2030-12-31T00:00:00.000Z'),
+        },
+        update: profileOverrides,
+      });
+    }
+
     const availRes = await request(app)
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseToken}`)
@@ -111,6 +130,9 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
         staffUserId: 'nurse-uuid-1111',
         availabilityId,
       });
+    if (assignRes.status !== 201) {
+      return { bookingId, assignmentId: null, assignmentResponse: assignRes };
+    }
     const assignmentId = assignRes.body.data.id;
 
     await request(app)
@@ -118,7 +140,7 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
       .set('Authorization', `Bearer ${nurseToken}`)
       .send({});
 
-    return { bookingId, assignmentId };
+    return { bookingId, assignmentId, assignmentResponse: assignRes };
   }
 
   /**
@@ -142,6 +164,17 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
   }
 
   // ==========================================================================
+  test('Nursing safety: assignment rejects a nurse whose clinical verification is pending', async () => {
+    const result = await setupAcceptedAssignmentOnly({
+      verificationStatus: 'PENDING_REVIEW',
+    });
+
+    assert.strictEqual(result.assignmentResponse.status, 409);
+    assert.strictEqual(result.assignmentResponse.body.success, false);
+    assert.strictEqual(result.assignmentResponse.body.error.code, 'CONFLICT');
+    assert.ok(result.assignmentResponse.body.error.message.includes('Only nurses with approved credentials'));
+  });
+
   // OBJECTIVE 1, 2 & 3: ATTENDANCE COUPLING (IN_PROGRESS REQUIRED)
   // ==========================================================================
 
