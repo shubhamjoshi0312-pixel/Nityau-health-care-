@@ -991,7 +991,7 @@ fun PatientMarketplaceSection(
                   serviceCatalogId = svc.id,
                   availabilitySlotId = if (isHybridLabCollection) null else slotId,
                   bookingMode = if (isHybridLabCollection) selectedBookingMode else "SCHEDULED",
-                  servicePinCode = if (isHybridLabCollection && selectedBookingMode == "INSTANT") pincodeFilterInput.trim() else null,
+                  servicePinCode = if (isHybridLabCollection) pincodeFilterInput.trim() else null,
                   schedulePeriod = if (isHybridLabCollection && selectedBookingMode == "SCHEDULED") selectedSchedulePeriod else null,
                   scheduledDate = if (isHybridLabCollection && selectedBookingMode == "SCHEDULED") scheduledDateInput else null,
                   patientAddress = bookingAddressInput.trim().takeIf { it.isNotEmpty() },
