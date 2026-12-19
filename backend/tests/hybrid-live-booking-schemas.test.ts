@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMarketplaceBookingSchema } from '../src/modules/marketplace/marketplace.schemas.js';
 
@@ -9,7 +9,8 @@ const base = {
   patientAddress: 'Village Todabhim, Rajasthan',
 };
 
-test('accepts an instant home collection without a patient-facing hourly slot', () => {
+describe('Hybrid live collection booking request validation', () => {
+  it('accepts an instant home collection without a patient-facing hourly slot', () => {
   const parsed = createMarketplaceBookingSchema.safeParse({
     ...base,
     bookingMode: 'INSTANT',
@@ -59,3 +60,4 @@ test('rejects scheduled bookings without both a period and date', () => {
     schedulePeriod: 'EVENING',
   }).success, false);
 });
+
