@@ -77,6 +77,7 @@ describe('Home care verified nurse eligibility', () => {
 
   async function seedBooking(input: {
     shiftType?: HomeCareShiftType;
+    serviceType?: HomeCareServiceType;
     genderPreference?: HomeCareGenderPreference;
     familyMemberPresentAtNight?: boolean | null;
     familyPresenceConfirmedAt?: Date | null;
@@ -86,7 +87,7 @@ describe('Home care verified nurse eligibility', () => {
         id: 'booking-test',
         bookingReference: 'HC-TEST-001',
         patientUserId: 'patient-test',
-        serviceType: HomeCareServiceType.STAFF_NURSE,
+        serviceType: input.serviceType ?? HomeCareServiceType.STAFF_NURSE,
         shiftType: input.shiftType ?? HomeCareShiftType.MORNING,
         serviceDate: SERVICE_DATE,
         startDateTime: new Date('2035-06-15T02:30:00.000Z'),
@@ -122,6 +123,36 @@ describe('Home care verified nurse eligibility', () => {
     );
 
     assert.deepEqual(result.map((candidate) => candidate.userId), ['eligible']);
+  });
+
+  it('keeps GDA and physiotherapy out of the nursing credential matcher', async () => {
+    await seedCandidate({ id: 'gda', role: 'GDA' });
+
+    const result = await StaffAvailabilityService.findEligible(
+      HomeCareServiceType.GDA,
+      HomeCareShiftType.MORNING,
+      SERVICE_DATE,
+      HomeCareGenderPreference.ANY
+    );
+
+    assert.deepEqual(result, []);
+  });
+
+  it('requires a separate verification profile before assigning non-nursing services', async () => {
+    await seedBooking({ serviceType: HomeCareServiceType.GDA });
+    const service = new HomeCareAssignmentService();
+
+    await assert.rejects(
+      service.createAssignment(
+        {
+          bookingId: 'booking-test',
+          staffUserId: 'gda-unverified',
+          availabilityId: 'missing-availability',
+        },
+        'admin-test'
+      ),
+      /requires its own verified staff credential profile/
+    );
   });
 
   it('does not treat another partner role as a nurse candidate', async () => {
