@@ -284,7 +284,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         expectedCategory: 'LABORATORY',
         mobile: '9777700002',
         businessName: 'Ayuvdwar NABL Diagnostics Lab',
-        deliveryMode: 'SAMPLE_PICKUP',
+        deliveryMode: 'CLINIC_OR_FACILITY',
         serviceCode: 'LAB-HEM-CBC',
         serviceTitle: 'Complete Blood Count (CBC)',
       },
