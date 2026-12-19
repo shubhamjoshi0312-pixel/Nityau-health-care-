@@ -8,7 +8,7 @@ import { UserRole } from '../../common/types/roles.enum.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { marketplaceService } from './marketplace.service.js';
 import { PARTNER_USER_ROLES, USER_ROLE_TO_PARTNER_CATEGORY } from './marketplace.types.js';
-import { listPatientNotifications, markPatientNotificationRead, markAllPatientNotificationsRead, notifyPartnerForMarketplaceBooking } from '../patient/patient-notifications.service.js';
+import { listPatientNotifications, markPatientNotificationRead, markAllPatientNotificationsRead, notifyPartnerForMarketplaceBooking, notifyPatientForMarketplaceBooking } from '../patient/patient-notifications.service.js';
 
 const ALL_PARTNER_ROLES = Array.from(PARTNER_USER_ROLES);
 const ALL_ADMIN_ROLES = [
@@ -332,6 +332,14 @@ partnerMarketplaceRouter.post(
         req.params.bookingId as string,
         req.body
       );
+      const accepted = req.body?.decision === 'ACCEPT';
+      await notifyPatientForMarketplaceBooking(booking.id, {
+        type: accepted ? 'PARTNER_ACCEPTED_BOOKING' : 'PARTNER_DECLINED_BOOKING',
+        titleHi: accepted ? 'पार्टनर ने आपकी बुकिंग स्वीकार की' : 'पार्टनर इस बुकिंग को नहीं ले पाएगा',
+        titleEn: accepted ? 'Your booking was accepted' : 'The provider cannot take this booking',
+        bodyHi: accepted ? 'आपकी बुकिंग स्वीकार कर ली गई है। आगे की जानकारी ऐप में देखें।' : 'आपकी बुकिंग स्वीकार नहीं हुई। उपलब्ध विकल्प देखने के लिए ऐप खोलें।',
+        bodyEn: accepted ? 'Your booking has been accepted. Open the app for the next steps.' : 'Your booking was not accepted. Open the app to review available options.',
+      }, accepted ? 'partner-accepted' : 'partner-declined');
       sendSuccess(res, booking, 200);
     } catch (err) {
       next(err);
@@ -388,6 +396,13 @@ partnerMarketplaceRouter.post(
         getActor(req),
         req.params.bookingId as string
       );
+      await notifyPatientForMarketplaceBooking(booking.id, {
+        type: 'PARTNER_SERVICE_STARTED',
+        titleHi: 'आपकी सेवा शुरू हो गई है',
+        titleEn: 'Your service has started',
+        bodyHi: 'पार्टनर ने सेवा शुरू कर दी है।',
+        bodyEn: 'The provider has started your service.',
+      }, 'partner-service-started');
       sendSuccess(res, booking, 200);
     } catch (err) {
       next(err);
@@ -406,6 +421,13 @@ partnerMarketplaceRouter.post(
         getActor(req),
         req.params.bookingId as string
       );
+      await notifyPatientForMarketplaceBooking(booking.id, {
+        type: 'PARTNER_SERVICE_COMPLETED',
+        titleHi: 'पार्टनर ने सेवा पूरी बताई है',
+        titleEn: 'The provider marked the service complete',
+        bodyHi: 'कृपया अपनी बुकिंग खोलकर सेवा पूरी होने की पुष्टि करें।',
+        bodyEn: 'Please open your booking and confirm whether the service is complete.',
+      }, 'partner-service-completed');
       sendSuccess(res, booking, 200);
     } catch (err) {
       next(err);
