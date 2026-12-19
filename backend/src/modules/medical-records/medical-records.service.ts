@@ -10,7 +10,7 @@ import {
   PartnerVerificationStatus,
 } from '@prisma/client';
 import { AppError as BaseAppError } from '../../common/errors/app-error.js';
-import { decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
+import { cryptoUtil, decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
 import { type ErrorCode, ErrorCodes } from '../../common/errors/error-codes.js';
 
 class AppError extends BaseAppError {
@@ -32,6 +32,7 @@ import {
   collectorLocationUpdateSchema,
   collectorLocationConsentSchema,
   collectorAssignmentStatusSchema,
+  collectorPickupOtpVerificationSchema,
   patientCollectorLocationConsentSchema,
   patientPickupLocationUpdateSchema,
   decodeAndVerifyMedicalFileBytes,
@@ -1732,7 +1733,163 @@ export class MedicalRecordsService {
     return { assignmentId, recordedAt: now.toISOString(), status: 'LOCATION_UPDATED' };
   }
 
-    async updateCollectorAssignmentStatus(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    async issuePatientPickupOtp(userId: string, role: UserRole, bookingId: string) {
+    if (role !== UserRole.PATIENT) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the booking patient can view the pickup code.', 403);
+    }
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: {
+        bookingId,
+        status: 'ARRIVED',
+        trackingStoppedAt: null,
+        booking: { patient: { userId }, deliveryMode: 'SAMPLE_PICKUP' },
+      },
+      select: { id: true, pickupOtpLockedUntil: true },
+    });
+    if (!assignment) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'An arrived collector assignment for this booking was not found.', 404);
+    }
+    const now = new Date();
+    if (assignment.pickupOtpLockedUntil && assignment.pickupOtpLockedUntil > now) {
+      throw new AppError(ErrorCodes.CONFLICT, 'Pickup verification is temporarily locked. Please contact support.', 429);
+    }
+    const otp = crypto.randomInt(1000, 10000).toString();
+    const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
+    const updated = await prisma.labCollectorAssignment!.updateMany({
+      where: { id: assignment.id, status: 'ARRIVED', trackingStoppedAt: null },
+      data: {
+        pickupOtpHmac: cryptoUtil.hashOtp(otp, `ayuvdwar:lab-pickup:v1:${assignment.id}`),
+        pickupOtpCiphertext: encryptFieldAes256Gcm(otp),
+        pickupOtpExpiresAt: expiresAt,
+        pickupOtpFailedAttempts: 0,
+        pickupOtpLockedUntil: null,
+        pickupOtpVerifiedAt: null,
+        pickupOtpVerifiedByUserId: null,
+      },
+    });
+    if (updated.count !== 1) {
+      throw new AppError(ErrorCodes.CONFLICT, 'The collection assignment changed. Refresh and try again.', 409);
+    }
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+      resourceType: 'LabCollectorAssignment',
+      resourceId: assignment.id,
+      details: { action: 'PICKUP_OTP_ISSUED', bookingId, expiresAt: expiresAt.toISOString() },
+    });
+    return { assignmentId: assignment.id, pickupOtp: otp, expiresAt: expiresAt.toISOString(), channel: 'IN_APP' };
+  }
+
+  async verifyCollectorPickupOtp(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can verify doorstep pickup.', 403);
+    }
+    const input = parseOrThrowMedicalValidation(collectorPickupOtpVerificationSchema, rawBody);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: {
+        id: assignmentId,
+        staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+      },
+    });
+    if (!assignment) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    }
+    // A network retry after a committed success is idempotent for the same assigned collector.
+    if (assignment.status === 'SAMPLE_COLLECTED' && assignment.pickupOtpVerifiedByUserId === userId && assignment.pickupOtpVerifiedAt) {
+      return { assignmentId, status: 'SAMPLE_COLLECTED', trackingStopped: true, replayed: true };
+    }
+    const now = new Date();
+    if (assignment.status !== 'ARRIVED' || assignment.trackingStoppedAt) {
+      throw new AppError(ErrorCodes.CONFLICT, 'The collector must mark arrival before verifying sample pickup.', 409);
+    }
+    if (assignment.pickupOtpLockedUntil && assignment.pickupOtpLockedUntil > now) {
+      throw new AppError(ErrorCodes.CONFLICT, 'Too many incorrect codes. Verification is temporarily locked.', 429);
+    }
+    if (!assignment.pickupOtpHmac || !assignment.pickupOtpExpiresAt || assignment.pickupOtpExpiresAt <= now) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'The pickup code is missing or expired. Ask the patient to refresh the in-app code.', 410);
+    }
+    const valid = cryptoUtil.verifyOtpHash(
+      input.otp,
+      `ayuvdwar:lab-pickup:v1:${assignment.id}`,
+      assignment.pickupOtpHmac
+    );
+    if (!valid) {
+      const attempts = assignment.pickupOtpFailedAttempts + 1;
+      const failed = await prisma.labCollectorAssignment!.updateMany({
+        where: {
+          id: assignmentId,
+          status: 'ARRIVED',
+          trackingStoppedAt: null,
+          pickupOtpHmac: assignment.pickupOtpHmac,
+          pickupOtpFailedAttempts: assignment.pickupOtpFailedAttempts,
+        },
+        data: {
+          pickupOtpFailedAttempts: attempts,
+          pickupOtpLockedUntil: attempts >= 5 ? new Date(now.getTime() + 15 * 60 * 1000) : null,
+        },
+      });
+      if (failed.count !== 1) {
+        throw new AppError(ErrorCodes.CONFLICT, 'Verification changed concurrently. Refresh and retry.', 409);
+      }
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, attempts >= 5 ? 'Too many incorrect codes. Try again after 15 minutes.' : 'Incorrect pickup code. Please check the patient app.', attempts >= 5 ? 429 : 422);
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const consumed = await tx.labCollectorAssignment!.updateMany({
+        where: {
+          id: assignmentId,
+          status: 'ARRIVED',
+          trackingStoppedAt: null,
+          pickupOtpHmac: assignment.pickupOtpHmac,
+          pickupOtpExpiresAt: { gt: now },
+          pickupOtpFailedAttempts: { lt: 5 },
+          OR: [{ pickupOtpLockedUntil: null }, { pickupOtpLockedUntil: { lte: now } }],
+        },
+        data: {
+          status: 'SAMPLE_COLLECTED',
+          sampleCollectedAt: now,
+          trackingStoppedAt: now,
+          patientLocationConsentAt: null,
+          patientLocationCiphertext: null,
+          patientLocationRecordedAt: null,
+          collectorLocationConsentAt: null,
+          pickupOtpHmac: null,
+          pickupOtpCiphertext: null,
+          pickupOtpExpiresAt: null,
+          pickupOtpFailedAttempts: 0,
+          pickupOtpLockedUntil: null,
+          pickupOtpVerifiedAt: now,
+          pickupOtpVerifiedByUserId: userId,
+        },
+      });
+      if (consumed.count !== 1) {
+        throw new AppError(ErrorCodes.CONFLICT, 'Pickup code was already used, expired, or the assignment changed.', 409);
+      }
+      await tx.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId } });
+      await auditService.record({
+        actorId: userId,
+        action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+        resourceType: 'LabCollectorAssignment',
+        resourceId: assignmentId,
+        details: { action: 'PICKUP_OTP_VERIFIED', bookingId: assignment.bookingId, verificationMethod: 'IN_APP_OTP' },
+      }, tx);
+    });
+
+    try {
+      await notifyPatientForMarketplaceBooking(assignment.bookingId, {
+        type: 'LAB_SAMPLE_COLLECTED',
+        titleHi: 'सैंपल ले लिया गया',
+        titleEn: 'Sample collected',
+        bodyHi: 'आपका सैंपल सत्यापित करके एकत्र कर लिया गया है।',
+        bodyEn: 'Your sample was verified and collected.',
+      }, 'collector:' + assignmentId + ':sample_collected');
+    } catch {
+      // The collection commit is authoritative; notification delivery must not turn it into a false API failure.
+    }
+    return { assignmentId, status: 'SAMPLE_COLLECTED', trackingStopped: true, replayed: false };
+  }
+
+  async updateCollectorAssignmentStatus(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
     if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can update collection progress.', 403);
     const input = parseOrThrowMedicalValidation(collectorAssignmentStatusSchema, rawBody);
     const assignment = await prisma.labCollectorAssignment!.findFirst({
@@ -1742,24 +1899,18 @@ export class MedicalRecordsService {
     if (!assignment || assignment.trackingStoppedAt) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
     const allowed = (assignment.status === 'ACCEPTED' && input.status === 'EN_ROUTE') ||
       (assignment.status === 'EN_ROUTE' && input.status === 'ARRIVED') ||
-      (assignment.status === 'ARRIVED' && input.status === 'SAMPLE_COLLECTED') ||
       assignment.status === input.status;
-    if (!allowed) throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector progress must follow Accepted → En route → Arrived → Sample collected.', 422);
+    if (!allowed) throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector progress must follow Accepted → En route → Arrived. Verify the patient's in-app code to confirm collection.', 422);
     const now = new Date();
-    const data = input.status === 'EN_ROUTE' ? { status: 'EN_ROUTE' as const, enRouteAt: assignment.enRouteAt ?? now } :
-      input.status === 'ARRIVED' ? { status: 'ARRIVED' as const, arrivedAt: assignment.arrivedAt ?? now } :
-      { status: 'SAMPLE_COLLECTED' as const, sampleCollectedAt: assignment.sampleCollectedAt ?? now, trackingStoppedAt: now,
-        patientLocationConsentAt: null, patientLocationCiphertext: null, patientLocationRecordedAt: null,
-        collectorLocationConsentAt: null };
+    const data = input.status === 'EN_ROUTE'
+      ? { status: 'EN_ROUTE' as const, enRouteAt: assignment.enRouteAt ?? now }
+      : { status: 'ARRIVED' as const, arrivedAt: assignment.arrivedAt ?? now };
     const changed = await prisma.$transaction(async (tx) => {
       const result = await tx.labCollectorAssignment!.updateMany({
         where: { id: assignmentId, status: assignment.status, trackingStoppedAt: null },
         data,
       });
       if (result.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
-      if (input.status === 'SAMPLE_COLLECTED') {
-        await tx.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId } });
-      }
       return result.count === 1;
     });
     if (!changed) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
@@ -1773,13 +1924,12 @@ export class MedicalRecordsService {
     const notificationCopy = {
       EN_ROUTE: { type: 'LAB_COLLECTOR_EN_ROUTE', hi: 'कलेक्टर रास्ते में है', en: 'Collector is on the way', bodyHi: 'आपकी सैंपल कलेक्शन बुकिंग के लिए कलेक्टर रास्ते में है।', bodyEn: 'The assigned collector is on the way for your sample collection.' },
       ARRIVED: { type: 'LAB_COLLECTOR_ARRIVED', hi: 'कलेक्टर पहुँच गया', en: 'Collector has arrived', bodyHi: 'कलेक्टर ने आपके स्थान पर पहुँचने की सूचना दी है।', bodyEn: 'The collector has marked arrival at your pickup location.' },
-      SAMPLE_COLLECTED: { type: 'LAB_SAMPLE_COLLECTED', hi: 'सैंपल ले लिया गया', en: 'Sample collected', bodyHi: 'आपका सैंपल एकत्र हो गया है और आगे लैब प्रक्रिया में जाएगा।', bodyEn: 'Your sample has been collected and will proceed to laboratory processing.' },
     }[input.status];
     await notifyPatientForMarketplaceBooking(assignment.bookingId, {
       type: notificationCopy.type, titleHi: notificationCopy.hi, titleEn: notificationCopy.en,
       bodyHi: notificationCopy.bodyHi, bodyEn: notificationCopy.bodyEn,
     }, 'collector:' + assignmentId + ':' + input.status.toLowerCase());
-    return { assignmentId, status: input.status, trackingStopped: input.status === 'SAMPLE_COLLECTED', sampleTrackingId: null };
+    return { assignmentId, status: input.status, trackingStopped: false, sampleTrackingId: null };
   }
 
   async getPatientCollectorTracking(userId: string, role: UserRole, bookingId: string) {
