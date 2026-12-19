@@ -1149,7 +1149,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].status, 'REPORT_READY');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorName, 'Test Collector');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorMobile, '9876543210');
-    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionAddress, 'Test address');
+    // This fixture is a LAB_WALK_IN booking; never expose or retain a home pickup address.
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionAddress, null);
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionNotes, 'Second sample collected');
     const patientSampleEvents = patientRecordsRes.body.data.sampleTrackings[0].eventHistory;
     const patientRecollectionEvent = patientSampleEvents.find((event: any) => event.status === 'RECOLLECTION_REQUIRED');
