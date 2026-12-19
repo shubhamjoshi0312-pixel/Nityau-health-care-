@@ -6,6 +6,7 @@ import {
   Gender,
   HomeCareAssignmentStatus,
   HomeCareBookingStatus,
+  HomeCareGenderPreference,
   HomeCareServiceType,
   HomeCareShiftType,
   PrismaClient,
@@ -90,6 +91,9 @@ export interface HomeCareBookingEntity {
   patientUserId: string;
   serviceType: HomeCareServiceType;
   shiftType: HomeCareShiftType;
+  genderPreference: HomeCareGenderPreference;
+  familyMemberPresentAtNight: boolean | null;
+  familyPresenceConfirmedAt: Date | null;
   serviceDate: string;
   startDateTime: Date;
   endDateTime: Date;
@@ -358,7 +362,7 @@ export interface DatabaseClient {
       data: Partial<
         Pick<
           HomeCareBookingEntity,
-          'status' | 'cancellationReason' | 'cancelledAt' | 'patientNotes' | 'careRequirements'
+          'status' | 'cancellationReason' | 'cancelledAt' | 'patientNotes' | 'careRequirements' | 'genderPreference' | 'familyMemberPresentAtNight' | 'familyPresenceConfirmedAt'
         >
       >;
     }): Promise<HomeCareBookingEntity>;
