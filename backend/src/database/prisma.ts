@@ -503,6 +503,9 @@ export interface DatabaseClient {
   serviceDisputeTicket: MarketplaceModelDelegate;
   partnerRecoveryLedger: MarketplaceModelDelegate;
   partnerRecoveryDeduction: MarketplaceModelDelegate;
+  labPartnerStaff: MarketplaceModelDelegate;
+  labCollectorAssignment: MarketplaceModelDelegate;
+  labCollectorLocationUpdate: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
@@ -512,10 +515,12 @@ export const DatabaseClient = {};
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface MarketplaceModelDelegate<T = any> {
-  findUnique(args: { where: Record<string, unknown> }): Promise<T | null>;
+  findUnique(args: { where: Record<string, unknown>; include?: Record<string, unknown>; select?: Record<string, unknown> }): Promise<T | null>;
   findFirst(args?: {
     where?: Record<string, unknown>;
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
+    include?: Record<string, unknown>;
+    select?: Record<string, unknown>;
   }): Promise<T | null>;
   findMany(args?: {
     where?: Record<string, unknown>;
@@ -525,7 +530,7 @@ export interface MarketplaceModelDelegate<T = any> {
     select?: Record<string, unknown>;
     include?: Record<string, unknown>;
   }): Promise<T[]>;
-  create(args: { data: Record<string, unknown> }): Promise<T>;
+  create(args: { data: Record<string, unknown>; include?: Record<string, unknown>; select?: Record<string, unknown> }): Promise<T>;
   update(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<T>;
   updateMany(args: {
     where?: Record<string, unknown>;
@@ -709,6 +714,15 @@ export const prisma: DatabaseClient = {
   },
   get labSampleTracking() {
     return getActiveClient().labSampleTracking;
+  },
+  get labPartnerStaff() {
+    return getActiveClient().labPartnerStaff;
+  },
+  get labCollectorAssignment() {
+    return getActiveClient().labCollectorAssignment;
+  },
+  get labCollectorLocationUpdate() {
+    return getActiveClient().labCollectorLocationUpdate;
   },
   get partnerProfile() {
     return getActiveClient().partnerProfile;
