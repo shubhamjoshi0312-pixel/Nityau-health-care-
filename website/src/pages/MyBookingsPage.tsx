@@ -41,14 +41,16 @@ const PAYMENT_STATUS_LABELS: Record<string, [string, string]> = {
   REFUNDED: ['रिफंड पूरा हो गया', 'Refund completed'],
 };
 
-function getBookingStatusLabel(status: string, hindi: boolean): string {
+function getBookingStatusLabel(status: string, language: string): string {
   const labels = BOOKING_STATUS_LABELS[status];
-  return labels ? labels[hindi ? 0 : 1] : (hindi ? 'स्थिति अपडेट हो रही है' : 'Status updating');
+  if (!labels) return language === 'HI' ? 'स्थिति अपडेट हो रही है' : language === 'EN' ? 'Status updating' : 'स्थिति अपडेट हो रही है (Status updating)';
+  return language === 'HI' ? labels[0] : language === 'EN' ? labels[1] : `${labels[0]} (${labels[1]})`;
 }
 
-function getPaymentStatusLabel(status: string, hindi: boolean): string {
+function getPaymentStatusLabel(status: string, language: string): string {
   const labels = PAYMENT_STATUS_LABELS[status];
-  return labels ? labels[hindi ? 0 : 1] : (hindi ? 'भुगतान की स्थिति अपडेट हो रही है' : 'Payment status updating');
+  if (!labels) return language === 'HI' ? 'भुगतान की स्थिति अपडेट हो रही है' : language === 'EN' ? 'Payment status updating' : 'भुगतान की स्थिति अपडेट हो रही है (Payment status updating)';
+  return language === 'HI' ? labels[0] : language === 'EN' ? labels[1] : `${labels[0]} (${labels[1]})`;
 }
 
 function getFriendlyError(err: unknown, hindi: boolean): string {
@@ -68,7 +70,7 @@ function getFriendlyError(err: unknown, hindi: boolean): string {
 
 export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) => {
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
   const [marketplaceBookings, setMarketplaceBookings] = useState<MarketplaceBookingRecord[]>([]);
   const [homeCareBookings, setHomeCareBookings] = useState<HomeCareBookingRecord[]>([]);
@@ -96,7 +98,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       setHomeCareBookings(hc);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(getFriendlyError(err, true));
+        setErrorMsg(getFriendlyError(err, language !== 'EN'));
       } else {
         setErrorMsg(
           t(
@@ -372,7 +374,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                     <article key={b.id} className="card">
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.75rem' }}>
-                          <span className="badge badge-gold">{getBookingStatusLabel(b.bookingStatus, true)}</span>
+                          <span className="badge badge-gold">{getBookingStatusLabel(b.bookingStatus, language)}</span>
                           <span
                             className={`badge ${
                               b.paymentStatus === 'CAPTURED_VERIFIED'
@@ -380,7 +382,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                                 : 'badge-warning'
                             }`}
                           >
-                            {t('भुगतान:', 'Payment:')} {getPaymentStatusLabel(b.paymentStatus, true)}
+                            {t('भुगतान:', 'Payment:')} {getPaymentStatusLabel(b.paymentStatus, language)}
                           </span>
                         </div>
 
