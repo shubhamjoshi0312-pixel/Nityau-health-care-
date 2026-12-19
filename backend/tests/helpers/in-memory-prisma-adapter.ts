@@ -248,6 +248,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     labPartnerStaff: new Map(),
     labCollectorAssignment: new Map(),
     labCollectorLocationUpdate: new Map(),
+    patientNotification: new Map(),
   };
 
   /**
