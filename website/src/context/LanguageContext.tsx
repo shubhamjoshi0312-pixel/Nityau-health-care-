@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useLayoutEffect, useState } from 'react';
 import { authApi } from '../api/auth.api';
 import type { PreferredLocale } from '../api/types';
 import { type BilingualText, formatBilingual, type LanguageMode } from '../i18n/translations';
@@ -38,7 +38,8 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     void authApi.updatePreferredLocale(LANGUAGE_TO_LOCALE[mode]).catch(() => undefined);
   }, []);
 
-  useEffect(() => {
+  // Register before AuthProvider's passive session-refresh effect can publish the account locale.
+  useLayoutEffect(() => {
     const onAccountLocale = (event: Event) => {
       const detail = (event as CustomEvent<{ preferredLocale?: PreferredLocale }>).detail;
       const locale = detail?.preferredLocale;
