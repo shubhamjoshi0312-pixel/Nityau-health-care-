@@ -71,6 +71,11 @@ fun StaffConsoleScreen(
   val careTaskDao = remember { db.careTaskDao() }
   val handoverDao = remember { db.shiftHandoverDao() }
   val backendClient = remember { NityaAyuBackendClient.sharedInstance }
+  val partnerNotificationsRepository = remember(backendClient) { BackendPartnerNotificationsRepository(backendClient) }
+  var showPartnerNotifications by remember { mutableStateOf(false) }
+  var partnerNotifications by remember { mutableStateOf<List<RemotePatientNotificationDto>>(emptyList()) }
+  var partnerUnreadNotifications by remember { mutableIntStateOf(0) }
+  var partnerNotificationsLoading by remember { mutableStateOf(false) }
   val isServerSessionActive =
     isServerSessionActiveOverride ?: (backendClient.isBackendConfigured && backendClient.hasActiveSessionToken())
   val showLocalDemoSandboxSections = isDebugDemoModeEnabled && !isServerSessionActive
@@ -179,6 +184,29 @@ fun StaffConsoleScreen(
           }
         },
         actions = {
+          IconButton(
+            onClick = {
+              showPartnerNotifications = true
+              coroutineScope.launch {
+                partnerNotificationsLoading = true
+                when (val result = partnerNotificationsRepository.listNotifications()) {
+                  is BackendApiResult.Success -> {
+                    partnerNotifications = result.data.items
+                    partnerUnreadNotifications = result.data.unreadCount
+                  }
+                  else -> Unit
+                }
+                partnerNotificationsLoading = false
+              }
+            },
+            modifier = Modifier.testTag("partner_notifications_button")
+          ) {
+            BadgedBox(badge = {
+              if (partnerUnreadNotifications > 0) Badge { Text(partnerUnreadNotifications.coerceAtMost(99).toString()) }
+            }) {
+              Icon(Icons.Filled.Notifications, contentDescription = if (isHindi) "सूचनाएँ" else "Notifications", tint = NityaDeepEmerald)
+            }
+          }
           IconButton(onClick = onLogout, modifier = Modifier.testTag("staff_logout_button")) {
             Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout", tint = EmergencyRed)
           }
@@ -826,5 +854,60 @@ fun StaffConsoleScreen(
         }
       }
     )
+
+  if (showPartnerNotifications) {
+    AlertDialog(
+      onDismissRequest = { showPartnerNotifications = false },
+      title = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Filled.Notifications, contentDescription = null, tint = NityaDeepEmerald)
+          Spacer(Modifier.width(8.dp))
+          Text(if (isHindi) "आपकी सूचनाएँ" else "Your notifications")
+          if (partnerUnreadNotifications > 0) {
+            Spacer(Modifier.width(8.dp))
+            Badge { Text(partnerUnreadNotifications.coerceAtMost(99).toString()) }
+          }
+        }
+      },
+      text = {
+        Column(
+          modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          if (partnerNotificationsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+          if (!partnerNotificationsLoading && partnerNotifications.isEmpty()) {
+            Text(if (isHindi) "अभी कोई सूचना नहीं है।" else "No notifications yet.")
+          }
+          partnerNotifications.forEach { item ->
+            Card(colors = CardDefaults.cardColors(containerColor = if (item.isRead) CardWhite else TealLight.copy(alpha = 0.35f))) {
+              Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                Text(if (isHindi) item.titleHi else item.titleEn, fontWeight = FontWeight.Bold, color = NityaDeepEmerald)
+                Spacer(Modifier.height(4.dp))
+                Text(if (isHindi) item.bodyHi else item.bodyEn, fontSize = 13.sp)
+                if (!item.isRead) {
+                  TextButton(onClick = {
+                    coroutineScope.launch {
+                      when (val result = partnerNotificationsRepository.markRead(item.id)) {
+                        is BackendApiResult.Success -> if (result.data) {
+                          partnerNotifications = partnerNotifications.map { row -> if (row.id == item.id) row.copy(readAt = "read") else row }
+                          partnerUnreadNotifications = (partnerUnreadNotifications - 1).coerceAtLeast(0)
+                        }
+                        else -> Unit
+                      }
+                    }
+                  }) { Text(if (isHindi) "पढ़ लिया" else "Mark read") }
+                }
+              }
+            }
+          }
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = { showPartnerNotifications = false }) {
+          Text(if (isHindi) "बंद करें" else "Close")
+        }
+      }
+    )
+  }
   }
 }
