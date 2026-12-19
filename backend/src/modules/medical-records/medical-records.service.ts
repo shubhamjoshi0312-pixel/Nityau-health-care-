@@ -1352,7 +1352,7 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Laboratory licence has expired; collector roster access is blocked.', 403);
     }
     const memberships = await prisma.labPartnerStaff!.findMany({
-      where: { partnerProfileId: profile.id, isActive: true, approvedAt: { not: null } },
+      where: { partnerProfileId: profile.id, isActive: true },
       orderBy: { createdAt: 'desc' },
     });
     const roster = await Promise.all(memberships.map(async (membership: any) => {
@@ -1370,7 +1370,9 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Laboratory licence has expired; collector enrollment is blocked.', 403);
     }
     const input = parseOrThrowMedicalValidation(createLabStaffMembershipSchema, rawBody);
-    const staff = await prisma.user.findUnique({ where: { id: input.staffUserId } });
+    const staff = input.staffUserId
+      ? await prisma.user.findUnique({ where: { id: input.staffUserId } })
+      : await prisma.user.findUnique({ where: { mobile: input.staffMobile! } });
     if (!staff || !staff.isActive || staff.role !== UserRole.PHLEBOTOMIST) {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Collector must be an active PHLEBOTOMIST account.', 403);
     }
