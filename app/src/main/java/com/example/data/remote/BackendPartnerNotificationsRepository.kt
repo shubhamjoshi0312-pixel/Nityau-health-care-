@@ -46,7 +46,7 @@ class BackendPartnerNotificationsRepository(
     require(notificationId.isNotBlank()) { "notificationId must not be blank" }
     return backendClient.executeJsonRequest(
       method = "PATCH",
-      path = "/api/v1/partner/marketplace/notifications/${notificationId.trim()}/read",
+      path = "/api/v1/partner/marketplace/notifications/${android.net.Uri.encode(notificationId.trim())}/read",
       requiresAuth = true,
       responseParser = { json -> json.optBoolean("updated", false) }
     )
