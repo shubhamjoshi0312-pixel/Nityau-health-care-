@@ -46,6 +46,7 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
   var message by remember { mutableStateOf<String?>(null) }
+  var pickupOtpInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
   suspend fun refresh() {
     when (val result = repo.listMyCollectorAssignments()) {
@@ -136,7 +137,35 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
               else Text(if (isHindi) "मरीज ने अभी GPS साझा नहीं की।" else "Patient has not shared pickup GPS.", color = TextMuted)
               if (row.status == "ACCEPTED") Button(enabled = !busy, onClick = { scope.launch { busy = true; when (val r = repo.updateCollectorAssignmentStatus(row.id, "EN_ROUTE")) { is BackendApiResult.Success -> { message = if (isHindi) "रास्ते में हैं।" else "Marked en route."; refresh() }; is BackendApiResult.Unauthorized -> onSessionExpired(); else -> error = if (isHindi) "स्थिति अपडेट नहीं हुई।" else "Status update failed." }; busy = false } }) { Text(if (isHindi) "रास्ते में हूँ" else "En route") }
               if (row.status == "EN_ROUTE") Button(enabled = !busy, onClick = { scope.launch { busy = true; when (val r = repo.updateCollectorAssignmentStatus(row.id, "ARRIVED")) { is BackendApiResult.Success -> { message = if (isHindi) "पहुँचने की स्थिति अपडेट हुई।" else "Arrival updated."; refresh() }; is BackendApiResult.Unauthorized -> onSessionExpired(); else -> error = if (isHindi) "स्थिति अपडेट नहीं हुई।" else "Status update failed." }; busy = false } }) { Text(if (isHindi) "पहुँच गया" else "Arrived") }
-              if (row.status == "ARRIVED") Button(enabled = !busy, onClick = { scope.launch { busy = true; when (val r = repo.updateCollectorAssignmentStatus(row.id, "SAMPLE_COLLECTED")) { is BackendApiResult.Success -> { sharingId = null; message = if (isHindi) "सैंपल कलेक्शन पूरा। GPS बंद।" else "Sample collected. GPS stopped."; refresh() }; is BackendApiResult.Unauthorized -> onSessionExpired(); else -> error = if (isHindi) "स्थिति अपडेट नहीं हुई।" else "Status update failed." }; busy = false } }) { Text(if (isHindi) "सैंपल ले लिया" else "Sample collected") }
+              if (row.status == "ARRIVED") {
+                val pickupCode = pickupOtpInputs[row.id] ?: ""
+                OutlinedTextField(
+                  value = pickupCode,
+                  onValueChange = { raw -> pickupOtpInputs = pickupOtpInputs + (row.id to raw.filter { it.isDigit() }.take(4)) },
+                  label = { Text(if (isHindi) "मरीज का 4-अंकीय कोड" else "Patient 4-digit code") },
+                  singleLine = true,
+                  modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                  enabled = !busy && pickupCode.length == 4,
+                  onClick = {
+                    scope.launch {
+                      busy = true
+                      when (val r = repo.verifyCollectorPickupOtp(row.id, pickupCode)) {
+                        is BackendApiResult.Success -> {
+                          sharingId = null
+                          pickupOtpInputs = pickupOtpInputs + (row.id to "")
+                          message = if (isHindi) "कोड सत्यापित। सैंपल कलेक्शन पूरा और GPS बंद।" else "Code verified. Sample collected and GPS stopped."
+                          refresh()
+                        }
+                        is BackendApiResult.Unauthorized -> onSessionExpired()
+                        else -> error = if (isHindi) "कोड गलत या समाप्त हो गया। मरीज के ऐप से नया कोड लें।" else "Code is incorrect or expired. Ask the patient to refresh it."
+                      }
+                      busy = false
+                    }
+                  }
+                ) { Text(if (isHindi) "कोड सत्यापित करें" else "Verify code") }
+              }
               if (sharingId == row.id) OutlinedButton(enabled = !busy, onClick = { scope.launch { busy = true; when (val r = repo.setCollectorLocationConsent(row.id, false)) { is BackendApiResult.Success -> { sharingId = null; message = if (isHindi) "GPS sharing बंद हुई।" else "GPS sharing stopped." }; is BackendApiResult.Unauthorized -> onSessionExpired(); else -> error = if (isHindi) "GPS बंद नहीं हुई।" else "Could not stop GPS." }; busy = false } }) { Text(if (isHindi) "GPS बंद करें" else "Stop GPS") }
               else OutlinedButton(enabled = !busy, onClick = { permissionTarget = row.id; permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) { Text(if (isHindi) "अपनी GPS साझा करें" else "Share my GPS") }
               Text(if (isHindi) "GPS वैकल्पिक है और केवल इस बुकिंग के मरीज को दिखेगी।" else "GPS is optional and visible only to this booking's patient.", color = TextMuted)
@@ -158,12 +187,25 @@ fun PatientLabCollectorTrackingCard(bookingId: String, isHindi: Boolean, backend
   var gpsConsent by remember(bookingId) { mutableStateOf(false) }
   var busy by remember(bookingId) { mutableStateOf(false) }
   var error by remember(bookingId) { mutableStateOf<String?>(null) }
+  var pickupOtp by remember(bookingId) { mutableStateOf<String?>(null) }
+  var pickupOtpIssueAttempted by remember(bookingId) { mutableStateOf(false) }
 
   suspend fun refresh() {
     when (val result = repo.getPatientCollectorTracking(bookingId)) {
       is BackendApiResult.Success -> {
         tracking = result.data
         gpsConsent = result.data.patientLocationConsent
+        if (result.data.status == "ARRIVED" && pickupOtp == null && !pickupOtpIssueAttempted) {
+          pickupOtpIssueAttempted = true
+          when (val code = repo.issuePatientPickupOtp(bookingId)) {
+            is BackendApiResult.Success -> pickupOtp = code.data
+            is BackendApiResult.Unauthorized -> onSessionExpired()
+            else -> error = if (isHindi) "पिकअप कोड नहीं बन सका। नया कोड बनाने का प्रयास करें।" else "Could not create pickup code. Try generating a new one."
+          }
+        } else if (result.data.status != "ARRIVED") {
+          pickupOtp = null
+          pickupOtpIssueAttempted = false
+        }
       }
       is BackendApiResult.Unauthorized -> onSessionExpired()
       else -> tracking = null
@@ -216,6 +258,22 @@ fun PatientLabCollectorTrackingCard(bookingId: String, isHindi: Boolean, backend
       Text(if (isHindi) "कलेक्टर की लोकेशन" else "Collector location", fontWeight = FontWeight.SemiBold)
       tracking?.let { t ->
         Text((if (isHindi) "कलेक्टर: " else "Collector: ") + (t.collectorName ?: if (isHindi) "नियुक्त" else "Assigned") + " • " + t.status)
+        if (t.status == "ARRIVED") {
+          Text(if (isHindi) "कलेक्टर को दिखाने के लिए आपका सुरक्षित पिकअप कोड:" else "Your secure pickup code to show the collector:")
+          Text(pickupOtp ?: "••••", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = TealDark)
+          OutlinedButton(enabled = !busy, onClick = {
+            scope.launch {
+              busy = true
+              when (val code = repo.issuePatientPickupOtp(bookingId)) {
+                is BackendApiResult.Success -> { pickupOtp = code.data; pickupOtpIssueAttempted = true; error = null }
+                is BackendApiResult.Unauthorized -> onSessionExpired()
+                else -> error = if (isHindi) "नया कोड नहीं बन सका।" else "Could not generate a new code."
+              }
+              busy = false
+            }
+          }) { Text(if (isHindi) "नया कोड बनाएँ" else "Generate new code") }
+          Text(if (isHindi) "कोड केवल AYUVDWAR ऐप/वेबसाइट में दिखता है; SMS नहीं भेजा जाता।" else "The code is shown only inside AYUVDWAR; no SMS is sent.", color = TextMuted)
+        }
         if (t.locationSharing == "LIVE" && t.location != null) {
           Text(if (isHindi) "कलेक्टर की GPS अपडेट है।" else "Collector GPS is live.")
           OutlinedButton(onClick = { showMap(context, t.location.latitude, t.location.longitude) }) { Text(if (isHindi) "मैप पर देखें" else "View on map") }
