@@ -10,6 +10,15 @@ import { prisma, type MarketplaceModelDelegate } from '../../database/prisma.js'
 
 export const doctorConsultationsRouter = Router();
 
+export function matchesConsultationIdempotencyReplay(
+  existing: { patientId: string; doctorProfileId: string; mode: 'VIDEO' | 'AUDIO' },
+  requested: { patientId: string; doctorProfileId: string; mode: 'VIDEO' | 'AUDIO' }
+): boolean {
+  return existing.patientId === requested.patientId &&
+    existing.doctorProfileId === requested.doctorProfileId &&
+    existing.mode === requested.mode;
+}
+
 const availabilityInput = z.object({
   status: z.enum(['ONLINE', 'OFFLINE']),
 }).strict();
@@ -174,11 +183,11 @@ doctorConsultationsRouter.post(
         // An idempotency key may replay only the exact same booking intent.
         // Reusing it for another doctor or consultation mode must never silently
         // return a different booking than the patient just requested.
-        if (
-          existing.patientId !== patient.id ||
-          existing.doctorProfileId !== parsed.data.doctorProfileId ||
-          existing.mode !== parsed.data.mode
-        ) {
+        if (!matchesConsultationIdempotencyReplay(existing, {
+          patientId: patient.id,
+          doctorProfileId: parsed.data.doctorProfileId,
+          mode: parsed.data.mode,
+        })) {
           throw AppError.conflict('This booking key is already in use for a different consultation request.');
         }
         sendSuccess(res, {
