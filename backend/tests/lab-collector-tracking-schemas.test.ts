@@ -4,6 +4,9 @@ import {
   assignLabCollectorSchema,
   collectorAssignmentDecisionSchema,
   collectorAssignmentStatusSchema,
+  collectorPickupOtpVerificationSchema,
+  collectorLiveAvailabilitySchema,
+  collectorSpecimenScanSchema,
   collectorLocationConsentSchema,
   collectorLocationUpdateSchema,
   patientCollectorLocationConsentSchema,
@@ -65,8 +68,48 @@ describe('Lab collector tracking request validation', () => {
     assert.equal(collectorAssignmentDecisionSchema.safeParse({ accept: 'true' }).success, false);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'EN_ROUTE' }).success, true);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'ARRIVED' }).success, true);
-    assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'SAMPLE_COLLECTED' }).success, true);
+    assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'SAMPLE_COLLECTED' }).success, false);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'COMPLETED' }).success, false);
+  });
+
+  it('validates online, busy and offline live availability with Indian PIN coverage', () => {
+    assert.equal(collectorLiveAvailabilitySchema.safeParse({
+      status: 'ONLINE', servicePinCodes: ['321611'], serviceRadiusKm: 10, etaMinutes: 25,
+    }).success, true);
+    assert.equal(collectorLiveAvailabilitySchema.safeParse({
+      status: 'BUSY', servicePinCodes: ['321611'], serviceRadiusKm: 10, etaMinutes: 15,
+    }).success, true);
+    assert.equal(collectorLiveAvailabilitySchema.safeParse({
+      status: 'OFFLINE', servicePinCodes: ['321611'], serviceRadiusKm: 10,
+    }).success, true);
+    assert.equal(collectorLiveAvailabilitySchema.safeParse({
+      status: 'ONLINE', servicePinCodes: ['32161'], etaMinutes: 25,
+    }).success, false);
+    assert.equal(collectorLiveAvailabilitySchema.safeParse({
+      status: 'ONLINE', servicePinCodes: ['321611'],
+    }).success, false);
+  });
+
+  it('validates unique vial barcode input and specimen type', () => {
+    assert.equal(collectorSpecimenScanSchema.safeParse({
+      barcode: 'AYU-10245-01',
+      specimenType: 'EDTA',
+    }).success, true);
+    assert.equal(collectorSpecimenScanSchema.safeParse({
+      barcode: 'short',
+      specimenType: 'EDTA',
+    }).success, false);
+    assert.equal(collectorSpecimenScanSchema.safeParse({
+      barcode: 'AYU-10245-02',
+      specimenType: 'INVALID',
+    }).success, false);
+  });
+
+  it('requires an exact four-digit in-app pickup code', () => {
+    assert.equal(collectorPickupOtpVerificationSchema.safeParse({ otp: '4827' }).success, true);
+    assert.equal(collectorPickupOtpVerificationSchema.safeParse({ otp: '827' }).success, false);
+    assert.equal(collectorPickupOtpVerificationSchema.safeParse({ otp: '48270' }).success, false);
+    assert.equal(collectorPickupOtpVerificationSchema.safeParse({ otp: '48A7' }).success, false);
   });
 
   it('requires a UUID when assigning a lab collector membership', () => {

@@ -6,11 +6,13 @@ import {
   MedicalDocumentCategory,
   MedicalDocumentSourceType,
   MedicalDocumentStatus,
+  LabSpecimenStatus,
   PartnerCategory,
   PartnerVerificationStatus,
+  ServiceDeliveryMode,
 } from '@prisma/client';
 import { AppError as BaseAppError } from '../../common/errors/app-error.js';
-import { decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
+import { cryptoUtil, decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
 import { type ErrorCode, ErrorCodes } from '../../common/errors/error-codes.js';
 
 class AppError extends BaseAppError {
@@ -32,6 +34,9 @@ import {
   collectorLocationUpdateSchema,
   collectorLocationConsentSchema,
   collectorAssignmentStatusSchema,
+  collectorPickupOtpVerificationSchema,
+  collectorLiveAvailabilitySchema,
+  collectorSpecimenScanSchema,
   patientCollectorLocationConsentSchema,
   patientPickupLocationUpdateSchema,
   decodeAndVerifyMedicalFileBytes,
@@ -1461,6 +1466,341 @@ export class MedicalRecordsService {
     return { id: updated.id, isActive: updated.isActive, approvedAt: updated.approvedAt?.toISOString() ?? null };
   }
 
+  async getMyCollectorAvailability(userId: string, role: UserRole) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only an approved phlebotomist can view collector availability.', 403);
+    }
+    const membership = await prisma.labPartnerStaff!.findFirst({
+      where: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+      select: { id: true },
+    });
+    if (!membership) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'An active, approved lab membership is required.', 403);
+    }
+    const row = await prisma.labCollectorAvailability!.findUnique({ where: { staffMembershipId: membership.id } });
+    if (row) {
+      const now = new Date();
+      const stale = row.status !== 'OFFLINE' &&
+        (!(row.lastHeartbeatAt instanceof Date) || row.lastHeartbeatAt.getTime() < now.getTime() - 90_000);
+      if (stale) {
+        await prisma.labCollectorAvailability!.update({
+          where: { id: row.id },
+          data: { status: 'OFFLINE', etaMinutes: null, availableAt: null },
+        });
+      }
+      return {
+        status: stale ? 'OFFLINE' : row.status,
+        servicePinCodes: row.servicePinCodes,
+        serviceRadiusKm: row.serviceRadiusKm,
+        etaMinutes: stale ? null : row.etaMinutes,
+        availableAt: stale ? null : row.availableAt?.toISOString?.() ?? null,
+        lastHeartbeatAt: row.lastHeartbeatAt?.toISOString?.() ?? null,
+      };
+    }
+    return {
+      status: 'OFFLINE',
+      servicePinCodes: [],
+      serviceRadiusKm: 10,
+      etaMinutes: null,
+      availableAt: null,
+      lastHeartbeatAt: null,
+    };
+  }
+
+  async updateMyCollectorAvailability(userId: string, role: UserRole, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only an approved phlebotomist can change collector availability.', 403);
+    }
+    const input = parseOrThrowMedicalValidation(collectorLiveAvailabilitySchema, rawBody);
+    const membership = await prisma.labPartnerStaff!.findFirst({
+      where: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+      select: { id: true },
+    });
+    if (!membership) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'An active, approved lab membership is required.', 403);
+    }
+    if (input.status === 'ONLINE' && input.etaMinutes == null) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Provide an arrival estimate before going online.', 422);
+    }
+    if (input.status === 'ONLINE') {
+      const activeAssignment = await prisma.labCollectorAssignment!.findFirst({
+        where: {
+          staffMembershipId: membership.id,
+          status: { in: ['ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
+          trackingStoppedAt: null,
+        },
+      });
+      if (activeAssignment) {
+        throw new AppError(ErrorCodes.CONFLICT, 'You have an active collection assignment. Complete or decline it before going online.', 409);
+      }
+    }
+    const now = new Date();
+    const data = {
+      status: input.status,
+      servicePinCodes: [...new Set(input.servicePinCodes)],
+      serviceRadiusKm: input.serviceRadiusKm,
+      etaMinutes: input.status === 'OFFLINE' ? null : (input.etaMinutes ?? null),
+      availableAt: input.status === 'BUSY' && input.etaMinutes != null
+        ? new Date(now.getTime() + input.etaMinutes * 60_000)
+        : null,
+      lastHeartbeatAt: now,
+    };
+    const existing = await prisma.labCollectorAvailability!.findUnique({ where: { staffMembershipId: membership.id } });
+    const row = existing
+      ? await prisma.labCollectorAvailability!.update({ where: { id: existing.id }, data })
+      : await prisma.labCollectorAvailability!.create({ data: { staffMembershipId: membership.id, ...data } });
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: 'LabCollectorAvailability',
+      resourceId: row.id,
+      details: { action: 'COLLECTOR_LIVE_AVAILABILITY_UPDATED', status: input.status, servicePinCodeCount: data.servicePinCodes.length },
+    });
+    return {
+      status: row.status,
+      servicePinCodes: row.servicePinCodes,
+      serviceRadiusKm: row.serviceRadiusKm,
+      etaMinutes: row.etaMinutes,
+      availableAt: row.availableAt?.toISOString?.() ?? null,
+      lastHeartbeatAt: row.lastHeartbeatAt?.toISOString?.() ?? null,
+    };
+  }
+
+  async heartbeatMyCollectorAvailability(userId: string, role: UserRole) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only an approved phlebotomist can send an availability heartbeat.', 403);
+    }
+    const membership = await prisma.labPartnerStaff!.findFirst({
+      where: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+      select: { id: true },
+    });
+    if (!membership) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'An active, approved lab membership is required.', 403);
+    }
+    const now = new Date();
+    const result = await prisma.labCollectorAvailability!.updateMany({
+      where: { staffMembershipId: membership.id, status: { in: ['ONLINE', 'BUSY'] } },
+      data: { lastHeartbeatAt: now },
+    });
+    return { heartbeatAccepted: result.count === 1, recordedAt: now.toISOString() };
+  }
+
+  async getLabCollectionAvailabilityForPatient(_userId: string, role: UserRole, rawPinCode: unknown) {
+    if (role !== UserRole.PATIENT) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only authenticated patients can check home collection availability.', 403);
+    }
+    const pinCode = typeof rawPinCode === 'string' ? rawPinCode.trim() : '';
+    if (!/^[1-9]\d{5}$/.test(pinCode)) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'A valid six-digit Indian PIN code is required.', 400);
+    }
+    const now = new Date();
+    const heartbeatCutoff = new Date(now.getTime() - 90_000);
+    // Return all approved, publicly listed labs serving this PIN so scheduling remains
+    // available even when every collector is OFFLINE or has not yet sent a heartbeat.
+    const partners = await prisma.partnerProfile!.findMany({
+      where: {
+        partnerCategory: 'LABORATORY',
+        servicePincode: pinCode,
+        verificationStatus: 'VERIFIED_APPROVED',
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+        licenseExpiryDate: { gt: now },
+      },
+      select: { id: true, isAcceptingBookings: true },
+    });
+    if (partners.length === 0) return [];
+    const partnerIds = partners.map((partner: any) => partner.id);
+    const rows = await prisma.labCollectorAvailability!.findMany({
+      where: {
+        servicePinCodes: { has: pinCode },
+        staffMembership: {
+          partnerProfileId: { in: partnerIds },
+          isActive: true,
+          approvedAt: { not: null },
+          user: { isActive: true, role: UserRole.PHLEBOTOMIST },
+        },
+      },
+      include: {
+        staffMembership: { select: { partnerProfileId: true } },
+      },
+    });
+    const grouped = new Map<string, { partnerProfileId: string; labAccepting: boolean; online: number; busy: number; etaMinutes: number | null; freeInMinutes: number | null }>();
+    for (const partner of partners as any[]) {
+      grouped.set(partner.id, {
+        partnerProfileId: partner.id,
+        labAccepting: Boolean(partner.isAcceptingBookings),
+        online: 0,
+        busy: 0,
+        etaMinutes: null,
+        freeInMinutes: null,
+      });
+    }
+    for (const row of rows as any[]) {
+      const partnerId = row.staffMembership?.partnerProfileId;
+      const item = partnerId ? grouped.get(partnerId) : null;
+      if (!item) continue;
+      const fresh = row.lastHeartbeatAt instanceof Date && row.lastHeartbeatAt >= heartbeatCutoff;
+      if (fresh && row.status === 'ONLINE') {
+        item.online += 1;
+        item.etaMinutes = item.etaMinutes == null ? row.etaMinutes : row.etaMinutes == null ? item.etaMinutes : Math.min(item.etaMinutes, row.etaMinutes);
+      } else if (fresh && row.status === 'BUSY') {
+        item.busy += 1;
+        const freeIn = row.availableAt instanceof Date
+          ? Math.max(0, Math.ceil((row.availableAt.getTime() - now.getTime()) / 60_000))
+          : row.etaMinutes;
+        item.freeInMinutes = item.freeInMinutes == null ? freeIn : freeIn == null ? item.freeInMinutes : Math.min(item.freeInMinutes, freeIn);
+      }
+    }
+    return Array.from(grouped.values()).map((item) => ({
+      partnerProfileId: item.partnerProfileId,
+      status: item.online > 0 ? 'ONLINE' : item.busy > 0 ? 'BUSY' : 'OFFLINE',
+      canInstant: item.labAccepting && item.online > 0,
+      canSchedule: item.labAccepting,
+      onlineStaffCount: item.online,
+      busyStaffCount: item.busy,
+      etaMinutes: item.etaMinutes,
+      freeInMinutes: item.freeInMinutes,
+      checkedAt: now.toISOString(),
+    }));
+  }
+
+  async scanCollectorSpecimenBarcode(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned phlebotomist can scan a specimen barcode.', 403);
+    }
+    const input = parseOrThrowMedicalValidation(collectorSpecimenScanSchema, rawBody);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: {
+        id: assignmentId,
+        status: 'SAMPLE_COLLECTED',
+        pickupOtpVerifiedAt: { not: null },
+        staffMembership: {
+          userId,
+          isActive: true,
+          approvedAt: { not: null },
+          user: { isActive: true, role: UserRole.PHLEBOTOMIST },
+        },
+      },
+      include: {
+        booking: {
+          select: {
+            id: true,
+            partnerProfileId: true,
+            patientId: true,
+            serviceCatalogId: true,
+            deliveryMode: true,
+            bookingStatus: true,
+          },
+        },
+      },
+    });
+    if (!assignment?.booking) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'A pickup-verified active collection assignment was not found.', 404);
+    }
+    const booking = assignment.booking;
+    const existingTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+      select: { status: true },
+    });
+    if (existingTracking && !['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED'].includes(existingTracking.status)) {
+      throw new AppError(ErrorCodes.CONFLICT, 'The laboratory has already received or started processing this sample. New vial scans are closed.', 409);
+    }
+    if (booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Specimen barcodes can only be linked to home sample collection bookings.', 400);
+    }
+    const normalizedBarcode = input.barcode.trim().toUpperCase();
+    const testServiceCatalogId = input.testServiceCatalogId ?? booking.serviceCatalogId;
+    if (testServiceCatalogId !== booking.serviceCatalogId) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'The scanned specimen test does not belong to this booking.', 400);
+    }
+    const existing = await prisma.labSampleSpecimen!.findUnique({ where: { barcode: normalizedBarcode } });
+    if (existing) {
+      if (existing.bookingId === booking.id && existing.collectedByUserId === userId) {
+        return {
+          id: existing.id,
+          bookingId: existing.bookingId,
+          barcode: existing.barcode,
+          specimenType: existing.specimenType,
+          status: existing.status,
+          collectedAt: existing.collectedAt.toISOString(),
+          idempotentReplay: true,
+        };
+      }
+      throw new AppError(ErrorCodes.CONFLICT, 'This vial barcode is already linked to another specimen or booking.', 409);
+    }
+    let specimen: any;
+    try {
+      specimen = await prisma.labSampleSpecimen!.create({
+        data: {
+          bookingId: booking.id,
+          partnerProfileId: booking.partnerProfileId,
+          patientId: booking.patientId,
+          collectedByUserId: userId,
+          testServiceCatalogId,
+          barcode: normalizedBarcode,
+          specimenType: input.specimenType,
+          status: 'COLLECTED',
+        },
+      });
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === 'P2002') {
+        throw new AppError(ErrorCodes.CONFLICT, 'This vial barcode was just linked to another specimen. Scan a unique barcode.', 409);
+      }
+      throw error;
+    }
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: 'LabSampleSpecimen',
+      resourceId: specimen.id,
+      details: { bookingId: booking.id, barcode: normalizedBarcode, specimenType: input.specimenType, action: 'SPECIMEN_BARCODE_LINKED' },
+    });
+    await notifyPatientForMarketplaceBooking(booking.id, {
+      type: 'LAB_SPECIMEN_LINKED',
+      titleHi: 'सैंपल बारकोड लिंक हो गया',
+      titleEn: 'Sample barcode linked',
+      bodyHi: 'आपके सैंपल की पहचान सुरक्षित रूप से बुकिंग से जोड़ दी गई है।',
+      bodyEn: 'Your specimen barcode has been securely linked to the booking.',
+    }, 'specimen:' + specimen.id + ':linked');
+    return {
+      id: specimen.id,
+      bookingId: specimen.bookingId,
+      barcode: specimen.barcode,
+      specimenType: specimen.specimenType,
+      status: specimen.status,
+      collectedAt: specimen.collectedAt.toISOString(),
+      idempotentReplay: false,
+    };
+  }
+
+  async listLabSpecimensForBooking(userId: string, role: UserRole, bookingId: string) {
+    if (role !== UserRole.LAB) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the owning laboratory can view specimen barcodes.', 403);
+    }
+    const labProfile = await this.resolveVerifiedLabPartnerProfile(userId);
+    const booking = await prisma.marketplaceBooking!.findFirst({
+      where: { id: bookingId, partnerProfileId: labProfile.id, partnerCategorySnapshot: 'LABORATORY' },
+      select: { id: true },
+    });
+    if (!booking) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Laboratory booking not found.', 404);
+    }
+    const specimens = await prisma.labSampleSpecimen!.findMany({
+      where: { bookingId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return specimens.map((row: any) => ({
+      id: row.id,
+      bookingId: row.bookingId,
+      barcode: row.barcode,
+      specimenType: row.specimenType,
+      status: row.status,
+      testServiceCatalogId: row.testServiceCatalogId,
+      collectedAt: row.collectedAt.toISOString(),
+      receivedAtLabAt: row.receivedAtLabAt?.toISOString?.() ?? null,
+    }));
+  }
+
   async assignLabCollector(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
     if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the verified laboratory can assign its collector.', 403);
     const profile = await this.resolveVerifiedLabPartnerProfile(userId);
@@ -1478,50 +1818,95 @@ export class MedicalRecordsService {
     });
     if (!membership) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Collector is not an active, approved member of this laboratory.', 403);
     try {
-      const existing = await prisma.labCollectorAssignment!.findUnique({ where: { bookingId } });
-      let assignment: any;
-      if (existing) {
-        if (!['DECLINED', 'CANCELLED', 'EXPIRED'].includes(existing.status)) {
-          throw new AppError(ErrorCodes.CONFLICT, 'This booking already has an active or completed collector assignment.', 409);
-        }
-        const reopened = await prisma.labCollectorAssignment!.updateMany({
-          where: { id: existing.id, status: existing.status, trackingStoppedAt: existing.trackingStoppedAt },
-          data: {
+      const assignment = await prisma.$transaction(async (tx) => {
+        const existing = await tx.labCollectorAssignment!.findUnique({ where: { bookingId } });
+        const activeForStaff = await tx.labCollectorAssignment!.findFirst({
+          where: {
             staffMembershipId: membership.id,
-            assignedByUserId: userId,
-            status: 'ASSIGNED',
-            patientLocationConsentAt: null,
-            patientLocationCiphertext: null,
-            patientLocationRecordedAt: null,
-            collectorLocationConsentAt: null,
-            acceptedAt: null,
-            declinedAt: null,
-            enRouteAt: null,
-            arrivedAt: null,
-            sampleCollectedAt: null,
+            status: { in: ['ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
             trackingStoppedAt: null,
           },
         });
-        if (reopened.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh and retry.', 409);
-        await prisma.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId: existing.id } });
-        assignment = await prisma.labCollectorAssignment!.findUnique({
-          where: { id: existing.id },
-          include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
-        });
-      } else {
-        assignment = await prisma.labCollectorAssignment!.create({
-          data: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, assignedByUserId: userId },
-          select: { id: true, bookingId: true, status: true, createdAt: true, staffMembership: { select: { user: { select: { fullName: true } } } } },
-        });
-      }
-      await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignment.id, details: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, action: existing ? 'COLLECTOR_REASSIGNED' : 'COLLECTOR_ASSIGNED' } });
+        if (activeForStaff && activeForStaff.bookingId !== bookingId) {
+          throw new AppError(ErrorCodes.CONFLICT, 'This collector already has an active home collection. Choose another collector.', 409);
+        }
+        let saved: any;
+        if (existing) {
+          const currentSample = await tx.labSampleTracking.findUnique({ where: { marketplaceBookingId: bookingId } });
+          const recollectionCanReassign = existing.status === 'SAMPLE_COLLECTED' && currentSample?.status === 'RECOLLECTION_REQUIRED';
+          if (!['DECLINED', 'CANCELLED', 'EXPIRED'].includes(existing.status) && !recollectionCanReassign) {
+            throw new AppError(ErrorCodes.CONFLICT, 'This booking already has an active or completed collector assignment.', 409);
+          }
+          const reopened = await tx.labCollectorAssignment!.updateMany({
+            where: { id: existing.id, status: existing.status, trackingStoppedAt: existing.trackingStoppedAt },
+            data: {
+              staffMembershipId: membership.id,
+              assignedByUserId: userId,
+              status: 'ASSIGNED',
+              patientLocationConsentAt: null,
+              patientLocationCiphertext: null,
+              patientLocationRecordedAt: null,
+              collectorLocationConsentAt: null,
+              acceptedAt: null,
+              declinedAt: null,
+              enRouteAt: null,
+              arrivedAt: null,
+              sampleCollectedAt: null,
+              trackingStoppedAt: null,
+              pickupOtpHmac: null,
+              pickupOtpCiphertext: null,
+              pickupOtpExpiresAt: null,
+              pickupOtpFailedAttempts: 0,
+              pickupOtpLockedUntil: null,
+              pickupOtpVerifiedAt: null,
+              pickupOtpVerifiedByUserId: null,
+            },
+          });
+          if (reopened.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh and retry.', 409);
+          await tx.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId: existing.id } });
+          if (existing.staffMembershipId !== membership.id) {
+            await tx.labCollectorAvailability!.updateMany({
+              where: { staffMembershipId: existing.staffMembershipId },
+              data: { status: 'OFFLINE', etaMinutes: null, availableAt: null },
+            });
+          }
+          saved = await tx.labCollectorAssignment!.findUnique({
+            where: { id: existing.id },
+            include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
+          });
+        } else {
+          saved = await tx.labCollectorAssignment!.create({
+            data: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, assignedByUserId: userId },
+            include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
+          });
+        }
+        const now = new Date();
+        const availability = await tx.labCollectorAvailability!.findUnique({ where: { staffMembershipId: membership.id } });
+        const availabilityData = {
+          status: 'BUSY' as const,
+          servicePinCodes: availability?.servicePinCodes?.length
+            ? availability.servicePinCodes
+            : (profile.servicePincode ? [profile.servicePincode] : []),
+          serviceRadiusKm: availability?.serviceRadiusKm ?? profile.serviceRadiusKm ?? 10,
+          etaMinutes: 15,
+          availableAt: new Date(now.getTime() + 15 * 60_000),
+          lastHeartbeatAt: now,
+        };
+        if (availability) {
+          await tx.labCollectorAvailability!.update({ where: { id: availability.id }, data: availabilityData });
+        } else {
+          await tx.labCollectorAvailability!.create({ data: { staffMembershipId: membership.id, ...availabilityData } });
+        }
+        return saved;
+      });
+      await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignment.id, details: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, action: 'COLLECTOR_ASSIGNED' } });
       await notifyPatientForMarketplaceBooking(bookingId, {
         type: 'LAB_COLLECTOR_ASSIGNED',
         titleHi: 'सैंपल कलेक्टर नियुक्त हो गया',
         titleEn: 'Sample collector assigned',
         bodyHi: 'आपकी होम कलेक्शन बुकिंग के लिए कलेक्टर नियुक्त किया गया है।',
         bodyEn: 'A collector has been assigned to your home collection booking.',
-      }, 'collector:' + assignment.id + ':assigned:' + assignment.createdAt.toISOString());
+      }, 'collector:' + assignment.id + ':assigned:' + (assignment.updatedAt?.toISOString?.() ?? assignment.createdAt.toISOString()));
       return assignment;
     } catch (error) {
       if ((error as { code?: string })?.code === 'P2002') throw new AppError(ErrorCodes.CONFLICT, 'This collector is already assigned to another active booking.', 409);
@@ -1550,6 +1935,12 @@ export class MedicalRecordsService {
           },
     });
     if (updated.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment has already changed. Refresh and try again.', 409);
+    if (!input.accept) {
+      await prisma.labCollectorAvailability!.updateMany({
+        where: { staffMembershipId: assignment.staffMembershipId },
+        data: { status: 'OFFLINE', etaMinutes: null, availableAt: null },
+      });
+    }
     await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignmentId, details: { action: input.accept ? 'COLLECTOR_ACCEPTED' : 'COLLECTOR_DECLINED' } });
     await notifyPatientForMarketplaceBooking(assignment.bookingId, {
       type: input.accept ? 'LAB_COLLECTOR_ACCEPTED' : 'LAB_COLLECTOR_DECLINED',
@@ -1732,7 +2123,182 @@ export class MedicalRecordsService {
     return { assignmentId, recordedAt: now.toISOString(), status: 'LOCATION_UPDATED' };
   }
 
-    async updateCollectorAssignmentStatus(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    async issuePatientPickupOtp(userId: string, role: UserRole, bookingId: string) {
+    if (role !== UserRole.PATIENT) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the booking patient can view the pickup code.', 403);
+    }
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: {
+        bookingId,
+        status: 'ARRIVED',
+        trackingStoppedAt: null,
+        booking: { patient: { userId }, deliveryMode: 'SAMPLE_PICKUP' },
+      },
+      select: {
+        id: true,
+        pickupOtpLockedUntil: true,
+        pickupOtpHmac: true,
+        pickupOtpCiphertext: true,
+        pickupOtpExpiresAt: true,
+      },
+    });
+    if (!assignment) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'An arrived collector assignment for this booking was not found.', 404);
+    }
+    const now = new Date();
+    if (assignment.pickupOtpLockedUntil && assignment.pickupOtpLockedUntil > now) {
+      throw new AppError(ErrorCodes.CONFLICT, 'Pickup verification is temporarily locked. Please contact support.', 429);
+    }
+    if (
+      assignment.pickupOtpHmac &&
+      assignment.pickupOtpCiphertext &&
+      assignment.pickupOtpExpiresAt &&
+      assignment.pickupOtpExpiresAt > now
+    ) {
+      return {
+        assignmentId: assignment.id,
+        pickupOtp: decryptFieldAes256Gcm(assignment.pickupOtpCiphertext),
+        expiresAt: assignment.pickupOtpExpiresAt.toISOString(),
+        channel: 'IN_APP',
+      };
+    }
+    const otp = crypto.randomInt(1000, 10000).toString();
+    const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
+    const updated = await prisma.labCollectorAssignment!.updateMany({
+      where: { id: assignment.id, status: 'ARRIVED', trackingStoppedAt: null },
+      data: {
+        pickupOtpHmac: cryptoUtil.hashOtp(otp, `ayuvdwar:lab-pickup:v1:${assignment.id}`),
+        pickupOtpCiphertext: encryptFieldAes256Gcm(otp),
+        pickupOtpExpiresAt: expiresAt,
+        pickupOtpFailedAttempts: 0,
+        pickupOtpLockedUntil: null,
+        pickupOtpVerifiedAt: null,
+        pickupOtpVerifiedByUserId: null,
+      },
+    });
+    if (updated.count !== 1) {
+      throw new AppError(ErrorCodes.CONFLICT, 'The collection assignment changed. Refresh and try again.', 409);
+    }
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+      resourceType: 'LabCollectorAssignment',
+      resourceId: assignment.id,
+      details: { action: 'PICKUP_OTP_ISSUED', bookingId, expiresAt: expiresAt.toISOString() },
+    });
+    return { assignmentId: assignment.id, pickupOtp: otp, expiresAt: expiresAt.toISOString(), channel: 'IN_APP' };
+  }
+
+  async verifyCollectorPickupOtp(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can verify doorstep pickup.', 403);
+    }
+    const input = parseOrThrowMedicalValidation(collectorPickupOtpVerificationSchema, rawBody);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: {
+        id: assignmentId,
+        staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+      },
+    });
+    if (!assignment) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    }
+    // A network retry after a committed success is idempotent for the same assigned collector.
+    if (assignment.status === 'SAMPLE_COLLECTED' && assignment.pickupOtpVerifiedByUserId === userId && assignment.pickupOtpVerifiedAt) {
+      return { assignmentId, status: 'SAMPLE_COLLECTED', trackingStopped: true, replayed: true };
+    }
+    const now = new Date();
+    if (assignment.status !== 'ARRIVED' || assignment.trackingStoppedAt) {
+      throw new AppError(ErrorCodes.CONFLICT, 'The collector must mark arrival before verifying sample pickup.', 409);
+    }
+    if (assignment.pickupOtpLockedUntil && assignment.pickupOtpLockedUntil > now) {
+      throw new AppError(ErrorCodes.CONFLICT, 'Too many incorrect codes. Verification is temporarily locked.', 429);
+    }
+    if (!assignment.pickupOtpHmac || !assignment.pickupOtpExpiresAt || assignment.pickupOtpExpiresAt <= now) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'The pickup code is missing or expired. Ask the patient to refresh the in-app code.', 410);
+    }
+    const valid = cryptoUtil.verifyOtpHash(
+      input.otp,
+      `ayuvdwar:lab-pickup:v1:${assignment.id}`,
+      assignment.pickupOtpHmac
+    );
+    if (!valid) {
+      const attempts = assignment.pickupOtpFailedAttempts + 1;
+      const failed = await prisma.labCollectorAssignment!.updateMany({
+        where: {
+          id: assignmentId,
+          status: 'ARRIVED',
+          trackingStoppedAt: null,
+          pickupOtpHmac: assignment.pickupOtpHmac,
+          pickupOtpFailedAttempts: assignment.pickupOtpFailedAttempts,
+        },
+        data: {
+          pickupOtpFailedAttempts: attempts,
+          pickupOtpLockedUntil: attempts >= 5 ? new Date(now.getTime() + 15 * 60 * 1000) : null,
+        },
+      });
+      if (failed.count !== 1) {
+        throw new AppError(ErrorCodes.CONFLICT, 'Verification changed concurrently. Refresh and retry.', 409);
+      }
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, attempts >= 5 ? 'Too many incorrect codes. Try again after 15 minutes.' : 'Incorrect pickup code. Please check the patient app.', attempts >= 5 ? 429 : 422);
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const consumed = await tx.labCollectorAssignment!.updateMany({
+        where: {
+          id: assignmentId,
+          status: 'ARRIVED',
+          trackingStoppedAt: null,
+          pickupOtpHmac: assignment.pickupOtpHmac,
+          pickupOtpExpiresAt: { gt: now },
+          pickupOtpFailedAttempts: { lt: 5 },
+          OR: [{ pickupOtpLockedUntil: null }, { pickupOtpLockedUntil: { lte: now } }],
+        },
+        data: {
+          status: 'SAMPLE_COLLECTED',
+          sampleCollectedAt: now,
+          trackingStoppedAt: now,
+          patientLocationConsentAt: null,
+          patientLocationCiphertext: null,
+          patientLocationRecordedAt: null,
+          collectorLocationConsentAt: null,
+          pickupOtpHmac: null,
+          pickupOtpCiphertext: null,
+          pickupOtpExpiresAt: null,
+          pickupOtpFailedAttempts: 0,
+          pickupOtpLockedUntil: null,
+          pickupOtpVerifiedAt: now,
+          pickupOtpVerifiedByUserId: userId,
+        },
+      });
+      if (consumed.count !== 1) {
+        throw new AppError(ErrorCodes.CONFLICT, 'Pickup code was already used, expired, or the assignment changed.', 409);
+      }
+      await tx.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId } });
+      await auditService.record({
+        actorId: userId,
+        action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
+        resourceType: 'LabCollectorAssignment',
+        resourceId: assignmentId,
+        details: { action: 'PICKUP_OTP_VERIFIED', bookingId: assignment.bookingId, verificationMethod: 'IN_APP_OTP' },
+      }, tx);
+    });
+
+    try {
+      await notifyPatientForMarketplaceBooking(assignment.bookingId, {
+        type: 'LAB_SAMPLE_COLLECTED',
+        titleHi: 'सैंपल ले लिया गया',
+        titleEn: 'Sample collected',
+        bodyHi: 'आपका सैंपल सत्यापित करके एकत्र कर लिया गया है।',
+        bodyEn: 'Your sample was verified and collected.',
+      }, 'collector:' + assignmentId + ':sample_collected');
+    } catch {
+      // The collection commit is authoritative; notification delivery must not turn it into a false API failure.
+    }
+    return { assignmentId, status: 'SAMPLE_COLLECTED', trackingStopped: true, replayed: false };
+  }
+
+  async updateCollectorAssignmentStatus(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
     if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can update collection progress.', 403);
     const input = parseOrThrowMedicalValidation(collectorAssignmentStatusSchema, rawBody);
     const assignment = await prisma.labCollectorAssignment!.findFirst({
@@ -1742,30 +2308,24 @@ export class MedicalRecordsService {
     if (!assignment || assignment.trackingStoppedAt) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
     const allowed = (assignment.status === 'ACCEPTED' && input.status === 'EN_ROUTE') ||
       (assignment.status === 'EN_ROUTE' && input.status === 'ARRIVED') ||
-      (assignment.status === 'ARRIVED' && input.status === 'SAMPLE_COLLECTED') ||
       assignment.status === input.status;
-    if (!allowed) throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector progress must follow Accepted → En route → Arrived → Sample collected.', 422);
+    if (!allowed) throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector progress must follow Accepted → En route → Arrived. Verify the patient's in-app code to confirm collection.', 422);
     const now = new Date();
-    const data = input.status === 'EN_ROUTE' ? { status: 'EN_ROUTE' as const, enRouteAt: assignment.enRouteAt ?? now } :
-      input.status === 'ARRIVED' ? { status: 'ARRIVED' as const, arrivedAt: assignment.arrivedAt ?? now } :
-      { status: 'SAMPLE_COLLECTED' as const, sampleCollectedAt: assignment.sampleCollectedAt ?? now, trackingStoppedAt: now,
-        patientLocationConsentAt: null, patientLocationCiphertext: null, patientLocationRecordedAt: null,
-        collectorLocationConsentAt: null };
+    const data = input.status === 'EN_ROUTE'
+      ? { status: 'EN_ROUTE' as const, enRouteAt: assignment.enRouteAt ?? now }
+      : { status: 'ARRIVED' as const, arrivedAt: assignment.arrivedAt ?? now };
     const changed = await prisma.$transaction(async (tx) => {
       const result = await tx.labCollectorAssignment!.updateMany({
         where: { id: assignmentId, status: assignment.status, trackingStoppedAt: null },
         data,
       });
       if (result.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
-      if (input.status === 'SAMPLE_COLLECTED') {
-        await tx.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId } });
-      }
       return result.count === 1;
     });
     if (!changed) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
     await auditService.record({
       actorId: userId,
-      action: input.status === 'SAMPLE_COLLECTED' ? AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED : AuditAction.PARTNER_PROFILE_UPDATED,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
       resourceType: 'LabCollectorAssignment',
       resourceId: assignmentId,
       details: { action: 'COLLECTOR_STATUS_UPDATED', assignmentId, status: input.status },
@@ -1773,13 +2333,12 @@ export class MedicalRecordsService {
     const notificationCopy = {
       EN_ROUTE: { type: 'LAB_COLLECTOR_EN_ROUTE', hi: 'कलेक्टर रास्ते में है', en: 'Collector is on the way', bodyHi: 'आपकी सैंपल कलेक्शन बुकिंग के लिए कलेक्टर रास्ते में है।', bodyEn: 'The assigned collector is on the way for your sample collection.' },
       ARRIVED: { type: 'LAB_COLLECTOR_ARRIVED', hi: 'कलेक्टर पहुँच गया', en: 'Collector has arrived', bodyHi: 'कलेक्टर ने आपके स्थान पर पहुँचने की सूचना दी है।', bodyEn: 'The collector has marked arrival at your pickup location.' },
-      SAMPLE_COLLECTED: { type: 'LAB_SAMPLE_COLLECTED', hi: 'सैंपल ले लिया गया', en: 'Sample collected', bodyHi: 'आपका सैंपल एकत्र हो गया है और आगे लैब प्रक्रिया में जाएगा।', bodyEn: 'Your sample has been collected and will proceed to laboratory processing.' },
     }[input.status];
     await notifyPatientForMarketplaceBooking(assignment.bookingId, {
       type: notificationCopy.type, titleHi: notificationCopy.hi, titleEn: notificationCopy.en,
       bodyHi: notificationCopy.bodyHi, bodyEn: notificationCopy.bodyEn,
     }, 'collector:' + assignmentId + ':' + input.status.toLowerCase());
-    return { assignmentId, status: input.status, trackingStopped: input.status === 'SAMPLE_COLLECTED', sampleTrackingId: null };
+    return { assignmentId, status: input.status, trackingStopped: false, sampleTrackingId: null };
   }
 
   async getPatientCollectorTracking(userId: string, role: UserRole, bookingId: string) {
@@ -1787,13 +2346,27 @@ export class MedicalRecordsService {
     const booking = await prisma.marketplaceBooking.findFirst({ where: { id: bookingId, patient: { userId } }, include: { labCollectorAssignment: { include: { staffMembership: { include: { user: { select: { fullName: true } } } }, locations: { orderBy: { recordedAt: 'desc' }, take: 1 } } } } });
     const assignment = booking?.labCollectorAssignment;
     if (!booking || !assignment) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'No collector assignment found.', 404);
+    const specimens = await prisma.labSampleSpecimen!.findMany({
+      where: { bookingId },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, barcode: true, specimenType: true, status: true, collectedAt: true, receivedAtLabAt: true },
+    });
+    const specimenSummary = specimens.map((specimen: any) => ({
+      id: specimen.id,
+      bookingId: specimen.bookingId,
+      barcode: specimen.barcode,
+      specimenType: specimen.specimenType,
+      status: specimen.status,
+      collectedAt: specimen.collectedAt.toISOString(),
+      receivedAtLabAt: specimen.receivedAtLabAt?.toISOString?.() ?? null,
+    }));
     if (!assignment.collectorLocationConsentAt || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
-      return { assignmentId: assignment.id, status: assignment.status, locationSharing: 'NOT_AVAILABLE', collectorName: assignment.staffMembership.user.fullName, location: null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt) };
+      return { assignmentId: assignment.id, status: assignment.status, locationSharing: 'NOT_AVAILABLE', collectorName: assignment.staffMembership.user.fullName, location: null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt), specimens: specimenSummary };
     }
     const latest = assignment.locations[0];
     const locationAgeMs = latest ? Date.now() - latest.recordedAt.getTime() : Number.POSITIVE_INFINITY;
     const fresh = Boolean(latest) && locationAgeMs >= 0 && locationAgeMs <= 2 * 60 * 1000;
-    return { assignmentId: assignment.id, status: assignment.status, locationSharing: fresh ? 'LIVE' : 'STALE', collectorName: assignment.staffMembership.user.fullName, location: fresh ? { latitude: Number(latest.latitude), longitude: Number(latest.longitude), accuracyM: latest.accuracyM ? Number(latest.accuracyM) : null, recordedAt: latest.recordedAt.toISOString() } : null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt) };
+    return { assignmentId: assignment.id, status: assignment.status, locationSharing: fresh ? 'LIVE' : 'STALE', collectorName: assignment.staffMembership.user.fullName, location: fresh ? { latitude: Number(latest.latitude), longitude: Number(latest.longitude), accuracyM: latest.accuracyM ? Number(latest.accuracyM) : null, recordedAt: latest.recordedAt.toISOString() } : null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt), specimens: specimenSummary };
   }
 
   async updateLabSampleStatus(
@@ -1851,25 +2424,46 @@ export class MedicalRecordsService {
       const existingSample = await tx.labSampleTracking.findUnique({
         where: { marketplaceBookingId: currentBooking.id },
       });
+      const linkedSpecimens = await tx.labSampleSpecimen!.findMany({
+        where: { bookingId: currentBooking.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      const activeSpecimens = linkedSpecimens.filter((specimen: any) => specimen.status === LabSpecimenStatus.COLLECTED);
+      const primarySpecimen = activeSpecimens[0] ?? null;
+      let confirmedAssignment: any = null;
 
       // Home collection is confirmed only by the authenticated assigned collector.
-      // The lab portal may advance the sample after that collector event is persisted.
+      // The lab portal can now rely on the scanned vial record and booking details.
       if (input.status === 'SAMPLE_COLLECTED' && currentBooking.deliveryMode === 'SAMPLE_PICKUP') {
-        const confirmedAssignment = await tx.labCollectorAssignment!.findFirst({
+        confirmedAssignment = await tx.labCollectorAssignment!.findFirst({
           where: {
             bookingId: currentBooking.id,
             partnerProfileId: labProfile.id,
             status: 'SAMPLE_COLLECTED',
             trackingStoppedAt: { not: null },
+            pickupOtpVerifiedAt: { not: null },
           },
-          select: { id: true },
+          include: {
+            staffMembership: { include: { user: { select: { fullName: true } } } },
+          },
         });
         if (!confirmedAssignment) {
           throw new AppError(
             ErrorCodes.VALIDATION_ERROR,
-            'The assigned collector must confirm home sample collection before the lab records it.',
+            'The assigned collector must verify the patient pickup code before the lab records home collection.',
             422
           );
+        }
+        if (!input.sampleBarcode && activeSpecimens.length === 0) {
+          throw new AppError(
+            ErrorCodes.VALIDATION_ERROR,
+            'Scan and link at least one vial barcode in the collector app before the lab records sample collection.',
+            422
+          );
+        }
+        if (input.sampleBarcode && activeSpecimens.length > 0 &&
+          !activeSpecimens.some((specimen: any) => specimen.barcode === input.sampleBarcode!.trim().toUpperCase())) {
+          throw new AppError(ErrorCodes.CONFLICT, 'The entered barcode is not linked to this booking. Scan the vial in the collector app first.', 409);
         }
       }
 
@@ -1885,14 +2479,21 @@ export class MedicalRecordsService {
           409
         );
       }
-      if (!existingSample && !input.sampleType) {
+      const derivedSpecimenSampleType = primarySpecimen
+        ? primarySpecimen.specimenType === 'URINE'
+          ? 'URINE'
+          : ['EDTA', 'SERUM', 'FLUORIDE'].includes(primarySpecimen.specimenType)
+            ? 'BLOOD'
+            : 'OTHER'
+        : undefined;
+      if (!existingSample && !input.sampleType && !derivedSpecimenSampleType) {
         throw new AppError(
           ErrorCodes.VALIDATION_ERROR,
-          'Choose the sample type before recording the first collection.',
+          'Scan a specimen or choose the sample type before recording the first collection.',
           422
         );
       }
-      const resolvedSampleType = input.sampleType ?? existingSample?.sampleType;
+      const resolvedSampleType = input.sampleType ?? existingSample?.sampleType ?? derivedSpecimenSampleType;
       const expectedCollectionMode = resolveLabCollectionMode(String(currentBooking.deliveryMode));
       if (!expectedCollectionMode) {
         throw new AppError(
@@ -1927,6 +2528,7 @@ export class MedicalRecordsService {
         ? `AYU-${currentBooking.id.slice(0, 8).toUpperCase()}-R${previousEvents.length + 1}`
         : `AYU-${currentBooking.id.slice(0, 8).toUpperCase()}`;
       const normalizedBarcode = (input.sampleBarcode?.trim() ||
+        primarySpecimen?.barcode ||
         (isRecollectionCycle ? generatedBarcode : existingSample?.sampleBarcode || generatedBarcode))
         .toUpperCase();
 
@@ -1977,7 +2579,7 @@ export class MedicalRecordsService {
         sampleType: resolvedSampleType,
         reasonEncrypted: this.encryptSampleField(input.reason),
         notesEncrypted: this.encryptSampleField(input.notes),
-        collectorNameEncrypted: this.encryptSampleField(input.collectorName),
+        collectorNameEncrypted: this.encryptSampleField(input.collectorName ?? confirmedAssignment?.staffMembership?.user?.fullName ?? existingSample?.collectorName),
         actorUserId: userId,
         actorName: labProfile.displayName,
         timestamp: now.toISOString(),
@@ -1992,7 +2594,9 @@ export class MedicalRecordsService {
         collectorNameEncrypted:
           input.collectorName !== undefined
             ? this.encryptSampleField(input.collectorName)
-            : existingSample?.collectorNameEncrypted ?? this.encryptSampleField(existingSample?.collectorName),
+            : confirmedAssignment?.staffMembership?.user?.fullName
+              ? this.encryptSampleField(confirmedAssignment.staffMembership.user.fullName)
+              : existingSample?.collectorNameEncrypted ?? this.encryptSampleField(existingSample?.collectorName),
         collectorMobileEncrypted:
           collectorMobileInput !== undefined
             ? this.encryptSampleField(collectorMobileInput)
@@ -2002,7 +2606,7 @@ export class MedicalRecordsService {
             ? null
             : input.collectionAddress !== undefined
               ? this.encryptSampleField(input.collectionAddress)
-              : existingSample?.collectionAddressEncrypted ?? this.encryptSampleField(existingSample?.collectionAddress ?? currentBooking.serviceAddressLine ?? null),
+              : existingSample?.collectionAddressEncrypted ?? this.encryptSampleField(currentBooking.serviceAddressLine ?? existingSample?.collectionAddress ?? null),
         collectionNotesEncrypted:
           input.notes !== undefined
             ? this.encryptSampleField(input.notes)
@@ -2039,6 +2643,31 @@ export class MedicalRecordsService {
             },
           });
 
+      if (input.status === 'RECEIVED_AT_LAB') {
+        await tx.labSampleSpecimen!.updateMany({
+          where: { bookingId: input.bookingId, status: LabSpecimenStatus.COLLECTED },
+          data: { status: LabSpecimenStatus.RECEIVED_AT_LAB, receivedAtLabAt: new Date() },
+        });
+      } else if (input.status === 'PROCESSING') {
+        await tx.labSampleSpecimen!.updateMany({
+          where: { bookingId: input.bookingId, status: LabSpecimenStatus.RECEIVED_AT_LAB },
+          data: { status: LabSpecimenStatus.IN_PROCESS },
+        });
+      } else if (input.status === 'REPORT_READY') {
+        await tx.labSampleSpecimen!.updateMany({
+          where: { bookingId: input.bookingId, status: LabSpecimenStatus.IN_PROCESS },
+          data: { status: LabSpecimenStatus.REPORT_READY },
+        });
+      } else if (input.status === 'RECOLLECTION_REQUIRED' || input.status === 'REJECTED') {
+        await tx.labSampleSpecimen!.updateMany({
+          where: {
+            bookingId: input.bookingId,
+            status: { in: [LabSpecimenStatus.COLLECTED, LabSpecimenStatus.RECEIVED_AT_LAB, LabSpecimenStatus.IN_PROCESS] },
+          },
+          data: { status: LabSpecimenStatus.REJECTED },
+        });
+      }
+
       await auditService.record({
         actorId: userId,
         action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
@@ -2050,13 +2679,47 @@ export class MedicalRecordsService {
           bookingId: currentBooking.id,
           partnerProfileId: labProfile.id,
           sampleBarcode: normalizedBarcode,
-          sampleType: input.sampleType,
+          sampleType: resolvedSampleType,
           status: input.status,
         },
       }, tx);
       return saved;
     });
 
+    if (input.status === 'RECEIVED_AT_LAB') {
+      const assignment = await prisma.labCollectorAssignment!.findFirst({
+        where: { bookingId: input.bookingId, status: 'SAMPLE_COLLECTED' },
+        select: { staffMembershipId: true },
+      });
+      if (assignment) {
+        const activeAssignments = await prisma.labCollectorAssignment!.count({
+          where: {
+            staffMembershipId: assignment.staffMembershipId,
+            status: { in: ['ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
+            trackingStoppedAt: null,
+          },
+        });
+        if (activeAssignments === 0) {
+          const availability = await prisma.labCollectorAvailability!.findUnique({
+            where: { staffMembershipId: assignment.staffMembershipId },
+          });
+          if (availability) {
+            const now = new Date();
+            const heartbeatFresh = availability.lastHeartbeatAt instanceof Date &&
+              availability.lastHeartbeatAt.getTime() >= now.getTime() - 90_000;
+            await prisma.labCollectorAvailability!.update({
+              where: { id: availability.id },
+              data: {
+                status: heartbeatFresh ? 'ONLINE' : 'OFFLINE',
+                etaMinutes: heartbeatFresh ? 25 : null,
+                availableAt: null,
+                lastHeartbeatAt: heartbeatFresh ? now : availability.lastHeartbeatAt,
+              },
+            });
+          }
+        }
+      }
+    }
     return this.formatSampleTrackingResponse(savedRow);
   }
 
@@ -2150,11 +2813,39 @@ export class MedicalRecordsService {
         422
       );
     }
+    const linkedSpecimens = await prisma.labSampleSpecimen!.findMany({
+      where: { bookingId: booking.id, status: { not: LabSpecimenStatus.REJECTED } },
+      select: { status: true },
+    });
+    if (linkedSpecimens.length > 0 && linkedSpecimens.some((specimen: any) => specimen.status !== 'IN_PROCESS')) {
+      throw new AppError(ErrorCodes.CONFLICT, 'Every linked vial must be received and marked in process before the report can be published.', 409);
+    }
     if (input.sampleBarcode && input.sampleBarcode.trim().toUpperCase() !== sampleTracking.sampleBarcode) {
-      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report barcode does not match the tracked sample.', 422);
+      const linkedSpecimen = await prisma.labSampleSpecimen!.findFirst({
+        where: { bookingId: booking.id, barcode: input.sampleBarcode.trim().toUpperCase(), status: { not: LabSpecimenStatus.REJECTED } },
+        select: { id: true },
+      });
+      if (!linkedSpecimen) {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report barcode is not linked to this booking.', 422);
+      }
     }
     if (input.sampleType && input.sampleType !== sampleTracking.sampleType) {
-      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report sample type does not match the tracked sample.', 422);
+      const reportSpecimen = input.sampleBarcode
+        ? await prisma.labSampleSpecimen!.findFirst({
+            where: { bookingId: booking.id, barcode: input.sampleBarcode.trim().toUpperCase(), status: { not: LabSpecimenStatus.REJECTED } },
+            select: { specimenType: true },
+          })
+        : null;
+      const specimenSampleType = reportSpecimen
+        ? reportSpecimen.specimenType === 'URINE'
+          ? 'URINE'
+          : ['EDTA', 'SERUM', 'FLUORIDE'].includes(reportSpecimen.specimenType)
+            ? 'BLOOD'
+            : 'OTHER'
+        : null;
+      if (specimenSampleType !== input.sampleType) {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report sample type does not match the tracked specimen.', 422);
+      }
     }
 
 
@@ -2325,6 +3016,11 @@ export class MedicalRecordsService {
           ]),
           updatedByUserId: userId,
         },
+      });
+
+      await tx.labSampleSpecimen!.updateMany({
+        where: { bookingId: booking.id, status: LabSpecimenStatus.IN_PROCESS },
+        data: { status: LabSpecimenStatus.REPORT_READY },
       });
 
       await tx.medicalDocumentAccessLog.create({

@@ -393,6 +393,8 @@ model User {
   labStaffMemberships                   LabPartnerStaff[]              @relation("LabStaffUser")
   approvedLabStaffMemberships           LabPartnerStaff[]              @relation("LabStaffApprovedBy")
   assignedLabCollectorAssignments       LabCollectorAssignment[]       @relation("LabCollectorAssignedBy")
+  verifiedLabPickupAssignments          LabCollectorAssignment[]       @relation("LabPickupOtpVerifiedBy")
+  collectedLabSpecimens                 LabSampleSpecimen[]             @relation("LabSampleSpecimenCollectedBy")
   partnerCredentialUploads              PartnerCredentialDocument[]  @relation("PartnerCredentialUploadedBy")
   reviewedPartnerCredentials             PartnerCredentialDocument[]  @relation("PartnerCredentialReviewedBy")
   partnerCredentialReviews               PartnerCredentialReview[]    @relation("PartnerCredentialReviewer")
@@ -828,6 +830,7 @@ model PartnerAvailabilitySlot {
   maxConcurrentCapacity Int                        @default(1)
   bookedCount           Int                        @default(0)
   isBlocked             Boolean                    @default(false)
+  isSystemGenerated     Boolean                    @default(false)
   bookings              MarketplaceBooking[]
   rescheduledFrom       BookingRescheduleReceipt[] @relation("RescheduleOldSlot")
   rescheduledTo         BookingRescheduleReceipt[] @relation("RescheduleNewSlot")
@@ -880,7 +883,11 @@ model MarketplaceBooking {
   serviceCatalog                      PartnerServiceCatalog        @relation(fields: [serviceCatalogId], references: [id], onDelete: Restrict)
   availabilitySlotId                  String
   availabilitySlot                    PartnerAvailabilitySlot      @relation(fields: [availabilitySlotId], references: [id], onDelete: Restrict)
+  specimens                            LabSampleSpecimen[]
   deliveryMode                        ServiceDeliveryMode
+  bookingMode                         MarketplaceBookingMode      @default(SCHEDULED)
+  schedulePeriod                      SchedulePeriod?
+  scheduledDate                       DateTime?                    @db.Date
   startDateTime                       DateTime                     @db.Timestamptz(3)
   endDateTime                         DateTime                     @db.Timestamptz(3)
   patientAddressEncrypted             String?
@@ -943,6 +950,7 @@ model MarketplaceBooking {
   updatedAt                           DateTime                     @updatedAt @db.Timestamptz(3)
 
   @@index([patientId, bookingStatus, createdAt])
+  @@index([bookingMode, scheduledDate, schedulePeriod])
   @@index([partnerProfileId, bookingStatus, startDateTime])
   @@index([settlementStatus, disputeWindowEndsAt])
   @@index([paymentStatus, paymentExpiresAt])
@@ -1275,6 +1283,39 @@ model MedicalDocument {
   @@index([marketplaceBookingId])
 }
 
+enum LabCollectorLiveStatus {
+  ONLINE
+  BUSY
+  OFFLINE
+}
+
+enum MarketplaceBookingMode {
+  INSTANT
+  SCHEDULED
+}
+
+enum SchedulePeriod {
+  MORNING
+  AFTERNOON
+  EVENING
+}
+
+enum LabSpecimenType {
+  EDTA
+  SERUM
+  FLUORIDE
+  URINE
+  OTHER
+}
+
+enum LabSpecimenStatus {
+  COLLECTED
+  RECEIVED_AT_LAB
+  IN_PROCESS
+  REPORT_READY
+  REJECTED
+}
+
 enum LabCollectorAssignmentStatus {
   ASSIGNED
   ACCEPTED
@@ -1299,9 +1340,27 @@ model LabPartnerStaff {
   createdAt             DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime       @updatedAt @db.Timestamptz(3)
   assignments           LabCollectorAssignment[]
+  availability          LabCollectorAvailability?
 
   @@index([userId, isActive])
   @@index([partnerProfileId, isActive, approvedAt])
+}
+
+model LabCollectorAvailability {
+  id                 String                @id @default(uuid())
+  staffMembershipId  String                @unique
+  staffMembership    LabPartnerStaff       @relation(fields: [staffMembershipId], references: [id], onDelete: Cascade)
+  status             LabCollectorLiveStatus @default(OFFLINE)
+  servicePinCodes    String[]              @default([])
+  serviceRadiusKm    Int                   @default(10)
+  etaMinutes         Int?
+  availableAt        DateTime?             @db.Timestamptz(3)
+  lastHeartbeatAt    DateTime?             @db.Timestamptz(3)
+  createdAt          DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @db.Timestamptz(3)
+
+  @@index([status, lastHeartbeatAt])
+  @@index([servicePinCodes], type: Gin)
 }
 
 model LabCollectorAssignment {
@@ -1325,6 +1384,14 @@ model LabCollectorAssignment {
   arrivedAt                   DateTime?                      @db.Timestamptz(3)
   sampleCollectedAt           DateTime?                      @db.Timestamptz(3)
   trackingStoppedAt           DateTime?                      @db.Timestamptz(3)
+  pickupOtpHmac               String?
+  pickupOtpCiphertext         String?                        @db.Text
+  pickupOtpExpiresAt          DateTime?                      @db.Timestamptz(3)
+  pickupOtpFailedAttempts     Int                            @default(0)
+  pickupOtpLockedUntil        DateTime?                      @db.Timestamptz(3)
+  pickupOtpVerifiedAt         DateTime?                      @db.Timestamptz(3)
+  pickupOtpVerifiedByUserId   String?
+  pickupOtpVerifiedByUser     User?                          @relation("LabPickupOtpVerifiedBy", fields: [pickupOtpVerifiedByUserId], references: [id], onDelete: SetNull)
   createdAt                   DateTime                       @default(now()) @db.Timestamptz(3)
   updatedAt                   DateTime                       @updatedAt @db.Timestamptz(3)
   locations                   LabCollectorLocationUpdate[]
@@ -1343,6 +1410,27 @@ model LabCollectorLocationUpdate {
   recordedAt    DateTime               @default(now()) @db.Timestamptz(3)
 
   @@index([assignmentId, recordedAt(sort: Desc)])
+}
+
+model LabSampleSpecimen {
+  id                    String                 @id @default(uuid())
+  bookingId             String
+  booking               MarketplaceBooking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  partnerProfileId      String
+  patientId             String
+  collectedByUserId     String
+  collectedBy           User                   @relation("LabSampleSpecimenCollectedBy", fields: [collectedByUserId], references: [id], onDelete: Restrict)
+  testServiceCatalogId  String?
+  barcode               String                 @unique
+  specimenType          LabSpecimenType
+  status                LabSpecimenStatus      @default(COLLECTED)
+  collectedAt           DateTime               @default(now()) @db.Timestamptz(3)
+  receivedAtLabAt       DateTime?              @db.Timestamptz(3)
+  createdAt             DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime               @updatedAt @db.Timestamptz(3)
+
+  @@index([bookingId, status])
+  @@index([partnerProfileId, createdAt])
 }
 
 model LabSampleTracking {

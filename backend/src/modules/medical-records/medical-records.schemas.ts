@@ -115,17 +115,8 @@ export const updateLabSampleStatusSchema = z.object({
   collectionAddress: z.string().trim().max(300).optional().nullable(),
   notes: z.string().trim().max(500).optional().nullable(),
 }).superRefine((data, ctx) => {
-  if (data.status === 'SAMPLE_COLLECTED' && (data.collectionMode ?? 'HOME_COLLECTION') === 'HOME_COLLECTION') {
-    if (!data.collectorName || data.collectorName.trim().length < 2) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['collectorName'], message: 'Collector name is required for home sample collection.' });
-    }
-    if (!data.collectorMobile && !data.collectorPhone) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['collectorMobile'], message: 'A valid collector mobile number is required for home sample collection.' });
-    }
-    if (!data.collectionAddress || data.collectionAddress.trim().length < 5) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['collectionAddress'], message: 'A complete collection address is required for home sample collection.' });
-    }
-  }
+  // Home-collection staff identity and address are derived from the OTP-verified
+  // collector assignment and patient booking; do not ask the lab to retype them.
   if (
     (data.status === 'RECOLLECTION_REQUIRED' || data.status === 'REJECTED') &&
     (!data.reason || data.reason.trim().length < 5)
@@ -396,6 +387,19 @@ export const assignLabCollectorSchema = z.object({
   staffMembershipId: z.string().uuid(),
 });
 
+export const collectorSpecimenScanSchema = z.object({
+  barcode: z.string().trim().min(6).max(64).regex(/^[A-Za-z0-9_-]+$/),
+  specimenType: z.enum(['EDTA', 'SERUM', 'FLUORIDE', 'URINE', 'OTHER']),
+  testServiceCatalogId: z.string().uuid().optional(),
+}).strict();
+
+export const collectorLiveAvailabilitySchema = z.object({
+  status: z.enum(['ONLINE', 'BUSY', 'OFFLINE']),
+  servicePinCodes: z.array(z.string().trim().regex(/^[1-9]\d{5}$/)).min(1).max(30),
+  serviceRadiusKm: z.number().int().min(1).max(100).default(10),
+  etaMinutes: z.number().int().min(1).max(240).optional(),
+}).strict();
+
 export const collectorAssignmentDecisionSchema = z.object({
   accept: z.boolean(),
 });
@@ -413,7 +417,11 @@ export const patientCollectorLocationConsentSchema = z.object({
 });
 
 export const collectorAssignmentStatusSchema = z.object({
-  status: z.enum(['EN_ROUTE', 'ARRIVED', 'SAMPLE_COLLECTED']),
+  status: z.enum(['EN_ROUTE', 'ARRIVED']),
+});
+
+export const collectorPickupOtpVerificationSchema = z.object({
+  otp: z.string().regex(/^\d{4}$/, 'Pickup verification code must be exactly 4 digits.'),
 });
 
 export const collectorLocationConsentSchema = z.object({
