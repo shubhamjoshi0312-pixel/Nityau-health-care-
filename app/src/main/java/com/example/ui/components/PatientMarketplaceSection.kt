@@ -11,6 +11,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -86,6 +88,7 @@ fun PatientMarketplaceSection(
   defaultPincode: String = "",
   externalSelectedCategoryCode: String? = null,
   externalFilterTrigger: Int = 0,
+  focusBookingId: String? = null,
   backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance,
   appSessionState: AppSessionState = AppSessionState.SERVER_AUTHENTICATED,
   authRepository: BackendAuthRepository? = null,
@@ -1110,10 +1113,14 @@ fun PatientMarketplaceSection(
         is RemoteResourceState.Success -> {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             bState.data.forEach { booking ->
+              val bookingBringIntoViewRequester = remember(booking.id) { BringIntoViewRequester() }
+              LaunchedEffect(focusBookingId, booking.id) {
+                if (focusBookingId == booking.id) bookingBringIntoViewRequester.bringIntoView()
+              }
               Card(
                 shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceBackground),
-                modifier = Modifier.fillMaxWidth().testTag("marketplace_booking_card_${booking.id}")
+                colors = CardDefaults.cardColors(containerColor = if (focusBookingId == booking.id) TealLight else SurfaceBackground),
+                modifier = Modifier.fillMaxWidth().bringIntoViewRequester(bookingBringIntoViewRequester).testTag("marketplace_booking_card_${booking.id}")
               ) {
                 Column(
                   modifier = Modifier.padding(12.dp),
