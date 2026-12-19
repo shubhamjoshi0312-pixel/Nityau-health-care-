@@ -2418,7 +2418,8 @@ export class MedicalRecordsService {
         where: { bookingId: currentBooking.id },
         orderBy: { createdAt: 'asc' },
       });
-      const primarySpecimen = linkedSpecimens.find((specimen: any) => specimen.status === 'COLLECTED') ?? linkedSpecimens[0] ?? null;
+      const activeSpecimens = linkedSpecimens.filter((specimen: any) => specimen.status === LabSpecimenStatus.COLLECTED);
+      const primarySpecimen = activeSpecimens[0] ?? null;
       let confirmedAssignment: any = null;
 
       // Home collection is confirmed only by the authenticated assigned collector.
@@ -2443,15 +2444,15 @@ export class MedicalRecordsService {
             422
           );
         }
-        if (!input.sampleBarcode && linkedSpecimens.length === 0) {
+        if (!input.sampleBarcode && activeSpecimens.length === 0) {
           throw new AppError(
             ErrorCodes.VALIDATION_ERROR,
             'Scan and link at least one vial barcode in the collector app before the lab records sample collection.',
             422
           );
         }
-        if (input.sampleBarcode && linkedSpecimens.length > 0 &&
-          !linkedSpecimens.some((specimen: any) => specimen.barcode === input.sampleBarcode!.trim().toUpperCase())) {
+        if (input.sampleBarcode && activeSpecimens.length > 0 &&
+          !activeSpecimens.some((specimen: any) => specimen.barcode === input.sampleBarcode!.trim().toUpperCase())) {
           throw new AppError(ErrorCodes.CONFLICT, 'The entered barcode is not linked to this booking. Scan the vial in the collector app first.', 409);
         }
       }
