@@ -3,6 +3,8 @@ import { authenticateToken, requireRole } from '../../common/middleware/auth.mid
 import { authRateLimiter } from '../../common/middleware/rate-limit.middleware.js';
 import { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { UserRole } from '../../common/types/roles.enum.js';
+import { AppError } from '../../common/errors/app-error.js';
+import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { adminService } from './admin.service.js';
 
@@ -375,7 +377,7 @@ adminRouter.get(
     try {
       const documentType = String(req.params.documentType).toUpperCase();
       if (documentType !== 'GOVERNMENT_ID' && documentType !== 'POLICE_VERIFICATION') {
-        throw new Error('Invalid nursing verification document type');
+        throw AppError.validation('Invalid nursing verification document type', ErrorCodes.VALIDATION_ERROR);
       }
       const file = await adminService.downloadNursingVerificationDocument(
         req.user!, req.params.userId as string, documentType as 'GOVERNMENT_ID' | 'POLICE_VERIFICATION',
