@@ -33,10 +33,11 @@ jobs:
       GEMINI_CLI_TRUST_WORKSPACE: "true"
 
     steps:
-      - name: Explain missing Gemini credential
+      - name: Fail clearly when Gemini credential is missing
         if: env.HRIDU_GEMINI_KEY_AVAILABLE != 'true'
         run: |
-          echo "::warning::HridU AI review skipped. Add the encrypted repository Actions secret GEMINI_API_KEY to enable reviews."
+          echo "::error::HridU AI cannot run. Add the encrypted repository Actions secret GEMINI_API_KEY, then push a new commit or rerun this workflow."
+          exit 1
 
       - name: Checkout reviewed repository code
         if: env.HRIDU_GEMINI_KEY_AVAILABLE == 'true'
