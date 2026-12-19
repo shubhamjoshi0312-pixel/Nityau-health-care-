@@ -1616,6 +1616,11 @@ export class MedicalRecordsService {
       );
     }
 
+    // Idempotent retries must not append duplicate lifecycle events.
+    if (existingSample && existingSample.status === input.status) {
+      return this.formatSampleTrackingResponse(existingSample);
+    }
+
     const now = new Date();
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
@@ -1662,36 +1667,60 @@ export class MedicalRecordsService {
           : existingSample?.rejectedAt ?? null,
     };
 
-    const savedRow = existingSample
-      ? await prisma.labSampleTracking.update({
-          where: { id: existingSample.id },
-          data: {
-            sampleType: input.sampleType,
-            sampleBarcode: normalizedBarcode,
-            collectionMode: expectedCollectionMode,
-            collectorName:
-              input.collectorName ?? existingSample.collectorName ?? null,
-            collectorMobile:
-              input.collectorMobile ?? existingSample.collectorMobile ?? null,
-            collectionAddress:
-              input.collectionAddress ??
-              existingSample.collectionAddress ??
-              booking.serviceAddressLine ??
-              null,
-            collectionNotes:
-              input.notes ?? existingSample.collectionNotes ?? null,
-            status: input.status,
-            statusReason:
-              input.status === 'RECOLLECTION_REQUIRED' ||
-              input.status === 'REJECTED'
-                ? input.reason ?? null
-                : null,
-            ...statusTimestamps,
-            eventHistoryJson: JSON.stringify(updatedEvents),
-            updatedByUserId: userId,
-          },
-        })
-      : await prisma.labSampleTracking.create({
+    let savedRow;
+    if (existingSample) {
+      // Compare-and-swap: only one concurrent request may advance a given prior state.
+      const transitionWrite = await prisma.labSampleTracking.updateMany({
+        where: {
+          id: existingSample.id,
+          status: existingSample.status,
+        },
+        data: {
+          sampleType: input.sampleType,
+          sampleBarcode: normalizedBarcode,
+          collectionMode: expectedCollectionMode,
+          collectorName:
+            input.collectorName ?? existingSample.collectorName ?? null,
+          collectorMobile:
+            input.collectorMobile ?? existingSample.collectorMobile ?? null,
+          collectionAddress:
+            input.collectionAddress ??
+            existingSample.collectionAddress ??
+            booking.serviceAddressLine ??
+            null,
+          collectionNotes:
+            input.notes ?? existingSample.collectionNotes ?? null,
+          status: input.status,
+          statusReason:
+            input.status === 'RECOLLECTION_REQUIRED' ||
+            input.status === 'REJECTED'
+              ? input.reason ?? null
+              : null,
+          ...statusTimestamps,
+          eventHistoryJson: JSON.stringify(updatedEvents),
+          updatedByUserId: userId,
+        },
+      });
+      if (transitionWrite.count !== 1) {
+        throw new AppError(
+          ErrorCodes.CONFLICT,
+          'The sample status changed in another request. Refresh the booking and retry.',
+          409
+        );
+      }
+      const committedRow = await prisma.labSampleTracking.findUnique({
+        where: { id: existingSample.id },
+      });
+      if (!committedRow) {
+        throw new AppError(
+          ErrorCodes.RESOURCE_NOT_FOUND,
+          'The sample tracking record could not be reloaded after its status update.',
+          404
+        );
+      }
+      savedRow = committedRow;
+    } else {
+      savedRow = await prisma.labSampleTracking.create({
           data: {
             marketplaceBookingId: booking.id,
             partnerProfileId: labProfile.id,
@@ -1716,6 +1745,7 @@ export class MedicalRecordsService {
             updatedByUserId: userId,
           },
         });
+    }
 
     await auditService.record({
       actorId: userId,
