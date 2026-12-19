@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   hasCompletedLabSampleProcessingCycle,
   isAllowedLabSampleTransition,
+  resolveLabCollectionMode,
 } from '../src/modules/medical-records/lab-sample-workflow.js';
 
 describe('lab sample workflow transitions', () => {
@@ -50,5 +51,19 @@ describe('lab sample processing evidence', () => {
     assert.equal(hasCompletedLabSampleProcessingCycle([
       'SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING', 'REPORT_READY',
     ]), false);
+  });
+});
+
+
+describe('lab collection mode resolution', () => {
+  it('derives HOME_COLLECTION from SAMPLE_PICKUP and LAB_WALK_IN from CLINIC_OR_FACILITY', () => {
+    assert.equal(resolveLabCollectionMode('SAMPLE_PICKUP'), 'HOME_COLLECTION');
+    assert.equal(resolveLabCollectionMode('CLINIC_OR_FACILITY'), 'LAB_WALK_IN');
+  });
+
+  it('fails closed for unsupported delivery modes instead of treating them as home collection', () => {
+    assert.equal(resolveLabCollectionMode('HOME_VISIT'), null);
+    assert.equal(resolveLabCollectionMode('TELECONSULTATION'), null);
+    assert.equal(resolveLabCollectionMode('UNKNOWN'), null);
   });
 });
