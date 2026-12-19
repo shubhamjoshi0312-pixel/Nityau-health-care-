@@ -5,6 +5,16 @@ import { useLanguage } from '../context/LanguageContext';
 
 interface Props { onNavigateHome: () => void; }
 
+function collectorStatusLabel(status: string, t: (hi: string, en: string) => string): string {
+  const labels: Record<string, [string, string]> = {
+    ASSIGNED: ['नई नियुक्ति', 'New assignment'], ACCEPTED: ['स्वीकार की गई', 'Accepted'],
+    EN_ROUTE: ['रास्ते में', 'On the way'], ARRIVED: ['पहुँच गया', 'Arrived'],
+    SAMPLE_COLLECTED: ['सैंपल ले लिया', 'Sample collected'], DECLINED: ['अस्वीकार की गई', 'Declined'],
+  };
+  const label = labels[status];
+  return label ? t(label[0], label[1]) : t('स्थिति अपडेट हो रही है', 'Status updating');
+}
+
 export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
   const { t } = useLanguage();
   const [assignments, setAssignments] = useState<Awaited<ReturnType<typeof labCollectorApi.listMyAssignments>>>([]);
@@ -26,7 +36,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
       }));
       setPickupLocations(Object.fromEntries(locations.filter((entry) => entry[1] !== null) as Array<[string, NonNullable<typeof locations[number][1]>]>));
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : t('कलेक्टर की बुकिंग लोड नहीं हुई।', 'Could not load collector assignments.'));
+      setError(t('कलेक्टर की बुकिंग लोड नहीं हुई। कृपया फिर प्रयास करें।', 'Could not load collector assignments. Please try again.'));
     }
   }, [t]);
 
@@ -46,7 +56,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
       longitude: position.coords.longitude,
       ...(Number.isFinite(position.coords.accuracy) ? { accuracyM: Math.round(position.coords.accuracy) } : {}),
       consentConfirmed: true,
-    }).catch((err: unknown) => setError(err instanceof Error ? err.message : t('GPS अपडेट नहीं हो सका।', 'Could not update GPS location.')));
+    }).catch((err: unknown) => setError(t('GPS अपडेट नहीं हो सका। अनुमति और इंटरनेट जाँचें।', 'Could not update GPS. Check permission and internet.')));
   }, [sharingAssignmentId, t]);
 
   useEffect(() => {
@@ -65,7 +75,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
       await labCollectorApi.respond(assignmentId, accept);
       setNotice(accept ? t('काम स्वीकार हो गया।', 'Assignment accepted.') : t('काम अस्वीकार कर दिया गया।', 'Assignment declined.'));
       await refresh();
-    } catch (err) { setError(err instanceof ApiClientError ? err.message : t('जवाब सेव नहीं हुआ।', 'Could not save your response.')); }
+    } catch (err) { setError(t('जवाब सेव नहीं हुआ। कृपया फिर प्रयास करें।', 'Could not save your response. Please try again.')); }
     finally { setBusyId(null); }
   };
 
@@ -76,7 +86,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
       if (status === 'SAMPLE_COLLECTED' && sharingAssignmentId === assignmentId) setSharingAssignmentId(null);
       setNotice(status === 'EN_ROUTE' ? t('आप रास्ते में हैं।', 'You are now en route.') : status === 'ARRIVED' ? t('मरीज के स्थान पर पहुँचने की स्थिति अपडेट हो गई।', 'Arrival status updated.') : t('सैंपल कलेक्शन पूरा हुआ। GPS tracking बंद कर दी गई।', 'Sample collection completed. GPS tracking stopped.'));
       await refresh();
-    } catch (err) { setError(err instanceof ApiClientError ? err.message : t('स्थिति अपडेट नहीं हुई।', 'Could not update assignment status.')); }
+    } catch (err) { setError(t('स्थिति अपडेट नहीं हुई। कृपया फिर प्रयास करें।', 'Could not update assignment status. Please try again.')); }
     finally { setBusyId(null); }
   };
 
@@ -87,7 +97,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
       await labCollectorApi.setCollectorLocationConsent(assignmentId, true);
       setSharingAssignmentId(assignmentId);
       setNotice(t('आपकी अनुमति सेव हो गई। GPS केवल इस बुकिंग के मरीज को दिखाई जाएगी।', 'Consent saved. GPS is visible only to the patient for this booking.'));
-    } catch (err) { setError(err instanceof ApiClientError ? err.message : t('लोकेशन अनुमति सेव नहीं हुई।', 'Could not save location consent.')); }
+    } catch (err) { setError(t('लोकेशन अनुमति सेव नहीं हुई। कृपया फिर प्रयास करें।', 'Could not save location permission. Please try again.')); }
     finally { setBusyId(null); }
   };
 
@@ -97,7 +107,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
       await labCollectorApi.setCollectorLocationConsent(assignmentId, false);
       setSharingAssignmentId(null);
       setNotice(t('लोकेशन साझा करना बंद कर दिया गया और पुरानी GPS लोकेशन मिटा दी गई।', 'Location sharing stopped and previous GPS points were cleared.'));
-    } catch (err) { setError(err instanceof ApiClientError ? err.message : t('लोकेशन साझा करना बंद नहीं हुआ।', 'Could not stop location sharing.')); }
+    } catch (err) { setError(t('लोकेशन साझा करना बंद नहीं हुआ। कृपया फिर प्रयास करें।', 'Could not stop location sharing. Please try again.')); }
     finally { setBusyId(null); }
   };
 
@@ -121,7 +131,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
               <article className="card" key={assignment.id}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <strong>{t('बुकिंग:', 'Booking:')} {assignment.bookingId.slice(0, 8).toUpperCase()}</strong>
-                  <span className="badge badge-gold">{assignment.status.replaceAll('_', ' ')}</span>
+                  <span className="badge badge-gold">{collectorStatusLabel(assignment.status, t)}</span>
                 </div>
                 {assignment.status === 'ASSIGNED' && <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
                   <button type="button" className="btn btn-primary" disabled={busyId === assignment.id} onClick={() => void respond(assignment.id, true)}>{t('काम स्वीकार करें', 'Accept job')}</button>
