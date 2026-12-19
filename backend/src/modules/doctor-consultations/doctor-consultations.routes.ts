@@ -259,3 +259,137 @@ doctorConsultationsRouter.put(
     }
   }
 );
+
+
+/**
+ * A doctor can accept only a currently ringing consultation assigned to their profile.
+ * The conditional update is the concurrency gate: two requests cannot both accept it.
+ * Payment authorization must already be confirmed by a trusted provider webhook before
+ * the consultation can enter RINGING; this endpoint never marks a payment as authorized.
+ */
+doctorConsultationsRouter.post(
+  '/me/consultations/:consultationId/accept',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const profile = await getVerifiedDoctorProfile(req.user!.id);
+      const consultationId = String(req.params.consultationId);
+      const now = new Date();
+
+      const accepted = await prisma.$transaction(async (tx) => {
+        const changed = await delegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
+          where: {
+            id: consultationId,
+            doctorProfileId: profile.id,
+            doctorUserId: req.user!.id,
+            status: 'RINGING',
+            expiresAt: { gt: now },
+          },
+          data: { status: 'ACCEPTED', acceptedAt: now },
+        });
+        if (changed.count !== 1) {
+          throw AppError.conflict('This consultation is no longer available to accept.');
+        }
+
+        const consultation = await delegate(tx.doctorConsultation, 'doctorConsultation').findUnique({
+          where: { id: consultationId },
+        }) as any;
+        if (!consultation) {
+          throw AppError.notFound('Consultation was not found.');
+        }
+
+        await delegate(tx.doctorLiveAvailability, 'doctorLiveAvailability').updateMany({
+          where: { doctorProfileId: profile.id, status: 'ONLINE' },
+          data: { status: 'BUSY', acceptingCalls: false, statusChangedAt: now },
+        });
+        await delegate(tx.consultationEvent, 'consultationEvent').create({
+          data: {
+            consultationId,
+            eventType: 'DOCTOR_ACCEPTED',
+            actorUserId: req.user!.id,
+            metadata: { acceptedAt: now.toISOString() },
+          },
+        });
+        await delegate(tx.consultationOutboxEvent, 'consultationOutboxEvent').create({
+          data: {
+            dedupeKey: `consultation:${consultationId}:doctor-accepted`,
+            aggregateType: 'DOCTOR_CONSULTATION',
+            aggregateId: consultationId,
+            eventType: 'DOCTOR_ACCEPTED',
+            payload: {
+              consultationId,
+              patientId: consultation.patientId,
+              doctorProfileId: profile.id,
+            },
+          },
+        });
+        return consultation;
+      }, { isolationLevel: 'Serializable', timeout: 10000 });
+
+      sendSuccess(res, {
+        id: accepted.id,
+        status: 'ACCEPTED',
+        acceptedAt: accepted.acceptedAt,
+        mode: accepted.mode,
+      }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/** Declining a call is also a compare-and-set transition and creates an in-app outbox event. */
+doctorConsultationsRouter.post(
+  '/me/consultations/:consultationId/decline',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const profile = await getVerifiedDoctorProfile(req.user!.id);
+      const consultationId = String(req.params.consultationId);
+      const now = new Date();
+      const body = z.object({ reason: z.string().trim().max(240).optional() }).strict().safeParse(req.body ?? {});
+      if (!body.success) {
+        throw AppError.validation('Invalid decline reason.', body.error.issues);
+      }
+
+      await prisma.$transaction(async (tx) => {
+        const changed = await delegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
+          where: {
+            id: consultationId,
+            doctorProfileId: profile.id,
+            doctorUserId: req.user!.id,
+            status: 'RINGING',
+          },
+          data: {
+            status: 'DOCTOR_DECLINED',
+            endedAt: now,
+            failureReason: body.data.reason ?? 'Doctor declined the consultation.',
+          },
+        });
+        if (changed.count !== 1) {
+          throw AppError.conflict('This consultation is no longer available to decline.');
+        }
+
+        await delegate(tx.consultationEvent, 'consultationEvent').create({
+          data: {
+            consultationId,
+            eventType: 'DOCTOR_DECLINED',
+            actorUserId: req.user!.id,
+            metadata: { reason: body.data.reason ?? null },
+          },
+        });
+        await delegate(tx.consultationOutboxEvent, 'consultationOutboxEvent').create({
+          data: {
+            dedupeKey: `consultation:${consultationId}:doctor-declined`,
+            aggregateType: 'DOCTOR_CONSULTATION',
+            aggregateId: consultationId,
+            eventType: 'DOCTOR_DECLINED',
+            payload: { consultationId, doctorProfileId: profile.id },
+          },
+        });
+      }, { isolationLevel: 'Serializable', timeout: 10000 });
+
+      sendSuccess(res, { id: consultationId, status: 'DOCTOR_DECLINED' }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
