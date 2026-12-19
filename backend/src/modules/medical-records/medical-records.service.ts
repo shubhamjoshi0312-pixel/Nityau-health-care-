@@ -2792,6 +2792,13 @@ export class MedicalRecordsService {
         422
       );
     }
+    const linkedSpecimens = await prisma.labSampleSpecimen!.findMany({
+      where: { bookingId: booking.id },
+      select: { status: true },
+    });
+    if (linkedSpecimens.length > 0 && linkedSpecimens.some((specimen: any) => specimen.status !== 'IN_PROCESS')) {
+      throw new AppError(ErrorCodes.CONFLICT, 'Every linked vial must be received and marked in process before the report can be published.', 409);
+    }
     if (input.sampleBarcode && input.sampleBarcode.trim().toUpperCase() !== sampleTracking.sampleBarcode) {
       const linkedSpecimen = await prisma.labSampleSpecimen!.findFirst({
         where: { bookingId: booking.id, barcode: input.sampleBarcode.trim().toUpperCase() },
