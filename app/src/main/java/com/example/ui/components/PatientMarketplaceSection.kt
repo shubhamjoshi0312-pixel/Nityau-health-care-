@@ -919,9 +919,9 @@ fun PatientMarketplaceSection(
                   bookingClinicalNotesInput = ""
                   actionFeedbackBanner = true to (
                     if (isHindi)
-                      "बुकिंग निर्मित (#${res.data.id.take(8)}): कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (प्लेटफ़ॉर्म कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). कृपया नीचे UTR भुगतान संदर्भ जमा करें।"
+                      "आपकी बुकिंग हो गई है। कुल भुगतान ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} है। भुगतान करने के बाद नीचे संदर्भ नंबर दर्ज करें।"
                     else
-                      "Booking created (#${res.data.id.take(8)}): Final Amount ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (Platform Commission: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). Submit your UTR payment reference below."
+                      "Your booking is ready. The total amount is ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)}. After paying, enter the payment reference below."
                     )
                   loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                 }
@@ -1086,7 +1086,7 @@ fun PatientMarketplaceSection(
       // Patient Marketplace Booking History, Manual UTR Payment & Completion OTP Section
       Text(
         text = if (isHindi)
-          "आपकी मार्केटप्लेस बुकिंग, UTR भुगतान और सेवा पूर्णता OTP"
+          "आपकी बुकिंग, भुगतान और सेवा की पुष्टि"
         else
           "Your Bookings, Payments & Service Confirmation",
         fontWeight = FontWeight.Bold,
