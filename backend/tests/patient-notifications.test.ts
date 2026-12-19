@@ -26,6 +26,12 @@ describe('Patient notification inbox access control', () => {
       fullName: 'Notification Patient Two',
     });
     testPrismaAdapter.seedTestUser({
+      id: 'notification-finance-001',
+      mobile: '9811100014',
+      role: UserRole.FINANCE_ADMIN,
+      fullName: 'Notification Finance Admin',
+    });
+    testPrismaAdapter.seedTestUser({
       id: 'notification-staff-001',
       mobile: '9811100012',
       role: UserRole.STAFF_NURSE,
@@ -43,10 +49,59 @@ describe('Patient notification inbox access control', () => {
     mobile: '9811100013',
     role: UserRole.PATIENT,
   });
+  const financeToken = cryptoUtil.signAccessToken({
+    userId: 'notification-finance-001',
+    mobile: '9811100014',
+    role: UserRole.FINANCE_ADMIN,
+  });
   const staffToken = cryptoUtil.signAccessToken({
     userId: 'notification-staff-001',
     mobile: '9811100012',
     role: UserRole.STAFF_NURSE,
+  });
+
+
+  test('admin payment inbox is restricted to finance and super admin roles', async () => {
+    const blocked = await request(app)
+      .get('/api/v1/admin/notifications')
+      .set('Authorization', `Bearer ${patientToken}`);
+    assert.strictEqual(blocked.status, 403);
+
+    const allowed = await request(app)
+      .get('/api/v1/admin/notifications')
+      .set('Authorization', `Bearer ${financeToken}`);
+    assert.strictEqual(allowed.status, 200);
+    assert.strictEqual(allowed.body.data.unreadCount, 0);
+  });
+
+  test('finance admin can read only their own admin alerts', async () => {
+    await testPrismaAdapter.patientNotification.create({
+      data: {
+        userId: 'notification-finance-001',
+        type: 'MARKETPLACE_PAYMENT_SUBMITTED',
+        titleHi: 'नया भुगतान सत्यापन के लिए आया है',
+        titleEn: 'New payment awaiting verification',
+        bodyHi: 'भुगतान संदर्भ जाँच के लिए आया है।',
+        bodyEn: 'A payment reference is ready for review.',
+        targetType: 'PAYMENT_LEDGER_ENTRY',
+        targetId: 'payment-ledger-001',
+        dedupeKey: 'admin-payment-submitted:notification-finance-001:payment-ledger-001',
+        readAt: null,
+      },
+    });
+
+    const inbox = await request(app)
+      .get('/api/v1/admin/notifications')
+      .set('Authorization', `Bearer ${financeToken}`);
+    assert.strictEqual(inbox.status, 200);
+    assert.strictEqual(inbox.body.data.items.length, 1);
+    assert.strictEqual(inbox.body.data.unreadCount, 1);
+
+    const marked = await request(app)
+      .patch(`/api/v1/admin/notifications/${inbox.body.data.items[0].id}/read`)
+      .set('Authorization', `Bearer ${financeToken}`);
+    assert.strictEqual(marked.status, 200);
+    assert.strictEqual(marked.body.data.updated, true);
   });
 
   test('notification inbox rejects unauthenticated requests', async () => {
