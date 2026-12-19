@@ -501,7 +501,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   {t('भुगतान करें और संदर्भ नंबर दर्ज करें', 'Pay and enter payment reference')}
                 </button>
               </div>
-              )}              </div>
+              )}
             </div>
           )}
 
