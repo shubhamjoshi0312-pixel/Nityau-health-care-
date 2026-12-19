@@ -271,9 +271,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         ...(isHybridLabCollection
           ? {
               bookingMode: selectedBookingMode,
-              ...(selectedBookingMode === 'INSTANT'
-                ? { servicePinCode: pincodeFilter.trim() }
-                : { schedulePeriod: selectedSchedulePeriod, scheduledDate }),
+              servicePinCode: pincodeFilter.trim(),
+              ...(selectedBookingMode === 'SCHEDULED'
+                ? { schedulePeriod: selectedSchedulePeriod, scheduledDate }
+                : {}),
             }
           : { availabilitySlotId: selectedSlotId }),
         patientAddress: bookingAddress || undefined,
