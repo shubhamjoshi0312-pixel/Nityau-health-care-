@@ -31,6 +31,15 @@ export function canJoinConsultationRoom(
   return false;
 }
 
+export function shouldMarkDoctorNoAnswer(
+  consultation: { status: string; expiresAt: Date | string | null },
+  now: Date = new Date()
+): boolean {
+  return consultation.status === 'RINGING' &&
+    consultation.expiresAt !== null &&
+    new Date(consultation.expiresAt).getTime() <= now.getTime();
+}
+
 export function shouldExpireUnpaidConsultation(
   consultation: { status: string; expiresAt: Date | string },
   now: Date = new Date()
@@ -680,7 +689,68 @@ doctorConsultationsRouter.get(
     try {
       const profile = await getVerifiedDoctorProfile(req.user!.id);
       const now = new Date();
-      const consultations = await delegate(prisma.doctorConsultation, 'doctorConsultation').findMany({
+      const consultationDelegate = delegate(prisma.doctorConsultation, 'doctorConsultation');
+      const expiredRings = await consultationDelegate.findMany({
+        where: {
+          doctorProfileId: profile.id,
+          doctorUserId: req.user!.id,
+          status: 'RINGING',
+          expiresAt: { lte: now },
+        },
+        orderBy: { expiresAt: 'asc' },
+        take: 50,
+      }) as any[];
+
+      // Lazy timeout fallback: when a doctor opens the inbox, expired 120-second
+      // ring windows are closed atomically and the patient is notified via outbox.
+      if (expiredRings.length > 0) {
+        await prisma.$transaction(async (tx) => {
+          for (const expired of expiredRings) {
+            const changed = await delegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
+              where: {
+                id: expired.id,
+                doctorProfileId: profile.id,
+                doctorUserId: req.user!.id,
+                status: 'RINGING',
+                expiresAt: { lte: now },
+              },
+              data: {
+                status: 'DOCTOR_NO_ANSWER',
+                endedAt: now,
+                failureReason: 'Doctor did not respond before the call invitation expired.',
+              },
+            });
+            if (changed.count !== 1) continue;
+            await delegate(tx.consultationEvent, 'consultationEvent').create({
+              data: {
+                consultationId: expired.id,
+                eventType: 'DOCTOR_NO_ANSWER',
+                actorUserId: req.user!.id,
+                metadata: { expiredAt: now.toISOString(), ringTimeoutSeconds: 120 },
+              },
+            });
+            await delegate(tx.consultationOutboxEvent, 'consultationOutboxEvent').create({
+              data: {
+                dedupeKey: `consultation:${expired.id}:doctor-no-answer`,
+                aggregateType: 'DOCTOR_CONSULTATION',
+                aggregateId: expired.id,
+                eventType: 'DOCTOR_NO_ANSWER',
+                payload: { consultationId: expired.id, patientId: expired.patientId },
+              },
+            });
+          }
+          await delegate(tx.doctorLiveAvailability, 'doctorLiveAvailability').updateMany({
+            where: {
+              doctorProfileId: profile.id,
+              status: 'ONLINE',
+              lastHeartbeatAt: { gte: new Date(now.getTime() - 60_000) },
+            },
+            data: { acceptingCalls: true, statusChangedAt: now },
+          });
+        }, { isolationLevel: 'Serializable', timeout: 10000 });
+      }
+
+      const consultations = await consultationDelegate.findMany({
         where: {
           doctorProfileId: profile.id,
           doctorUserId: req.user!.id,
