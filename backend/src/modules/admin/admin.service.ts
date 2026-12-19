@@ -88,6 +88,7 @@ function sanitizeUser(user: UserEntity): SanitizedUserResponse {
     mobile: user.mobile,
     role: user.role as UserRole,
     fullName: user.fullName,
+    preferredLocale: user.preferredLocale,
     isActive: user.isActive,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
     createdAt: user.createdAt.toISOString(),
