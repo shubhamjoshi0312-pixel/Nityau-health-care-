@@ -785,8 +785,8 @@ fun PatientMarketplaceSection(
                     val live = liveAvailabilityByPartner[partner.id]
                     Text(
                       text = when (live?.status) {
-                        "ONLINE" -> if (isHindi) "🟢 स्टाफ ऑनलाइन • लगभग ${live.etaMinutes ?: 30} मिनट" else "🟢 Staff online • about ${live.etaMinutes ?: 30} min"
-                        "BUSY" -> if (isHindi) "🟡 स्टाफ व्यस्त • लगभग ${live.freeInMinutes ?: 15} मिनट में उपलब्ध" else "🟡 Staff busy • free in about ${live.freeInMinutes ?: 15} min"
+                        "ONLINE" -> if (isHindi) "🟢 स्टाफ ऑनलाइन • लगभग ${live?.etaMinutes ?: 30} मिनट" else "🟢 Staff online • about ${live?.etaMinutes ?: 30} min"
+                        "BUSY" -> if (isHindi) "🟡 स्टाफ व्यस्त • लगभग ${live?.freeInMinutes ?: 15} मिनट में उपलब्ध" else "🟡 Staff busy • free in about ${live?.freeInMinutes ?: 15} min"
                         else -> if (isHindi) "⚪ अभी ऑफलाइन • बाद में बुकिंग उपलब्ध" else "⚪ Offline now • scheduling available"
                       },
                       fontSize = 11.sp,
@@ -899,7 +899,7 @@ fun PatientMarketplaceSection(
                 FilterChip(
                   selected = selectedBookingMode == "INSTANT",
                   onClick = { selectedBookingMode = "INSTANT"; selectedSlotIdForBooking = null },
-                  label = { Text(if (isHindi) "🟢 अभी बुलाएँ • लगभग ${liveCollection.etaMinutes ?: 30} मिनट" else "🟢 Live now • about ${liveCollection.etaMinutes ?: 30} min") }
+                  label = { Text(if (isHindi) "🟢 अभी बुलाएँ • लगभग ${liveCollection?.etaMinutes ?: 30} मिनट" else "🟢 Live now • about ${liveCollection?.etaMinutes ?: 30} min") }
                 )
               }
               FilterChip(
