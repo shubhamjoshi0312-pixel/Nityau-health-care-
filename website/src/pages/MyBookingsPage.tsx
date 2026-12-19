@@ -138,8 +138,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       });
       setActionSuccess(
         t(
-          `UTR संदर्भ (${rawUtr}) सफलतापूर्वक जमा किया गया। स्थिति: वित्त प्रशासन सत्यापन की प्रतीक्षा (PAYMENT_SUBMITTED_AWAITING_VERIFICATION)।`,
-          `UTR Reference (${rawUtr}) submitted. Truthful Status: PAYMENT_SUBMITTED_AWAITING_VERIFICATION (pending Finance Admin verification).`
+          `आपका भुगतान संदर्भ (${rawUtr}) जमा हो गया है। भुगतान की पुष्टि होने के बाद बुकिंग आगे बढ़ेगी।`,
+          `Your payment reference (${rawUtr}) has been submitted. The booking will proceed after payment verification.`
         )
       );
       await loadAllBookings();
