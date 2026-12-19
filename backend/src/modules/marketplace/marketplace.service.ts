@@ -2307,7 +2307,7 @@ export class MarketplaceService {
 
         const bookingMode = input.bookingMode ?? MarketplaceBookingMode.SCHEDULED;
         let slot: any = null;
-        let persistedSchedulePeriod: SchedulePeriod | null = input.schedulePeriod as SchedulePeriod | undefined ?? null;
+        let persistedSchedulePeriod: SchedulePeriod | null = input.schedulePeriod ? (input.schedulePeriod as SchedulePeriod) : null;
         let persistedScheduledDate: Date | null = input.scheduledDate
           ? new Date(`${input.scheduledDate}T00:00:00.000Z`)
           : null;
