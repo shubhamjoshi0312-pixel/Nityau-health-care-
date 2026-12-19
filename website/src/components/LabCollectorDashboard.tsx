@@ -23,6 +23,8 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pickupOtpInputs, setPickupOtpInputs] = useState<Record<string, string>>({});
+  const [specimenBarcodeInputs, setSpecimenBarcodeInputs] = useState<Record<string, string>>({});
+  const [specimenTypeInputs, setSpecimenTypeInputs] = useState<Record<string, 'EDTA' | 'SERUM' | 'FLUORIDE' | 'URINE' | 'OTHER'>>({});
   const [availability, setAvailability] = useState<Awaited<ReturnType<typeof labCollectorApi.getMyAvailability>> | null>(null);
   const [servicePinCodesText, setServicePinCodesText] = useState('');
   const [etaMinutesText, setEtaMinutesText] = useState('25');
@@ -138,6 +140,24 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
       await refresh();
     } catch (err) { setError(t('जवाब सेव नहीं हुआ। कृपया फिर प्रयास करें।', 'Could not save your response. Please try again.')); }
     finally { setBusyId(null); }
+  };
+
+  const scanSpecimen = async (assignmentId: string) => {
+    const barcode = (specimenBarcodeInputs[assignmentId] ?? '').trim();
+    const specimenType = specimenTypeInputs[assignmentId] ?? 'EDTA';
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(barcode)) {
+      setError(t('बारकोड कम से कम 6 अक्षरों का होना चाहिए।', 'Barcode must be at least 6 characters.'));
+      return;
+    }
+    setBusyId(assignmentId); setError(''); setNotice('');
+    try {
+      await labCollectorApi.scanSpecimenBarcode(assignmentId, barcode, specimenType);
+      setSpecimenBarcodeInputs((current) => ({ ...current, [assignmentId]: '' }));
+      setNotice(t('वायल बारकोड बुकिंग से लिंक हो गया। अगला वायल स्कैन करें।', 'Vial barcode linked to booking. Scan the next vial.'));
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('बारकोड लिंक नहीं हुआ।', 'Could not link barcode.'));
+    } finally { setBusyId(null); }
   };
 
   const updateStatus = async (assignmentId: string, status: 'EN_ROUTE' | 'ARRIVED') => {
@@ -260,6 +280,30 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
                   </div>
                   <small style={{ display: 'block', marginTop: '0.5rem' }}>{t('GPS साझा करना वैकल्पिक है। यह केवल सक्रिय नियुक्ति के दौरान मरीज को दिखेगा।', 'GPS sharing is optional and visible to the patient only during this active assignment.')}</small>
                 </>}
+                {assignment.status === 'SAMPLE_COLLECTED' && (
+                  <div style={{ marginTop: '0.8rem', padding: '0.75rem', border: '1px solid var(--nitya-border-muted)', borderRadius: '10px' }}>
+                    <strong>{t('वायल बारकोड लिंक करें', 'Link specimen vial barcode')}</strong>
+                    <input
+                      value={specimenBarcodeInputs[assignment.id] ?? ''}
+                      onChange={(event) => setSpecimenBarcodeInputs((current) => ({ ...current, [assignment.id]: event.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) }))}
+                      placeholder={t('स्कैनर से बारकोड पढ़ें या दर्ज करें', 'Scan or enter barcode')}
+                      aria-label={t('वायल बारकोड', 'Vial barcode')}
+                      autoComplete="off"
+                    />
+                    <select
+                      value={specimenTypeInputs[assignment.id] ?? 'EDTA'}
+                      onChange={(event) => setSpecimenTypeInputs((current) => ({ ...current, [assignment.id]: event.target.value as 'EDTA' | 'SERUM' | 'FLUORIDE' | 'URINE' | 'OTHER' }))}
+                    >
+                      <option value="EDTA">EDTA</option>
+                      <option value="SERUM">SERUM</option>
+                      <option value="FLUORIDE">FLUORIDE</option>
+                      <option value="URINE">URINE</option>
+                      <option value="OTHER">OTHER</option>
+                    </select>
+                    <button type="button" className="btn btn-primary" disabled={busyId === assignment.id || (specimenBarcodeInputs[assignment.id] ?? '').trim().length < 6} onClick={() => void scanSpecimen(assignment.id)}>{t('बारकोड लिंक करें', 'Link barcode')}</button>
+                    <small style={{ display: 'block', marginTop: '0.4rem' }}>{t('हर वायल को अलग स्कैन करें। ब्लूटूथ बारकोड स्कैनर भी टेक्स्ट इनपुट की तरह काम करेगा।', 'Scan each vial separately. A Bluetooth barcode scanner can type directly into this field.')}</small>
+                  </div>
+                )}
               </article>
             );
           })}
