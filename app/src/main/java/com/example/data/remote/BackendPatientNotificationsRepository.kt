@@ -80,7 +80,7 @@ class BackendPatientNotificationsRepository(
     checkProtectedSessionGuard()?.let { return it }
     return backendClient.executeJsonRequest(
       method = "PATCH",
-      path = "/api/v1/patient/notifications/${notificationId.trim()}/read",
+      path = "/api/v1/patient/notifications/${android.net.Uri.encode(notificationId.trim())}/read",
       requiresAuth = true,
       responseParser = { json -> json.optBoolean("updated", false) }
     )
