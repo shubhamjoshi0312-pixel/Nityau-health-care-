@@ -1,5 +1,6 @@
 import { Router, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
+import jwt from 'jsonwebtoken';
 import { authenticateToken, requireRole } from '../../common/middleware/auth.middleware.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
@@ -17,6 +18,16 @@ export function matchesConsultationIdempotencyReplay(
   return existing.patientId === requested.patientId &&
     existing.doctorProfileId === requested.doctorProfileId &&
     existing.mode === requested.mode;
+}
+
+export function canJoinConsultationRoom(
+  consultation: { patientId: string; doctorUserId: string; status: string },
+  actor: { id: string; role: UserRole }
+): boolean {
+  if (!['ACCEPTED', 'CONNECTING', 'IN_PROGRESS'].includes(consultation.status)) return false;
+  if (actor.role === UserRole.PATIENT) return consultation.patientId === actor.id;
+  if (actor.role === UserRole.DOCTOR) return consultation.doctorUserId === actor.id;
+  return false;
 }
 
 export function shouldExpireUnpaidConsultation(
@@ -469,6 +480,67 @@ doctorConsultationsRouter.post(
   }
 );
 
+/**
+ * Issues a short-lived LiveKit participant token only to the patient and assigned doctor
+ * after the doctor has accepted. Room identity and permissions are server-controlled.
+ */
+doctorConsultationsRouter.post(
+  '/consultations/:consultationId/token',
+  authenticateToken,
+  requireRole(UserRole.PATIENT, UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const consultation = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
+        where: { id: String(req.params.consultationId) },
+      }) as any;
+      if (!consultation || !canJoinConsultationRoom(consultation, {
+        id: req.user!.id,
+        role: req.user!.role,
+      })) {
+        throw AppError.forbidden('You are not allowed to join this consultation room.', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      const serverUrl = env.LIVEKIT_URL;
+      const apiKey = env.LIVEKIT_API_KEY;
+      const apiSecret = env.LIVEKIT_API_SECRET;
+      if (!serverUrl || !apiKey || !apiSecret) {
+        throw AppError.serviceUnavailable('Live video service is not configured. Please try again later.');
+      }
+      if (!consultation.roomName) {
+        throw AppError.conflict('Consultation room is not ready. Please retry after the doctor accepts.');
+      }
+
+      const identity = `${req.user!.role.toLowerCase()}-${req.user!.id}`;
+      const participantToken = jwt.sign(
+        {
+          video: {
+            roomJoin: true,
+            room: consultation.roomName,
+            canPublish: true,
+            canSubscribe: true,
+            canPublishData: false,
+          },
+        },
+        apiSecret,
+        {
+          algorithm: 'HS256',
+          issuer: apiKey,
+          subject: identity,
+          expiresIn: '5m',
+        }
+      );
+
+      sendSuccess(res, {
+        serverUrl,
+        participantToken,
+        roomName: consultation.roomName,
+        expiresInSeconds: 300,
+      }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 doctorConsultationsRouter.use(authenticateToken, requireRole(UserRole.DOCTOR));
 
 doctorConsultationsRouter.get(
@@ -649,7 +721,7 @@ doctorConsultationsRouter.post(
             status: 'RINGING',
             expiresAt: { gt: now },
           },
-          data: { status: 'ACCEPTED', acceptedAt: now },
+          data: { status: 'ACCEPTED', acceptedAt: now, roomName: `ayuvdwar-consultation-${consultationId}` },
         });
         if (changed.count !== 1) {
           throw AppError.conflict('This consultation is no longer available to accept.');
