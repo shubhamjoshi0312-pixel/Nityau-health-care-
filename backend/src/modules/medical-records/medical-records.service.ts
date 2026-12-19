@@ -1764,7 +1764,7 @@ export class MedicalRecordsService {
   }
 
   async listLabSpecimensForBooking(userId: string, role: UserRole, bookingId: string) {
-    if (role !== UserRole.LAB_PARTNER) {
+    if (role !== UserRole.LAB) {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the owning laboratory can view specimen barcodes.', 403);
     }
     const booking = await prisma.marketplaceBooking!.findFirst({
