@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -14,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -1338,18 +1341,38 @@ fun PatientMarketplaceSection(
                 color = TealDark
               )
               Text(
-                text = if (isHindi)
-                  "भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस स्क्रीन पर अभी QR/UPI ID प्रदर्शित नहीं है; किसी व्यक्तिगत खाते में पैसे न भेजें।"
-                else
-                  "Official AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.",
-                fontSize = 12.sp,
-                color = WarningAmber
+                text = if (isHindi) "PhonePe से भुगतान करें" else "Pay using PhonePe",
+                fontWeight = FontWeight.Bold
+              )
+              Image(
+                painter = painterResource(id = R.drawable.ayuvdwar_payment_qr),
+                contentDescription = "AYUVDWAR PhonePe payment QR",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
               )
               Text(
+                text = "UPI ID: 9314410801-2@ybl",
+                fontWeight = FontWeight.Bold
+              )
+              Button(
+                onClick = {
+                  val amount = "%.2f".format(java.util.Locale.US, paymentBooking.grossTotalAmountPaise / 100.0)
+                  val note = Uri.encode("AYUVDWAR Booking ${paymentBooking.id}")
+                  val upiUri = Uri.parse("upi://pay?pa=9314410801-2@ybl&pn=AYUVDWAR&am=$amount&cu=INR&tn=$note")
+                  runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, upiUri)) }
+                    .onFailure {
+                      actionFeedbackBanner = false to (if (isHindi) "कोई UPI ऐप उपलब्ध नहीं है। QR स्कैन करके भुगतान करें।" else "No UPI app found. Scan the QR to pay.")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Text(if (isHindi) "UPI ऐप से भुगतान करें" else "Pay with UPI app")
+              }
+              Text(
                 text = if (isHindi)
-                  "UTR जमा करने के बाद भी कृपया भुगतान करने से पहले आयुव्द्वार के आधिकारिक भुगतान निर्देशों की प्रतीक्षा करें।"
+                  "भुगतान के बाद UTR / Transaction ID दर्ज करें। भुगतान एडमिन सत्यापन के बाद ही Verified होगा।"
                 else
-                  "Please wait for official AYUVDWAR payment instructions before making any payment.",
+                  "After payment, enter the UTR / Transaction ID. Payment is verified only after administrator review.",
                 fontSize = 11.sp,
                 color = WarningAmber
               )
@@ -1361,7 +1384,7 @@ fun PatientMarketplaceSection(
                 },
                 label = { Text(if (isHindi) "UTR / बैंक ट्रांजैक्शन ID" else "UTR / Bank transaction ID") },
                 singleLine = true,
-                enabled = false,
+                enabled = true,
                 modifier = Modifier.fillMaxWidth().testTag("marketplace_payment_dialog_utr")
               )
             }
@@ -1405,7 +1428,7 @@ fun PatientMarketplaceSection(
                   }
                 }
               },
-              enabled = false,
+              enabled = !isSubmittingAction && paymentDialogUtr.trim().length in 6..64,
               modifier = Modifier.testTag("marketplace_payment_dialog_submit_utr")
             ) {
               Text(if (isHindi) "UTR जमा करें" else "Submit UTR")
