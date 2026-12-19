@@ -1,8 +1,10 @@
 import { test, describe, before } from 'node:test';
 import assert from 'node:assert';
+import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { canJoinConsultationRoom, matchesConsultationIdempotencyReplay, shouldExpireUnpaidConsultation, shouldMarkDoctorNoAnswer } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
+import { canJoinConsultationRoom, matchesConsultationIdempotencyReplay, shouldExpireUnpaidConsultation, shouldMarkDoctorNoAnswer, verifyLiveKitWebhook } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
@@ -32,6 +34,31 @@ describe('Doctor live consultation access boundaries', () => {
     userId: 'consultation-patient-001',
     mobile: '9811200012',
     role: UserRole.PATIENT,
+  });
+
+  test('LiveKit webhook verification checks JWT issuer, expiry, and exact raw-body digest', () => {
+    const apiKey = 'test-livekit-key';
+    const apiSecret = 'test-livekit-secret';
+    const body = JSON.stringify({
+      id: 'livekit-event-001',
+      event: 'room_started',
+      room: { name: 'ayuvdwar-consultation-test' },
+    });
+    const sha256 = crypto.createHash('sha256').update(Buffer.from(body, 'utf8')).digest('base64');
+    const token = jwt.sign({ sha256 }, apiSecret, {
+      algorithm: 'HS256',
+      issuer: apiKey,
+      expiresIn: '5m',
+    });
+    const event = verifyLiveKitWebhook(Buffer.from(body, 'utf8'), token, apiKey, apiSecret);
+    assert.strictEqual(event.id, 'livekit-event-001');
+    assert.throws(() => verifyLiveKitWebhook(Buffer.from(body + ' ', 'utf8'), token, apiKey, apiSecret));
+    const wrongIssuer = jwt.sign({ sha256 }, apiSecret, {
+      algorithm: 'HS256',
+      issuer: 'another-project',
+      expiresIn: '5m',
+    });
+    assert.throws(() => verifyLiveKitWebhook(body, wrongIssuer, apiKey, apiSecret));
   });
 
   test('idempotency replay accepts only the same patient, doctor, and consultation mode', () => {
