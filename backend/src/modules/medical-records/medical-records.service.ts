@@ -2995,6 +2995,11 @@ export class MedicalRecordsService {
         },
       });
 
+      await tx.labSampleSpecimen!.updateMany({
+        where: { bookingId: booking.id, status: LabSpecimenStatus.IN_PROCESS },
+        data: { status: LabSpecimenStatus.REPORT_READY },
+      });
+
       await tx.medicalDocumentAccessLog.create({
         data: {
           documentId: createdDoc.id,
