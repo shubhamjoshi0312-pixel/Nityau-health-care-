@@ -1069,6 +1069,17 @@ fun NityaAyuAppRoot(
   val appSessionState by sessionCoordinator.appSessionState.collectAsStateWithLifecycle()
   val activePortal by sessionCoordinator.activePortal.collectAsStateWithLifecycle()
   val authenticatedUser by sessionCoordinator.authenticatedUser.collectAsStateWithLifecycle()
+
+  // Apply the account's saved locale after login/session restoration on this device.
+  LaunchedEffect(authenticatedUser?.id, authenticatedUser?.preferredLocale, appSessionState) {
+    val accountLocale = authenticatedUser?.preferredLocale
+    if (
+      appSessionState == AppSessionState.SERVER_AUTHENTICATED &&
+      !accountLocale.isNullOrBlank()
+    ) {
+      AppPreferencesRepository.getInstance(context).setPreferredLocale(accountLocale)
+    }
+  }
   val activePatientId by sessionCoordinator.scopedPatientId.collectAsStateWithLifecycle()
   val sessionGeneration by sessionCoordinator.sessionGeneration.collectAsStateWithLifecycle()
   val authorizedReminderTabTrigger by sessionCoordinator.authorizedReminderTabTrigger.collectAsStateWithLifecycle()
@@ -1170,7 +1181,16 @@ fun NityaAyuAppRoot(
     ActivePortal.AUTH -> {
       AuthScreen(
         isHindi = userPreferences.isHindi,
-        onLanguageToggle = onToggleLanguage,
+        onLanguageToggle = {
+          val nextLocale = if (userPreferences.isHindi) "en-IN" else "hi-IN"
+          // Keep the local switch immediate; sync the account preference when a verified session exists.
+          onToggleLanguage()
+          if (appSessionState == AppSessionState.SERVER_AUTHENTICATED) {
+            coroutineScope.launch(Dispatchers.IO) {
+              authRepository.updatePreferredLocale(nextLocale)
+            }
+          }
+        },
         onPatientLoginSuccess = { demoOrFallbackMobile ->
           coroutineScope.launch {
             sessionCoordinator.onEnterDebugDemoSandbox(demoOrFallbackMobile)
