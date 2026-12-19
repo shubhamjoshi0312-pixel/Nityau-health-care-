@@ -496,6 +496,11 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
             New payment references appear here for Finance/Admin review. Confirm payment only after matching the reference with the bank statement. This page never marks a payment successful automatically.
           </p>
           <div id="marketplace-payments-container" class="table-responsive"></div>
+          <div class="section-heading-row" style="margin-top:18px">
+            <h4 class="subsection-title">Admin payment alerts <span id="admin-payment-alert-count" class="status-pill">0 unread</span></h4>
+            <button type="button" id="admin-payment-alerts-refresh" class="btn btn-outline">Refresh alerts</button>
+          </div>
+          <div id="admin-payment-alerts-container" class="table-responsive"></div>
         </div>
 
         <!-- 7D. Refund Requests & Reserve Top-Up (SUPER_ADMIN, FINANCE_ADMIN) -->
@@ -2056,6 +2061,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const privacyRefresh = document.getElementById('privacy-refresh-btn');
     if (privacyRefresh) privacyRefresh.addEventListener('click', () => loadPrivacyOperations());
 
+    const adminAlertsRefresh = document.getElementById('admin-payment-alerts-refresh');
+    if (adminAlertsRefresh) adminAlertsRefresh.addEventListener('click', () => loadAdminPaymentAlerts());
+
     const paymentsRefresh = document.getElementById('marketplace-payments-refresh');
     if (paymentsRefresh) paymentsRefresh.addEventListener('click', async () => {
       if (!state.currentUser || !['SUPER_ADMIN', 'FINANCE_ADMIN'].includes(state.currentUser.role)) {
@@ -2450,6 +2458,48 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     }
   }
 
+  async function loadAdminPaymentAlerts() {
+    const container = document.getElementById('admin-payment-alerts-container');
+    const count = document.getElementById('admin-payment-alert-count');
+    if (!container || !state.currentUser || !['SUPER_ADMIN', 'FINANCE_ADMIN', 'OPERATIONS_ADMIN'].includes(state.currentUser.role)) return;
+    clearNode(container);
+    try {
+      const result = await apiRequest('/api/v1/admin/notifications?limit=20');
+      const items = result && Array.isArray(result.items) ? result.items : [];
+      if (count) count.textContent = (result && Number(result.unreadCount) || 0) + ' unread';
+      if (!items.length) {
+        container.appendChild(el('div', 'empty-state', 'No new admin alerts.'));
+        return;
+      }
+      items.forEach((item) => {
+        const row = el('div', 'notification-row');
+        const copy = el('div', 'notification-copy');
+        copy.appendChild(el('strong', '', item.titleHi || item.titleEn || 'Payment alert'));
+        copy.appendChild(el('p', 'section-note', item.bodyHi || item.bodyEn || 'A payment needs review.'));
+        copy.appendChild(el('small', 'muted', new Date(item.createdAt).toLocaleString()));
+        row.appendChild(copy);
+        if (!item.readAt) {
+          const read = el('button', 'btn btn-outline', 'Mark read');
+          read.type = 'button';
+          read.addEventListener('click', async () => {
+            read.disabled = true;
+            try {
+              await apiRequest('/api/v1/admin/notifications/' + encodeURIComponent(item.id) + '/read', { method: 'PATCH' });
+              await loadAdminPaymentAlerts();
+            } catch (error) {
+              read.disabled = false;
+              showInlineAlert('marketplace-feedback', error.message || 'Could not update alert.', 'error');
+            }
+          });
+          row.appendChild(read);
+        }
+        container.appendChild(row);
+      });
+    } catch (error) {
+      container.appendChild(el('div', 'empty-state', 'Admin alerts could not be loaded. Please refresh.'));
+    }
+  }
+
   async function loadMarketplaceOperations() {
     showInlineAlert('marketplace-feedback', '', 'info');
     const partnersBox = document.getElementById('marketplace-partners-container');
@@ -2502,6 +2552,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         renderMarketplaceDisputesTable(disputesBox, data ? data.disputes : []);
       }
       if (caps && caps.canManageMarketplaceFinance) {
+        await loadAdminPaymentAlerts();
         renderMarketplacePayoutAccountsTable(payoutAccountsBox, data ? data.payoutAccounts : []);
         renderMarketplaceRecoveriesTable(recoveriesBox, data ? data.recoveries : []);
         const paymentRows = data && Array.isArray(data.payments) ? data.payments : [];
