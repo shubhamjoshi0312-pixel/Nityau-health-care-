@@ -447,6 +447,12 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <div id="marketplace-partners-container" class="table-responsive"></div>
         </div>
 
+        <div id="collector-approvals-card" class="card hidden">
+          <h3 class="subsection-title">Lab Collector Enrollment Requests</h3>
+          <p class="section-note">Review collector requests submitted by verified laboratories. Only active phlebotomist accounts can be approved.</p>
+          <div id="collector-approvals-container" class="table-responsive"></div>
+        </div>
+
         <div id="partner-credential-review-card" class="card hidden">
           <h3 class="subsection-title">Partner Licence &amp; Credential Evidence (Owner only)</h3>
           <p class="section-note">Private partner documents. Only the Super Admin can inspect, download, approve, reject, or request changes.</p>
@@ -2351,6 +2357,80 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
   function formatPaiseAsInr(paise) {
     const num = Number(paise || 0);
     return 'INR ' + (num / 100).toFixed(2) + ' (' + num + ' paise)';
+  }
+
+  async function loadCollectorApprovalQueue() {
+    const card = document.getElementById('collector-approvals-card');
+    const container = document.getElementById('collector-approvals-container');
+    const role = state.currentUser && state.currentUser.role;
+    if (!card || !container || !['SUPER_ADMIN', 'OPERATIONS_ADMIN'].includes(role)) {
+      if (card) card.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+    clearNode(container);
+    try {
+      const result = await apiRequest('/api/v1/admin/lab-staff/pending');
+      const items = result && Array.isArray(result.items) ? result.items : [];
+      if (!items.length) {
+        container.appendChild(el('div', 'empty-state', 'No lab collector requests are waiting for approval.'));
+        return;
+      }
+      const table = el('table', 'data-table');
+      const head = el('thead');
+      const header = el('tr');
+      ['Collector', 'Registered mobile', 'Laboratory', 'City', 'Requested', 'Action'].forEach((label) => header.appendChild(el('th', '', label)));
+      head.appendChild(header);
+      table.appendChild(head);
+      const body = el('tbody');
+      items.forEach((item) => {
+        const row = el('tr');
+        row.appendChild(el('td', '', item.collectorName || '-'));
+        row.appendChild(el('td', '', item.collectorMobile || '-'));
+        row.appendChild(el('td', '', item.labName || '-'));
+        row.appendChild(el('td', '', item.labCity || '-'));
+        row.appendChild(el('td', '', item.requestedAt ? new Date(item.requestedAt).toLocaleString('en-IN') : '-'));
+        const actions = el('td');
+        const approve = el('button', 'btn btn-primary', 'Approve');
+        approve.type = 'button';
+        approve.addEventListener('click', async () => {
+          approve.disabled = true;
+          try {
+            await apiRequest('/api/v1/admin/lab-staff/' + encodeURIComponent(item.id) + '/approval', {
+              method: 'PATCH', body: { approved: true },
+            });
+            showInlineAlert('marketplace-feedback', 'Collector approved. The laboratory can now assign this collector.', 'success');
+            await loadCollectorApprovalQueue();
+          } catch {
+            approve.disabled = false;
+            showInlineAlert('marketplace-feedback', 'Could not approve this collector. Refresh and try again.', 'error');
+          }
+        });
+        const reject = el('button', 'btn btn-danger', 'Decline');
+        reject.type = 'button';
+        reject.addEventListener('click', async () => {
+          reject.disabled = true;
+          try {
+            await apiRequest('/api/v1/admin/lab-staff/' + encodeURIComponent(item.id) + '/approval', {
+              method: 'PATCH', body: { approved: false },
+            });
+            showInlineAlert('marketplace-feedback', 'Collector request declined.', 'warning');
+            await loadCollectorApprovalQueue();
+          } catch {
+            reject.disabled = false;
+            showInlineAlert('marketplace-feedback', 'Could not update this request. Refresh and try again.', 'error');
+          }
+        });
+        actions.appendChild(approve);
+        actions.appendChild(reject);
+        row.appendChild(actions);
+        body.appendChild(row);
+      });
+      table.appendChild(body);
+      container.appendChild(table);
+    } catch {
+      showInlineAlert('marketplace-feedback', 'Could not load collector requests. Please try again.', 'error');
+    }
   }
 
   async function loadMarketplaceOperations() {
