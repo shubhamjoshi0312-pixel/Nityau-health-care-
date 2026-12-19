@@ -921,8 +921,7 @@ class BackendMarketplaceRepository(
   }
 
   suspend fun confirmServiceCompletionByPatient(
-    bookingId: String,
-    confirmationNotes: String? = null
+    bookingId: String
   ): BackendApiResult<RemoteMarketplaceBookingDto> {
     require(bookingId.isNotBlank()) { "bookingId must not be blank" }
     checkProtectedSessionGuard()?.let { return it }
