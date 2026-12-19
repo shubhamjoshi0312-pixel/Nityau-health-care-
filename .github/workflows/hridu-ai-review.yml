@@ -1,6 +1,11 @@
 name: HridU AI — Pull Request Review
 
 on:
+  # This push trigger lets us validate the workflow on its feature branch
+  # before it is merged. It also supports future branch-based test runs.
+  push:
+    branches:
+      - feature/hridu-ai-dev-assistant
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review]
@@ -10,39 +15,80 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: hridu-ai-pr-${{ github.event.pull_request.number }}
+  group: hridu-ai-pr-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   hridu-review:
-    # GitHub does not provide repository Actions secrets to workflows from forks.
-    # Skip fork PRs rather than attempting an unauthenticated or unsafe fallback.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Never expose repository secrets to fork PRs. Push runs are trusted
+    # same-repository branch updates and are used to validate this setup.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       HRIDU_GEMINI_KEY_AVAILABLE: ${{ secrets.GEMINI_API_KEY != '' }}
-      # Gemini CLI requires an explicit trust decision in non-interactive CI.
       GEMINI_CLI_TRUST_WORKSPACE: "true"
+
     steps:
       - name: Explain missing Gemini credential
         if: env.HRIDU_GEMINI_KEY_AVAILABLE != 'true'
-        run: echo "::warning::HridU AI review skipped. Add the encrypted repository Actions secret GEMINI_API_KEY to enable reviews."
+        run: |
+          echo "::warning::HridU AI review skipped. Add the encrypted repository Actions secret GEMINI_API_KEY to enable reviews."
+
+      - name: Checkout reviewed repository code
+        if: env.HRIDU_GEMINI_KEY_AVAILABLE == 'true'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Resolve pull request number
+        if: env.HRIDU_GEMINI_KEY_AVAILABLE == 'true'
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            PR_NUMBER="$EVENT_PR_NUMBER"
+          else
+            PR_NUMBER="$(gh pr view "$BRANCH_NAME" --json number --jq .number)"
+          fi
+          if [[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not resolve a valid pull request number."
+            exit 1
+          fi
+          echo "number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Run HridU AI review
         if: env.HRIDU_GEMINI_KEY_AVAILABLE == 'true'
         uses: google-github-actions/run-gemini-cli@v0.1.22
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           prompt: |
             You are HridU AI, the AYUVDWAR engineering reviewer. Follow GEMINI.md
-            strictly. Review this pull request only; do not edit files, push commits,
-            merge, deploy, run migrations, or access production systems.
-            Focus on concrete, actionable defects and regressions. Prioritize
-            authentication/authorization, patient privacy, consent, encryption,
-            medical workflow correctness, payments, data loss, and security.
-            Inspect the changed code and relevant surrounding code/tests. Report
-            only findings supported by evidence, with file and line references.
-            If no actionable finding is supported, say so. State which tests you
-            actually ran; do not claim tests passed if not run. Never include
-            secrets or real patient data in your output.
+            strictly. Review only PR #${{ steps.pr.outputs.number }} in
+            ${{ github.repository }}.
+
+            First inspect the PR metadata and complete diff using the GitHub CLI
+            (gh pr view and gh pr diff). Inspect relevant changed files and nearby
+            code in the checked-out workspace. Do not run project scripts or tests
+            unless they are clearly safe, isolated, and use synthetic data only.
+
+            Report concrete, actionable findings with severity and file/line
+            references. Prioritize authorization, patient privacy, consent,
+            encryption, medical workflow correctness, payments, data loss, and
+            security. If there are no actionable findings, say so. State exactly
+            which tests you actually ran; never claim tests passed if not run.
+
+            Post one concise review summary to the PR using gh pr comment.
+            Never approve, merge, edit files, push commits, deploy, run migrations,
+            access production systems, or include secrets or real patient data.
