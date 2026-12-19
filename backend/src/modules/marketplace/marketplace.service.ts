@@ -2296,7 +2296,7 @@ export class MarketplaceService {
         );
 
         const bookingMode = input.bookingMode ?? MarketplaceBookingMode.SCHEDULED;
-        let slot: Record<string, any> | null = null;
+        let slot: any = null;
         let persistedSchedulePeriod: SchedulePeriod | null = input.schedulePeriod as SchedulePeriod | undefined ?? null;
         let persistedScheduledDate: Date | null = input.scheduledDate
           ? new Date(`${input.scheduledDate}T00:00:00+05:30`)
@@ -2312,7 +2312,7 @@ export class MarketplaceService {
             where: {
               status: 'ONLINE',
               lastHeartbeatAt: { gte: heartbeatCutoff },
-              servicePinCodes: { has: input.servicePinCode },
+              servicePinCodes: { has: input.servicePinCode! },
               staffMembership: {
                 partnerProfileId: partner.id,
                 isActive: true,
