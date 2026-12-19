@@ -12,6 +12,9 @@ describe('Lab collector assignment access control', () => {
   const patientToken = cryptoUtil.signAccessToken({
     userId: 'collector-test-patient', mobile: '9811100101', role: UserRole.PATIENT,
   });
+  const adminToken = cryptoUtil.signAccessToken({
+    userId: 'collector-test-admin', mobile: '9811100103', role: UserRole.SUPER_ADMIN,
+  });
   const collectorToken = cryptoUtil.signAccessToken({
     userId: 'collector-test-user', mobile: '9811100102', role: UserRole.PHLEBOTOMIST,
   });
@@ -22,6 +25,10 @@ describe('Lab collector assignment access control', () => {
     testPrismaAdapter.seedTestUser({
       id: 'collector-test-patient', mobile: '9811100101', role: UserRole.PATIENT,
       fullName: 'Collector Test Patient',
+    });
+    testPrismaAdapter.seedTestUser({
+      id: 'collector-test-admin', mobile: '9811100103', role: UserRole.SUPER_ADMIN,
+      fullName: 'Collector Test Admin',
     });
     testPrismaAdapter.seedTestUser({
       id: 'collector-test-user', mobile: '9811100102', role: UserRole.PHLEBOTOMIST,
@@ -41,6 +48,14 @@ describe('Lab collector assignment access control', () => {
       .set('Authorization', `Bearer ${patientToken}`);
     assert.equal(response.status, 403);
     assert.equal(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+  });
+
+  it('allows authorized operations admins to view pending collector requests', async () => {
+    const response = await request(app)
+      .get('/api/v1/admin/lab-staff/pending')
+      .set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.data.items, []);
   });
 
   it('requires an approved lab membership before a phlebotomist can load assignments', async () => {
