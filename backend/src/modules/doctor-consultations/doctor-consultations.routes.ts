@@ -498,10 +498,13 @@ doctorConsultationsRouter.post(
           throw AppError.notFound('Consultation was not found.');
         }
 
-        await delegate(tx.doctorLiveAvailability, 'doctorLiveAvailability').updateMany({
-          where: { doctorProfileId: profile.id, status: 'ONLINE' },
+        const availabilityChanged = await delegate(tx.doctorLiveAvailability, 'doctorLiveAvailability').updateMany({
+          where: { doctorProfileId: profile.id, status: 'ONLINE', acceptingCalls: true },
           data: { status: 'BUSY', acceptingCalls: false, statusChangedAt: now },
         });
+        if (availabilityChanged.count !== 1) {
+          throw AppError.conflict('Doctor availability changed before the call could be accepted.');
+        }
         await delegate(tx.consultationEvent, 'consultationEvent').create({
           data: {
             consultationId,
@@ -568,6 +571,16 @@ doctorConsultationsRouter.post(
         if (changed.count !== 1) {
           throw AppError.conflict('This consultation is no longer available to decline.');
         }
+
+        // Restore availability only while the doctor's heartbeat is still fresh.
+        await delegate(tx.doctorLiveAvailability, 'doctorLiveAvailability').updateMany({
+          where: {
+            doctorProfileId: profile.id,
+            status: 'ONLINE',
+            lastHeartbeatAt: { gte: new Date(now.getTime() - 60_000) },
+          },
+          data: { acceptingCalls: true, statusChangedAt: now },
+        });
 
         await delegate(tx.consultationEvent, 'consultationEvent').create({
           data: {
