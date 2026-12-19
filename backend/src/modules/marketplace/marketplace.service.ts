@@ -3033,11 +3033,9 @@ export class MarketplaceService {
         const [superAdmins, financeAdmins] = await Promise.all([
           prisma.user.findMany({
             where: { isActive: true, role: UserRole.SUPER_ADMIN },
-            select: { id: true },
           }),
           prisma.user.findMany({
             where: { isActive: true, role: UserRole.FINANCE_ADMIN },
-            select: { id: true },
           }),
         ]);
         const paymentReviewAdmins = [...superAdmins, ...financeAdmins];
