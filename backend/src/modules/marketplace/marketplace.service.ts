@@ -2305,7 +2305,10 @@ export class MarketplaceService {
           commissionConfig.id
         );
 
-        const bookingMode = input.bookingMode ?? MarketplaceBookingMode.SCHEDULED;
+        if (service.deliveryMode === ServiceDeliveryMode.SAMPLE_PICKUP && (!input.patientAddress || input.patientAddress.trim().length < 5)) {
+        throw new AppError('A complete home collection address is required.', 422, ErrorCodes.VALIDATION_ERROR);
+      }
+      const bookingMode = input.bookingMode ?? MarketplaceBookingMode.SCHEDULED;
         let slot: any = null;
         let persistedSchedulePeriod: SchedulePeriod | null = input.schedulePeriod ? (input.schedulePeriod as SchedulePeriod) : null;
         let persistedScheduledDate: Date | null = input.scheduledDate
