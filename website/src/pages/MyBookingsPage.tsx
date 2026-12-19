@@ -135,7 +135,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       setErrorMsg(
         t(
           'कृपया वैध 6 से 64 अक्षरों/अंकों का UPI या बैंक UTR संदर्भ नंबर दर्ज करें।',
-          'Please enter a valid 6-64 character alphanumeric UPI or Bank UTR reference number.'
+          'Please enter the payment reference number shown by your UPI app.'
         )
       );
       return;
@@ -490,10 +490,10 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
 
                         {b.latestPayment && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
-                            <strong>{t('जमा किया गया UTR:', 'Submitted Manual UTR:')}</strong>{' '}
+                            <strong>{t('जमा किया गया UTR:', 'Payment reference submitted:')}</strong>{' '}
                             {b.latestPayment.externalReferenceUtr}
                             <br />
-                            <strong>{t('सत्यापन स्थिति:', 'UTR Verification Status:')}</strong>{' '}
+                            <strong>{t('सत्यापन स्थिति:', 'Payment review status:')}</strong>{' '}
                             {b.latestPayment.verificationStatus === 'PENDING' ? t('जाँच बाकी', 'Under review') : b.latestPayment.verificationStatus === 'VERIFIED' ? t('पुष्टि हो गई', 'Verified') : b.latestPayment.verificationStatus === 'REJECTED' ? t('पुष्टि नहीं हुई', 'Not verified') : t('स्थिति अपडेट हो रही है', 'Status updating')}
                           </div>
                         )}
@@ -566,8 +566,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                             </div>
                             <label htmlFor={`utr-${b.id}`} className="form-label" style={{ fontSize: '0.88rem' }}>
                               {t(
-                                'भुगतान के बाद UTR / बैंक संदर्भ नंबर दर्ज करें',
-                                'After payment, enter the UTR / bank reference'
+                                'भुगतान के बाद भुगतान संदर्भ नंबर दर्ज करें',
+                                'After payment, enter the payment reference number'
                               )}
                             </label>
                             <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -579,7 +579,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                                 onChange={(e) =>
                                   setUtrInputs((prev) => ({ ...prev, [b.id]: e.target.value }))
                                 }
-                                placeholder="UTR1234567890"
+                                placeholder="उदाहरण: 123456789012"
                               />
                               <button
                                 type="button"
@@ -587,7 +587,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                                 disabled={busyBookingId === b.id}
                                 onClick={() => void handleSubmitUtr(b)}
                               >
-                                {t('UTR जमा करें', 'Submit UTR')}
+                                {t('भुगतान संदर्भ जमा करें', 'Submit payment reference')}
                               </button>
                             </div>
                             <small style={{ color: 'var(--nitya-text-secondary)', display: 'block', marginTop: '0.35rem' }}>
