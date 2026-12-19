@@ -725,6 +725,9 @@ export const prisma: DatabaseClient = {
   get labCollectorLocationUpdate() {
     return getActiveClient().labCollectorLocationUpdate;
   },
+  get patientNotification() {
+    return getActiveClient().patientNotification;
+  },
   get partnerProfile() {
     return getActiveClient().partnerProfile;
   },
