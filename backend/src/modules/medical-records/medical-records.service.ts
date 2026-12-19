@@ -6,6 +6,7 @@ import {
   MedicalDocumentCategory,
   MedicalDocumentSourceType,
   MedicalDocumentStatus,
+  LabSpecimenStatus,
   PartnerCategory,
   PartnerVerificationStatus,
 } from '@prisma/client';
@@ -2602,13 +2603,13 @@ export class MedicalRecordsService {
       return saved;
     });
 
-    const specimenStatusBySampleStatus: Record<string, string> = {
-      SAMPLE_COLLECTED: 'COLLECTED',
-      RECEIVED_AT_LAB: 'RECEIVED_AT_LAB',
-      PROCESSING: 'IN_PROCESS',
-      REPORT_READY: 'REPORT_READY',
-      RECOLLECTION_REQUIRED: 'REJECTED',
-      REJECTED: 'REJECTED',
+    const specimenStatusBySampleStatus: Record<string, LabSpecimenStatus> = {
+      SAMPLE_COLLECTED: LabSpecimenStatus.COLLECTED,
+      RECEIVED_AT_LAB: LabSpecimenStatus.RECEIVED_AT_LAB,
+      PROCESSING: LabSpecimenStatus.IN_PROCESS,
+      REPORT_READY: LabSpecimenStatus.REPORT_READY,
+      RECOLLECTION_REQUIRED: LabSpecimenStatus.REJECTED,
+      REJECTED: LabSpecimenStatus.REJECTED,
     };
     const specimenStatus = specimenStatusBySampleStatus[input.status];
     if (specimenStatus) {
