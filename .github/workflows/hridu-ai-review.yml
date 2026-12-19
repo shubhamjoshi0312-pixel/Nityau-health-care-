@@ -1,0 +1,79 @@
+name: HridU AI — Safe Code Review
+
+on:
+  # Only owner-controlled updates to this dedicated feature branch trigger AI.
+  # PRs and fork content are deliberately not processed automatically.
+  push:
+    branches:
+      - feature/hridu-ai-dev-assistant
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hridu-ai-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hridu-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HRIDU_GEMINI_KEY_AVAILABLE: ${{ secrets.GEMINI_API_KEY != '' }}
+      GEMINI_CLI_TRUST_WORKSPACE: "true"
+
+    steps:
+      - name: Stop clearly when Gemini credential is missing
+        if: env.HRIDU_GEMINI_KEY_AVAILABLE != 'true'
+        run: |
+          echo "::error::HridU AI cannot run because the encrypted Actions secret GEMINI_API_KEY is not configured."
+          exit 1
+
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run HridU AI read-only review
+        id: hridu
+        uses: google-github-actions/run-gemini-cli@v0.1.22
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          prompt: |
+            You are HridU AI, AYUVDWAR's read-only engineering reviewer.
+            Review the checked-out feature branch and the repository's current code.
+            Read GEMINI.md first. Do not claim to have compared against main
+            or reviewed a diff unless that information is available in files.
+
+            Use only the read-only tools explicitly allowed in settings.
+            Do not execute shell commands, run scripts, install packages, access
+            network services, inspect environment variables, or read secret files.
+            Do not edit files, create commits, post comments, approve or merge PRs,
+            deploy, run migrations, or access production systems.
+
+            Review correctness, authorization, privacy, consent, encryption,
+            medical workflow safety, payments, data integrity, error handling,
+            accessibility, and regression risks. Use synthetic examples only.
+            Report findings with severity and exact file/line references.
+            Clearly say when a check cannot be completed. Do not claim tests ran.
+          settings: |
+            {
+              "coreTools": [
+                "ReadFileTool",
+                "ReadManyFilesTool",
+                "FindFilesTool",
+                "SearchTextTool",
+                "ListDirectoryTool"
+              ]
+            }
+
+      - name: Publish review summary in the Actions run
+        if: always() && steps.hridu.outputs.summary != ''
+        env:
+          HRIDU_SUMMARY: ${{ steps.hridu.outputs.summary }}
+        run: |
+          {
+            echo "## HridU AI Review"
+            echo
+            printf '%s\n' "$HRIDU_SUMMARY"
+          } >> "$GITHUB_STEP_SUMMARY"
