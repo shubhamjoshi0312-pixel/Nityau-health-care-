@@ -130,6 +130,40 @@ export class HomeCareAssignmentService {
         const staffUser = await tx.user.findUnique({
           where: { id: input.staffUserId },
         });
+        const nurseProfile = await tx.nursingStaffProfile.findUnique({
+          where: { userId: input.staffUserId },
+        });
+        if (
+          !nurseProfile ||
+          nurseProfile.verificationStatus !== 'VERIFIED' ||
+          nurseProfile.governmentIdStatus !== 'VERIFIED' ||
+          nurseProfile.policeVerificationStatus !== 'VERIFIED' ||
+          (nurseProfile.registrationExpiryDate !== null &&
+            nurseProfile.registrationExpiryDate.getTime() <= Date.now())
+        ) {
+          throw AppError.conflict(
+            'Only nurses with approved credentials, government ID, police verification, and a current registration can be assigned',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (
+          booking.genderPreference !== 'ANY' &&
+          nurseProfile.gender !== booking.genderPreference
+        ) {
+          throw AppError.conflict(
+            'Nurse does not match the patient gender preference',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (
+          booking.shiftType === 'NIGHT' &&
+          (booking.familyMemberPresentAtNight !== true || !booking.familyPresenceConfirmedAt)
+        ) {
+          throw AppError.conflict(
+            'Night-care assignment requires confirmed adult family presence',
+            ErrorCodes.CONFLICT
+          );
+        }
         if (staffUser && !staffUser.isActive) {
           throw AppError.conflict(
             'Cannot assign a deactivated staff account to a booking',
