@@ -84,7 +84,8 @@ type MarketplaceTableKey =
   | 'labSampleTracking'
   | 'labPartnerStaff'
   | 'labCollectorAssignment'
-  | 'labCollectorLocationUpdate';
+  | 'labCollectorLocationUpdate'
+  | 'patientNotification';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'refreshToken',
@@ -118,6 +119,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'labPartnerStaff',
   'labCollectorAssignment',
   'labCollectorLocationUpdate',
+  'patientNotification',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
