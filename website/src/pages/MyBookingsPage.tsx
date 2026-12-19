@@ -3,6 +3,7 @@ import { ApiClientError } from '../api/client';
 import { marketplaceApi } from '../api/marketplace.api';
 import { patientApi } from '../api/patient.api';
 import { patientNotificationsApi, type PatientNotificationRecord } from '../api/patientNotifications.api';
+import { PatientCollectorTrackingPanel } from '../components/PatientCollectorTrackingPanel';
 import type {
   HomeCareBookingRecord,
   MarketplaceBookingRecord,
@@ -640,6 +641,10 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           </div>
                         )}
                       </div>
+
+                      {b.deliveryMode === 'SAMPLE_PICKUP' && (
+                        <PatientCollectorTrackingPanel bookingId={b.id} />
+                      )}
 
                       {canCancel && (
                         <div>
