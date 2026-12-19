@@ -99,6 +99,7 @@ CREATE TABLE "DoctorConsultation" (
   "commissionPaise" INTEGER NOT NULL,
   "doctorNetPaise" INTEGER NOT NULL,
   "roomName" TEXT,
+  "ringExpiresAt" TIMESTAMPTZ(3),
   "expiresAt" TIMESTAMPTZ(3),
   "acceptedAt" TIMESTAMPTZ(3),
   "connectedAt" TIMESTAMPTZ(3),
