@@ -2316,6 +2316,9 @@ export class MarketplaceService {
           if (service.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP || partner.partnerCategory !== PartnerCategory.LABORATORY) {
             throw new AppError('Instant home collection is available only for approved laboratory sample-pickup services.', 400, ErrorCodes.VALIDATION_ERROR);
           }
+          if (partner.servicePincode !== input.servicePinCode) {
+            throw new AppError('The selected laboratory does not serve this PIN code.', 409, ErrorCodes.CONFLICT);
+          }
           const now = new Date();
           const heartbeatCutoff = new Date(now.getTime() - 90_000);
           const onlineStaff = await tx.labCollectorAvailability.findMany({
