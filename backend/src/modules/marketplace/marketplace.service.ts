@@ -2966,6 +2966,18 @@ export class MarketplaceService {
         if (!booking) {
           throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
         }
+        // Lab visits are paid offline at the laboratory counter. Reject manual
+        // UTR submissions at the API boundary even if a client is modified.
+        if (
+          booking.partnerCategorySnapshot === PartnerCategory.LABORATORY &&
+          booking.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY
+        ) {
+          throw new AppError(
+            'Lab visit bookings are paid at the laboratory counter; online payment is not required',
+            400,
+            ErrorCodes.VALIDATION_ERROR
+          );
+        }
         if (
           booking.bookedByUserId !== actor.userId &&
           actor.role !== UserRole.SUPER_ADMIN &&
