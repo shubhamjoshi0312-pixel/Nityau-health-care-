@@ -1,6 +1,7 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  HomeCareBookingStatus,
   HomeCareGenderPreference,
   HomeCareServiceType,
   HomeCareShiftType,
@@ -8,6 +9,7 @@ import {
 } from '@prisma/client';
 import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { StaffAvailabilityService } from '../src/modules/staff-availability/staff-availability.service.js';
+import { HomeCareAssignmentService } from '../src/modules/home-care-assignment/home-care-assignment.service.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 
 const SERVICE_DATE = '2035-06-15';
@@ -72,6 +74,34 @@ describe('Home care verified nurse eligibility', () => {
     });
   }
 
+  async function seedBooking(input: {
+    shiftType?: HomeCareShiftType;
+    genderPreference?: HomeCareGenderPreference;
+    familyMemberPresentAtNight?: boolean | null;
+    familyPresenceConfirmedAt?: Date | null;
+  } = {}) {
+    return prisma.homeCareBooking.create({
+      data: {
+        id: 'booking-test',
+        bookingReference: 'HC-TEST-001',
+        patientUserId: 'patient-test',
+        serviceType: HomeCareServiceType.STAFF_NURSE,
+        shiftType: input.shiftType ?? HomeCareShiftType.MORNING,
+        serviceDate: SERVICE_DATE,
+        startDateTime: new Date('2035-06-15T02:30:00.000Z'),
+        endDateTime: new Date('2035-06-15T08:30:00.000Z'),
+        addressLine: 'Test address',
+        city: 'Todabhim',
+        state: 'Rajasthan',
+        pincode: '321611',
+        status: HomeCareBookingStatus.PENDING_ASSIGNMENT,
+        genderPreference: input.genderPreference ?? HomeCareGenderPreference.FEMALE,
+        familyMemberPresentAtNight: input.familyMemberPresentAtNight ?? null,
+        familyPresenceConfirmedAt: input.familyPresenceConfirmedAt ?? null,
+      },
+    });
+  }
+
   it('returns only verified, active, currently registered nurses', async () => {
     await seedCandidate({ id: 'eligible' });
     await seedCandidate({ id: 'pending', verificationStatus: 'PENDING_REVIEW' });
@@ -104,6 +134,60 @@ describe('Home care verified nurse eligibility', () => {
     );
 
     assert.deepEqual(result.map((candidate) => candidate.userId), ['female']);
+  });
+
+  it('blocks assignment when nursing approval is pending', async () => {
+    await seedCandidate({ id: 'pending-assignment', verificationStatus: 'PENDING_REVIEW' });
+    await seedBooking();
+    const service = new HomeCareAssignmentService();
+
+    await assert.rejects(
+      service.createAssignment(
+        {
+          bookingId: 'booking-test',
+          staffUserId: 'pending-assignment',
+          availabilityId: 'availability-pending-assignment',
+        },
+        'admin-test'
+      ),
+      /Only nurses with approved credentials/
+    );
+  });
+
+  it('rechecks gender preference at assignment time', async () => {
+    await seedCandidate({ id: 'male-assignment', gender: 'MALE' });
+    await seedBooking({ genderPreference: HomeCareGenderPreference.FEMALE });
+    const service = new HomeCareAssignmentService();
+
+    await assert.rejects(
+      service.createAssignment(
+        {
+          bookingId: 'booking-test',
+          staffUserId: 'male-assignment',
+          availabilityId: 'availability-male-assignment',
+        },
+        'admin-test'
+      ),
+      /does not match the patient gender preference/
+    );
+  });
+
+  it('blocks night assignment without confirmed family presence', async () => {
+    await seedCandidate({ id: 'night-assignment' });
+    await seedBooking({ shiftType: HomeCareShiftType.NIGHT });
+    const service = new HomeCareAssignmentService();
+
+    await assert.rejects(
+      service.createAssignment(
+        {
+          bookingId: 'booking-test',
+          staffUserId: 'night-assignment',
+          availabilityId: 'availability-night-assignment',
+        },
+        'admin-test'
+      ),
+      /requires confirmed adult family presence/
+    );
   });
 
   it('does not leak nursing profiles between test resets', async () => {
