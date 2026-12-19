@@ -259,6 +259,14 @@ class BackendLabWorkflowRepository(
     ) { json -> parseCollectorTracking(json) }
   }
 
+  suspend fun registerLabCollector(staffMobile: String): BackendApiResult<Boolean> {
+    require(staffMobile.matches(Regex("^[6-9]\\d{9}$")))
+    return backendClient.executeJsonRequest(
+      method = "POST", path = "/api/v1/partner/lab-staff", requiresAuth = true,
+      requestBodyJson = JSONObject().put("staffMobile", staffMobile)
+    ) { json -> json.optString("id").isNotBlank() }
+  }
+
   suspend fun listLabCollectorRoster(): BackendApiResult<List<RemoteLabCollectorRosterMember>> {
     return backendClient.executeJsonRequest(
       method = "GET", path = "/api/v1/partner/lab-staff", requiresAuth = true
