@@ -425,6 +425,7 @@ model User {
   updatedAt                             DateTime                      @updatedAt
 
   @@index([role, isActive])
+  notifications                         PatientNotification[]
 }
 
 model RevokedToken {
@@ -1479,3 +1480,23 @@ model RefreshToken {
   @@index([familyId, revokedAt])
   @@index([expiresAt])
 }
+
+model PatientNotification {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String   @db.VarChar(64)
+  titleHi     String   @db.VarChar(180)
+  titleEn     String   @db.VarChar(180)
+  bodyHi      String   @db.VarChar(600)
+  bodyEn      String   @db.VarChar(600)
+  targetType  String?  @db.VarChar(40)
+  targetId    String?
+  dedupeKey   String   @unique @db.VarChar(180)
+  readAt      DateTime? @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt, createdAt(sort: Desc)])
+}
+
