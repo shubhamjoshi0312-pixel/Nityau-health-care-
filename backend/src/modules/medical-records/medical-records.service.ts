@@ -2671,7 +2671,7 @@ export class MedicalRecordsService {
           bookingId: currentBooking.id,
           partnerProfileId: labProfile.id,
           sampleBarcode: normalizedBarcode,
-          sampleType: input.sampleType,
+          sampleType: resolvedSampleType,
           status: input.status,
         },
       }, tx);
