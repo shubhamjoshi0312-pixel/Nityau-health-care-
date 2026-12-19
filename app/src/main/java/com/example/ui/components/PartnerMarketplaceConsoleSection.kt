@@ -73,7 +73,8 @@ fun PartnerMarketplaceConsoleSection(
   marketplaceRepository: BackendMarketplaceRepository = remember(backendClient) {
     BackendMarketplaceRepository(backendClient)
   },
-  onSessionExpired: () -> Unit = {}
+  onSessionExpired: () -> Unit = {},
+  focusBookingId: String? = null
 ) {
   val coroutineScope = rememberCoroutineScope()
   val context = LocalContext.current
@@ -1240,11 +1241,14 @@ fun PartnerMarketplaceConsoleSection(
                     color = TextMuted
                   )
                 }
-                overview.bookings.forEach { b ->
+                overview.bookings
+                  .sortedBy { if (!focusBookingId.isNullOrBlank() && it.id == focusBookingId) 0 else 1 }
+                  .forEach { b ->
                   Card(
                     shape = RoundedCornerShape(8.dp),
                     colors = CardDefaults.cardColors(containerColor = CardWhite),
-                    modifier = Modifier.fillMaxWidth().testTag("partner_booking_card_${b.id}")
+                    modifier = Modifier.fillMaxWidth().testTag("partner_booking_card_${b.id}"),
+                    border = if (!focusBookingId.isNullOrBlank() && b.id == focusBookingId) BorderStroke(2.dp, TealPrimary) else null
                   ) {
                     Column(
                       modifier = Modifier.padding(10.dp),
