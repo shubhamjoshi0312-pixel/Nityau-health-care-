@@ -57,6 +57,7 @@ fun AdminNotificationInboxSection(
   var actionBusy by remember { mutableStateOf(false) }
 
   fun loadInbox() {
+    if (loading) return
     if (!backendClient.isBackendConfigured || !backendClient.hasActiveSessionToken()) {
       error = if (isHindi) "सत्यापित एडमिन सर्वर सत्र उपलब्ध नहीं है।" else "Verified Admin server session is unavailable."
       inbox = null
@@ -156,7 +157,7 @@ fun AdminNotificationInboxSection(
       items(notifications, key = { it.id }) { notification ->
         Card(
           shape = RoundedCornerShape(10.dp),
-          colors = CardDefaults.cardColors(containerColor = if (notification.isRead) SurfaceBackground else NityaMint),
+          colors = CardDefaults.cardColors(containerColor = if (notification.isRead) SurfaceBackground else AyuvdwarSoftMint),
           border = BorderStroke(1.dp, BorderMuted),
           modifier = Modifier.fillMaxWidth()
         ) {
