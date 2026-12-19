@@ -275,6 +275,23 @@ fun PatientPortalScreen(
   val contacts by contactDao.getContactsForPatient(effectivePatientId).collectAsState(initial = emptyList())
 
   var activeTab by remember { mutableStateOf(initialTab) }
+  var patientUnreadNotificationCount by remember(patientId, isServerAuthenticated) { mutableIntStateOf(0) }
+  val patientNotificationRepository = remember(backendClient, authRepository) {
+    BackendPatientNotificationsRepository(backendClient, authRepository)
+  }
+  LaunchedEffect(patientId, isServerAuthenticated) {
+    if (isServerAuthenticated) {
+      while (true) {
+        when (val result = patientNotificationRepository.listNotifications(limit = 1)) {
+          is BackendApiResult.Success -> patientUnreadNotificationCount = result.data.unreadCount
+          else -> Unit
+        }
+        delay(60_000L)
+      }
+    } else {
+      patientUnreadNotificationCount = 0
+    }
+  }
   var showVoiceModal by remember { mutableStateOf(false) }
   var showGeminiModal by remember { mutableStateOf(false) }
   var showGuestDemoExitConfirmDialog by remember { mutableStateOf(false) }
@@ -515,11 +532,19 @@ fun PatientPortalScreen(
               onClick = { activeTab = NavigationTab.HOME },
               modifier = Modifier.testTag("portal_notifications_btn")
             ) {
-              Icon(
-                Icons.Filled.Notifications,
-                contentDescription = if (isHindi) "सूचनाएँ खोलें" else "Open notifications",
-                tint = NityaDeepEmerald
-              )
+              BadgedBox(
+                badge = {
+                  if (patientUnreadNotificationCount > 0) {
+                    Badge { Text(patientUnreadNotificationCount.coerceAtMost(99).toString()) }
+                  }
+                }
+              ) {
+                Icon(
+                  Icons.Filled.Notifications,
+                  contentDescription = if (isHindi) "सूचनाएँ खोलें" else "Open notifications",
+                  tint = NityaDeepEmerald
+                )
+              }
             }
             IconButton(onClick = onLogout, modifier = Modifier.testTag("portal_logout_btn")) {
               Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout", tint = EmergencyRed)
