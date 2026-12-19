@@ -202,11 +202,29 @@ class BackendLabWorkflowRepository(
   }
 
   suspend fun updateCollectorAssignmentStatus(assignmentId: String, status: String): BackendApiResult<Boolean> {
-    require(status in setOf("EN_ROUTE", "ARRIVED", "SAMPLE_COLLECTED"))
+    require(status in setOf("EN_ROUTE", "ARRIVED"))
     return backendClient.executeJsonRequest(
       method = "POST", path = "/api/v1/collector/lab-assignments/$assignmentId/status",
       requiresAuth = true, requestBodyJson = JSONObject().put("status", status)
     ) { json -> json.optString("status").isNotBlank() }
+  }
+
+  suspend fun verifyCollectorPickupOtp(assignmentId: String, otp: String): BackendApiResult<Boolean> {
+    require(otp.matches(Regex("^\\d{4}$")))
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/collector/lab-assignments/$assignmentId/pickup-verification/verify",
+      requiresAuth = true,
+      requestBodyJson = JSONObject().put("otp", otp)
+    ) { json -> json.optString("status") == "SAMPLE_COLLECTED" }
+  }
+
+  suspend fun issuePatientPickupOtp(bookingId: String): BackendApiResult<String> {
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/patient/lab-bookings/$bookingId/pickup-verification/issue",
+      requiresAuth = true
+    ) { json -> json.optString("pickupOtp").takeIf { it.matches(Regex("^\\d{4}$")) } ?: "" }
   }
 
   suspend fun setCollectorLocationConsent(assignmentId: String, granted: Boolean): BackendApiResult<Boolean> {
