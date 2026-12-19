@@ -83,7 +83,7 @@ export const LabCollectorAssignmentPanel: React.FC<Props> = ({ bookings, onRefre
                 <strong>{booking.patientFullName || t('मरीज', 'Patient')}</strong>
                 <div style={{ color: 'var(--nitya-text-secondary)', fontSize: '.9rem' }}>{booking.serviceTitle || booking.bookingId.slice(0, 8)}</div>
                 {assignment ? (
-                  <p style={{ marginBottom: 0 }}>{t('कलेक्टर की स्थिति:', 'Collector status:')} {assignment.status}</p>
+                  <p style={{ marginBottom: 0 }}>{t('कलेक्टर की स्थिति:', 'Collector status:')} {({ ASSIGNED: t('नियुक्त', 'Assigned'), ACCEPTED: t('स्वीकार किया', 'Accepted'), EN_ROUTE: t('रास्ते में', 'On the way'), ARRIVED: t('पहुँच गया', 'Arrived'), SAMPLE_COLLECTED: t('सैंपल ले लिया', 'Sample collected') } as Record<string, string>)[assignment.status] ?? t('अपडेट हो रही है', 'Updating')}</p>
                 ) : (
                   <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', marginTop: '.6rem' }}>
                     <select aria-label={t('कलेक्टर चुनें', 'Choose collector')} value={selected[booking.bookingId] ?? ''} onChange={(event) => setSelected((old) => ({ ...old, [booking.bookingId]: event.target.value }))}>
