@@ -32,6 +32,12 @@ describe('Patient notification inbox access control', () => {
       fullName: 'Notification Finance Admin',
     });
     testPrismaAdapter.seedTestUser({
+      id: 'notification-lab-001',
+      mobile: '9811100015',
+      role: UserRole.LAB,
+      fullName: 'Notification Lab Partner',
+    });
+    testPrismaAdapter.seedTestUser({
       id: 'notification-staff-001',
       mobile: '9811100012',
       role: UserRole.STAFF_NURSE,
@@ -53,6 +59,11 @@ describe('Patient notification inbox access control', () => {
     userId: 'notification-finance-001',
     mobile: '9811100014',
     role: UserRole.FINANCE_ADMIN,
+  });
+  const partnerToken = cryptoUtil.signAccessToken({
+    userId: 'notification-lab-001',
+    mobile: '9811100015',
+    role: UserRole.LAB,
   });
   const staffToken = cryptoUtil.signAccessToken({
     userId: 'notification-staff-001',
@@ -102,6 +113,42 @@ describe('Patient notification inbox access control', () => {
       .set('Authorization', `Bearer ${financeToken}`);
     assert.strictEqual(marked.status, 200);
     assert.strictEqual(marked.body.data.updated, true);
+  });
+
+
+  test('partner notification inbox is available only to partner roles and is account-scoped', async () => {
+    await testPrismaAdapter.patientNotification.create({
+      data: {
+        userId: 'notification-lab-001',
+        type: 'PARTNER_NEW_BOOKING',
+        titleHi: 'नई बुकिंग मिली है',
+        titleEn: 'New booking received',
+        bodyHi: 'आपके पोर्टल पर नई बुकिंग आई है।',
+        bodyEn: 'A new booking is available.',
+        targetType: 'MARKETPLACE_BOOKING',
+        targetId: 'partner-booking-001',
+        dedupeKey: 'partner-notification-test:booking-001',
+        readAt: null,
+      },
+    });
+
+    const inbox = await request(app)
+      .get('/api/v1/partner/marketplace/notifications')
+      .set('Authorization', `Bearer ${partnerToken}`);
+    assert.strictEqual(inbox.status, 200);
+    assert.strictEqual(inbox.body.data.items.length, 1);
+    assert.strictEqual(inbox.body.data.unreadCount, 1);
+
+    const marked = await request(app)
+      .patch(`/api/v1/partner/marketplace/notifications/${inbox.body.data.items[0].id}/read`)
+      .set('Authorization', `Bearer ${partnerToken}`);
+    assert.strictEqual(marked.status, 200);
+    assert.strictEqual(marked.body.data.updated, true);
+
+    const patientBlocked = await request(app)
+      .get('/api/v1/partner/marketplace/notifications')
+      .set('Authorization', `Bearer ${patientToken}`);
+    assert.strictEqual(patientBlocked.status, 403);
   });
 
   test('notification inbox rejects unauthenticated requests', async () => {
