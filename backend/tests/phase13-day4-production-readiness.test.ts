@@ -36,6 +36,48 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
     injectTestDatabaseAdapter(testPrismaAdapter);
   });
 
+  it('persists an authenticated account language preference and rejects invalid or unauthenticated updates', async () => {
+    const app = createApp();
+    const userId = 'locale-preference-user-001';
+    testPrismaAdapter.seedTestUser({
+      id: userId,
+      mobile: '9111199900',
+      role: UserRole.PATIENT,
+      fullName: 'Locale Preference User',
+    });
+    const { cryptoUtil } = await import('../src/common/utils/crypto.util.js');
+    const token = cryptoUtil.signAccessToken({
+      userId,
+      mobile: '9111199900',
+      role: UserRole.PATIENT,
+    });
+
+    const initial = await request(app)
+      .patch('/api/v1/auth/preferences/language')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ preferredLocale: 'hi-IN' });
+    assert.equal(initial.status, 200);
+    assert.equal(initial.body.data.preferredLocale, 'hi-IN');
+
+    const changed = await request(app)
+      .patch('/api/v1/auth/preferences/language')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ preferredLocale: 'mr-IN' });
+    assert.equal(changed.status, 200);
+    assert.equal(changed.body.data.preferredLocale, 'mr-IN');
+
+    const invalid = await request(app)
+      .patch('/api/v1/auth/preferences/language')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ preferredLocale: 'xx-XX' });
+    assert.notEqual(invalid.status, 200);
+
+    const unauthenticated = await request(app)
+      .patch('/api/v1/auth/preferences/language')
+      .send({ preferredLocale: 'en-IN' });
+    assert.equal(unauthenticated.status, 401);
+  });
+
   it('1. Production Environment & Security Headers Gate: enforces startup secret validation, redacts sensitive strings, and sets strict security headers on all routes', async () => {
     // Verify all placeholder secrets fail in production
     for (const badSecret of PLACEHOLDER_JWT_SECRETS) {
