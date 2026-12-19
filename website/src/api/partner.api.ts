@@ -1,5 +1,5 @@
 import { apiRequest } from './client';
-import type { PatientNotificationInbox, PatientNotificationRecord } from './patientNotifications.api';
+import type { PatientNotificationInbox } from './patientNotifications.api';
 import type {
   MarketplaceAvailabilitySlot,
   MarketplaceBookingRecord,
