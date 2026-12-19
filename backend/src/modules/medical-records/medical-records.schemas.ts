@@ -413,7 +413,11 @@ export const patientCollectorLocationConsentSchema = z.object({
 });
 
 export const collectorAssignmentStatusSchema = z.object({
-  status: z.enum(['EN_ROUTE', 'ARRIVED', 'SAMPLE_COLLECTED']),
+  status: z.enum(['EN_ROUTE', 'ARRIVED']),
+});
+
+export const collectorPickupOtpVerificationSchema = z.object({
+  otp: z.string().regex(/^\\d{4}$/, 'Pickup verification code must be exactly 4 digits.'),
 });
 
 export const collectorLocationConsentSchema = z.object({
