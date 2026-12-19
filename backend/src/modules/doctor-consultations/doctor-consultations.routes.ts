@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { authenticateToken, requireRole } from '../../common/middleware/auth.middleware.js';
@@ -133,6 +134,207 @@ doctorConsultationsRouter.get(
         audioFeePaise: profile.consultationSettings.audioFeePaise,
         availability: isOnline ? 'ONLINE' : live?.status === 'BUSY' ? 'BUSY' : 'OFFLINE',
         canAcceptLiveCalls: isOnline,
+      }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+
+const patientBookingInput = z.object({
+  doctorProfileId: z.string().uuid(),
+  mode: z.enum(['VIDEO', 'AUDIO']),
+  idempotencyKey: z.string().trim().min(12).max(120),
+  symptomsSummary: z.string().trim().max(2000).optional(),
+}).strict();
+
+/**
+ * Creates a consultation intent only. This endpoint deliberately does not charge,
+ * authorize funds, or ring a doctor. A verified payment-provider authorization webhook
+ * must perform the PAYMENT_PENDING -> PAYMENT_AUTHORIZED -> RINGING transitions.
+ */
+doctorConsultationsRouter.post(
+  '/consultations',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const parsed = patientBookingInput.safeParse(req.body);
+      if (!parsed.success) {
+        throw AppError.validation('Choose a doctor and consultation type, then try again.', parsed.error.issues);
+      }
+      const patient = await prisma.patient.findUnique({ where: { userId: req.user!.id } });
+      if (!patient) {
+        throw AppError.conflict('Complete your patient profile before booking a consultation.');
+      }
+
+      const existing = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
+        where: { idempotencyKey: parsed.data.idempotencyKey },
+      }) as any;
+      if (existing) {
+        if (existing.patientId !== patient.id) {
+          throw AppError.conflict('This booking key is already in use.');
+        }
+        sendSuccess(res, {
+          id: existing.id,
+          status: existing.status,
+          mode: existing.mode,
+          feePaise: existing.feePaise,
+          currency: existing.currency,
+          paymentRequired: true,
+          paymentInitiated: false,
+          message: 'Booking request saved. Payment is not yet configured, so the doctor has not been called.',
+        }, 200);
+        return;
+      }
+
+      const profile = await prisma.partnerProfile.findUnique({
+        where: { id: parsed.data.doctorProfileId },
+        include: { consultationSettings: true, liveAvailability: true },
+      }) as any;
+      if (
+        !profile ||
+        profile.partnerCategory !== 'DOCTOR' ||
+        profile.verificationStatus !== 'VERIFIED_APPROVED' ||
+        !profile.isPubliclyListed ||
+        !profile.consultationSettings?.isLiveConsultationOn
+      ) {
+        throw AppError.notFound('Verified live-consultation doctor was not found.');
+      }
+      const live = profile.liveAvailability;
+      const heartbeatFresh = Boolean(
+        live?.lastHeartbeatAt && Date.now() - new Date(live.lastHeartbeatAt).getTime() < 60_000
+      );
+      if (live?.status !== 'ONLINE' || !live.acceptingCalls || !heartbeatFresh) {
+        throw AppError.conflict('This doctor is not available for an immediate consultation. Please choose another doctor or book a slot.');
+      }
+
+      const feePaise = parsed.data.mode === 'VIDEO'
+        ? profile.consultationSettings.videoFeePaise
+        : profile.consultationSettings.audioFeePaise;
+      if (!Number.isSafeInteger(feePaise) || feePaise <= 0) {
+        throw AppError.conflict('This doctor has not configured a valid fee for this consultation type.');
+      }
+
+      const commission = await prisma.platformCommissionConfig.findFirst({
+        where: {
+          scopeType: 'PARTNER_OVERRIDE',
+          partnerProfileId: profile.id,
+          isActive: true,
+          effectiveFrom: { lte: new Date() },
+          OR: [{ effectiveTo: null }, { effectiveTo: { gt: new Date() } }],
+        },
+        orderBy: { effectiveFrom: 'desc' },
+      }) as any ?? await prisma.platformCommissionConfig.findFirst({
+        where: {
+          scopeType: 'CATEGORY_OVERRIDE',
+          partnerCategory: 'DOCTOR',
+          isActive: true,
+          effectiveFrom: { lte: new Date() },
+          OR: [{ effectiveTo: null }, { effectiveTo: { gt: new Date() } }],
+        },
+        orderBy: { effectiveFrom: 'desc' },
+      }) as any ?? await prisma.platformCommissionConfig.findFirst({
+        where: {
+          scopeType: 'GLOBAL_DEFAULT',
+          isActive: true,
+          effectiveFrom: { lte: new Date() },
+          OR: [{ effectiveTo: null }, { effectiveTo: { gt: new Date() } }],
+        },
+        orderBy: { effectiveFrom: 'desc' },
+      }) as any;
+      const commissionBasisPoints = commission?.commissionBasisPoints ?? 500;
+      if (!Number.isInteger(commissionBasisPoints) || commissionBasisPoints < 0 || commissionBasisPoints > 10000) {
+        throw AppError.conflict('Doctor consultation commission configuration is invalid. Please contact support.');
+      }
+      const commissionPaise = Math.floor((feePaise * commissionBasisPoints) / 10000);
+      const now = new Date();
+      const consultation = await prisma.$transaction(async (tx) => {
+        const activeCount = await delegate(tx.doctorConsultation, 'doctorConsultation').count({
+          where: {
+            doctorProfileId: profile.id,
+            status: { in: ['PAYMENT_AUTHORIZED', 'RINGING', 'ACCEPTED', 'CONNECTING', 'IN_PROGRESS'] },
+          },
+        });
+        if (activeCount >= Math.max(1, profile.consultationSettings.maxConcurrentCalls ?? 1)) {
+          throw AppError.conflict('This doctor is currently handling another consultation.');
+        }
+        const created = await delegate(tx.doctorConsultation, 'doctorConsultation').create({
+          data: {
+            idempotencyKey: parsed.data.idempotencyKey,
+            patientId: patient.id,
+            doctorUserId: profile.userId,
+            doctorProfileId: profile.id,
+            mode: parsed.data.mode,
+            status: 'PAYMENT_PENDING',
+            feePaise,
+            currency: 'INR',
+            commissionBasisPoints,
+            commissionPaise,
+            doctorNetPaise: feePaise - commissionPaise,
+            expiresAt: new Date(now.getTime() + 10 * 60 * 1000),
+          },
+        }) as any;
+        await delegate(tx.consultationEvent, 'consultationEvent').create({
+          data: {
+            consultationId: created.id,
+            eventType: 'BOOKING_CREATED',
+            actorUserId: req.user!.id,
+            metadata: {
+              mode: parsed.data.mode,
+              symptomsSummaryProvided: Boolean(parsed.data.symptomsSummary),
+              symptomsSummary: parsed.data.symptomsSummary ?? null,
+            },
+          },
+        });
+        return created;
+      }, { isolationLevel: 'Serializable', timeout: 10000 });
+
+      sendSuccess(res, {
+        id: consultation.id,
+        status: consultation.status,
+        mode: consultation.mode,
+        feePaise: consultation.feePaise,
+        currency: consultation.currency,
+        commissionBasisPoints: consultation.commissionBasisPoints,
+        paymentRequired: true,
+        paymentInitiated: false,
+        expiresAt: consultation.expiresAt,
+        message: 'Booking request saved. Payment is not yet configured, so the doctor has not been called.',
+      }, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+doctorConsultationsRouter.get(
+  '/consultations/:consultationId',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const patient = await prisma.patient.findUnique({ where: { userId: req.user!.id } });
+      if (!patient) throw AppError.notFound('Patient profile was not found.');
+      const consultation = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
+        where: { id: String(req.params.consultationId) },
+        include: { events: { orderBy: { createdAt: 'asc' } } },
+      }) as any;
+      if (!consultation || consultation.patientId !== patient.id) {
+        throw AppError.notFound('Consultation was not found.');
+      }
+      sendSuccess(res, {
+        id: consultation.id,
+        status: consultation.status,
+        mode: consultation.mode,
+        feePaise: consultation.feePaise,
+        currency: consultation.currency,
+        expiresAt: consultation.expiresAt,
+        events: (consultation.events ?? []).map((event: any) => ({
+          type: event.eventType,
+          createdAt: event.createdAt,
+        })),
       }, 200);
     } catch (err) {
       next(err);
