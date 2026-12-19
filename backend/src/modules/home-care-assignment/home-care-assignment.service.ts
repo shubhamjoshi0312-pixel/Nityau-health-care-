@@ -447,9 +447,16 @@ export class HomeCareAssignmentService {
         const availability = await tx.staffAvailability.findUnique({
           where: { id: currentAssignment.availabilityId },
         });
-        if (!availability || availability.status !== StaffAvailabilityStatus.AVAILABLE) {
+        if (
+          !availability ||
+          availability.status !== StaffAvailabilityStatus.AVAILABLE ||
+          availability.staffUserId !== staffUserId ||
+          availability.serviceType !== booking.serviceType ||
+          availability.shiftType !== booking.shiftType ||
+          availability.serviceDate !== booking.serviceDate
+        ) {
           throw AppError.conflict(
-            `Cannot accept assignment: staff availability slot is in status ${availability?.status ?? 'UNKNOWN'}`,
+            'Cannot accept assignment: staff availability no longer matches the verified booking',
             ErrorCodes.CONFLICT
           );
         }
