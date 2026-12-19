@@ -11,6 +11,18 @@ export interface LabCollectorAssignment {
   collectorName?: string;
 }
 
+export interface LabCollectionAvailability {
+  partnerProfileId: string;
+  status: 'ONLINE' | 'BUSY' | 'OFFLINE';
+  canInstant: boolean;
+  canSchedule: boolean;
+  onlineStaffCount: number;
+  busyStaffCount: number;
+  etaMinutes: number | null;
+  freeInMinutes: number | null;
+  checkedAt: string;
+}
+
 export interface LabCollectorAvailability {
   status: 'ONLINE' | 'BUSY' | 'OFFLINE';
   servicePinCodes: string[];
@@ -38,6 +50,9 @@ export interface CollectorTracking {
 }
 
 export const labCollectorApi = {
+  getLiveAvailability(pincode: string): Promise<LabCollectionAvailability[]> {
+    return apiRequest(`/patient/lab-collection/availability?pincode=${encodeURIComponent(pincode)}`, { method: 'GET' });
+  },
   getMyAvailability(): Promise<LabCollectorAvailability> {
     return apiRequest('/collector/availability', { method: 'GET' });
   },
