@@ -47,6 +47,8 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
   var error by remember { mutableStateOf<String?>(null) }
   var message by remember { mutableStateOf<String?>(null) }
   var pickupOtpInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var specimenBarcodeInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var specimenTypeInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var availability by remember { mutableStateOf(RemoteLabCollectorAvailability("OFFLINE", emptyList(), 10, null, null, null)) }
   var servicePinCodesText by remember { mutableStateOf("") }
   var etaMinutesText by remember { mutableStateOf("25") }
@@ -226,6 +228,44 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
             "ASSIGNED" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               Button(enabled = !busy, onClick = { scope.launch { busy = true; when (val r = repo.respondToCollectorAssignment(row.id, true)) { is BackendApiResult.Success -> { message = if (isHindi) "काम स्वीकार हुआ।" else "Assignment accepted."; refresh() }; is BackendApiResult.Unauthorized -> onSessionExpired(); else -> error = if (isHindi) "स्वीकार नहीं हुआ।" else "Could not accept." }; busy = false } }) { Text(if (isHindi) "स्वीकार करें" else "Accept") }
               OutlinedButton(enabled = !busy, onClick = { scope.launch { busy = true; when (val r = repo.respondToCollectorAssignment(row.id, false)) { is BackendApiResult.Success -> { message = if (isHindi) "नियुक्ति अस्वीकार हुई।" else "Assignment declined."; refresh() }; is BackendApiResult.Unauthorized -> onSessionExpired(); else -> error = if (isHindi) "अस्वीकार नहीं हुआ।" else "Could not decline." }; busy = false } }) { Text(if (isHindi) "अस्वीकार" else "Decline") }
+            }
+            "SAMPLE_COLLECTED" -> {
+              val barcode = specimenBarcodeInputs[row.id] ?: ""
+              val specimenType = specimenTypeInputs[row.id] ?: "EDTA"
+              Text(if (isHindi) "सैंपल लिया गया। हर वायल का बारकोड अलग से जोड़ें।" else "Sample collected. Link each vial barcode separately.")
+              OutlinedTextField(
+                value = barcode,
+                onValueChange = { raw -> specimenBarcodeInputs = specimenBarcodeInputs + (row.id to raw.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64)) },
+                label = { Text(if (isHindi) "वायल बारकोड स्कैन करें" else "Scan vial barcode") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("EDTA", "SERUM", "FLUORIDE", "URINE", "OTHER").forEach { type ->
+                  FilterChip(
+                    selected = specimenType == type,
+                    onClick = { specimenTypeInputs = specimenTypeInputs + (row.id to type) },
+                    label = { Text(type) }
+                  )
+                }
+              }
+              Button(
+                enabled = !busy && barcode.length >= 6,
+                onClick = {
+                  scope.launch {
+                    busy = true
+                    when (val result = repo.scanCollectorSpecimenBarcode(row.id, barcode, specimenType)) {
+                      is BackendApiResult.Success -> {
+                        specimenBarcodeInputs = specimenBarcodeInputs + (row.id to "")
+                        message = if (isHindi) "बारकोड बुकिंग से सुरक्षित रूप से जुड़ गया। अगला वायल स्कैन करें।" else "Barcode securely linked to booking. Scan the next vial."
+                      }
+                      is BackendApiResult.Unauthorized -> onSessionExpired()
+                      else -> error = if (isHindi) "बारकोड लिंक नहीं हुआ। दोबारा जाँचें।" else "Barcode could not be linked. Check and retry."
+                    }
+                    busy = false
+                  }
+                }
+              ) { Text(if (isHindi) "बारकोड लिंक करें" else "Link barcode") }
             }
             "ACCEPTED", "EN_ROUTE", "ARRIVED" -> {
               val pickup = patientLocations[row.id]
