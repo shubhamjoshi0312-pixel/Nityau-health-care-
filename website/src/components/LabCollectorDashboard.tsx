@@ -32,14 +32,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
     try {
       const rows = await labCollectorApi.listMyAssignments();
       setAssignments(rows);
-      try {
-        const live = await labCollectorApi.getMyAvailability();
-        setAvailability(live);
-        setServicePinCodesText(live.servicePinCodes.join(', '));
-        if (live.etaMinutes != null) setEtaMinutesText(String(live.etaMinutes));
-      } catch {
-        // Availability setup is independent of assignment loading; do not hide existing work.
-      }
+
       const activeRows = rows.filter((row) => ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(row.status));
       const locations = await Promise.all(activeRows.map(async (row) => {
         try { return [row.id, await labCollectorApi.getPatientPickupLocation(row.id)] as const; }
@@ -56,6 +49,19 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
     const timer = window.setInterval(() => void refresh(), 15_000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+  useEffect(() => {
+    let active = true;
+    void labCollectorApi.getMyAvailability().then((live) => {
+      if (!active) return;
+      setAvailability(live);
+      setServicePinCodesText(live.servicePinCodes.join(', '));
+      if (live.etaMinutes != null) setEtaMinutesText(String(live.etaMinutes));
+    }).catch(() => {
+      if (active) setError(t('लाइव उपलब्धता अभी लोड नहीं हुई।', 'Live availability could not be loaded.'));
+    });
+    return () => { active = false; };
+  }, [t]);
 
   useEffect(() => {
     if (!availability || !['ONLINE', 'BUSY'].includes(availability.status)) return;
