@@ -32,7 +32,7 @@ export function canJoinConsultationRoom(
 }
 
 export function shouldMarkDoctorNoAnswer(
-  consultation: { status: string; expiresAt: Date | string | null },
+  consultation: { status: string; ringExpiresAt: Date | string | null },
   now: Date = new Date()
 ): boolean {
   return consultation.status === 'RINGING' &&
@@ -695,9 +695,9 @@ doctorConsultationsRouter.get(
           doctorProfileId: profile.id,
           doctorUserId: req.user!.id,
           status: 'RINGING',
-          expiresAt: { lte: now },
+          ringExpiresAt: { lte: now },
         },
-        orderBy: { expiresAt: 'asc' },
+        orderBy: { ringExpiresAt: 'asc' },
         take: 50,
       }) as any[];
 
@@ -712,7 +712,7 @@ doctorConsultationsRouter.get(
                 doctorProfileId: profile.id,
                 doctorUserId: req.user!.id,
                 status: 'RINGING',
-                expiresAt: { lte: now },
+                ringExpiresAt: { lte: now },
               },
               data: {
                 status: 'DOCTOR_NO_ANSWER',
@@ -755,7 +755,7 @@ doctorConsultationsRouter.get(
           doctorProfileId: profile.id,
           doctorUserId: req.user!.id,
           status: 'RINGING',
-          expiresAt: { gt: now },
+          ringExpiresAt: { gt: now },
         },
         orderBy: { createdAt: 'asc' },
         take: 20,
@@ -796,7 +796,7 @@ doctorConsultationsRouter.post(
             doctorProfileId: profile.id,
             doctorUserId: req.user!.id,
             status: 'RINGING',
-            expiresAt: { gt: now },
+            ringExpiresAt: { gt: now },
           },
           data: { status: 'ACCEPTED', acceptedAt: now, roomName: `ayuvdwar-consultation-${consultationId}` },
         });
