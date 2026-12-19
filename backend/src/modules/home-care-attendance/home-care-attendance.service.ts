@@ -16,6 +16,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { cryptoUtil } from '../../common/utils/crypto.util.js';
+import { createPatientNotification } from '../patient/patient-notifications.service.js';
 import { env, isStagingOrProductionEnv } from '../../config/env.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
@@ -26,31 +27,37 @@ export class HomeCareAttendanceService {
   }
 
   private getEffectiveOtpProvider(): string {
-    if (process.env.SMS_OTP_PROVIDER) {
-      return process.env.SMS_OTP_PROVIDER.trim();
-    }
+    // Production shift verification uses the authenticated in-app notification inbox.
+    // SMS and WhatsApp are intentionally not supported for this workflow.
     if (!isStagingOrProductionEnv(env.NODE_ENV) && (env.NODE_ENV === 'test' || isUsingTestAdapter())) {
       return 'TEST_HARNESS';
     }
-    return 'DISABLED';
+    return 'IN_APP';
   }
 
-  private assertOtpProviderAvailable(): string {
-    const provider = this.getEffectiveOtpProvider();
-    if (
-      provider === 'DISABLED' ||
-      (isStagingOrProductionEnv(env.NODE_ENV) && provider.toUpperCase() === 'TEST_HARNESS')
-    ) {
-      throw AppError.serviceUnavailable(
-        'SMS OTP provider is not configured. Shift OTP delivery is disabled until an approved SMS gateway is configured.',
-        ErrorCodes.SERVICE_UNAVAILABLE
-      );
-    }
-    return provider;
+  private async deliverInAppOtp(input: {
+    userId: string;
+    assignmentId: string;
+    bookingId: string;
+    phase: 'start' | 'end';
+    otp: string;
+  }): Promise<boolean> {
+    const isStart = input.phase === 'start';
+    return createPatientNotification({
+      userId: input.userId,
+      type: isStart ? 'HOME_CARE_START_OTP' : 'HOME_CARE_END_OTP',
+      titleHi: isStart ? 'होम केयर शुरू करने का OTP' : 'होम केयर समाप्त करने का OTP',
+      titleEn: isStart ? 'Home Care start verification code' : 'Home Care end verification code',
+      bodyHi: `आपका OTP ${input.otp} है। यह 10 मिनट में समाप्त होगा। इसे केवल अपनी सेवा के लिए आए स्टाफ को बताएं।`,
+      bodyEn: `Your verification code is ${input.otp}. It expires in 10 minutes. Share it only with the staff member attending your booking.`,
+      targetType: 'HOME_CARE_BOOKING',
+      targetId: input.bookingId,
+      dedupeKey: `home-care:${input.assignmentId}:${input.phase}-otp:${crypto.randomUUID()}`,
+    });
   }
 
   async requestStartOtp(staffUserId: string, assignmentId: string) {
-    const provider = this.assertOtpProviderAvailable();
+    const provider = this.getEffectiveOtpProvider();
 
     const assignment = await prisma.homeCareAssignment.findUnique({
       where: { id: assignmentId },
@@ -158,13 +165,34 @@ export class HomeCareAttendanceService {
     }
 
     const isTestHarness = !isStagingOrProductionEnv(env.NODE_ENV) && provider === 'TEST_HARNESS';
+    if (isTestHarness) {
+      return { assignmentId, otpSent: false, otpProviderStatus: provider, testOtp: otp };
+    }
 
-    return {
-      assignmentId,
-      otpSent: !isTestHarness,
-      otpProviderStatus: provider,
-      ...(isTestHarness ? { testOtp: otp } : {}),
-    };
+    const booking = await prisma.homeCareBooking.findUnique({
+      where: { id: assignment.bookingId },
+    });
+    const delivered = booking
+      ? await this.deliverInAppOtp({
+          userId: booking.patientUserId,
+          assignmentId,
+          bookingId: booking.id,
+          phase: 'start',
+          otp,
+        })
+      : false;
+    if (!delivered) {
+      await prisma.homeCareAttendance.updateMany({
+        where: { assignmentId, startOtpHash: otpHash },
+        data: { startOtpHash: null, startOtpExpiresAt: null },
+      });
+      throw AppError.serviceUnavailable(
+        'Could not deliver the Start OTP to the patient in-app inbox. Please retry.',
+        ErrorCodes.SERVICE_UNAVAILABLE
+      );
+    }
+
+    return { assignmentId, otpSent: true, otpProviderStatus: 'IN_APP' };
   }
 
   async verifyStartOtp(staffUserId: string, assignmentId: string, otp: string) {
@@ -393,13 +421,37 @@ export class HomeCareAttendanceService {
     }
 
     const isTestHarness = !isStagingOrProductionEnv(env.NODE_ENV) && provider === 'TEST_HARNESS';
+    if (isTestHarness) {
+      return { assignmentId, otpSent: false, otpProviderStatus: provider, testOtp: otp };
+    }
 
-    return {
-      assignmentId,
-      otpSent: !isTestHarness,
-      otpProviderStatus: provider,
-      ...(isTestHarness ? { testOtp: otp } : {}),
-    };
+    const assignment = await prisma.homeCareAssignment.findUnique({
+      where: { id: assignmentId },
+    });
+    const booking = assignment
+      ? await prisma.homeCareBooking.findUnique({ where: { id: assignment.bookingId } })
+      : null;
+    const delivered = booking
+      ? await this.deliverInAppOtp({
+          userId: booking.patientUserId,
+          assignmentId,
+          bookingId: booking.id,
+          phase: 'end',
+          otp,
+        })
+      : false;
+    if (!delivered) {
+      await prisma.homeCareAttendance.updateMany({
+        where: { assignmentId, endOtpHash: otpHash },
+        data: { endOtpHash: null, endOtpExpiresAt: null },
+      });
+      throw AppError.serviceUnavailable(
+        'Could not deliver the End OTP to the patient in-app inbox. Please retry.',
+        ErrorCodes.SERVICE_UNAVAILABLE
+      );
+    }
+
+    return { assignmentId, otpSent: true, otpProviderStatus: 'IN_APP' };
   }
 
   async verifyEndOtp(staffUserId: string, assignmentId: string, otp: string) {
