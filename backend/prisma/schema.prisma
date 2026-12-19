@@ -627,6 +627,7 @@ model PartnerProfile {
   payoutAccounts              PartnerPayoutAccount[]
   serviceCatalog              PartnerServiceCatalog[]
   availabilitySlots           PartnerAvailabilitySlot[]
+  doctorAvailabilitySlots      DoctorAvailabilitySlot[]
   commissionOverrides         PlatformCommissionConfig[]
   bookings                    MarketplaceBooking[]
   settlements                 PartnerSettlementLedger[]
