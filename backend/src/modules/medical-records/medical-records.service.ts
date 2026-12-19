@@ -1893,15 +1893,8 @@ export class MedicalRecordsService {
     const requestedStatus = rawBody && typeof rawBody === 'object'
       ? String((rawBody as Record<string, unknown>).status ?? '')
       : '';
-    // Fail closed before schema parsing so attempts to submit SAMPLE_COLLECTED
-    // receive the explicit verification-required response, not a generic schema error.
-    if (requestedStatus === 'SAMPLE_COLLECTED') {
-      throw new AppError(
-        ErrorCodes.VALIDATION_ERROR,
-        'Patient doorstep verification is required before sample collection can be confirmed. This step is not enabled yet.',
-        422
-      );
-    }
+    // No OTP is required. Collection confirmation is restricted to the
+    // authenticated, active collector assigned to this exact booking.
     const input = parseOrThrowMedicalValidation(collectorAssignmentStatusSchema, rawBody);
     const assignment = await prisma.labCollectorAssignment!.findFirst({
       where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
@@ -1910,6 +1903,7 @@ export class MedicalRecordsService {
     if (!assignment || assignment.trackingStoppedAt) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
     const allowed = (assignment.status === 'ACCEPTED' && input.status === 'EN_ROUTE') ||
       (assignment.status === 'EN_ROUTE' && input.status === 'ARRIVED') ||
+      (assignment.status === 'ARRIVED' && input.status === 'SAMPLE_COLLECTED') ||
       assignment.status === input.status;
     if (!allowed) throw new AppError(
       ErrorCodes.VALIDATION_ERROR,
@@ -1919,7 +1913,9 @@ export class MedicalRecordsService {
     const now = new Date();
     const data = input.status === 'EN_ROUTE'
       ? { status: 'EN_ROUTE' as const, enRouteAt: assignment.enRouteAt ?? now }
-      : { status: 'ARRIVED' as const, arrivedAt: assignment.arrivedAt ?? now };
+      : input.status === 'ARRIVED'
+        ? { status: 'ARRIVED' as const, arrivedAt: assignment.arrivedAt ?? now }
+        : { status: 'SAMPLE_COLLECTED' as const, sampleCollectedAt: assignment.sampleCollectedAt ?? now, trackingStoppedAt: now };
 
     await prisma.$transaction(async (tx) => {
       const changed = await tx.labCollectorAssignment!.updateMany({
@@ -1939,6 +1935,7 @@ export class MedicalRecordsService {
     const notificationCopy = {
       EN_ROUTE: { type: 'LAB_COLLECTOR_EN_ROUTE', hi: 'कलेक्टर रास्ते में है', en: 'Collector is on the way', bodyHi: 'आपकी सैंपल कलेक्शन बुकिंग के लिए कलेक्टर रास्ते में है।', bodyEn: 'The assigned collector is on the way for your sample collection.' },
       ARRIVED: { type: 'LAB_COLLECTOR_ARRIVED', hi: 'कलेक्टर पहुँच गया', en: 'Collector has arrived', bodyHi: 'कलेक्टर ने आपके स्थान पर पहुँचने की सूचना दी है।', bodyEn: 'The collector has marked arrival at your pickup location.' },
+      SAMPLE_COLLECTED: { type: 'LAB_SAMPLE_COLLECTED', hi: 'सैंपल एकत्र हो गया', en: 'Sample collected', bodyHi: 'कलेक्टर ने सैंपल एकत्र होने की पुष्टि की है।', bodyEn: 'The assigned collector confirmed that the sample was collected.' },
     }[input.status];
     await notifyPatientForMarketplaceBooking(assignment.bookingId, {
       type: notificationCopy.type,
@@ -2019,18 +2016,24 @@ export class MedicalRecordsService {
       );
     }
 
-    // Home sample pickup must be confirmed through the separate patient-side
-    // doorstep verification flow. Never trust collectionMode from the request
-    // body: derive the collection path from the persisted booking.
-    if (
-      input.status === 'SAMPLE_COLLECTED' &&
-      booking.deliveryMode === 'SAMPLE_PICKUP'
-    ) {
-      throw new AppError(
-        ErrorCodes.VALIDATION_ERROR,
-        'Home collection cannot be marked as collected until patient doorstep verification is implemented and completed.',
-        422
-      );
+    // For home collection, only the assigned collector may confirm pickup.
+    // The lab can advance processing after the collector has marked collection.
+    if (input.status === 'SAMPLE_COLLECTED' && booking.deliveryMode === 'SAMPLE_PICKUP') {
+      const assignment = await prisma.labCollectorAssignment!.findFirst({
+        where: {
+          bookingId,
+          partnerProfileId: labProfile.id,
+          status: 'SAMPLE_COLLECTED',
+          trackingStoppedAt: { not: null },
+        },
+      });
+      if (!assignment) {
+        throw new AppError(
+          ErrorCodes.VALIDATION_ERROR,
+          'The assigned collector must confirm home sample collection first.',
+          422
+        );
+      }
     }
 
     const patient = await prisma.patient.findUnique({
