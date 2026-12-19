@@ -6,6 +6,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { UserRole } from '../../common/types/roles.enum.js';
+import { env } from '../../config/env.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { prisma, type MarketplaceModelDelegate } from '../../database/prisma.js';
 
