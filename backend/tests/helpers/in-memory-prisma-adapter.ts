@@ -81,7 +81,10 @@ type MarketplaceTableKey =
   | 'medicalDocument'
   | 'medicalDocumentShare'
   | 'medicalDocumentAccessLog'
-  | 'labSampleTracking';
+  | 'labSampleTracking'
+  | 'labPartnerStaff'
+  | 'labCollectorAssignment'
+  | 'labCollectorLocationUpdate';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'refreshToken',
@@ -112,6 +115,9 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'medicalDocumentShare',
   'medicalDocumentAccessLog',
   'labSampleTracking',
+  'labPartnerStaff',
+  'labCollectorAssignment',
+  'labCollectorLocationUpdate',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -237,6 +243,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     medicalDocumentShare: new Map(),
     medicalDocumentAccessLog: new Map(),
     labSampleTracking: new Map(),
+    labPartnerStaff: new Map(),
+    labCollectorAssignment: new Map(),
+    labCollectorLocationUpdate: new Map(),
   };
 
   /**
@@ -1886,6 +1895,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   medicalDocumentShare = this.createMarketplaceDelegate('medicalDocumentShare');
   medicalDocumentAccessLog = this.createMarketplaceDelegate('medicalDocumentAccessLog');
   labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
+  labPartnerStaff = this.createMarketplaceDelegate('labPartnerStaff');
+  labCollectorAssignment = this.createMarketplaceDelegate('labCollectorAssignment');
+  labCollectorLocationUpdate = this.createMarketplaceDelegate('labCollectorLocationUpdate');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
