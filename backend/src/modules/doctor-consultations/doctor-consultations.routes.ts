@@ -116,7 +116,7 @@ doctorConsultationsRouter.get(
       }
       const live = profile.liveAvailability;
       const isOnline = Boolean(
-        live?.status === DoctorLiveStatus.ONLINE &&
+        live?.status === 'ONLINE' &&
         live.acceptingCalls &&
         live.lastHeartbeatAt &&
         Date.now() - new Date(live.lastHeartbeatAt).getTime() < 60_000
@@ -189,20 +189,20 @@ doctorConsultationsRouter.patch(
       }
 
       const now = new Date();
-      const status = parsed.data.status === 'ONLINE' ? DoctorLiveStatus.ONLINE : 'OFFLINE';
+      const status = parsed.data.status === 'ONLINE' ? 'ONLINE' : 'OFFLINE';
       const availability = await delegate(prisma.doctorLiveAvailability, 'doctorLiveAvailability').upsert({
         where: { doctorProfileId: profile.id },
         create: {
           doctorProfileId: profile.id,
           status,
-          acceptingCalls: status === DoctorLiveStatus.ONLINE,
-          lastHeartbeatAt: status === DoctorLiveStatus.ONLINE ? now : null,
+          acceptingCalls: status === 'ONLINE',
+          lastHeartbeatAt: status === 'ONLINE' ? now : null,
           statusChangedAt: now,
         },
         update: {
           status,
-          acceptingCalls: status === DoctorLiveStatus.ONLINE,
-          lastHeartbeatAt: status === DoctorLiveStatus.ONLINE ? now : null,
+          acceptingCalls: status === 'ONLINE',
+          lastHeartbeatAt: status === 'ONLINE' ? now : null,
           statusChangedAt: now,
         },
       });
@@ -221,7 +221,7 @@ doctorConsultationsRouter.post(
       const result = await delegate(prisma.doctorLiveAvailability, 'doctorLiveAvailability').updateMany({
         where: {
           doctorProfileId: profile.id,
-          status: { in: [DoctorLiveStatus.ONLINE, 'BUSY'] },
+          status: { in: ['ONLINE', 'BUSY'] },
         },
         data: { lastHeartbeatAt: new Date() },
       });
