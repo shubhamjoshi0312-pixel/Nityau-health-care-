@@ -548,22 +548,14 @@ fun PatientMarketplaceSection(
                         onSessionExpiredOrRevoked()
                       }
                       else -> {
-                        NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
-                          preferencesRepo = preferencesRepo,
-                          patientId = patientId,
-                          isGuest = isGuest,
-                          purpose = "MARKETPLACE_SERVICE_DELIVERY",
-                          isGranted = false,
-                          consentVersion = "1.0",
-                          isServerVerified = false
-                        )
-                        hasMarketplaceConsent = false
+                        // Keep the existing consent state unless the server confirms withdrawal.
+                        // A network/API failure must never be presented as a successful withdrawal.
                         actionFeedbackBanner = false to (
                           if (isHindi)
-                            "पार्टनर मार्केटप्लेस सहमति वापस ले ली गई है।"
+                            "अनुमति वापस नहीं ली जा सकी। इंटरनेट जाँचकर फिर प्रयास करें।"
                           else
-                            "Partner Marketplace consent withdrawn."
-                          )
+                            "Could not withdraw permission. Check your connection and try again."
+                        )
                       }
                     }
                   }
