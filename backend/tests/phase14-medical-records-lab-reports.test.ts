@@ -1108,7 +1108,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         partnerCategorySnapshot: PartnerCategory.LABORATORY,
         serviceCatalogId: serviceA.id,
         availabilitySlotId: slotA.id,
-        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        deliveryMode: ServiceDeliveryMode.CLINIC_OR_FACILITY,
         startDateTime: slotA.slotStartTime,
         endDateTime: slotA.slotEndTime,
         quotedBasePricePaise: 60000,
