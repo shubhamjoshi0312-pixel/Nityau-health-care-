@@ -304,6 +304,17 @@ medicalRecordsRouter.post(
   }
 );
 
+medicalRecordsRouter.get(
+  '/admin/lab-staff/pending',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await medicalRecordsService.listPendingLabStaffMemberships(req.user!.id, req.user!.role));
+    } catch (err) { next(err); }
+  }
+);
+
 medicalRecordsRouter.patch(
   '/admin/lab-staff/:membershipId/approval',
   authenticateToken,
