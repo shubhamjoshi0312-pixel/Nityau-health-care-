@@ -39,6 +39,7 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.StaffServerOperationsSection
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -83,16 +84,19 @@ fun StaffConsoleScreen(
     isServerSessionActiveOverride ?: (backendClient.isBackendConfigured && backendClient.hasActiveSessionToken())
   LaunchedEffect(isServerSessionActive) {
     if (isServerSessionActive) {
-      try {
-        when (val result = partnerNotificationsRepository.listNotifications()) {
-          is BackendApiResult.Success -> {
-            partnerNotifications = result.data.items
-            partnerUnreadNotifications = result.data.unreadCount
+      while (true) {
+        try {
+          when (val result = partnerNotificationsRepository.listNotifications()) {
+            is BackendApiResult.Success -> {
+              partnerNotifications = result.data.items
+              partnerUnreadNotifications = result.data.unreadCount
+            }
+            else -> Unit
           }
-          else -> Unit
+        } catch (_: Exception) {
+          // Keep the portal available if the notification service is temporarily unreachable.
         }
-      } catch (_: Exception) {
-        // Keep the portal available if the notification service is temporarily unreachable.
+        delay(60_000L)
       }
     } else {
       partnerNotifications = emptyList()
