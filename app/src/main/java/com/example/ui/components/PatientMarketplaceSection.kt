@@ -203,8 +203,10 @@ fun PatientMarketplaceSection(
           } else {
             RemoteResourceState.Success(catRes.data, catRes.requestId)
           }
-          if (categoryOverride == MarketplacePartnerCategory.LABORATORY.apiCode && pincodeFilterInput.trim().isNotEmpty()) {
-            when (val liveRes = resolvedRepository.getLabCollectionAvailability(pincodeFilterInput.trim())) {
+          val servicePin = pincodeFilterInput.trim()
+          val validServicePin = servicePin.length == 6 && servicePin.firstOrNull() != '0' && servicePin.all { it.isDigit() }
+          if (categoryOverride == MarketplacePartnerCategory.LABORATORY.apiCode && validServicePin) {
+            when (val liveRes = resolvedRepository.getLabCollectionAvailability(servicePin)) {
               is BackendApiResult.Success -> liveAvailabilityByPartner = liveRes.data.associateBy { it.partnerProfileId }
               else -> liveAvailabilityByPartner = emptyMap()
             }
