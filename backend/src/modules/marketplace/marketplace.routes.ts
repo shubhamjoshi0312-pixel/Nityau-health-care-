@@ -8,6 +8,7 @@ import { UserRole } from '../../common/types/roles.enum.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { marketplaceService } from './marketplace.service.js';
 import { PARTNER_USER_ROLES, USER_ROLE_TO_PARTNER_CATEGORY } from './marketplace.types.js';
+import { listPatientNotifications, markPatientNotificationRead, markAllPatientNotificationsRead, notifyPartnerForMarketplaceBooking } from '../patient/patient-notifications.service.js';
 
 const ALL_PARTNER_ROLES = Array.from(PARTNER_USER_ROLES);
 const ALL_ADMIN_ROLES = [
@@ -68,6 +69,53 @@ async function requireApprovedPartner(
 // 1. PARTNER MARKETPLACE ROUTER (/api/v1/partner/marketplace)
 // ============================================================================
 export const partnerMarketplaceRouter = Router();
+
+partnerMarketplaceRouter.get(
+  '/notifications',
+  authenticateToken,
+  requireRole(...ALL_PARTNER_ROLES),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const requestedLimit = Number(req.query.limit);
+      const limit = Number.isFinite(requestedLimit) ? requestedLimit : 20;
+      const result = await listPatientNotifications(req.user!.id, limit);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.patch(
+  '/notifications/:notificationId/read',
+  authenticateToken,
+  requireRole(...ALL_PARTNER_ROLES),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const notificationId = String(req.params.notificationId || '').trim();
+      if (!notificationId || notificationId.length > 128) throw AppError.validation('Invalid notification ID');
+      const result = await markPatientNotificationRead(req.user!.id, notificationId);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+partnerMarketplaceRouter.post(
+  '/notifications/read-all',
+  authenticateToken,
+  requireRole(...ALL_PARTNER_ROLES),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await markAllPatientNotificationsRead(req.user!.id);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 
 partnerMarketplaceRouter.post(
   '/profile',
@@ -489,6 +537,8 @@ patientMarketplaceRouter.post(
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const booking = await marketplaceService.createMarketplaceBooking(getActor(req), req.body);
+      // Notification delivery is best-effort and must never block a valid booking.
+      await notifyPartnerForMarketplaceBooking(booking.id);
       sendSuccess(res, booking, 201);
     } catch (err) {
       next(err);
