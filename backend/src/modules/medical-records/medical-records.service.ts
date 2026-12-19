@@ -9,6 +9,7 @@ import {
   LabSpecimenStatus,
   PartnerCategory,
   PartnerVerificationStatus,
+  ServiceDeliveryMode,
 } from '@prisma/client';
 import { AppError as BaseAppError } from '../../common/errors/app-error.js';
 import { cryptoUtil, decryptFieldAes256Gcm, encryptFieldAes256Gcm } from '../../common/utils/crypto.util.js';
