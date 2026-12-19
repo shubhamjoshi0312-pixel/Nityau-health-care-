@@ -506,6 +506,7 @@ export interface DatabaseClient {
   labPartnerStaff: MarketplaceModelDelegate;
   labCollectorAssignment: MarketplaceModelDelegate;
   labCollectorLocationUpdate: MarketplaceModelDelegate;
+  patientNotification: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
