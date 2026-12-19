@@ -159,9 +159,11 @@ describe('Phase 9B & 9C: Backend Entrypoint, Static Migration Audit & Readiness 
         /Unsafe SMS_OTP_PROVIDER configuration: TEST_HARNESS is strictly prohibited/
       );
 
+      // SMS configuration must not gate Home Care OTP. The request should reach
+      // assignment validation even when the legacy SMS provider is TEST_HARNESS.
       await assert.rejects(
         () => homeCareAttendanceService.requestStartOtp('staff-1', 'assignment-1'),
-        /SMS OTP provider is not configured/
+        /Assignment not found/
       );
     }
   });
