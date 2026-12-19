@@ -1616,15 +1616,34 @@ export class MedicalRecordsService {
       );
     }
 
-    // Idempotent retries must not append duplicate lifecycle events.
+    const currentEvents = this.parseSampleEventHistory(
+      existingSample?.eventHistoryJson
+    );
+
+    // An idempotent retry must match the committed transition payload. Do not silently
+    // accept a same-status request that attempts to replace the barcode or sample type.
     if (existingSample && existingSample.status === input.status) {
+      const lastEvent = currentEvents[currentEvents.length - 1];
+      const sameCommittedTransition =
+        existingSample.sampleBarcode === normalizedBarcode &&
+        existingSample.sampleType === input.sampleType &&
+        existingSample.collectionMode === expectedCollectionMode &&
+        lastEvent?.status === input.status &&
+        lastEvent?.sampleBarcode === normalizedBarcode &&
+        lastEvent?.sampleType === input.sampleType &&
+        (input.reason === undefined || (lastEvent?.reason ?? null) === input.reason) &&
+        (input.notes === undefined || (lastEvent?.notes ?? null) === input.notes);
+      if (!sameCommittedTransition) {
+        throw new AppError(
+          ErrorCodes.CONFLICT,
+          'This sample status is already committed with different sample details. Refresh the booking before making changes.',
+          409
+        );
+      }
       return this.formatSampleTrackingResponse(existingSample);
     }
 
     const now = new Date();
-    const currentEvents = this.parseSampleEventHistory(
-      existingSample?.eventHistoryJson
-    );
     const newEvent = {
       id: crypto.randomUUID(),
       status: input.status,
