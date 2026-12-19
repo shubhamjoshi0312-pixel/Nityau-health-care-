@@ -152,7 +152,7 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
 @Composable
 fun PatientLabCollectorTrackingCard(bookingId: String, isHindi: Boolean, backendClient: NityaAyuBackendClient, onSessionExpired: () -> Unit) {
   val context = LocalContext.current
-  val repo = remember(backendClient) { BackendMedicalRecordsRepository(backendClient) }
+  val repo = remember(backendClient) { BackendLabWorkflowRepository(backendClient) }
   val scope = rememberCoroutineScope()
   var tracking by remember(bookingId) { mutableStateOf<RemoteLabCollectorTracking?>(null) }
   var gpsConsent by remember(bookingId) { mutableStateOf(false) }
