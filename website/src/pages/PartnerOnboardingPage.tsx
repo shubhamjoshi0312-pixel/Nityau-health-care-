@@ -32,6 +32,20 @@ const PARTNER_ROLES = new Set([
   'HOSPITAL',
 ]);
 
+function partnerFriendlyError(error: unknown, t: (hi: string, en: string) => string): string {
+  if (error instanceof ApiClientError) {
+    if (error.isNetworkError || error.statusCode === 0) return t('इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।', 'Check your internet connection and try again.');
+    if (error.statusCode === 401) return t('आपका लॉगिन समाप्त हो गया है। कृपया दोबारा लॉगिन करें।', 'Your session expired. Please sign in again.');
+    if (error.statusCode === 403) return t('इस काम की अनुमति उपलब्ध नहीं है।', 'You do not have permission to do this.');
+    if (error.statusCode === 404) return t('मांगी गई जानकारी नहीं मिली। पेज ताज़ा करें।', 'The requested information was not found. Refresh the page.');
+    if (error.statusCode === 409) return t('यह जानकारी पहले से बदल चुकी है। पेज ताज़ा करके फिर प्रयास करें।', 'This information has changed. Refresh and try again.');
+    if (error.statusCode === 422) return t('दर्ज की गई जानकारी जाँचें और फिर जमा करें।', 'Please check the information and submit again.');
+    if (error.statusCode === 429) return t('बहुत जल्दी कई प्रयास हुए हैं। थोड़ी देर बाद प्रयास करें।', 'Too many attempts. Please wait and try again.');
+    if (error.statusCode >= 500) return t('सेवा अभी उपलब्ध नहीं है। थोड़ी देर बाद प्रयास करें।', 'The service is temporarily unavailable. Please try again shortly.');
+  }
+  return t('अभी यह काम पूरा नहीं हो सका। कृपया फिर प्रयास करें।', 'We could not complete that action. Please try again.');
+}
+
 export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   onNavigate,
 }) => {
@@ -122,7 +136,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       setWorkspace(data);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     } finally {
       setIsLoading(false);
@@ -154,14 +168,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       });
       setSuccessMsg(
         t(
-          'पार्टनर KYC प्रोफ़ाइल सफलतापूर्वक जमा हो गई है! प्रशासन सत्यापन (VERIFIED_APPROVED) के बाद यह कैटलॉग में लाइव होगी।',
-          'Partner KYC profile submitted for Admin verification (PENDING_ADMIN_REVIEW -> VERIFIED_APPROVED).'
+          'पार्टनर KYC प्रोफ़ाइल सफलतापूर्वक जमा हो गई है! जाँच पूरी होने के बाद यह मरीजों को दिखाई देगी।',
+          'Your partner profile has been submitted for review. It will be visible to patients after approval.'
         )
       );
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     }
   };
@@ -198,7 +212,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     }
   };
@@ -249,7 +263,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     }
   };
@@ -284,7 +298,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     }
   };
@@ -301,7 +315,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
         : t('नई बुकिंग रोक दी गई हैं।', 'New bookings are now paused.'));
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) setErrorMsg(err.message);
+      if (err instanceof ApiClientError) setErrorMsg(partnerFriendlyError(err, t));
     } finally {
       setIsUpdatingBookingAvailability(false);
     }
@@ -329,7 +343,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     } finally {
       setBusyBookingId(null);
@@ -348,7 +362,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     } finally {
       setBusyBookingId(null);
@@ -370,7 +384,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     } finally {
       setBusyBookingId(null);
@@ -403,7 +417,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     } finally {
       setBusyBookingId(null);
