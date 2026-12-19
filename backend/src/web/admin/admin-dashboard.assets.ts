@@ -2056,6 +2056,21 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const privacyRefresh = document.getElementById('privacy-refresh-btn');
     if (privacyRefresh) privacyRefresh.addEventListener('click', () => loadPrivacyOperations());
 
+    const paymentsRefresh = document.getElementById('marketplace-payments-refresh');
+    if (paymentsRefresh) paymentsRefresh.addEventListener('click', async () => {
+      if (!state.currentUser || !['SUPER_ADMIN', 'FINANCE_ADMIN'].includes(state.currentUser.role)) {
+        showInlineAlert('marketplace-feedback', 'इस काम की अनुमति आपके खाते में नहीं है।', 'error');
+        return;
+      }
+      paymentsRefresh.disabled = true;
+      try {
+        await loadMarketplaceOperations();
+        showInlineAlert('marketplace-feedback', 'भुगतान सूची अपडेट हो गई है।', 'success');
+      } finally {
+        paymentsRefresh.disabled = false;
+      }
+    });
+
     document.getElementById('refresh-current-btn').addEventListener('click', () => {
       switchScreen(state.activeScreen);
     });
