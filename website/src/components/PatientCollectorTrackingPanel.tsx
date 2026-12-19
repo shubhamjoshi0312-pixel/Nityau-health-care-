@@ -145,6 +145,18 @@ export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) =>
               : t('कलेक्टर ने अभी लाइव लोकेशन साझा नहीं की है।', 'Collector has not shared a live location yet.')}</p>
           )}
           {tracking.etaMinutes == null && <small>{t('ETA अभी उपलब्ध नहीं है; गलत समय नहीं दिखाया जा रहा।', 'ETA is not available yet; no estimated time is being guessed.')}</small>}
+          {tracking.specimens && tracking.specimens.length > 0 && (
+            <div className="card" style={{ marginTop: '0.7rem', padding: '0.75rem', border: '1px solid var(--nitya-border)', borderRadius: '12px' }}>
+              <strong>{t(`लिंक किए गए सैंपल: ${tracking.specimens.length}`, `Linked specimens: ${tracking.specimens.length}`)}</strong>
+              {tracking.specimens.map((specimen) => (
+                <div key={specimen.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6rem', padding: '0.35rem 0', borderTop: '1px solid var(--nitya-border-muted)' }}>
+                  <span>{specimen.specimenType} · {specimen.barcode}</span>
+                  <small>{specimen.status.replaceAll('_', ' ')}</small>
+                </div>
+              ))}
+            </div>
+          )}
+
           {tracking.status === 'ARRIVED' && (
             <div className="card" style={{ marginTop: '0.7rem', padding: '0.85rem', border: '1px solid var(--nitya-border)', borderRadius: '12px' }}>
               <strong>{t('कलेक्टर को यह 4-अंकीय कोड दिखाएँ', 'Show this 4-digit code to the collector')}</strong>
