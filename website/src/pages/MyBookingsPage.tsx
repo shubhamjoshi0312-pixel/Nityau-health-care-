@@ -88,6 +88,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
   const [utrInputs, setUtrInputs] = useState<Record<string, string>>({});
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
+  const [selectedPaymentBooking, setSelectedPaymentBooking] = useState<MarketplaceBookingRecord | null>(null);
 
   const loadAllBookings = useCallback(async () => {
     if (!user || user.role !== 'PATIENT') {
@@ -523,80 +524,14 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                         )}
 
                         {canSubmitUtr && (
-                          <div
-                            style={{
-                              backgroundColor: 'var(--nitya-soft-sage)',
-                              padding: '0.9rem',
-                              borderRadius: 'var(--radius-sm)',
-                              marginBottom: '0.85rem',
-                            }}
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            style={{ width: '100%', marginBottom: '0.85rem' }}
+                            onClick={() => setSelectedPaymentBooking(b)}
                           >
-                            <div style={{ marginBottom: '0.75rem' }}>
-                              <strong>{t('भुगतान राशि:', 'Amount to pay:')} {formatPaiseToInr(b.grossTotalAmountPaise)}</strong>
-                              <p style={{ margin: '0.35rem 0', fontSize: '0.88rem' }}>
-                                {t('AYUVDWAR UPI ID:', 'AYUVDWAR UPI ID:')} <strong>{AYUVDWAR_COLLECTION_UPI_VPA}</strong>
-                              </p>
-                              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                <button
-                                  type="button"
-                                  className="btn btn-primary"
-                                  onClick={() => {
-                                    const upiUrl = new URL('upi://pay');
-                                    upiUrl.searchParams.set('pa', AYUVDWAR_COLLECTION_UPI_VPA);
-                                    upiUrl.searchParams.set('pn', 'AYUVDWAR');
-                                    upiUrl.searchParams.set('am', (b.grossTotalAmountPaise / 100).toFixed(2));
-                                    upiUrl.searchParams.set('cu', 'INR');
-                                    upiUrl.searchParams.set('tn', 'AYUVDWAR Healthcare Payment');
-                                    window.location.href = upiUrl.toString();
-                                  }}
-                                >
-                                  {t('UPI ऐप से भुगतान करें', 'Pay with UPI app')}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-outline"
-                                  onClick={() => {
-                                    void navigator.clipboard?.writeText(AYUVDWAR_COLLECTION_UPI_VPA);
-                                    setActionSuccess(t('UPI ID कॉपी करने का अनुरोध भेजा गया।', 'Copy request sent for UPI ID.'));
-                                  }}
-                                >
-                                  {t('UPI ID कॉपी करें', 'Copy UPI ID')}
-                                </button>
-                              </div>
-                            </div>
-                            <label htmlFor={`utr-${b.id}`} className="form-label" style={{ fontSize: '0.88rem' }}>
-                              {t(
-                                'भुगतान के बाद भुगतान संदर्भ नंबर दर्ज करें',
-                                'After payment, enter the payment reference number'
-                              )}
-                            </label>
-                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                              <input
-                                id={`utr-${b.id}`}
-                                type="text"
-                                className="form-input"
-                                value={utrInputs[b.id] || ''}
-                                onChange={(e) =>
-                                  setUtrInputs((prev) => ({ ...prev, [b.id]: e.target.value }))
-                                }
-                                placeholder="उदाहरण: 123456789012"
-                              />
-                              <button
-                                type="button"
-                                className="btn btn-primary"
-                                disabled={busyBookingId === b.id}
-                                onClick={() => void handleSubmitUtr(b)}
-                              >
-                                {t('भुगतान संदर्भ जमा करें', 'Submit payment reference')}
-                              </button>
-                            </div>
-                            <small style={{ color: 'var(--nitya-text-secondary)', display: 'block', marginTop: '0.35rem' }}>
-                              {t(
-                                'भुगतान की पुष्टि होने तक आपकी बुकिंग जाँच में रहेगी।',
-                                'Your booking will remain under review until the payment is verified.'
-                              )}
-                            </small>
-                          </div>
+                            {t('भुगतान करें', 'Make payment')}
+                          </button>
                         )}
 
                         {canConfirmCompletion && (
@@ -726,6 +661,65 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             )}
           </section>
         </>
+      )}
+      {selectedPaymentBooking && (
+        <div
+          role="presentation"
+          onClick={(event) => { if (event.target === event.currentTarget && busyBookingId !== selectedPaymentBooking.id) setSelectedPaymentBooking(null); }}
+          style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', background: 'rgba(0,0,0,.58)' }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="payment-dialog-title"
+            className="card"
+            style={{ width: 'min(100%, 480px)', maxHeight: '90vh', overflowY: 'auto', background: 'var(--nitya-surface, #fff)', boxShadow: '0 18px 55px rgba(0,0,0,.28)' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+              <h2 id="payment-dialog-title" style={{ margin: 0, fontSize: '1.2rem' }}>{t('भुगतान पूरा करें', 'Complete payment')}</h2>
+              <button type="button" className="btn btn-outline" aria-label={t('बंद करें', 'Close')} disabled={busyBookingId === selectedPaymentBooking.id} onClick={() => setSelectedPaymentBooking(null)}>✕</button>
+            </div>
+            <p style={{ margin: '0.75rem 0' }}>
+              <strong>{t('देय राशि:', 'Amount due:')} {formatPaiseToInr(selectedPaymentBooking.grossTotalAmountPaise)}</strong>
+            </p>
+            <p style={{ margin: '0.4rem 0' }}>{t('UPI ID:', 'UPI ID:')} <strong>{AYUVDWAR_COLLECTION_UPI_VPA}</strong></p>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+              <button type="button" className="btn btn-primary" onClick={() => {
+                const upiUrl = new URL('upi://pay');
+                upiUrl.searchParams.set('pa', AYUVDWAR_COLLECTION_UPI_VPA);
+                upiUrl.searchParams.set('pn', 'AYUVDWAR');
+                upiUrl.searchParams.set('am', (selectedPaymentBooking.grossTotalAmountPaise / 100).toFixed(2));
+                upiUrl.searchParams.set('cu', 'INR');
+                upiUrl.searchParams.set('tn', 'AYUVDWAR Healthcare Payment');
+                window.location.href = upiUrl.toString();
+              }}>{t('UPI ऐप खोलें', 'Open UPI app')}</button>
+              <button type="button" className="btn btn-outline" onClick={() => {
+                void navigator.clipboard?.writeText(AYUVDWAR_COLLECTION_UPI_VPA);
+                setActionSuccess(t('UPI ID कॉपी करने का अनुरोध भेजा गया।', 'Copy request sent for UPI ID.'));
+              }}>{t('UPI ID कॉपी करें', 'Copy UPI ID')}</button>
+            </div>
+            <label htmlFor="payment-reference-dialog" className="form-label">{t('UPI भुगतान के बाद भुगतान संदर्भ नंबर दर्ज करें', 'After paying in your UPI app, enter the payment reference number')}</label>
+            <input
+              id="payment-reference-dialog"
+              type="text"
+              className="form-input"
+              value={utrInputs[selectedPaymentBooking.id] || ''}
+              onChange={(event) => setUtrInputs((previous) => ({ ...previous, [selectedPaymentBooking.id]: event.target.value }))}
+              placeholder={t('उदाहरण: 123456789012', 'Example: 123456789012')}
+              autoComplete="off"
+            />
+            <p style={{ margin: '0.6rem 0', fontSize: '0.86rem', color: 'var(--nitya-text-secondary)' }}>
+              {t('भुगतान संदर्भ जमा करने के बाद एडमिन बैंक में भुगतान जाँचेंगे। पुष्टि होने तक बुकिंग आगे नहीं बढ़ेगी।', 'After submission, our team will check the bank credit. Your booking will not proceed until payment is verified.')}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-outline" disabled={busyBookingId === selectedPaymentBooking.id} onClick={() => setSelectedPaymentBooking(null)}>{t('बाद में', 'Cancel')}</button>
+              <button type="button" className="btn btn-primary" disabled={busyBookingId === selectedPaymentBooking.id || !(utrInputs[selectedPaymentBooking.id] || '').trim()} onClick={async () => {
+                await handleSubmitUtr(selectedPaymentBooking);
+                if (!errorMsg) setSelectedPaymentBooking(null);
+              }}>{busyBookingId === selectedPaymentBooking.id ? t('जमा हो रहा है…', 'Submitting…') : t('भुगतान संदर्भ जमा करें', 'Submit payment reference')}</button>
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );
