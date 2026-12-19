@@ -855,7 +855,7 @@ doctorConsultationsRouter.get(
       const settings = await delegate(prisma.doctorConsultationSettings, 'doctorConsultationSettings').findUnique({
         where: { doctorProfileId: profile.id },
       }) as any;
-      sendSuccess(res, settings ?? {
+      sendSuccess(res, settings ? { ...settings, isConfigured: true } : {
         doctorProfileId: profile.id,
         videoFeePaise: 0,
         audioFeePaise: 0,
@@ -863,6 +863,7 @@ doctorConsultationsRouter.get(
         maxConcurrentCalls: 1,
         followUpDays: 3,
         isLiveConsultationOn: true,
+        isConfigured: false,
       }, 200);
     } catch (err) {
       next(err);
