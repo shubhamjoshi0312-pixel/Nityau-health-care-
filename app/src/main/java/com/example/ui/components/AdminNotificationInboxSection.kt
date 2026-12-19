@@ -11,6 +11,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -37,6 +40,16 @@ fun AdminNotificationInboxSection(
   if (staffRole.uppercase() !in ADMIN_NOTIFICATION_ROLES) return
 
   val scope = rememberCoroutineScope()
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var isScreenResumed by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      isScreenResumed = event == Lifecycle.Event.ON_RESUME
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
   val repository = remember(backendClient) { BackendAdminNotificationsRepository(backendClient) }
   var inbox by remember { mutableStateOf<RemoteAdminNotificationInboxDto?>(null) }
   var loading by remember { mutableStateOf(false) }
@@ -66,11 +79,13 @@ fun AdminNotificationInboxSection(
     }
   }
 
-  LaunchedEffect(staffRole, backendClient) {
-    loadInbox()
-    while (true) {
-      delay(30_000)
+  LaunchedEffect(staffRole, backendClient, isScreenResumed) {
+    if (isScreenResumed) {
       loadInbox()
+      while (isScreenResumed) {
+        delay(30_000)
+        if (isScreenResumed) loadInbox()
+      }
     }
   }
 
