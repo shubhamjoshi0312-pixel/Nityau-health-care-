@@ -404,15 +404,17 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       .send({ rejectionReason: 'Changed mind' });
     assert.strictEqual(rejectAfterAccept.status, 409);
 
-    // 6. Verify SMS_OTP_PROVIDER=DISABLED blocks live OTP requests with 503 SERVICE_UNAVAILABLE
+    // 6. Legacy SMS configuration must not gate in-app OTP verification.
+    // Even when SMS is explicitly disabled, the test adapter can issue its test OTP.
     process.env.SMS_OTP_PROVIDER = 'DISABLED';
     const disabledOtpRes = await request(app)
       .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/request`)
       .set('Authorization', `Bearer ${nurseAToken}`);
-    assert.strictEqual(disabledOtpRes.status, 503);
-    assert.strictEqual(disabledOtpRes.body.error.code, 'SERVICE_UNAVAILABLE');
+    assert.strictEqual(disabledOtpRes.status, 200);
+    assert.strictEqual(disabledOtpRes.body.data.otpProviderStatus, 'TEST_HARNESS');
+    assert.ok(disabledOtpRes.body.data.testOtp);
 
-    // Re-enable test harness for OTP flow verification
+    // Legacy SMS provider configuration is deliberately ignored.
     delete process.env.SMS_OTP_PROVIDER;
     const startOtpRes = await request(app)
       .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/request`)
