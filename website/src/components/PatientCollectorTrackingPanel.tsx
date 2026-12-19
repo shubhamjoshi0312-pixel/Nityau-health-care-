@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiClientError } from '../api/client';
 import { medicalRecordsApi } from '../api/medicalRecords.api';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -21,9 +22,17 @@ export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) =>
       // This keeps the Stop Sharing control available and restarts GPS only
       // while the patient’s persisted consent remains active.
       setSharingPickup(Boolean(result.patientLocationConsent));
-    } catch {
-      // A 404 means the laboratory has not assigned a collector yet. Poll again.
-      setTracking(null);
+    } catch (err) {
+      // Only a genuine missing assignment means "waiting". Do not disguise
+      // authentication, permission, server, or network failures as no collector.
+      if (err instanceof ApiClientError && err.statusCode === 404) {
+        setTracking(null);
+        setError('');
+        return;
+      }
+      setError(err instanceof Error
+        ? err.message
+        : t('कलेक्टर की स्थिति लोड नहीं हो सकी।', 'Could not load collector tracking.'));
     }
   }, [bookingId]);
 
