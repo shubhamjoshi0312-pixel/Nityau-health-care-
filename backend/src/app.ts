@@ -33,6 +33,7 @@ import {
   publicPrivacyRouter,
 } from './modules/privacy/privacy.routes.js';
 import { medicalRecordsRouter } from './modules/medical-records/medical-records.routes.js';
+import { doctorConsultationsRouter } from './modules/doctor-consultations/doctor-consultations.routes.js';
 
 const CLINICAL_STAFF_ROLES = [
   UserRole.STAFF_NURSE,
@@ -222,6 +223,9 @@ export function createApp(): Express {
 
   // 1. Patient Identity, Profile & Consent Routes
   app.use('/api/v1/patient', patientRouter);
+
+  // Doctor discovery and verified doctor live-availability settings.
+  app.use('/api/v1/doctors', doctorConsultationsRouter);
 
   // 2. Patient Home-Care Booking Routes (Patient-Scoped)
   app.post(
