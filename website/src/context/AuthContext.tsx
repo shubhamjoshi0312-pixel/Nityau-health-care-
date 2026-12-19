@@ -26,6 +26,14 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function publishAccountLocale(user: AuthenticatedUser): void {
+  if (typeof window !== 'undefined' && user.preferredLocale) {
+    window.dispatchEvent(new CustomEvent('ayuvdwar:account-locale', {
+      detail: { preferredLocale: user.preferredLocale },
+    }));
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
@@ -45,6 +53,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const current = await authApi.getCurrentUser();
       setUser(current);
+      publishAccountLocale(current);
     } catch {
       clearInMemorySession();
       setUser(null);
@@ -67,6 +76,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       const current = await authApi.getCurrentUser();
       setUser(current);
+      publishAccountLocale(current);
     } catch (error) {
       clearInMemorySession();
       setUser(null);
@@ -87,6 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (mobile: string, password: string): Promise<AuthenticatedUser> => {
     const res = await authApi.login({ mobile, password });
     setUser(res.user);
+    publishAccountLocale(res.user);
     return res.user;
   };
 
