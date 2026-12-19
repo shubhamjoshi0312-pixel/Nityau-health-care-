@@ -29,6 +29,15 @@ data class RemoteLabCollectorAvailability(
   val lastHeartbeatAt: String?
 )
 
+data class RemoteLabSpecimen(
+  val id: String,
+  val bookingId: String,
+  val barcode: String,
+  val specimenType: String,
+  val status: String,
+  val collectedAt: String
+)
+
 data class RemoteLabCollectorAssignment(
   val id: String,
   val bookingId: String,
@@ -200,6 +209,26 @@ class BackendLabWorkflowRepository(
           ))
         }
       }
+    }
+  }
+
+  suspend fun scanCollectorSpecimenBarcode(assignmentId: String, barcode: String, specimenType: String): BackendApiResult<RemoteLabSpecimen> {
+    require(barcode.matches(Regex("^[A-Za-z0-9_-]{6,64}$")))
+    require(specimenType in setOf("EDTA", "SERUM", "FLUORIDE", "URINE", "OTHER"))
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/collector/lab-assignments/$assignmentId/specimens/scan",
+      requiresAuth = true,
+      requestBodyJson = JSONObject().put("barcode", barcode.trim()).put("specimenType", specimenType)
+    ) { json ->
+      RemoteLabSpecimen(
+        id = json.optString("id"),
+        bookingId = json.optString("bookingId"),
+        barcode = json.optString("barcode"),
+        specimenType = json.optString("specimenType"),
+        status = json.optString("status"),
+        collectedAt = json.optString("collectedAt")
+      )
     }
   }
 
