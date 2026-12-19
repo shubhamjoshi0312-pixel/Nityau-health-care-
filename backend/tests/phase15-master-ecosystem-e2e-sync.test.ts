@@ -1032,6 +1032,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         headers: { 'X-Client-Platform': 'android' },
         body: {
           idempotencyKey: 'android-booking-idem-001',
+          fulfillmentMode: 'CENTER_VISIT',
           partnerProfileId: labProfileId,
           serviceCatalogId: serviceId,
           availabilitySlotId: slotId,
