@@ -1,3 +1,17 @@
+export type LabCollectionMode = 'HOME_COLLECTION' | 'LAB_WALK_IN';
+
+/** Resolve the patient-selected lab fulfilment mode from the persisted booking mode. */
+export function resolveLabCollectionMode(deliveryMode: string): LabCollectionMode | null {
+  switch (deliveryMode) {
+    case 'SAMPLE_PICKUP':
+      return 'HOME_COLLECTION';
+    case 'CLINIC_OR_FACILITY':
+      return 'LAB_WALK_IN';
+    default:
+      return null;
+  }
+}
+
 export type LabSampleWorkflowStatus =
   | 'SAMPLE_COLLECTED'
   | 'RECEIVED_AT_LAB'
