@@ -415,6 +415,12 @@ fun PatientLabCollectorTrackingCard(bookingId: String, isHindi: Boolean, backend
           OutlinedButton(onClick = { showMap(context, t.location.latitude, t.location.longitude) }) { Text(if (isHindi) "मैप पर देखें" else "View on map") }
         } else Text(if (isHindi) "कलेक्टर की GPS अभी उपलब्ध नहीं है।" else "Collector GPS is not available yet.", color = TextMuted)
         if (t.etaMinutes == null) Text(if (isHindi) "ETA अभी उपलब्ध नहीं है।" else "ETA is not available yet.", color = TextMuted)
+        if (t.specimens.isNotEmpty()) {
+          Text(if (isHindi) "लिंक किए गए सैंपल (${t.specimens.size})" else "Linked specimens (${t.specimens.size})", fontWeight = FontWeight.SemiBold)
+          t.specimens.forEach { specimen ->
+            Text("${specimen.specimenType} • ${specimen.barcode} • ${specimen.status.replace('_', ' ')}", color = TextMuted, fontSize = 12.sp)
+          }
+        }
       } ?: Text(if (isHindi) "कलेक्टर नियुक्त होने पर स्थिति यहाँ दिखेगी।" else "Tracking appears after a collector is assigned.")
       error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
       if (gpsConsent) OutlinedButton(enabled = !busy, onClick = { scope.launch { busy = true; when (val r = repo.setPatientCollectorLocationConsent(bookingId, false)) { is BackendApiResult.Success -> { gpsConsent = false; error = null }; is BackendApiResult.Unauthorized -> onSessionExpired(); else -> error = if (isHindi) "GPS sharing बंद नहीं हुई।" else "Could not revoke GPS sharing." }; busy = false } }) { Text(if (isHindi) "अपनी GPS बंद करें" else "Stop sharing my GPS") }
