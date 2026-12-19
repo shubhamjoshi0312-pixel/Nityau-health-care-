@@ -65,7 +65,7 @@ describe('Doctor live consultation access boundaries', () => {
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'doctor-user-1', role: UserRole.DOCTOR }), true);
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'other-patient', role: UserRole.PATIENT }), false);
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'other-doctor', role: UserRole.DOCTOR }), false);
-    assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'patient-1', role: UserRole.PATIENT === 'PATIENT' ? UserRole.SUPER_ADMIN : UserRole.PATIENT }), false);
+    assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'patient-1', role: UserRole.SUPER_ADMIN }), false);
     assert.strictEqual(canJoinConsultationRoom({ ...consultation, status: 'RINGING' }, { id: 'patient-1', role: UserRole.PATIENT }), false);
   });
 
