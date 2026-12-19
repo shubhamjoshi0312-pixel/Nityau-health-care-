@@ -23,12 +23,23 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pickupOtpInputs, setPickupOtpInputs] = useState<Record<string, string>>({});
+  const [availability, setAvailability] = useState<Awaited<ReturnType<typeof labCollectorApi.getMyAvailability>> | null>(null);
+  const [servicePinCodesText, setServicePinCodesText] = useState('');
+  const [etaMinutesText, setEtaMinutesText] = useState('25');
   const lastSentAt = useRef(0);
 
   const refresh = useCallback(async () => {
     try {
       const rows = await labCollectorApi.listMyAssignments();
       setAssignments(rows);
+      try {
+        const live = await labCollectorApi.getMyAvailability();
+        setAvailability(live);
+        setServicePinCodesText(live.servicePinCodes.join(', '));
+        if (live.etaMinutes != null) setEtaMinutesText(String(live.etaMinutes));
+      } catch {
+        // Availability setup is independent of assignment loading; do not hide existing work.
+      }
       const activeRows = rows.filter((row) => ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(row.status));
       const locations = await Promise.all(activeRows.map(async (row) => {
         try { return [row.id, await labCollectorApi.getPatientPickupLocation(row.id)] as const; }
@@ -45,6 +56,44 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
     const timer = window.setInterval(() => void refresh(), 15_000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+  useEffect(() => {
+    if (!availability || !['ONLINE', 'BUSY'].includes(availability.status)) return;
+    const timer = window.setInterval(() => {
+      void labCollectorApi.heartbeatAvailability().catch(() => {
+        setError(t('लाइव उपलब्धता कनेक्शन टूट गया। ऐप खुला रखें और इंटरनेट जाँचें।', 'Live availability heartbeat failed. Keep the app open and check internet.'));
+      });
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [availability?.status, t]);
+
+  const updateAvailability = async (status: 'ONLINE' | 'BUSY' | 'OFFLINE') => {
+    const servicePinCodes = [...new Set(servicePinCodesText.split(',').map((pin) => pin.trim()).filter(Boolean))];
+    if (!servicePinCodes.length || servicePinCodes.some((pin) => !/^[1-9]\\d{5}$/.test(pin))) {
+      setError(t('सेवा क्षेत्र के सही 6-अंकीय PIN Code दर्ज करें।', 'Enter one or more valid 6-digit service PIN codes.'));
+      return;
+    }
+    const etaMinutes = Number(etaMinutesText);
+    if (status !== 'OFFLINE' && (!Number.isInteger(etaMinutes) || etaMinutes < 1 || etaMinutes > 240)) {
+      setError(t('सही ETA मिनट दर्ज करें।', 'Enter a valid ETA in minutes.'));
+      return;
+    }
+    setBusyId('availability'); setError(''); setNotice('');
+    try {
+      const updated = await labCollectorApi.updateMyAvailability({
+        status,
+        servicePinCodes,
+        serviceRadiusKm: availability?.serviceRadiusKm ?? 10,
+        ...(status === 'OFFLINE' ? {} : { etaMinutes }),
+      });
+      setAvailability(updated);
+      setNotice(status === 'ONLINE' ? t('आप अब ऑनलाइन हैं और तुरंत कलेक्शन ले सकते हैं।', 'You are online and can accept instant collections.')
+        : status === 'BUSY' ? t('आप व्यस्त हैं। नई Instant Booking अस्थायी रूप से रुकी है।', 'You are busy. New instant bookings are temporarily paused.')
+        : t('आप ऑफलाइन हैं। मरीज केवल बाद की बुकिंग कर सकेंगे।', 'You are offline. Patients can only schedule for later.'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('लाइव उपलब्धता सेव नहीं हुई।', 'Could not save live availability.'));
+    } finally { setBusyId(null); }
+  };
 
   const sendLocation = useCallback((position: GeolocationPosition) => {
     if (!sharingAssignmentId) return;
@@ -139,6 +188,26 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
       </header>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {notice && <div className="alert alert-success" role="status">{notice}</div>}
+      <section className="card" style={{ marginBottom: '0.85rem' }} aria-live="polite">
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <strong>{t('मेरी लाइव उपलब्धता', 'My Live Availability')}</strong>
+          <span className={availability?.status === 'ONLINE' ? 'badge badge-verified' : 'badge badge-gold'}>{availability?.status ?? 'OFFLINE'}</span>
+        </div>
+        <label style={{ display: 'block', marginTop: '0.65rem' }}>
+          {t('सेवा क्षेत्र के PIN Code (कॉमा लगाकर)', 'Service area PIN codes (comma separated)')}
+          <input value={servicePinCodesText} onChange={(event) => setServicePinCodesText(event.target.value.replace(/[^0-9,\\s]/g, '').slice(0, 240))} placeholder="जैसे 321611, 321612" />
+        </label>
+        <label style={{ display: 'block', marginTop: '0.5rem' }}>
+          {t('अनुमानित समय (मिनट)', 'Estimated arrival (minutes)')}
+          <input type="number" min={1} max={240} value={etaMinutesText} onChange={(event) => setEtaMinutesText(event.target.value)} />
+        </label>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+          <button type="button" className="btn btn-primary" disabled={busyId === 'availability'} onClick={() => void updateAvailability('ONLINE')}>{t('🟢 ऑनलाइन', '🟢 Online')}</button>
+          <button type="button" className="btn btn-outline" disabled={busyId === 'availability'} onClick={() => void updateAvailability('BUSY')}>{t('🟡 व्यस्त', '🟡 Busy')}</button>
+          <button type="button" className="btn btn-outline" disabled={busyId === 'availability'} onClick={() => void updateAvailability('OFFLINE')}>{t('⚪ ऑफलाइन', '⚪ Offline')}</button>
+        </div>
+        <small style={{ display: 'block', marginTop: '0.5rem' }}>{t('ऑनलाइन स्थिति 90 सेकंड के heartbeat से सत्यापित होती है। लैब का अपना Accepting ON/OFF नियंत्रण भी लागू रहेगा।', 'Online status is heartbeat-verified every 90 seconds. The lab’s own Accepting ON/OFF control also applies.')}</small>
+      </section>
       {assignments.length === 0 ? <section className="card"><p>{t('अभी कोई कलेक्शन नियुक्ति नहीं है। नई नियुक्ति मिलने पर यहाँ दिखाई देगी।', 'No collection assignments yet. New assignments will appear here.')}</p></section> : (
         <div style={{ display: 'grid', gap: '0.85rem' }}>
           {assignments.map((assignment) => {
