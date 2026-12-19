@@ -502,6 +502,9 @@ export class MarketplaceService {
       serviceCatalogId: booking.serviceCatalogId,
       availabilitySlotId: booking.availabilitySlotId,
       deliveryMode: booking.deliveryMode,
+      bookingMode: booking.bookingMode ?? MarketplaceBookingMode.SCHEDULED,
+      schedulePeriod: booking.schedulePeriod ?? null,
+      scheduledDate: booking.scheduledDate instanceof Date ? booking.scheduledDate.toISOString().slice(0, 10) : booking.scheduledDate ?? null,
       startDateTime:
         booking.startDateTime instanceof Date
           ? booking.startDateTime.toISOString()
@@ -1106,19 +1109,17 @@ export class MarketplaceService {
           );
         }
 
-        const futureSlots = await tx.partnerAvailabilitySlot.findMany({
+        const approvedCollectorCount = await tx.labPartnerStaff.count({
           where: {
             partnerProfileId: existing.id,
-            slotStartTime: { gt: new Date() },
-            isBlocked: false,
+            isActive: true,
+            approvedAt: { not: null },
+            user: { isActive: true, role: UserRole.PHLEBOTOMIST },
           },
         });
-        const availableFutureSlotCount = futureSlots.filter(
-          (slot) => slot.bookedCount < slot.maxConcurrentCapacity
-        ).length;
-        if (availableFutureSlotCount === 0) {
+        if (approvedCollectorCount === 0) {
           throw new AppError(
-            'Add at least one future available time slot before accepting patient bookings.',
+            'Approve at least one active phlebotomist before accepting home collection bookings.',
             409,
             ErrorCodes.CONFLICT
           );
@@ -2118,6 +2119,7 @@ export class MarketplaceService {
         where: {
           partnerProfileId: partner.id,
           isBlocked: false,
+          isSystemGenerated: false,
         },
       });
       const availableSlots = slots.filter(
@@ -2127,15 +2129,8 @@ export class MarketplaceService {
           (!s.serviceCatalogId || s.serviceCatalogId === svc.id)
       );
 
-      // Do not advertise a laboratory test as bookable when the lab has no
-      // future, unblocked slot with remaining capacity. Booking creation also
-      // validates the slot, but hiding it here avoids a misleading patient UI.
-      if (
-        partner.partnerCategory === PartnerCategory.LABORATORY &&
-        availableSlots.length === 0
-      ) {
-        continue;
-      }
+      // Laboratory bookings can now be scheduled by broad period or requested instantly
+      // from live staff availability; manual hourly slots are no longer required for discovery.
 
       catalogItems.push({
         service: {
@@ -2300,17 +2295,123 @@ export class MarketplaceService {
           commissionConfig.id
         );
 
-        tracker.acquire(
-          LockLevel.L9_PARTNER_AVAILABILITY_SLOT,
-          'PartnerAvailabilitySlot',
-          input.availabilitySlotId
-        );
-        const slot = await tx.partnerAvailabilitySlot.findUnique({
-          where: { id: input.availabilitySlotId },
-        });
-        if (!slot || slot.partnerProfileId !== partner.id) {
-          throw new AppError('Availability slot not found for this partner', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+        const bookingMode = input.bookingMode ?? MarketplaceBookingMode.SCHEDULED;
+        let slot: Record<string, any> | null = null;
+        let persistedSchedulePeriod: SchedulePeriod | null = input.schedulePeriod as SchedulePeriod | undefined ?? null;
+        let persistedScheduledDate: Date | null = input.scheduledDate
+          ? new Date(`${input.scheduledDate}T00:00:00+05:30`)
+          : null;
+
+        if (bookingMode === MarketplaceBookingMode.INSTANT) {
+          if (service.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP || partner.partnerCategory !== PartnerCategory.LABORATORY) {
+            throw new AppError('Instant home collection is available only for approved laboratory sample-pickup services.', 400, ErrorCodes.VALIDATION_ERROR);
+          }
+          const now = new Date();
+          const heartbeatCutoff = new Date(now.getTime() - 90_000);
+          const onlineStaff = await tx.labCollectorAvailability.findMany({
+            where: {
+              status: 'ONLINE',
+              lastHeartbeatAt: { gte: heartbeatCutoff },
+              servicePinCodes: { has: input.servicePinCode },
+              staffMembership: {
+                partnerProfileId: partner.id,
+                isActive: true,
+                approvedAt: { not: null },
+                user: { isActive: true, role: UserRole.PHLEBOTOMIST },
+              },
+            },
+          });
+          if (onlineStaff.length === 0) {
+            throw new AppError('No verified collector is currently online for this PIN code. Choose a scheduled period.', 409, ErrorCodes.CONFLICT);
+          }
+          const etaMinutes = Math.min(...onlineStaff.map((row: any) => row.etaMinutes ?? 30));
+          const slotStartTime = new Date(Math.ceil((now.getTime() + etaMinutes * 60_000) / 300_000) * 300_000);
+          const slotEndTime = new Date(slotStartTime.getTime() + 60 * 60_000);
+          slot = await tx.partnerAvailabilitySlot.findFirst({
+            where: { partnerProfileId: partner.id, serviceCatalogId: service.id, slotStartTime, slotEndTime, isSystemGenerated: true },
+          });
+          if (!slot) {
+            slot = await tx.partnerAvailabilitySlot.create({
+              data: {
+                partnerProfileId: partner.id,
+                serviceCatalogId: service.id,
+                slotStartTime,
+                slotEndTime,
+                maxConcurrentCapacity: onlineStaff.length,
+                bookedCount: 0,
+                isBlocked: false,
+                isSystemGenerated: true,
+              },
+            });
+          } else {
+            const capacity = Math.max(slot.bookedCount, onlineStaff.length);
+            if (capacity !== slot.maxConcurrentCapacity) {
+              slot = await tx.partnerAvailabilitySlot.update({ where: { id: slot.id }, data: { maxConcurrentCapacity: capacity } });
+            }
+          }
+          persistedSchedulePeriod = null;
+          persistedScheduledDate = null;
+        } else if (input.availabilitySlotId) {
+          slot = await tx.partnerAvailabilitySlot.findUnique({ where: { id: input.availabilitySlotId } });
+          if (!slot || slot.partnerProfileId !== partner.id) {
+            throw new AppError('Availability slot not found for this partner', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+          }
+        } else {
+          if (service.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP || partner.partnerCategory !== PartnerCategory.LABORATORY) {
+            throw new AppError('Period-based scheduling is available only for laboratory sample-pickup services.', 400, ErrorCodes.VALIDATION_ERROR);
+          }
+          const dateText = input.scheduledDate!;
+          const period = input.schedulePeriod!;
+          const windows: Record<string, [string, string]> = {
+            MORNING: ['06:00', '11:00'],
+            AFTERNOON: ['11:00', '15:00'],
+            EVENING: ['15:00', '20:00'],
+          };
+          const [startTime, endTime] = windows[period];
+          const slotStartTime = new Date(`${dateText}T${startTime}:00+05:30`);
+          const slotEndTime = new Date(`${dateText}T${endTime}:00+05:30`);
+          if (!Number.isFinite(slotStartTime.getTime()) || slotStartTime <= new Date()) {
+            throw new AppError('Choose a future date and collection period.', 400, ErrorCodes.VALIDATION_ERROR);
+          }
+          const approvedCollectorCount = await tx.labPartnerStaff.count({
+            where: {
+              partnerProfileId: partner.id,
+              isActive: true,
+              approvedAt: { not: null },
+              user: { isActive: true, role: UserRole.PHLEBOTOMIST },
+            },
+          });
+          if (approvedCollectorCount === 0) {
+            throw new AppError('This lab has no approved active phlebotomist for scheduled home collection.', 409, ErrorCodes.CONFLICT);
+          }
+          slot = await tx.partnerAvailabilitySlot.findFirst({
+            where: { partnerProfileId: partner.id, serviceCatalogId: service.id, slotStartTime, slotEndTime, isSystemGenerated: true },
+          });
+          if (!slot) {
+            slot = await tx.partnerAvailabilitySlot.create({
+              data: {
+                partnerProfileId: partner.id,
+                serviceCatalogId: service.id,
+                slotStartTime,
+                slotEndTime,
+                maxConcurrentCapacity: approvedCollectorCount,
+                bookedCount: 0,
+                isBlocked: false,
+                isSystemGenerated: true,
+              },
+            });
+          } else {
+            const capacity = Math.max(slot.bookedCount, approvedCollectorCount);
+            if (capacity !== slot.maxConcurrentCapacity) {
+              slot = await tx.partnerAvailabilitySlot.update({ where: { id: slot.id }, data: { maxConcurrentCapacity: capacity } });
+            }
+          }
         }
+
+        if (!slot) {
+          throw new AppError('A collection capacity window could not be created.', 409, ErrorCodes.CONFLICT);
+        }
+        tracker.acquire(LockLevel.L9_PARTNER_AVAILABILITY_SLOT, 'PartnerAvailabilitySlot', slot.id);
         if (slot.isBlocked) {
           throw new AppError('Availability slot is blocked', 409, ErrorCodes.CONFLICT);
         }
@@ -2378,6 +2479,9 @@ export class MarketplaceService {
             serviceCatalogId: service.id,
             availabilitySlotId: slot.id,
             deliveryMode: service.deliveryMode,
+            bookingMode,
+            schedulePeriod: persistedSchedulePeriod,
+            scheduledDate: persistedScheduledDate,
             startDateTime: slot.slotStartTime,
             endDateTime: slot.slotEndTime,
             patientAddressEncrypted: input.patientAddress
@@ -6432,7 +6536,7 @@ export class MarketplaceService {
         orderBy: { createdAt: 'desc' },
       }),
       prisma.partnerAvailabilitySlot.findMany({
-        where: { partnerProfileId: profile.id },
+        where: { partnerProfileId: profile.id, isSystemGenerated: false },
         orderBy: { slotStartTime: 'asc' },
       }),
       prisma.marketplaceBooking.findMany({
