@@ -2806,7 +2806,7 @@ export class MedicalRecordsService {
       );
     }
     const linkedSpecimens = await prisma.labSampleSpecimen!.findMany({
-      where: { bookingId: booking.id },
+      where: { bookingId: booking.id, status: { not: LabSpecimenStatus.REJECTED } },
       select: { status: true },
     });
     if (linkedSpecimens.length > 0 && linkedSpecimens.some((specimen: any) => specimen.status !== 'IN_PROCESS')) {
