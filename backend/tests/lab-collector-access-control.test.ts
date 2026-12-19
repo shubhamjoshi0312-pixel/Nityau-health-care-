@@ -43,11 +43,11 @@ describe('Lab collector assignment access control', () => {
     assert.equal(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
   });
 
-  it('allows an authenticated phlebotomist to load their own empty assignment list', async () => {
+  it('requires an approved lab membership before a phlebotomist can load assignments', async () => {
     const response = await request(app)
       .get('/api/v1/collector/lab-assignments')
       .set('Authorization', `Bearer ${collectorToken}`);
-    assert.equal(response.status, 200);
-    assert.deepEqual(response.body.data.items, []);
+    assert.equal(response.status, 403);
+    assert.equal(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
   });
 });
