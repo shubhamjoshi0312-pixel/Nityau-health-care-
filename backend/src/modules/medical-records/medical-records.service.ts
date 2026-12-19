@@ -1780,6 +1780,12 @@ export class MedicalRecordsService {
           patientLocationConsentAt: assignment.patientLocationConsentAt,
           status: { in: ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
           trackingStoppedAt: null,
+          staffMembership: {
+            userId,
+            isActive: true,
+            approvedAt: { not: null },
+            user: { isActive: true, role: UserRole.PHLEBOTOMIST },
+          },
           OR: [{ patientLocationRecordedAt: null }, { patientLocationRecordedAt: { lte: new Date(now.getTime() - 10_000) } }],
         },
         data: { patientLocationCiphertext: ciphertext, patientLocationRecordedAt: now },
