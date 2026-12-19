@@ -2793,7 +2793,13 @@ export class MedicalRecordsService {
       );
     }
     if (input.sampleBarcode && input.sampleBarcode.trim().toUpperCase() !== sampleTracking.sampleBarcode) {
-      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report barcode does not match the tracked sample.', 422);
+      const linkedSpecimen = await prisma.labSampleSpecimen!.findFirst({
+        where: { bookingId: booking.id, barcode: input.sampleBarcode.trim().toUpperCase() },
+        select: { id: true },
+      });
+      if (!linkedSpecimen) {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report barcode is not linked to this booking.', 422);
+      }
     }
     if (input.sampleType && input.sampleType !== sampleTracking.sampleType) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report sample type does not match the tracked sample.', 422);
