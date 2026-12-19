@@ -2796,6 +2796,29 @@ export class MarketplaceService {
         },
       });
 
+      // A cancelled pickup must immediately stop tracking and erase precise location data.
+      if (tx.labCollectorAssignment) {
+        const collectorAssignment = await tx.labCollectorAssignment.findUnique({ where: { bookingId } });
+        if (collectorAssignment) {
+          await tx.labCollectorAssignment.update({
+            where: { id: collectorAssignment.id },
+            data: {
+              status: 'CANCELLED',
+              trackingStoppedAt: new Date(),
+              patientLocationConsentAt: null,
+              patientLocationCiphertext: null,
+              patientLocationRecordedAt: null,
+              collectorLocationConsentAt: null,
+            },
+          });
+          if (tx.labCollectorLocationUpdate) {
+            await tx.labCollectorLocationUpdate.deleteMany({
+              where: { assignmentId: collectorAssignment.id },
+            });
+          }
+        }
+      }
+
       await auditService.record(
         {
           actorId: actor.userId,
