@@ -417,7 +417,7 @@ export const collectorAssignmentStatusSchema = z.object({
 });
 
 export const collectorPickupOtpVerificationSchema = z.object({
-  otp: z.string().regex(/^\\d{4}$/, 'Pickup verification code must be exactly 4 digits.'),
+  otp: z.string().regex(/^\d{4}$/, 'Pickup verification code must be exactly 4 digits.'),
 });
 
 export const collectorLocationConsentSchema = z.object({
