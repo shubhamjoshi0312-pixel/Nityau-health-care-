@@ -2405,6 +2405,7 @@ private fun HomeDashboardContent(
 }
 
 
+@Composable
 fun PatientNotificationsInboxCard(
   patientId: String,
   isHindi: Boolean,
