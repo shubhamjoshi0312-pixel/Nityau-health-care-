@@ -1165,9 +1165,12 @@ fun PatientMarketplaceSection(
                   )
 
                   // Payment is collected in a focused dialog so the app and website follow the same steps.
+                  val isLabWalkIn = booking.partnerCategorySnapshot == "LABORATORY" &&
+                    booking.deliveryMode == "CLINIC_OR_FACILITY"
                   if (
-                    booking.paymentStatus == "UNPAID" ||
-                    booking.paymentStatus == "PAYMENT_REJECTED"
+                    !isLabWalkIn &&
+                    (booking.paymentStatus == "UNPAID" ||
+                    booking.paymentStatus == "PAYMENT_REJECTED")
                   ) {
                     OutlinedButton(
                       onClick = {
