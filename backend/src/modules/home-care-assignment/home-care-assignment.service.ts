@@ -155,7 +155,7 @@ export class HomeCareAssignmentService {
         }
         if (
           booking.genderPreference !== 'ANY' &&
-          nurseProfile.gender !== booking.genderPreference
+          String(nurseProfile.gender) !== String(booking.genderPreference)
         ) {
           throw AppError.conflict(
             'Nurse does not match the patient gender preference',
