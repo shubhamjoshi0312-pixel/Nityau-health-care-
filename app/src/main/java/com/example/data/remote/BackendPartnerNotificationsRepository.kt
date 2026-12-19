@@ -29,9 +29,9 @@ class BackendPartnerNotificationsRepository(
                 titleEn = item.optString("titleEn"),
                 bodyHi = item.optString("bodyHi"),
                 bodyEn = item.optString("bodyEn"),
-                targetType = item.optString("targetType").takeIf { it.isNotBlank() },
-                targetId = item.optString("targetId").takeIf { it.isNotBlank() },
-                readAt = item.optString("readAt").takeIf { it.isNotBlank() },
+                targetType = item.optString("targetType").takeIf { it.isNotBlank() && it != "null" },
+                targetId = item.optString("targetId").takeIf { it.isNotBlank() && it != "null" },
+                readAt = item.optString("readAt").takeIf { it.isNotBlank() && it != "null" },
                 createdAt = item.optString("createdAt")
               )
             }
