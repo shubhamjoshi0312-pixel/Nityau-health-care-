@@ -661,6 +661,7 @@ model PartnerProfile {
   credentialDocuments         PartnerCredentialDocument[]
   payoutAccounts              PartnerPayoutAccount[]
   serviceCatalog              PartnerServiceCatalog[]
+  teleconsultSettings          TeleconsultDoctorSettings?
   labTestSelections           PartnerLabTestSelection[]
   availabilitySlots           PartnerAvailabilitySlot[]
   commissionOverrides         PlatformCommissionConfig[]
@@ -1500,3 +1501,16 @@ model PatientNotification {
   @@index([userId, readAt, createdAt(sort: Desc)])
 }
 
+model TeleconsultDoctorSettings {
+  id                 String         @id @default(uuid())
+  partnerProfileId   String         @unique
+  partnerProfile     PartnerProfile @relation(fields: [partnerProfileId], references: [id], onDelete: Cascade)
+  videoFeePaise      Int            @default(0)
+  audioFeePaise      Int            @default(0)
+  acceptingLiveCalls Boolean        @default(false)
+  lastSeenAt         DateTime?      @db.Timestamptz(3)
+  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@index([acceptingLiveCalls, lastSeenAt])
+}
