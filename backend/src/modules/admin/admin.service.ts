@@ -1500,7 +1500,7 @@ export class AdminService {
       governmentIdFile: z.object({
         fileName: z.string().trim().min(1).max(160),
         mimeType: z.enum(['application/pdf', 'image/png', 'image/jpeg']),
-        fileContentBase64: z.string().min(8).max(8_000_000),
+        fileContentBase64: z.string().min(8).max(7_000_000),
       }).strict(),
       policeVerificationFile: z.object({
         fileName: z.string().trim().min(1).max(160),
