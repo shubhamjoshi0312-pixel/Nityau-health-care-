@@ -171,8 +171,15 @@ doctorConsultationsRouter.post(
         where: { idempotencyKey: parsed.data.idempotencyKey },
       }) as any;
       if (existing) {
-        if (existing.patientId !== patient.id) {
-          throw AppError.conflict('This booking key is already in use.');
+        // An idempotency key may replay only the exact same booking intent.
+        // Reusing it for another doctor or consultation mode must never silently
+        // return a different booking than the patient just requested.
+        if (
+          existing.patientId !== patient.id ||
+          existing.doctorProfileId !== parsed.data.doctorProfileId ||
+          existing.mode !== parsed.data.mode
+        ) {
+          throw AppError.conflict('This booking key is already in use for a different consultation request.');
         }
         sendSuccess(res, {
           id: existing.id,
