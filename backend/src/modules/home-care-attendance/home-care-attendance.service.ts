@@ -335,7 +335,7 @@ export class HomeCareAttendanceService {
   }
 
   async requestEndOtp(staffUserId: string, assignmentId: string) {
-    const provider = this.assertOtpProviderAvailable();
+    const provider = this.getEffectiveOtpProvider();
 
     const record = await prisma.homeCareAttendance.findUnique({
       where: { assignmentId },
