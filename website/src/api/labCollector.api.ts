@@ -116,6 +116,9 @@ export const labCollectorApi = {
   listLabRoster(): Promise<Array<{ id: string; userId: string; fullName: string; isActive: boolean; approvedAt: string | null }>> {
     return apiRequest('/partner/lab-staff', { method: 'GET' });
   },
+  listLabSpecimensForBooking(bookingId: string): Promise<LabSampleSpecimen[]> {
+    return apiRequest(`/partner/lab-bookings/${encodeURIComponent(bookingId)}/specimens`, { method: 'GET' });
+  },
   listLabAssignments(): Promise<LabCollectorAssignment[]> {
     return apiRequest('/partner/lab-collector-assignments', { method: 'GET' });
   },
