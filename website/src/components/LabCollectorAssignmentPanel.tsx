@@ -1,0 +1,105 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ApiClientError } from '../api/client';
+import { labCollectorApi, type LabCollectorAssignment } from '../api/labCollector.api';
+import { useLanguage } from '../context/LanguageContext';
+
+interface Booking {
+  bookingId: string;
+  deliveryMode: string;
+  patientFullName?: string;
+  serviceTitle?: string;
+}
+
+interface Props {
+  bookings: Booking[];
+  onRefresh: () => void;
+}
+
+export const LabCollectorAssignmentPanel: React.FC<Props> = ({ bookings, onRefresh }) => {
+  const { t } = useLanguage();
+  const [roster, setRoster] = useState<Array<{ id: string; fullName: string; approvedAt: string | null }>>([]);
+  const [assignments, setAssignments] = useState<LabCollectorAssignment[]>([]);
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const refresh = useCallback(async () => {
+    try {
+      const [staff, rows] = await Promise.all([labCollectorApi.listLabRoster(), labCollectorApi.listLabAssignments()]);
+      setRoster(staff.filter((person) => Boolean(person.approvedAt)));
+      setAssignments(rows);
+      setError('');
+    } catch (err) {
+      setError(err instanceof ApiClientError && err.statusCode === 401
+        ? t('कृपया दोबारा लॉगिन करें।', 'Please sign in again.')
+        : t('कलेक्टर की जानकारी लोड नहीं हुई।', 'Could not load collector information.'));
+    }
+  }, [t]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const assign = async (bookingId: string) => {
+    const staffMembershipId = selected[bookingId];
+    if (!staffMembershipId) {
+      setError(t('पहले कलेक्टर चुनें।', 'Choose a collector first.'));
+      return;
+    }
+    setBusyId(bookingId);
+    setError('');
+    try {
+      await labCollectorApi.assignCollector(bookingId, staffMembershipId);
+      setNotice(t('कलेक्टर नियुक्त हो गया। मरीज को सूचना भेज दी गई है।', 'Collector assigned. The patient has been notified.'));
+      await refresh();
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof ApiClientError && err.statusCode === 409
+        ? t('इस बुकिंग पर पहले से कलेक्टर नियुक्त है। सूची ताज़ा करें।', 'A collector is already assigned to this booking. Refresh the list.')
+        : t('कलेक्टर नियुक्त नहीं हो सका। कृपया फिर प्रयास करें।', 'Could not assign the collector. Please try again.'));
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const homeBookings = bookings.filter((booking) => booking.deliveryMode === 'SAMPLE_PICKUP');
+  return (
+    <section className="card">
+      <h3>{t('होम कलेक्शन कलेक्टर', 'Home Collection Collectors')}</h3>
+      <p style={{ color: 'var(--nitya-text-secondary)' }}>
+        {t('केवल मंजूर कलेक्टर ही नियुक्त किए जा सकते हैं। कलेक्टर को मरीज की लोकेशन तभी मिलेगी जब मरीज अनुमति देगा।', 'Only approved collectors can be assigned. The collector can see the patient location only after the patient gives permission.')}
+      </p>
+      {error && <p role="alert" className="alert alert-error">{error}</p>}
+      {notice && <p role="status" className="alert alert-success">{notice}</p>}
+      {roster.length === 0 ? (
+        <p>{t('अभी कोई मंजूर कलेक्टर उपलब्ध नहीं है। Admin से कलेक्टर की मंजूरी करवाएँ।', 'No approved collectors are available yet. Ask Admin to approve a collector.')}</p>
+      ) : homeBookings.length === 0 ? (
+        <p>{t('अभी कोई होम कलेक्शन बुकिंग नहीं है।', 'No home collection bookings yet.')}</p>
+      ) : (
+        <div style={{ display: 'grid', gap: '.75rem' }}>
+          {homeBookings.map((booking) => {
+            const assignment = assignments.find((item) => item.bookingId === booking.bookingId);
+            return (
+              <article key={booking.bookingId} style={{ border: '1px solid var(--nitya-border)', borderRadius: '.75rem', padding: '.85rem' }}>
+                <strong>{booking.patientFullName || t('मरीज', 'Patient')}</strong>
+                <div style={{ color: 'var(--nitya-text-secondary)', fontSize: '.9rem' }}>{booking.serviceTitle || booking.bookingId.slice(0, 8)}</div>
+                {assignment ? (
+                  <p style={{ marginBottom: 0 }}>{t('कलेक्टर की स्थिति:', 'Collector status:')} {assignment.status}</p>
+                ) : (
+                  <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', marginTop: '.6rem' }}>
+                    <select aria-label={t('कलेक्टर चुनें', 'Choose collector')} value={selected[booking.bookingId] ?? ''} onChange={(event) => setSelected((old) => ({ ...old, [booking.bookingId]: event.target.value }))}>
+                      <option value="">{t('कलेक्टर चुनें', 'Choose collector')}</option>
+                      {roster.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}
+                    </select>
+                    <button type="button" className="btn btn-primary" disabled={busyId === booking.bookingId} onClick={() => void assign(booking.bookingId)}>
+                      {busyId === booking.bookingId ? t('नियुक्त हो रहा है...', 'Assigning...') : t('कलेक्टर नियुक्त करें', 'Assign collector')}
+                    </button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+};
