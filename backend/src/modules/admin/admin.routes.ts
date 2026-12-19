@@ -362,3 +362,32 @@ adminRouter.post(
     }
   }
 );
+
+/**
+ * GET /api/v1/admin/nursing-profiles/:userId/documents/:documentType
+ * Private document streaming; drive IDs are never exposed to clients.
+ */
+adminRouter.get(
+  '/nursing-profiles/:userId/documents/:documentType',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const documentType = String(req.params.documentType).toUpperCase();
+      if (documentType !== 'GOVERNMENT_ID' && documentType !== 'POLICE_VERIFICATION') {
+        throw new Error('Invalid nursing verification document type');
+      }
+      const file = await adminService.downloadNursingVerificationDocument(
+        req.user!, req.params.userId as string, documentType as 'GOVERNMENT_ID' | 'POLICE_VERIFICATION',
+        { ip: req.ip || req.socket?.remoteAddress, userAgent: req.get('user-agent') }
+      );
+      res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+      res.setHeader('Cache-Control', 'no-store, private');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', 'attachment; filename="nursing-verification-document"');
+      res.status(200).send(file.fileBuffer);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
