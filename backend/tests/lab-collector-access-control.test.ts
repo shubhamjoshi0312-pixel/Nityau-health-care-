@@ -55,7 +55,7 @@ describe('Lab collector assignment access control', () => {
       .get('/api/v1/admin/lab-staff/pending')
       .set('Authorization', `Bearer ${adminToken}`);
     assert.equal(response.status, 200);
-    assert.deepEqual(response.body.data.items, []);
+    assert.deepEqual(response.body.data, []);
   });
 
   it('requires an approved lab membership before a phlebotomist can load assignments', async () => {
