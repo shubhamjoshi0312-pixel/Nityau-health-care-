@@ -165,7 +165,7 @@ fun PatientLabCollectorTrackingCard(bookingId: String, isHindi: Boolean, backend
         gpsConsent = result.data.patientLocationConsent
       }
       is BackendApiResult.Unauthorized -> onSessionExpired()
-      else -> tracking = null
+      else -> error = if (isHindi) "कलेक्टर की लोकेशन अपडेट नहीं हो सकी। इंटरनेट कनेक्शन जाँचें और रीफ्रेश करें।" else "Could not refresh collector tracking. Check your connection and retry."
     }
   }
   LaunchedEffect(bookingId) { while (true) { refresh(); delay(15_000L) } }
