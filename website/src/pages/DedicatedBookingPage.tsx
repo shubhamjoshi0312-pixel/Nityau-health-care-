@@ -430,12 +430,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 ✓ {t('बुकिंग सफलतापूर्वक दर्ज हो गई है!', 'Booking Created Successfully!')}
               </h3>
               <p style={{ margin: '0 0 0.5rem' }}>
-                <strong>{t('बुकिंग आईडी:', 'Booking ID:')}</strong> {createdBooking.id}
-                <br />
-                <strong>{t('स्थिति (Status):', 'Booking Status:')}</strong> {createdBooking.bookingStatus}
+                <strong>{t('स्थिति (Status):', 'Booking Status:')}</strong> {getFriendlyBookingStatus(createdBooking.bookingStatus, language !== 'EN')}
                 <br />
                 <strong>{t('भुगतान स्थिति (Payment Status):', 'Payment Status:')}</strong>{' '}
-                {createdBooking.paymentStatus}
+                {getFriendlyPaymentStatus(createdBooking.paymentStatus, language !== 'EN')}
                 <br />
                 <strong>{t('कुल शुल्क (Total Amount):', 'Gross Total:')}</strong>{' '}
                 {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
@@ -470,7 +468,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 <button
                   type="button"
                   className="btn btn-outline"
-                  onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
+                  onClick={() => onNavigate({ page: 'MY_BOOKINGS', bookingId: createdBooking.id })}
                 >
                   {t('मैंने भुगतान कर दिया — UTR दर्ज करें', 'I have paid — Submit UTR')}
                 </button>
@@ -482,8 +480,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
             <div className="card" style={{ textAlign: 'center', padding: '2.5rem' }}>
               <p style={{ fontWeight: 600, margin: 0 }}>
                 {t(
-                  'सत्यापित प्रदाताओं और लाइव स्लॉट की जानकारी लोड हो रही है...',
-                  'Loading verified healthcare providers and live availability slots from PostgreSQL...'
+                  'सत्यापित सेवा प्रदाताओं और उपलब्ध समय की जानकारी लोड हो रही है...',
+                  'Loading verified providers and available appointment times...'
                 )}
               </p>
             </div>
