@@ -33,6 +33,7 @@ import {
   publicPrivacyRouter,
 } from './modules/privacy/privacy.routes.js';
 import { medicalRecordsRouter } from './modules/medical-records/medical-records.routes.js';
+import { doctorConsultationsRouter } from './modules/doctor-consultations/doctor-consultations.routes.js';
 
 const CLINICAL_STAFF_ROLES = [
   UserRole.STAFF_NURSE,
@@ -132,7 +133,7 @@ export function createApp(): Express {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), payment=()');
 
     // Never allow public/shared caches to store API or Admin responses (Medical Records, Lab Reports, Bookings, Admin Data)
     if (req.path.startsWith('/api/') || req.path.startsWith('/admin')) {
@@ -222,6 +223,9 @@ export function createApp(): Express {
 
   // 1. Patient Identity, Profile & Consent Routes
   app.use('/api/v1/patient', patientRouter);
+
+  // Doctor discovery and verified doctor live-availability settings.
+  app.use('/api/v1/doctors', doctorConsultationsRouter);
 
   // 2. Patient Home-Care Booking Routes (Patient-Scoped)
   app.post(
