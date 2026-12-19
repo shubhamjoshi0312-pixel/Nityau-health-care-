@@ -1688,11 +1688,11 @@ export class MedicalRecordsService {
   async respondToLabCollectorAssignment(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
     if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can respond.', 403);
     const input = parseOrThrowMedicalValidation(collectorAssignmentDecisionSchema, rawBody);
-    const assignment = await prisma.labCollectorAssignment!.findFirst({ where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } }, include: { booking: true } });
+    const assignment = await prisma.labCollectorAssignment!.findFirst({ where: { id: assignmentId, staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } }, include: { booking: true } });
     if (!assignment || assignment.status !== 'ASSIGNED') throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
     const now = new Date();
     const updated = await prisma.labCollectorAssignment!.updateMany({
-      where: { id: assignmentId, status: 'ASSIGNED', staffMembership: { userId, isActive: true } },
+      where: { id: assignmentId, status: 'ASSIGNED', staffMembership: { userId, isActive: true, approvedAt: { not: null } } },
       data: input.accept
         ? { status: 'ACCEPTED', acceptedAt: now }
         : {
@@ -1790,7 +1790,7 @@ export class MedicalRecordsService {
     const assignment = await prisma.labCollectorAssignment!.findFirst({
       where: {
         id: assignmentId,
-        staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+        staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
       },
     });
     if (!assignment || !assignment.patientLocationConsentAt ||
@@ -1824,7 +1824,7 @@ export class MedicalRecordsService {
     if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can manage their location consent.', 403);
     const input = parseOrThrowMedicalValidation(collectorLocationConsentSchema, rawBody);
     const assignment = await prisma.labCollectorAssignment!.findFirst({
-      where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
+      where: { id: assignmentId, staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
     });
     if (!assignment || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
       throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
@@ -1851,7 +1851,7 @@ export class MedicalRecordsService {
     if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can share location.', 403);
     const input = parseOrThrowMedicalValidation(collectorLocationUpdateSchema, rawBody);
     const assignment = await prisma.labCollectorAssignment!.findFirst({
-      where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
+      where: { id: assignmentId, staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
     });
     if (!assignment || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'No active assignment permits location sharing.', 403);
@@ -1904,7 +1904,7 @@ export class MedicalRecordsService {
     }
     const input = parseOrThrowMedicalValidation(collectorAssignmentStatusSchema, rawBody);
     const assignment = await prisma.labCollectorAssignment!.findFirst({
-      where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
+      where: { id: assignmentId, staffMembership: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
       include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
     });
     if (!assignment || assignment.trackingStoppedAt) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
