@@ -99,3 +99,19 @@ Non-negotiable product constraints:
 
 ## Safety
 No production secrets, credentials, medical records, real patient data, or production database changes belong in this branch. No feature should be advertised as live until both Android and website pass the release gates.
+
+
+## Ring timeout contract (December 2026)
+
+The consultation intent expiry and the live doctor ring deadline are separate fields.
+- `expiresAt` is the unpaid booking-intent deadline.
+- `ringExpiresAt` is the deadline for a doctor to answer a paid/verified ringing request.
+- The trusted payment-confirmation transition must set `status = RINGING` and
+  `ringExpiresAt = now + 120 seconds` in the same database transaction.
+- The doctor inbox performs an idempotent lazy timeout for expired ring requests:
+  `RINGING -> DOCTOR_NO_ANSWER`, writes a consultation event and outbox notification,
+  and restores call acceptance only if the doctor's heartbeat remains fresh.
+- A scheduled worker is still required for timely timeout when the doctor never opens
+  the inbox. Until that worker and trusted payment confirmation are implemented, this
+  fallback is not a guaranteed real-time timeout and no paid consultation should be
+  advertised as fully operational.
