@@ -37,12 +37,12 @@ export class HomeCareAttendanceService {
 
   private assertOtpProviderAvailable(): string {
     const provider = this.getEffectiveOtpProvider();
-    if (
-      provider === 'DISABLED' ||
-      (isStagingOrProductionEnv(env.NODE_ENV) && provider.toUpperCase() === 'TEST_HARNESS')
-    ) {
+    // Only the explicit test harness is implemented in this service today.
+    // A configured provider name alone is not proof that an SMS was delivered.
+    // Fail closed until a real, supported gateway adapter is wired and tested.
+    if (provider !== 'TEST_HARNESS' || isStagingOrProductionEnv(env.NODE_ENV)) {
       throw AppError.serviceUnavailable(
-        'SMS OTP provider is not configured. Shift OTP delivery is disabled until an approved SMS gateway is configured.',
+        'SMS OTP delivery is unavailable. A supported SMS gateway adapter must be configured before OTP requests can be accepted.',
         ErrorCodes.SERVICE_UNAVAILABLE
       );
     }

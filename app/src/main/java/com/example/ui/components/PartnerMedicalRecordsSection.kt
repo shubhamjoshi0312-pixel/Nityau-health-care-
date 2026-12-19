@@ -61,7 +61,7 @@ fun PartnerMedicalRecordsSection(
   var selectedBookingId by remember { mutableStateOf("") }
   var sampleType by remember { mutableStateOf("BLOOD") }
   var sampleBarcode by remember { mutableStateOf("") }
-  var sampleStatus by remember { mutableStateOf("SAMPLE_COLLECTED") }
+  var sampleStatus by remember { mutableStateOf("") }
   var sampleReason by remember { mutableStateOf("") }
   var collectorName by remember { mutableStateOf("") }
   var collectorPhone by remember { mutableStateOf("") }
@@ -90,14 +90,17 @@ fun PartnerMedicalRecordsSection(
     selectedBooking?.sampleTracking?.let { tr ->
       sampleType = tr.sampleType.ifBlank { "BLOOD" }
       sampleBarcode = tr.sampleBarcode
-      sampleStatus = tr.status.ifBlank { "SAMPLE_COLLECTED" }
+      sampleStatus = if (selectedBooking?.deliveryMode == "SAMPLE_PICKUP" && tr.status == "SAMPLE_COLLECTED") "" else tr.status
       collectorName = tr.collectorName.orEmpty()
       collectorPhone = tr.collectorPhone.orEmpty()
       sampleReason = tr.statusReason.orEmpty()
       sampleNotes = tr.notes.orEmpty()
     } ?: run {
-      if (selectedBooking != null && sampleBarcode.isBlank()) {
-        sampleBarcode = "NA-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
+      if (selectedBooking != null) {
+        sampleStatus = if (selectedBooking.deliveryMode == "SAMPLE_PICKUP") "" else "SAMPLE_COLLECTED"
+        if (sampleBarcode.isBlank()) {
+          sampleBarcode = "NA-LAB-${selectedBooking.bookingId.take(6).uppercase()}"
+        }
       }
     }
   }
@@ -411,7 +414,8 @@ fun PartnerMedicalRecordsSection(
               fontWeight = FontWeight.SemiBold,
               color = TextDark
             )
-            val lifecycleStages = listOf(
+            val isHomeCollectionBooking = selectedBooking?.deliveryMode == "SAMPLE_PICKUP"
+            val allLifecycleStages = listOf(
               "SAMPLE_COLLECTED" to (if (isHindi) "1. सैंपल लिया गया" else "1. Collected"),
               "RECEIVED_AT_LAB" to (if (isHindi) "2. लैब में प्राप्त" else "2. Received at Lab"),
               "PROCESSING" to (if (isHindi) "3. जांच प्रक्रिया में" else "3. Processing"),
@@ -419,6 +423,23 @@ fun PartnerMedicalRecordsSection(
               "RECOLLECTION_REQUIRED" to (if (isHindi) "5. पुनः सैंपल आवश्यक" else "5. Recollection"),
               "REJECTED" to (if (isHindi) "6. सैंपल अस्वीकृत" else "6. Rejected")
             )
+            // Home pickup collection is confirmed only by the patient's doorstep
+            // verification flow; do not expose a manual lab-side completion chip.
+            val lifecycleStages = if (isHomeCollectionBooking) {
+              allLifecycleStages.filterNot { it.first == "SAMPLE_COLLECTED" }
+            } else {
+              allLifecycleStages
+            }
+            if (isHomeCollectionBooking) {
+              Text(
+                text = if (isHindi)
+                  "घर से सैंपल लेने पर 'सैंपल लिया गया' स्थिति मरीज के OTP सत्यापन के बाद ही अपडेट होगी।"
+                else
+                  "For home collection, the patient must verify doorstep arrival before the sample can be marked collected.",
+                fontSize = 11.sp,
+                color = TextDark
+              )
+            }
             lifecycleStages.chunked(2).forEach { pairRow ->
               Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 pairRow.forEach { (stageCode, stageLabel) ->
@@ -453,7 +474,7 @@ fun PartnerMedicalRecordsSection(
 
             Button(
               onClick = {
-                if (selectedBookingId.isBlank() || sampleBarcode.trim().length < 4) {
+                if (selectedBookingId.isBlank() || sampleBarcode.trim().length < 4 || sampleStatus.isBlank()) {
                   statusBanner = false to (
                     if (isHindi)
                       "कृपया बुकिंग चुनें और वैध यूनिक सैंपल बारकोड दर्ज करें।"

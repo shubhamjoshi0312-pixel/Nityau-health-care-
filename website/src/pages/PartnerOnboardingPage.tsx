@@ -21,6 +21,10 @@ const PartnerMedicalRecordsSection = lazy(() =>
   }))
 );
 
+const LabCollectorDashboard = lazy(() =>
+  import('../components/LabCollectorDashboard').then((m) => ({ default: m.LabCollectorDashboard }))
+);
+
 const LabPartnerDashboard = lazy(() =>
   import('../components/LabPartnerDashboard').then((m) => ({ default: m.LabPartnerDashboard }))
 );
@@ -109,7 +113,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const isEligiblePartner = Boolean(user && PARTNER_ROLES.has(user.role));
 
   const loadWorkspace = useCallback(async () => {
-    if (!isEligiblePartner) return;
+    if (!isEligiblePartner || user?.role === 'PHLEBOTOMIST') return;
     setIsLoading(true);
     setErrorMsg(null);
     try {
@@ -148,7 +152,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [isEligiblePartner]);
+  }, [isEligiblePartner, user?.role]);
 
   useEffect(() => {
     void loadWorkspace();
@@ -495,6 +499,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       setBusyBookingId(null);
     }
   };
+
+  if (user?.role === 'PHLEBOTOMIST') {
+    return (
+      <Suspense fallback={<div className="card">{t('कलेक्टर पैनल लोड हो रहा है…', 'Loading collector dashboard…')}</div>}>
+        <LabCollectorDashboard onNavigateHome={() => onNavigate({ page: 'HOME' })} />
+      </Suspense>
+    );
+  }
 
   if (workspace?.profile && (workspace.profile.partnerCategory === 'LABORATORY' || user?.role === 'LAB') && workspace.profile.verificationStatus === 'VERIFIED_APPROVED') {
     return (

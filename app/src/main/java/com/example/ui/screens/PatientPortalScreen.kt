@@ -58,6 +58,7 @@ import com.example.ui.components.NityaAyuServiceVisualGalleryStrip
 import com.example.ui.components.NityaAyuUiStateIllustration
 import com.example.ui.components.NityaAyuVisualAsset
 import com.example.ui.components.PatientMarketplaceSection
+import com.example.ui.components.PatientLabCollectorTrackingCard
 import com.example.ui.components.PatientPrivacyRightsSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ServicePurposeConsentDialog
@@ -2569,6 +2570,14 @@ private fun PatientActiveBookingProgressCard(
                 if (isHindi) "यह बुकिंग की सामान्य प्रगति है।" else "This is overall booking progress.",
                 fontSize = 10.sp,
                 color = TextMuted
+              )
+            }
+            if (isLabBooking && booking.deliveryMode.equals("SAMPLE_PICKUP", ignoreCase = true)) {
+              PatientLabCollectorTrackingCard(
+                bookingId = booking.id,
+                isHindi = isHindi,
+                backendClient = backendClient,
+                onSessionExpired = onSessionExpiredOrRevoked
               )
             }
           }

@@ -9,6 +9,7 @@ import type {
   MarketplaceBookingRecord,
 } from '../api/types';
 import { GoogleMapEmbedCard } from '../components/GoogleMapLocationWidget';
+import { PatientCollectorTrackingPanel } from '../components/PatientCollectorTrackingPanel';
 import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -68,6 +69,21 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
 
   useEffect(() => {
     void loadAllBookings();
+    // Keep the patient booking timeline current while this screen is open.
+    // Also refresh immediately when the user returns to the app/browser tab.
+    const refreshBookings = () => {
+      if (document.visibilityState === 'visible') {
+        void loadAllBookings();
+      }
+    };
+    const interval = window.setInterval(refreshBookings, 20_000);
+    window.addEventListener('focus', refreshBookings);
+    document.addEventListener('visibilitychange', refreshBookings);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshBookings);
+      document.removeEventListener('visibilitychange', refreshBookings);
+    };
   }, [loadAllBookings]);
   const loadNotifications = useCallback(async () => {
     if (!user || user.role !== 'PATIENT') return;
@@ -483,6 +499,10 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                             defaultExpanded={false}
                           />
                         </div>
+
+                        {b.deliveryMode === 'SAMPLE_PICKUP' && b.bookingStatus !== 'PENDING_PAYMENT' && b.bookingStatus !== 'CANCELLED' && (
+                          <PatientCollectorTrackingPanel bookingId={b.id} />
+                        )}
 
                         {b.latestPayment && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
