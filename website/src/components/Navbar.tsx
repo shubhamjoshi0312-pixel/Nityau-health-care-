@@ -13,7 +13,8 @@ export type AppPageRoute =
   | { page: 'PARTNER_ONBOARDING' }
   | { page: 'PRIVACY' }
   | { page: 'PATIENT_PROFILE' }
-  | { page: 'MEDICAL_RECORDS' };
+  | { page: 'MEDICAL_RECORDS' }
+  | { page: 'DOCTOR_CONSULTATIONS' };
 
 interface NavbarProps {
   currentRoute: AppPageRoute;
@@ -84,11 +85,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             <button
               type="button"
               className={`nav-link-btn ${
-                currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'DOCTOR'
-                  ? 'active'
-                  : ''
+                currentRoute.page === 'DOCTOR_CONSULTATIONS' ? 'active' : ''
               }`}
-              onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}
+              onClick={() => onNavigate({ page: 'DOCTOR_CONSULTATIONS' })}
             >
               {t('डॉक्टर', 'Doctors')}
             </button>
