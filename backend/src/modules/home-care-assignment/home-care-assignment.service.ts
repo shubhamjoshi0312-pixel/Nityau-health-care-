@@ -404,11 +404,29 @@ export class HomeCareAssignmentService {
           );
         }
 
+        if (
+          booking.serviceType !== HomeCareServiceType.STAFF_NURSE &&
+          booking.serviceType !== HomeCareServiceType.CRITICAL_CARE_NURSE &&
+          booking.serviceType !== HomeCareServiceType.ICU_NURSE
+        ) {
+          throw AppError.conflict(
+            'This assignment no longer maps to a supported verified nursing service',
+            ErrorCodes.CONFLICT
+          );
+        }
+        const expectedRoleByService: Record<HomeCareServiceType, string> = {
+          [HomeCareServiceType.STAFF_NURSE]: 'STAFF_NURSE',
+          [HomeCareServiceType.GDA]: 'GDA',
+          [HomeCareServiceType.CRITICAL_CARE_NURSE]: 'CRITICAL_CARE_NURSE',
+          [HomeCareServiceType.ICU_NURSE]: 'ICU_NURSE',
+          [HomeCareServiceType.PHYSIOTHERAPY]: 'PHYSIOTHERAPIST',
+        };
         const staffUser = await tx.user.findUnique({ where: { id: staffUserId } });
         const nurseProfile = await tx.nursingStaffProfile.findUnique({ where: { userId: staffUserId } });
         if (
           !staffUser ||
           !staffUser.isActive ||
+          staffUser.role !== expectedRoleByService[booking.serviceType] ||
           !nurseProfile ||
           nurseProfile.verificationStatus !== 'VERIFIED' ||
           !['ANM', 'GNM', 'BSC_NURSING'].includes(nurseProfile.qualification) ||
@@ -416,7 +434,7 @@ export class HomeCareAssignmentService {
           nurseProfile.policeVerificationStatus !== 'VERIFIED' ||
           !nurseProfile.registrationExpiryDate ||
           nurseProfile.registrationExpiryDate.getTime() <= Date.now() ||
-          (booking.genderPreference !== 'ANY' && nurseProfile.gender !== booking.genderPreference) ||
+          (booking.genderPreference !== 'ANY' && String(nurseProfile.gender) !== String(booking.genderPreference)) ||
           (booking.shiftType === 'NIGHT' &&
             (booking.familyMemberPresentAtNight !== true || !booking.familyPresenceConfirmedAt))
         ) {
