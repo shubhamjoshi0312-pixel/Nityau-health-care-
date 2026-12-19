@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { z } from 'zod';
-import { AuditAction, HomeCareBookingStatus } from '@prisma/client';
+import { AuditAction, HomeCareBookingStatus, Gender, NursingQualification } from '@prisma/client';
 import {
   isPrismaSerializationError,
   isPrismaUniqueConstraintError,
@@ -11,7 +11,9 @@ import {
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { UserRole } from '../../common/types/roles.enum.js';
-import { cryptoUtil } from '../../common/utils/crypto.util.js';
+import { cryptoUtil, hashDeterministicSha256, maskLicenseNumber } from '../../common/utils/crypto.util.js';
+import { googleDriveStorageProvider } from '../medical-records/google-drive-storage.provider.js';
+import { decodeAndVerifyMedicalFileBytes, sanitizeMedicalFileName } from '../medical-records/medical-records.schemas.js';
 import { generatePatientId } from '../../common/utils/patient-id.util.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { HomeCareService } from '../home-care/home-care.service.js';
@@ -1481,6 +1483,121 @@ export class AdminService {
       unreadCount: 0,
       readAt: now.toISOString(),
     };
+  }
+
+  async submitNursingStaffProfile(
+    user: { id: string; role: UserRole },
+    rawInput: unknown,
+    clientContext?: { ip?: string; userAgent?: string }
+  ) {
+    const schema = z.object({
+      gender: z.nativeEnum(Gender),
+      qualification: z.nativeEnum(NursingQualification),
+      qualificationOther: z.string().trim().max(120).optional().nullable(),
+      registrationAuthority: z.string().trim().min(3).max(160),
+      registrationNumber: z.string().trim().min(3).max(80),
+      registrationExpiryDate: z.string().datetime().or(z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/)),
+      governmentIdFile: z.object({
+        fileName: z.string().trim().min(1).max(160),
+        mimeType: z.enum(['application/pdf', 'image/png', 'image/jpeg']),
+        fileContentBase64: z.string().min(8),
+      }).strict(),
+      policeVerificationFile: z.object({
+        fileName: z.string().trim().min(1).max(160),
+        mimeType: z.enum(['application/pdf', 'image/png', 'image/jpeg']),
+        fileContentBase64: z.string().min(8),
+      }).strict(),
+    }).strict();
+    const parsed = schema.safeParse(rawInput);
+    if (!parsed.success) throw AppError.validation('Invalid nursing profile submission', parsed.error.issues);
+
+    const nursingRoles = new Set<UserRole>([
+      UserRole.STAFF_NURSE, UserRole.CRITICAL_CARE_NURSE, UserRole.ICU_NURSE,
+    ]);
+    if (!nursingRoles.has(user.role)) {
+      throw AppError.forbidden('Only registered nursing staff can submit a nursing profile', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const staffUser = await prisma.user.findUnique({ where: { id: user.id } });
+    if (!staffUser || !staffUser.isActive) throw AppError.conflict('Active nursing staff account required', ErrorCodes.CONFLICT);
+
+    const input = parsed.data;
+    if (input.qualification === NursingQualification.OTHER && !input.qualificationOther?.trim()) {
+      throw AppError.validation('Please describe the nursing qualification');
+    }
+    const expiry = new Date(input.registrationExpiryDate);
+    if (Number.isNaN(expiry.getTime())) throw AppError.validation('Invalid registration expiry date');
+    const registrationHash = hashDeterministicSha256(input.registrationNumber, 'ayuvdwar-nursing-registration');
+    const existing = await prisma.nursingStaffProfile.findUnique({ where: { userId: user.id } });
+    const duplicate = await prisma.nursingStaffProfile.findUnique({ where: { registrationNumberHash: registrationHash } });
+    if (duplicate && duplicate.userId !== user.id) {
+      throw AppError.conflict('This nursing registration number is already linked to another account', ErrorCodes.CONFLICT);
+    }
+
+    const governmentBytes = decodeAndVerifyMedicalFileBytes(input.governmentIdFile.fileContentBase64, input.governmentIdFile.mimeType);
+    const policeBytes = decodeAndVerifyMedicalFileBytes(input.policeVerificationFile.fileContentBase64, input.policeVerificationFile.mimeType);
+    const governmentDocId = crypto.randomUUID();
+    const policeDocId = crypto.randomUUID();
+    const uploaded: string[] = [];
+    try {
+      const governmentUpload = await googleDriveStorageProvider.uploadPatientDocument({
+        opaquePatientUuid: user.id,
+        documentId: governmentDocId,
+        safeFileName: sanitizeMedicalFileName('government-id-proof', input.governmentIdFile.mimeType),
+        mimeType: input.governmentIdFile.mimeType,
+        fileBuffer: governmentBytes.fileBuffer,
+        checksumSha256: governmentBytes.checksumSha256,
+      });
+      uploaded.push(governmentUpload.driveFileId);
+      const policeUpload = await googleDriveStorageProvider.uploadPatientDocument({
+        opaquePatientUuid: user.id,
+        documentId: policeDocId,
+        safeFileName: sanitizeMedicalFileName('police-verification-proof', input.policeVerificationFile.mimeType),
+        mimeType: input.policeVerificationFile.mimeType,
+        fileBuffer: policeBytes.fileBuffer,
+        checksumSha256: policeBytes.checksumSha256,
+      });
+      uploaded.push(policeUpload.driveFileId);
+
+      const data = {
+        gender: input.gender,
+        qualification: input.qualification,
+        qualificationOther: input.qualification === NursingQualification.OTHER ? input.qualificationOther!.trim() : null,
+        registrationAuthority: input.registrationAuthority,
+        registrationNumberHash: registrationHash,
+        registrationNumberMasked: maskLicenseNumber(input.registrationNumber),
+        registrationExpiryDate: expiry,
+        governmentIdStatus: 'PENDING' as const,
+        governmentIdReference: governmentUpload.driveFileId,
+        policeVerificationStatus: 'PENDING' as const,
+        policeVerificationReference: policeUpload.driveFileId,
+        verificationStatus: 'PENDING_REVIEW' as const,
+        reviewedByAdminUserId: null,
+        reviewedAt: null,
+        rejectionReason: null,
+      };
+      const saved = existing
+        ? await prisma.nursingStaffProfile.update({ where: { userId: user.id }, data })
+        : await prisma.nursingStaffProfile.create({ data: { userId: user.id, ...data } });
+      await auditService.record({
+        actorId: user.id, action: AuditAction.PARTNER_VERIFICATION_STATUS_UPDATED,
+        resourceType: 'NursingStaffProfile', resourceId: saved.id,
+        ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
+        details: { event: 'NURSING_PROFILE_SUBMITTED', verificationStatus: saved.verificationStatus },
+      });
+      return {
+        userId: saved.userId, qualification: saved.qualification,
+        registrationNumberMasked: saved.registrationNumberMasked,
+        verificationStatus: saved.verificationStatus,
+        governmentIdStatus: saved.governmentIdStatus,
+        policeVerificationStatus: saved.policeVerificationStatus,
+        submittedAt: saved.updatedAt.toISOString(),
+      };
+    } catch (error) {
+      await Promise.all(uploaded.map((driveFileId) =>
+        googleDriveStorageProvider.deletePatientDocument({ driveFileId }).catch(() => undefined)
+      ));
+      throw error;
+    }
   }
 
   async listNursingStaffProfiles(query: Record<string, unknown> = {}) {
