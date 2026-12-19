@@ -32,6 +32,12 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
     try {
       const rows = await labCollectorApi.listMyAssignments();
       setAssignments(rows);
+      try {
+        const live = await labCollectorApi.getMyAvailability();
+        setAvailability(live);
+      } catch {
+        // Keep the last known status; assignment refresh must remain available.
+      }
 
       const activeRows = rows.filter((row) => ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(row.status));
       const locations = await Promise.all(activeRows.map(async (row) => {
