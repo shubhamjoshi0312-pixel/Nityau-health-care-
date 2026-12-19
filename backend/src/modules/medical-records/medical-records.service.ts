@@ -1751,7 +1751,13 @@ export class MedicalRecordsService {
         trackingStoppedAt: null,
         booking: { patient: { userId }, deliveryMode: 'SAMPLE_PICKUP' },
       },
-      select: { id: true, pickupOtpLockedUntil: true },
+      select: {
+        id: true,
+        pickupOtpLockedUntil: true,
+        pickupOtpHmac: true,
+        pickupOtpCiphertext: true,
+        pickupOtpExpiresAt: true,
+      },
     });
     if (!assignment) {
       throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'An arrived collector assignment for this booking was not found.', 404);
@@ -1759,6 +1765,19 @@ export class MedicalRecordsService {
     const now = new Date();
     if (assignment.pickupOtpLockedUntil && assignment.pickupOtpLockedUntil > now) {
       throw new AppError(ErrorCodes.CONFLICT, 'Pickup verification is temporarily locked. Please contact support.', 429);
+    }
+    if (
+      assignment.pickupOtpHmac &&
+      assignment.pickupOtpCiphertext &&
+      assignment.pickupOtpExpiresAt &&
+      assignment.pickupOtpExpiresAt > now
+    ) {
+      return {
+        assignmentId: assignment.id,
+        pickupOtp: decryptFieldAes256Gcm(assignment.pickupOtpCiphertext),
+        expiresAt: assignment.pickupOtpExpiresAt.toISOString(),
+        channel: 'IN_APP',
+      };
     }
     const otp = crypto.randomInt(1000, 10000).toString();
     const expiresAt = new Date(now.getTime() + 5 * 60 * 1000);
@@ -1923,7 +1942,7 @@ export class MedicalRecordsService {
     if (!changed) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
     await auditService.record({
       actorId: userId,
-      action: input.status === 'SAMPLE_COLLECTED' ? AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED : AuditAction.PARTNER_PROFILE_UPDATED,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
       resourceType: 'LabCollectorAssignment',
       resourceId: assignmentId,
       details: { action: 'COLLECTOR_STATUS_UPDATED', assignmentId, status: input.status },
