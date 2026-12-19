@@ -74,7 +74,7 @@ fun StaffConsoleScreen(
   val partnerNotificationsRepository = remember(backendClient) { BackendPartnerNotificationsRepository(backendClient) }
   var showPartnerNotifications by remember { mutableStateOf(false) }
   var partnerNotifications by remember { mutableStateOf<List<RemotePatientNotificationDto>>(emptyList()) }
-  var partnerUnreadNotifications by remember { mutableIntStateOf(0) }
+  var partnerUnreadNotifications by remember { mutableStateOf(0) }
   var partnerNotificationsLoading by remember { mutableStateOf(false) }
   val isServerSessionActive =
     isServerSessionActiveOverride ?: (backendClient.isBackendConfigured && backendClient.hasActiveSessionToken())
