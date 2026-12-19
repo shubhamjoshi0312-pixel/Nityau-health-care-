@@ -171,7 +171,7 @@ export class HomeCareAssignmentService {
             ErrorCodes.CONFLICT
           );
         }
-        if (staffUser && !staffUser.isActive) {
+        if (!staffUser || !staffUser.isActive) {
           throw AppError.conflict(
             'Cannot assign a deactivated staff account to a booking',
             ErrorCodes.CONFLICT
