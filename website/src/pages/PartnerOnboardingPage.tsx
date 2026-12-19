@@ -830,8 +830,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
                         <span className={`badge ${workspace.profile.isAcceptingBookings ? 'badge-verified' : 'badge-warning'}`}>
                           {workspace.profile.isAcceptingBookings
-                            ? t('ऑनलाइन • नई बुकिंग चालू', 'ONLINE • Accepting bookings')
-                            : t('ऑफलाइन • नई बुकिंग बंद', 'OFFLINE • Bookings paused')}
+                            ? t('अपॉइंटमेंट बुकिंग चालू', 'Appointment bookings enabled')
+                            : t('अपॉइंटमेंट बुकिंग बंद', 'Appointment bookings paused')}
                         </span>
                         <button
                           type="button"
@@ -847,7 +847,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                               : t('ऑनलाइन जाएँ', 'Go Online')}
                         </button>
                         <span style={{ width: '100%', fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
-                          {t('ऑनलाइन का अर्थ है नई कंसल्टेशन बुकिंग स्वीकार करना; पहले से तय अपॉइंटमेंट रद्द नहीं होंगी।', 'Online means accepting new consultation bookings; existing confirmed appointments are not cancelled.')}
+                          {t('यह सामान्य अपॉइंटमेंट बुकिंग की सेटिंग है। लाइव वीडियो/ऑडियो परामर्श की स्थिति नीचे अलग से नियंत्रित होती है।', 'This controls regular appointment bookings. Live video/audio consultation availability is managed separately below.')}
                         </span>
                       </div>
                     )}
