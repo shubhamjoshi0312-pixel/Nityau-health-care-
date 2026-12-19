@@ -4,6 +4,16 @@ import { useLanguage } from '../context/LanguageContext';
 
 interface Props { bookingId: string; }
 
+function collectorProgressLabel(status: string, t: (hi: string, en: string) => string): string {
+  const labels: Record<string, [string, string]> = {
+    ASSIGNED: ['कलेक्टर नियुक्त', 'Collector assigned'], ACCEPTED: ['कलेक्टर ने बुकिंग स्वीकार की', 'Collector accepted'],
+    EN_ROUTE: ['कलेक्टर रास्ते में है', 'Collector is on the way'], ARRIVED: ['कलेक्टर पहुँच गया', 'Collector has arrived'],
+    SAMPLE_COLLECTED: ['सैंपल ले लिया गया', 'Sample collected'], DECLINED: ['कलेक्टर उपलब्ध नहीं', 'Collector unavailable'],
+  };
+  const label = labels[status];
+  return label ? t(label[0], label[1]) : t('स्थिति अपडेट हो रही है', 'Status updating');
+}
+
 export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) => {
   const { t } = useLanguage();
   const [tracking, setTracking] = useState<Awaited<ReturnType<typeof labCollectorApi.getPatientTracking>> | null>(null);
@@ -88,7 +98,7 @@ export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) =>
       ) : (
         <>
           <p style={{ margin: '0.45rem 0' }}>
-            <strong>{t('कलेक्टर:', 'Collector:')}</strong> {tracking.collectorName} · {tracking.status.replaceAll('_', ' ')}
+            <strong>{t('कलेक्टर:', 'Collector:')}</strong> {tracking.collectorName} · {collectorProgressLabel(tracking.status, t)}
           </p>
           {tracking.location?.latitude != null && tracking.location?.longitude != null ? (
             <div>
