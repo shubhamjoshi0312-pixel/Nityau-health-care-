@@ -225,6 +225,7 @@ fun PatientPortalScreen(
 ) {
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+  var focusedMarketplaceBookingId by remember { mutableStateOf<String?>(null) }
   val preferencesRepo = remember(context) {
     AppPreferencesRepository.getInstance(context.applicationContext)
   }
@@ -307,7 +308,6 @@ fun PatientPortalScreen(
 
   // Phase 1A Home Navigation & Service Category Focus State
   var activeHomeFocusSection by remember { mutableStateOf<PatientHomeFocusSection?>(null) }
-  var focusedMarketplaceBookingId by remember { mutableStateOf<String?>(null) }
   var activeFocusedAsset by remember { mutableStateOf<NityaAyuVisualAsset?>(null) }
   var externalMarketplaceCategoryCode by remember { mutableStateOf<String?>(null) }
   var externalMarketplaceFilterTrigger by remember { mutableStateOf(0) }
