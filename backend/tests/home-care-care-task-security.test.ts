@@ -4,6 +4,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
+import { authRateLimiter } from '../src/common/middleware/rate-limit.middleware.js';
 import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 
@@ -39,6 +40,7 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
   beforeEach(async () => {
     testPrismaAdapter.reset();
     injectTestDatabaseAdapter(testPrismaAdapter);
+    authRateLimiter.resetForTests();
     testPrismaAdapter.seedTestUser({
       id: 'nurse-uuid-1111',
       mobile: '9811122233',
@@ -221,6 +223,35 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
     assert.strictEqual(res.body.data.items[0].registrationNumberMasked, '****1111');
     assert.strictEqual('registrationNumberHash' in res.body.data.items[0], false);
     assert.strictEqual('governmentIdReference' in res.body.data.items[0], false);
+  });
+
+  test('Home Care OTP verification: rate limit blocks repeated invalid codes', async () => {
+    authRateLimiter.configureForTests({ windowMs: 60_000, maxAttempts: 2 });
+    const { assignmentId } = await setupAcceptedAssignmentOnly();
+
+    const otpRequest = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/request`)
+      .set('Authorization', `Bearer ${nurseToken}`);
+    assert.strictEqual(otpRequest.status, 200);
+
+    const first = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000000' });
+    const second = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000001' });
+    const blocked = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000002' });
+
+    assert.strictEqual(first.status, 400);
+    assert.strictEqual(second.status, 400);
+    assert.strictEqual(blocked.status, 429);
+    assert.strictEqual(blocked.body.error.code, 'RATE_LIMIT_EXCEEDED');
+    assert.ok(blocked.headers['retry-after']);
   });
 
   // OBJECTIVE 1, 2 & 3: ATTENDANCE COUPLING (IN_PROGRESS REQUIRED)
