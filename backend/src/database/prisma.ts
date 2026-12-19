@@ -327,7 +327,10 @@ export interface DatabaseClient {
       };
     }): Promise<PatientConsentEntity>;
   };
-  nursingStaffProfile: {\n    findUnique(args: { where: { userId?: string; id?: string } }): Promise<NursingStaffProfileEntity | null>;\n  };\n  homeCareBooking: {
+  nursingStaffProfile: {
+    findUnique(args: { where: { userId?: string; id?: string } }): Promise<NursingStaffProfileEntity | null>;
+  };
+  homeCareBooking: {
     findUnique(args: {
       where: { id?: string; bookingReference?: string };
     }): Promise<HomeCareBookingEntity | null>;
@@ -733,7 +736,9 @@ export const prisma: DatabaseClient = {
   get patientConsent() {
     return getActiveClient().patientConsent;
   },
-  get nursingStaffProfile() {\n    return getActiveClient().nursingStaffProfile;\n  },\n  get homeCareBooking() {
+  get nursingStaffProfile() {
+    return getActiveClient().nursingStaffProfile;
+  },\n  get homeCareBooking() {
     return getActiveClient().homeCareBooking;
   },
   get staffAvailability() {
