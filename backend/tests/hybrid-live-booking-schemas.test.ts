@@ -25,6 +25,7 @@ describe('Hybrid live collection booking request validation', () => {
       bookingMode: 'SCHEDULED',
       schedulePeriod: 'MORNING',
       scheduledDate: '2026-12-20',
+      servicePinCode: '321611',
     });
     assert.equal(parsed.success, true);
   });
