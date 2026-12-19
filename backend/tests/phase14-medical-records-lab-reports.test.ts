@@ -768,7 +768,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         partnerCategorySnapshot: PartnerCategory.LABORATORY,
         serviceCatalogId: serviceA.id,
         availabilitySlotId: slotA.id,
-        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        deliveryMode: ServiceDeliveryMode.CLINIC_OR_FACILITY,
         startDateTime: slotA.slotStartTime,
         endDateTime: slotA.slotEndTime,
         quotedBasePricePaise: 35000,
@@ -1192,7 +1192,29 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage1.body.data.sampleBarcode, 'NA-BC-90001');
     assert.ok(stage1.body.data.collectedAt);
 
-    // Barcode uniqueness: Booking 2 cannot reuse barcode NA-BC-90001 -> 409 CONFLICT
+    // Home Collection cannot be marked collected through the lab portal,
+    // even if the caller spoofs the walk-in collectionMode.
+    const homeCollectionBlocked = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'URINE',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+          collectionMode: 'LAB_WALK_IN',
+        },
+      }
+    );
+    assert.equal(homeCollectionBlocked.status, 422);
+
+    // Center Visit remains supported; duplicate barcode is then rejected normally.
+    await prisma.marketplaceBooking.update({
+      where: { id: booking2.id },
+      data: { deliveryMode: ServiceDeliveryMode.CLINIC_OR_FACILITY },
+    });
     const duplicateBarcodeRes = await sendRequest(
       baseUrl,
       'POST',
