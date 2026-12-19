@@ -69,7 +69,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
 
   const updateAvailability = async (status: 'ONLINE' | 'BUSY' | 'OFFLINE') => {
     const servicePinCodes = [...new Set(servicePinCodesText.split(',').map((pin) => pin.trim()).filter(Boolean))];
-    if (!servicePinCodes.length || servicePinCodes.some((pin) => !/^[1-9]\\d{5}$/.test(pin))) {
+    if (!servicePinCodes.length || servicePinCodes.some((pin) => !/^[1-9]\d{5}$/.test(pin))) {
       setError(t('सेवा क्षेत्र के सही 6-अंकीय PIN Code दर्ज करें।', 'Enter one or more valid 6-digit service PIN codes.'));
       return;
     }
@@ -195,7 +195,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
         </div>
         <label style={{ display: 'block', marginTop: '0.65rem' }}>
           {t('सेवा क्षेत्र के PIN Code (कॉमा लगाकर)', 'Service area PIN codes (comma separated)')}
-          <input value={servicePinCodesText} onChange={(event) => setServicePinCodesText(event.target.value.replace(/[^0-9,\\s]/g, '').slice(0, 240))} placeholder="जैसे 321611, 321612" />
+          <input value={servicePinCodesText} onChange={(event) => setServicePinCodesText(event.target.value.replace(/[^0-9,\s]/g, '').slice(0, 240))} placeholder="जैसे 321611, 321612" />
         </label>
         <label style={{ display: 'block', marginTop: '0.5rem' }}>
           {t('अनुमानित समय (मिनट)', 'Estimated arrival (minutes)')}
