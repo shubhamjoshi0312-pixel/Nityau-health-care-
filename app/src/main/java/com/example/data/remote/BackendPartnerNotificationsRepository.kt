@@ -30,8 +30,8 @@ class BackendPartnerNotificationsRepository(
                 bodyHi = item.optString("bodyHi"),
                 bodyEn = item.optString("bodyEn"),
                 targetType = item.optString("targetType").takeIf { it.isNotBlank() },
-                targetId = item.optString("targetId").takeIf(String::isNotBlank),
-                readAt = item.optString("readAt").takeIf(String::isNotBlank),
+                targetId = item.optString("targetId").takeIf { it.isNotBlank() },
+                readAt = item.optString("readAt").takeIf { it.isNotBlank() },
                 createdAt = item.optString("createdAt")
               )
             }
