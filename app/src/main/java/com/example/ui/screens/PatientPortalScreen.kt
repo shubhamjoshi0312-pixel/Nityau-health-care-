@@ -307,6 +307,7 @@ fun PatientPortalScreen(
 
   // Phase 1A Home Navigation & Service Category Focus State
   var activeHomeFocusSection by remember { mutableStateOf<PatientHomeFocusSection?>(null) }
+  var focusedMarketplaceBookingId by remember { mutableStateOf<String?>(null) }
   var activeFocusedAsset by remember { mutableStateOf<NityaAyuVisualAsset?>(null) }
   var externalMarketplaceCategoryCode by remember { mutableStateOf<String?>(null) }
   var externalMarketplaceFilterTrigger by remember { mutableStateOf(0) }
@@ -1057,6 +1058,7 @@ private fun HomeDashboardContent(
         focusedAsset = activeFocusedAsset,
         externalMarketplaceCategoryCode = externalMarketplaceCategoryCode,
         externalMarketplaceFilterTrigger = externalMarketplaceFilterTrigger,
+        focusBookingId = focusedMarketplaceBookingId,
         patientId = patientId,
         isGuest = isReadOnlyGuest,
         isHindi = isHindi,
@@ -1195,7 +1197,10 @@ private fun HomeDashboardContent(
           isServerAuthenticated = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED && !isReadOnlyGuest,
           backendClient = backendClient,
           authRepository = authRepository,
-          onOpenBookings = onExploreMarketplaceServices,
+          onOpenBookings = { bookingId ->
+            focusedMarketplaceBookingId = bookingId
+            onExploreMarketplaceServices()
+          },
           onSessionExpiredOrRevoked = onSessionExpiredOrRevoked
         )
       }
@@ -2451,7 +2456,7 @@ fun PatientNotificationsInboxCard(
   isServerAuthenticated: Boolean,
   backendClient: NityaAyuBackendClient,
   authRepository: com.example.data.remote.BackendAuthRepository?,
-  onOpenBookings: () -> Unit,
+  onOpenBookings: (String?) -> Unit,
   onSessionExpiredOrRevoked: () -> Unit
 ) {
   val repository = remember(backendClient, authRepository) {
@@ -2587,7 +2592,7 @@ fun PatientNotificationsInboxCard(
                       else -> loadError = true
                     }
                   }
-                  if (item.targetType == "MARKETPLACE_BOOKING") onOpenBookings()
+                  if (item.targetType == "MARKETPLACE_BOOKING") onOpenBookings(item.targetId)
                 }
               }
               .padding(9.dp)
@@ -2620,6 +2625,7 @@ private fun PatientDedicatedBookingScreen(
   focusedAsset: NityaAyuVisualAsset?,
   externalMarketplaceCategoryCode: String?,
   externalMarketplaceFilterTrigger: Int,
+  focusBookingId: String?,
   patientId: String,
   isGuest: Boolean,
   isHindi: Boolean,
@@ -2811,6 +2817,7 @@ private fun PatientDedicatedBookingScreen(
             defaultPincode = defaultPincode,
             externalSelectedCategoryCode = externalMarketplaceCategoryCode,
             externalFilterTrigger = externalMarketplaceFilterTrigger,
+            focusBookingId = focusBookingId,
             backendClient = backendClient,
             appSessionState = appSessionState,
             authRepository = authRepository,
