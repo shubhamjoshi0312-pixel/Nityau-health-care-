@@ -76,7 +76,7 @@ class BackendAdminNotificationsRepository(
       path = "/api/v1/admin/notifications/$safeId/read",
       requiresAuth = true,
       requestBodyJson = JSONObject(),
-      responseParser = { json -> json.optBoolean("updated", false) }
+      responseParser = { json -> json.optBoolean("isRead", false) }
     )
   }
 
@@ -94,7 +94,7 @@ class BackendAdminNotificationsRepository(
       path = "/api/v1/admin/notifications/read-all",
       requiresAuth = true,
       requestBodyJson = JSONObject(),
-      responseParser = { json -> json.optInt("updatedCount", 0).coerceAtLeast(0) }
+      responseParser = { json -> json.optInt("markedReadCount", 0).coerceAtLeast(0) }
     )
   }
 
