@@ -146,7 +146,6 @@ const patientBookingInput = z.object({
   doctorProfileId: z.string().uuid(),
   mode: z.enum(['VIDEO', 'AUDIO']),
   idempotencyKey: z.string().trim().min(12).max(120),
-  symptomsSummary: z.string().trim().max(2000).optional(),
 }).strict();
 
 /**
