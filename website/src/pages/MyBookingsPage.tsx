@@ -170,8 +170,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     if (rawOtp && !/^[0-9]{6}$/.test(rawOtp)) {
       setErrorMsg(
         t(
-          'पूर्णता OTP 6 अंकों का होना चाहिए।',
-          'Completion OTP must be a 6-digit number.'
+          'कृपया 6 अंकों का सही पुष्टि कोड दर्ज करें।',
+          'Please enter the correct 6-digit confirmation code.'
         )
       );
       return;
@@ -509,14 +509,14 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
 
                         {activeCompletionOtp && (
                           <div className="alert alert-warning" style={{ padding: '0.65rem 0.85rem', fontSize: '0.9rem' }}>
-                            <strong>{t('आपका गोपनीय 6-अंकीय सेवा पूर्णता OTP:', 'Your 6-Digit Service Completion OTP:')}</strong>{' '}
+                            <strong>{t('सेवा पूरी होने की पुष्टि का कोड:', 'Service confirmation code:')}</strong>{' '}
                             <span style={{ fontSize: '1.15rem', fontWeight: 800, letterSpacing: '0.08em' }}>
                               {activeCompletionOtp}
                             </span>
                             <div style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
                               {t(
-                                'यह OTP केवल सेवा पूरी होने पर ही साझा या दर्ज करें।',
-                                'Share or submit this OTP only after the healthcare provider has completed the service.'
+                                'यह कोड केवल सेवा पूरी होने के बाद ही साझा या दर्ज करें।',
+                                'Share or enter this code only after the healthcare provider has completed the service.'
                               )}
                             </div>
                           </div>
@@ -610,8 +610,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           >
                             <label htmlFor={`otp-${b.id}`} className="form-label" style={{ fontSize: '0.88rem' }}>
                               {t(
-                                'सेवा पूर्णता की पुष्टि करें (6-अंकीय OTP वैकल्पिक या प्रत्यक्ष पुष्टि)',
-                                'Confirm Service Completion (6-Digit OTP or Direct Patient Confirmation)'
+                                'सेवा पूरी होने की पुष्टि करें (6 अंकों का कोड या सीधे पुष्टि)',
+                                'Confirm service completion (6-digit code or direct confirmation)'
                               )}
                             </label>
                             <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -627,7 +627,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                                     [b.id]: e.target.value.replace(/[^0-9]/g, ''),
                                   }))
                                 }
-                                placeholder="6-digit OTP"
+                                placeholder="6-digit confirmation code"
                               />
                               <button
                                 type="button"
