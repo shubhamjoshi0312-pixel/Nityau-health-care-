@@ -79,7 +79,7 @@ private fun patientVerificationStatusLabel(status: String, isHindi: Boolean): St
  * 6. View booking status & history, submit Manual UTR payments (`PAYMENT_PENDING_VERIFICATION` until
  *    Finance Admin verification), and view patient-only 6-digit Completion OTP or confirm completion.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PatientMarketplaceSection(
   patientId: String,
