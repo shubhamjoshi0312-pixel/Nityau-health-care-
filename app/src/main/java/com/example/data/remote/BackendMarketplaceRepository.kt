@@ -167,6 +167,17 @@ data class RemoteMarketplaceCatalogItemDto(
   val availableSlots: List<RemotePartnerAvailabilitySlotDto>
 )
 
+data class RemoteLabCollectionAvailabilityDto(
+  val partnerProfileId: String,
+  val status: String,
+  val canInstant: Boolean,
+  val canSchedule: Boolean,
+  val onlineStaffCount: Int,
+  val busyStaffCount: Int,
+  val etaMinutes: Int?,
+  val freeInMinutes: Int?
+)
+
 data class RemoteMarketplacePaymentDto(
   val id: String,
   val bookingId: String,
@@ -200,6 +211,9 @@ data class RemoteMarketplaceBookingDto(
   val serviceCatalogId: String,
   val availabilitySlotId: String,
   val deliveryMode: String,
+  val bookingMode: String = "SCHEDULED",
+  val schedulePeriod: String? = null,
+  val scheduledDate: String? = null,
   val startDateTime: String,
   val endDateTime: String,
   val quotedBasePricePaise: Long,
@@ -308,7 +322,11 @@ data class CreateMarketplaceBookingInput(
   val idempotencyKey: String = "mp_bk_${UUID.randomUUID()}",
   val partnerProfileId: String,
   val serviceCatalogId: String,
-  val availabilitySlotId: String,
+  val availabilitySlotId: String? = null,
+  val bookingMode: String = "SCHEDULED",
+  val servicePinCode: String? = null,
+  val schedulePeriod: String? = null,
+  val scheduledDate: String? = null,
   val patientAddress: String? = null,
   val clinicalNotes: String? = null
 )
@@ -561,6 +579,9 @@ class BackendMarketplaceRepository(
         serviceCatalogId = json.optString("serviceCatalogId", ""),
         availabilitySlotId = json.optString("availabilitySlotId", ""),
         deliveryMode = json.optString("deliveryMode", "HOME_VISIT"),
+        bookingMode = json.optString("bookingMode", "SCHEDULED"),
+        schedulePeriod = json.optString("schedulePeriod").takeIf { it.isNotBlank() && it != "null" },
+        scheduledDate = json.optString("scheduledDate").takeIf { it.isNotBlank() && it != "null" },
         startDateTime = json.optString("startDateTime", ""),
         endDateTime = json.optString("endDateTime", ""),
         quotedBasePricePaise = json.optLong("quotedBasePricePaise", 0L),
@@ -836,7 +857,11 @@ class BackendMarketplaceRepository(
       put("idempotencyKey", input.idempotencyKey.trim())
       put("partnerProfileId", input.partnerProfileId.trim())
       put("serviceCatalogId", input.serviceCatalogId.trim())
-      put("availabilitySlotId", input.availabilitySlotId.trim())
+      input.availabilitySlotId?.takeIf { it.isNotBlank() }?.let { put("availabilitySlotId", it.trim()) }
+      put("bookingMode", input.bookingMode)
+      input.servicePinCode?.takeIf { it.isNotBlank() }?.let { put("servicePinCode", it.trim()) }
+      input.schedulePeriod?.takeIf { it.isNotBlank() }?.let { put("schedulePeriod", it) }
+      input.scheduledDate?.takeIf { it.isNotBlank() }?.let { put("scheduledDate", it) }
       if (!input.patientAddress.isNullOrBlank()) {
         put("patientAddress", input.patientAddress.trim())
       }
@@ -850,6 +875,34 @@ class BackendMarketplaceRepository(
       requiresAuth = true,
       requestBodyJson = body,
       responseParser = ::parseMarketplaceBookingJson
+    )
+  }
+
+  suspend fun getLabCollectionAvailability(pincode: String): BackendApiResult<List<RemoteLabCollectionAvailabilityDto>> {
+    checkProtectedSessionGuard()?.let { return it }
+    require(pincode.matches(Regex("^[1-9]\\\\d{5}$"))) { "A valid six-digit PIN code is required." }
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/patient/lab-collection/availability?pincode=${java.net.URLEncoder.encode(pincode, "UTF-8")}",
+      requiresAuth = true,
+      responseParser = { json ->
+        val rows = json.optJSONArray("items") ?: json.optJSONArray("data") ?: org.json.JSONArray()
+        buildList {
+          for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            add(RemoteLabCollectionAvailabilityDto(
+              partnerProfileId = row.optString("partnerProfileId"),
+              status = row.optString("status", "OFFLINE"),
+              canInstant = row.optBoolean("canInstant", false),
+              canSchedule = row.optBoolean("canSchedule", false),
+              onlineStaffCount = row.optInt("onlineStaffCount", 0),
+              busyStaffCount = row.optInt("busyStaffCount", 0),
+              etaMinutes = if (row.isNull("etaMinutes")) null else row.optInt("etaMinutes"),
+              freeInMinutes = if (row.isNull("freeInMinutes")) null else row.optInt("freeInMinutes")
+            ))
+          }
+        }
+      }
     )
   }
 
