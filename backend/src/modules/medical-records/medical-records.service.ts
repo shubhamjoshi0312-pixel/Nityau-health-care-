@@ -1563,7 +1563,7 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only authenticated patients can check home collection availability.', 403);
     }
     const pinCode = typeof rawPinCode === 'string' ? rawPinCode.trim() : '';
-    if (!/^[1-9]\\d{5}$/.test(pinCode)) {
+    if (!/^[1-9]\d{5}$/.test(pinCode)) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'A valid six-digit Indian PIN code is required.', 400);
     }
     const now = new Date();
