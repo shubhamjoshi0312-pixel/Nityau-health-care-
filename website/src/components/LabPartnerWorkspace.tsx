@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { labPartnerApi, type LabEligibleBooking, type LabMasterTest, type LabSampleType, type LabTestSelection } from '../api/lab-partner.api';
 import { partnerApi } from '../api/partner.api';
+import { LabCollectorAssignmentPanel } from './LabCollectorAssignmentPanel';
 import type { PartnerWorkspaceOverview } from '../api/types';
 import { useLanguage } from '../context/LanguageContext';
 import { formatPaiseToInr } from '../i18n/translations';
 
-type Tab = 'bookings' | 'services' | 'slots' | 'earnings';
+type Tab = 'bookings' | 'services' | 'slots' | 'earnings' | 'collectors';
 type SlotDraft = { start: string; end: string };
 
 type LabSampleNextStatus = 'SAMPLE_COLLECTED' | 'RECEIVED_AT_LAB' | 'PROCESSING';
@@ -418,6 +419,7 @@ export const LabPartnerWorkspace: React.FC = () => {
     { id: 'services', hi: 'टेस्ट और कीमतें', en: 'Services', count: selections.length },
     { id: 'slots', hi: 'समय स्लॉट', en: 'Time Slots', count: workspace?.availabilitySlots.length ?? 0 },
     { id: 'earnings', hi: 'कमाई और पेआउट', en: 'Earnings & Payout', count: workspace?.payoutRequests.length ?? 0 },
+    { id: 'collectors', hi: 'कलेक्टर', en: 'Collectors', count: eligibleBookings.filter((booking) => booking.deliveryMode === 'SAMPLE_PICKUP').length },
   ];
 
   if (busy && !workspace) return <div className="card"><p>{t('लैब पोर्टल लोड हो रहा है...', 'Loading lab workspace...')}</p></div>;
@@ -556,6 +558,18 @@ export const LabPartnerWorkspace: React.FC = () => {
           </div>
           {uploadedReports.length > 0 && <div style={{ marginTop: '1.25rem' }}><h4>{t('हाल में अपलोड की गई रिपोर्ट', 'Recently uploaded reports')}</h4>{uploadedReports.slice(0, 10).map((item: any) => <p key={item.id}>{item.patientFullName} · {item.title} · {item.reportDate}</p>)}</div>}
         </section>
+      )}
+
+      {tab === 'collectors' && (
+        <LabCollectorAssignmentPanel
+          bookings={eligibleBookings.map((booking) => ({
+            bookingId: booking.bookingId,
+            deliveryMode: booking.deliveryMode,
+            patientFullName: booking.patientFullName,
+            serviceTitle: booking.serviceTitle,
+          }))}
+          onRefresh={() => void loadAll()}
+        />
       )}
 
       {tab === 'services' && (
