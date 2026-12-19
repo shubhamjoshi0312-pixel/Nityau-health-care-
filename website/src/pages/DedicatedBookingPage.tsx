@@ -821,7 +821,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 )}
 
                 <div className="form-group">
-                  <label className="form-label">{t('1. अपनी वर्तमान लोकेशन जोड़ें (वैकल्पिक)', '1. Add Your Current Location (Optional)')}</label>
+                  <label className="form-label">{t('1. लाइव लोकेशन पिन जोड़ें (या पूरा पता लिखें)', '1. Add Live Location Pin (or enter full address)')}</label>
                   <button
                     type="button"
                     className="btn btn-outline"
