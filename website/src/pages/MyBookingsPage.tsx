@@ -69,6 +69,21 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
 
   useEffect(() => {
     void loadAllBookings();
+    // Keep the patient booking timeline current while this screen is open.
+    // Also refresh immediately when the user returns to the app/browser tab.
+    const refreshBookings = () => {
+      if (document.visibilityState === 'visible') {
+        void loadAllBookings();
+      }
+    };
+    const interval = window.setInterval(refreshBookings, 20_000);
+    window.addEventListener('focus', refreshBookings);
+    document.addEventListener('visibilitychange', refreshBookings);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshBookings);
+      document.removeEventListener('visibilitychange', refreshBookings);
+    };
   }, [loadAllBookings]);
   const loadNotifications = useCallback(async () => {
     if (!user || user.role !== 'PATIENT') return;
