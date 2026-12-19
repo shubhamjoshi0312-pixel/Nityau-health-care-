@@ -2,7 +2,7 @@ import { test, describe, before } from 'node:test';
 import assert from 'node:assert';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { matchesConsultationIdempotencyReplay, shouldExpireUnpaidConsultation } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
+import { canJoinConsultationRoom, matchesConsultationIdempotencyReplay, shouldExpireUnpaidConsultation } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
@@ -53,6 +53,20 @@ describe('Doctor live consultation access boundaries', () => {
       ...original,
       patientId: 'patient-2',
     }), false);
+  });
+
+  test('LiveKit room access is limited to the patient or assigned doctor after acceptance', () => {
+    const consultation = {
+      patientId: 'patient-1',
+      doctorUserId: 'doctor-user-1',
+      status: 'ACCEPTED',
+    };
+    assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'patient-1', role: UserRole.PATIENT }), true);
+    assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'doctor-user-1', role: UserRole.DOCTOR }), true);
+    assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'other-patient', role: UserRole.PATIENT }), false);
+    assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'other-doctor', role: UserRole.DOCTOR }), false);
+    assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'patient-1', role: UserRole.PATIENT === 'PATIENT' ? UserRole.SUPER_ADMIN : UserRole.PATIENT }), false);
+    assert.strictEqual(canJoinConsultationRoom({ ...consultation, status: 'RINGING' }, { id: 'patient-1', role: UserRole.PATIENT }), false);
   });
 
   test('only expired unpaid consultation intents are eligible for lazy expiry', () => {
