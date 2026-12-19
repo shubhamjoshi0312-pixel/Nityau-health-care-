@@ -2371,7 +2371,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     clearNode(container);
     try {
       const result = await apiRequest('/api/v1/admin/lab-staff/pending');
-      const items = result && Array.isArray(result.items) ? result.items : [];
+      const items = Array.isArray(result) ? result : [];
       if (!items.length) {
         container.appendChild(el('div', 'empty-state', 'No lab collector requests are waiting for approval.'));
         return;
