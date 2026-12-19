@@ -1109,20 +1109,30 @@ export class MarketplaceService {
           );
         }
 
-        const approvedCollectorCount = await tx.labPartnerStaff.count({
+        const approvedHomeCollectionTestCount = await tx.partnerLabTestSelection.count({
           where: {
             partnerProfileId: existing.id,
-            isActive: true,
-            approvedAt: { not: null },
-            user: { isActive: true, role: UserRole.PHLEBOTOMIST },
+            status: LabTestSelectionStatus.APPROVED,
+            deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+            basePricePaise: { gt: 0 },
           },
         });
-        if (approvedCollectorCount === 0) {
-          throw new AppError(
-            'Approve at least one active phlebotomist before accepting home collection bookings.',
-            409,
-            ErrorCodes.CONFLICT
-          );
+        if (approvedHomeCollectionTestCount > 0) {
+          const approvedCollectorCount = await tx.labPartnerStaff.count({
+            where: {
+              partnerProfileId: existing.id,
+              isActive: true,
+              approvedAt: { not: null },
+              user: { isActive: true, role: UserRole.PHLEBOTOMIST },
+            },
+          });
+          if (approvedCollectorCount === 0) {
+            throw new AppError(
+              'Approve at least one active phlebotomist before accepting home collection bookings.',
+              409,
+              ErrorCodes.CONFLICT
+            );
+          }
         }
       }
 
