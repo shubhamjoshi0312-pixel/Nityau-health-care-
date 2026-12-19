@@ -30,6 +30,40 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const { t, tb } = useLanguage();
   const meta = DEDICATED_SERVICES[serviceKey];
 
+  const bookingStatusLabel = (status: string) => {
+    const labels: Record<string, [string, string]> = {
+      PENDING_PAYMENT: ['भुगतान बाकी है', 'Payment required'],
+      PAYMENT_SUBMITTED_AWAITING_VERIFICATION: ['भुगतान की जाँच हो रही है', 'Payment is being checked'],
+      CONFIRMED: ['बुकिंग पक्की हो गई है', 'Booking confirmed'],
+      PARTNER_ACCEPTED: ['सेवा प्रदाता ने बुकिंग स्वीकार कर ली है', 'Provider accepted the booking'],
+      IN_PROGRESS: ['सेवा जारी है', 'Service in progress'],
+      SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['सेवा पूरी — आपकी पुष्टि बाकी है', 'Service completed — your confirmation is needed'],
+      COMPLETED: ['सेवा पूरी हो गई है', 'Service completed'],
+      CANCELLED_BY_PATIENT: ['बुकिंग रद्द कर दी गई है', 'Booking cancelled'],
+      CANCELLED_BY_PARTNER: ['सेवा प्रदाता ने बुकिंग रद्द की है', 'Provider cancelled the booking'],
+      EXPIRED_UNPAID: ['भुगतान का समय समाप्त हो गया', 'Payment window expired'],
+      REFUND_PENDING: ['रिफंड की प्रक्रिया जारी है', 'Refund in progress'],
+      REFUNDED: ['रिफंड पूरा हो गया है', 'Refund completed'],
+    };
+    const pair = labels[status];
+    return pair ? t(pair[0], pair[1]) : t('स्थिति अपडेट हो रही है', 'Status is being updated');
+  };
+  const paymentStatusLabel = (status: string) => {
+    const labels: Record<string, [string, string]> = {
+      UNPAID: ['भुगतान बाकी है', 'Payment due'],
+      PAYMENT_PENDING_VERIFICATION: ['भुगतान की जाँच हो रही है', 'Payment is being checked'],
+      PAID_VERIFIED: ['भुगतान की पुष्टि हो गई है', 'Payment verified'],
+      CAPTURED_VERIFIED: ['भुगतान की पुष्टि हो गई है', 'Payment verified'],
+      PAYMENT_FAILED: ['भुगतान सफल नहीं हुआ', 'Payment unsuccessful'],
+      PAYMENT_REJECTED: ['भुगतान की पुष्टि नहीं हो सकी', 'Payment could not be verified'],
+      REFUND_PENDING: ['रिफंड की प्रक्रिया जारी है', 'Refund in progress'],
+      REFUNDED: ['रिफंड पूरा हो गया है', 'Refund completed'],
+    };
+    const pair = labels[status];
+    return pair ? t(pair[0], pair[1]) : t('भुगतान की स्थिति अपडेट हो रही है', 'Payment status is being updated');
+  };
+
+
   const [pincodeFilter, setPincodeFilter] = useState('321611');
   const [deliveryModeFilter, setDeliveryModeFilter] = useState<ServiceDeliveryMode | ''>('');
   const [keywordFilter, setKeywordFilter] = useState('');
@@ -430,10 +464,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 ✓ {t('बुकिंग सफलतापूर्वक दर्ज हो गई है!', 'Booking Created Successfully!')}
               </h3>
               <p style={{ margin: '0 0 0.5rem' }}>
-                <strong>{t('स्थिति (Status):', 'Booking Status:')}</strong> {getFriendlyBookingStatus(createdBooking.bookingStatus, language !== 'EN')}
+                <strong>{t('स्थिति (Status):', 'Booking Status:')}</strong> {bookingStatusLabel(createdBooking.bookingStatus)}
                 <br />
                 <strong>{t('भुगतान स्थिति (Payment Status):', 'Payment Status:')}</strong>{' '}
-                {getFriendlyPaymentStatus(createdBooking.paymentStatus, language !== 'EN')}
+                {paymentStatusLabel(createdBooking.paymentStatus)}
                 <br />
                 <strong>{t('कुल शुल्क (Total Amount):', 'Gross Total:')}</strong>{' '}
                 {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
