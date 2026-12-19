@@ -1829,8 +1829,17 @@ export class MedicalRecordsService {
         location: { ...location, recordedAt: assignment.patientLocationRecordedAt.toISOString() },
       };
     } catch {
-      await prisma.labCollectorAssignment!.update({
-        where: { id: assignmentId },
+      // Clear only the exact unreadable snapshot we fetched. A concurrent patient GPS
+      // update must not be erased by cleanup for an older ciphertext.
+      await prisma.labCollectorAssignment!.updateMany({
+        where: {
+          id: assignmentId,
+          patientLocationConsentAt: assignment.patientLocationConsentAt,
+          status: assignment.status,
+          trackingStoppedAt: null,
+          patientLocationCiphertext: assignment.patientLocationCiphertext,
+          patientLocationRecordedAt: assignment.patientLocationRecordedAt,
+        },
         data: { patientLocationCiphertext: null, patientLocationRecordedAt: null },
       });
       return { assignmentId, locationSharing: 'NOT_AVAILABLE', location: null };
