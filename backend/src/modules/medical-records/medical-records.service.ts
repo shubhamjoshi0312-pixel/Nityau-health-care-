@@ -1725,12 +1725,19 @@ export class MedicalRecordsService {
     }
     const input = parseOrThrowMedicalValidation(patientCollectorLocationConsentSchema, rawBody);
     const now = new Date();
-    await prisma.labCollectorAssignment!.update({
-      where: { id: booking.labCollectorAssignment.id },
+    const consentUpdated = await prisma.labCollectorAssignment!.updateMany({
+      where: {
+        id: booking.labCollectorAssignment.id,
+        status: { in: ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
+        trackingStoppedAt: null,
+      },
       data: input.granted
         ? { patientLocationConsentAt: now }
         : { patientLocationConsentAt: null, patientLocationCiphertext: null, patientLocationRecordedAt: null },
     });
+    if (consentUpdated.count !== 1) {
+      throw new AppError(ErrorCodes.CONFLICT, 'Collector assignment changed. Refresh and try again.', 409);
+    }
     await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: booking.labCollectorAssignment.id, details: { action: input.granted ? 'PATIENT_LOCATION_CONSENT_GRANTED' : 'PATIENT_LOCATION_CONSENT_REVOKED', bookingId } });
     return { bookingId, locationSharing: input.granted ? 'CONSENTED' : 'REVOKED' };
   }
