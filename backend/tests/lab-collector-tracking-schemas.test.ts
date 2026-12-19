@@ -6,6 +6,7 @@ import {
   collectorAssignmentStatusSchema,
   collectorPickupOtpVerificationSchema,
   collectorLiveAvailabilitySchema,
+  collectorSpecimenScanSchema,
   collectorLocationConsentSchema,
   collectorLocationUpdateSchema,
   patientCollectorLocationConsentSchema,
@@ -86,6 +87,21 @@ describe('Lab collector tracking request validation', () => {
     }).success, false);
     assert.equal(collectorLiveAvailabilitySchema.safeParse({
       status: 'ONLINE', servicePinCodes: ['321611'],
+    }).success, false);
+  });
+
+  it('validates unique vial barcode input and specimen type', () => {
+    assert.equal(collectorSpecimenScanSchema.safeParse({
+      barcode: 'AYU-10245-01',
+      specimenType: 'EDTA',
+    }).success, true);
+    assert.equal(collectorSpecimenScanSchema.safeParse({
+      barcode: 'short',
+      specimenType: 'EDTA',
+    }).success, false);
+    assert.equal(collectorSpecimenScanSchema.safeParse({
+      barcode: 'AYU-10245-02',
+      specimenType: 'INVALID',
     }).success, false);
   });
 
