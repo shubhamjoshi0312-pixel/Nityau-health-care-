@@ -235,12 +235,12 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
               Text(if (isHindi) "सैंपल लिया गया। हर वायल का बारकोड अलग से जोड़ें।" else "Sample collected. Link each vial barcode separately.")
               OutlinedTextField(
                 value = barcode,
-                onValueChange = { raw -> specimenBarcodeInputs = specimenBarcodeInputs + (row.id to raw.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64)) },
+                onValueChange = { raw -> specimenBarcodeInputs = specimenBarcodeInputs + (row.id to raw.filter { ch -> ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '-' || ch == '_' }.take(64)) },
                 label = { Text(if (isHindi) "वायल बारकोड स्कैन करें" else "Scan vial barcode") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
               )
-              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("EDTA", "SERUM", "FLUORIDE", "URINE", "OTHER").forEach { type ->
                   FilterChip(
                     selected = specimenType == type,
