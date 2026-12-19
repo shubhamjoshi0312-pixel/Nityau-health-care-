@@ -4,6 +4,7 @@ import {
   assignLabCollectorSchema,
   collectorAssignmentDecisionSchema,
   collectorAssignmentStatusSchema,
+  collectorPickupOtpVerificationSchema,
   collectorLocationConsentSchema,
   collectorLocationUpdateSchema,
   patientCollectorLocationConsentSchema,
@@ -65,8 +66,15 @@ describe('Lab collector tracking request validation', () => {
     assert.equal(collectorAssignmentDecisionSchema.safeParse({ accept: 'true' }).success, false);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'EN_ROUTE' }).success, true);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'ARRIVED' }).success, true);
-    assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'SAMPLE_COLLECTED' }).success, true);
+    assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'SAMPLE_COLLECTED' }).success, false);
     assert.equal(collectorAssignmentStatusSchema.safeParse({ status: 'COMPLETED' }).success, false);
+  });
+
+  it('requires an exact four-digit in-app pickup code', () => {
+    assert.equal(collectorPickupOtpVerificationSchema.safeParse({ otp: '4827' }).success, true);
+    assert.equal(collectorPickupOtpVerificationSchema.safeParse({ otp: '827' }).success, false);
+    assert.equal(collectorPickupOtpVerificationSchema.safeParse({ otp: '48270' }).success, false);
+    assert.equal(collectorPickupOtpVerificationSchema.safeParse({ otp: '48A7' }).success, false);
   });
 
   it('requires a UUID when assigning a lab collector membership', () => {
