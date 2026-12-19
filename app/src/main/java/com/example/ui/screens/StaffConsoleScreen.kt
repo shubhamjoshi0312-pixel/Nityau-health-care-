@@ -276,8 +276,7 @@ fun StaffConsoleScreen(
           staffRole = staffRole,
           isHindi = isHindi,
           backendClient = backendClient,
-          onSessionExpired = { onLogout() },
-          focusBookingId = focusPartnerBookingId
+          onSessionExpired = { onLogout() }
         )
       }
 
@@ -287,7 +286,8 @@ fun StaffConsoleScreen(
           staffRole = staffRole,
           isHindi = isHindi,
           backendClient = backendClient,
-          onSessionExpired = { onLogout() }
+          onSessionExpired = { onLogout() },
+          focusBookingId = focusPartnerBookingId
         )
       }
 
