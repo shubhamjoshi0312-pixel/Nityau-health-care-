@@ -3033,7 +3033,10 @@ export class MarketplaceService {
         const financeAdmins = await prisma.user.findMany({
           where: {
             isActive: true,
-            role: { in: [UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN] },
+            OR: [
+              { role: UserRole.SUPER_ADMIN },
+              { role: UserRole.FINANCE_ADMIN },
+            ],
           },
           select: { id: true },
         });
