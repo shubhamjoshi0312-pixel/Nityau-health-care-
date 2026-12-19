@@ -35,7 +35,7 @@ import {
   uploadPatientMedicalRecordSchema,
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
-import { hasCompletedLabSampleProcessingCycle, isAllowedLabSampleTransition } from './lab-sample-workflow.js';
+import { hasCompletedLabSampleProcessingCycle, isAllowedLabSampleTransition, resolveLabCollectionMode } from './lab-sample-workflow.js';
 
 const ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES = new Set<PartnerCategory>([
   PartnerCategory.DOCTOR,
@@ -1366,10 +1366,14 @@ export class MedicalRecordsService {
         );
       }
       const resolvedSampleType = input.sampleType ?? existingSample?.sampleType;
-      const expectedCollectionMode =
-        currentBooking.deliveryMode === 'CLINIC_OR_FACILITY'
-          ? 'LAB_WALK_IN'
-          : 'HOME_COLLECTION';
+      const expectedCollectionMode = resolveLabCollectionMode(String(currentBooking.deliveryMode));
+      if (!expectedCollectionMode) {
+        throw new AppError(
+          ErrorCodes.VALIDATION_ERROR,
+          'This booking has an unsupported laboratory collection delivery mode.',
+          422
+        );
+      }
       if (input.collectionMode && input.collectionMode !== expectedCollectionMode) {
         throw new AppError(
           ErrorCodes.VALIDATION_ERROR,
