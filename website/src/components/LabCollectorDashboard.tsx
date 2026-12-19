@@ -69,12 +69,11 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
     finally { setBusyId(null); }
   };
 
-  const updateStatus = async (assignmentId: string, status: 'EN_ROUTE' | 'ARRIVED' | 'SAMPLE_COLLECTED') => {
+  const updateStatus = async (assignmentId: string, status: 'EN_ROUTE' | 'ARRIVED') => {
     setBusyId(assignmentId); setError(''); setNotice('');
     try {
       await medicalRecordsApi.updateCollectorAssignmentStatus(assignmentId, status);
-      if (status === 'SAMPLE_COLLECTED' && sharingAssignmentId === assignmentId) setSharingAssignmentId(null);
-      setNotice(status === 'EN_ROUTE' ? t('आप रास्ते में हैं।', 'You are now en route.') : status === 'ARRIVED' ? t('मरीज के स्थान पर पहुँचने की स्थिति अपडेट हो गई।', 'Arrival status updated.') : t('सैंपल कलेक्शन पूरा हुआ। GPS tracking बंद कर दी गई।', 'Sample collection completed. GPS tracking stopped.'));
+      setNotice(status === 'EN_ROUTE' ? t('आप रास्ते में हैं।', 'You are now en route.') : t('मरीज के स्थान पर पहुँचने की स्थिति अपडेट हो गई।', 'Arrival status updated.'));
       await refresh();
     } catch (err) { setError(err instanceof ApiClientError ? err.message : t('स्थिति अपडेट नहीं हुई।', 'Could not update assignment status.')); }
     finally { setBusyId(null); }
@@ -138,7 +137,6 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                     {assignment.status === 'ACCEPTED' && <button type="button" className="btn btn-primary" disabled={busyId === assignment.id} onClick={() => void updateStatus(assignment.id, 'EN_ROUTE')}>{t('रास्ते में हूँ', 'Start route')}</button>}
                     {assignment.status === 'EN_ROUTE' && <button type="button" className="btn btn-primary" disabled={busyId === assignment.id} onClick={() => void updateStatus(assignment.id, 'ARRIVED')}>{t('पहुँच गया', 'Arrived')}</button>}
-                    {assignment.status === 'ARRIVED' && <button type="button" className="btn btn-primary" disabled={busyId === assignment.id} onClick={() => void updateStatus(assignment.id, 'SAMPLE_COLLECTED')}>{t('सैंपल ले लिया', 'Sample collected')}</button>}
                     {!sharingAssignmentId || sharingAssignmentId !== assignment.id ? (
                       <button type="button" className="btn btn-outline" disabled={busyId === assignment.id} onClick={() => void enableLocation(assignment.id)}>{t('अपनी GPS लोकेशन साझा करें', 'Share my GPS location')}</button>
                     ) : (
