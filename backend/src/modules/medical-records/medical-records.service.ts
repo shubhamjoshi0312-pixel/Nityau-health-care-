@@ -33,6 +33,7 @@ import {
   collectorLocationConsentSchema,
   collectorAssignmentStatusSchema,
   collectorPickupOtpVerificationSchema,
+  collectorLiveAvailabilitySchema,
   patientCollectorLocationConsentSchema,
   patientPickupLocationUpdateSchema,
   decodeAndVerifyMedicalFileBytes,
@@ -1460,6 +1461,167 @@ export class MedicalRecordsService {
       details: { action: approved ? 'ADMIN_APPROVED_LAB_COLLECTOR' : 'ADMIN_REJECTED_LAB_COLLECTOR', partnerProfileId: membership.partnerProfileId },
     });
     return { id: updated.id, isActive: updated.isActive, approvedAt: updated.approvedAt?.toISOString() ?? null };
+  }
+
+  async getMyCollectorAvailability(userId: string, role: UserRole) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only an approved phlebotomist can view collector availability.', 403);
+    }
+    const membership = await prisma.labPartnerStaff!.findFirst({
+      where: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+      select: { id: true },
+    });
+    if (!membership) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'An active, approved lab membership is required.', 403);
+    }
+    const row = await prisma.labCollectorAvailability!.findUnique({ where: { staffMembershipId: membership.id } });
+    return row ? {
+      status: row.status,
+      servicePinCodes: row.servicePinCodes,
+      serviceRadiusKm: row.serviceRadiusKm,
+      etaMinutes: row.etaMinutes,
+      availableAt: row.availableAt?.toISOString?.() ?? null,
+      lastHeartbeatAt: row.lastHeartbeatAt?.toISOString?.() ?? null,
+    } : {
+      status: 'OFFLINE',
+      servicePinCodes: [],
+      serviceRadiusKm: 10,
+      etaMinutes: null,
+      availableAt: null,
+      lastHeartbeatAt: null,
+    };
+  }
+
+  async updateMyCollectorAvailability(userId: string, role: UserRole, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only an approved phlebotomist can change collector availability.', 403);
+    }
+    const input = parseOrThrowMedicalValidation(collectorLiveAvailabilitySchema, rawBody);
+    const membership = await prisma.labPartnerStaff!.findFirst({
+      where: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+      select: { id: true },
+    });
+    if (!membership) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'An active, approved lab membership is required.', 403);
+    }
+    if (input.status === 'ONLINE' && input.etaMinutes == null) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Provide an arrival estimate before going online.', 422);
+    }
+    const now = new Date();
+    const data = {
+      status: input.status,
+      servicePinCodes: [...new Set(input.servicePinCodes)],
+      serviceRadiusKm: input.serviceRadiusKm,
+      etaMinutes: input.status === 'OFFLINE' ? null : (input.etaMinutes ?? null),
+      availableAt: input.status === 'BUSY' && input.etaMinutes != null
+        ? new Date(now.getTime() + input.etaMinutes * 60_000)
+        : null,
+      lastHeartbeatAt: now,
+    };
+    const existing = await prisma.labCollectorAvailability!.findUnique({ where: { staffMembershipId: membership.id } });
+    const row = existing
+      ? await prisma.labCollectorAvailability!.update({ where: { id: existing.id }, data })
+      : await prisma.labCollectorAvailability!.create({ data: { staffMembershipId: membership.id, ...data } });
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: 'LabCollectorAvailability',
+      resourceId: row.id,
+      details: { action: 'COLLECTOR_LIVE_AVAILABILITY_UPDATED', status: input.status, servicePinCodeCount: data.servicePinCodes.length },
+    });
+    return {
+      status: row.status,
+      servicePinCodes: row.servicePinCodes,
+      serviceRadiusKm: row.serviceRadiusKm,
+      etaMinutes: row.etaMinutes,
+      availableAt: row.availableAt?.toISOString?.() ?? null,
+      lastHeartbeatAt: row.lastHeartbeatAt?.toISOString?.() ?? null,
+    };
+  }
+
+  async heartbeatMyCollectorAvailability(userId: string, role: UserRole) {
+    if (role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only an approved phlebotomist can send an availability heartbeat.', 403);
+    }
+    const membership = await prisma.labPartnerStaff!.findFirst({
+      where: { userId, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+      select: { id: true },
+    });
+    if (!membership) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'An active, approved lab membership is required.', 403);
+    }
+    const now = new Date();
+    const result = await prisma.labCollectorAvailability!.updateMany({
+      where: { staffMembershipId: membership.id, status: { in: ['ONLINE', 'BUSY'] } },
+      data: { lastHeartbeatAt: now },
+    });
+    return { heartbeatAccepted: result.count === 1, recordedAt: now.toISOString() };
+  }
+
+  async getLabCollectionAvailabilityForPatient(userId: string, role: UserRole, rawPinCode: unknown) {
+    if (role !== UserRole.PATIENT) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only authenticated patients can check home collection availability.', 403);
+    }
+    const pinCode = typeof rawPinCode === 'string' ? rawPinCode.trim() : '';
+    if (!/^[1-9]\\d{5}$/.test(pinCode)) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'A valid six-digit Indian PIN code is required.', 400);
+    }
+    const now = new Date();
+    const heartbeatCutoff = new Date(now.getTime() - 90_000);
+    const rows = await prisma.labCollectorAvailability!.findMany({
+      where: {
+        servicePinCodes: { has: pinCode },
+        staffMembership: {
+          isActive: true,
+          approvedAt: { not: null },
+          user: { isActive: true, role: UserRole.PHLEBOTOMIST },
+          partnerProfile: {
+            verificationStatus: 'VERIFIED_APPROVED',
+            isPubliclyListed: true,
+            licenseExpiryDate: { gt: now },
+          },
+        },
+      },
+      include: {
+        staffMembership: {
+          include: { partnerProfile: { select: { id: true, isAcceptingBookings: true } } },
+        },
+      },
+    });
+    const grouped = new Map<string, { partnerProfileId: string; labAccepting: boolean; online: number; busy: number; etaMinutes: number | null; freeInMinutes: number | null }>();
+    for (const row of rows as any[]) {
+      const partner = row.staffMembership?.partnerProfile;
+      if (!partner?.id) continue;
+      const item = grouped.get(partner.id) ?? {
+        partnerProfileId: partner.id,
+        labAccepting: Boolean(partner.isAcceptingBookings),
+        online: 0,
+        busy: 0,
+        etaMinutes: null,
+        freeInMinutes: null,
+      };
+      const fresh = row.lastHeartbeatAt instanceof Date && row.lastHeartbeatAt >= heartbeatCutoff;
+      if (fresh && row.status === 'ONLINE' && partner.isAcceptingBookings) {
+        item.online += 1;
+        item.etaMinutes = item.etaMinutes == null ? row.etaMinutes : row.etaMinutes == null ? item.etaMinutes : Math.min(item.etaMinutes, row.etaMinutes);
+      } else if (fresh && row.status === 'BUSY' && partner.isAcceptingBookings) {
+        item.busy += 1;
+        const freeIn = row.etaMinutes;
+        item.freeInMinutes = item.freeInMinutes == null ? freeIn : freeIn == null ? item.freeInMinutes : Math.min(item.freeInMinutes, freeIn);
+      }
+      grouped.set(partner.id, item);
+    }
+    return Array.from(grouped.values()).map((item) => ({
+      partnerProfileId: item.partnerProfileId,
+      status: !item.labAccepting ? 'OFFLINE' : item.online > 0 ? 'ONLINE' : item.busy > 0 ? 'BUSY' : 'OFFLINE',
+      canInstant: item.labAccepting && item.online > 0,
+      canSchedule: true,
+      onlineStaffCount: item.online,
+      busyStaffCount: item.busy,
+      etaMinutes: item.etaMinutes,
+      freeInMinutes: item.freeInMinutes,
+      checkedAt: now.toISOString(),
+    }));
   }
 
   async assignLabCollector(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
