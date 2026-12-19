@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { NityaAyuCrest } from './components/NityaAyuCrest';
 import { useLanguage } from './context/LanguageContext';
+import { HridUGuidePanel } from './components/HridUGuidePanel';
 
 const HomePage = lazy(() =>
   import('./pages/HomePage').then((m) => ({ default: m.HomePage }))
@@ -239,6 +240,7 @@ const AppContent: React.FC = () => {
         </div>
       )}
       <Navbar currentRoute={activeRoute} onNavigate={handleNavigate} />
+      <HridUGuidePanel role={user.role} language={language} onNavigate={handleNavigate} />
       <main className="main-container" style={{ flex: 1, width: '100%' }}>
         <Suspense
           fallback={
