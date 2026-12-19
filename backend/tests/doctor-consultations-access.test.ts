@@ -2,7 +2,7 @@ import { test, describe, before } from 'node:test';
 import assert from 'node:assert';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { matchesConsultationIdempotencyReplay } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
+import { matchesConsultationIdempotencyReplay, shouldExpireUnpaidConsultation } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
@@ -53,6 +53,24 @@ describe('Doctor live consultation access boundaries', () => {
       ...original,
       patientId: 'patient-2',
     }), false);
+  });
+
+  test('only expired unpaid consultation intents are eligible for lazy expiry', () => {
+    const now = new Date('2026-12-19T20:00:00.000Z');
+    assert.strictEqual(shouldExpireUnpaidConsultation({
+      status: 'PAYMENT_PENDING',
+      expiresAt: new Date('2026-12-19T19:59:59.000Z'),
+    }, now), true);
+    assert.strictEqual(shouldExpireUnpaidConsultation({
+      status: 'PAYMENT_PENDING',
+      expiresAt: new Date('2026-12-19T20:00:01.000Z'),
+    }, now), false);
+    for (const status of ['PAYMENT_AUTHORIZED', 'RINGING', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED']) {
+      assert.strictEqual(shouldExpireUnpaidConsultation({
+        status,
+        expiresAt: new Date('2026-12-19T19:00:00.000Z'),
+      }, now), false, `must not expire consultation in ${status}`);
+    }
   });
 
   test('incoming consultation list rejects unauthenticated requests', async () => {
