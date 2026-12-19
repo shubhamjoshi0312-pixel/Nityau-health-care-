@@ -7,6 +7,7 @@ import {
   Gender,
   HomeCareAssignmentStatus,
   HomeCareBookingStatus,
+  HomeCareGenderPreference,
   HomeCareServiceType,
   HomeCareShiftType,
   ShiftAttendanceStatus,
@@ -729,6 +730,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         patientUserId: data.patientUserId,
         serviceType: data.serviceType,
         shiftType: data.shiftType,
+        genderPreference: data.genderPreference ?? HomeCareGenderPreference.ANY,
+        familyMemberPresentAtNight: data.familyMemberPresentAtNight ?? null,
+        familyPresenceConfirmedAt: data.familyPresenceConfirmedAt ?? null,
         serviceDate: data.serviceDate,
         startDateTime: data.startDateTime,
         endDateTime: data.endDateTime,
@@ -764,6 +768,13 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         ...(data.patientNotes !== undefined ? { patientNotes: data.patientNotes } : {}),
         ...(data.careRequirements !== undefined
           ? { careRequirements: data.careRequirements }
+          : {}),
+        ...(data.genderPreference !== undefined ? { genderPreference: data.genderPreference } : {}),
+        ...(data.familyMemberPresentAtNight !== undefined
+          ? { familyMemberPresentAtNight: data.familyMemberPresentAtNight }
+          : {}),
+        ...(data.familyPresenceConfirmedAt !== undefined
+          ? { familyPresenceConfirmedAt: data.familyPresenceConfirmedAt }
           : {}),
         updatedAt: new Date(),
       };
