@@ -2309,7 +2309,7 @@ export class MedicalRecordsService {
     const allowed = (assignment.status === 'ACCEPTED' && input.status === 'EN_ROUTE') ||
       (assignment.status === 'EN_ROUTE' && input.status === 'ARRIVED') ||
       assignment.status === input.status;
-    if (!allowed) throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector progress must follow Accepted → En route → Arrived. Verify the patient's in-app code to confirm collection.', 422);
+    if (!allowed) throw new AppError(ErrorCodes.VALIDATION_ERROR, "Collector progress must follow Accepted → En route → Arrived. Verify the patient's in-app code to confirm collection.", 422);
     const now = new Date();
     const data = input.status === 'EN_ROUTE'
       ? { status: 'EN_ROUTE' as const, enRouteAt: assignment.enRouteAt ?? now }
