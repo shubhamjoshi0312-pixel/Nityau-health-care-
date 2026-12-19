@@ -22,6 +22,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [pickupOtpInputs, setPickupOtpInputs] = useState<Record<string, string>>({});
   const lastSentAt = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -78,15 +79,32 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
     finally { setBusyId(null); }
   };
 
-  const updateStatus = async (assignmentId: string, status: 'EN_ROUTE' | 'ARRIVED' | 'SAMPLE_COLLECTED') => {
+  const updateStatus = async (assignmentId: string, status: 'EN_ROUTE' | 'ARRIVED') => {
     setBusyId(assignmentId); setError(''); setNotice('');
     try {
       await labCollectorApi.updateStatus(assignmentId, status);
-      if (status === 'SAMPLE_COLLECTED' && sharingAssignmentId === assignmentId) setSharingAssignmentId(null);
-      setNotice(status === 'EN_ROUTE' ? t('आप रास्ते में हैं।', 'You are now en route.') : status === 'ARRIVED' ? t('मरीज के स्थान पर पहुँचने की स्थिति अपडेट हो गई।', 'Arrival status updated.') : t('सैंपल कलेक्शन पूरा हुआ। GPS tracking बंद कर दी गई।', 'Sample collection completed. GPS tracking stopped.'));
+      setNotice(status === 'EN_ROUTE' ? t('आप रास्ते में हैं।', 'You are now en route.') : t('मरीज के स्थान पर पहुँचने की स्थिति अपडेट हो गई।', 'Arrival status updated.'));
       await refresh();
     } catch (err) { setError(t('स्थिति अपडेट नहीं हुई। कृपया फिर प्रयास करें।', 'Could not update assignment status. Please try again.')); }
     finally { setBusyId(null); }
+  };
+
+  const verifyPickup = async (assignmentId: string) => {
+    const otp = (pickupOtpInputs[assignmentId] ?? '').trim();
+    if (!/^\\d{4}$/.test(otp)) {
+      setError(t('मरीज के ऐप में दिख रहा 4-अंकीय कोड दर्ज करें।', 'Enter the 4-digit code shown in the patient app.'));
+      return;
+    }
+    setBusyId(assignmentId); setError(''); setNotice('');
+    try {
+      await labCollectorApi.verifyPickupOtp(assignmentId, otp);
+      setPickupOtpInputs((current) => ({ ...current, [assignmentId]: '' }));
+      if (sharingAssignmentId === assignmentId) setSharingAssignmentId(null);
+      setNotice(t('कोड सही है। सैंपल कलेक्शन सत्यापित हुआ और GPS बंद कर दी गई।', 'Code verified. Sample collection confirmed and GPS tracking stopped.'));
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('कोड सत्यापित नहीं हुआ।', 'Pickup code could not be verified.'));
+    } finally { setBusyId(null); }
   };
 
   const enableLocation = async (assignmentId: string) => {
@@ -147,7 +165,12 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                     {assignment.status === 'ACCEPTED' && <button type="button" className="btn btn-primary" disabled={busyId === assignment.id} onClick={() => void updateStatus(assignment.id, 'EN_ROUTE')}>{t('रास्ते में हूँ', 'Start route')}</button>}
                     {assignment.status === 'EN_ROUTE' && <button type="button" className="btn btn-primary" disabled={busyId === assignment.id} onClick={() => void updateStatus(assignment.id, 'ARRIVED')}>{t('पहुँच गया', 'Arrived')}</button>}
-                    {assignment.status === 'ARRIVED' && <button type="button" className="btn btn-primary" disabled={busyId === assignment.id} onClick={() => void updateStatus(assignment.id, 'SAMPLE_COLLECTED')}>{t('सैंपल ले लिया', 'Sample collected')}</button>}
+                    {assignment.status === 'ARRIVED' && (
+                      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%', marginTop: '0.5rem' }}>
+                        <input aria-label={t('मरीज का 4-अंकीय पिकअप कोड', 'Patient 4-digit pickup code')} inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={pickupOtpInputs[assignment.id] ?? ''} onChange={(event) => setPickupOtpInputs((current) => ({ ...current, [assignment.id]: event.target.value.replace(/\\D/g, '').slice(0, 4) }))} placeholder={t('4-अंकीय कोड', '4-digit code')} />
+                        <button type="button" className="btn btn-primary" disabled={busyId === assignment.id || (pickupOtpInputs[assignment.id] ?? '').length !== 4} onClick={() => void verifyPickup(assignment.id)}>{t('कोड सत्यापित करें', 'Verify code')}</button>
+                      </div>
+                    )}
                     {!sharingAssignmentId || sharingAssignmentId !== assignment.id ? (
                       <button type="button" className="btn btn-outline" disabled={busyId === assignment.id} onClick={() => void enableLocation(assignment.id)}>{t('अपनी GPS लोकेशन साझा करें', 'Share my GPS location')}</button>
                     ) : (
