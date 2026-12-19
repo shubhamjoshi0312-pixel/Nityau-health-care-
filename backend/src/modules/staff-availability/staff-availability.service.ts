@@ -112,7 +112,7 @@ export class StaffAvailabilityService {
         !nurseProfile.registrationExpiryDate ||
         nurseProfile.registrationExpiryDate.getTime() <= Date.now() ||
         (genderPreference !== HomeCareGenderPreference.ANY &&
-          nurseProfile.gender !== genderPreference)
+          String(nurseProfile.gender) !== String(genderPreference))
       ) {
         continue;
       }
