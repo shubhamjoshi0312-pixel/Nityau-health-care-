@@ -111,6 +111,12 @@ export function createApp(): Express {
     express.json({ limit: '16mb' })
   );
 
+  // LiveKit signs the exact raw webhook bytes; parse this endpoint before JSON middleware.
+  app.use(
+    '/api/v1/doctors/webhooks/livekit',
+    express.raw({ type: 'application/webhook+json', limit: '1mb' })
+  );
+
   app.use(
     express.json({
       verify: (req: any, _res, buf) => {
