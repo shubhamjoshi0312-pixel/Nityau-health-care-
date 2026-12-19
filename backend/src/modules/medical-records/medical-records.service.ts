@@ -1501,6 +1501,13 @@ export class MedicalRecordsService {
             arrivedAt: null,
             sampleCollectedAt: null,
             trackingStoppedAt: null,
+            pickupOtpHmac: null,
+            pickupOtpCiphertext: null,
+            pickupOtpExpiresAt: null,
+            pickupOtpFailedAttempts: 0,
+            pickupOtpLockedUntil: null,
+            pickupOtpVerifiedAt: null,
+            pickupOtpVerifiedByUserId: null,
           },
         });
         if (reopened.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh and retry.', 409);
