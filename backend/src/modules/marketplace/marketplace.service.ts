@@ -3030,17 +3030,18 @@ export class MarketplaceService {
       // In-app alert to active Finance/Super Admin accounts. This is deliberately
       // best-effort: notification delivery must never undo a valid payment submission.
       try {
-        const financeAdmins = await prisma.user.findMany({
-          where: {
-            isActive: true,
-            OR: [
-              { role: UserRole.SUPER_ADMIN },
-              { role: UserRole.FINANCE_ADMIN },
-            ],
-          },
-          select: { id: true },
-        });
-        await Promise.all(financeAdmins.map((admin) => createPatientNotification({
+        const [superAdmins, financeAdmins] = await Promise.all([
+          prisma.user.findMany({
+            where: { isActive: true, role: UserRole.SUPER_ADMIN },
+            select: { id: true },
+          }),
+          prisma.user.findMany({
+            where: { isActive: true, role: UserRole.FINANCE_ADMIN },
+            select: { id: true },
+          }),
+        ]);
+        const paymentReviewAdmins = [...superAdmins, ...financeAdmins];
+        await Promise.all(paymentReviewAdmins.map((admin) => createPatientNotification({
           userId: admin.id,
           type: 'MARKETPLACE_PAYMENT_SUBMITTED',
           titleHi: 'नया भुगतान सत्यापन के लिए आया है',
