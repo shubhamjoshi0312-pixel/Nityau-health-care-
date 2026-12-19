@@ -2466,21 +2466,29 @@ fun PatientNotificationsInboxCard(
   var loadError by remember(patientId, isServerAuthenticated) { mutableStateOf(false) }
 
   suspend fun refreshNotifications() {
-    if (!isServerAuthenticated) return
+    if (!isServerAuthenticated || isLoading) return
     isLoading = true
     loadError = false
-    when (val result = repository.listNotifications(limit = 20)) {
-      is BackendApiResult.Success -> {
-        notifications = result.data.items
-        unreadCount = result.data.unreadCount
+    try {
+      when (val result = repository.listNotifications(limit = 20)) {
+        is BackendApiResult.Success -> {
+          notifications = result.data.items
+          unreadCount = result.data.unreadCount
+        }
+        is BackendApiResult.Unauthorized -> {
+          loadError = true
+          onSessionExpiredOrRevoked()
+        }
+        else -> loadError = true
       }
-      is BackendApiResult.Unauthorized -> {
-        loadError = true
-        onSessionExpiredOrRevoked()
-      }
-      else -> loadError = true
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+      throw cancelled
+    } catch (_: Exception) {
+      // A temporary network failure must not stop future inbox refreshes.
+      loadError = true
+    } finally {
+      isLoading = false
     }
-    isLoading = false
   }
 
   LaunchedEffect(patientId, isServerAuthenticated) {
