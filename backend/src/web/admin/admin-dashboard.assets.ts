@@ -488,9 +488,12 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <div id="marketplace-payout-accounts-container" class="table-responsive"></div>
         </div>
         <div id="marketplace-payments-card" class="card">
-          <h3 class="subsection-title">6. Manual UTR Payment Verification Queue</h3>
+          <div class="section-heading-row">
+            <h3 class="subsection-title">6. Pending UPI Payments <span id="marketplace-payments-pending-count" class="status-pill">0 pending</span></h3>
+            <button type="button" id="marketplace-payments-refresh" class="btn btn-outline">Refresh payments</button>
+          </div>
           <p class="section-note">
-            Authorized for SUPER_ADMIN and FINANCE_ADMIN. Only mark a payment verified after independently matching its UTR/reference against the bank or provider record.
+            New payment references appear here for Finance/Admin review. Confirm payment only after matching the reference with the bank statement. This page never marks a payment successful automatically.
           </p>
           <div id="marketplace-payments-container" class="table-responsive"></div>
         </div>
@@ -2445,6 +2448,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const recoveriesBox = document.getElementById('marketplace-recoveries-container');
     const payoutAccountsBox = document.getElementById('marketplace-payout-accounts-container');
     const labTestsBox = document.getElementById('marketplace-lab-tests-container');
+    const pendingPaymentsCount = document.getElementById('marketplace-payments-pending-count');
 
     clearNode(labTestsBox);
     clearNode(partnersBox);
@@ -2486,7 +2490,10 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       if (caps && caps.canManageMarketplaceFinance) {
         renderMarketplacePayoutAccountsTable(payoutAccountsBox, data ? data.payoutAccounts : []);
         renderMarketplaceRecoveriesTable(recoveriesBox, data ? data.recoveries : []);
-        renderMarketplacePaymentsTable(paymentsBox, data ? data.payments : []);
+        const paymentRows = data && Array.isArray(data.payments) ? data.payments : [];
+        const pendingCount = paymentRows.filter((payment) => payment.verificationStatus === 'PENDING').length;
+        if (pendingPaymentsCount) pendingPaymentsCount.textContent = pendingCount + ' pending';
+        renderMarketplacePaymentsTable(paymentsBox, paymentRows);
         renderMarketplaceReserveAndRefunds(
           reserveBox,
           refundsBox,
@@ -2952,13 +2959,13 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
   function renderMarketplacePaymentsTable(container, payments) {
     clearNode(container);
     if (!payments || payments.length === 0) {
-      container.appendChild(el('div', 'empty-state', 'No manual UTR or gateway payment records pending verification.'));
+      container.appendChild(el('div', 'empty-state', 'No payments are waiting for verification.'));
       return;
     }
     const table = el('table', 'data-table');
     const thead = el('thead');
     const trHead = el('tr');
-    ['Payment ID', 'Booking ID', 'Channel', 'UTR / Reference', 'Amount', 'Status', 'Finance Action'].forEach((h) =>
+    ['Payment ID', 'Booking ID', 'Payment method', 'Payment reference', 'Amount', 'Status', 'Finance Action'].forEach((h) =>
       trHead.appendChild(el('th', '', h))
     );
     thead.appendChild(trHead);
