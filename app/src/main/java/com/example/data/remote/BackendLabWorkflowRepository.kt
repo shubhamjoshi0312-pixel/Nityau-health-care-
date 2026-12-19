@@ -20,6 +20,15 @@ data class RemoteLabSampleTrackingDto(
 
 data class RemoteLabCollectorRosterMember(val id: String, val userId: String, val fullName: String, val isActive: Boolean, val approvedAt: String?)
 
+data class RemoteLabCollectorAvailability(
+  val status: String,
+  val servicePinCodes: List<String>,
+  val serviceRadiusKm: Int,
+  val etaMinutes: Int?,
+  val availableAt: String?,
+  val lastHeartbeatAt: String?
+)
+
 data class RemoteLabCollectorAssignment(
   val id: String,
   val bookingId: String,
@@ -192,6 +201,52 @@ class BackendLabWorkflowRepository(
         }
       }
     }
+  }
+
+  suspend fun getMyCollectorAvailability(): BackendApiResult<RemoteLabCollectorAvailability> {
+    return backendClient.executeJsonRequest(
+      method = "GET", path = "/api/v1/collector/availability", requiresAuth = true
+    ) { json ->
+      val pins = json.optJSONArray("servicePinCodes") ?: org.json.JSONArray()
+      RemoteLabCollectorAvailability(
+        status = json.optString("status", "OFFLINE"),
+        servicePinCodes = buildList { for (i in 0 until pins.length()) add(pins.optString(i)) },
+        serviceRadiusKm = json.optInt("serviceRadiusKm", 10),
+        etaMinutes = if (json.isNull("etaMinutes")) null else json.optInt("etaMinutes"),
+        availableAt = json.nullableString("availableAt"),
+        lastHeartbeatAt = json.nullableString("lastHeartbeatAt")
+      )
+    }
+  }
+
+  suspend fun updateMyCollectorAvailability(status: String, servicePinCodes: List<String>, serviceRadiusKm: Int, etaMinutes: Int?): BackendApiResult<RemoteLabCollectorAvailability> {
+    require(status in setOf("ONLINE", "BUSY", "OFFLINE"))
+    require(servicePinCodes.isNotEmpty() && servicePinCodes.all { it.matches(Regex("^[1-9]\\\\d{5}$")) })
+    val body = JSONObject().apply {
+      put("status", status)
+      put("servicePinCodes", org.json.JSONArray(servicePinCodes))
+      put("serviceRadiusKm", serviceRadiusKm)
+      if (etaMinutes != null) put("etaMinutes", etaMinutes)
+    }
+    return backendClient.executeJsonRequest(
+      method = "PUT", path = "/api/v1/collector/availability", requiresAuth = true, requestBodyJson = body
+    ) { json ->
+      val pins = json.optJSONArray("servicePinCodes") ?: org.json.JSONArray()
+      RemoteLabCollectorAvailability(
+        status = json.optString("status", "OFFLINE"),
+        servicePinCodes = buildList { for (i in 0 until pins.length()) add(pins.optString(i)) },
+        serviceRadiusKm = json.optInt("serviceRadiusKm", 10),
+        etaMinutes = if (json.isNull("etaMinutes")) null else json.optInt("etaMinutes"),
+        availableAt = json.nullableString("availableAt"),
+        lastHeartbeatAt = json.nullableString("lastHeartbeatAt")
+      )
+    }
+  }
+
+  suspend fun heartbeatMyCollectorAvailability(): BackendApiResult<Boolean> {
+    return backendClient.executeJsonRequest(
+      method = "POST", path = "/api/v1/collector/availability/heartbeat", requiresAuth = true
+    ) { json -> json.optBoolean("heartbeatAccepted", false) }
   }
 
   suspend fun respondToCollectorAssignment(assignmentId: String, accept: Boolean): BackendApiResult<Boolean> {
