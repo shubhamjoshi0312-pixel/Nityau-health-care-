@@ -1145,9 +1145,9 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "भुगतान: ${patientPaymentStatusLabel(booking.paymentStatus, true)} • रिफंड: ${booking.refundStatus}"
+                      "भुगतान: ${patientPaymentStatusLabel(booking.paymentStatus, true)} • रिफंड: ${if (booking.refundStatus == "REFUNDED") "पूरा" else if (booking.refundStatus == "REFUND_PENDING") "जारी" else if (booking.refundStatus == "NONE" || booking.refundStatus.isBlank()) "नहीं है" else "जाँच में"}"
                     else
-                      "Payment: ${patientPaymentStatusLabel(booking.paymentStatus, false)} • Refund: ${booking.refundStatus}",
+                      "Payment: ${patientPaymentStatusLabel(booking.paymentStatus, false)} • Refund: ${if (booking.refundStatus == "REFUNDED") "Completed" else if (booking.refundStatus == "REFUND_PENDING") "In progress" else if (booking.refundStatus == "NONE" || booking.refundStatus.isBlank()) "None" else "Under review"}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (booking.paymentStatus == "PAID_VERIFIED" || booking.paymentStatus == "CAPTURED_VERIFIED") SuccessGreen else WarningAmber,
@@ -1172,7 +1172,7 @@ fun PatientMarketplaceSection(
                            text = if (isHindi)
                              "मैनुअल बैंक/UPI UTR भुगतान निर्देश: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)} का भुगतान करने के बाद अपना UTR / बैंक संदर्भ नंबर दर्ज करें। भुगतान की पुष्टि होने तक आपकी बुकिंग जाँच में रहेगी।"
                            else
-                             "Manual Bank/UPI UTR Payment Instructions: After transferring ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)}, submit your UTR reference below. Your booking will remain under review until the payment is verified.",
+                             "Please pay ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)} using the UPI details provided by AYUVDWAR, then enter the UTR / bank reference below. Your booking will remain under review until verified.",
                            fontSize = 12.sp,
                            color = TextDark
                          )
@@ -1210,9 +1210,9 @@ fun PatientMarketplaceSection(
                                    is BackendApiResult.Success -> {
                                      actionFeedbackBanner = true to (
                                        if (isHindi)
-                                         "UTR (${payRes.data.utrOrBankReference}) जमा किया गया। स्थिति: ${patientVerificationStatusLabel(payRes.data.verificationStatus, true)}।"
+                                         "आपका भुगतान संदर्भ (${payRes.data.utrOrBankReference}) जमा हो गया है। भुगतान की पुष्टि होने के बाद बुकिंग आगे बढ़ेगी।"
                                        else
-                                         "UTR (${payRes.data.utrOrBankReference}) submitted. Status: ${patientVerificationStatusLabel(payRes.data.verificationStatus, false)}."
+                                         "Your payment reference (${payRes.data.utrOrBankReference}) has been submitted. The booking will proceed after payment verification."
                                        )
                                      loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                                    }
@@ -1244,9 +1244,9 @@ fun PatientMarketplaceSection(
                    } else if (booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
                      Text(
                        text = if (isHindi)
-                         "UTR संदर्भ (${booking.latestPayment?.utrOrBankReference ?: "--"}) भुगतान की जाँच की जा रही है। पुष्टि होने पर आपको सूचना मिलेगी।"
+                         "आपका भुगतान संदर्भ (${booking.latestPayment?.utrOrBankReference ?: "--"}) जाँच में है। पुष्टि होने पर आपको सूचना मिलेगी।"
                        else
-                         "UTR Reference (${booking.latestPayment?.utrOrBankReference ?: "--"}) is being checked. You will be notified when it is verified.",
+                         "Your payment reference (${booking.latestPayment?.utrOrBankReference ?: "--"}) is being checked. You will be notified when it is verified.",
                        fontSize = 12.sp,
                        color = WarningAmber,
                        modifier = Modifier.testTag("marketplace_utr_pending_notice_${booking.id}")
