@@ -283,8 +283,7 @@ doctorConsultationsRouter.post(
             actorUserId: req.user!.id,
             metadata: {
               mode: parsed.data.mode,
-              symptomsSummaryProvided: Boolean(parsed.data.symptomsSummary),
-              symptomsSummary: parsed.data.symptomsSummary ?? null,
+              // Clinical symptom text is intentionally not copied into event JSON.\n              // Add it only after encrypted clinical-note storage is implemented.
             },
           },
         });
