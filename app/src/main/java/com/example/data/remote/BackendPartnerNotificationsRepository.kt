@@ -51,4 +51,14 @@ class BackendPartnerNotificationsRepository(
       responseParser = { json -> json.optBoolean("updated", false) }
     )
   }
+
+
+  suspend fun markAllRead(): BackendApiResult<Int> {
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/partner/marketplace/notifications/read-all",
+      requiresAuth = true,
+      responseParser = { json -> json.optInt("updatedCount", 0).coerceAtLeast(0) }
+    )
+  }
 }
