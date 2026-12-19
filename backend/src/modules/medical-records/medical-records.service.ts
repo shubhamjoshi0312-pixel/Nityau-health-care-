@@ -2602,6 +2602,24 @@ export class MedicalRecordsService {
       return saved;
     });
 
+    const specimenStatusBySampleStatus: Record<string, string> = {
+      SAMPLE_COLLECTED: 'COLLECTED',
+      RECEIVED_AT_LAB: 'RECEIVED_AT_LAB',
+      PROCESSING: 'IN_PROCESS',
+      REPORT_READY: 'REPORT_READY',
+      RECOLLECTION_REQUIRED: 'REJECTED',
+      REJECTED: 'REJECTED',
+    };
+    const specimenStatus = specimenStatusBySampleStatus[input.status];
+    if (specimenStatus) {
+      await prisma.labSampleSpecimen!.updateMany({
+        where: { bookingId: input.bookingId },
+        data: {
+          status: specimenStatus,
+          ...(input.status === 'RECEIVED_AT_LAB' ? { receivedAtLabAt: new Date() } : {}),
+        },
+      });
+    }
     if (input.status === 'RECEIVED_AT_LAB') {
       const assignment = await prisma.labCollectorAssignment!.findFirst({
         where: { bookingId: input.bookingId, status: 'SAMPLE_COLLECTED' },
