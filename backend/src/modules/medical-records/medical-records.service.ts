@@ -1606,7 +1606,9 @@ export class MedicalRecordsService {
         item.etaMinutes = item.etaMinutes == null ? row.etaMinutes : row.etaMinutes == null ? item.etaMinutes : Math.min(item.etaMinutes, row.etaMinutes);
       } else if (fresh && row.status === 'BUSY' && partner.isAcceptingBookings) {
         item.busy += 1;
-        const freeIn = row.etaMinutes;
+        const freeIn = row.availableAt instanceof Date
+          ? Math.max(0, Math.ceil((row.availableAt.getTime() - now.getTime()) / 60_000))
+          : row.etaMinutes;
         item.freeInMinutes = item.freeInMinutes == null ? freeIn : freeIn == null ? item.freeInMinutes : Math.min(item.freeInMinutes, freeIn);
       }
       grouped.set(partner.id, item);
@@ -1615,7 +1617,7 @@ export class MedicalRecordsService {
       partnerProfileId: item.partnerProfileId,
       status: !item.labAccepting ? 'OFFLINE' : item.online > 0 ? 'ONLINE' : item.busy > 0 ? 'BUSY' : 'OFFLINE',
       canInstant: item.labAccepting && item.online > 0,
-      canSchedule: true,
+      canSchedule: item.labAccepting,
       onlineStaffCount: item.online,
       busyStaffCount: item.busy,
       etaMinutes: item.etaMinutes,
