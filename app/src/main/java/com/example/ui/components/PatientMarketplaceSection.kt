@@ -1133,9 +1133,14 @@ fun PatientMarketplaceSection(
                     actionFeedbackBanner = false to (if (isHindi) "अभी स्टाफ उपलब्ध नहीं है। बाद का समय चुनें।" else "No collector is online now. Choose a later period.")
                     return@Button
                   }
-                  if (isHybridLabCollection && selectedBookingMode == "SCHEDULED" && (scheduledDateInput.length != 10 || scheduledDateInput[4] != '-' || scheduledDateInput[7] != '-')) {
-                    actionFeedbackBanner = false to (if (isHindi) "सही तारीख दर्ज करें।" else "Enter a valid date.")
-                    return@Button
+                  if (isHybridLabCollection && selectedBookingMode == "SCHEDULED") {
+                    val validFutureDate = runCatching {
+                      java.time.LocalDate.parse(scheduledDateInput).isAfter(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")))
+                    }.getOrDefault(false)
+                    if (!validFutureDate) {
+                      actionFeedbackBanner = false to (if (isHindi) "आज के बाद की सही तारीख चुनें।" else "Choose a valid future date.")
+                      return@Button
+                    }
                   }
                   if (requiresAddress && bookingAddressInput.trim().length < 5) {
                     actionFeedbackBanner = false to (if (isHindi) "घर पर सेवा के लिए पूरा पता लिखें।" else "Enter the complete service address for a home visit or delivery.")
