@@ -25,6 +25,7 @@ export interface UserEntity {
   passwordSalt: string;
   role: string;
   fullName: string | null;
+  preferredLocale: string;
   isActive: boolean;
   lastLoginAt: Date | null;
   createdAt: Date;
@@ -212,6 +213,7 @@ export interface DatabaseClient {
         passwordSalt: string;
         role: string;
         fullName?: string | null;
+        preferredLocale?: string;
         isActive?: boolean;
       };
     }): Promise<UserEntity>;
@@ -220,6 +222,7 @@ export interface DatabaseClient {
       data: Partial<{
         mobile: string;
         fullName: string | null;
+        preferredLocale: string;
         isActive: boolean;
         lastLoginAt: Date | null;
         passwordHash: string;
