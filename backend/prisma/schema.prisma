@@ -1275,6 +1275,12 @@ model MedicalDocument {
   @@index([marketplaceBookingId])
 }
 
+enum LabCollectorLiveStatus {
+  ONLINE
+  BUSY
+  OFFLINE
+}
+
 enum LabCollectorAssignmentStatus {
   ASSIGNED
   ACCEPTED
@@ -1299,9 +1305,27 @@ model LabPartnerStaff {
   createdAt             DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime       @updatedAt @db.Timestamptz(3)
   assignments           LabCollectorAssignment[]
+  availability          LabCollectorAvailability?
 
   @@index([userId, isActive])
   @@index([partnerProfileId, isActive, approvedAt])
+}
+
+model LabCollectorAvailability {
+  id                 String                @id @default(uuid())
+  staffMembershipId  String                @unique
+  staffMembership    LabPartnerStaff       @relation(fields: [staffMembershipId], references: [id], onDelete: Cascade)
+  status             LabCollectorLiveStatus @default(OFFLINE)
+  servicePinCodes    String[]              @default([])
+  serviceRadiusKm    Int                   @default(10)
+  etaMinutes         Int?
+  availableAt        DateTime?             @db.Timestamptz(3)
+  lastHeartbeatAt    DateTime?             @db.Timestamptz(3)
+  createdAt          DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @db.Timestamptz(3)
+
+  @@index([status, lastHeartbeatAt])
+  @@index([servicePinCodes], type: Gin)
 }
 
 model LabCollectorAssignment {
