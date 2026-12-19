@@ -80,6 +80,16 @@ export class StaffAvailabilityService {
     serviceDate: string,
     genderPreference: HomeCareGenderPreference = HomeCareGenderPreference.ANY
   ): Promise<StaffAvailabilityResponse[]> {
+    // This verification model covers licensed nursing roles only. GDA and physiotherapy
+    // must not be approved by reusing a nursing credential profile.
+    if (
+      serviceType !== HomeCareServiceType.STAFF_NURSE &&
+      serviceType !== HomeCareServiceType.CRITICAL_CARE_NURSE &&
+      serviceType !== HomeCareServiceType.ICU_NURSE
+    ) {
+      return [];
+    }
+
     const records = await prisma.staffAvailability.findMany({
       where: {
         serviceType,
