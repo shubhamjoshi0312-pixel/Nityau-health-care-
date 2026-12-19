@@ -37,9 +37,14 @@ export const labCollectorApi = {
       method: 'POST', body: { accept },
     });
   },
-  updateStatus(assignmentId: string, status: 'EN_ROUTE' | 'ARRIVED' | 'SAMPLE_COLLECTED'): Promise<{ assignmentId: string; status: string; trackingStopped: boolean }> {
+  updateStatus(assignmentId: string, status: 'EN_ROUTE' | 'ARRIVED'): Promise<{ assignmentId: string; status: string; trackingStopped: boolean }> {
     return apiRequest(`/collector/lab-assignments/${encodeURIComponent(assignmentId)}/status`, {
       method: 'POST', body: { status },
+    });
+  },
+  verifyPickupOtp(assignmentId: string, otp: string): Promise<{ assignmentId: string; status: string; trackingStopped: boolean; replayed: boolean }> {
+    return apiRequest(`/collector/lab-assignments/${encodeURIComponent(assignmentId)}/pickup-verification/verify`, {
+      method: 'POST', body: { otp },
     });
   },
   setCollectorLocationConsent(assignmentId: string, granted: boolean): Promise<{ assignmentId: string; locationSharing: string }> {
@@ -71,6 +76,9 @@ export const labCollectorApi = {
   },
   getPatientTracking(bookingId: string): Promise<CollectorTracking> {
     return apiRequest(`/patient/lab-bookings/${encodeURIComponent(bookingId)}/collector-tracking`, { method: 'GET' });
+  },
+  issuePickupOtp(bookingId: string): Promise<{ assignmentId: string; pickupOtp: string; expiresAt: string; channel: 'IN_APP' }> {
+    return apiRequest(`/patient/lab-bookings/${encodeURIComponent(bookingId)}/pickup-verification/issue`, { method: 'POST' });
   },
   setPatientLocationConsent(bookingId: string, granted: boolean): Promise<{ bookingId: string; locationSharing: string }> {
     return apiRequest(`/patient/lab-bookings/${encodeURIComponent(bookingId)}/collector-location-consent`, {
