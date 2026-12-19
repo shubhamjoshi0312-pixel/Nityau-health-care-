@@ -42,7 +42,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
     } catch { /* Keep the portal usable if alerts are temporarily unavailable. */ }
     finally { setNotificationsLoading(false); }
   }, [user, canReceiveNotifications]);
-  useEffect(() => { void loadNotifications(); }, [loadNotifications]);
+  useEffect(() => {
+    void loadNotifications();
+    if (!canReceiveNotifications) return;
+    const refreshTimer = window.setInterval(() => { void loadNotifications(); }, 60_000);
+    return () => window.clearInterval(refreshTimer);
+  }, [loadNotifications, canReceiveNotifications]);
   const markNotificationRead = async (item: PatientNotificationRecord) => {
     if (!user) return;
     try {
