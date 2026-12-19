@@ -1239,13 +1239,13 @@ export class AdminService {
     // 5. Payment Verifications & Failed Payment Transactions
     for (const pay of rawPayments) {
       const amountInr = ((Number(pay.amountPaise) || 0) / 100).toFixed(2);
-      if (pay.verificationStatus === 'PENDING_ADMIN_VERIFICATION') {
+      if (pay.verificationStatus === 'PENDING' || pay.verificationStatus === 'PENDING_ADMIN_VERIFICATION') {
         pushNotif({
           id: `notif_payment_verify_${pay.id}`,
           category: 'PAYMENT_VERIFICATION',
           severity: 'HIGH',
           title: `Payment Verification Pending (₹${amountInr})`,
-          message: `Booking payment ${pay.id} (${pay.paymentChannel}) is awaiting manual UTR/receipt verification.`,
+          message: `Booking payment ${pay.id} (${pay.channelType || 'UPI'}) with UTR ${pay.externalReferenceUtr || 'not supplied'} is awaiting manual bank-credit verification.`,
           resourceType: 'PaymentLedgerEntry',
           resourceId: String(pay.id),
           targetScreen: 'marketplace',
