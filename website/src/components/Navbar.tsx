@@ -69,6 +69,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
     } catch { /* Keep unread state until the server confirms. */ }
   };
 
+  const openNotification = async (item: PatientNotificationRecord) => {
+    await markNotificationRead(item);
+    setNotificationsOpen(false);
+    if (user?.role === 'PATIENT') navigate({ page: 'MY_BOOKINGS' });
+    else if (user && partnerRoles.has(user.role)) navigate({ page: 'PARTNER_ONBOARDING' });
+  };
+
   const cycleLanguage = () => {
     const order: LanguageMode[] = ['BILINGUAL', 'HI', 'EN'];
     setLanguage(order[(order.indexOf(language) + 1) % order.length]);
@@ -134,6 +141,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
                 {notifications.map((item) => <div key={item.id} style={{ padding: '10px 4px', borderTop: '1px solid var(--nitya-border)', background: item.readAt ? 'transparent' : '#f0f7f2' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><strong>{language === 'EN' ? item.titleEn : item.titleHi}</strong>{!item.readAt && <span className="badge badge-gold">{t('नई', 'New')}</span>}</div>
                   <p style={{ margin: '4px 0', fontSize: '.9rem' }}>{language === 'EN' ? item.bodyEn : item.bodyHi}</p>
+                  {item.targetType === 'MARKETPLACE_BOOKING' && <button type="button" className="nav-link-btn" onClick={() => void openNotification(item)}>{t('बुकिंग देखें', 'View booking')}</button>}
                   {!item.readAt && <button type="button" className="nav-link-btn" onClick={() => void markNotificationRead(item)}>{t('पढ़ लिया', 'Mark read')}</button>}
                 </div>)}
               </div>}
@@ -155,7 +163,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             {isAdmin && <a className="nav-link-btn" href={ADMIN_CONSOLE_URL}>{t('एडमिन कंसोल', 'Admin Console')}</a>}
             <button type="button" className={`nav-link-btn ${active('PRIVACY')}`} onClick={() => navigate({ page: 'PRIVACY' })}>{t('गोपनीयता', 'Privacy')}</button>
             <button type="button" className="lang-toggle-btn" onClick={cycleLanguage} title="Switch language">{languageLabel}</button>
-            {user ? <div className="nav-user-actions"><span className="badge badge-gold nav-user-badge">{user.fullName} ({user.role})</span><button type="button" className="nav-link-btn" onClick={() => { setMenuOpen(false); void logout(); }}>{t('लॉगआउट', 'Logout')}</button></div> :
+            {user ? <div className="nav-user-actions"><span className="badge badge-gold nav-user-badge">{user.fullName}</span><button type="button" className="nav-link-btn" onClick={() => { setMenuOpen(false); void logout(); }}>{t('लॉगआउट', 'Logout')}</button></div> :
               <button type="button" className={`nav-link-btn nav-login ${active('AUTH')}`} onClick={() => navigate({ page: 'AUTH', initialMode: 'LOGIN' })}>{t('लॉगिन / पंजीकरण', 'Login / Register')}</button>}
           </nav>
         </div>
