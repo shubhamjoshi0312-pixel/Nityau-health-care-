@@ -511,6 +511,16 @@ fun PatientPortalScreen(
             TextButton(onClick = onLanguageToggle, modifier = Modifier.testTag("portal_lang_toggle")) {
               Text(if (isHindi) "EN" else "हिंदी", color = TealPrimary, fontWeight = FontWeight.Bold)
             }
+            IconButton(
+              onClick = { activeTab = NavigationTab.HOME },
+              modifier = Modifier.testTag("portal_notifications_btn")
+            ) {
+              Icon(
+                Icons.Filled.Notifications,
+                contentDescription = if (isHindi) "सूचनाएँ खोलें" else "Open notifications",
+                tint = NityaDeepEmerald
+              )
+            }
             IconButton(onClick = onLogout, modifier = Modifier.testTag("portal_logout_btn")) {
               Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout", tint = EmergencyRed)
             }
