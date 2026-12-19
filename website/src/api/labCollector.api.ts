@@ -55,6 +55,9 @@ export const labCollectorApi = {
   getPatientPickupLocation(assignmentId: string): Promise<{ assignmentId: string; locationSharing: string; location: LabCollectorLocation | null }> {
     return apiRequest(`/collector/lab-assignments/${encodeURIComponent(assignmentId)}/patient-pickup-location`, { method: 'GET' });
   },
+  registerLabCollector(staffMobile: string): Promise<{ id: string; isActive: boolean; approvedAt: string | null }> {
+    return apiRequest('/partner/lab-staff', { method: 'POST', body: { staffMobile } });
+  },
   listLabRoster(): Promise<Array<{ id: string; userId: string; fullName: string; isActive: boolean; approvedAt: string | null }>> {
     return apiRequest('/partner/lab-staff', { method: 'GET' });
   },
