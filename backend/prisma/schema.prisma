@@ -828,6 +828,7 @@ model PartnerAvailabilitySlot {
   maxConcurrentCapacity Int                        @default(1)
   bookedCount           Int                        @default(0)
   isBlocked             Boolean                    @default(false)
+  isSystemGenerated     Boolean                    @default(false)
   bookings              MarketplaceBooking[]
   rescheduledFrom       BookingRescheduleReceipt[] @relation("RescheduleOldSlot")
   rescheduledTo         BookingRescheduleReceipt[] @relation("RescheduleNewSlot")
@@ -881,6 +882,9 @@ model MarketplaceBooking {
   availabilitySlotId                  String
   availabilitySlot                    PartnerAvailabilitySlot      @relation(fields: [availabilitySlotId], references: [id], onDelete: Restrict)
   deliveryMode                        ServiceDeliveryMode
+  bookingMode                         MarketplaceBookingMode      @default(SCHEDULED)
+  schedulePeriod                      SchedulePeriod?
+  scheduledDate                       DateTime?                    @db.Date
   startDateTime                       DateTime                     @db.Timestamptz(3)
   endDateTime                         DateTime                     @db.Timestamptz(3)
   patientAddressEncrypted             String?
@@ -943,6 +947,7 @@ model MarketplaceBooking {
   updatedAt                           DateTime                     @updatedAt @db.Timestamptz(3)
 
   @@index([patientId, bookingStatus, createdAt])
+  @@index([bookingMode, scheduledDate, schedulePeriod])
   @@index([partnerProfileId, bookingStatus, startDateTime])
   @@index([settlementStatus, disputeWindowEndsAt])
   @@index([paymentStatus, paymentExpiresAt])
@@ -1279,6 +1284,17 @@ enum LabCollectorLiveStatus {
   ONLINE
   BUSY
   OFFLINE
+}
+
+enum MarketplaceBookingMode {
+  INSTANT
+  SCHEDULED
+}
+
+enum SchedulePeriod {
+  MORNING
+  AFTERNOON
+  EVENING
 }
 
 enum LabCollectorAssignmentStatus {
