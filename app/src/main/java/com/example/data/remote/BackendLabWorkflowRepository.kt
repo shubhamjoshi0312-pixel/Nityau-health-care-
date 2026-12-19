@@ -221,7 +221,7 @@ class BackendLabWorkflowRepository(
 
   suspend fun updateMyCollectorAvailability(status: String, servicePinCodes: List<String>, serviceRadiusKm: Int, etaMinutes: Int?): BackendApiResult<RemoteLabCollectorAvailability> {
     require(status in setOf("ONLINE", "BUSY", "OFFLINE"))
-    require(servicePinCodes.isNotEmpty() && servicePinCodes.all { it.matches(Regex("^[1-9]\\\\d{5}$")) })
+    require(servicePinCodes.isNotEmpty() && servicePinCodes.all { it.matches(Regex("^[1-9]\\d{5}$")) })
     val body = JSONObject().apply {
       put("status", status)
       put("servicePinCodes", org.json.JSONArray(servicePinCodes))
