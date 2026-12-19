@@ -1475,14 +1475,26 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'An active, approved lab membership is required.', 403);
     }
     const row = await prisma.labCollectorAvailability!.findUnique({ where: { staffMembershipId: membership.id } });
-    return row ? {
-      status: row.status,
-      servicePinCodes: row.servicePinCodes,
-      serviceRadiusKm: row.serviceRadiusKm,
-      etaMinutes: row.etaMinutes,
-      availableAt: row.availableAt?.toISOString?.() ?? null,
-      lastHeartbeatAt: row.lastHeartbeatAt?.toISOString?.() ?? null,
-    } : {
+    if (row) {
+      const now = new Date();
+      const stale = row.status !== 'OFFLINE' &&
+        (!(row.lastHeartbeatAt instanceof Date) || row.lastHeartbeatAt.getTime() < now.getTime() - 90_000);
+      if (stale) {
+        await prisma.labCollectorAvailability!.update({
+          where: { id: row.id },
+          data: { status: 'OFFLINE', etaMinutes: null, availableAt: null },
+        });
+      }
+      return {
+        status: stale ? 'OFFLINE' : row.status,
+        servicePinCodes: row.servicePinCodes,
+        serviceRadiusKm: row.serviceRadiusKm,
+        etaMinutes: stale ? null : row.etaMinutes,
+        availableAt: stale ? null : row.availableAt?.toISOString?.() ?? null,
+        lastHeartbeatAt: row.lastHeartbeatAt?.toISOString?.() ?? null,
+      };
+    }
+    return {
       status: 'OFFLINE',
       servicePinCodes: [],
       serviceRadiusKm: 10,
