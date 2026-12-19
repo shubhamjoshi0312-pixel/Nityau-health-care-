@@ -483,6 +483,7 @@ export interface DatabaseClient {
     }): Promise<number>;
   };
   partnerProfile: MarketplaceModelDelegate;
+  teleconsultDoctorSettings: MarketplaceModelDelegate;
   partnerCredentialDocument: MarketplaceModelDelegate;
   partnerCredentialReview: MarketplaceModelDelegate;
   partnerLabTestSelection: MarketplaceModelDelegate;
@@ -730,6 +731,9 @@ export const prisma: DatabaseClient = {
   },
   get partnerProfile() {
     return getActiveClient().partnerProfile;
+  },
+  get teleconsultDoctorSettings() {
+    return getActiveClient().teleconsultDoctorSettings;
   },
   get partnerCredentialDocument() {
     return getActiveClient().partnerCredentialDocument;
