@@ -871,7 +871,7 @@ class BackendMedicalRecordsRepository(
   }
 
   suspend fun updateCollectorAssignmentStatus(assignmentId: String, status: String): BackendApiResult<Boolean> {
-    require(status in setOf("EN_ROUTE", "ARRIVED", "SAMPLE_COLLECTED"))
+    require(status in setOf("EN_ROUTE", "ARRIVED"))
     return backendClient.executeJsonRequest(
       method = "POST",
       path = "/api/v1/collector/lab-assignments/${encodeParam(assignmentId)}/status",
