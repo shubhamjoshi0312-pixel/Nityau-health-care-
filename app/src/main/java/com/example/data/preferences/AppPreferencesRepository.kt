@@ -14,7 +14,8 @@ import java.util.concurrent.ConcurrentHashMap
 val Context.appPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(name = "nitya_ayu_user_preferences")
 
 data class AppUserPreferences(
-  val isHindi: Boolean = false,
+  val isHindi: Boolean = true,
+  val preferredLocale: String = "hi-IN",
   val largeFontMode: Boolean = false,
   val audioAlertsEnabled: Boolean = true,
   val customBackendUrl: String = ""
@@ -50,6 +51,7 @@ class AppPreferencesRepository(
 
   companion object {
     val PREF_IS_HINDI = booleanPreferencesKey("pref_is_hindi")
+    val PREF_PREFERRED_LOCALE = stringPreferencesKey("pref_preferred_locale")
     val PREF_LARGE_FONT_MODE = booleanPreferencesKey("pref_large_font_mode")
     val PREF_AUDIO_ALERTS = booleanPreferencesKey("pref_audio_alerts_enabled")
     val PREF_CUSTOM_BACKEND_URL = stringPreferencesKey("pref_custom_backend_url")
@@ -135,8 +137,11 @@ class AppPreferencesRepository(
       }
     }
     .map { preferences ->
+      val preferredLocale = preferences[PREF_PREFERRED_LOCALE]
+        ?: if (preferences[PREF_IS_HINDI] ?: true) "hi-IN" else "en-IN"
       AppUserPreferences(
-        isHindi = preferences[PREF_IS_HINDI] ?: false,
+        isHindi = preferredLocale == "hi-IN",
+        preferredLocale = preferredLocale,
         largeFontMode = preferences[PREF_LARGE_FONT_MODE] ?: false,
         audioAlertsEnabled = preferences[PREF_AUDIO_ALERTS] ?: true,
         customBackendUrl = preferences[PREF_CUSTOM_BACKEND_URL] ?: ""
@@ -176,8 +181,18 @@ class AppPreferencesRepository(
   }
 
   suspend fun setLanguage(isHindi: Boolean) {
+    setPreferredLocale(if (isHindi) "hi-IN" else "en-IN")
+  }
+
+  /** Persists a locale code while retaining the legacy Hindi/English UI flag. */
+  suspend fun setPreferredLocale(locale: String) {
+    val supportedLocales = setOf(
+      "hi-IN", "en-IN", "hi-Latn-IN", "mr-IN", "gu-IN", "ta-IN", "te-IN", "bn-IN", "pa-IN"
+    )
+    require(locale in supportedLocales) { "Unsupported language selection" }
     dataStore.edit { preferences ->
-      preferences[PREF_IS_HINDI] = isHindi
+      preferences[PREF_PREFERRED_LOCALE] = locale
+      preferences[PREF_IS_HINDI] = locale == "hi-IN"
     }
   }
 
