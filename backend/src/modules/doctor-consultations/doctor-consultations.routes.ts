@@ -1008,7 +1008,8 @@ doctorConsultationsRouter.get(
         feePaise: consultation.feePaise,
         currency: consultation.currency,
         createdAt: consultation.createdAt,
-        expiresAt: consultation.expiresAt,
+        // The doctor-facing countdown must use the paid ringing deadline, not the unpaid intent expiry.
+        expiresAt: consultation.ringExpiresAt,
       })), 200);
     } catch (err) {
       next(err);
