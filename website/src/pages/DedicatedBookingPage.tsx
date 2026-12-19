@@ -557,7 +557,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     disabled={isSubmittingCreatedBookingUtr || !createdBookingUtr.trim()}
                     onClick={async () => {
                       const utr = createdBookingUtr.trim().toUpperCase();
-                      if (!/^[A-Z0-9\\-_]{6,64}$/.test(utr)) {
+                      if (!/^[A-Z0-9_-]{6,64}$/.test(utr)) {
                         setCreatedBookingPaymentError(t('कृपया सही भुगतान संदर्भ नंबर दर्ज करें।', 'Enter a valid payment reference number.'));
                         return;
                       }
