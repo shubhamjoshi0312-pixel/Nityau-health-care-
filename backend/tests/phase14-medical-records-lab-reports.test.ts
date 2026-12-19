@@ -1089,7 +1089,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.match(savedSample?.collectorMobileEncrypted ?? '', /^v2:/);
     assert.equal(savedSample?.collectionAddress, null);
     assert.equal(savedSample?.collectionNotes, null);
-    assert.match(savedSample?.collectionAddressEncrypted ?? '', /^v2:/);
+    // Facility walk-in bookings must never persist a pickup address.
+    assert.equal(savedSample?.collectionAddressEncrypted ?? '', '');
     assert.match(savedSample?.collectionNotesEncrypted ?? '', /^v2:/);
 
     const completionAfterReport = await sendRequest(
