@@ -43,6 +43,7 @@ export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) =>
   }, [refresh]);
  
   const issuePickupOtp = useCallback(async () => {
+    setOtpIssueAttempted(true);
     setOtpLoading(true);
     setError('');
     try {
