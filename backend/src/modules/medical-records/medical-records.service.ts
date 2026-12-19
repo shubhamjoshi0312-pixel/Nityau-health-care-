@@ -2462,6 +2462,40 @@ export class MedicalRecordsService {
       return saved;
     });
 
+    if (input.status === 'RECEIVED_AT_LAB') {
+      const assignment = await prisma.labCollectorAssignment!.findFirst({
+        where: { bookingId: input.bookingId, status: 'SAMPLE_COLLECTED' },
+        select: { staffMembershipId: true },
+      });
+      if (assignment) {
+        const activeAssignments = await prisma.labCollectorAssignment!.count({
+          where: {
+            staffMembershipId: assignment.staffMembershipId,
+            status: { in: ['ASSIGNED', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
+            trackingStoppedAt: null,
+          },
+        });
+        if (activeAssignments === 0) {
+          const availability = await prisma.labCollectorAvailability!.findUnique({
+            where: { staffMembershipId: assignment.staffMembershipId },
+          });
+          if (availability) {
+            const now = new Date();
+            const heartbeatFresh = availability.lastHeartbeatAt instanceof Date &&
+              availability.lastHeartbeatAt.getTime() >= now.getTime() - 90_000;
+            await prisma.labCollectorAvailability!.update({
+              where: { id: availability.id },
+              data: {
+                status: heartbeatFresh ? 'ONLINE' : 'OFFLINE',
+                etaMinutes: heartbeatFresh ? (availability.etaMinutes ?? 25) : null,
+                availableAt: null,
+                lastHeartbeatAt: heartbeatFresh ? now : availability.lastHeartbeatAt,
+              },
+            });
+          }
+        }
+      }
+    }
     return this.formatSampleTrackingResponse(savedRow);
   }
 
