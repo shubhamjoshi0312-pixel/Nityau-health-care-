@@ -4,9 +4,76 @@ import { authRateLimiter } from '../../common/middleware/rate-limit.middleware.j
 import { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
+import { prisma } from '../../database/prisma.js';
 import { adminService } from './admin.service.js';
 
 export const adminRouter = Router();
+
+/**
+ * Admin in-app inbox. Notifications are scoped to the signed-in admin user.
+ * Finance/Super Admin receive new manual UPI payment-reference alerts.
+ */
+adminRouter.get(
+  '/notifications',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OPERATIONS_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const parsedLimit = Number(req.query.limit ?? 30);
+      const limit = Number.isFinite(parsedLimit) ? Math.min(50, Math.max(1, Math.trunc(parsedLimit))) : 30;
+      const [items, unreadCount] = await Promise.all([
+        prisma.patientNotification.findMany({
+          where: { userId: req.user!.id },
+          orderBy: { createdAt: 'desc' },
+          take: limit,
+          select: {
+            id: true, type: true, titleHi: true, titleEn: true,
+            bodyHi: true, bodyEn: true, targetType: true, targetId: true,
+            readAt: true, createdAt: true,
+          },
+        }),
+        prisma.patientNotification.count({ where: { userId: req.user!.id, readAt: null } }),
+      ]);
+      sendSuccess(res, { items, unreadCount }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminRouter.patch(
+  '/notifications/:notificationId/read',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OPERATIONS_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await prisma.patientNotification.updateMany({
+        where: { id: req.params.notificationId as string, userId: req.user!.id, readAt: null },
+        data: { readAt: new Date() },
+      });
+      sendSuccess(res, { updated: result.count === 1 }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+adminRouter.patch(
+  '/notifications/read-all',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN, UserRole.OPERATIONS_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await prisma.patientNotification.updateMany({
+        where: { userId: req.user!.id, readAt: null },
+        data: { readAt: new Date() },
+      });
+      sendSuccess(res, { updatedCount: result.count }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 /**
  * POST /api/v1/admin/bootstrap

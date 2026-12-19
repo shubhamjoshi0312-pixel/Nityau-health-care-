@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { labPartnerApi, type LabEligibleBooking, type LabMasterTest, type LabSampleType, type LabTestSelection } from '../api/lab-partner.api';
 import { partnerApi } from '../api/partner.api';
+import { LabCollectorAssignmentPanel } from './LabCollectorAssignmentPanel';
 import type { PartnerWorkspaceOverview } from '../api/types';
 import { useLanguage } from '../context/LanguageContext';
 import { formatPaiseToInr } from '../i18n/translations';
 
-type Tab = 'bookings' | 'services' | 'slots' | 'earnings';
+type Tab = 'bookings' | 'services' | 'slots' | 'earnings' | 'collectors';
 type SlotDraft = { start: string; end: string };
 
 type LabSampleNextStatus = 'SAMPLE_COLLECTED' | 'RECEIVED_AT_LAB' | 'PROCESSING';
@@ -33,9 +34,40 @@ function labSampleStatusText(status: LabEligibleBooking['sampleStatus'], t: (hi:
   return label ? t(label[0], label[1]) : t('स्थिति उपलब्ध नहीं', 'Status unavailable');
 }
 
-function errorText(error: unknown): string {
-  if (error instanceof ApiClientError) return error.message;
-  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+function errorText(error: unknown, t: (hi: string, en: string) => string): string {
+  if (error instanceof ApiClientError) {
+    if (error.isNetworkError || error.statusCode === 0) return t('इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।', 'Check your internet connection and try again.');
+    if (error.statusCode === 401) return t('आपका सत्र समाप्त हो गया है। कृपया दोबारा लॉगिन करें।', 'Your session expired. Please sign in again.');
+    if (error.statusCode === 403) return t('इस काम की अनुमति उपलब्ध नहीं है। सहायता के लिए संपर्क करें।', 'You do not have permission to do this. Contact support.');
+    if (error.statusCode === 409) return t('यह जानकारी बदल चुकी है। पेज ताज़ा करके फिर प्रयास करें।', 'This information has changed. Refresh and try again.');
+    if (error.statusCode === 400 || error.statusCode === 422) return t('दी गई जानकारी जाँचें और दोबारा प्रयास करें।', 'Please check the information and try again.');
+    if (error.statusCode === 429) return t('अभी बहुत सारे अनुरोध आ रहे हैं। थोड़ी देर बाद प्रयास करें।', 'Too many requests right now. Please try again shortly.');
+    if (error.statusCode >= 500) return t('सेवा अभी उपलब्ध नहीं है। थोड़ी देर बाद फिर प्रयास करें।', 'The service is temporarily unavailable. Please try again shortly.');
+  }
+  return t('अभी यह काम पूरा नहीं हो सका। कृपया फिर प्रयास करें।', 'We could not complete that action. Please try again.');
+}
+
+function partnerFinanceStatus(value: string | null | undefined, t: (hi: string, en: string) => string): string {
+  const labels: Record<string, [string, string]> = {
+    NOT_ELIGIBLE: ['अभी भुगतान योग्य नहीं', 'Not yet eligible'],
+    HELD_IN_ESCROW: ['सुरक्षित खाते में रोका गया', 'Held securely'],
+    HELD_DISPUTE_WINDOW: ['समीक्षा अवधि में', 'In review period'],
+    HELD_ADMIN_REVIEW: ['प्रशासनिक जाँच में', 'Under admin review'],
+    ELIGIBLE_FOR_PAYOUT: ['पेआउट के लिए उपलब्ध', 'Available for payout'],
+    PAYOUT_INITIATED: ['पेआउट भेजने की प्रक्रिया में', 'Payout processing'],
+    SETTLED_PAID: ['भुगतान भेज दिया गया', 'Paid'],
+    REVERSED_REFUNDED: ['रिफंड के कारण समायोजित', 'Adjusted for refund'],
+    REQUESTED: ['अनुरोध प्राप्त', 'Request received'],
+    APPROVED_PROCESSING: ['भुगतान तैयार हो रहा है', 'Payment processing'],
+    SETTLED: ['भुगतान पूरा', 'Paid'],
+    FAILED: ['भुगतान नहीं हो सका', 'Payment failed'],
+    CANCELLED_SUPERSEDED: ['अनुरोध रद्द', 'Request cancelled'],
+    PENDING_VERIFICATION: ['जाँच बाकी', 'Verification pending'],
+    VERIFIED: ['सत्यापित', 'Verified'],
+    REJECTED: ['स्वीकृत नहीं', 'Not approved'],
+  };
+  const label = value ? labels[value] : undefined;
+  return label ? t(label[0], label[1]) : t('स्थिति अपडेट हो रही है', 'Status updating');
 }
 
 function toLocalDateInput(date: Date): string {
@@ -122,7 +154,7 @@ export const LabPartnerWorkspace: React.FC = () => {
         notes: item.preparationNotes ?? '',
       }])));
     } catch (err) {
-      setError(errorText(err));
+      setError(errorText(err, t));
     } finally {
       setBusy(false);
     }
@@ -170,7 +202,7 @@ export const LabPartnerWorkspace: React.FC = () => {
       await loadAll();
       return true;
     } catch (err) {
-      setError(errorText(err));
+      setError(errorText(err, t));
       return false;
     } finally {
       setBusyId('');
@@ -206,7 +238,7 @@ export const LabPartnerWorkspace: React.FC = () => {
       }
       await loadAll();
     } catch (err) {
-      setError(errorText(err));
+      setError(errorText(err, t));
     } finally {
       setBusyId('');
     }
@@ -223,7 +255,7 @@ export const LabPartnerWorkspace: React.FC = () => {
       setSuccess(next ? t('नई बुकिंग चालू कर दी गई हैं।', 'New bookings are now ON.') : t('नई बुकिंग रोक दी गई हैं।', 'New bookings are now OFF.'));
       await loadAll();
     } catch (err) {
-      setError(errorText(err));
+      setError(errorText(err, t));
     } finally {
       setBusyId('');
     }
@@ -281,7 +313,7 @@ export const LabPartnerWorkspace: React.FC = () => {
       setReportNotes('');
       await loadAll();
     } catch (err) {
-      setError(errorText(err));
+      setError(errorText(err, t));
     } finally {
       setBusyId('');
     }
@@ -387,6 +419,7 @@ export const LabPartnerWorkspace: React.FC = () => {
     { id: 'services', hi: 'टेस्ट और कीमतें', en: 'Services', count: selections.length },
     { id: 'slots', hi: 'समय स्लॉट', en: 'Time Slots', count: workspace?.availabilitySlots.length ?? 0 },
     { id: 'earnings', hi: 'कमाई और पेआउट', en: 'Earnings & Payout', count: workspace?.payoutRequests.length ?? 0 },
+    { id: 'collectors', hi: 'कलेक्टर', en: 'Collectors', count: eligibleBookings.filter((booking) => booking.deliveryMode === 'SAMPLE_PICKUP').length },
   ];
 
   if (busy && !workspace) return <div className="card"><p>{t('लैब पोर्टल लोड हो रहा है...', 'Loading lab workspace...')}</p></div>;
@@ -527,6 +560,18 @@ export const LabPartnerWorkspace: React.FC = () => {
         </section>
       )}
 
+      {tab === 'collectors' && (
+        <LabCollectorAssignmentPanel
+          bookings={eligibleBookings.map((booking) => ({
+            bookingId: booking.bookingId,
+            deliveryMode: booking.deliveryMode,
+            patientFullName: booking.patientFullName,
+            serviceTitle: booking.serviceTitle,
+          }))}
+          onRefresh={() => void loadAll()}
+        />
+      )}
+
       {tab === 'services' && (
         <section className="card">
           <h3>{t('टेस्ट लाइब्रेरी और अपनी कीमत तय करें', 'Test library & set your prices')}</h3>
@@ -586,8 +631,8 @@ export const LabPartnerWorkspace: React.FC = () => {
         <section className="card">
           <h3>{t('कमाई और पेआउट', 'Earnings & Payout')}</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '.75rem' }}>
-            <div className="card"><strong>{t('सेटलमेंट रिकॉर्ड', 'Settlement records')}</strong><p>{workspace?.settlements.length ?? 0}</p>{(workspace?.settlements ?? []).slice(0, 8).map((item: any) => <p key={item.id ?? JSON.stringify(item)}>{item.settlementStatus ?? '—'} · {item.finalPartnerPayablePaise == null ? '—' : formatPaiseToInr(Number(item.finalPartnerPayablePaise))}</p>)}</div>
-            <div className="card"><strong>{t('पेआउट अनुरोध', 'Payout requests')}</strong><p>{workspace?.payoutRequests.length ?? 0}</p>{(workspace?.payoutRequests ?? []).slice(0, 8).map((item: any) => <p key={item.id ?? JSON.stringify(item)}>{item.status ?? item.payoutRequestStatus ?? '—'} · {item.amountPaise == null ? '—' : formatPaiseToInr(Number(item.amountPaise))}</p>)}</div>
+            <div className="card"><strong>{t('सेटलमेंट रिकॉर्ड', 'Settlement records')}</strong><p>{workspace?.settlements.length ?? 0}</p>{(workspace?.settlements ?? []).slice(0, 8).map((item: any) => <p key={item.id ?? JSON.stringify(item)}>{partnerFinanceStatus(item.settlementStatus, t)} · {item.finalPartnerPayablePaise == null ? '—' : formatPaiseToInr(Number(item.finalPartnerPayablePaise))}</p>)}</div>
+            <div className="card"><strong>{t('पेआउट अनुरोध', 'Payout requests')}</strong><p>{workspace?.payoutRequests.length ?? 0}</p>{(workspace?.payoutRequests ?? []).slice(0, 8).map((item: any) => <p key={item.id ?? JSON.stringify(item)}>{partnerFinanceStatus(item.status ?? item.payoutRequestStatus, t)} · {item.amountPaise == null ? '—' : formatPaiseToInr(Number(item.amountPaise))}</p>)}</div>
           </div>
           <h4>{t('UPI पेआउट खाता', 'UPI payout account')}</h4>
           <form onSubmit={createPayoutAccount}>
@@ -598,7 +643,7 @@ export const LabPartnerWorkspace: React.FC = () => {
             <button type="submit" className="btn btn-primary" disabled={busyId === 'payout-account'}>{t('UPI खाता जमा करें', 'Submit UPI account')}</button>
           </form>
           {(workspace?.payoutAccounts ?? []).map((account) => <div key={account.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.75rem', padding: '.75rem 0', borderBottom: '1px solid var(--nitya-border)', flexWrap: 'wrap' }}>
-            <div><strong>{account.beneficiaryName}</strong><div>{account.maskedDestination} · {account.verificationStatus}</div></div>
+            <div><strong>{account.beneficiaryName}</strong><div>{account.maskedDestination} · {partnerFinanceStatus(account.verificationStatus, t)}</div></div>
             {account.payoutMethod === 'UPI_VPA' && account.isActive && account.verificationStatus === 'VERIFIED' && <button type="button" className="btn btn-outline" disabled={busyId === 'payout-request'} onClick={() => void requestPayout(account.id)}>{t('पेआउट माँगें', 'Request payout')}</button>}
           </div>)}
           <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '.88rem' }}>{t('पेआउट केवल सत्यापित UPI ID पर मैन्युअल रूप से भेजा जाएगा। बैंक खाता संख्या या IFSC यहाँ दर्ज न करें।', 'Payouts are manually sent to a verified UPI ID. Do not enter bank account numbers or IFSC here.')}</p>

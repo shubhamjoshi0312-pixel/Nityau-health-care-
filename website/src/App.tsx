@@ -92,9 +92,9 @@ const AppContent: React.FC = () => {
                 />
               )}
               {route.page === 'HOME_CARE' && <HomeCarePage onNavigate={handleNavigate} />}
-              {route.page === 'MY_BOOKINGS' && <MyBookingsPage onNavigate={handleNavigate} />}
+              {route.page === 'MY_BOOKINGS' && <MyBookingsPage onNavigate={handleNavigate} initialBookingId={route.page === 'MY_BOOKINGS' ? route.bookingId : undefined} />}
               {route.page === 'PARTNER_ONBOARDING' && (
-                <PartnerOnboardingPage onNavigate={handleNavigate} />
+                <PartnerOnboardingPage onNavigate={handleNavigate} initialBookingId={route.page === 'PARTNER_ONBOARDING' ? route.bookingId : undefined} />
               )}
               {route.page === 'PRIVACY' && <PrivacyPage onNavigate={handleNavigate} />}
               {route.page === 'PATIENT_PROFILE' && (

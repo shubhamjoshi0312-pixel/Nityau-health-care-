@@ -19,6 +19,37 @@ import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 
+private fun partnerMarketplaceStatusLabel(status: String, isHindi: Boolean): String {
+  val labels = mapOf(
+    "CONFIRMED" to ("बुकिंग पक्की" to "Booking confirmed"),
+    "PARTNER_ACCEPTED" to ("बुकिंग स्वीकार" to "Booking accepted"),
+    "IN_PROGRESS" to ("काम जारी" to "In progress"),
+    "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" to ("मरीज की पुष्टि बाकी" to "Awaiting patient confirmation"),
+    "COMPLETED" to ("पूरा हुआ" to "Completed"),
+    "CANCELLED_BY_PATIENT" to ("मरीज ने रद्द किया" to "Cancelled by patient"),
+    "CANCELLED_BY_PARTNER" to ("पार्टनर ने रद्द किया" to "Cancelled by provider"),
+    "ELIGIBLE_FOR_PAYOUT" to ("पेआउट के लिए उपलब्ध" to "Available for payout"),
+    "NOT_ELIGIBLE" to ("अभी भुगतान योग्य नहीं" to "Not yet eligible"),
+    "HELD_IN_ESCROW" to ("सुरक्षित खाते में रोका गया" to "Held securely"),
+    "HELD_DISPUTE_WINDOW" to ("समीक्षा अवधि में" to "In review period"),
+    "HELD_ADMIN_REVIEW" to ("प्रशासनिक जाँच में" to "Under admin review"),
+    "PAYOUT_INITIATED" to ("पेआउट भेजा जा रहा है" to "Payout processing"),
+    "SETTLED_PAID" to ("भुगतान भेज दिया गया" to "Paid"),
+    "REVERSED_REFUNDED" to ("रिफंड के कारण समायोजित" to "Adjusted for refund"),
+    "REQUESTED" to ("अनुरोध प्राप्त" to "Request received"),
+    "APPROVED_PROCESSING" to ("भुगतान तैयार हो रहा है" to "Payment processing"),
+    "SETTLED" to ("भुगतान पूरा" to "Paid"),
+    "FAILED" to ("भुगतान नहीं हो सका" to "Payment failed"),
+    "CANCELLED_SUPERSEDED" to ("अनुरोध रद्द" to "Request cancelled"),
+    "PENDING_VERIFICATION" to ("जाँच बाकी" to "Verification pending"),
+    "VERIFIED" to ("सत्यापित" to "Verified"),
+    "REJECTED" to ("स्वीकृत नहीं" to "Not approved"),
+    "VERIFIED_APPROVED" to ("सत्यापित" to "Verified")
+  )
+  val label = labels[status] ?: return if (isHindi) "स्थिति अपडेट हो रही है" else "Status updating"
+  return if (isHindi) label.first else label.second
+}
+
 /**
  * Partner Marketplace Console Section (Day 2 / Checkpoint 4.5-B1).
  *
@@ -42,7 +73,8 @@ fun PartnerMarketplaceConsoleSection(
   marketplaceRepository: BackendMarketplaceRepository = remember(backendClient) {
     BackendMarketplaceRepository(backendClient)
   },
-  onSessionExpired: () -> Unit = {}
+  onSessionExpired: () -> Unit = {},
+  focusBookingId: String? = null
 ) {
   val coroutineScope = rememberCoroutineScope()
   val context = LocalContext.current
@@ -538,7 +570,7 @@ fun PartnerMarketplaceConsoleSection(
                 )
                 overview.payoutAccounts.forEach { acc ->
                   Text(
-                    text = "${acc.beneficiaryName} • ${acc.payoutMethod} • ${acc.maskedAccountDisplay} • ${acc.verificationStatus}",
+                    text = "${acc.beneficiaryName} • ${acc.maskedAccountDisplay} • ${partnerMarketplaceStatusLabel(acc.verificationStatus, isHindi)}",
                     fontSize = 12.sp,
                     color = TextDark,
                     modifier = Modifier.testTag("partner_payout_account_row_${acc.id}")
@@ -1209,11 +1241,14 @@ fun PartnerMarketplaceConsoleSection(
                     color = TextMuted
                   )
                 }
-                overview.bookings.forEach { b ->
+                overview.bookings
+                  .sortedBy { if (!focusBookingId.isNullOrBlank() && it.id == focusBookingId) 0 else 1 }
+                  .forEach { b ->
                   Card(
                     shape = RoundedCornerShape(8.dp),
                     colors = CardDefaults.cardColors(containerColor = CardWhite),
-                    modifier = Modifier.fillMaxWidth().testTag("partner_booking_card_${b.id}")
+                    modifier = Modifier.fillMaxWidth().testTag("partner_booking_card_${b.id}"),
+                    border = if (!focusBookingId.isNullOrBlank() && b.id == focusBookingId) BorderStroke(2.dp, TealPrimary) else null
                   ) {
                     Column(
                       modifier = Modifier.padding(10.dp),
@@ -1221,9 +1256,9 @@ fun PartnerMarketplaceConsoleSection(
                     ) {
                       Text(
                         text = if (isHindi)
-                          "#${b.id.take(8)} • ${b.bookingStatus} • शुद्ध देय राशि (Net Receivable): ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}"
+                          "#${b.id.take(8)} • ${partnerMarketplaceStatusLabel(b.bookingStatus, true)} • शुद्ध देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}"
                         else
-                          "#${b.id.take(8)} • ${b.bookingStatus} • Net Receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
+                          "#${b.id.take(8)} • ${partnerMarketplaceStatusLabel(b.bookingStatus, false)} • Net receivable: ${BackendMarketplaceRepository.formatPaiseToInr(b.partnerNetPayablePaise, true)}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = TextDark
@@ -1436,9 +1471,9 @@ fun PartnerMarketplaceConsoleSection(
                 overview.payoutRequests.forEach { pr ->
                   Text(
                     text = if (isHindi)
-                      "पेआउट (Payout) #${pr.id.take(8)}: शुद्ध राशि ${BackendMarketplaceRepository.formatPaiseToInr(pr.netDisbursedPaise, true)} • स्थिति: ${pr.payoutStatus}"
+                      "पेआउट #${pr.id.take(8)}: शुद्ध राशि ${BackendMarketplaceRepository.formatPaiseToInr(pr.netDisbursedPaise, true)} • स्थिति: ${partnerMarketplaceStatusLabel(pr.payoutStatus, true)}"
                     else
-                      "Payout #${pr.id.take(8)}: Net ${BackendMarketplaceRepository.formatPaiseToInr(pr.netDisbursedPaise, true)} • Status: ${pr.payoutStatus}",
+                      "Payout #${pr.id.take(8)}: Net ${BackendMarketplaceRepository.formatPaiseToInr(pr.netDisbursedPaise, true)} • Status: ${partnerMarketplaceStatusLabel(pr.payoutStatus, false)}",
                     fontSize = 12.sp,
                     color = TextDark,
                     modifier = Modifier.testTag("partner_payout_request_row_${pr.id}")

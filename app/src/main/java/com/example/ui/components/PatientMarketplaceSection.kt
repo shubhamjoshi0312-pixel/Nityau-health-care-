@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,6 +28,41 @@ import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
+
+private const val AYUVDWAR_COLLECTION_UPI_VPA = "9314410801-2@ybl"
+
+private fun patientBookingStatusLabel(status: String, isHindi: Boolean): String = when (status) {
+  "PENDING_PAYMENT" -> if (isHindi) "भुगतान बाकी" else "Payment required"
+  "PAYMENT_SUBMITTED_AWAITING_VERIFICATION" -> if (isHindi) "भुगतान की जाँच हो रही है" else "Payment being checked"
+  "CONFIRMED" -> if (isHindi) "बुकिंग पक्की हो गई" else "Booking confirmed"
+  "PARTNER_ACCEPTED" -> if (isHindi) "पार्टनर ने बुकिंग स्वीकार की" else "Accepted by provider"
+  "IN_PROGRESS" -> if (isHindi) "सेवा जारी है" else "Service in progress"
+  "SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION" -> if (isHindi) "सेवा पूरी — आपकी पुष्टि बाकी" else "Service complete — confirmation needed"
+  "COMPLETED" -> if (isHindi) "सेवा पूरी हो गई" else "Service completed"
+  "CANCELLED_BY_PATIENT" -> if (isHindi) "आपने बुकिंग रद्द की" else "Cancelled by you"
+  "CANCELLED_BY_PARTNER" -> if (isHindi) "पार्टनर ने बुकिंग रद्द की" else "Cancelled by provider"
+  "EXPIRED_UNPAID" -> if (isHindi) "समय पर भुगतान नहीं हुआ" else "Payment window expired"
+  "REFUND_PENDING" -> if (isHindi) "रिफंड की प्रक्रिया जारी है" else "Refund in progress"
+  "REFUNDED" -> if (isHindi) "रिफंड पूरा हो गया" else "Refund completed"
+  else -> if (isHindi) "स्थिति अपडेट हो रही है" else "Status updating"
+}
+
+private fun patientPaymentStatusLabel(status: String, isHindi: Boolean): String = when (status) {
+  "UNPAID" -> if (isHindi) "भुगतान बाकी" else "Payment due"
+  "PAYMENT_PENDING_VERIFICATION" -> if (isHindi) "भुगतान की जाँच हो रही है" else "Payment being checked"
+  "PAID_VERIFIED", "CAPTURED_VERIFIED" -> if (isHindi) "भुगतान की पुष्टि हो गई" else "Payment verified"
+  "PAYMENT_FAILED", "PAYMENT_REJECTED" -> if (isHindi) "भुगतान की पुष्टि नहीं हो सकी" else "Payment not verified"
+  "REFUND_PENDING" -> if (isHindi) "रिफंड की प्रक्रिया जारी है" else "Refund in progress"
+  "REFUNDED" -> if (isHindi) "रिफंड पूरा हो गया" else "Refund completed"
+  else -> if (isHindi) "भुगतान की स्थिति अपडेट हो रही है" else "Payment status updating"
+}
+
+private fun patientVerificationStatusLabel(status: String, isHindi: Boolean): String = when (status) {
+  "PENDING" -> if (isHindi) "जाँच बाकी" else "Under review"
+  "VERIFIED" -> if (isHindi) "पुष्टि हो गई" else "Verified"
+  "REJECTED" -> if (isHindi) "पुष्टि नहीं हुई" else "Not verified"
+  else -> if (isHindi) "स्थिति अपडेट हो रही है" else "Status updating"
+}
 
 /**
  * Patient Marketplace UI Section (Day 2 / Checkpoint 4.5-B1).
@@ -81,6 +123,8 @@ fun PatientMarketplaceSection(
     )
   }
   var showMarketplaceConsentDialog by remember { mutableStateOf(false) }
+  var selectedPaymentBookingId by remember { mutableStateOf<String?>(null) }
+  var selectedPaymentAmountPaise by remember { mutableLongStateOf(0L) }
 
   var selectedCategoryCode by remember { mutableStateOf<String?>(externalSelectedCategoryCode) }
   var lastHandledExternalTrigger by remember { mutableStateOf(0) }
@@ -449,14 +493,14 @@ fun PatientMarketplaceSection(
               Text(
                 text = if (hasMarketplaceConsent) {
                   if (isHindi)
-                    "पार्टनर सेवा डेटा साझाकरण सहमति: सक्रिय (MARKETPLACE_SERVICE_DELIVERY)"
+                    "पार्टनर को सेवा देने के लिए जरूरी जानकारी साझा करने की अनुमति चालू है।"
                   else
-                    "Partner Service Data-Sharing Consent: GRANTED (MARKETPLACE_SERVICE_DELIVERY)"
+                    "Permission to share necessary details with your service partner is on."
                 } else {
                   if (isHindi)
-                    "पार्टनर डेटा साझाकरण सहमति: निष्क्रिय (बुकिंग से पहले स्पष्ट अनुमति आवश्यक)"
+                    "बुकिंग से पहले पार्टनर के साथ जरूरी जानकारी साझा करने की अनुमति दें।"
                   else
-                    "Partner Data-Sharing Consent: NOT GRANTED (Explicit consent required before booking)"
+                    "Please allow sharing the necessary details with your service partner before booking."
                 },
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
@@ -494,9 +538,9 @@ fun PatientMarketplaceSection(
                         hasMarketplaceConsent = false
                         actionFeedbackBanner = false to (
                           if (isHindi)
-                            "पार्टनर मार्केटप्लेस सहमति (MARKETPLACE_SERVICE_DELIVERY) वापस ले ली गई है। नई बुकिंग के लिए पुनः अनुमति आवश्यक होगी।"
+                            "आपकी अनुमति वापस ले ली गई है। नई बुकिंग करने से पहले दोबारा अनुमति देनी होगी।"
                           else
-                            "Partner Marketplace consent (MARKETPLACE_SERVICE_DELIVERY) withdrawn. New partner bookings are blocked until you grant consent again."
+                            "Your permission has been withdrawn. Allow it again before making a new booking."
                           )
                       }
                       is BackendApiResult.Unauthorized -> {
@@ -504,22 +548,14 @@ fun PatientMarketplaceSection(
                         onSessionExpiredOrRevoked()
                       }
                       else -> {
-                        NityaAyuConsentGovernanceManager.recordContextualConsentDecision(
-                          preferencesRepo = preferencesRepo,
-                          patientId = patientId,
-                          isGuest = isGuest,
-                          purpose = "MARKETPLACE_SERVICE_DELIVERY",
-                          isGranted = false,
-                          consentVersion = "1.0",
-                          isServerVerified = false
-                        )
-                        hasMarketplaceConsent = false
+                        // Keep the existing consent state unless the server confirms withdrawal.
+                        // A network/API failure must never be presented as a successful withdrawal.
                         actionFeedbackBanner = false to (
                           if (isHindi)
-                            "पार्टनर मार्केटप्लेस सहमति वापस ले ली गई है।"
+                            "अनुमति वापस नहीं ली जा सकी। इंटरनेट जाँचकर फिर प्रयास करें।"
                           else
-                            "Partner Marketplace consent withdrawn."
-                          )
+                            "Could not withdraw permission. Check your connection and try again."
+                        )
                       }
                     }
                   }
@@ -880,9 +916,9 @@ fun PatientMarketplaceSection(
                   bookingClinicalNotesInput = ""
                   actionFeedbackBanner = true to (
                     if (isHindi)
-                      "बुकिंग निर्मित (#${res.data.id.take(8)}): कुल राशि ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (प्लेटफ़ॉर्म कमीशन: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). कृपया नीचे UTR भुगतान संदर्भ जमा करें।"
+                      "आपकी बुकिंग हो गई है। कुल भुगतान ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} है। भुगतान करने के बाद नीचे संदर्भ नंबर दर्ज करें।"
                     else
-                      "Booking created (#${res.data.id.take(8)}): Final Amount ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)} (Platform Commission: ${BackendMarketplaceRepository.formatPaiseToInr(res.data.platformCommissionPaise)}). Submit your UTR payment reference below."
+                      "Your booking is ready. The total amount is ${BackendMarketplaceRepository.formatPaiseToInr(res.data.grossTotalAmountPaise, true)}. After paying, enter the payment reference below."
                     )
                   loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                 }
@@ -1047,9 +1083,9 @@ fun PatientMarketplaceSection(
       // Patient Marketplace Booking History, Manual UTR Payment & Completion OTP Section
       Text(
         text = if (isHindi)
-          "आपकी मार्केटप्लेस बुकिंग, UTR भुगतान और सेवा पूर्णता OTP"
+          "आपकी बुकिंग, भुगतान और सेवा की पुष्टि"
         else
-          "Your Marketplace Bookings, Manual UTR Payment & Completion OTP",
+          "Your Bookings, Payments & Service Confirmation",
         fontWeight = FontWeight.Bold,
         fontSize = 14.sp,
         color = TextDark
@@ -1058,7 +1094,7 @@ fun PatientMarketplaceSection(
       when (val bState = bookingsState) {
         is RemoteResourceState.Loading -> {
           Text(
-            text = if (isHindi) "बुकिंग इतिहास लोड हो रहा है..." else "Loading your marketplace bookings...",
+            text = if (isHindi) "बुकिंग इतिहास लोड हो रहा है..." else "Loading your bookings...",
             fontSize = 12.sp,
             color = TextMuted
           )
@@ -1095,7 +1131,7 @@ fun PatientMarketplaceSection(
                       color = TextDark
                     )
                     StatusPill(
-                      text = booking.bookingStatus,
+                      text = patientBookingStatusLabel(booking.bookingStatus, isHindi),
                       bg = if (booking.bookingStatus == "COMPLETED") SuccessLight else WarningLight,
                       textColor = if (booking.bookingStatus == "COMPLETED") SuccessGreen else WarningAmber
                     )
@@ -1112,108 +1148,35 @@ fun PatientMarketplaceSection(
 
                   Text(
                     text = if (isHindi)
-                      "भुगतान स्थिति: ${booking.paymentStatus} • रिफंड स्थिति: ${booking.refundStatus}"
+                      "भुगतान: ${patientPaymentStatusLabel(booking.paymentStatus, true)} • रिफंड: ${if (booking.refundStatus == "REFUNDED") "पूरा" else if (booking.refundStatus == "REFUND_PENDING") "जारी" else if (booking.refundStatus == "NONE" || booking.refundStatus.isBlank()) "नहीं है" else "जाँच में"}"
                     else
-                      "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
+                      "Payment: ${patientPaymentStatusLabel(booking.paymentStatus, false)} • Refund: ${if (booking.refundStatus == "REFUNDED") "Completed" else if (booking.refundStatus == "REFUND_PENDING") "In progress" else if (booking.refundStatus == "NONE" || booking.refundStatus.isBlank()) "None" else "Under review"}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
+                    color = if (booking.paymentStatus == "PAID_VERIFIED" || booking.paymentStatus == "CAPTURED_VERIFIED") SuccessGreen else WarningAmber,
                     modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
                   )
 
-                  // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
+                  // Payment is collected in a focused dialog so the app and website follow the same steps.
                   if (
                     booking.paymentStatus == "UNPAID" ||
                     booking.paymentStatus == "PAYMENT_REJECTED"
                   ) {
-                    Card(
-                      shape = RoundedCornerShape(8.dp),
-                      colors = CardDefaults.cardColors(containerColor = CardWhite),
-                      modifier = Modifier.fillMaxWidth().testTag("marketplace_utr_submission_box_${booking.id}")
+                    OutlinedButton(
+                      onClick = {
+                        selectedPaymentBookingId = booking.id
+                        selectedPaymentAmountPaise = booking.grossTotalAmountPaise
+                      },
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_open_payment_dialog_${booking.id}")
                     ) {
-                      Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                      ) {
-                         Text(
-                           text = if (isHindi)
-                             "मैनुअल बैंक/UPI UTR भुगतान निर्देश: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)} का भुगतान करने के बाद अपना 6-64 अंकों का UTR / बैंक संदर्भ नंबर दर्ज करें। वित्त एडमिन (Finance Admin) के सत्यापन तक भुगतान स्थिति PAYMENT_PENDING_VERIFICATION रहेगी।"
-                           else
-                             "Manual Bank/UPI UTR Payment Instructions: After transferring ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)}, submit your 6–64 character UTR reference below. Payment remains PAYMENT_PENDING_VERIFICATION until verified by Finance Admin.",
-                           fontSize = 12.sp,
-                           color = TextDark
-                         )
-                         val currentUtr = utrInputByBookingId[booking.id] ?: ""
-                         Row(
-                           modifier = Modifier.fillMaxWidth(),
-                           horizontalArrangement = Arrangement.spacedBy(8.dp),
-                           verticalAlignment = Alignment.CenterVertically
-                         ) {
-                           OutlinedTextField(
-                             value = currentUtr,
-                             onValueChange = { newVal ->
-                               utrInputByBookingId = utrInputByBookingId + (booking.id to newVal)
-                             },
-                             label = {
-                               Text(
-                                 if (isHindi) "UTR / बैंक संदर्भ नंबर" else "UTR / Bank Reference",
-                                 fontSize = 12.sp
-                               )
-                             },
-                             singleLine = true,
-                             modifier = Modifier.weight(1f).testTag("marketplace_utr_input_${booking.id}")
-                           )
-                           Button(
-                             onClick = {
-                               isSubmittingAction = true
-                               coroutineScope.launch {
-                                 val payRes = resolvedRepository.submitManualUtrPayment(
-                                   bookingId = booking.id,
-                                   amountPaise = booking.grossTotalAmountPaise,
-                                   utrOrBankReference = currentUtr
-                                 )
-                                 isSubmittingAction = false
-                                 when (payRes) {
-                                   is BackendApiResult.Success -> {
-                                     actionFeedbackBanner = true to (
-                                       if (isHindi)
-                                         "UTR (${payRes.data.utrOrBankReference}) जमा किया गया। स्थिति: ${payRes.data.verificationStatus} (Finance Admin सत्यापन प्रतीक्षित)।"
-                                       else
-                                         "UTR (${payRes.data.utrOrBankReference}) submitted. Status: ${payRes.data.verificationStatus} (Awaiting Finance Admin verification)."
-                                       )
-                                     loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
-                                   }
-                                   is BackendApiResult.ValidationError -> {
-                                     actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
-                                   }
-                                   is BackendApiResult.ApiError -> {
-                                     actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
-                                   }
-                                   is BackendApiResult.Unauthorized -> {
-                                     resolvedRepository.clearMarketplaceState()
-                                     onSessionExpiredOrRevoked()
-                                   }
-                                   else -> Unit
-                                 }
-                               }
-                             },
-                             enabled = !isSubmittingAction && currentUtr.isNotBlank(),
-                             colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
-                             modifier = Modifier
-                               .heightIn(min = 48.dp)
-                               .testTag("marketplace_submit_utr_btn_${booking.id}")
-                           ) {
-                             Text(if (isHindi) "UTR जमा करें" else "Submit UTR", fontSize = 12.sp)
-                           }
-                         }
-                       }
-                     }
+                      Text(if (isHindi) "भुगतान करें" else "Make payment")
+                    }
                    } else if (booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
                      Text(
                        text = if (isHindi)
-                         "UTR संदर्भ (${booking.latestPayment?.utrOrBankReference ?: "--"}) वित्त एडमिन सत्यापन की प्रतीक्षा में है (PAYMENT_PENDING_VERIFICATION)।"
+                         "आपका भुगतान संदर्भ (${booking.latestPayment?.utrOrBankReference ?: "--"}) जाँच में है। पुष्टि होने पर आपको सूचना मिलेगी।"
                        else
-                         "UTR Reference (${booking.latestPayment?.utrOrBankReference ?: "--"}) is awaiting Finance Admin verification (PAYMENT_PENDING_VERIFICATION).",
+                         "Your payment reference (${booking.latestPayment?.utrOrBankReference ?: "--"}) is being checked. You will be notified when it is verified.",
                        fontSize = 12.sp,
                        color = WarningAmber,
                        modifier = Modifier.testTag("marketplace_utr_pending_notice_${booking.id}")
@@ -1230,9 +1193,9 @@ fun PatientMarketplaceSection(
                        Column(modifier = Modifier.padding(10.dp)) {
                          Text(
                            text = if (isHindi)
-                             "सेवा पूर्णता OTP (केवल मरीज के लिए): ${booking.completionOtpForPatient}"
+                             "सेवा पूरी होने की पुष्टि का कोड: ${booking.completionOtpForPatient}"
                            else
-                             "Service Completion OTP (Patient-Only): ${booking.completionOtpForPatient}",
+                             "Service confirmation code: ${booking.completionOtpForPatient}",
                            fontWeight = FontWeight.Bold,
                            fontSize = 13.sp,
                            color = SuccessGreen,
@@ -1256,8 +1219,7 @@ fun PatientMarketplaceSection(
                         isSubmittingAction = true
                         coroutineScope.launch {
                           val confRes = resolvedRepository.confirmServiceCompletionByPatient(
-                            bookingId = booking.id,
-                            confirmationNotes = "Confirmed directly by patient in AYUVDWAR Android app"
+                            bookingId = booking.id
                           )
                           isSubmittingAction = false
                           if (confRes is BackendApiResult.Success) {
@@ -1282,6 +1244,14 @@ fun PatientMarketplaceSection(
                       )
                     }
                   }
+                  if (booking.deliveryMode == "SAMPLE_PICKUP") {
+                    PatientLabCollectorTrackingCard(
+                      bookingId = booking.id,
+                      isHindi = isHindi,
+                      backendClient = backendClient,
+                      onSessionExpired = onSessionExpiredOrRevoked
+                    )
+                  }
                 }
               }
             }
@@ -1290,5 +1260,111 @@ fun PatientMarketplaceSection(
         else -> Unit
       }
     }
+            if (selectedPaymentBookingId != null) {
+              val paymentBookingId = selectedPaymentBookingId!!
+              val currentPaymentReference = utrInputByBookingId[paymentBookingId] ?: ""
+              AlertDialog(
+                onDismissRequest = { if (!isSubmittingAction) selectedPaymentBookingId = null },
+                title = { Text(if (isHindi) "भुगतान पूरा करें" else "Complete payment") },
+                text = {
+                  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                      if (isHindi)
+                        "देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(selectedPaymentAmountPaise)}"
+                      else
+                        "Amount due: ${BackendMarketplaceRepository.formatPaiseToInr(selectedPaymentAmountPaise)}"
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      Text("UPI ID: $AYUVDWAR_COLLECTION_UPI_VPA", modifier = Modifier.weight(1f))
+                      TextButton(
+                        onClick = {
+                          val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                          clipboard.setPrimaryClip(ClipData.newPlainText("AYUVDWAR UPI ID", AYUVDWAR_COLLECTION_UPI_VPA))
+                          actionFeedbackBanner = true to if (isHindi) "UPI ID कॉपी हो गई है।" else "UPI ID copied."
+                        }
+                      ) { Text(if (isHindi) "कॉपी करें" else "Copy") }
+                    }
+                    Button(
+                      onClick = {
+                        val amount = "%.2f".format(java.util.Locale.US, selectedPaymentAmountPaise / 100.0)
+                        val upiUri = Uri.Builder()
+                          .scheme("upi")
+                          .authority("pay")
+                          .appendQueryParameter("pa", AYUVDWAR_COLLECTION_UPI_VPA)
+                          .appendQueryParameter("pn", "AYUVDWAR")
+                          .appendQueryParameter("am", amount)
+                          .appendQueryParameter("cu", "INR")
+                          .appendQueryParameter("tn", "AYUVDWAR Healthcare Payment")
+                          .build()
+                        try {
+                          context.startActivity(Intent(Intent.ACTION_VIEW, upiUri))
+                        } catch (_: ActivityNotFoundException) {
+                          actionFeedbackBanner = false to if (isHindi)
+                            "इस फोन में UPI ऐप नहीं मिला। UPI ID कॉपी करके भुगतान करें।"
+                          else
+                            "No UPI app was found. Copy the UPI ID and pay from your UPI app."
+                        }
+                      },
+                      modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (isHindi) "UPI ऐप खोलें" else "Open UPI app") }
+                    OutlinedTextField(
+                      value = currentPaymentReference,
+                      onValueChange = { value -> utrInputByBookingId = utrInputByBookingId + (paymentBookingId to value) },
+                      label = { Text(if (isHindi) "भुगतान संदर्भ नंबर" else "Payment reference number") },
+                      placeholder = { Text(if (isHindi) "उदाहरण: 123456789012" else "Example: 123456789012") },
+                      singleLine = true,
+                      modifier = Modifier.fillMaxWidth().testTag("marketplace_payment_reference_dialog_input")
+                    )
+                    Text(
+                      if (isHindi)
+                        "संदर्भ नंबर जमा करने के बाद भुगतान बैंक में जाँचा जाएगा। पुष्टि होने तक बुकिंग आगे नहीं बढ़ेगी।"
+                      else
+                        "After submission, the payment will be checked against the bank credit. Your booking will not proceed until verified.",
+                      fontSize = 12.sp
+                    )
+                  }
+                },
+                confirmButton = {
+                  TextButton(
+                    enabled = !isSubmittingAction && currentPaymentReference.isNotBlank(),
+                    onClick = {
+                      isSubmittingAction = true
+                      coroutineScope.launch {
+                        val payRes = resolvedRepository.submitManualUtrPayment(
+                          bookingId = paymentBookingId,
+                          amountPaise = selectedPaymentAmountPaise,
+                          utrOrBankReference = currentPaymentReference
+                        )
+                        isSubmittingAction = false
+                        when (payRes) {
+                          is BackendApiResult.Success -> {
+                            actionFeedbackBanner = true to if (isHindi)
+                              "आपका भुगतान संदर्भ जमा हो गया है। बैंक से पुष्टि होने के बाद बुकिंग आगे बढ़ेगी।"
+                            else
+                              "Your payment reference has been submitted. The booking will proceed after bank verification."
+                            selectedPaymentBookingId = null
+                            loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                          }
+                          is BackendApiResult.ValidationError -> actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
+                          is BackendApiResult.ApiError -> actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
+                          is BackendApiResult.Unauthorized -> {
+                            selectedPaymentBookingId = null
+                            resolvedRepository.clearMarketplaceState()
+                            onSessionExpiredOrRevoked()
+                          }
+                          else -> actionFeedbackBanner = false to if (isHindi) "भुगतान संदर्भ जमा नहीं हो सका। फिर प्रयास करें।" else "Could not submit the payment reference. Please try again."
+                        }
+                      }
+                    }
+                  ) { Text(if (isSubmittingAction) (if (isHindi) "जमा हो रहा है…" else "Submitting…") else (if (isHindi) "संदर्भ जमा करें" else "Submit reference")) }
+                },
+                dismissButton = {
+                  TextButton(enabled = !isSubmittingAction, onClick = { selectedPaymentBookingId = null }) {
+                    Text(if (isHindi) "बंद करें" else "Close")
+                  }
+                }
+              )
+            }
+
   }
 }

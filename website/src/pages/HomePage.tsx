@@ -167,43 +167,43 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       <section aria-labelledby="trust-heading" className="card" style={{ backgroundColor: 'var(--nitya-soft-sage)' }}>
         <h2 id="trust-heading" style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
           {t(
-            'आयुव्द्वार की पारदर्शिता, सुरक्षा और क्लिनिकल प्रोटोकॉल (Clinical & Financial Integrity)',
-            'AYUVDWAR Clinical, Financial & Data Privacy Standards'
+            'आपकी सेवा और जानकारी की सुरक्षा',
+            'Your care and information are handled responsibly'
           )}
         </h2>
         <div className="grid-3">
           <div>
             <h3 style={{ fontSize: '1rem', color: 'var(--nitya-deep-emerald)' }}>
-              {t('1. केवल सत्यापित प्रदाता (Verified Providers Only)', '1. Strict License Verification')}
+              {t('1. सत्यापित सेवा प्रदाता', 'Verified Service Providers')}
             </h3>
             <p style={{ fontSize: '0.9rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'कोई भी नकली या अपंजीकृत प्रदाता सूचीबद्ध नहीं किया जाता। केवल प्रशासन द्वारा लाइसेंस जांच (VERIFIED_APPROVED) के बाद ही बुकिंग खुलती है।',
-                'Zero unverified listings. Providers appear in the patient catalog only after administrative license verification (VERIFIED_APPROVED).'
+                'हम केवल जाँचे और मंजूर किए गए डॉक्टर, लैब और सेवा प्रदाताओं को ही दिखाते हैं।',
+                'Only reviewed and approved doctors, laboratories and service providers are shown.'
               )}
             </p>
           </div>
 
           <div>
             <h3 style={{ fontSize: '1rem', color: 'var(--nitya-deep-emerald)' }}>
-              {t('2. पारदर्शी शुल्क एवं UTR भुगतान सत्यापन', '2. Exact Paise-to-INR Pricing & UTR Audit')}
+              {t('2. साफ शुल्क और सुरक्षित भुगतान', 'Clear Pricing & Payment Review')}
             </h3>
             <p style={{ fontSize: '0.9rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'सभी शुल्क पूर्णांक पैसे (Integer Paise) से सीधे ₹ में प्रदर्शित होते हैं। UPI/बैंक UTR संदर्भ जमा करने पर वित्त प्रशासन द्वारा सत्यापन किया जाता है।',
-                'All fees are computed in exact integer paise and displayed in INR (₹). Manual UPI/Bank UTR submissions are explicitly tracked until verified by Finance Admin.'
+                'बुकिंग का शुल्क पहले से देखें। UPI से भुगतान करके उसका संदर्भ नंबर जमा करें; पुष्टि होने पर बुकिंग आगे बढ़ेगी।',
+                'See the booking amount before paying. Submit your UPI payment reference; your booking proceeds after payment is confirmed.'
               )}
             </p>
           </div>
 
           <div>
             <h3 style={{ fontSize: '1rem', color: 'var(--nitya-deep-emerald)' }}>
-              {t('3. 6-अंकीय पूर्णता OTP एवं DPDP गोपनीयता', '3. 6-Digit Completion OTP & DPDP Privacy')}
+              {t('3. आपकी जानकारी की गोपनीयता', 'Your Information Stays Private')}
             </h3>
             <p style={{ fontSize: '0.9rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'सेवा पूर्ण होने की पुष्टि रोगी के 6-अंकीय OTP से होती है और रोगी का स्वास्थ्य डेटा AES-256-GCM एन्क्रिप्शन व DPDP सहमति से सुरक्षित रहता है।',
-                'Service completion is protected by a patient-held 6-digit OTP and explicit DPDP 2023 purpose consents with AES-256-GCM encrypted PHI.'
+                'आपकी स्वास्थ्य जानकारी सुरक्षित रखी जाती है और केवल आपकी अनुमति के अनुसार साझा की जाती है।',
+                'Your health information is protected and shared only with your permission.'
               )}
             </p>
           </div>
@@ -222,23 +222,23 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
           <div style={{ maxWidth: 740 }}>
             <span className="badge badge-gold" style={{ marginBottom: '0.5rem' }}>
-              {t('एकीकृत वेब + एंड्रॉइड प्लेटफ़ॉर्म (Unified Web + Android Platform)', 'Unified Web + Android Platform')}
+              {t('एक ही खाता, वेबसाइट और मोबाइल ऐप', 'One account across website and app')}
             </span>
             <h2 id="android-apk-heading" style={{ fontSize: '1.25rem', marginBottom: '0.4rem' }}>
               {t(
-                'आधिकारिक आयुव्द्वार एंड्रॉइड ऐप (Android APK) और साझा खाता',
-                'Official AYUVDWAR Android Application & Shared PostgreSQL Account'
+                'आयुव्द्वार मोबाइल ऐप और साझा खाता',
+                'AYUVDWAR Mobile App & Shared Account'
               )}
             </h2>
             <p style={{ fontSize: '0.92rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'आपका एक ही 10-अंकीय मोबाइल नंबर और पासवर्ड AYUVDWAR वेबसाइट और आधिकारिक Android ऐप दोनों पर काम करता है। आपकी बुकिंग और भुगतान की जानकारी सुरक्षित रूप से एक ही सिस्टम में जुड़ी रहती है।',
-                'Your single 10-digit mobile number and password work across both this website (NityaAyu.co.in) and the official AYUVDWAR Android app. All bookings, UTR payments, and DPDP consents sync centrally through PostgreSQL.'
+                'एक ही मोबाइल नंबर और पासवर्ड से वेबसाइट और मोबाइल ऐप दोनों में लॉगिन करें। आपकी बुकिंग और भुगतान की जानकारी दोनों जगह उपलब्ध रहेगी।',
+                'Use the same mobile number and password on the website and Android app. Your bookings and payment updates stay in sync.'
               )}
             </p>
             {import.meta.env.VITE_ANDROID_APK_SHA256 && (
               <p style={{ fontSize: '0.8rem', color: 'var(--nitya-text-muted)', marginTop: '0.45rem', marginBottom: 0 }}>
-                <strong>Official APK SHA-256:</strong>{' '}
+                <strong>App file verification:</strong>{' '}
                 <code>{import.meta.env.VITE_ANDROID_APK_SHA256}</code>
               </p>
             )}

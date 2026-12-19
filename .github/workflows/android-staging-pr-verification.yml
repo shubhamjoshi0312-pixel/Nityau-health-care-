@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - staging/render-free-backend
+      - integration/staging-lab-workflow-2026-12-18
     paths:
       - 'app/**'
       - 'backend/src/modules/auth/**'

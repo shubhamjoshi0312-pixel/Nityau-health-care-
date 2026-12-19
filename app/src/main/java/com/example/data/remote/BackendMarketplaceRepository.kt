@@ -892,7 +892,7 @@ class BackendMarketplaceRepository(
     require(bookingId.isNotBlank()) { "bookingId must not be blank" }
     checkProtectedSessionGuard()?.let { return it }
     val cleanUtr = utrOrBankReference.trim().uppercase(Locale.ROOT)
-    if (!Regex("^[A-Za-z0-9\\-]{6,64}$").matches(cleanUtr)) {
+    if (!Regex("^[A-Za-z0-9\\-_]{6,64}$").matches(cleanUtr)) {
       return BackendApiResult.ValidationError(
         messageEn = "Please enter a valid 6–64 character alphanumeric UTR / bank transaction reference.",
         messageHi = "कृपया 6 से 64 अक्षरों/अंकों का वैध UTR / बैंक संदर्भ नंबर दर्ज करें।",
@@ -901,10 +901,12 @@ class BackendMarketplaceRepository(
       )
     }
     val body = JSONObject().apply {
-      put("paymentIdempotencyKey", paymentIdempotencyKey)
-      put("paymentChannel", "MANUAL_UTR_VERIFIED")
+      // Keep this payload aligned with submitBookingPaymentSchema on the backend.
+      // The API expects idempotencyKey/channelType/externalReferenceUtr.
+      put("idempotencyKey", paymentIdempotencyKey.trim())
+      put("channelType", "MANUAL_UTR_VERIFIED")
       put("amountPaise", amountPaise)
-      put("utrOrBankReference", cleanUtr)
+      put("externalReferenceUtr", cleanUtr)
     }
     return backendClient.executeJsonRequest(
       method = "POST",
@@ -919,15 +921,15 @@ class BackendMarketplaceRepository(
   }
 
   suspend fun confirmServiceCompletionByPatient(
-    bookingId: String,
-    confirmationNotes: String? = null
+    bookingId: String
   ): BackendApiResult<RemoteMarketplaceBookingDto> {
     require(bookingId.isNotBlank()) { "bookingId must not be blank" }
     checkProtectedSessionGuard()?.let { return it }
+    // Backend patientConfirmCompletionSchema is strict and accepts
+    // confirmationChannel/otp only. This is the generic marketplace completion
+    // confirmation, not the separate lab sample-collection workflow.
     val body = JSONObject().apply {
-      if (!confirmationNotes.isNullOrBlank()) {
-        put("confirmationNotes", confirmationNotes.trim())
-      }
+      put("confirmationChannel", "PATIENT_APP_DIRECT")
     }
     return backendClient.executeJsonRequest(
       method = "POST",
