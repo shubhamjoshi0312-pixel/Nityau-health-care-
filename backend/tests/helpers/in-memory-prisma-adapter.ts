@@ -1900,6 +1900,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   labPartnerStaff = this.createMarketplaceDelegate('labPartnerStaff');
   labCollectorAssignment = this.createMarketplaceDelegate('labCollectorAssignment');
   labCollectorLocationUpdate = this.createMarketplaceDelegate('labCollectorLocationUpdate');
+  patientNotification = this.createMarketplaceDelegate('patientNotification');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
