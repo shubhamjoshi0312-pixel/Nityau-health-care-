@@ -2,6 +2,7 @@ import { test, describe, before } from 'node:test';
 import assert from 'node:assert';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { matchesConsultationIdempotencyReplay } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
@@ -31,6 +32,27 @@ describe('Doctor live consultation access boundaries', () => {
     userId: 'consultation-patient-001',
     mobile: '9811200012',
     role: UserRole.PATIENT,
+  });
+
+  test('idempotency replay accepts only the same patient, doctor, and consultation mode', () => {
+    const original = {
+      patientId: 'patient-1',
+      doctorProfileId: 'doctor-1',
+      mode: 'VIDEO' as const,
+    };
+    assert.strictEqual(matchesConsultationIdempotencyReplay(original, original), true);
+    assert.strictEqual(matchesConsultationIdempotencyReplay(original, {
+      ...original,
+      doctorProfileId: 'doctor-2',
+    }), false);
+    assert.strictEqual(matchesConsultationIdempotencyReplay(original, {
+      ...original,
+      mode: 'AUDIO',
+    }), false);
+    assert.strictEqual(matchesConsultationIdempotencyReplay(original, {
+      ...original,
+      patientId: 'patient-2',
+    }), false);
   });
 
   test('incoming consultation list rejects unauthenticated requests', async () => {
