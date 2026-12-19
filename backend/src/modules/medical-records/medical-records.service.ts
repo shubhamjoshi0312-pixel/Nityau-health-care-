@@ -1700,11 +1700,12 @@ export class MedicalRecordsService {
     if (booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Specimen barcodes can only be linked to home sample collection bookings.', 400);
     }
+    const normalizedBarcode = input.barcode.trim().toUpperCase();
     const testServiceCatalogId = input.testServiceCatalogId ?? booking.serviceCatalogId;
     if (testServiceCatalogId !== booking.serviceCatalogId) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'The scanned specimen test does not belong to this booking.', 400);
     }
-    const existing = await prisma.labSampleSpecimen!.findUnique({ where: { barcode: input.barcode } });
+    const existing = await prisma.labSampleSpecimen!.findUnique({ where: { barcode: normalizedBarcode } });
     if (existing) {
       if (existing.bookingId === booking.id && existing.collectedByUserId === userId) {
         return {
@@ -1728,7 +1729,7 @@ export class MedicalRecordsService {
           patientId: booking.patientId,
           collectedByUserId: userId,
           testServiceCatalogId,
-          barcode: input.barcode,
+          barcode: normalizedBarcode,
           specimenType: input.specimenType,
           status: 'COLLECTED',
         },
@@ -1744,7 +1745,7 @@ export class MedicalRecordsService {
       action: AuditAction.PARTNER_PROFILE_UPDATED,
       resourceType: 'LabSampleSpecimen',
       resourceId: specimen.id,
-      details: { bookingId: booking.id, barcode: input.barcode, specimenType: input.specimenType, action: 'SPECIMEN_BARCODE_LINKED' },
+      details: { bookingId: booking.id, barcode: normalizedBarcode, specimenType: input.specimenType, action: 'SPECIMEN_BARCODE_LINKED' },
     });
     await notifyPatientForMarketplaceBooking(booking.id, {
       type: 'LAB_SPECIMEN_LINKED',
