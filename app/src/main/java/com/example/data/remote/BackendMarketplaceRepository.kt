@@ -880,7 +880,7 @@ class BackendMarketplaceRepository(
 
   suspend fun getLabCollectionAvailability(pincode: String): BackendApiResult<List<RemoteLabCollectionAvailabilityDto>> {
     checkProtectedSessionGuard()?.let { return it }
-    require(pincode.matches(Regex("^[1-9]\\\\d{5}$"))) { "A valid six-digit PIN code is required." }
+    require(pincode.length == 6 && pincode.first() != '0' && pincode.all { it.isDigit() }) { "A valid six-digit PIN code is required." }
     return backendClient.executeJsonRequest(
       method = "GET",
       path = "/api/v1/patient/lab-collection/availability?pincode=${java.net.URLEncoder.encode(pincode, "UTF-8")}",
