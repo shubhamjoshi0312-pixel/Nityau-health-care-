@@ -69,6 +69,35 @@ export async function notifyPatientForMarketplaceBooking(
   }
 }
 
+
+/** Creates a partner-safe alert for a new booking without exposing patient clinical or address data. */
+export async function notifyPartnerForMarketplaceBooking(
+  bookingId: string
+): Promise<boolean> {
+  try {
+    const booking = await prisma.marketplaceBooking.findUnique({
+      where: { id: bookingId },
+      include: { partnerProfile: { select: { userId: true } } },
+    });
+    const partnerUserId = booking?.partnerProfile?.userId;
+    if (!booking || !partnerUserId) return false;
+    return createPatientNotification({
+      userId: partnerUserId,
+      type: 'PARTNER_NEW_BOOKING',
+      titleHi: 'नई बुकिंग मिली है',
+      titleEn: 'New booking received',
+      bodyHi: 'आपके पोर्टल पर नई बुकिंग आई है। विवरण देखने के लिए अपना बुकिंग पेज खोलें।',
+      bodyEn: 'A new booking is available. Open your bookings page to review the details.',
+      targetType: 'MARKETPLACE_BOOKING',
+      targetId: booking.id,
+      dedupeKey: 'partner-new-booking:' + booking.id + ':' + partnerUserId,
+    });
+  } catch (error) {
+    console.error('[partner-notifications] Could not resolve booking partner:', error);
+    return false;
+  }
+}
+
 export async function listPatientNotifications(userId: string, limit = 30) {
   const safeLimit = Math.min(50, Math.max(1, Math.trunc(limit) || 30));
   const [items, unreadCount] = await Promise.all([
