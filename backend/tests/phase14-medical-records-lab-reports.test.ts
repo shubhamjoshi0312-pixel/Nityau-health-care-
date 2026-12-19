@@ -1257,6 +1257,23 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(missingReasonRes.status, 422);
 
+    // The lifecycle requires an initial collection event before recollection can be requested.
+    const booking2Collected = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90002',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(booking2Collected.status, 200);
+
     const validRecollectionRes = await sendRequest(
       baseUrl,
       'POST',
