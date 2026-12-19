@@ -1109,7 +1109,18 @@ fun NityaAyuAppRoot(
     }
   }
 
-  val isGuest = appSessionState == AppSessionState.GUEST_PREVIEW
+    val handleLanguageToggle: () -> Unit = {
+    val nextLocale = if (userPreferences.isHindi) "en-IN" else "hi-IN"
+    // Keep the local switch immediate; sync the account preference when a verified session exists.
+    onToggleLanguage()
+    if (appSessionState == AppSessionState.SERVER_AUTHENTICATED) {
+      coroutineScope.launch(Dispatchers.IO) {
+        authRepository.updatePreferredLocale(nextLocale)
+      }
+    }
+  }
+
+val isGuest = appSessionState == AppSessionState.GUEST_PREVIEW
   val sessionInvalidationNotice = if (userPreferences.isHindi) noticeHi else noticeEn
 
   LaunchedEffect(
@@ -1181,16 +1192,7 @@ fun NityaAyuAppRoot(
     ActivePortal.AUTH -> {
       AuthScreen(
         isHindi = userPreferences.isHindi,
-        onLanguageToggle = {
-          val nextLocale = if (userPreferences.isHindi) "en-IN" else "hi-IN"
-          // Keep the local switch immediate; sync the account preference when a verified session exists.
-          onToggleLanguage()
-          if (appSessionState == AppSessionState.SERVER_AUTHENTICATED) {
-            coroutineScope.launch(Dispatchers.IO) {
-              authRepository.updatePreferredLocale(nextLocale)
-            }
-          }
-        },
+        onLanguageToggle = handleLanguageToggle,
         onPatientLoginSuccess = { demoOrFallbackMobile ->
           coroutineScope.launch {
             sessionCoordinator.onEnterDebugDemoSandbox(demoOrFallbackMobile)
@@ -1234,7 +1236,7 @@ fun NityaAyuAppRoot(
           isHindi = userPreferences.isHindi,
           initialTab = initialTab,
           openRemindersTrigger = effectivePortalRemindersTrigger,
-          onLanguageToggle = onToggleLanguage,
+          onLanguageToggle = handleLanguageToggle,
           onLogout = {
             terminateSessionAndReturnToAuth()
           },
