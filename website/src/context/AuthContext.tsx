@@ -109,6 +109,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }): Promise<AuthenticatedUser> => {
     const res = await authApi.register(input);
     setUser(res.user);
+    publishAccountLocale(res.user);
     return res.user;
   };
 
