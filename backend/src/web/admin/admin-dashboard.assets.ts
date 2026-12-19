@@ -962,6 +962,19 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     selectedBookingId: '',
   };
 
+  let adminNotificationPollingHandle = null;
+  function startAdminNotificationPolling() {
+    if (adminNotificationPollingHandle !== null) {
+      window.clearInterval(adminNotificationPollingHandle);
+    }
+    // Refresh the authenticated Admin inbox while the dashboard is open.
+    // This is in-app polling only; no SMS or external notification provider is used.
+    adminNotificationPollingHandle = window.setInterval(() => {
+      if (!state.currentUser || document.visibilityState === 'hidden') return;
+      void loadAdminLoginNotifications();
+    }, 15000);
+  }
+
   function getCsrfTokenFromCookie() {
     const raw = document.cookie || '';
     const parts = raw.split(';');
@@ -2172,6 +2185,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     document.getElementById('session-bar').classList.remove('hidden');
     applyRolePermissionsUI(user);
     switchScreen('overview');
+    startAdminNotificationPolling();
   }
 
   function bindEventListeners() {
