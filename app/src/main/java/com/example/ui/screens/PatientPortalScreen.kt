@@ -275,7 +275,7 @@ fun PatientPortalScreen(
   val contacts by contactDao.getContactsForPatient(effectivePatientId).collectAsState(initial = emptyList())
 
   var activeTab by remember { mutableStateOf(initialTab) }
-  var patientUnreadNotificationCount by remember(patientId, isServerAuthenticated) { mutableIntStateOf(0) }
+  var patientUnreadNotificationCount by remember(patientId, isServerAuthenticated) { mutableStateOf(0) }
   val patientNotificationRepository = remember(backendClient, authRepository) {
     BackendPatientNotificationsRepository(backendClient, authRepository)
   }
