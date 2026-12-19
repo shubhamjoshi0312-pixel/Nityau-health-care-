@@ -498,7 +498,7 @@ model HomeCareBooking {
   serviceType        HomeCareServiceType
   shiftType          HomeCareShiftType
   genderPreference   HomeCareGenderPreference @default(ANY)
-  familyMemberPresentAtNight Boolean?          @default(null)
+  familyMemberPresentAtNight Boolean?
   familyPresenceConfirmedAt DateTime?          @db.Timestamptz(3)
   serviceDate        String
   startDateTime      DateTime
