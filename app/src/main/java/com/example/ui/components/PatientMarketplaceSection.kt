@@ -1097,7 +1097,7 @@ fun PatientMarketplaceSection(
       when (val bState = bookingsState) {
         is RemoteResourceState.Loading -> {
           Text(
-            text = if (isHindi) "बुकिंग इतिहास लोड हो रहा है..." else "Loading your marketplace bookings...",
+            text = if (isHindi) "बुकिंग इतिहास लोड हो रहा है..." else "Loading your bookings...",
             fontSize = 12.sp,
             color = TextMuted
           )
@@ -1303,9 +1303,9 @@ fun PatientMarketplaceSection(
                        Column(modifier = Modifier.padding(10.dp)) {
                          Text(
                            text = if (isHindi)
-                             "सेवा पूर्णता OTP (केवल मरीज के लिए): ${booking.completionOtpForPatient}"
+                             "सेवा पूरी होने की पुष्टि का कोड: ${booking.completionOtpForPatient}"
                            else
-                             "Service Completion OTP (Patient-Only): ${booking.completionOtpForPatient}",
+                             "Service confirmation code: ${booking.completionOtpForPatient}",
                            fontWeight = FontWeight.Bold,
                            fontSize = 13.sp,
                            color = SuccessGreen,
