@@ -254,6 +254,35 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
     assert.ok(blocked.headers['retry-after']);
   });
 
+  test('Home Care End OTP verification: rate limit blocks repeated invalid codes', async () => {
+    authRateLimiter.configureForTests({ windowMs: 60_000, maxAttempts: 2 });
+    const { assignmentId } = await setupActiveShiftAssignment();
+
+    const otpRequest = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/end-otp/request`)
+      .set('Authorization', `Bearer ${nurseToken}`);
+    assert.strictEqual(otpRequest.status, 200);
+
+    const first = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/end-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000000' });
+    const second = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/end-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000001' });
+    const blocked = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/end-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000002' });
+
+    assert.strictEqual(first.status, 400);
+    assert.strictEqual(second.status, 400);
+    assert.strictEqual(blocked.status, 429);
+    assert.strictEqual(blocked.body.error.code, 'RATE_LIMIT_EXCEEDED');
+    assert.ok(blocked.headers['retry-after']);
+  });
+
   // OBJECTIVE 1, 2 & 3: ATTENDANCE COUPLING (IN_PROGRESS REQUIRED)
   // ==========================================================================
 
