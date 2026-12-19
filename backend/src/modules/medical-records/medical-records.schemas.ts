@@ -386,7 +386,10 @@ export function decodeAndVerifyMedicalFileBytes(
 }
 
 export const createLabStaffMembershipSchema = z.object({
-  staffUserId: z.string().uuid(),
+  staffUserId: z.string().uuid().optional(),
+  staffMobile: z.string().trim().regex(/^[6-9]\\d{9}$/).optional(),
+}).refine((input) => Boolean(input.staffUserId) !== Boolean(input.staffMobile), {
+  message: 'Provide exactly one registered collector user ID or 10-digit mobile number.',
 });
 
 export const assignLabCollectorSchema = z.object({
