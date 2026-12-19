@@ -213,18 +213,23 @@ fun StaffConsoleScreen(
             IconButton(
               onClick = {
                 showPartnerNotifications = true
-              coroutineScope.launch {
-                partnerNotificationsLoading = true
-                when (val result = partnerNotificationsRepository.listNotifications()) {
-                  is BackendApiResult.Success -> {
-                    partnerNotifications = result.data.items
-                    partnerUnreadNotifications = result.data.unreadCount
+                coroutineScope.launch {
+                  partnerNotificationsLoading = true
+                  try {
+                    when (val result = partnerNotificationsRepository.listNotifications()) {
+                      is BackendApiResult.Success -> {
+                        partnerNotifications = result.data.items
+                        partnerUnreadNotifications = result.data.unreadCount
+                      }
+                      else -> Unit
+                    }
+                  } catch (_: Exception) {
+                    // Keep the staff portal usable when notifications are temporarily unavailable.
+                  } finally {
+                    partnerNotificationsLoading = false
                   }
-                  else -> Unit
                 }
-                partnerNotificationsLoading = false
-              }
-            },
+              },
             modifier = Modifier.testTag("partner_notifications_button")
           ) {
             BadgedBox(badge = {
@@ -914,12 +919,16 @@ fun StaffConsoleScreen(
                 if (!item.isRead) {
                   TextButton(onClick = {
                     coroutineScope.launch {
-                      when (val result = partnerNotificationsRepository.markRead(item.id)) {
-                        is BackendApiResult.Success -> if (result.data) {
-                          partnerNotifications = partnerNotifications.map { row -> if (row.id == item.id) row.copy(readAt = "read") else row }
-                          partnerUnreadNotifications = (partnerUnreadNotifications - 1).coerceAtLeast(0)
+                      try {
+                        when (val result = partnerNotificationsRepository.markRead(item.id)) {
+                          is BackendApiResult.Success -> if (result.data) {
+                            partnerNotifications = partnerNotifications.map { row -> if (row.id == item.id) row.copy(readAt = java.time.Instant.now().toString()) else row }
+                            partnerUnreadNotifications = (partnerUnreadNotifications - 1).coerceAtLeast(0)
+                          }
+                          else -> Unit
                         }
-                        else -> Unit
+                      } catch (_: Exception) {
+                        // Keep the item unread until the server confirms it was read.
                       }
                     }
                   }) { Text(if (isHindi) "पढ़ लिया" else "Mark read") }
