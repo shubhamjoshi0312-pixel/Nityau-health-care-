@@ -23,6 +23,16 @@ export interface LabCollectionAvailability {
   checkedAt: string;
 }
 
+export type LabSpecimenType = 'EDTA' | 'SERUM' | 'FLUORIDE' | 'URINE' | 'OTHER';
+export interface LabSampleSpecimen {
+  id: string;
+  bookingId: string;
+  barcode: string;
+  specimenType: LabSpecimenType;
+  status: string;
+  collectedAt: string;
+}
+
 export interface LabCollectorAvailability {
   status: 'ONLINE' | 'BUSY' | 'OFFLINE';
   servicePinCodes: string[];
@@ -52,6 +62,12 @@ export interface CollectorTracking {
 export const labCollectorApi = {
   getLiveAvailability(pincode: string): Promise<LabCollectionAvailability[]> {
     return apiRequest(`/patient/lab-collection/availability?pincode=${encodeURIComponent(pincode)}`, { method: 'GET' });
+  },
+  scanSpecimenBarcode(assignmentId: string, barcode: string, specimenType: LabSpecimenType): Promise<LabSampleSpecimen> {
+    return apiRequest(`/collector/lab-assignments/${assignmentId}/specimens/scan`, {
+      method: 'POST',
+      body: { barcode, specimenType },
+    });
   },
   getMyAvailability(): Promise<LabCollectorAvailability> {
     return apiRequest('/collector/availability', { method: 'GET' });
