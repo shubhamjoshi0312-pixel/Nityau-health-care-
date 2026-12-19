@@ -11,6 +11,8 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { formatPaiseToInr } from '../i18n/translations';
 
+const AYUVDWAR_COLLECTION_UPI_VPA = '9314410801-2@ybl';
+
 interface MyBookingsPageProps {
   onNavigate: (route: AppPageRoute) => void;
 }
@@ -456,10 +458,43 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                               marginBottom: '0.85rem',
                             }}
                           >
+                            <div style={{ marginBottom: '0.75rem' }}>
+                              <strong>{t('भुगतान राशि:', 'Amount to pay:')} {formatPaiseToInr(b.grossTotalAmountPaise)}</strong>
+                              <p style={{ margin: '0.35rem 0', fontSize: '0.88rem' }}>
+                                {t('AYUVDWAR UPI ID:', 'AYUVDWAR UPI ID:')} <strong>{AYUVDWAR_COLLECTION_UPI_VPA}</strong>
+                              </p>
+                              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary"
+                                  onClick={() => {
+                                    const upiUrl = new URL('upi://pay');
+                                    upiUrl.searchParams.set('pa', AYUVDWAR_COLLECTION_UPI_VPA);
+                                    upiUrl.searchParams.set('pn', 'AYUVDWAR');
+                                    upiUrl.searchParams.set('am', (b.grossTotalAmountPaise / 100).toFixed(2));
+                                    upiUrl.searchParams.set('cu', 'INR');
+                                    upiUrl.searchParams.set('tn', `AYUVDWAR Booking ${b.id}`);
+                                    window.location.href = upiUrl.toString();
+                                  }}
+                                >
+                                  {t('UPI ऐप से भुगतान करें', 'Pay with UPI app')}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline"
+                                  onClick={() => {
+                                    void navigator.clipboard?.writeText(AYUVDWAR_COLLECTION_UPI_VPA);
+                                    setActionSuccess(t('UPI ID कॉपी करने का अनुरोध भेजा गया।', 'Copy request sent for UPI ID.'));
+                                  }}
+                                >
+                                  {t('UPI ID कॉपी करें', 'Copy UPI ID')}
+                                </button>
+                              </div>
+                            </div>
                             <label htmlFor={`utr-${b.id}`} className="form-label" style={{ fontSize: '0.88rem' }}>
                               {t(
-                                `मैनुअल UPI / बैंक UTR संदर्भ जमा करें (${formatPaiseToInr(b.grossTotalAmountPaise)})`,
-                                `Submit Manual UPI / Bank UTR Reference (${formatPaiseToInr(b.grossTotalAmountPaise)})`
+                                'भुगतान के बाद UTR / बैंक संदर्भ नंबर दर्ज करें',
+                                'After payment, enter the UTR / bank reference'
                               )}
                             </label>
                             <div style={{ display: 'flex', gap: '0.5rem' }}>
