@@ -55,7 +55,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
       longitude: position.coords.longitude,
       ...(Number.isFinite(position.coords.accuracy) ? { accuracyM: Math.round(position.coords.accuracy) } : {}),
       consentConfirmed: true,
-    }).catch((err: unknown) => setError(t('GPS अपडेट नहीं हो सका। अनुमति और इंटरनेट जाँचें।', 'Could not update GPS. Check permission and internet.')));
+    }).catch(() => setError(t('GPS अपडेट नहीं हो सका। अनुमति और इंटरनेट जाँचें।', 'Could not update GPS. Check permission and internet.')));
   }, [sharingAssignmentId, t]);
 
   useEffect(() => {
