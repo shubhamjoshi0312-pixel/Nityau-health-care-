@@ -96,6 +96,7 @@ export class HomeCareAssignmentService {
             if (
               !profile ||
               profile.verificationStatus !== 'VERIFIED' ||
+              !['ANM', 'GNM', 'BSC_NURSING'].includes(profile.qualification) ||
               profile.governmentIdStatus !== 'VERIFIED' ||
               profile.policeVerificationStatus !== 'VERIFIED' ||
               (profile.registrationExpiryDate !== null &&
