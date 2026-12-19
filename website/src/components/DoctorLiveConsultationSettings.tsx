@@ -18,7 +18,7 @@ const inr = (paise: number) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100);
 
 export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string }> = ({ doctorProfileId }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [status, setStatus] = useState<LiveStatus>('OFFLINE');
   const [videoFee, setVideoFee] = useState('300');
   const [audioFee, setAudioFee] = useState('150');
@@ -45,7 +45,7 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
     } finally {
       setLoading(false);
     }
-  }, [doctorProfileId, t]);
+  }, [doctorProfileId, language]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -69,7 +69,7 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
     void sendHeartbeat();
     const timer = window.setInterval(() => { void sendHeartbeat(); }, 25_000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [status, t]);
+  }, [status, language]);
 
   const saveFees = async (event: React.FormEvent) => {
     event.preventDefault();
