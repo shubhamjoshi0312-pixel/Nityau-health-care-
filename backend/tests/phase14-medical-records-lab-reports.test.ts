@@ -912,6 +912,10 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(collectedSample.body.data.status, 'SAMPLE_COLLECTED');
     assert.equal(collectedSample.body.data.sampleType, 'URINE');
     assert.equal(collectedSample.body.data.collectionMode, 'LAB_WALK_IN');
+    const walkInSampleRow = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: bookingForLabA.id },
+    });
+    assert.equal(walkInSampleRow?.collectionAddressEncrypted, null);
 
     const changedSampleType = await sendRequest(
       baseUrl,
