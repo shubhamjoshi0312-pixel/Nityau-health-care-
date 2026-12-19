@@ -1944,7 +1944,7 @@ export class MedicalRecordsService {
       bodyHi: notificationCopy.bodyHi,
       bodyEn: notificationCopy.bodyEn,
     }, 'collector:' + assignmentId + ':' + input.status.toLowerCase());
-    return { assignmentId, status: input.status, trackingStopped: false, sampleTrackingId: null };
+    return { assignmentId, status: input.status, trackingStopped: input.status === 'SAMPLE_COLLECTED', sampleTrackingId: null };
   }
 
   async getPatientCollectorTracking(userId: string, role: UserRole, bookingId: string) {
