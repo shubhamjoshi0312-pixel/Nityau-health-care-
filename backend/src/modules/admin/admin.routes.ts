@@ -296,3 +296,48 @@ adminRouter.post(
   }
 );
 
+
+/**
+ * GET /api/v1/admin/nursing-profiles
+ * Clinical review queue; sensitive document references and full identifiers are not exposed.
+ */
+adminRouter.get(
+  '/nursing-profiles',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.listNursingStaffProfiles(req.query as Record<string, unknown>);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * PATCH /api/v1/admin/nursing-profiles/:userId/review
+ * Records clinical document review. VERIFIED is rejected unless all required checks pass.
+ */
+adminRouter.patch(
+  '/nursing-profiles/:userId/review',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.reviewNursingStaffProfile(
+        req.user!,
+        req.params.userId as string,
+        req.body,
+        {
+          ip: req.ip || req.socket?.remoteAddress,
+          userAgent: req.get('user-agent'),
+        }
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
