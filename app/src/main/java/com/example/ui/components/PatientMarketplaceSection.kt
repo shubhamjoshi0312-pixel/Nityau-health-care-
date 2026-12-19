@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,6 +25,8 @@ import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
+
+private const val AYUVDWAR_COLLECTION_UPI_VPA = "9314410801-2@ybl"
 
 private fun patientBookingStatusLabel(status: String, isHindi: Boolean): String = when (status) {
   "PENDING_PAYMENT" -> if (isHindi) "भुगतान बाकी" else "Payment required"
@@ -1170,9 +1176,43 @@ fun PatientMarketplaceSection(
                       ) {
                          Text(
                            text = if (isHindi)
-                             "मैनुअल बैंक/UPI UTR भुगतान निर्देश: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)} का भुगतान करने के बाद अपना UTR / बैंक संदर्भ नंबर दर्ज करें। भुगतान की पुष्टि होने तक आपकी बुकिंग जाँच में रहेगी।"
+                             "भुगतान राशि: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)} • AYUVDWAR UPI ID: $AYUVDWAR_COLLECTION_UPI_VPA"
                            else
-                             "Please pay ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)} using the UPI details provided by AYUVDWAR, then enter the UTR / bank reference below. Your booking will remain under review until verified.",
+                             "Amount: ${BackendMarketplaceRepository.formatPaiseToInr(booking.grossTotalAmountPaise)} • AYUVDWAR UPI ID: $AYUVDWAR_COLLECTION_UPI_VPA",
+                           fontSize = 12.sp,
+                           color = TextDark
+                         )
+                         Button(
+                           onClick = {
+                             val amount = "%.2f".format(java.util.Locale.US, booking.grossTotalAmountPaise / 100.0)
+                             val upiUri = Uri.Builder()
+                               .scheme("upi")
+                               .authority("pay")
+                               .appendQueryParameter("pa", AYUVDWAR_COLLECTION_UPI_VPA)
+                               .appendQueryParameter("pn", "AYUVDWAR")
+                               .appendQueryParameter("am", amount)
+                               .appendQueryParameter("cu", "INR")
+                               .appendQueryParameter("tn", "AYUVDWAR Booking ${booking.id}")
+                               .build()
+                             try {
+                               context.startActivity(Intent(Intent.ACTION_VIEW, upiUri))
+                             } catch (_: ActivityNotFoundException) {
+                               actionFeedbackBanner = false to if (isHindi)
+                                 "इस फोन में UPI ऐप नहीं मिला। UPI ID कॉपी करके किसी UPI ऐप में भुगतान करें।"
+                               else
+                                 "No UPI app was found. Copy the UPI ID and pay using your preferred UPI app."
+                             }
+                           },
+                           colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                           modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                         ) {
+                           Text(if (isHindi) "UPI ऐप से भुगतान करें" else "Pay with UPI app")
+                         }
+                         Text(
+                           text = if (isHindi)
+                             "भुगतान करने के बाद UTR / बैंक संदर्भ नंबर दर्ज करें। पुष्टि होने तक बुकिंग जाँच में रहेगी।"
+                           else
+                             "After payment, enter the UTR / bank reference below. Your booking will remain under review until verified.",
                            fontSize = 12.sp,
                            color = TextDark
                          )
