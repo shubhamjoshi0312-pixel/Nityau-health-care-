@@ -30,7 +30,7 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
 
   const testDate = '2027-04-10';
 
-  beforeEach(() => {
+  beforeEach(async () => {
     testPrismaAdapter.reset();
     injectTestDatabaseAdapter(testPrismaAdapter);
     testPrismaAdapter.seedTestUser({
@@ -47,6 +47,22 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
       id: 'admin-uuid-9999',
       mobile: '9899988877',
       role: UserRole.OPERATIONS_ADMIN,
+    });
+    await testPrismaAdapter.nursingStaffProfile.create({
+      data: {
+        userId: 'nurse-uuid-1111',
+        gender: 'FEMALE',
+        qualification: 'GNM',
+        registrationAuthority: 'Rajasthan Nursing Council',
+        registrationNumberHash: 'test-registration-hash-nurse-1111',
+        registrationNumberMasked: '****1111',
+        governmentIdStatus: 'VERIFIED',
+        policeVerificationStatus: 'VERIFIED',
+        verificationStatus: 'VERIFIED',
+        reviewedByAdminUserId: 'admin-uuid-9999',
+        reviewedAt: new Date(),
+        registrationExpiryDate: new Date('2030-12-31T00:00:00.000Z'),
+      },
     });
   });
 
