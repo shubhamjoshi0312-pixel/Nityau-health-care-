@@ -282,9 +282,13 @@ fun PatientPortalScreen(
   LaunchedEffect(patientId, isServerAuthenticated) {
     if (isServerAuthenticated) {
       while (true) {
-        when (val result = patientNotificationRepository.listNotifications(limit = 1)) {
-          is BackendApiResult.Success -> patientUnreadNotificationCount = result.data.unreadCount
-          else -> Unit
+        try {
+          when (val result = patientNotificationRepository.listNotifications(limit = 1)) {
+            is BackendApiResult.Success -> patientUnreadNotificationCount = result.data.unreadCount
+            else -> Unit
+          }
+        } catch (_: Exception) {
+          // Notification outages must not interrupt the patient portal.
         }
         delay(60_000L)
       }
