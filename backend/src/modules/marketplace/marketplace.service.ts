@@ -2916,8 +2916,19 @@ export class MarketplaceService {
               patientLocationCiphertext: null,
               patientLocationRecordedAt: null,
               collectorLocationConsentAt: null,
+              pickupOtpHmac: null,
+              pickupOtpCiphertext: null,
+              pickupOtpExpiresAt: null,
+              pickupOtpFailedAttempts: 0,
+              pickupOtpLockedUntil: null,
             },
           });
+          if (tx.labCollectorAvailability) {
+            await tx.labCollectorAvailability.updateMany({
+              where: { staffMembershipId: collectorAssignment.staffMembershipId },
+              data: { status: 'OFFLINE', etaMinutes: null, availableAt: null },
+            });
+          }
           if (tx.labCollectorLocationUpdate) {
             await tx.labCollectorLocationUpdate.deleteMany({
               where: { assignmentId: collectorAssignment.id },
