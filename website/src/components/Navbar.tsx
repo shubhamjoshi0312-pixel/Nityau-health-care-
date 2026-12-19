@@ -12,8 +12,8 @@ export type AppPageRoute =
   | { page: 'AUTH'; initialMode?: 'LOGIN' | 'REGISTER' }
   | { page: 'SERVICE_BOOKING'; serviceKey: ServiceRouteKey }
   | { page: 'HOME_CARE' }
-  | { page: 'MY_BOOKINGS' }
-  | { page: 'PARTNER_ONBOARDING' }
+  | { page: 'MY_BOOKINGS'; bookingId?: string }
+  | { page: 'PARTNER_ONBOARDING'; bookingId?: string }
   | { page: 'PRIVACY' }
   | { page: 'PATIENT_PROFILE' }
   | { page: 'MEDICAL_MEMORY' };
@@ -72,8 +72,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
   const openNotification = async (item: PatientNotificationRecord) => {
     await markNotificationRead(item);
     setNotificationsOpen(false);
-    if (user?.role === 'PATIENT') navigate({ page: 'MY_BOOKINGS' });
-    else if (user && partnerRoles.has(user.role)) navigate({ page: 'PARTNER_ONBOARDING' });
+    if (user?.role === 'PATIENT') navigate({ page: 'MY_BOOKINGS', bookingId: item.targetType === 'MARKETPLACE_BOOKING' ? item.targetId || undefined : undefined });
+    else if (user && partnerRoles.has(user.role)) navigate({ page: 'PARTNER_ONBOARDING', bookingId: item.targetType === 'MARKETPLACE_BOOKING' ? item.targetId || undefined : undefined });
   };
 
   const cycleLanguage = () => {
