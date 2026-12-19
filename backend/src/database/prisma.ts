@@ -106,6 +106,28 @@ export interface HomeCareBookingEntity {
   createdAt: Date;
   updatedAt: Date;
 }
+export interface NursingStaffProfileEntity {
+  id: string;
+  userId: string;
+  gender: Gender;
+  qualification: string;
+  registrationAuthority: string;
+  registrationNumberHash: string;
+  registrationNumberMasked: string;
+  registrationExpiryDate: Date | null;
+  governmentIdStatus: string;
+  governmentIdReference: string | null;
+  policeVerificationStatus: string;
+  policeVerificationReference: string | null;
+  verificationStatus: string;
+  reviewedByAdminUserId: string | null;
+  reviewedAt: Date | null;
+  rejectionReason: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export const NursingStaffProfileEntity = {};
+
 export const HomeCareBookingEntity = {};
 
 export interface StaffAvailabilityEntity {
@@ -301,7 +323,7 @@ export interface DatabaseClient {
       };
     }): Promise<PatientConsentEntity>;
   };
-  homeCareBooking: {
+  nursingStaffProfile: {\n    findUnique(args: { where: { userId?: string; id?: string } }): Promise<NursingStaffProfileEntity | null>;\n  };\n  homeCareBooking: {
     findUnique(args: {
       where: { id?: string; bookingReference?: string };
     }): Promise<HomeCareBookingEntity | null>;
@@ -707,7 +729,7 @@ export const prisma: DatabaseClient = {
   get patientConsent() {
     return getActiveClient().patientConsent;
   },
-  get homeCareBooking() {
+  get nursingStaffProfile() {\n    return getActiveClient().nursingStaffProfile;\n  },\n  get homeCareBooking() {
     return getActiveClient().homeCareBooking;
   },
   get staffAvailability() {
