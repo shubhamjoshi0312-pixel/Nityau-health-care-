@@ -522,6 +522,42 @@ doctorConsultationsRouter.put(
 
 
 /**
+ * Lists only live, unexpired ring requests assigned to the authenticated doctor.
+ * Patient identity and clinical details are intentionally withheld until a call is
+ * accepted and the appropriate patient-data access policy is applied.
+ */
+doctorConsultationsRouter.get(
+  '/me/consultations/incoming',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const profile = await getVerifiedDoctorProfile(req.user!.id);
+      const now = new Date();
+      const consultations = await delegate(prisma.doctorConsultation, 'doctorConsultation').findMany({
+        where: {
+          doctorProfileId: profile.id,
+          doctorUserId: req.user!.id,
+          status: 'RINGING',
+          expiresAt: { gt: now },
+        },
+        orderBy: { createdAt: 'asc' },
+        take: 20,
+      }) as any[];
+
+      sendSuccess(res, consultations.map((consultation) => ({
+        id: consultation.id,
+        mode: consultation.mode,
+        feePaise: consultation.feePaise,
+        currency: consultation.currency,
+        createdAt: consultation.createdAt,
+        expiresAt: consultation.expiresAt,
+      })), 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * A doctor can accept only a currently ringing consultation assigned to their profile.
  * The conditional update is the concurrency gate: two requests cannot both accept it.
  * Payment authorization must already be confirmed by a trusted provider webhook before
