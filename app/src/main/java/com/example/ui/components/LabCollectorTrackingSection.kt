@@ -109,7 +109,7 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
 
   fun saveAvailability(status: String) {
     val pins = servicePinCodesText.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
-    if (pins.isEmpty() || pins.any { !it.matches(Regex("^[1-9]\\\\d{5}$")) }) {
+    if (pins.isEmpty() || pins.any { it.length != 6 || it.first() == '0' || !it.all { digit -> digit.isDigit() } }) {
       error = if (isHindi) "सेवा क्षेत्र के सही 6-अंकीय PIN Code लिखें।" else "Enter valid 6-digit service PIN codes."
       return
     }
