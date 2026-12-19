@@ -160,7 +160,8 @@ class BackendAuthRepository(
         isActive = json.optBoolean("isActive", true),
         lastLoginAt = json.optString("lastLoginAt").takeIf { it.isNotBlank() && it != "null" },
         createdAt = json.optString("createdAt", ""),
-        updatedAt = json.optString("updatedAt", "")
+        updatedAt = json.optString("updatedAt", ""),
+        preferredLocale = json.optString("preferredLocale", "hi-IN").takeIf { it.isNotBlank() && it != "null" } ?: "hi-IN"
       )
     }
 
@@ -1431,6 +1432,38 @@ class BackendAuthRepository(
           revokedAt = json.optString("revokedAt", "")
         )
       }
+    )
+  }
+
+  /**
+   * Synchronizes the signed-in account's language preference with the shared backend profile.
+   * The caller persists locally first, so language switching remains available offline.
+   */
+  suspend fun updatePreferredLocale(locale: String): BackendApiResult<RemoteAuthenticatedUser> {
+    val supportedLocales = setOf(
+      "hi-IN", "en-IN", "hi-Latn-IN", "mr-IN", "gu-IN", "ta-IN", "te-IN", "bn-IN", "pa-IN"
+    )
+    if (locale !in supportedLocales) {
+      return BackendApiResult.ValidationError(
+        messageEn = "Unsupported language selection.",
+        messageHi = "चुनी गई भाषा उपलब्ध नहीं है।",
+        fieldIssues = listOf("preferredLocale")
+      )
+    }
+    if (!_sessionState.value.isServerAuthenticated) {
+      return BackendApiResult.Unauthorized(
+        code = BackendErrorCodes.UNAUTHORIZED,
+        reason = SessionInvalidationReason.UNAUTHORIZED,
+        messageEn = "Sign in to synchronize your language preference.",
+        messageHi = "भाषा सभी डिवाइस पर सहेजने के लिए लॉगिन करें।"
+      )
+    }
+    return backendClient.executeJsonRequest(
+      method = "PATCH",
+      path = "/api/v1/auth/preferences/language",
+      requiresAuth = true,
+      requestBodyJson = JSONObject().put("preferredLocale", locale),
+      responseParser = ::parseUserJson
     )
   }
 

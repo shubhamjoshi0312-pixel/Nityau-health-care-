@@ -7,6 +7,7 @@ import type {
   AuthenticatedUser,
   AuthSessionResponse,
   UserRole,
+  PreferredLocale,
 } from './types';
 
 export const authApi = {
@@ -43,6 +44,13 @@ export const authApi = {
   async getCurrentUser(): Promise<AuthenticatedUser> {
     return apiRequest<AuthenticatedUser>('/auth/me', {
       method: 'GET',
+    });
+  },
+
+  async updatePreferredLocale(preferredLocale: PreferredLocale): Promise<AuthenticatedUser> {
+    return apiRequest<AuthenticatedUser>('/auth/preferences/language', {
+      method: 'PATCH',
+      body: { preferredLocale },
     });
   },
 

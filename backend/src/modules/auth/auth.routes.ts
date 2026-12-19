@@ -79,6 +79,27 @@ authRouter.get(
 );
 
 /**
+ * PATCH /api/v1/auth/preferences/language
+ * Saves the signed-in user's language preference across web and mobile clients.
+ */
+authRouter.patch(
+  '/preferences/language',
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user?.id || req.user?.userId;
+      if (!userId) {
+        throw AppError.unauthorized('User identity missing in token', ErrorCodes.UNAUTHORIZED);
+      }
+      const updated = await authService.updatePreferredLocale(userId, req.body?.preferredLocale);
+      sendSuccess(res, updated, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * POST /api/v1/auth/logout
  * Revokes the current access token jti and clears HttpOnly session + CSRF cookies.
  */

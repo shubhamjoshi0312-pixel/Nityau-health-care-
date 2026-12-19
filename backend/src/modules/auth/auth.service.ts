@@ -18,6 +18,7 @@ export interface SanitizedUserResponse {
   mobile: string;
   role: UserRole;
   fullName: string | null;
+  preferredLocale: string;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -38,6 +39,7 @@ function sanitizeUser(user: UserEntity): SanitizedUserResponse {
     mobile: user.mobile,
     role: user.role as UserRole,
     fullName: user.fullName,
+    preferredLocale: user.preferredLocale,
     isActive: user.isActive,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
     createdAt: user.createdAt.toISOString(),
@@ -223,6 +225,24 @@ export class AuthService {
       accessToken,
       expiresIn: env.JWT_ACCESS_EXPIRES_IN,
     };
+  }
+
+  /**
+   * Updates the signed-in account's preferred UI locale. Locale is allow-listed
+   * so arbitrary values cannot be persisted from untrusted clients.
+   */
+  async updatePreferredLocale(userId: string, rawLocale: unknown): Promise<SanitizedUserResponse> {
+    const supportedLocales = new Set([
+      'hi-IN', 'en-IN', 'hi-Latn-IN', 'mr-IN', 'gu-IN', 'ta-IN', 'te-IN', 'bn-IN', 'pa-IN',
+    ]);
+    if (typeof rawLocale !== 'string' || !supportedLocales.has(rawLocale)) {
+      throw AppError.validation('Unsupported language selection', ErrorCodes.VALIDATION_ERROR);
+    }
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: { preferredLocale: rawLocale },
+    });
+    return sanitizeUser(user);
   }
 
   /**
