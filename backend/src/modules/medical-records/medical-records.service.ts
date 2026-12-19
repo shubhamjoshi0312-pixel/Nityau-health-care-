@@ -1346,6 +1346,28 @@ export class MedicalRecordsService {
       const existingSample = await tx.labSampleTracking.findUnique({
         where: { marketplaceBookingId: currentBooking.id },
       });
+
+      // Home collection is confirmed only by the authenticated assigned collector.
+      // The lab portal may advance the sample after that collector event is persisted.
+      if (input.status === 'SAMPLE_COLLECTED' && currentBooking.deliveryMode === 'SAMPLE_PICKUP') {
+        const confirmedAssignment = await tx.labCollectorAssignment!.findFirst({
+          where: {
+            bookingId: currentBooking.id,
+            partnerProfileId: labProfile.id,
+            status: 'SAMPLE_COLLECTED',
+            trackingStoppedAt: { not: null },
+          },
+          select: { id: true },
+        });
+        if (!confirmedAssignment) {
+          throw new AppError(
+            ErrorCodes.VALIDATION_ERROR,
+            'The assigned collector must confirm home sample collection before the lab records it.',
+            422
+          );
+        }
+      }
+
       if (existingSample && existingSample.status === input.status) {
         return existingSample;
       }
