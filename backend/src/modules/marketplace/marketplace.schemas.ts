@@ -263,11 +263,26 @@ export const createMarketplaceBookingSchema = z
     idempotencyKey: z.string().trim().min(6).max(128),
     partnerProfileId: z.string().uuid(),
     serviceCatalogId: z.string().uuid(),
-    availabilitySlotId: z.string().uuid(),
+    availabilitySlotId: z.string().uuid().optional(),
+    bookingMode: z.enum(['INSTANT', 'SCHEDULED']).default('SCHEDULED'),
+    servicePinCode: z.string().trim().regex(/^[1-9]\\d{5}$/).optional(),
+    schedulePeriod: z.enum(['MORNING', 'AFTERNOON', 'EVENING']).optional(),
+    scheduledDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
     patientAddress: z.string().trim().min(5).max(500).optional(),
     clinicalNotes: z.string().trim().max(1000).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((input, ctx) => {
+    if (input.bookingMode === 'INSTANT' && !input.servicePinCode) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['servicePinCode'], message: 'A valid service PIN code is required for instant collection.' });
+    }
+    if (input.bookingMode === 'SCHEDULED' && !input.availabilitySlotId && (!input.schedulePeriod || !input.scheduledDate)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['schedulePeriod'], message: 'Choose a schedule period and date.' });
+    }
+    if (input.bookingMode === 'INSTANT' && (input.schedulePeriod || input.scheduledDate)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['bookingMode'], message: 'Instant bookings cannot include a scheduled period.' });
+    }
+  });
 
 export const rescheduleMarketplaceBookingSchema = z
   .object({
