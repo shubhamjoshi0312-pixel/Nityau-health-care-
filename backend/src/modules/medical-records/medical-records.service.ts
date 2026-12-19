@@ -1563,59 +1563,70 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only authenticated patients can check home collection availability.', 403);
     }
     const pinCode = typeof rawPinCode === 'string' ? rawPinCode.trim() : '';
-    if (!/^[1-9]\d{5}$/.test(pinCode)) {
+    if (!/^[1-9]\\d{5}$/.test(pinCode)) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'A valid six-digit Indian PIN code is required.', 400);
     }
     const now = new Date();
     const heartbeatCutoff = new Date(now.getTime() - 90_000);
+    // Return all approved, publicly listed labs serving this PIN so scheduling remains
+    // available even when every collector is OFFLINE or has not yet sent a heartbeat.
+    const partners = await prisma.partnerProfile!.findMany({
+      where: {
+        partnerCategory: 'LABORATORY',
+        servicePincode: pinCode,
+        verificationStatus: 'VERIFIED_APPROVED',
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+        licenseExpiryDate: { gt: now },
+      },
+      select: { id: true, isAcceptingBookings: true },
+    });
+    if (partners.length === 0) return [];
+    const partnerIds = partners.map((partner: any) => partner.id);
     const rows = await prisma.labCollectorAvailability!.findMany({
       where: {
         servicePinCodes: { has: pinCode },
         staffMembership: {
+          partnerProfileId: { in: partnerIds },
           isActive: true,
           approvedAt: { not: null },
           user: { isActive: true, role: UserRole.PHLEBOTOMIST },
-          partnerProfile: {
-            verificationStatus: 'VERIFIED_APPROVED',
-            isPubliclyListed: true,
-            licenseExpiryDate: { gt: now },
-          },
         },
       },
       include: {
-        staffMembership: {
-          include: { partnerProfile: { select: { id: true, isAcceptingBookings: true } } },
-        },
+        staffMembership: { select: { partnerProfileId: true } },
       },
     });
     const grouped = new Map<string, { partnerProfileId: string; labAccepting: boolean; online: number; busy: number; etaMinutes: number | null; freeInMinutes: number | null }>();
-    for (const row of rows as any[]) {
-      const partner = row.staffMembership?.partnerProfile;
-      if (!partner?.id) continue;
-      const item = grouped.get(partner.id) ?? {
+    for (const partner of partners as any[]) {
+      grouped.set(partner.id, {
         partnerProfileId: partner.id,
         labAccepting: Boolean(partner.isAcceptingBookings),
         online: 0,
         busy: 0,
         etaMinutes: null,
         freeInMinutes: null,
-      };
+      });
+    }
+    for (const row of rows as any[]) {
+      const partnerId = row.staffMembership?.partnerProfileId;
+      const item = partnerId ? grouped.get(partnerId) : null;
+      if (!item) continue;
       const fresh = row.lastHeartbeatAt instanceof Date && row.lastHeartbeatAt >= heartbeatCutoff;
-      if (fresh && row.status === 'ONLINE' && partner.isAcceptingBookings) {
+      if (fresh && row.status === 'ONLINE') {
         item.online += 1;
         item.etaMinutes = item.etaMinutes == null ? row.etaMinutes : row.etaMinutes == null ? item.etaMinutes : Math.min(item.etaMinutes, row.etaMinutes);
-      } else if (fresh && row.status === 'BUSY' && partner.isAcceptingBookings) {
+      } else if (fresh && row.status === 'BUSY') {
         item.busy += 1;
         const freeIn = row.availableAt instanceof Date
           ? Math.max(0, Math.ceil((row.availableAt.getTime() - now.getTime()) / 60_000))
           : row.etaMinutes;
         item.freeInMinutes = item.freeInMinutes == null ? freeIn : freeIn == null ? item.freeInMinutes : Math.min(item.freeInMinutes, freeIn);
       }
-      grouped.set(partner.id, item);
     }
     return Array.from(grouped.values()).map((item) => ({
       partnerProfileId: item.partnerProfileId,
-      status: !item.labAccepting ? 'OFFLINE' : item.online > 0 ? 'ONLINE' : item.busy > 0 ? 'BUSY' : 'OFFLINE',
+      status: item.online > 0 ? 'ONLINE' : item.busy > 0 ? 'BUSY' : 'OFFLINE',
       canInstant: item.labAccepting && item.online > 0,
       canSchedule: item.labAccepting,
       onlineStaffCount: item.online,
