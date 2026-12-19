@@ -1720,9 +1720,28 @@ export class MedicalRecordsService {
       checksumSha256,
     });
 
-    const { createdDoc, updatedSampleRow } = await prisma.$transaction(async (tx) => {
+    let createdDoc: any;
+    let updatedSampleRow: any;
+    try {
+      ({ createdDoc, updatedSampleRow } = await prisma.$transaction(async (tx) => {
+      const currentBooking = await tx.marketplaceBooking.findUnique({
+        where: { id: booking.id },
+      });
+      if (
+        !currentBooking ||
+        currentBooking.partnerProfileId !== labProfile.id ||
+        currentBooking.patientId !== patient.id ||
+        !ELIGIBLE_LAB_REPORT_UPLOAD_BOOKING_STATUSES.has(currentBooking.bookingStatus)
+      ) {
+        throw new AppError(
+          ErrorCodes.CONFLICT,
+          'The booking was cancelled, changed, or is no longer eligible while the report was uploading. The report was not attached.',
+          409
+        );
+      }
+
       const currentSample = await tx.labSampleTracking.findUnique({
-        where: { marketplaceBookingId: booking.id },
+        where: { marketplaceBookingId: currentBooking.id },
       });
       if (
         !currentSample ||
@@ -1835,7 +1854,18 @@ export class MedicalRecordsService {
       }, tx);
 
       return { createdDoc, updatedSampleRow };
-    });
+      }));
+    } catch (error) {
+      // Avoid leaving an unreferenced private Drive object if DB persistence fails.
+      // If Drive cleanup itself is unavailable, preserve the original DB error;
+      // orphan reconciliation remains an operational follow-up.
+      try {
+        await this.storageProvider.deletePatientDocument({ driveFileId: uploadResult.driveFileId });
+      } catch {
+        // Do not mask the primary persistence failure with a cleanup failure.
+      }
+      throw error;
+    }
 
     return {
       ...this.formatDocumentResponse(createdDoc),
