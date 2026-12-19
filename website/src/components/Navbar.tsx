@@ -58,6 +58,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
     } catch { /* Keep unread until server confirms. */ }
   };
 
+  const markAllNotificationsRead = async () => {
+    if (!user || unreadNotifications === 0) return;
+    try {
+      if (user.role === 'PATIENT') await patientNotificationsApi.markAllRead();
+      else await partnerApi.markAllNotificationsRead();
+      const readAt = new Date().toISOString();
+      setNotifications((current) => current.map((item) => ({ ...item, readAt: item.readAt || readAt })));
+      setUnreadNotifications(0);
+    } catch { /* Keep unread state until the server confirms. */ }
+  };
+
   const cycleLanguage = () => {
     const order: LanguageMode[] = ['BILINGUAL', 'HI', 'EN'];
     setLanguage(order[(order.indexOf(language) + 1) % order.length]);
@@ -117,7 +128,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
                 {unreadNotifications > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 18, height: 18, padding: '0 4px', borderRadius: 999, background: '#c93b3b', color: '#fff', fontSize: 11, fontWeight: 700 }}>{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
               </button>
               {notificationsOpen && <div role="region" aria-label={t('आपकी सूचनाएँ', 'Your notifications')} style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', zIndex: 1000, width: 'min(92vw, 360px)', maxHeight: 420, overflowY: 'auto', background: '#fff', color: '#17352d', border: '1px solid var(--nitya-border)', borderRadius: 12, boxShadow: '0 12px 32px rgba(0,0,0,.16)', padding: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}><strong>{t('आपकी सूचनाएँ', 'Your notifications')}</strong><button type="button" className="btn btn-outline" onClick={() => void loadNotifications()} disabled={notificationsLoading}>{t('रीफ्रेश', 'Refresh')}</button></div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}><strong>{t('आपकी सूचनाएँ', 'Your notifications')}</strong><div style={{ display: 'flex', gap: 6 }}><button type="button" className="btn btn-outline" onClick={() => void markAllNotificationsRead()} disabled={notificationsLoading || unreadNotifications === 0}>{t('सभी पढ़ें', 'Mark all read')}</button><button type="button" className="btn btn-outline" onClick={() => void loadNotifications()} disabled={notificationsLoading}>{t('रीफ्रेश', 'Refresh')}</button></div></div>
                 {notificationsLoading && <p>{t('सूचनाएँ लोड हो रही हैं…', 'Loading notifications…')}</p>}
                 {!notificationsLoading && notifications.length === 0 && <p>{t('अभी कोई नई सूचना नहीं है।', 'No notifications yet.')}</p>}
                 {notifications.map((item) => <div key={item.id} style={{ padding: '10px 4px', borderTop: '1px solid var(--nitya-border)', background: item.readAt ? 'transparent' : '#f0f7f2' }}>
