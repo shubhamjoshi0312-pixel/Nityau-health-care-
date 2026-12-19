@@ -267,6 +267,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       passwordSalt: input.passwordSalt ?? 'test-seeded-salt',
       role: input.role,
       fullName: input.fullName ?? null,
+      preferredLocale: 'hi-IN',
       isActive: input.isActive ?? true,
       lastLoginAt: null,
       createdAt: now,
