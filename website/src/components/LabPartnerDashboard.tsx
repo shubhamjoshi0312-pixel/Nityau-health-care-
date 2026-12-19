@@ -56,21 +56,33 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      medicalRecordsApi.listLabEligibleBookings(),
-      medicalRecordsApi.listLabCollectorRoster(),
-      medicalRecordsApi.listLabCollectorAssignments(),
-    ]).then(([data, roster, assignments]) => {
-      if (active) {
-        setPayoutSummary(data.payoutSummary);
-        setLabBookings(data.items);
-        setCollectorRoster(roster);
-        setCollectorAssignments(assignments);
-      }
-    }).catch(() => {
-      if (active) setPayoutSummary(undefined);
-    });
-    return () => { active = false; };
+    const refreshLabWorkspace = () => {
+      if (!active || document.visibilityState !== 'visible') return;
+      void Promise.all([
+        medicalRecordsApi.listLabEligibleBookings(),
+        medicalRecordsApi.listLabCollectorRoster(),
+        medicalRecordsApi.listLabCollectorAssignments(),
+      ]).then(([data, roster, assignments]) => {
+        if (active) {
+          setPayoutSummary(data.payoutSummary);
+          setLabBookings(data.items);
+          setCollectorRoster(roster);
+          setCollectorAssignments(assignments);
+        }
+      }).catch(() => {
+        if (active) setPayoutSummary(undefined);
+      });
+    };
+    refreshLabWorkspace();
+    const interval = window.setInterval(refreshLabWorkspace, 30_000);
+    window.addEventListener('focus', refreshLabWorkspace);
+    document.addEventListener('visibilitychange', refreshLabWorkspace);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshLabWorkspace);
+      document.removeEventListener('visibilitychange', refreshLabWorkspace);
+    };
   }, [workspace.payoutRequests.length, workspace.settlements.length]);
 
   const tabs = useMemo(() => [
