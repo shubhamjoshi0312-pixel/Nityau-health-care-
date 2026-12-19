@@ -160,7 +160,7 @@ export class HomeCareAssignmentService {
         });
         if (
           !nurseProfile ||
-          nurseProfile.verificationStatus !== 'VERIFIED' ||
+          nurseProfile.verificationStatus !== 'VERIFIED' ||\n          !['ANM', 'GNM', 'BSC_NURSING'].includes(nurseProfile.qualification) ||
           nurseProfile.governmentIdStatus !== 'VERIFIED' ||
           nurseProfile.policeVerificationStatus !== 'VERIFIED' ||
           (nurseProfile.registrationExpiryDate !== null &&
