@@ -227,6 +227,18 @@ fun StaffConsoleScreen(
         )
       }
 
+      if (staffRole == "LAB") {
+        item(key = "lab_collector_assignment") {
+          if (isServerSessionActive) {
+            LabCollectorAssignmentSection(
+              isHindi = isHindi,
+              backendClient = backendClient,
+              onSessionExpired = onLogout
+            )
+          }
+        }
+      }
+
       if (staffRole == "PHLEBOTOMIST") {
         item(key = "lab_collector_dashboard") {
           if (isServerSessionActive) {
