@@ -329,6 +329,24 @@ export interface DatabaseClient {
   };
   nursingStaffProfile: {
     findUnique(args: { where: { userId?: string; id?: string } }): Promise<NursingStaffProfileEntity | null>;
+    findMany(args?: {
+      where?: {
+        verificationStatus?: string;
+        governmentIdStatus?: string;
+        policeVerificationStatus?: string;
+      };
+      orderBy?: { createdAt?: 'asc' | 'desc' };
+      take?: number;
+      skip?: number;
+    }): Promise<NursingStaffProfileEntity[]>;
+    count(args?: { where?: { verificationStatus?: string } }): Promise<number>;
+    update(args: {
+      where: { userId?: string; id?: string };
+      data: Partial<Pick<NursingStaffProfileEntity,
+        'governmentIdStatus' | 'policeVerificationStatus' | 'verificationStatus' |
+        'reviewedByAdminUserId' | 'reviewedAt' | 'rejectionReason'
+      >>;
+    }): Promise<NursingStaffProfileEntity>;
   };
   homeCareBooking: {
     findUnique(args: {
