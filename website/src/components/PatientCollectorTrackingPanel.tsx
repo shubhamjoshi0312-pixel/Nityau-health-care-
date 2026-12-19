@@ -17,6 +17,10 @@ export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) =>
     try {
       const result = await medicalRecordsApi.getPatientCollectorTracking(bookingId);
       setTracking(result);
+      // Restore the server-authoritative consent state after reload/navigation.
+      // This keeps the Stop Sharing control available and restarts GPS only
+      // while the patient’s persisted consent remains active.
+      setSharingPickup(Boolean(result.patientLocationConsent));
     } catch {
       // A 404 means the laboratory has not assigned a collector yet. Poll again.
       setTracking(null);
