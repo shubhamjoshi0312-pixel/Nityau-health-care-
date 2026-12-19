@@ -1486,7 +1486,11 @@ export class AdminService {
   async listNursingStaffProfiles(query: Record<string, unknown> = {}) {
     const limit = Math.min(50, Math.max(1, Number(query.limit) || 20));
     const offset = Math.max(0, Number(query.offset) || 0);
+    const allowedStatuses = new Set(['DRAFT', 'PENDING_REVIEW', 'VERIFIED', 'REJECTED', 'SUSPENDED']);
     const status = typeof query.status === 'string' ? query.status.trim() : undefined;
+    if (status && !allowedStatuses.has(status)) {
+      throw AppError.validation('Invalid nursing verification status filter');
+    }
     const where = status ? { verificationStatus: status } : undefined;
     const [profiles, total] = await Promise.all([
       prisma.nursingStaffProfile.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, skip: offset }),
@@ -1526,12 +1530,26 @@ export class AdminService {
     if (!parsed.success) throw AppError.validation('Invalid nurse verification review payload', parsed.error.issues);
     const profile = await prisma.nursingStaffProfile.findUnique({ where: { userId } });
     if (!profile) throw AppError.notFound('Nursing staff profile not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    const staffUser = await prisma.user.findUnique({ where: { id: userId } });
+    if (!staffUser || !staffUser.isActive) {
+      throw AppError.conflict('Inactive or missing staff accounts cannot be verified', ErrorCodes.CONFLICT);
+    }
+    const nursingRoles = new Set<UserRole>([
+      UserRole.STAFF_NURSE,
+      UserRole.CRITICAL_CARE_NURSE,
+      UserRole.ICU_NURSE,
+    ]);
+    if (!nursingRoles.has(staffUser.role as UserRole)) {
+      throw AppError.conflict('Only registered nursing roles can be approved through nursing verification', ErrorCodes.CONFLICT);
+    }
     const governmentIdStatus = parsed.data.governmentIdStatus ?? profile.governmentIdStatus;
     const policeVerificationStatus = parsed.data.policeVerificationStatus ?? profile.policeVerificationStatus;
     if (parsed.data.decision === 'VERIFIED' && (
       governmentIdStatus !== 'VERIFIED' || policeVerificationStatus !== 'VERIFIED' ||
       !['ANM', 'GNM', 'BSC_NURSING'].includes(profile.qualification) ||
       !profile.registrationNumberHash ||
+      !profile.registrationAuthority.trim() ||
+      !profile.registrationNumberMasked.trim() ||
       (!profile.registrationExpiryDate || profile.registrationExpiryDate.getTime() <= Date.now())
     )) {
       throw AppError.conflict(
