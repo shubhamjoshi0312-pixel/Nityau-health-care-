@@ -614,7 +614,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         {item.partner.displayName} • {item.partner.serviceCity} ({item.partner.servicePincode})
                         {item.partner.clinicAddress ? <><br /><span style={{ fontWeight: 400, color: 'var(--nitya-text-secondary)' }}>{item.partner.clinicAddress}</span></> : null}
                       </p>
-                      {(serviceKey === 'LABORATORY' || serviceKey === 'PHLEBOTOMIST') && (() => {
+                      {isHybridLab && (() => {
                         const live = liveAvailabilityByPartner[item.partner.id];
                         const status = live?.status ?? 'OFFLINE';
                         return (
