@@ -1735,7 +1735,7 @@ export class MedicalRecordsService {
         },
       });
     } catch (error) {
-      if (isPrismaUniqueConstraintError(error)) {
+      if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === 'P2002') {
         throw new AppError(ErrorCodes.CONFLICT, 'This vial barcode was just linked to another specimen. Scan a unique barcode.', 409);
       }
       throw error;
