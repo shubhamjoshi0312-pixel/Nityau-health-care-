@@ -1192,6 +1192,41 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage1.body.data.sampleBarcode, 'NA-BC-90001');
     assert.ok(stage1.body.data.collectedAt);
 
+    // A network retry of the already-committed state is idempotent and must not duplicate history.
+    const stage1Retry = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(stage1Retry.status, 200);
+    assert.equal(stage1Retry.body.data.eventHistory.length, 1);
+
+    // Same status with a different barcode is not an idempotent retry and must conflict.
+    const conflictingSameStatus = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90099',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(conflictingSameStatus.status, 409);
+
     // Barcode uniqueness: Booking 2 cannot reuse barcode NA-BC-90001 -> 409 CONFLICT
     const duplicateBarcodeRes = await sendRequest(
       baseUrl,
@@ -1256,6 +1291,23 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       }
     );
     assert.equal(missingReasonRes.status, 422);
+
+    // The lifecycle requires an initial collection event before recollection can be requested.
+    const booking2Collected = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90002',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(booking2Collected.status, 200);
 
     const validRecollectionRes = await sendRequest(
       baseUrl,

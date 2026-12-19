@@ -185,10 +185,9 @@ export const updateLabSampleStatusSchema = z
       .max(400, 'Reason must not exceed 400 characters')
       .optional()
       .nullable(),
-    collectionMode: z
-      .enum(['HOME_COLLECTION', 'LAB_WALK_IN'])
-      .optional()
-      .default('HOME_COLLECTION'),
+    // Derived from the persisted booking fulfillment mode by the server.
+    // Optional only for backward compatibility; never default from the client.
+    collectionMode: z.enum(['HOME_COLLECTION', 'LAB_WALK_IN']).optional(),
     collectorName: z
       .string()
       .trim()
