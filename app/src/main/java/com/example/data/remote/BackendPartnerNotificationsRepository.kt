@@ -1,7 +1,6 @@
 package com.example.data.remote
 
 import org.json.JSONArray
-import org.json.JSONObject
 
 data class RemotePartnerNotificationInboxDto(
   val items: List<RemotePatientNotificationDto>,
@@ -30,7 +29,7 @@ class BackendPartnerNotificationsRepository(
                 titleEn = item.optString("titleEn"),
                 bodyHi = item.optString("bodyHi"),
                 bodyEn = item.optString("bodyEn"),
-                targetType = item.optString("targetType").takeIf(String::isNotBlank),
+                targetType = item.optString("targetType").takeIf { it.isNotBlank() },
                 targetId = item.optString("targetId").takeIf(String::isNotBlank),
                 readAt = item.optString("readAt").takeIf(String::isNotBlank),
                 createdAt = item.optString("createdAt")
