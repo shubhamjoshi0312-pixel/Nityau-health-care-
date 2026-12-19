@@ -17,6 +17,7 @@ const AYUVDWAR_COLLECTION_UPI_VPA = '9314410801-2@ybl';
 
 interface MyBookingsPageProps {
   onNavigate: (route: AppPageRoute) => void;
+  initialBookingId?: string;
 }
 
 const BOOKING_STATUS_LABELS: Record<string, [string, string]> = {
@@ -72,7 +73,7 @@ function getFriendlyError(err: unknown, hindi: boolean): string {
   return hindi ? 'अभी यह काम पूरा नहीं हो सका। कृपया फिर प्रयास करें।' : 'We could not complete that action. Please try again.';
 }
 
-export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) => {
+export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate, initialBookingId }) => {
   const { user } = useAuth();
   const { t, language } = useLanguage();
 
@@ -89,6 +90,12 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
   const [selectedPaymentBooking, setSelectedPaymentBooking] = useState<MarketplaceBookingRecord | null>(null);
+
+  useEffect(() => {
+    if (!initialBookingId || isLoading) return;
+    const timer = window.setTimeout(() => document.getElementById(`marketplace-booking-${initialBookingId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+    return () => window.clearTimeout(timer);
+  }, [initialBookingId, isLoading, marketplaceBookings]);
 
   const loadAllBookings = useCallback(async () => {
     if (!user || user.role !== 'PATIENT') {
@@ -451,7 +458,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                     null;
 
                   return (
-                    <article key={b.id} className="card">
+                    <article id={`marketplace-booking-${b.id}`} key={b.id} className="card" style={initialBookingId === b.id ? { outline: '3px solid var(--nitya-emerald, #0e8b70)', outlineOffset: 3 } : undefined}>
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.75rem' }}>
                           <span className="badge badge-gold">{getBookingStatusLabel(b.bookingStatus, language)}</span>
