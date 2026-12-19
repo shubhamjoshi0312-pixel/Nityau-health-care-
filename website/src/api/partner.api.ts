@@ -41,6 +41,13 @@ export const partnerApi = {
     );
   },
 
+  async markAllNotificationsRead(): Promise<{ updatedCount: number }> {
+    return apiRequest<{ updatedCount: number }>('/partner/marketplace/notifications/read-all', {
+      method: 'POST',
+      body: {},
+    });
+  },
+
   async listCredentials(): Promise<{ partnerProfileId: string; totalCount: number; items: PartnerCredentialRecord[] }> {
     return apiRequest('/partner/credentials', { method: 'GET' });
   },
