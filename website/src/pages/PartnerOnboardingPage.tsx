@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
 import { LabPartnerWorkspace } from '../components/LabPartnerWorkspace';
+import { LabCollectorDashboard } from '../components/LabCollectorDashboard';
 import { PartnerCredentialsPanel } from '../components/PartnerCredentialsPanel';
 import type {
   MarketplaceBookingRecord,
@@ -408,6 +409,10 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       setBusyBookingId(null);
     }
   };
+
+  if (user?.role === 'PHLEBOTOMIST') {
+    return <LabCollectorDashboard onNavigateHome={() => onNavigate({ page: 'HOME' })} />;
+  }
 
   if (user?.role === 'LAB' && workspace?.profile?.verificationStatus === 'VERIFIED_APPROVED') {
     return <><PartnerCredentialsPanel /><LabPartnerWorkspace /></>;
