@@ -738,7 +738,8 @@ export const prisma: DatabaseClient = {
   },
   get nursingStaffProfile() {
     return getActiveClient().nursingStaffProfile;
-  },\n  get homeCareBooking() {
+  },
+  get homeCareBooking() {
     return getActiveClient().homeCareBooking;
   },
   get staffAvailability() {
