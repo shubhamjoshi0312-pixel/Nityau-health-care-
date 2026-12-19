@@ -1482,8 +1482,6 @@ export class AdminService {
       readAt: now.toISOString(),
     };
   }
-}
-
 
   async listNursingStaffProfiles(query: Record<string, unknown> = {}) {
     const limit = Math.min(50, Math.max(1, Number(query.limit) || 20));
@@ -1534,7 +1532,7 @@ export class AdminService {
       governmentIdStatus !== 'VERIFIED' || policeVerificationStatus !== 'VERIFIED' ||
       !['ANM', 'GNM', 'BSC_NURSING'].includes(profile.qualification) ||
       !profile.registrationNumberHash ||
-      (profile.registrationExpiryDate !== null && profile.registrationExpiryDate.getTime() <= Date.now())
+      (!profile.registrationExpiryDate || profile.registrationExpiryDate.getTime() <= Date.now())
     )) {
       throw AppError.conflict(
         'Nurse cannot be verified until ID, police check, recognized qualification, and current registration are approved',
@@ -1566,6 +1564,8 @@ export class AdminService {
       reviewedAt: updated.reviewedAt?.toISOString() ?? null, rejectionReason: updated.rejectionReason,
     };
   }
+
+}
 
 export const adminService = new AdminService();
 
