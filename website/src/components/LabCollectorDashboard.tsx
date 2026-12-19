@@ -91,7 +91,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
 
   const verifyPickup = async (assignmentId: string) => {
     const otp = (pickupOtpInputs[assignmentId] ?? '').trim();
-    if (!/^\\d{4}$/.test(otp)) {
+    if (!/^\d{4}$/.test(otp)) {
       setError(t('मरीज के ऐप में दिख रहा 4-अंकीय कोड दर्ज करें।', 'Enter the 4-digit code shown in the patient app.'));
       return;
     }
@@ -167,7 +167,7 @@ export const LabCollectorDashboard: React.FC<Props> = ({ onNavigateHome }) => {
                     {assignment.status === 'EN_ROUTE' && <button type="button" className="btn btn-primary" disabled={busyId === assignment.id} onClick={() => void updateStatus(assignment.id, 'ARRIVED')}>{t('पहुँच गया', 'Arrived')}</button>}
                     {assignment.status === 'ARRIVED' && (
                       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%', marginTop: '0.5rem' }}>
-                        <input aria-label={t('मरीज का 4-अंकीय पिकअप कोड', 'Patient 4-digit pickup code')} inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={pickupOtpInputs[assignment.id] ?? ''} onChange={(event) => setPickupOtpInputs((current) => ({ ...current, [assignment.id]: event.target.value.replace(/\\D/g, '').slice(0, 4) }))} placeholder={t('4-अंकीय कोड', '4-digit code')} />
+                        <input aria-label={t('मरीज का 4-अंकीय पिकअप कोड', 'Patient 4-digit pickup code')} inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={pickupOtpInputs[assignment.id] ?? ''} onChange={(event) => setPickupOtpInputs((current) => ({ ...current, [assignment.id]: event.target.value.replace(/\D/g, '').slice(0, 4) }))} placeholder={t('4-अंकीय कोड', '4-digit code')} />
                         <button type="button" className="btn btn-primary" disabled={busyId === assignment.id || (pickupOtpInputs[assignment.id] ?? '').length !== 4} onClick={() => void verifyPickup(assignment.id)}>{t('कोड सत्यापित करें', 'Verify code')}</button>
                       </div>
                     )}
