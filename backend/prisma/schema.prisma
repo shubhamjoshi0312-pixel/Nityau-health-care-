@@ -1474,6 +1474,7 @@ model DoctorConsultation {
   commissionPaise          Int
   doctorNetPaise           Int
   roomName                 String?                   @unique
+  ringExpiresAt            DateTime?                 @db.Timestamptz(3)
   expiresAt                DateTime?                 @db.Timestamptz(3)
   acceptedAt               DateTime?                 @db.Timestamptz(3)
   connectedAt              DateTime?                 @db.Timestamptz(3)
