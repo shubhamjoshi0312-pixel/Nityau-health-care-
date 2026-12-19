@@ -930,8 +930,36 @@ fun StaffConsoleScreen(
         }
       },
       confirmButton = {
-        TextButton(onClick = { showPartnerNotifications = false }) {
-          Text(if (isHindi) "बंद करें" else "Close")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          if (partnerUnreadNotifications > 0) {
+            TextButton(
+              enabled = !partnerNotificationsLoading,
+              onClick = {
+                coroutineScope.launch {
+                  partnerNotificationsLoading = true
+                  try {
+                    when (val result = partnerNotificationsRepository.markAllRead()) {
+                      is BackendApiResult.Success -> {
+                        val readAt = java.time.Instant.now().toString()
+                        partnerNotifications = partnerNotifications.map { row ->
+                          if (row.isRead) row else row.copy(readAt = readAt)
+                        }
+                        partnerUnreadNotifications = 0
+                      }
+                      else -> Unit
+                    }
+                  } catch (_: Exception) {
+                    // Keep the unread count unless the server confirms the action.
+                  } finally {
+                    partnerNotificationsLoading = false
+                  }
+                }
+              }
+            ) { Text(if (isHindi) "सभी पढ़ें" else "Mark all read") }
+          }
+          TextButton(onClick = { showPartnerNotifications = false }) {
+            Text(if (isHindi) "बंद करें" else "Close")
+          }
         }
       }
     )
