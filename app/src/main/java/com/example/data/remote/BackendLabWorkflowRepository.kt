@@ -403,6 +403,29 @@ class BackendLabWorkflowRepository(
     }
   }
 
+  suspend fun listLabSpecimensForBooking(bookingId: String): BackendApiResult<List<RemoteLabSpecimen>> {
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/partner/lab-bookings/$bookingId/specimens",
+      requiresAuth = true
+    ) { json ->
+      val items = json.optJSONArray("items") ?: json.optJSONArray("data") ?: org.json.JSONArray()
+      buildList {
+        for (index in 0 until items.length()) {
+          val item = items.optJSONObject(index) ?: continue
+          add(RemoteLabSpecimen(
+            id = item.optString("id"),
+            bookingId = bookingId,
+            barcode = item.optString("barcode"),
+            specimenType = item.optString("specimenType"),
+            status = item.optString("status"),
+            collectedAt = item.optString("collectedAt")
+          ))
+        }
+      }
+    }
+  }
+
   suspend fun assignLabCollector(bookingId: String, staffMembershipId: String): BackendApiResult<Boolean> {
     return backendClient.executeJsonRequest(
       method = "POST", path = "/api/v1/partner/lab-bookings/$bookingId/collector-assignment",
