@@ -2633,6 +2633,31 @@ export class MedicalRecordsService {
             },
           });
 
+      if (input.status === 'RECEIVED_AT_LAB') {
+        await tx.labSampleSpecimen!.updateMany({
+          where: { bookingId: input.bookingId, status: LabSpecimenStatus.COLLECTED },
+          data: { status: LabSpecimenStatus.RECEIVED_AT_LAB, receivedAtLabAt: new Date() },
+        });
+      } else if (input.status === 'PROCESSING') {
+        await tx.labSampleSpecimen!.updateMany({
+          where: { bookingId: input.bookingId, status: LabSpecimenStatus.RECEIVED_AT_LAB },
+          data: { status: LabSpecimenStatus.IN_PROCESS },
+        });
+      } else if (input.status === 'REPORT_READY') {
+        await tx.labSampleSpecimen!.updateMany({
+          where: { bookingId: input.bookingId, status: LabSpecimenStatus.IN_PROCESS },
+          data: { status: LabSpecimenStatus.REPORT_READY },
+        });
+      } else if (input.status === 'RECOLLECTION_REQUIRED' || input.status === 'REJECTED') {
+        await tx.labSampleSpecimen!.updateMany({
+          where: {
+            bookingId: input.bookingId,
+            status: { in: [LabSpecimenStatus.COLLECTED, LabSpecimenStatus.RECEIVED_AT_LAB, LabSpecimenStatus.IN_PROCESS] },
+          },
+          data: { status: LabSpecimenStatus.REJECTED },
+        });
+      }
+
       await auditService.record({
         actorId: userId,
         action: AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED,
@@ -2651,30 +2676,6 @@ export class MedicalRecordsService {
       return saved;
     });
 
-    if (input.status === 'RECEIVED_AT_LAB') {
-      await prisma.labSampleSpecimen!.updateMany({
-        where: { bookingId: input.bookingId, status: LabSpecimenStatus.COLLECTED },
-        data: { status: LabSpecimenStatus.RECEIVED_AT_LAB, receivedAtLabAt: new Date() },
-      });
-    } else if (input.status === 'PROCESSING') {
-      await prisma.labSampleSpecimen!.updateMany({
-        where: { bookingId: input.bookingId, status: LabSpecimenStatus.RECEIVED_AT_LAB },
-        data: { status: LabSpecimenStatus.IN_PROCESS },
-      });
-    } else if (input.status === 'REPORT_READY') {
-      await prisma.labSampleSpecimen!.updateMany({
-        where: { bookingId: input.bookingId, status: LabSpecimenStatus.IN_PROCESS },
-        data: { status: LabSpecimenStatus.REPORT_READY },
-      });
-    } else if (input.status === 'RECOLLECTION_REQUIRED' || input.status === 'REJECTED') {
-      await prisma.labSampleSpecimen!.updateMany({
-        where: {
-          bookingId: input.bookingId,
-          status: { in: [LabSpecimenStatus.COLLECTED, LabSpecimenStatus.RECEIVED_AT_LAB, LabSpecimenStatus.IN_PROCESS] },
-        },
-        data: { status: LabSpecimenStatus.REJECTED },
-      });
-    }
     if (input.status === 'RECEIVED_AT_LAB') {
       const assignment = await prisma.labCollectorAssignment!.findFirst({
         where: { bookingId: input.bookingId, status: 'SAMPLE_COLLECTED' },
