@@ -494,8 +494,14 @@ doctorConsultationsRouter.post(
       const consultation = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
         where: { id: String(req.params.consultationId) },
       }) as any;
-      if (!consultation || !canJoinConsultationRoom(consultation, {
-        id: req.user!.id,
+      // Consultation.patientId references Patient.id, not User.id. Resolve the
+      // authenticated patient account to its patient profile before authorization.
+      const patient = req.user!.role === UserRole.PATIENT
+        ? await prisma.patient.findUnique({ where: { userId: req.user!.id } })
+        : null;
+      const actorId = req.user!.role === UserRole.PATIENT ? patient?.id : req.user!.id;
+      if (!consultation || !actorId || !canJoinConsultationRoom(consultation, {
+        id: actorId,
         role: req.user!.role,
       })) {
         throw AppError.forbidden('You are not allowed to join this consultation room.', ErrorCodes.INSUFFICIENT_PERMISSIONS);
