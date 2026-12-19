@@ -158,7 +158,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       await loadAllBookings();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(getFriendlyError(err, language !== 'EN'));
       }
     } finally {
       setBusyBookingId(null);
@@ -194,7 +194,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       await loadAllBookings();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(getFriendlyError(err, language !== 'EN'));
       }
     } finally {
       setBusyBookingId(null);
@@ -216,7 +216,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       await loadAllBookings();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(getFriendlyError(err, language !== 'EN'));
       }
     } finally {
       setBusyBookingId(null);
@@ -238,7 +238,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       await loadAllBookings();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(getFriendlyError(err, language !== 'EN'));
       }
     } finally {
       setBusyBookingId(null);
