@@ -7,7 +7,6 @@ import {
   prisma,
   runSerializableTransaction,
   type UserEntity,
-  type NursingStaffProfileEntity,
 } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
