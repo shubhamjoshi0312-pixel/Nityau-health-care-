@@ -1192,7 +1192,7 @@ fun PatientMarketplaceSection(
                                .appendQueryParameter("pn", "AYUVDWAR")
                                .appendQueryParameter("am", amount)
                                .appendQueryParameter("cu", "INR")
-                               .appendQueryParameter("tn", "AYUVDWAR Booking ${booking.id}")
+                               .appendQueryParameter("tn", "AYUVDWAR Healthcare Payment")
                                .build()
                              try {
                                context.startActivity(Intent(Intent.ACTION_VIEW, upiUri))
