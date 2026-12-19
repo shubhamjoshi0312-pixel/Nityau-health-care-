@@ -2815,7 +2815,7 @@ export class MedicalRecordsService {
     }
     if (input.sampleBarcode && input.sampleBarcode.trim().toUpperCase() !== sampleTracking.sampleBarcode) {
       const linkedSpecimen = await prisma.labSampleSpecimen!.findFirst({
-        where: { bookingId: booking.id, barcode: input.sampleBarcode.trim().toUpperCase() },
+        where: { bookingId: booking.id, barcode: input.sampleBarcode.trim().toUpperCase(), status: { not: LabSpecimenStatus.REJECTED } },
         select: { id: true },
       });
       if (!linkedSpecimen) {
@@ -2825,7 +2825,7 @@ export class MedicalRecordsService {
     if (input.sampleType && input.sampleType !== sampleTracking.sampleType) {
       const reportSpecimen = input.sampleBarcode
         ? await prisma.labSampleSpecimen!.findFirst({
-            where: { bookingId: booking.id, barcode: input.sampleBarcode.trim().toUpperCase() },
+            where: { bookingId: booking.id, barcode: input.sampleBarcode.trim().toUpperCase(), status: { not: LabSpecimenStatus.REJECTED } },
             select: { specimenType: true },
           })
         : null;
