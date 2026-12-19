@@ -1,6 +1,5 @@
 import { Router, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
-import { DoctorLiveStatus } from '@prisma/client';
 import { authenticateToken, requireRole } from '../../common/middleware/auth.middleware.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
@@ -71,7 +70,7 @@ doctorConsultationsRouter.get(
         .map((profile) => {
           const live = profile.liveAvailability;
           const isOnline = Boolean(
-            live?.status === DoctorLiveStatus.ONLINE &&
+            live?.status === 'ONLINE' &&
             live.acceptingCalls &&
             live.lastHeartbeatAt &&
             new Date(live.lastHeartbeatAt).getTime() >= heartbeatCutoff.getTime()
@@ -190,7 +189,7 @@ doctorConsultationsRouter.patch(
       }
 
       const now = new Date();
-      const status = parsed.data.status === 'ONLINE' ? DoctorLiveStatus.ONLINE : DoctorLiveStatus.OFFLINE;
+      const status = parsed.data.status === 'ONLINE' ? DoctorLiveStatus.ONLINE : 'OFFLINE';
       const availability = await delegate(prisma.doctorLiveAvailability, 'doctorLiveAvailability').upsert({
         where: { doctorProfileId: profile.id },
         create: {
@@ -222,7 +221,7 @@ doctorConsultationsRouter.post(
       const result = await delegate(prisma.doctorLiveAvailability, 'doctorLiveAvailability').updateMany({
         where: {
           doctorProfileId: profile.id,
-          status: { in: [DoctorLiveStatus.ONLINE, DoctorLiveStatus.BUSY] },
+          status: { in: [DoctorLiveStatus.ONLINE, 'BUSY'] },
         },
         data: { lastHeartbeatAt: new Date() },
       });
