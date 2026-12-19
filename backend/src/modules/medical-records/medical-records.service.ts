@@ -1558,6 +1558,42 @@ export class MedicalRecordsService {
       where: { marketplaceBookingId: booking.id },
     });
 
+    // Enforce the clinical sample lifecycle on the server. The UI is not a security boundary.
+    // Existing historical records remain readable; new transitions cannot skip receipt/testing.
+    const allowedNextStatuses: Record<string, string[]> = {
+      SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
+      REPORT_READY: [],
+      RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
+      REJECTED: [],
+    };
+    if (!existingSample && input.status !== 'SAMPLE_COLLECTED') {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A sample must be recorded as collected before it can be received, processed, or reported.',
+        422
+      );
+    }
+    if (
+      existingSample &&
+      existingSample.status !== input.status &&
+      !(allowedNextStatuses[existingSample.status] ?? []).includes(input.status)
+    ) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        `Invalid sample lifecycle transition: ${existingSample.status} cannot move directly to ${input.status}. Complete the required previous step first.`,
+        422
+      );
+    }
+    if (existingSample?.status === 'REPORT_READY') {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A report-ready sample is locked. Use the approved report-revision workflow instead of changing its sample status.',
+        422
+      );
+    }
+
     const now = new Date();
     const currentEvents = this.parseSampleEventHistory(
       existingSample?.eventHistoryJson
@@ -1823,6 +1859,17 @@ export class MedicalRecordsService {
       );
     }
 
+    const existingSample = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    if (!existingSample || !['PROCESSING', 'REPORT_READY'].includes(existingSample.status)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A lab report can only be uploaded after the sample has been received at the lab and testing has started.',
+        422
+      );
+    }
+
     const documentId = crypto.randomUUID();
 
     // Store in the patient's private opaque folder inside "AYUVDWAR Medical Reports"
@@ -1887,9 +1934,6 @@ export class MedicalRecordsService {
     });
 
     // Automatically advance or initialize the booking's LabSampleTracking to REPORT_READY
-    const existingSample = await prisma.labSampleTracking.findUnique({
-      where: { marketplaceBookingId: booking.id },
-    });
     const now = new Date();
     const resolvedBarcode = (
       input.sampleBarcode ||
