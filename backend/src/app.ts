@@ -4,6 +4,7 @@ import zlib from 'node:zlib';
 import express, { type Express, type Response, type NextFunction } from 'express';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
 import { authenticateToken, requireRole } from './common/middleware/auth.middleware.js';
+import { authRateLimiter } from './common/middleware/rate-limit.middleware.js';
 import { errorHandler } from './common/middleware/error-handler.middleware.js';
 import { AppError } from './common/errors/app-error.js';
 import { ErrorCodes } from './common/errors/error-codes.js';
@@ -410,6 +411,7 @@ export function createApp(): Express {
     '/api/v1/staff/home-care/assignments/:assignmentId/start-otp/verify',
     authenticateToken,
     requireRole(...CLINICAL_STAFF_ROLES),
+    authRateLimiter.middleware,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const result = await homeCareAttendanceService.verifyStartOtp(
@@ -445,6 +447,7 @@ export function createApp(): Express {
     '/api/v1/staff/home-care/assignments/:assignmentId/end-otp/verify',
     authenticateToken,
     requireRole(...CLINICAL_STAFF_ROLES),
+    authRateLimiter.middleware,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const result = await homeCareAttendanceService.verifyEndOtp(
