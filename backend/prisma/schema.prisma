@@ -1345,6 +1345,7 @@ enum ConsultationMode {
 enum DoctorConsultationStatus {
   CREATED
   PAYMENT_PENDING
+  PAYMENT_EXPIRED
   PAYMENT_AUTHORIZED
   RINGING
   ACCEPTED
