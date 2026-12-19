@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { marketplaceApi } from '../api/marketplace.api';
 import { patientApi } from '../api/patient.api';
+import { labCollectorApi, type LabCollectionAvailability } from '../api/labCollector.api';
 import type {
   MarketplaceBookingRecord,
   PartnerCategory,
@@ -35,6 +36,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const [keywordFilter, setKeywordFilter] = useState('');
 
   const [catalogItems, setCatalogItems] = useState<PublicCatalogItem[]>([]);
+  const [liveAvailabilityByPartner, setLiveAvailabilityByPartner] = useState<Record<string, LabCollectionAvailability>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -104,6 +106,20 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
     setCareRecordConsentChecked(false);
     void loadCatalog();
   }, [serviceKey, loadCatalog]);
+
+  useEffect(() => {
+    if (!['LABORATORY', 'PHLEBOTOMIST'].includes(serviceKey) || !/^[1-9][0-9]{5}$/.test(pincodeFilter.trim())) {
+      setLiveAvailabilityByPartner({});
+      return;
+    }
+    let active = true;
+    labCollectorApi.getLiveAvailability(pincodeFilter.trim()).then((rows) => {
+      if (active) setLiveAvailabilityByPartner(Object.fromEntries(rows.map((row) => [row.partnerProfileId, row])));
+    }).catch(() => {
+      if (active) setLiveAvailabilityByPartner({});
+    });
+    return () => { active = false; };
+  }, [serviceKey, pincodeFilter]);
 
   const filteredItems = catalogItems.filter((item) => {
     if (!keywordFilter.trim()) return true;
@@ -567,6 +583,20 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         {item.partner.displayName} • {item.partner.serviceCity} ({item.partner.servicePincode})
                         {item.partner.clinicAddress ? <><br /><span style={{ fontWeight: 400, color: 'var(--nitya-text-secondary)' }}>{item.partner.clinicAddress}</span></> : null}
                       </p>
+                      {(serviceKey === 'LABORATORY' || serviceKey === 'PHLEBOTOMIST') && (() => {
+                        const live = liveAvailabilityByPartner[item.partner.id];
+                        const status = live?.status ?? 'OFFLINE';
+                        return (
+                          <div className="alert alert-info" style={{ margin: '0.55rem 0', padding: '0.65rem', borderRadius: '10px' }}>
+                            <strong>{status === 'ONLINE' ? t('🟢 अभी उपलब्ध', '🟢 Online now') : status === 'BUSY' ? t('🟡 अभी व्यस्त', '🟡 Busy') : t('⚪ अभी ऑफलाइन', '⚪ Offline')}</strong>
+                            <span style={{ display: 'block', fontSize: '0.86rem' }}>
+                              {status === 'ONLINE' && live?.etaMinutes != null ? t(`लगभग ${live.etaMinutes} मिनट में पहुँच सकते हैं।`, `Estimated arrival about ${live.etaMinutes} minutes.`)
+                                : status === 'BUSY' && live?.freeInMinutes != null ? t(`लगभग ${live.freeInMinutes} मिनट बाद उपलब्ध।`, `May be free in about ${live.freeInMinutes} minutes.`)
+                                : t('बाद के लिए बुकिंग उपलब्धता जाँचें।', 'Check availability for a later booking.')}
+                            </span>
+                          </div>
+                        );
+                      })()}
 
                       <p style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem' }}>
                         <strong>{t('योग्यता:', 'Qualifications:')}</strong> {item.partner.qualificationSummary} ({item.partner.yearsOfExperience} {t('वर्ष अनुभव', 'yrs exp')})
