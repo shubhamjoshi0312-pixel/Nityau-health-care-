@@ -108,8 +108,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
           {user && canReceiveNotifications && (
             <div style={{ position: 'relative', marginLeft: 'auto' }}>
               <button type="button" className="nav-link-btn" aria-label={t('सूचनाएँ', 'Notifications')} aria-expanded={notificationsOpen} onClick={() => { const next = !notificationsOpen; setNotificationsOpen(next); if (next) void loadNotifications(); }} style={{ position: 'relative', minWidth: 44 }}>
-                <span aria-hidden="true">♧</span> {t('सूचनाएँ', 'Alerts')}
-                {unreadNotifications > 0 && <span className="notification-count-badge">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
+                <span aria-hidden="true">🔔</span> {t('सूचनाएँ', 'Alerts')}
+                {unreadNotifications > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 18, height: 18, padding: '0 4px', borderRadius: 999, background: '#c93b3b', color: '#fff', fontSize: 11, fontWeight: 700 }}>{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
               </button>
               {notificationsOpen && <div role="region" aria-label={t('आपकी सूचनाएँ', 'Your notifications')} style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', zIndex: 1000, width: 'min(92vw, 360px)', maxHeight: 420, overflowY: 'auto', background: '#fff', color: '#17352d', border: '1px solid var(--nitya-border)', borderRadius: 12, boxShadow: '0 12px 32px rgba(0,0,0,.16)', padding: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}><strong>{t('आपकी सूचनाएँ', 'Your notifications')}</strong><button type="button" className="btn btn-outline" onClick={() => void loadNotifications()} disabled={notificationsLoading}>{t('रीफ्रेश', 'Refresh')}</button></div>
