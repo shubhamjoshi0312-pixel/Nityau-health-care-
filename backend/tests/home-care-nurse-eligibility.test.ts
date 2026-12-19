@@ -29,12 +29,13 @@ describe('Home care verified nurse eligibility', () => {
     qualification?: 'ANM' | 'GNM' | 'BSC_NURSING' | 'OTHER';
     registrationExpiryDate?: Date | null;
     active?: boolean;
+    role?: string;
   }) {
     const id = input.id;
     testPrismaAdapter.seedTestUser({
       id,
       mobile: `9${id.padEnd(9, '0').slice(0, 9)}`,
-      role: 'STAFF_NURSE',
+      role: input.role ?? 'STAFF_NURSE',
       isActive: input.active ?? true,
     });
     testPrismaAdapter.seedNursingStaffProfile({
@@ -111,6 +112,7 @@ describe('Home care verified nurse eligibility', () => {
     await seedCandidate({ id: 'no-expiry', registrationExpiryDate: null });
     await seedCandidate({ id: 'unqualified', qualification: 'OTHER' });
     await seedCandidate({ id: 'inactive', active: false });
+    await seedCandidate({ id: 'wrong-role', role: 'GDA' });
 
     const result = await StaffAvailabilityService.findEligible(
       HomeCareServiceType.STAFF_NURSE,
@@ -120,6 +122,19 @@ describe('Home care verified nurse eligibility', () => {
     );
 
     assert.deepEqual(result.map((candidate) => candidate.userId), ['eligible']);
+  });
+
+  it('does not treat another partner role as a nurse candidate', async () => {
+    await seedCandidate({ id: 'gda-role', role: 'GDA' });
+
+    const result = await StaffAvailabilityService.findEligible(
+      HomeCareServiceType.STAFF_NURSE,
+      HomeCareShiftType.MORNING,
+      SERVICE_DATE,
+      HomeCareGenderPreference.ANY
+    );
+
+    assert.deepEqual(result, []);
   });
 
   it('enforces patient gender preference during candidate matching', async () => {
