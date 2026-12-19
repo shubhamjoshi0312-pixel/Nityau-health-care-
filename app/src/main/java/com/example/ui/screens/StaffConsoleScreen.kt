@@ -187,9 +187,10 @@ fun StaffConsoleScreen(
           }
         },
         actions = {
-          IconButton(
-            onClick = {
-              showPartnerNotifications = true
+          if (isServerSessionActive) {
+            IconButton(
+              onClick = {
+                showPartnerNotifications = true
               coroutineScope.launch {
                 partnerNotificationsLoading = true
                 when (val result = partnerNotificationsRepository.listNotifications()) {
@@ -208,6 +209,8 @@ fun StaffConsoleScreen(
               if (partnerUnreadNotifications > 0) Badge { Text(partnerUnreadNotifications.coerceAtMost(99).toString()) }
             }) {
               Icon(Icons.Filled.Notifications, contentDescription = if (isHindi) "सूचनाएँ" else "Notifications", tint = NityaDeepEmerald)
+            }
+          }
             }
           }
           IconButton(onClick = onLogout, modifier = Modifier.testTag("staff_logout_button")) {
