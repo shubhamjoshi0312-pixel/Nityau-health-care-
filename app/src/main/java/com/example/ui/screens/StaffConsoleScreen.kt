@@ -28,6 +28,7 @@ import com.example.data.local.entity.CareTaskEntity
 import com.example.data.local.entity.ShiftHandoverEntity
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.security.StaffAccessPolicy
+import com.example.ui.components.AdminNotificationInboxSection
 import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.components.PartnerMarketplaceConsoleSection
 import com.example.ui.components.SectionHeader
@@ -207,6 +208,16 @@ fun StaffConsoleScreen(
         .padding(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+      // Admin-only server notification inbox; backend enforces role-scoped visibility.
+      item {
+        AdminNotificationInboxSection(
+          staffRole = staffRole,
+          isHindi = isHindi,
+          backendClient = backendClient,
+          onSessionExpired = { onLogout() }
+        )
+      }
+
       // Phase 8D: Authenticated Staff Home-Care Server Operations (Availability, Assignments, Shift OTP, Care Tasks, Handover)
       item {
         StaffServerOperationsSection(
