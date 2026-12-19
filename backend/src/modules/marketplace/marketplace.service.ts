@@ -4,6 +4,8 @@ import {
   ConsentPurpose,
   DisputeTicketStatus,
   MarketplaceBookingStatus,
+  MarketplaceBookingMode,
+  SchedulePeriod,
   MarketplacePaymentStatus,
   MarketplaceRefundStatus,
   MarketplaceSettlementStatus,
