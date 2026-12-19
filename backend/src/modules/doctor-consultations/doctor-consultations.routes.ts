@@ -36,8 +36,8 @@ export function shouldMarkDoctorNoAnswer(
   now: Date = new Date()
 ): boolean {
   return consultation.status === 'RINGING' &&
-    consultation.expiresAt !== null &&
-    new Date(consultation.expiresAt).getTime() <= now.getTime();
+    consultation.ringExpiresAt !== null &&
+    new Date(consultation.ringExpiresAt).getTime() <= now.getTime();
 }
 
 export function shouldExpireUnpaidConsultation(
