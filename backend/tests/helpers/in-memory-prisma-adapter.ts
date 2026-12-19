@@ -78,6 +78,9 @@ type MarketplaceTableKey =
   | 'googleDriveStorageConfig'
   | 'googleDriveOAuthStateNonce'
   | 'labSampleTracking'
+  | 'labPartnerStaff'
+  | 'labCollectorAssignment'
+  | 'labCollectorLocationUpdate'
   | 'labClinicalReview'
   | 'patientNotification';
 
@@ -106,6 +109,9 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'googleDriveStorageConfig',
   'googleDriveOAuthStateNonce',
   'labSampleTracking',
+  'labPartnerStaff',
+  'labCollectorAssignment',
+  'labCollectorLocationUpdate',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -224,6 +230,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     googleDriveStorageConfig: new Map(),
     googleDriveOAuthStateNonce: new Map(),
     labSampleTracking: new Map(),
+    labPartnerStaff: new Map(),
+    labCollectorAssignment: new Map(),
+    labCollectorLocationUpdate: new Map(),
     labClinicalReview: new Map(),
     patientNotification: new Map(),
   };
@@ -1826,6 +1835,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   googleDriveStorageConfig = this.createMarketplaceDelegate('googleDriveStorageConfig');
   googleDriveOAuthStateNonce = this.createMarketplaceDelegate('googleDriveOAuthStateNonce');
   labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
+  labPartnerStaff = this.createMarketplaceDelegate('labPartnerStaff');
+  labCollectorAssignment = this.createMarketplaceDelegate('labCollectorAssignment');
+  labCollectorLocationUpdate = this.createMarketplaceDelegate('labCollectorLocationUpdate');
   labClinicalReview = this.createMarketplaceDelegate('labClinicalReview');
   patientNotification = this.createMarketplaceDelegate('patientNotification');
 

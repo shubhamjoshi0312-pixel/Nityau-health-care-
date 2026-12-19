@@ -49,11 +49,24 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
   const [labBookings, setLabBookings] = useState<LabPartnerDashboardOverviewResponse['items']>([]);
   const [respondingBookingId, setRespondingBookingId] = useState<string | null>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
+  const [collectorRoster, setCollectorRoster] = useState<Awaited<ReturnType<typeof medicalRecordsApi.listLabCollectorRoster>>>([]);
+  const [collectorAssignments, setCollectorAssignments] = useState<Awaited<ReturnType<typeof medicalRecordsApi.listLabCollectorAssignments>>>([]);
+  const [selectedCollectorByBooking, setSelectedCollectorByBooking] = useState<Record<string, string>>({});
+
 
   useEffect(() => {
     let active = true;
-    void medicalRecordsApi.listLabEligibleBookings().then((data) => {
-      if (active) { setPayoutSummary(data.payoutSummary); setLabBookings(data.items); }
+    void Promise.all([
+      medicalRecordsApi.listLabEligibleBookings(),
+      medicalRecordsApi.listLabCollectorRoster(),
+      medicalRecordsApi.listLabCollectorAssignments(),
+    ]).then(([data, roster, assignments]) => {
+      if (active) {
+        setPayoutSummary(data.payoutSummary);
+        setLabBookings(data.items);
+        setCollectorRoster(roster);
+        setCollectorAssignments(assignments);
+      }
     }).catch(() => {
       if (active) setPayoutSummary(undefined);
     });
@@ -129,10 +142,30 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
   };
 
   const refreshLabBookings = async () => {
-    const refreshed = await medicalRecordsApi.listLabEligibleBookings();
+    const [refreshed, assignments] = await Promise.all([
+      medicalRecordsApi.listLabEligibleBookings(),
+      medicalRecordsApi.listLabCollectorAssignments(),
+    ]);
     setPayoutSummary(refreshed.payoutSummary);
     setLabBookings(refreshed.items);
+    setCollectorAssignments(assignments);
     await onRefresh();
+  };
+
+  const assignCollector = async (bookingId: string) => {
+    const staffMembershipId = selectedCollectorByBooking[bookingId];
+    if (!staffMembershipId) {
+      setError(t('पहले कलेक्टर चुनें।', 'Select a collector first.'));
+      return;
+    }
+    setRespondingBookingId(bookingId); setError(''); setNotice('');
+    try {
+      await medicalRecordsApi.assignLabCollector(bookingId, staffMembershipId);
+      setNotice(t('कलेक्टर नियुक्त हो गया। अब वह अपने PHLEBOTOMIST खाते में काम स्वीकार कर सकता है।', 'Collector assigned. They can now accept the job in their PHLEBOTOMIST account.'));
+      await refreshLabBookings();
+    } catch (e) {
+      setError(e instanceof ApiClientError ? e.message : t('कलेक्टर नियुक्त नहीं हो सका।', 'Could not assign collector.'));
+    } finally { setRespondingBookingId(null); }
   };
 
   const startLabService = async (bookingId: string) => {
@@ -222,6 +255,33 @@ export const LabPartnerDashboard: React.FC<Props> = ({ profile, workspace, onRef
                 {b.bookingStatus === 'PARTNER_ACCEPTED' && <button type="button" className="btn btn-primary" disabled={respondingBookingId === b.bookingId} onClick={() => void startLabService(b.bookingId)}>{t('सैंपल कलेक्शन शुरू करें','Start Sample Collection')}</button>}
                 {b.bookingStatus === 'IN_PROGRESS' && b.uploadedReportCount > 0 && <button type="button" className="btn btn-primary" disabled={respondingBookingId === b.bookingId} onClick={() => void completeLabService(b.bookingId)}>{t('पूर्ण करें','Mark Completed')}</button>}
               </div>
+              {b.deliveryMode === 'SAMPLE_PICKUP' && ['PARTNER_ACCEPTED', 'IN_PROGRESS'].includes(b.bookingStatus) && (
+                <div className="lab-collector-assignment" style={{ marginTop: '0.7rem', padding: '0.75rem', border: '1px solid var(--nitya-border)', borderRadius: '10px' }}>
+                  <strong>{t('होम कलेक्शन कलेक्टर', 'Home Collection Collector')}</strong>
+                  {collectorAssignments.find((a) => a.bookingId === b.bookingId && !['DECLINED', 'CANCELLED', 'EXPIRED'].includes(a.status)) ? (
+                    <p style={{ margin: '0.4rem 0 0' }}>
+                      {collectorAssignments.find((a) => a.bookingId === b.bookingId && !['DECLINED', 'CANCELLED', 'EXPIRED'].includes(a.status))?.collectorName} · {collectorAssignments.find((a) => a.bookingId === b.bookingId && !['DECLINED', 'CANCELLED', 'EXPIRED'].includes(a.status))?.status.replaceAll('_', ' ')}
+                    </p>
+                  ) : collectorRoster.length > 0 ? (
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
+                      <select
+                        aria-label={t('कलेक्टर चुनें', 'Select collector')}
+                        value={selectedCollectorByBooking[b.bookingId] || ''}
+                        onChange={(e) => setSelectedCollectorByBooking((old) => ({ ...old, [b.bookingId]: e.target.value }))}
+                        style={{ minWidth: '180px', minHeight: '42px', padding: '0.45rem', borderRadius: '8px' }}
+                      >
+                        <option value="">{t('कलेक्टर चुनें', 'Choose collector')}</option>
+                        {collectorRoster.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}
+                      </select>
+                      <button type="button" className="btn btn-primary" disabled={respondingBookingId === b.bookingId || !selectedCollectorByBooking[b.bookingId]} onClick={() => void assignCollector(b.bookingId)}>
+                        {t('कलेक्टर नियुक्त करें', 'Assign collector')}
+                      </button>
+                    </div>
+                  ) : (
+                    <p style={{ margin: '0.4rem 0 0' }}>{t('अभी कोई स्वीकृत PHLEBOTOMIST कलेक्टर नहीं है। Admin से collector account enrollment और approval करवाएँ।', 'No approved PHLEBOTOMIST is available yet. Ask Admin to enroll and approve a collector account.')}</p>
+                  )}
+                </div>
+              )}
               {b.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION' && <div className="lab-otp-row"><input type="text" inputMode="numeric" maxLength={6} value={otpInputs[b.bookingId] || ''} onChange={(e) => setOtpInputs((old) => ({ ...old, [b.bookingId]: e.target.value.replace(/[^0-9]/g, '').slice(0,6) }))} placeholder={t('मरीज का 6-अंकीय कोड','Patient 6-digit code')} /><button type="button" className="btn btn-primary" disabled={respondingBookingId === b.bookingId} onClick={() => void confirmLabCompletion(b.bookingId)}>{t('बुकिंग पूरी करें','Confirm Completion')}</button></div>}
             </article>)}
           </div>

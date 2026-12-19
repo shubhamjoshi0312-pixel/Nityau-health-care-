@@ -365,6 +365,111 @@ export const medicalRecordsApi = {
     );
   },
 
+
+  grantPatientCollectorLocationConsent(
+    bookingId: string,
+    granted: boolean
+  ): Promise<{ bookingId: string; locationSharing: 'CONSENTED' | 'REVOKED' }> {
+    return apiRequest(
+      `/patient/lab-bookings/${encodeURIComponent(bookingId)}/collector-location-consent`,
+      { method: 'POST', body: { granted } }
+    );
+  },
+
+  updatePatientPickupLocation(
+    bookingId: string,
+    location: { latitude: number; longitude: number; accuracyM?: number; consentConfirmed: true }
+  ): Promise<{ bookingId: string; recordedAt: string; status: string }> {
+    return apiRequest(
+      `/patient/lab-bookings/${encodeURIComponent(bookingId)}/collector-pickup-location`,
+      { method: 'POST', body: location }
+    );
+  },
+
+  getPatientCollectorTracking(bookingId: string): Promise<{
+    assignmentId: string;
+    status: string;
+    locationSharing: 'LIVE' | 'STALE' | 'NOT_AVAILABLE';
+    collectorName: string;
+    location: { latitude: number; longitude: number; accuracyM: number | null; recordedAt: string } | null;
+    etaMinutes: number | null;
+  }> {
+    return apiRequest(
+      `/patient/lab-bookings/${encodeURIComponent(bookingId)}/collector-tracking`,
+      { method: 'GET' }
+    );
+  },
+
+
+
+  listMyCollectorAssignments(): Promise<Array<{
+    id: string; bookingId: string; status: string; createdAt: string; trackingStoppedAt: string | null;
+  }>> {
+    return apiRequest('/collector/lab-assignments', { method: 'GET' });
+  },
+
+  respondToCollectorAssignment(assignmentId: string, accept: boolean): Promise<{ assignmentId: string; status: string }> {
+    return apiRequest(
+      `/collector/lab-assignments/${encodeURIComponent(assignmentId)}/respond`,
+      { method: 'POST', body: { accept } }
+    );
+  },
+
+  updateCollectorAssignmentStatus(assignmentId: string, status: 'EN_ROUTE' | 'ARRIVED' | 'SAMPLE_COLLECTED'): Promise<{ assignmentId: string; status: string; trackingStopped: boolean }> {
+    return apiRequest(
+      `/collector/lab-assignments/${encodeURIComponent(assignmentId)}/status`,
+      { method: 'POST', body: { status } }
+    );
+  },
+
+  setCollectorLocationConsent(assignmentId: string, granted: boolean): Promise<{ assignmentId: string; locationSharing: 'CONSENTED' | 'REVOKED' }> {
+    return apiRequest(
+      `/collector/lab-assignments/${encodeURIComponent(assignmentId)}/location-consent`,
+      { method: 'POST', body: { granted } }
+    );
+  },
+
+  updateCollectorLocation(assignmentId: string, location: { latitude: number; longitude: number; accuracyM?: number; consentConfirmed: true }): Promise<{ assignmentId: string; recordedAt: string; status: string }> {
+    return apiRequest(
+      `/collector/lab-assignments/${encodeURIComponent(assignmentId)}/location`,
+      { method: 'POST', body: location }
+    );
+  },
+
+  getCollectorPatientPickupLocation(assignmentId: string): Promise<{
+    assignmentId: string;
+    locationSharing: 'LIVE' | 'STALE' | 'NOT_AVAILABLE';
+    location: { latitude: number; longitude: number; accuracyM: number | null; recordedAt: string } | null;
+  }> {
+    return apiRequest(
+      `/collector/lab-assignments/${encodeURIComponent(assignmentId)}/patient-pickup-location`,
+      { method: 'GET' }
+    );
+  },
+
+  listLabCollectorRoster(): Promise<Array<{
+    id: string; userId: string; fullName: string; isActive: boolean; approvedAt: string | null;
+  }>> {
+    return apiRequest('/partner/lab-staff', { method: 'GET' });
+  },
+
+  listLabCollectorAssignments(): Promise<Array<{
+    id: string; bookingId: string; staffMembershipId: string; collectorName: string;
+    status: string; createdAt: string; trackingStoppedAt: string | null;
+  }>> {
+    return apiRequest('/partner/lab-collector-assignments', { method: 'GET' });
+  },
+
+  assignLabCollector(bookingId: string, staffMembershipId: string): Promise<{
+    id: string; bookingId: string; status: string; createdAt: string;
+    staffMembership?: { user?: { fullName?: string } };
+  }> {
+    return apiRequest(
+      `/partner/lab-bookings/${encodeURIComponent(bookingId)}/collector-assignment`,
+      { method: 'POST', body: { staffMembershipId } }
+    );
+  },
+
   listLabEligibleBookings(filters?: {
     bookingStatus?: string;
     sampleStatus?: string;
