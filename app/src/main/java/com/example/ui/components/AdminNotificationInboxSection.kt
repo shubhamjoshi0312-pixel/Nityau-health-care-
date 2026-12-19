@@ -130,15 +130,15 @@ fun AdminNotificationInboxSection(
       if (loading && inbox == null) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
       }
-      val items = inbox?.items.orEmpty()
-      if (!loading && inbox != null && items.isEmpty()) {
+      val notifications = inbox?.items.orEmpty()
+      if (!loading && inbox != null && notifications.isEmpty()) {
         Text(
           if (isHindi) "अभी कोई लंबित एडमिन सूचना नहीं है।"
           else "There are no pending Admin notifications.",
           color = TextMuted, fontSize = 12.sp
         )
       }
-      items(items, key = { it.id }) { notification ->
+      items(notifications, key = { it.id }) { notification ->
         Card(
           shape = RoundedCornerShape(10.dp),
           colors = CardDefaults.cardColors(containerColor = if (notification.isRead) SurfaceBackground else NityaMint),
