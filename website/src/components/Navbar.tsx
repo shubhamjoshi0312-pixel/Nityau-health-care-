@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { patientNotificationsApi, type PatientNotificationRecord } from '../api/patientNotifications.api';
+import { partnerApi } from '../api/partner.api';
 import { ADMIN_CONSOLE_URL } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -25,6 +27,31 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
   const { user, logout } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<PatientNotificationRecord[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const canReceiveNotifications = Boolean(user && (user.role === 'PATIENT' || ['DOCTOR', 'LAB', 'PHLEBOTOMIST', 'PHARMACY', 'DELIVERY', 'STAFF_NURSE', 'CRITICAL_CARE_NURSE', 'ICU_NURSE', 'GDA', 'PHYSIOTHERAPIST', 'HOSPITAL'].includes(user.role)));
+  const loadNotifications = useCallback(async () => {
+    if (!user || !canReceiveNotifications) return;
+    setNotificationsLoading(true);
+    try {
+      const inbox = user.role === 'PATIENT' ? await patientNotificationsApi.list(20) : await partnerApi.listNotifications(20);
+      setNotifications(inbox.items);
+      setUnreadNotifications(inbox.unreadCount);
+    } catch { /* Keep the portal usable if alerts are temporarily unavailable. */ }
+    finally { setNotificationsLoading(false); }
+  }, [user, canReceiveNotifications]);
+  useEffect(() => { void loadNotifications(); }, [loadNotifications]);
+  const markNotificationRead = async (item: PatientNotificationRecord) => {
+    if (!user) return;
+    try {
+      if (user.role === 'PATIENT') await patientNotificationsApi.markRead(item.id);
+      else await partnerApi.markNotificationRead(item.id);
+      setNotifications((current) => current.map((notification) => notification.id === item.id ? { ...notification, readAt: new Date().toISOString() } : notification));
+      setUnreadNotifications((count) => Math.max(0, count - (item.readAt ? 0 : 1)));
+    } catch { /* Keep unread until server confirms. */ }
+  };
 
   const cycleLanguage = () => {
     const order: LanguageMode[] = ['BILINGUAL', 'HI', 'EN'];
@@ -78,6 +105,25 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             <span></span><span></span><span></span>
             <span className="menu-toggle-label">{menuOpen ? 'बंद करें' : 'मेन्यू'}</span>
           </button>
+          {user && canReceiveNotifications && (
+            <div style={{ position: 'relative', marginLeft: 'auto' }}>
+              <button type="button" className="nav-link-btn" aria-label={t('सूचनाएँ', 'Notifications')} aria-expanded={notificationsOpen} onClick={() => { const next = !notificationsOpen; setNotificationsOpen(next); if (next) void loadNotifications(); }} style={{ position: 'relative', minWidth: 44 }}>
+                <span aria-hidden="true">♧</span> {t('सूचनाएँ', 'Alerts')}
+                {unreadNotifications > 0 && <span className="notification-count-badge">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
+              </button>
+              {notificationsOpen && <div role="region" aria-label={t('आपकी सूचनाएँ', 'Your notifications')} style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', zIndex: 1000, width: 'min(92vw, 360px)', maxHeight: 420, overflowY: 'auto', background: '#fff', color: '#17352d', border: '1px solid var(--nitya-border)', borderRadius: 12, boxShadow: '0 12px 32px rgba(0,0,0,.16)', padding: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}><strong>{t('आपकी सूचनाएँ', 'Your notifications')}</strong><button type="button" className="btn btn-outline" onClick={() => void loadNotifications()} disabled={notificationsLoading}>{t('रीफ्रेश', 'Refresh')}</button></div>
+                {notificationsLoading && <p>{t('सूचनाएँ लोड हो रही हैं…', 'Loading notifications…')}</p>}
+                {!notificationsLoading && notifications.length === 0 && <p>{t('अभी कोई नई सूचना नहीं है।', 'No notifications yet.')}</p>}
+                {notifications.map((item) => <div key={item.id} style={{ padding: '10px 4px', borderTop: '1px solid var(--nitya-border)', background: item.readAt ? 'transparent' : '#f0f7f2' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><strong>{language === 'EN' ? item.titleEn : item.titleHi}</strong>{!item.readAt && <span className="badge badge-gold">{t('नई', 'New')}</span>}</div>
+                  <p style={{ margin: '4px 0', fontSize: '.9rem' }}>{language === 'EN' ? item.bodyEn : item.bodyHi}</p>
+                  {!item.readAt && <button type="button" className="nav-link-btn" onClick={() => void markNotificationRead(item)}>{t('पढ़ लिया', 'Mark read')}</button>}
+                </div>)}
+              </div>}
+            </div>
+          )}
+          <nav id="primary-navigation" className={`nav-links ${menuOpen ? 'nav-links-open' : ''}`} aria-label="Primary Navigation">
           <nav id="primary-navigation" className={`nav-links ${menuOpen ? 'nav-links-open' : ''}`} aria-label="Primary Navigation">
             <button type="button" className={`nav-link-btn ${active('HOME')}`} onClick={() => navigate({ page: 'HOME' })}>{t('मुखपृष्ठ', 'Home')}</button>
             {!isPartner && !isAdmin && (
