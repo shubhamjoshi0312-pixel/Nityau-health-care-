@@ -406,12 +406,15 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 </p>
                 {!paymentSubmitted ? (
                   <>
-                    <div className="alert alert-warning" role="note">
-                      {t(
-                        'भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस विंडो में अभी QR/UPI ID कॉन्फ़िगर नहीं है। किसी व्यक्तिगत खाते में पैसे न भेजें।',
-                        'AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.'
-                      )}
+                    <div style={{ textAlign: 'center', padding: '0.75rem', border: '1px solid var(--nitya-border, #d8e4df)', borderRadius: '0.75rem' }}>
+                      <p style={{ fontWeight: 700, marginTop: 0 }}>{t('PhonePe से भुगतान करें', 'Pay using PhonePe')}</p>
+                      <img src="/ayuvdwar-payment-qr.png" alt="AYUVDWAR PhonePe payment QR" style={{ display: 'block', width: 'min(100%, 240px)', height: 'auto', margin: '0 auto', imageRendering: 'auto' }} />
+                      <p style={{ marginBottom: '0.25rem', fontWeight: 700 }}>{t('UPI ID', 'UPI ID')}: <span style={{ userSelect: 'all' }}>9314410801-2@ybl</span></p>
+                      <a className="btn btn-outline" href={`upi://pay?pa=9314410801-2@ybl&pn=AYUVDWAR&am=${(createdBooking.grossTotalAmountPaise / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(`AYUVDWAR Booking ${createdBooking.id}`)}`}>{t('UPI ऐप से भुगतान खोलें', 'Open UPI app to pay')}</a>
                     </div>
+                    <p className="alert alert-warning" role="note">
+                      {t('भुगतान के बाद नीचे UTR / Transaction ID दर्ज करें। भुगतान एडमिन सत्यापन के बाद ही Verified होगा।', 'After paying, enter the UTR / Transaction ID below. Payment is verified only after administrator review.')}
+                    </p>
                     <label htmlFor="booking-payment-utr" className="form-label">
                       {t('भुगतान के बाद UTR / बैंक ट्रांजैक्शन ID', 'UTR / Bank Transaction ID after payment')}
                     </label>
@@ -419,7 +422,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                       id="booking-payment-utr"
                       type="text"
                       className="form-input"
-                      disabled
                       value={paymentUtr}
                       maxLength={64}
                       onChange={(event) => setPaymentUtr(event.target.value)}
@@ -439,7 +441,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                       <button
                         type="button"
                         className="btn btn-primary"
-                        disabled
                         onClick={() => {
                           setIsPaymentSubmitting(true);
                           setPaymentSubmitError(null);
