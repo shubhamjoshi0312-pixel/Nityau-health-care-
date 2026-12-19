@@ -81,6 +81,24 @@ fun StaffConsoleScreen(
   var partnerNotificationsLoading by remember { mutableStateOf(false) }
   val isServerSessionActive =
     isServerSessionActiveOverride ?: (backendClient.isBackendConfigured && backendClient.hasActiveSessionToken())
+  LaunchedEffect(isServerSessionActive) {
+    if (isServerSessionActive) {
+      try {
+        when (val result = partnerNotificationsRepository.listNotifications()) {
+          is BackendApiResult.Success -> {
+            partnerNotifications = result.data.items
+            partnerUnreadNotifications = result.data.unreadCount
+          }
+          else -> Unit
+        }
+      } catch (_: Exception) {
+        // Keep the portal available if the notification service is temporarily unreachable.
+      }
+    } else {
+      partnerNotifications = emptyList()
+      partnerUnreadNotifications = 0
+    }
+  }
   val showLocalDemoSandboxSections = isDebugDemoModeEnabled && !isServerSessionActive
 
   val shifts = listOf(
