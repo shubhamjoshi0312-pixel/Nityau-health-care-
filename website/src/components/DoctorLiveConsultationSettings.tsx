@@ -7,6 +7,7 @@ type DoctorConsultationSettings = {
   videoFeePaise: number;
   audioFeePaise: number;
   isLiveConsultationOn: boolean;
+  isConfigured: boolean;
 };
 type DoctorAvailability = {
   status: LiveStatus;
@@ -27,6 +28,7 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [heartbeatAt, setHeartbeatAt] = useState<string | null>(null);
+  const [feesConfigured, setFeesConfigured] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -38,6 +40,7 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
       ]);
       setVideoFee(String(profile.videoFeePaise / 100));
       setAudioFee(String(profile.audioFeePaise / 100));
+      setFeesConfigured(profile.isConfigured);
       setStatus(availability.status);
       setHeartbeatAt(availability.lastHeartbeatAt);
     } catch (cause) {
@@ -87,6 +90,7 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
         method: 'PUT',
         body: { videoFeePaise: videoPaise, audioFeePaise: audioPaise },
       });
+      setFeesConfigured(true);
       setNotice(t('वीडियो और ऑडियो शुल्क सुरक्षित रूप से सहेज दिए गए।', 'Video and audio consultation fees saved.'));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('शुल्क सहेजे नहीं जा सके।', 'Could not save fees.'));
@@ -94,8 +98,8 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
   };
 
   const changeStatus = async (next: 'ONLINE' | 'OFFLINE') => {
-    if (next === 'ONLINE' && Number(videoFee) <= 0 && Number(audioFee) <= 0) {
-      setError(t('ऑनलाइन होने से पहले कम से कम वीडियो या ऑडियो शुल्क सहेजें।', 'Save a positive video or audio fee before going online.'));
+    if (next === 'ONLINE' && (!feesConfigured || (Number(videoFee) <= 0 && Number(audioFee) <= 0))) {
+      setError(t('ऑनलाइन होने से पहले कम से कम एक सकारात्मक शुल्क सहेजें।', 'Save at least one positive fee before going online.'));
       return;
     }
     setBusy(true); setError(null); setNotice(null);
