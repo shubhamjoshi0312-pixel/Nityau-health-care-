@@ -926,10 +926,11 @@ class BackendMarketplaceRepository(
   ): BackendApiResult<RemoteMarketplaceBookingDto> {
     require(bookingId.isNotBlank()) { "bookingId must not be blank" }
     checkProtectedSessionGuard()?.let { return it }
+    // Backend patientConfirmCompletionSchema is strict and accepts
+    // confirmationChannel/otp only. This is the generic marketplace completion
+    // confirmation, not the separate lab sample-collection workflow.
     val body = JSONObject().apply {
-      if (!confirmationNotes.isNullOrBlank()) {
-        put("confirmationNotes", confirmationNotes.trim())
-      }
+      put("confirmationChannel", "PATIENT_APP_DIRECT")
     }
     return backendClient.executeJsonRequest(
       method = "POST",
