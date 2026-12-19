@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import type { PatientNotificationInbox, PatientNotificationRecord } from './patientNotifications.api';
 import type {
   MarketplaceAvailabilitySlot,
   MarketplaceBookingRecord,
@@ -26,6 +27,20 @@ export interface PartnerCredentialRecord {
 }
 
 export const partnerApi = {
+  async listNotifications(limit = 20): Promise<PatientNotificationInbox> {
+    return apiRequest<PatientNotificationInbox>('/partner/marketplace/notifications', {
+      method: 'GET',
+      query: { limit: String(Math.min(50, Math.max(1, Math.trunc(limit)))) },
+    });
+  },
+
+  async markNotificationRead(notificationId: string): Promise<{ updated: boolean }> {
+    return apiRequest<{ updated: boolean }>(
+      `/partner/marketplace/notifications/${encodeURIComponent(notificationId)}/read`,
+      { method: 'PATCH' }
+    );
+  },
+
   async listCredentials(): Promise<{ partnerProfileId: string; totalCount: number; items: PartnerCredentialRecord[] }> {
     return apiRequest('/partner/credentials', { method: 'GET' });
   },
