@@ -211,7 +211,6 @@ fun StaffConsoleScreen(
               Icon(Icons.Filled.Notifications, contentDescription = if (isHindi) "सूचनाएँ" else "Notifications", tint = NityaDeepEmerald)
             }
           }
-            }
           }
           IconButton(onClick = onLogout, modifier = Modifier.testTag("staff_logout_button")) {
             Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout", tint = EmergencyRed)
