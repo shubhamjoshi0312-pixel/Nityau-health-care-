@@ -151,7 +151,7 @@ export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) =>
               {tracking.specimens.map((specimen) => (
                 <div key={specimen.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6rem', padding: '0.35rem 0', borderTop: '1px solid var(--nitya-border-muted)' }}>
                   <span>{specimen.specimenType} · {specimen.barcode}</span>
-                  <small>{specimen.status.replaceAll('_', ' ')}</small>
+                  <small>{specimen.status.replace(/_/g, ' ')}</small>
                 </div>
               ))}
             </div>
