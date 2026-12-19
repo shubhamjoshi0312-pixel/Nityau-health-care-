@@ -393,6 +393,7 @@ model User {
   labStaffMemberships                   LabPartnerStaff[]              @relation("LabStaffUser")
   approvedLabStaffMemberships           LabPartnerStaff[]              @relation("LabStaffApprovedBy")
   assignedLabCollectorAssignments       LabCollectorAssignment[]       @relation("LabCollectorAssignedBy")
+  verifiedLabPickupAssignments          LabCollectorAssignment[]       @relation("LabPickupOtpVerifiedBy")
   partnerCredentialUploads              PartnerCredentialDocument[]  @relation("PartnerCredentialUploadedBy")
   reviewedPartnerCredentials             PartnerCredentialDocument[]  @relation("PartnerCredentialReviewedBy")
   partnerCredentialReviews               PartnerCredentialReview[]    @relation("PartnerCredentialReviewer")
@@ -1324,6 +1325,14 @@ model LabCollectorAssignment {
   arrivedAt                   DateTime?                      @db.Timestamptz(3)
   sampleCollectedAt           DateTime?                      @db.Timestamptz(3)
   trackingStoppedAt           DateTime?                      @db.Timestamptz(3)
+  pickupOtpHmac               String?
+  pickupOtpCiphertext         String?                        @db.Text
+  pickupOtpExpiresAt          DateTime?                      @db.Timestamptz(3)
+  pickupOtpFailedAttempts     Int                            @default(0)
+  pickupOtpLockedUntil        DateTime?                      @db.Timestamptz(3)
+  pickupOtpVerifiedAt         DateTime?                      @db.Timestamptz(3)
+  pickupOtpVerifiedByUserId   String?
+  pickupOtpVerifiedByUser     User?                          @relation("LabPickupOtpVerifiedBy", fields: [pickupOtpVerifiedByUserId], references: [id], onDelete: SetNull)
   createdAt                   DateTime                       @default(now()) @db.Timestamptz(3)
   updatedAt                   DateTime                       @updatedAt @db.Timestamptz(3)
   locations                   LabCollectorLocationUpdate[]
