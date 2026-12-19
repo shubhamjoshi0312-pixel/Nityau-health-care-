@@ -83,6 +83,7 @@ type MarketplaceTableKey =
   | 'medicalDocumentAccessLog'
   | 'labSampleTracking'
   | 'labPartnerStaff'
+  | 'labCollectorAvailability'
   | 'labCollectorAssignment'
   | 'labCollectorLocationUpdate'
   | 'patientNotification';
@@ -117,6 +118,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'medicalDocumentAccessLog',
   'labSampleTracking',
   'labPartnerStaff',
+  'labCollectorAvailability',
   'labCollectorAssignment',
   'labCollectorLocationUpdate',
   'patientNotification',
@@ -246,6 +248,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     medicalDocumentAccessLog: new Map(),
     labSampleTracking: new Map(),
     labPartnerStaff: new Map(),
+    labCollectorAvailability: new Map(),
     labCollectorAssignment: new Map(),
     labCollectorLocationUpdate: new Map(),
     patientNotification: new Map(),
@@ -1899,6 +1902,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   medicalDocumentAccessLog = this.createMarketplaceDelegate('medicalDocumentAccessLog');
   labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
   labPartnerStaff = this.createMarketplaceDelegate('labPartnerStaff');
+  labCollectorAvailability = this.createMarketplaceDelegate('labCollectorAvailability');
   labCollectorAssignment = this.createMarketplaceDelegate('labCollectorAssignment');
   labCollectorLocationUpdate = this.createMarketplaceDelegate('labCollectorLocationUpdate');
   patientNotification = this.createMarketplaceDelegate('patientNotification');
