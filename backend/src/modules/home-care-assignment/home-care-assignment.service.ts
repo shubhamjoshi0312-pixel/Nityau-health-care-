@@ -82,34 +82,14 @@ export class HomeCareAssignmentService {
     const rawCandidates = await StaffAvailabilityService.findEligible(
       booking.serviceType,
       booking.shiftType,
-      booking.serviceDate
+      booking.serviceDate,
+      booking.genderPreference
     );
-    const nightFamilyConfirmed =
-      booking.shiftType !== 'NIGHT' ||
-      (booking.familyMemberPresentAtNight === true && Boolean(booking.familyPresenceConfirmedAt));
-    const candidates = nightFamilyConfirmed
-      ? await Promise.all(
-          rawCandidates.map(async (candidate) => {
-            const profile = await prisma.nursingStaffProfile.findUnique({
-              where: { userId: candidate.userId },
-            });
-            if (
-              !profile ||
-              profile.verificationStatus !== 'VERIFIED' ||
-              !['ANM', 'GNM', 'BSC_NURSING'].includes(profile.qualification) ||
-              profile.governmentIdStatus !== 'VERIFIED' ||
-              profile.policeVerificationStatus !== 'VERIFIED' ||
-              (profile.registrationExpiryDate !== null &&
-                profile.registrationExpiryDate.getTime() <= Date.now()) ||
-              (booking.genderPreference !== 'ANY' &&
-                profile.gender !== booking.genderPreference)
-            ) {
-              return null;
-            }
-            return candidate;
-          })
-        ).then((items) => items.filter((item): item is NonNullable<typeof item> => item !== null))
-      : [];
+    const candidates =
+      booking.shiftType === 'NIGHT' &&
+      (booking.familyMemberPresentAtNight !== true || !booking.familyPresenceConfirmedAt)
+        ? []
+        : rawCandidates;
 
     await auditService.record({
       actorId: actorUserId,
