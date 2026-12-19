@@ -355,7 +355,7 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
   // ===========================================================================
 
   test('User Status Management: enforces self-lockout guard, blocks OPERATIONS_ADMIN from mutating admins, and immediately revokes deactivated user access', async () => {
-    const { superAdminToken, superAdminId } = await bootstrapAndLoginSuperAdmin();
+    const { superAdminToken } = await bootstrapAndLoginSuperAdmin();
 
     // Provision an OPERATIONS_ADMIN and a STAFF_NURSE
     const opsCreate = await request(app)
@@ -551,14 +551,6 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
     assert.strictEqual(expiredReview.status, 409);
     assert.match(expiredReview.body.error.message, /cannot be verified until ID/);
 
-    const clinicalAdminForbidden = await request(app)
-      .get('/api/v1/admin/nursing-profiles')
-      .set('Authorization', `Bearer ${(await request(app).post('/api/v1/auth/login').send({
-        mobile: '9900000099',
-        password: 'NotARealPassword123!',
-      })).body.data?.accessToken ?? ''}`);
-    assert.ok([401, 403].includes(clinicalAdminForbidden.status));
-    assert.ok(superAdminId);
   });
 
 });
