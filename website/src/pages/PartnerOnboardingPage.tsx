@@ -16,6 +16,7 @@ import { formatPaiseToInr } from '../i18n/translations';
 
 interface PartnerOnboardingPageProps {
   onNavigate: (route: AppPageRoute) => void;
+  initialBookingId?: string;
 }
 
 const PARTNER_ROLES = new Set([
@@ -60,6 +61,7 @@ function partnerVerificationLabel(status: string, t: (hi: string, en: string) =>
 
 export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   onNavigate,
+  initialBookingId,
 }) => {
   const { user } = useAuth();
   const { t } = useLanguage();
@@ -112,6 +114,12 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [partnerOtpInputs, setPartnerOtpInputs] = useState<Record<string, string>>({});
 
   const isEligiblePartner = Boolean(user && PARTNER_ROLES.has(user.role));
+
+  useEffect(() => {
+    if (!initialBookingId || isLoading) return;
+    const timer = window.setTimeout(() => document.getElementById(`partner-booking-${initialBookingId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+    return () => window.clearTimeout(timer);
+  }, [initialBookingId, isLoading, workspace]);
 
   const loadWorkspace = useCallback(async () => {
     if (!isEligiblePartner) return;
@@ -1150,8 +1158,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
 
                       return (
                         <article
+                          id={`partner-booking-${b.id}`}
                           key={b.id}
                           style={{
+                            outline: initialBookingId === b.id ? '3px solid var(--nitya-emerald, #0e8b70)' : undefined,
+                            outlineOffset: initialBookingId === b.id ? 3 : undefined,
                             border: '1px solid var(--nitya-border)',
                             borderRadius: 'var(--radius-sm)',
                             padding: '1rem',
