@@ -1698,6 +1698,13 @@ export class MedicalRecordsService {
       throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'A pickup-verified active collection assignment was not found.', 404);
     }
     const booking = assignment.booking;
+    const existingTracking = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+      select: { status: true },
+    });
+    if (existingTracking && !['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED'].includes(existingTracking.status)) {
+      throw new AppError(ErrorCodes.CONFLICT, 'The laboratory has already received or started processing this sample. New vial scans are closed.', 409);
+    }
     if (booking.deliveryMode !== ServiceDeliveryMode.SAMPLE_PICKUP) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Specimen barcodes can only be linked to home sample collection bookings.', 400);
     }
