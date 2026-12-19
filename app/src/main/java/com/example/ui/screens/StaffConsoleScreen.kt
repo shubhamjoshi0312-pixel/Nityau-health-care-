@@ -80,6 +80,7 @@ fun StaffConsoleScreen(
   var partnerNotifications by remember { mutableStateOf<List<RemotePatientNotificationDto>>(emptyList()) }
   var partnerUnreadNotifications by remember { mutableStateOf(0) }
   var partnerNotificationsLoading by remember { mutableStateOf(false) }
+  var focusPartnerBookingId by remember { mutableStateOf<String?>(null) }
   val isServerSessionActive =
     isServerSessionActiveOverride ?: (backendClient.isBackendConfigured && backendClient.hasActiveSessionToken())
   LaunchedEffect(isServerSessionActive) {
@@ -275,7 +276,8 @@ fun StaffConsoleScreen(
           staffRole = staffRole,
           isHindi = isHindi,
           backendClient = backendClient,
-          onSessionExpired = { onLogout() }
+          onSessionExpired = { onLogout() },
+          focusBookingId = focusPartnerBookingId
         )
       }
 
@@ -916,6 +918,27 @@ fun StaffConsoleScreen(
                 Text(if (isHindi) item.titleHi else item.titleEn, fontWeight = FontWeight.Bold, color = NityaDeepEmerald)
                 Spacer(Modifier.height(4.dp))
                 Text(if (isHindi) item.bodyHi else item.bodyEn, fontSize = 13.sp)
+                if (item.targetType == "MARKETPLACE_BOOKING" && !item.targetId.isNullOrBlank()) {
+                  TextButton(onClick = {
+                    focusPartnerBookingId = item.targetId
+                    showPartnerNotifications = false
+                    if (!item.isRead) {
+                      coroutineScope.launch {
+                        try {
+                          when (val result = partnerNotificationsRepository.markRead(item.id)) {
+                            is BackendApiResult.Success -> if (result.data) {
+                              partnerNotifications = partnerNotifications.map { row -> if (row.id == item.id) row.copy(readAt = java.time.Instant.now().toString()) else row }
+                              partnerUnreadNotifications = (partnerUnreadNotifications - 1).coerceAtLeast(0)
+                            }
+                            else -> Unit
+                          }
+                        } catch (_: Exception) {
+                          // Keep the item unread until the server confirms it was read.
+                        }
+                      }
+                    }
+                  }) { Text(if (isHindi) "बुकिंग खोलें" else "Open booking") }
+                }
                 if (!item.isRead) {
                   TextButton(onClick = {
                     coroutineScope.launch {
