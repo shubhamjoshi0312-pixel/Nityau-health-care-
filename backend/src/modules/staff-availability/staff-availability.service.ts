@@ -101,9 +101,18 @@ export class StaffAvailabilityService {
         }),
       ]);
 
+      const expectedRoleByService: Record<HomeCareServiceType, string> = {
+        [HomeCareServiceType.STAFF_NURSE]: 'STAFF_NURSE',
+        [HomeCareServiceType.GDA]: 'GDA',
+        [HomeCareServiceType.CRITICAL_CARE_NURSE]: 'CRITICAL_CARE_NURSE',
+        [HomeCareServiceType.ICU_NURSE]: 'ICU_NURSE',
+        [HomeCareServiceType.PHYSIOTHERAPY]: 'PHYSIOTHERAPIST',
+      };
+
       if (
         !staffUser ||
         !staffUser.isActive ||
+        staffUser.role !== expectedRoleByService[serviceType] ||
         !nurseProfile ||
         nurseProfile.verificationStatus !== 'VERIFIED' ||
         !['ANM', 'GNM', 'BSC_NURSING'].includes(nurseProfile.qualification) ||
