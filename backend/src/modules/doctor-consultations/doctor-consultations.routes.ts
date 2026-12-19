@@ -19,6 +19,14 @@ export function matchesConsultationIdempotencyReplay(
     existing.mode === requested.mode;
 }
 
+export function shouldExpireUnpaidConsultation(
+  consultation: { status: string; expiresAt: Date | string },
+  now: Date = new Date()
+): boolean {
+  return consultation.status === 'PAYMENT_PENDING' &&
+    new Date(consultation.expiresAt).getTime() <= now.getTime();
+}
+
 const availabilityInput = z.object({
   status: z.enum(['ONLINE', 'OFFLINE']),
 }).strict();
@@ -330,13 +338,60 @@ doctorConsultationsRouter.get(
     try {
       const patient = await prisma.patient.findUnique({ where: { userId: req.user!.id } });
       if (!patient) throw AppError.notFound('Patient profile was not found.');
-      const consultation = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
-        where: { id: String(req.params.consultationId) },
+      const consultationId = String(req.params.consultationId);
+      let consultation = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
+        where: { id: consultationId },
         include: { events: { orderBy: { createdAt: 'asc' } } },
       }) as any;
       if (!consultation || consultation.patientId !== patient.id) {
         throw AppError.notFound('Consultation was not found.');
       }
+
+      // Expire only an unpaid intent. Authorized/captured payments are deliberately
+      // excluded; they require a verified provider void/refund workflow.
+      if (shouldExpireUnpaidConsultation(consultation)) {
+        const now = new Date();
+        await prisma.$transaction(async (tx) => {
+          const changed = await delegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
+            where: {
+              id: consultationId,
+              patientId: patient.id,
+              status: 'PAYMENT_PENDING',
+              expiresAt: { lte: now },
+            },
+            data: {
+              status: 'PAYMENT_EXPIRED',
+              endedAt: now,
+              failureReason: 'Payment was not authorized before the booking intent expired.',
+            },
+          });
+          if (changed.count === 1) {
+            await delegate(tx.consultationEvent, 'consultationEvent').create({
+              data: {
+                consultationId,
+                eventType: 'PAYMENT_EXPIRED',
+                actorUserId: req.user!.id,
+                metadata: { expiredAt: now.toISOString(), beforePaymentAuthorization: true },
+              },
+            });
+            await delegate(tx.consultationOutboxEvent, 'consultationOutboxEvent').create({
+              data: {
+                dedupeKey: `consultation:${consultationId}:payment-expired`,
+                aggregateType: 'DOCTOR_CONSULTATION',
+                aggregateId: consultationId,
+                eventType: 'PAYMENT_EXPIRED',
+                payload: { consultationId, patientId: patient.id },
+              },
+            });
+          }
+        }, { isolationLevel: 'Serializable', timeout: 10000 });
+
+        consultation = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
+          where: { id: consultationId },
+          include: { events: { orderBy: { createdAt: 'asc' } } },
+        }) as any;
+      }
+
       sendSuccess(res, {
         id: consultation.id,
         status: consultation.status,
