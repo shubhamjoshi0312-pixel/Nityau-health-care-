@@ -1631,6 +1631,31 @@ export class AdminService {
     return { items, total, limit, offset };
   }
 
+  async downloadNursingVerificationDocument(
+    actor: { id: string; role: UserRole },
+    userId: string,
+    documentType: 'GOVERNMENT_ID' | 'POLICE_VERIFICATION',
+    clientContext?: { ip?: string; userAgent?: string }
+  ) {
+    if (![UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN].includes(actor.role)) {
+      throw AppError.forbidden('Clinical admin access is required for nursing verification documents', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const profile = await prisma.nursingStaffProfile.findUnique({ where: { userId } });
+    if (!profile) throw AppError.notFound('Nursing staff profile not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    const driveFileId = documentType === 'GOVERNMENT_ID'
+      ? profile.governmentIdReference
+      : profile.policeVerificationReference;
+    if (!driveFileId) throw AppError.notFound('Verification document not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    const downloaded = await googleDriveStorageProvider.downloadPatientDocument({ driveFileId });
+    await auditService.record({
+      actorId: actor.id, action: AuditAction.MEDICAL_RECORD_ACCESSED,
+      resourceType: 'NursingStaffVerificationDocument', resourceId: profile.id,
+      ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
+      details: { userId, documentType },
+    });
+    return downloaded;
+  }
+
   async reviewNursingStaffProfile(
     actor: { id: string; role: UserRole },
     userId: string,
@@ -1667,6 +1692,8 @@ export class AdminService {
       !profile.registrationNumberHash ||
       !profile.registrationAuthority.trim() ||
       !profile.registrationNumberMasked.trim() ||
+      !profile.governmentIdReference ||
+      !profile.policeVerificationReference ||
       (!profile.registrationExpiryDate || profile.registrationExpiryDate.getTime() <= Date.now())
     )) {
       throw AppError.conflict(
