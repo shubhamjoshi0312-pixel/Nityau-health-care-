@@ -1088,7 +1088,7 @@ fun PatientMarketplaceSection(
         text = if (isHindi)
           "आपकी मार्केटप्लेस बुकिंग, UTR भुगतान और सेवा पूर्णता OTP"
         else
-          "Your Marketplace Bookings, Manual UTR Payment & Completion OTP",
+          "Your Bookings, Payments & Service Confirmation",
         fontWeight = FontWeight.Bold,
         fontSize = 14.sp,
         color = TextDark
@@ -1210,9 +1210,9 @@ fun PatientMarketplaceSection(
                          }
                          Text(
                            text = if (isHindi)
-                             "भुगतान करने के बाद UTR / बैंक संदर्भ नंबर दर्ज करें। पुष्टि होने तक बुकिंग जाँच में रहेगी।"
+                             "भुगतान करने के बाद भुगतान संदर्भ नंबर दर्ज करें। पुष्टि होने तक बुकिंग जाँच में रहेगी।"
                            else
-                             "After payment, enter the UTR / bank reference below. Your booking will remain under review until verified.",
+                             "After payment, enter the payment reference number below. Your booking will remain under review until verified.",
                            fontSize = 12.sp,
                            color = TextDark
                          )
@@ -1229,7 +1229,7 @@ fun PatientMarketplaceSection(
                              },
                              label = {
                                Text(
-                                 if (isHindi) "UTR / बैंक संदर्भ नंबर" else "UTR / Bank Reference",
+                                 if (isHindi) "भुगतान संदर्भ नंबर" else "Payment reference number",
                                  fontSize = 12.sp
                                )
                              },
@@ -1276,7 +1276,7 @@ fun PatientMarketplaceSection(
                                .heightIn(min = 48.dp)
                                .testTag("marketplace_submit_utr_btn_${booking.id}")
                            ) {
-                             Text(if (isHindi) "UTR जमा करें" else "Submit UTR", fontSize = 12.sp)
+                             Text(if (isHindi) "भुगतान संदर्भ जमा करें" else "Submit payment reference", fontSize = 12.sp)
                            }
                          }
                        }
