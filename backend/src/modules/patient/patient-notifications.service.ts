@@ -98,6 +98,32 @@ export async function notifyPartnerForMarketplaceBooking(
   }
 }
 
+
+export async function notifyPartnerForMarketplaceBookingEvent(
+  bookingId: string,
+  input: Omit<PatientNotificationInput, 'userId' | 'targetType' | 'targetId' | 'dedupeKey'>,
+  dedupeSuffix: string
+): Promise<boolean> {
+  try {
+    const booking = await prisma.marketplaceBooking.findUnique({
+      where: { id: bookingId },
+      include: { partnerProfile: { select: { userId: true } } },
+    });
+    const partnerUserId = booking?.partnerProfile?.userId;
+    if (!booking || !partnerUserId) return false;
+    return createPatientNotification({
+      ...input,
+      userId: partnerUserId,
+      targetType: 'MARKETPLACE_BOOKING',
+      targetId: booking.id,
+      dedupeKey: 'partner-marketplace-booking:' + booking.id + ':' + dedupeSuffix,
+    });
+  } catch (error) {
+    console.error('[partner-notifications] Could not create booking event notification:', error);
+    return false;
+  }
+}
+
 export async function listPatientNotifications(userId: string, limit = 30) {
   const safeLimit = Math.min(50, Math.max(1, Math.trunc(limit) || 30));
   const [items, unreadCount] = await Promise.all([
