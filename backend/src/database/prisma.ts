@@ -505,6 +505,7 @@ export interface DatabaseClient {
   partnerRecoveryDeduction: MarketplaceModelDelegate;
   labPartnerStaff: MarketplaceModelDelegate;
   labCollectorAvailability: MarketplaceModelDelegate;
+  labSampleSpecimen: MarketplaceModelDelegate;
   labCollectorAssignment: MarketplaceModelDelegate;
   labCollectorLocationUpdate: MarketplaceModelDelegate;
   patientNotification: MarketplaceModelDelegate;
