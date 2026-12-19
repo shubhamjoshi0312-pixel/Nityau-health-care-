@@ -47,6 +47,9 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
   var error by remember { mutableStateOf<String?>(null) }
   var message by remember { mutableStateOf<String?>(null) }
   var pickupOtpInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+  var availability by remember { mutableStateOf(RemoteLabCollectorAvailability("OFFLINE", emptyList(), 10, null, null, null)) }
+  var servicePinCodesText by remember { mutableStateOf("") }
+  var etaMinutesText by remember { mutableStateOf("25") }
 
   suspend fun refresh() {
     when (val result = repo.listMyCollectorAssignments()) {
@@ -74,6 +77,64 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
 
   LaunchedEffect(Unit) {
     while (true) { refresh(); delay(15_000L) }
+  }
+
+  LaunchedEffect(Unit) {
+    when (val live = repo.getMyCollectorAvailability()) {
+      is BackendApiResult.Success -> {
+        availability = live.data
+        servicePinCodesText = live.data.servicePinCodes.joinToString(", ")
+        live.data.etaMinutes?.let { etaMinutesText = it.toString() }
+      }
+      is BackendApiResult.Unauthorized -> onSessionExpired()
+      else -> Unit
+    }
+  }
+
+  LaunchedEffect(availability.status) {
+    if (availability.status in setOf("ONLINE", "BUSY")) {
+      while (true) {
+        delay(30_000L)
+        when (val heartbeat = repo.heartbeatMyCollectorAvailability()) {
+          is BackendApiResult.Success -> if (!heartbeat.data) {
+            availability = availability.copy(status = "OFFLINE")
+            error = if (isHindi) "लाइव उपलब्धता बंद हो गई। दोबारा ऑनलाइन करें।" else "Live availability stopped. Set your status again."
+          }
+          is BackendApiResult.Unauthorized -> onSessionExpired()
+          else -> error = if (isHindi) "लाइव कनेक्शन नहीं मिल रहा। इंटरनेट जाँचें।" else "Live connection lost. Check internet."
+        }
+      }
+    }
+  }
+
+  fun saveAvailability(status: String) {
+    val pins = servicePinCodesText.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    if (pins.isEmpty() || pins.any { !it.matches(Regex("^[1-9]\\\\d{5}$")) }) {
+      error = if (isHindi) "सेवा क्षेत्र के सही 6-अंकीय PIN Code लिखें।" else "Enter valid 6-digit service PIN codes."
+      return
+    }
+    val eta = etaMinutesText.toIntOrNull()
+    if (status != "OFFLINE" && (eta == null || eta !in 1..240)) {
+      error = if (isHindi) "ETA मिनट सही लिखें।" else "Enter a valid ETA in minutes."
+      return
+    }
+    scope.launch {
+      busy = true
+      when (val saved = repo.updateMyCollectorAvailability(status, pins, 10, if (status == "OFFLINE") null else eta)) {
+        is BackendApiResult.Success -> {
+          availability = saved.data
+          message = when (status) {
+            "ONLINE" -> if (isHindi) "आप ऑनलाइन हैं।" else "You are online."
+            "BUSY" -> if (isHindi) "आप व्यस्त हैं।" else "You are busy."
+            else -> if (isHindi) "आप ऑफलाइन हैं।" else "You are offline."
+          }
+          error = null
+        }
+        is BackendApiResult.Unauthorized -> onSessionExpired()
+        else -> error = if (isHindi) "लाइव स्थिति सेव नहीं हुई।" else "Could not save live availability."
+      }
+      busy = false
+    }
   }
 
   val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -121,6 +182,32 @@ fun LabCollectorDashboardSection(isHindi: Boolean, backendClient: NityaAyuBacken
     Text(if (isHindi) "नियुक्ति स्वीकार करें और सैंपल कलेक्शन की स्थिति अपडेट करें।" else "Accept assignments and update sample collection progress.", color = TextMuted)
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     message?.let { Text(it, color = TealDark) }
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardWhite)) {
+      Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (isHindi) "मेरी लाइव उपलब्धता" else "My Live Availability", fontWeight = FontWeight.Bold, color = TealDark)
+        Text(if (isHindi) "स्थिति: ${availability.status}" else "Status: ${availability.status}", fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+          value = servicePinCodesText,
+          onValueChange = { raw -> servicePinCodesText = raw.filter { it.isDigit() || it == ',' }.take(240) },
+          label = { Text(if (isHindi) "सेवा क्षेत्र PIN Code (कॉमा से अलग)" else "Service PIN codes (comma separated)") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+          value = etaMinutesText,
+          onValueChange = { raw -> etaMinutesText = raw.filter { it.isDigit() }.take(3) },
+          label = { Text(if (isHindi) "ETA मिनट" else "ETA minutes") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Button(enabled = !busy, onClick = { saveAvailability("ONLINE") }) { Text(if (isHindi) "🟢 ऑनलाइन" else "🟢 Online") }
+          OutlinedButton(enabled = !busy, onClick = { saveAvailability("BUSY") }) { Text(if (isHindi) "🟡 व्यस्त" else "🟡 Busy") }
+          OutlinedButton(enabled = !busy, onClick = { saveAvailability("OFFLINE") }) { Text(if (isHindi) "ऑफलाइन" else "Offline") }
+        }
+        Text(if (isHindi) "90 सेकंड तक heartbeat न मिलने पर मरीजों को यह स्टाफ ऑफलाइन दिखेगा।" else "If no heartbeat is received for 90 seconds, patients see this staff member as offline.", color = TextMuted)
+      }
+    }
     if (assignments.isEmpty()) Text(if (isHindi) "अभी कोई नियुक्ति नहीं है।" else "No assignments yet.")
     assignments.forEach { row ->
       Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardWhite)) {
