@@ -2,7 +2,7 @@ import { test, describe, before } from 'node:test';
 import assert from 'node:assert';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { canJoinConsultationRoom, matchesConsultationIdempotencyReplay, shouldExpireUnpaidConsultation } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
+import { canJoinConsultationRoom, matchesConsultationIdempotencyReplay, shouldExpireUnpaidConsultation, shouldMarkDoctorNoAnswer } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
@@ -67,6 +67,26 @@ describe('Doctor live consultation access boundaries', () => {
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'other-doctor', role: UserRole.DOCTOR }), false);
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'patient-1', role: UserRole.SUPER_ADMIN }), false);
     assert.strictEqual(canJoinConsultationRoom({ ...consultation, status: 'RINGING' }, { id: 'patient-1', role: UserRole.PATIENT }), false);
+  });
+
+  test('doctor no-answer timeout applies only to expired ringing requests', () => {
+    const now = new Date('2026-12-19T20:00:00.000Z');
+    assert.strictEqual(shouldMarkDoctorNoAnswer({
+      status: 'RINGING',
+      expiresAt: new Date('2026-12-19T19:59:59.000Z'),
+    }, now), true);
+    assert.strictEqual(shouldMarkDoctorNoAnswer({
+      status: 'RINGING',
+      expiresAt: new Date('2026-12-19T20:00:01.000Z'),
+    }, now), false);
+    assert.strictEqual(shouldMarkDoctorNoAnswer({
+      status: 'ACCEPTED',
+      expiresAt: new Date('2026-12-19T19:00:00.000Z'),
+    }, now), false);
+    assert.strictEqual(shouldMarkDoctorNoAnswer({
+      status: 'RINGING',
+      expiresAt: null,
+    }, now), false);
   });
 
   test('only expired unpaid consultation intents are eligible for lazy expiry', () => {
