@@ -393,6 +393,7 @@ export const medicalRecordsApi = {
     collectorName: string;
     location: { latitude: number; longitude: number; accuracyM: number | null; recordedAt: string } | null;
     etaMinutes: number | null;
+    patientLocationConsent: boolean;
   }> {
     return apiRequest(
       `/patient/lab-bookings/${encodeURIComponent(bookingId)}/collector-tracking`,
