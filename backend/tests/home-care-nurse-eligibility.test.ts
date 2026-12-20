@@ -13,10 +13,28 @@ import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { StaffAvailabilityService } from '../src/modules/staff-availability/staff-availability.service.js';
 import { HomeCareAssignmentService } from '../src/modules/home-care-assignment/home-care-assignment.service.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
+import { parseNursingRegistrationExpiryDate } from '../src/modules/admin/admin.service.js';
 
 const SERVICE_DATE = '2035-06-15';
 
 describe('Home care verified nurse eligibility', () => {
+  it('parses date-only registration expiry through the end of the IST calendar day', () => {
+    const middayIst = new Date('2036-01-01T12:00:00+05:30');
+    const expiry = parseNursingRegistrationExpiryDate('2036-01-01', middayIst);
+    assert.equal(expiry.toISOString(), '2036-01-01T18:29:59.999Z');
+    assert.throws(
+      () => parseNursingRegistrationExpiryDate('2036-02-30', middayIst),
+      /Invalid nursing registration expiry date/
+    );
+    assert.throws(
+      () => parseNursingRegistrationExpiryDate(
+        '2035-06-14',
+        new Date('2035-06-15T00:00:00+05:30')
+      ),
+      /current and not expired/
+    );
+  });
+
   beforeEach(() => {
     testPrismaAdapter.reset();
     injectTestDatabaseAdapter(testPrismaAdapter);
