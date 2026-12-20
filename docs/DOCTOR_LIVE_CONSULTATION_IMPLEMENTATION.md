@@ -218,3 +218,14 @@ Still incomplete and release-blocking:
 - Verify all migration SQL against a clean ephemeral PostgreSQL database before considering the migration ready.
 - CI must pass on the latest PR head before treating this implementation slice as verified.
 - Do not apply the migration, deploy, merge, enable payment collection, or enable doctor acceptance. The official AYUVDWAR collection destination and end-to-end consultation payment lifecycle remain separate release gates.
+### CI and staging APK verification — 2026-12-20
+
+On PR head `d174d16d88ee690fcde879359cac7a451a71820b`, the Website, Backend, and Android PR verification workflows all completed successfully.
+
+- Website: dependency install, TypeScript typecheck, and production build passed.
+- Backend: locked dependency install, Prisma schema validation, Prisma Client generation, production compile, and automated tests passed.
+- Android: unit and Robolectric tests passed; staging-connected debug APK assembly and artifact upload passed.
+- GitHub Actions artifact `AYUVDWAR-staging-connected-debug-APK` (artifact ID `17370398941`) contains `app-debug.apk`; archive size 48,691,780 bytes; SHA-256 of extracted APK: `24f0cb1eb033d015621ab8a1f94185ca4e34b66cc5dbc2732ecdfe25e4193e5f`.
+- This is an installable staging debug build, not a production-signed release APK. The GitHub artifact expires on 2026-12-27.
+
+These checks validate code/build behavior only. They do not apply either Prisma migration, validate migration SQL against PostgreSQL, configure the official collection destination, enable manual doctor consultation payments, enable doctor acceptance, deploy, or merge the PR.
