@@ -199,3 +199,22 @@ The shared registry must be the serialization point for every manually submitted
 - **Concurrency/idempotency:** an idempotent replay for the same workflow/payment returns the original payment result only when the idempotency key belongs to the same actor and same payment intent. A different payment attempting the same canonical reference must fail even under concurrent submissions. Rejection does not release the claim.
 - **Release tests:** cover cross-workflow duplicate references, same-workflow duplicates, concurrent insert races, canonicalization collisions during backfill, invalid legacy references, rejection reservation, transaction rollback, wrong amount/currency, wrong consultation owner, unauthorized Finance reviewer, idempotent replay, and claim/payment state divergence. Exercise both the real Prisma/Postgres transaction behavior and the in-memory test adapter; the adapter must model uniqueness and rollback rather than silently accepting duplicate claims.
 - **Activation remains blocked:** this contract does not configure an official collection VPA, enable Marketplace UTR submissions outside test, enable doctor acceptance, mark consultation payments captured, or authorize deployment/migration. Those gates stay closed until the complete implementation and a reviewed migration are ready.
+
+### Shared UTR registry implementation progress — 2026-12-20
+
+The following foundation and Marketplace-side integration have now been committed on the Draft PR branch:
+
+- Added Prisma enums and `ManualPaymentReferenceClaim`, with one-to-one nullable payment-owner relations, submitter/reviewer User relations, amount/currency, workflow, status, timestamps, rejection reason, and a unique canonical reference.
+- Added migration `backend/prisma/migrations/20261220010000_shared_manual_payment_reference_registry/migration.sql`. It backfills only manual Marketplace collection credits, maps legacy verification/audit fields, and aborts on invalid canonical values or duplicate normalized legacy references. The migration has **not** been applied to any database.
+- Marketplace patient submission now creates the payment ledger entry and global claim in the same serializable transaction. Non-manual patient-supplied channels are rejected. The existing production collection-destination guard remains unchanged.
+- Marketplace Finance VERIFY/REJECT now updates the payment row and corresponding claim, including reviewer identity/time and rejection reason, in the same transaction. Rejected claims remain reserved.
+- Added the delegate to the shared DatabaseClient interface/proxy and extended the in-memory adapter with global normalized-reference uniqueness, owner/format/amount checks, and transaction snapshot rollback.
+- Added adapter tests for cross-workflow uniqueness, rejected-reference reservation, and rollback; extended Marketplace integration coverage for claim lifecycle and cross-workflow collision rollback.
+
+Still incomplete and release-blocking:
+
+- No doctor-consultation manual UTR submission endpoint or Finance verification path exists yet; `ConsultationPayment` is not yet wired to claim creation/verification.
+- PostgreSQL integration tests for concurrent cross-workflow insert races and migration backfill/abort behavior remain required.
+- Verify all migration SQL against a clean ephemeral PostgreSQL database before considering the migration ready.
+- CI must pass on the latest PR head before treating this implementation slice as verified.
+- Do not apply the migration, deploy, merge, enable payment collection, or enable doctor acceptance. The official AYUVDWAR collection destination and end-to-end consultation payment lifecycle remain separate release gates.
