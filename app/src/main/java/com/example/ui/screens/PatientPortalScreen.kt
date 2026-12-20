@@ -63,9 +63,9 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.ServicePurposeConsentDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.components.VitalMetricCard
-import com.example.ui.components.VoiceAssistantActionType
-import com.example.ui.components.VoiceAssistantContextSummary
-import com.example.ui.components.VoiceAssistantDialog
+import com.example.ui.components.HridUPatientLabGuide
+import com.example.ui.components.HridUQuickDestination
+import com.example.ui.components.HridUPatientLabGuideDialog
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -270,6 +270,7 @@ fun PatientPortalScreen(
 
   var activeTab by remember { mutableStateOf(initialTab) }
   var showVoiceModal by remember { mutableStateOf(false) }
+  var hriduGuideStep by remember { mutableStateOf(HridUPatientLabGuide.firstStep()) }
   var showGuestDemoExitConfirmDialog by remember { mutableStateOf(false) }
 
   // Phase 1B Contextual CARE_RECORD_PROCESSING gate for server medical profile sync
@@ -351,24 +352,7 @@ fun PatientPortalScreen(
     }
   }
 
-  val voiceContextSummary = remember(reminders, contacts, selfReportedVitals, patientProfile, isServerAuthenticated) {
-    val activeReminders = reminders.filter { it.isEnabled && !it.isTaken }
-    val nextRem = activeReminders.firstOrNull()?.let { "${it.medicineName} @ ${it.snoozedUntil ?: it.scheduledTime}" }
-    val hasProfile = patientProfile != null && (
-      patientProfile!!.bloodGroup.isNotBlank() ||
-        patientProfile!!.allergies.isNotBlank() ||
-        patientProfile!!.city.isNotBlank() ||
-        patientProfile!!.pincode.isNotBlank()
-      )
-    VoiceAssistantContextSummary(
-      activeRemindersCount = activeReminders.size,
-      nextReminderSummary = nextRem,
-      emergencyContactsCount = contacts.size,
-      selfReportedVitalsCount = selfReportedVitals.size,
-      hasProfileSaved = hasProfile,
-      isBackendConnected = isServerAuthenticated
-    )
-  }
+
 
   // Defense-in-depth UI boundary: If an external Intent (such as a notification intent in protected MainActivity)
   // triggers GUEST_PREVIEW while in a Release build (!isDebugDemoModeEnabled), block usable portal rendering.
@@ -835,22 +819,29 @@ fun PatientPortalScreen(
     )
   }
 
-  // Voice Assistant Modal wired to real local state and real navigation actions
+  // HridU patient guide is navigation-only; booking, payment and clinical state remain untouched.
   if (showVoiceModal) {
-    VoiceAssistantDialog(
+    HridUPatientLabGuideDialog(
       isHindi = isHindi,
-      contextSummary = voiceContextSummary,
+      stepIndex = hriduGuideStep,
+      onStepChange = { hriduGuideStep = it },
       onDismiss = { showVoiceModal = false },
-      onAction = { _ -> },
-      onNavigateAction = { actionType ->
-        when (actionType) {
-          VoiceAssistantActionType.OPEN_MEDICINES -> activeTab = NavigationTab.MEDICINE
-          VoiceAssistantActionType.OPEN_EMERGENCY -> activeTab = NavigationTab.EMERGENCY
-          VoiceAssistantActionType.OPEN_RECORDS -> activeTab = NavigationTab.RECORDS
-          VoiceAssistantActionType.EXPLAIN_UNAVAILABLE_STAFF_TELECONSULT -> {
-            // Truthfully explains offline status in-dialog; no fake screen exists
-          }
+      onQuickNavigate = { destination ->
+        activeTab = when (destination) {
+          HridUQuickDestination.MEDICINES -> NavigationTab.MEDICINE
+          HridUQuickDestination.EMERGENCY -> NavigationTab.EMERGENCY
+          HridUQuickDestination.RECORDS -> NavigationTab.RECORDS
         }
+        showVoiceModal = false
+      },
+      onOpenLabDirectory = {
+        activeTab = NavigationTab.HOME
+        activeHomeFocusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE
+        activeFocusedAsset = NityaAyuVisualAsset.LAB_TESTING
+        externalMarketplaceCategoryCode = MarketplacePartnerCategory.LABORATORY.apiCode
+        externalMarketplaceFilterTrigger += 1
+        homeScrollTrigger += 1
+        showVoiceModal = false
       }
     )
   }
