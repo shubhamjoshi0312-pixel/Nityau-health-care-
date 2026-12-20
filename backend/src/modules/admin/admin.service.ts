@@ -1612,6 +1612,8 @@ export class AdminService {
         governmentIdStatus: saved.governmentIdStatus,
         policeVerificationStatus: saved.policeVerificationStatus,
         submittedAt: saved.updatedAt.toISOString(),
+        hasGovernmentIdDocument: Boolean(saved.governmentIdReference),
+        hasPoliceVerificationDocument: Boolean(saved.policeVerificationReference),
       };
     } catch (error) {
       await Promise.all(uploaded.map((driveFileId) =>
