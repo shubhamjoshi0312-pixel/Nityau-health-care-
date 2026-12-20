@@ -27,6 +27,7 @@ class HridUPatientLabGuideComposeTest {
         stepIndex = step.value,
         onStepChange = { step.value = it },
         onOpenLabDirectory = {},
+        onQuickNavigate = {},
         onDismiss = {}
       )
     }
@@ -50,6 +51,7 @@ class HridUPatientLabGuideComposeTest {
         stepIndex = step.value,
         onStepChange = { step.value = it },
         onOpenLabDirectory = { openedLabDirectory = true },
+        onQuickNavigate = {},
         onDismiss = {}
       )
     }
