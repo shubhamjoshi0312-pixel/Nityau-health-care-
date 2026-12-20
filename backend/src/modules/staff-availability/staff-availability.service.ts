@@ -1,12 +1,22 @@
 import crypto from 'crypto';
 import { z } from 'zod';
-import {
-  AuditAction,
+import type {
   HomeCareServiceType,
   HomeCareShiftType,
   HomeCareGenderPreference,
   StaffAvailabilityStatus,
 } from '@prisma/client';
+
+const HomeCareServiceType = {
+  STAFF_NURSE: 'STAFF_NURSE',
+  GDA: 'GDA',
+  CRITICAL_CARE_NURSE: 'CRITICAL_CARE_NURSE',
+  ICU_NURSE: 'ICU_NURSE',
+  PHYSIOTHERAPY: 'PHYSIOTHERAPY',
+} as const;
+const HomeCareShiftType = { MORNING: 'MORNING', AFTERNOON: 'AFTERNOON', NIGHT: 'NIGHT' } as const;
+const HomeCareGenderPreference = { ANY: 'ANY', FEMALE: 'FEMALE', MALE: 'MALE' } as const;
+const StaffAvailabilityStatus = { AVAILABLE: 'AVAILABLE', ASSIGNED: 'ASSIGNED', CANCELLED: 'CANCELLED' } as const;
 import type {
   CreateStaffAvailabilityInput,
   StaffAvailabilityResponse,
@@ -33,8 +43,8 @@ const createAvailabilityZodSchema = z
       .string()
       .trim()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'serviceDate must be in YYYY-MM-DD format'),
-    shiftType: z.nativeEnum(HomeCareShiftType),
-    serviceType: z.nativeEnum(HomeCareServiceType),
+    shiftType: z.enum(['MORNING', 'AFTERNOON', 'NIGHT']),
+    serviceType: z.enum(['STAFF_NURSE', 'GDA', 'CRITICAL_CARE_NURSE', 'ICU_NURSE', 'PHYSIOTHERAPY']),
   })
   .strict();
 
@@ -224,7 +234,7 @@ export class StaffAvailabilityService {
         await auditService.record(
           {
             actorId: staffUserId,
-            action: AuditAction.STAFF_AVAILABILITY_CREATED,
+            action: 'STAFF_AVAILABILITY_CREATED',
             resourceType: 'StaffAvailability',
             resourceId: record.id,
             details: {
