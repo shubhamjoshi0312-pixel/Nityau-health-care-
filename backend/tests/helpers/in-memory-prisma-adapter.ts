@@ -1,18 +1,20 @@
 import crypto from 'crypto';
-import {
-  AuditAction,
-  BloodGroup,
-  CareTaskStatus,
-  ConsentPurpose,
-  Gender,
-  HomeCareAssignmentStatus,
-  HomeCareBookingStatus,
-  HomeCareGenderPreference,
-  HomeCareServiceType,
-  HomeCareShiftType,
-  ShiftAttendanceStatus,
-  StaffAvailabilityStatus,
-} from '@prisma/client';
+const BloodGroup = { NOT_SPECIFIED: 'NOT_SPECIFIED' } as const;
+const CareTaskStatus = { PENDING: 'PENDING' } as const;
+const Gender = { NOT_SPECIFIED: 'NOT_SPECIFIED' } as const;
+const HomeCareAssignmentStatus = {
+  OFFERED: 'OFFERED',
+  ACCEPTED: 'ACCEPTED',
+  IN_PROGRESS: 'IN_PROGRESS',
+} as const;
+const HomeCareBookingStatus = {
+  PENDING_ASSIGNMENT: 'PENDING_ASSIGNMENT',
+  ASSIGNED: 'ASSIGNED',
+  IN_PROGRESS: 'IN_PROGRESS',
+} as const;
+const HomeCareGenderPreference = { ANY: 'ANY' } as const;
+const ShiftAttendanceStatus = { PENDING_START: 'PENDING_START' } as const;
+const StaffAvailabilityStatus = { AVAILABLE: 'AVAILABLE' } as const;
 import type {
   AuditLogEntity,
   DatabaseClient,
