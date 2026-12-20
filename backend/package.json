@@ -12,7 +12,8 @@
     "start": "node dist/server.js",
     "migrate:deploy": "prisma migrate deploy --schema ./prisma/schema.prisma",
     "migrate:status": "prisma migrate status --schema ./prisma/schema.prisma",
-    "test": "node --experimental-transform-types --import ./tests/register-ts.mjs --test tests/*.test.ts"
+    "test": "node --experimental-transform-types --import ./tests/register-ts.mjs --test tests/*.test.ts",
+    "worker:doctor-consultation-outbox": "node dist/modules/doctor-consultations/doctor-consultation-outbox.worker.js"
   },
   "dependencies": {
     "@prisma/client": "5.22.0",
