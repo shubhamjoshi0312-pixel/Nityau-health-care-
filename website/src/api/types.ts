@@ -240,6 +240,7 @@ export type HomeCareServiceType =
   | 'PHYSIOTHERAPY';
 
 export type HomeCareShiftType = 'MORNING' | 'AFTERNOON' | 'NIGHT';
+export type HomeCareGenderPreference = 'ANY' | 'FEMALE' | 'MALE';
 
 export interface HomeCareBookingRecord {
   id: string;
@@ -249,6 +250,8 @@ export interface HomeCareBookingRecord {
   serviceTypeLabel: string;
   shiftType: HomeCareShiftType;
   shiftTypeLabel: string;
+  genderPreference: HomeCareGenderPreference;
+  familyMemberPresentAtNight?: boolean | null;
   serviceDate: string;
   startDateTime: string;
   endDateTime: string;
