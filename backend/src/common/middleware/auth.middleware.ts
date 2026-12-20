@@ -105,7 +105,17 @@ export const authenticateToken = async (
       const existingUser = await prisma.user.findUnique({
         where: { id: resolvedId },
       });
-      if (existingUser) {
+      if (!existingUser) {
+        if (authSource === 'COOKIE') {
+          clearAuthSessionCookies(res, req);
+        }
+        next(
+          AppError.unauthorized('User account not found', ErrorCodes.UNAUTHORIZED)
+        );
+        return;
+      }
+
+      {
         if (!existingUser.isActive) {
           if (authSource === 'COOKIE') {
             clearAuthSessionCookies(res, req);
