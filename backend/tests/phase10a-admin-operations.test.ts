@@ -306,6 +306,7 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
       .send({
         serviceType: 'GDA',
         shiftType: 'NIGHT',
+        familyMemberPresentAtNight: true,
         serviceDate: '2027-09-11',
         address: 'Main Market Karauli',
         city: 'Karauli',
