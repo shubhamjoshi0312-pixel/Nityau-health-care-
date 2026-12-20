@@ -328,7 +328,8 @@ export interface DatabaseClient {
     }): Promise<PatientConsentEntity>;
   };
   nursingStaffProfile: {
-    findUnique(args: { where: { userId?: string; id?: string } }): Promise<NursingStaffProfileEntity | null>;
+    findUnique(args: { where: { userId?: string; id?: string; registrationNumberHash?: string } }): Promise<NursingStaffProfileEntity | null>;
+    create(args: { data: Omit<NursingStaffProfileEntity, 'id' | 'createdAt' | 'updatedAt'> & { id?: string } }): Promise<NursingStaffProfileEntity>;
     findMany(args?: {
       where?: {
         verificationStatus?: string;
@@ -341,7 +342,7 @@ export interface DatabaseClient {
     }): Promise<NursingStaffProfileEntity[]>;
     count(args?: { where?: { verificationStatus?: string } }): Promise<number>;
     update(args: {
-      where: { userId?: string; id?: string };
+      where: { userId?: string; id?: string; registrationNumberHash?: string };
       data: Partial<Pick<NursingStaffProfileEntity,
         'governmentIdStatus' | 'policeVerificationStatus' | 'verificationStatus' |
         'reviewedByAdminUserId' | 'reviewedAt' | 'rejectionReason'
