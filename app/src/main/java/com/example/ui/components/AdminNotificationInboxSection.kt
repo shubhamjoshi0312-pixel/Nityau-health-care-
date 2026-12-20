@@ -154,7 +154,8 @@ fun AdminNotificationInboxSection(
           color = TextMuted, fontSize = 12.sp
         )
       }
-      items(notifications, key = { it.id }) { notification ->
+      LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+        items(notifications, key = { it.id }) { notification ->
         Card(
           shape = RoundedCornerShape(10.dp),
           colors = CardDefaults.cardColors(containerColor = if (notification.isRead) SurfaceBackground else AyuvdwarSoftMint),
@@ -201,6 +202,7 @@ fun AdminNotificationInboxSection(
               ) { Text(if (isHindi) "पढ़ लिया" else "Mark read") }
             }
           }
+        }
         }
       }
       Text(
