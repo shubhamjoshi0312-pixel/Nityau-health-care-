@@ -4,6 +4,32 @@ plugins {
     alias(libs.plugins.google.devtools.ksp)
 }
 
+// Production release signing is opt-in and must use owner-managed CI secrets.
+// Debug credentials remain isolated to the debug build type only.
+val releaseStoreFile = System.getenv("RELEASE_STORE_FILE")?.trim()?.takeIf { it.isNotEmpty() }
+val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")?.takeIf { it.isNotEmpty() }
+val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")?.trim()?.takeIf { it.isNotEmpty() }
+val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")?.takeIf { it.isNotEmpty() }
+val hasReleaseSigning = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { it != null }
+
+gradle.taskGraph.whenReady {
+    val releaseArtifactRequested = allTasks.any {
+        it.name == "assembleRelease" || it.name == "bundleRelease"
+    }
+    if (releaseArtifactRequested && !hasReleaseSigning) {
+        throw GradleException(
+            "Production release signing is not configured. Set RELEASE_STORE_FILE, " +
+                "RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD " +
+                "as protected CI secrets. Debug keystore signing is never allowed for release."
+        )
+    }
+}
+
 android {
     namespace = "com.example"
     compileSdk = 36
@@ -50,20 +76,22 @@ android {
     // - R8 minification (isMinifyEnabled = false) is intentionally kept off
     //   until full hardware QA is completed against app/proguard-rules.pro.
     // =========================================================================
-   signingConfigs {
-    getByName("debug") {
-        storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword!!
+                keyAlias = releaseKeyAlias!!
+                keyPassword = releaseKeyPassword!!
+            }
+        }
     }
-    create("release") {
-        storeFile = rootProject.file("debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
-    }
-}
 
     buildTypes {
         release {
