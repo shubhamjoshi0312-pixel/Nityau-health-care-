@@ -4,6 +4,12 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun isConfirmedDoctorConsultationAction(action: String, status: String): Boolean = when (action) {
+  "accept" -> status == "ACCEPTED"
+  "decline" -> status == "DOCTOR_DECLINED"
+  else -> false
+}
+
 data class RemoteDoctorIncomingConsultation(
   val id: String,
   val mode: String,
@@ -93,8 +99,7 @@ class BackendDoctorConsultationsRepository(
       requiresAuth = true,
       requestBodyJson = JSONObject(),
       responseParser = { json ->
-        val expectedStatus = if (action == "accept") "ACCEPTED" else "DOCTOR_DECLINED"
-        json.optString("status") == expectedStatus
+        isConfirmedDoctorConsultationAction(action, json.optString("status"))
       }
     )
   }
