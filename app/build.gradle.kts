@@ -127,6 +127,7 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
 
     implementation(libs.coil.compose)
+    implementation(libs.livekit.android)
 
     // Room Database Local Persistence (Phase 6A)
     implementation(libs.androidx.room.runtime)
