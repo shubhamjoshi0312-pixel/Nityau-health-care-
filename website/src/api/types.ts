@@ -43,6 +43,23 @@ export type ConsentPurpose =
   | 'MARKETPLACE_SERVICE_DELIVERY'
   | 'EMERGENCY_CONTACT_DISCLOSURE';
 
+export interface NursingProfileStatus {
+  userId: string;
+  gender: string;
+  qualification: string;
+  qualificationOther?: string | null;
+  registrationAuthority: string;
+  registrationNumberMasked: string;
+  registrationExpiryDate?: string | null;
+  governmentIdStatus: string;
+  policeVerificationStatus: string;
+  verificationStatus: string;
+  reviewedAt?: string | null;
+  rejectionReason?: string | null;
+  hasGovernmentIdDocument: boolean;
+  hasPoliceVerificationDocument: boolean;
+}
+
 export interface AuthenticatedUser {
   id: string;
   mobile: string;
