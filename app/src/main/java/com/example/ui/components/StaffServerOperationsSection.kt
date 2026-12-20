@@ -107,9 +107,9 @@ fun StaffServerOperationsSection(
       is BackendApiResult.ApiError -> {
         if (res.statusCode == 503 || res.code == BackendErrorCodes.SERVICE_UNAVAILABLE) {
           val unconfiguredMsg = if (isHindi) {
-            "503 SMS OTP गेटवे कॉन्फ़िगर नहीं है: बिना अनुमोदित SMS गेटवे के शिफ्ट OTP भेजा नहीं जा सकता।"
+            "सर्वर सेवा अभी उपलब्ध नहीं है। कृपया कनेक्शन जाँचकर दोबारा प्रयास करें।"
           } else {
-            "503 SMS OTP Provider Unconfigured: ${res.messageEn}"
+            "Server service unavailable: ${res.messageEn}"
           }
           otpProviderWarning = unconfiguredMsg
           feedbackBanner = false to unconfiguredMsg
@@ -574,9 +574,9 @@ fun StaffServerOperationsSection(
         HorizontalDivider(color = BorderMuted)
         Text(
           text = if (isHindi)
-            "3. शिफ्ट उपस्थिति OTP सत्यापन (केवल कॉन्फ़िगर किए गए प्रदाता द्वारा)"
+            "3. शिफ्ट OTP सत्यापन (मरीज के AYUVDWAR इन-ऐप नोटिफिकेशन से)"
           else
-            "3. Shift Start/End OTP Verification (Configured Provider Only)",
+            "3. Shift Start/End OTP Verification (Patient In-App Notification)",
           fontWeight = FontWeight.Bold,
           fontSize = 13.sp,
           color = TealPrimary
@@ -619,8 +619,8 @@ fun StaffServerOperationsSection(
                   is BackendApiResult.Success -> {
                     otpProviderWarning = null
                     feedbackBanner = true to (
-                      if (isHindi) "प्रारंभ OTP अनुरोध सफल (प्रदाता: ${res.data.otpProviderStatus})।"
-                      else "Start OTP requested via provider (${res.data.otpProviderStatus})."
+                      if (isHindi) "Start OTP मरीज के AYUVDWAR इन-ऐप नोटिफिकेशन में भेज दिया गया है।"
+                      else "Start OTP sent to the patient's AYUVDWAR in-app notification inbox."
                     )
                   }
                   else -> handleApiErrorResult(res)
@@ -640,8 +640,8 @@ fun StaffServerOperationsSection(
                   is BackendApiResult.Success -> {
                     otpProviderWarning = null
                     feedbackBanner = true to (
-                      if (isHindi) "समाप्ति OTP अनुरोध सफल (प्रदाता: ${res.data.otpProviderStatus})।"
-                      else "End OTP requested via provider (${res.data.otpProviderStatus})."
+                      if (isHindi) "समाप्ति OTP मरीज के AYUVDWAR इन-ऐप नोटिफिकेशन में भेज दिया गया है।"
+                      else "End OTP sent to the patient's AYUVDWAR in-app notification inbox."
                     )
                   }
                   else -> handleApiErrorResult(res)
