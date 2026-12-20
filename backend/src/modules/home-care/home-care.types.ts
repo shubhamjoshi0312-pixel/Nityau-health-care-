@@ -1,8 +1,15 @@
-import { HomeCareBookingStatus, HomeCareServiceType, HomeCareShiftType } from '@prisma/client';
+import type {
+  HomeCareBookingStatus,
+  HomeCareServiceType,
+  HomeCareShiftType,
+  HomeCareGenderPreference,
+} from '@prisma/client';
 
 export interface CreateHomeCareBookingInput {
   serviceType: HomeCareServiceType;
   shiftType: HomeCareShiftType;
+  genderPreference?: HomeCareGenderPreference;
+  familyMemberPresentAtNight?: boolean;
   serviceDate: string; // YYYY-MM-DD
   address: string;
   landmark?: string | null;
@@ -27,6 +34,8 @@ export interface HomeCareBookingResponse {
   serviceTypeLabel: string;
   shiftType: HomeCareShiftType;
   shiftTypeLabel: string;
+  genderPreference: HomeCareGenderPreference;
+  familyMemberPresentAtNight?: boolean | null;
   serviceDate: string; // YYYY-MM-DD
   startDateTime: string; // ISO 8601 UTC
   endDateTime: string; // ISO 8601 UTC
