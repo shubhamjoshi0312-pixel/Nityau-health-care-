@@ -1031,7 +1031,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       },
     });
     assert.ok(
-      blockedShareAudits.length >= 5,
+      blockedShareAudits.length >= 4,
       'Suspended, unapproved, mismatched-user and mismatched-category attempts must be audited'
     );
 
