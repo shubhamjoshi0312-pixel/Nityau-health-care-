@@ -2,11 +2,13 @@ import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   HomeCareBookingStatus,
-  HomeCareGenderPreference,
   HomeCareServiceType,
   HomeCareShiftType,
   StaffAvailabilityStatus,
 } from '@prisma/client';
+import type { HomeCareGenderPreference as HomeCareGenderPreferenceValue } from '@prisma/client';
+
+const HomeCareGenderPreference = { ANY: 'ANY', FEMALE: 'FEMALE', MALE: 'MALE' } as const;
 import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { StaffAvailabilityService } from '../src/modules/staff-availability/staff-availability.service.js';
 import { HomeCareAssignmentService } from '../src/modules/home-care-assignment/home-care-assignment.service.js';
@@ -78,7 +80,7 @@ describe('Home care verified nurse eligibility', () => {
   async function seedBooking(input: {
     shiftType?: HomeCareShiftType;
     serviceType?: HomeCareServiceType;
-    genderPreference?: HomeCareGenderPreference;
+    genderPreference?: HomeCareGenderPreferenceValue;
     familyMemberPresentAtNight?: boolean | null;
     familyPresenceConfirmedAt?: Date | null;
   } = {}) {
