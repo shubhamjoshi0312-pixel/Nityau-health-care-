@@ -93,7 +93,7 @@ fun HridUPatientLabGuideDialog(
             else "Step ${stepIndex + 1} / ${HridUPatientLabGuide.steps.size}"
           )
           Text(if (hindi) step!!.titleHi else step!!.titleEn)
-          Text(if (hindi) step.bodyHi else step.bodyEn)
+          Text(if (hindi) step!!.bodyHi else step!!.bodyEn)
           Text(
             if (hindi) "यह ऐप चलाने की सहायता है, चिकित्सा सलाह नहीं। आपात स्थिति में 108 एम्बुलेंस या 112 पर संपर्क करें।"
             else "This is app navigation help, not medical advice. In an emergency, contact 108 ambulance or 112."
