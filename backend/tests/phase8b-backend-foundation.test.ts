@@ -657,6 +657,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       .send({
         serviceType: 'CRITICAL_CARE_NURSE',
         shiftType: 'NIGHT',
+        familyMemberPresentAtNight: true,
         serviceDate: '2027-10-20',
         address: '10 MI Road',
         city: 'Jaipur',
@@ -693,6 +694,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
         .send({
           serviceType: 'STAFF_NURSE',
           shiftType: 'NIGHT',
+          familyMemberPresentAtNight: true,
           serviceDate: dateStr,
           address: '10 MI Road',
           city: 'Jaipur',
