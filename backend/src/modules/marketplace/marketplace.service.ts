@@ -3839,6 +3839,10 @@ export class MarketplaceService {
         throw new AppError(`Booking must be PARTNER_ACCEPTED before starting service (current: ${booking.bookingStatus})`, 409, ErrorCodes.CONFLICT);
       }
 
+      if (booking.paymentStatus !== MarketplacePaymentStatus.PAID_VERIFIED) {
+        throw new AppError('Payment must be verified before the laboratory can start service', 409, ErrorCodes.CONFLICT);
+      }
+
       const record = await tx.marketplaceBooking.update({
         where: { id: bookingId },
         data: {
