@@ -77,63 +77,16 @@ jobs:
       - name: Assert shared UTR registry indexes, foreign keys and check constraints in PostgreSQL
         run: |
           set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
-          DECLARE
-            registry_table TEXT;
-            unique_index TEXT;
-            owner_check TEXT;
-            amount_check TEXT;
-            reference_check TEXT;
-            consultation_fk TEXT;
-            marketplace_fk TEXT;
-          BEGIN
-            SELECT to_regclass('public."ManualPaymentReferenceClaim"')::text INTO registry_table;
-            IF registry_table IS NULL THEN
-              RAISE EXCEPTION 'Shared manual payment reference registry table is missing.';
-            END IF;
-
-            SELECT indexdef INTO unique_index
-            FROM pg_indexes
-            WHERE schemaname = 'public'
-              AND tablename = 'ManualPaymentReferenceClaim'
-              AND indexname = 'ManualPaymentReferenceClaim_normalizedReference_key';
-            IF unique_index IS NULL OR unique_index NOT LIKE '%UNIQUE%' THEN
-              RAISE EXCEPTION 'Global normalized UTR unique index is missing.';
-            END IF;
-
-            SELECT pg_get_constraintdef(oid) INTO owner_check
-            FROM pg_constraint
-            WHERE conrelid = '"ManualPaymentReferenceClaim"'::regclass
-              AND conname = 'ManualPaymentReferenceClaim_owner_check';
-            SELECT pg_get_constraintdef(oid) INTO amount_check
-            FROM pg_constraint
-            WHERE conrelid = '"ManualPaymentReferenceClaim"'::regclass
-              AND conname = 'ManualPaymentReferenceClaim_amount_check';
-            SELECT pg_get_constraintdef(oid) INTO reference_check
-            FROM pg_constraint
-            WHERE conrelid = '"ManualPaymentReferenceClaim"'::regclass
-              AND conname = 'ManualPaymentReferenceClaim_reference_check';
-
-            IF owner_check IS NULL OR amount_check IS NULL OR reference_check IS NULL THEN
-              RAISE EXCEPTION 'One or more UTR registry CHECK constraints are missing.';
-            END IF;
-
-            SELECT pg_get_constraintdef(oid) INTO consultation_fk
-            FROM pg_constraint
-            WHERE conrelid = '"ManualPaymentReferenceClaim"'::regclass
-              AND conname = 'ManualPaymentReferenceClaim_consultationPaymentId_fkey';
-            SELECT pg_get_constraintdef(oid) INTO marketplace_fk
-            FROM pg_constraint
-            WHERE conrelid = '"ManualPaymentReferenceClaim"'::regclass
-              AND conname = 'ManualPaymentReferenceClaim_marketplacePaymentLedgerEntryId_fkey';
-
-            IF consultation_fk IS NULL OR marketplace_fk IS NULL THEN
-              RAISE EXCEPTION 'UTR registry workflow-owner foreign keys are missing.';
-            END IF;
-          END $;
-          SQL
-
+          TABLE_NAME="$(psql "$DATABASE_URL" -Atc "SELECT to_regclass('public.\"ManualPaymentReferenceClaim\"')::text")"
+          UNIQUE_INDEX_COUNT="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='ManualPaymentReferenceClaim' AND indexname='ManualPaymentReferenceClaim_normalizedReference_key' AND indexdef ILIKE '%UNIQUE%'")"
+          CHECK_COUNT="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conrelid='\"ManualPaymentReferenceClaim\"'::regclass AND conname IN ('ManualPaymentReferenceClaim_owner_check','ManualPaymentReferenceClaim_amount_check','ManualPaymentReferenceClaim_reference_check') AND contype='c'")"
+          OWNER_FK_COUNT="$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_constraint WHERE conrelid='\"ManualPaymentReferenceClaim\"'::regclass AND conname IN ('ManualPaymentReferenceClaim_consultationPaymentId_fkey','ManualPaymentReferenceClaim_marketplacePaymentLedgerEntryId_fkey') AND contype='f'")"
+          test "$TABLE_NAME" = '"ManualPaymentReferenceClaim"'
+          test "$UNIQUE_INDEX_COUNT" = "1"
+          test "$CHECK_COUNT" = "3"
+          test "$OWNER_FK_COUNT" = "2"
+          echo "Shared UTR registry table, global unique index, three CHECK constraints and both payment-owner foreign keys verified."
+      
       - name: Compile production backend
         run: npm run build
 
