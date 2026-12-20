@@ -29,7 +29,7 @@ data class RemoteLiveKitJoinCredentials(
 internal fun parseLiveKitJoinCredentials(json: JSONObject): RemoteLiveKitJoinCredentials {
   val serverUrl = json.optString("serverUrl")
   val serverUri = runCatching { java.net.URI(serverUrl) }.getOrNull()
-  require(serverUri?.scheme.equals("wss", ignoreCase = true) && !serverUri.host.isNullOrBlank()) {
+  require(serverUri != null && serverUri.scheme.equals("wss", ignoreCase = true) && !serverUri.host.isNullOrBlank()) {
     "LiveKit server URL must use a secure WebSocket endpoint."
   }
   val participantToken = json.optString("participantToken")
