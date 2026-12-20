@@ -75,8 +75,7 @@ const NursingCredentialCard: React.FC = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [gender, setGender] = useState<'MALE' | 'FEMALE' | 'OTHER' | 'NOT_SPECIFIED'>('NOT_SPECIFIED');
-  const [qualification, setQualification] = useState<'ANM' | 'GNM' | 'BSC_NURSING' | 'OTHER'>('GNM');
-  const [qualificationOther, setQualificationOther] = useState('');
+  const [qualification, setQualification] = useState<'ANM' | 'GNM' | 'BSC_NURSING'>('GNM');
   const [authority, setAuthority] = useState('');
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [expiry, setExpiry] = useState('');
@@ -109,7 +108,6 @@ const NursingCredentialCard: React.FC = () => {
       const result = await partnerApi.submitNursingProfile({
         gender,
         qualification,
-        ...(qualification === 'OTHER' ? { qualificationOther: qualificationOther.trim() } : {}),
         registrationAuthority: authority.trim(),
         registrationNumber: registrationNumber.trim(),
         registrationExpiryDate: expiry,
@@ -159,11 +157,10 @@ const NursingCredentialCard: React.FC = () => {
             <div className="form-group">
               <label className="form-label">{t('नर्सिंग योग्यता', 'Nursing qualification')}</label>
               <select className="form-select" value={qualification} onChange={(e) => setQualification(e.target.value as typeof qualification)}>
-                <option value="ANM">ANM</option><option value="GNM">GNM</option><option value="BSC_NURSING">B.Sc Nursing</option><option value="OTHER">{t('अन्य', 'Other')}</option>
+                <option value="ANM">ANM</option><option value="GNM">GNM</option><option value="BSC_NURSING">B.Sc Nursing</option>
               </select>
             </div>
           </div>
-          {qualification === 'OTHER' && <div className="form-group"><label className="form-label">{t('योग्यता का विवरण', 'Qualification details')}</label><input className="form-input" value={qualificationOther} onChange={(e) => setQualificationOther(e.target.value)} required /></div>}
           <div className="grid-2">
             <div className="form-group"><label className="form-label">{t('नर्सिंग काउंसिल / पंजीकरण प्राधिकरण', 'Nursing council / registration authority')}</label><input className="form-input" value={authority} onChange={(e) => setAuthority(e.target.value)} minLength={3} maxLength={160} required /></div>
             <div className="form-group"><label className="form-label">{t('पंजीकरण संख्या', 'Registration number')}</label><input className="form-input" value={registrationNumber} onChange={(e) => setRegistrationNumber(e.target.value)} minLength={3} maxLength={80} required /></div>
