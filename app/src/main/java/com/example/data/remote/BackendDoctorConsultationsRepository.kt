@@ -1,0 +1,132 @@
+package com.example.data.remote
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class RemoteDoctorIncomingConsultation(
+  val id: String,
+  val mode: String,
+  val feePaise: Int,
+  val currency: String,
+  val createdAt: String,
+  val expiresAt: String
+)
+
+data class RemoteDoctorDirectoryItem(
+  val id: String,
+  val displayName: String,
+  val qualification: String?,
+  val registrationNumberMasked: String?,
+  val yearsOfExperience: Int?,
+  val city: String?,
+  val videoFeePaise: Int,
+  val audioFeePaise: Int,
+  val availability: String,
+  val canAcceptLiveCalls: Boolean
+)
+
+/**
+ * Android adapter for the doctor consultation foundation.
+ * It never starts a call or marks a payment as verified: only trusted backend payment
+ * authorization can place a consultation into the doctor's incoming ring queue.
+ */
+class BackendDoctorConsultationsRepository(
+  private val backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance,
+  private val authRepository: BackendAuthRepository? = null
+) {
+  private fun protectedSessionError(): BackendApiResult<Nothing>? {
+    val session = authRepository?.sessionState?.value
+    if (session != null && !authRepository.isServerAuthenticated()) {
+      return if (session.appSessionState == AppSessionState.OFFLINE_UNVERIFIED) {
+        BackendApiResult.OfflineMode(
+          messageEn = "Reconnect and verify your account before using doctor consultations.",
+          messageHi = "डॉक्टर परामर्श उपयोग करने से पहले इंटरनेट से जुड़कर अपना खाता सत्यापित करें।"
+        )
+      } else {
+        BackendApiResult.Unauthorized(
+          code = BackendErrorCodes.UNAUTHORIZED,
+          reason = SessionInvalidationReason.UNAUTHORIZED,
+          messageEn = "A verified server session is required.",
+          messageHi = "सत्यापित सर्वर सत्र आवश्यक है।"
+        )
+      }
+    }
+    if (!backendClient.hasActiveSessionToken()) {
+      return BackendApiResult.Unauthorized(
+        code = BackendErrorCodes.UNAUTHORIZED,
+        reason = SessionInvalidationReason.UNAUTHORIZED,
+        messageEn = "Please sign in with your AYUVDWAR account.",
+        messageHi = "कृपया अपने AYUVDWAR खाते से लॉगिन करें।"
+      )
+    }
+    return null
+  }
+
+  suspend fun listIncoming(): BackendApiResult<List<RemoteDoctorIncomingConsultation>> {
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/doctors/me/consultations/incoming",
+      requiresAuth = true,
+      responseParser = { json ->
+        val items = json.optJSONArray("items") ?: JSONArray()
+        (0 until items.length()).mapNotNull { index ->
+          items.optJSONObject(index)?.let(::parseIncoming)
+        }
+      }
+    )
+  }
+
+  suspend fun accept(consultationId: String): BackendApiResult<Boolean> =
+    respond(consultationId, "accept")
+
+  suspend fun decline(consultationId: String): BackendApiResult<Boolean> =
+    respond(consultationId, "decline")
+
+  private suspend fun respond(consultationId: String, action: String): BackendApiResult<Boolean> {
+    require(consultationId.isNotBlank()) { "consultationId must not be blank" }
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/doctors/me/consultations/${consultationId.trim()}/$action",
+      requiresAuth = true,
+      requestBodyJson = JSONObject(),
+      responseParser = { json -> json.optBoolean("accepted", json.optBoolean("declined", true)) }
+    )
+  }
+
+  suspend fun listPublicDoctors(): BackendApiResult<List<RemoteDoctorDirectoryItem>> =
+    backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/doctors",
+      requiresAuth = false,
+      responseParser = { json ->
+        val items = json.optJSONArray("items") ?: JSONArray()
+        (0 until items.length()).mapNotNull { index ->
+          items.optJSONObject(index)?.let(::parseDirectoryDoctor)
+        }
+      }
+    )
+
+  private fun parseIncoming(json: JSONObject) = RemoteDoctorIncomingConsultation(
+    id = json.optString("id"),
+    mode = json.optString("mode"),
+    feePaise = json.optInt("feePaise", 0).coerceAtLeast(0),
+    currency = json.optString("currency", "INR"),
+    createdAt = json.optString("createdAt"),
+    expiresAt = json.optString("expiresAt")
+  ).takeIf { it.id.isNotBlank() && it.expiresAt.isNotBlank() }
+
+  private fun parseDirectoryDoctor(json: JSONObject) = RemoteDoctorDirectoryItem(
+    id = json.optString("id"),
+    displayName = json.optString("displayName", "Verified doctor"),
+    qualification = json.optString("qualification").takeIf { it.isNotBlank() && it != "null" },
+    registrationNumberMasked = json.optString("registrationNumberMasked").takeIf { it.isNotBlank() && it != "null" },
+    yearsOfExperience = if (json.has("yearsOfExperience") && !json.isNull("yearsOfExperience")) json.optInt("yearsOfExperience") else null,
+    city = json.optString("city").takeIf { it.isNotBlank() && it != "null" },
+    videoFeePaise = json.optInt("videoFeePaise", 0).coerceAtLeast(0),
+    audioFeePaise = json.optInt("audioFeePaise", 0).coerceAtLeast(0),
+    availability = json.optString("availability", "OFFLINE"),
+    canAcceptLiveCalls = json.optBoolean("canAcceptLiveCalls", false)
+  ).takeIf { it.id.isNotBlank() }
+}
