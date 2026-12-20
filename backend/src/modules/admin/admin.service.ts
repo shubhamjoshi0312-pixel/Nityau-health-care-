@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { z } from 'zod';
-import { AuditAction, HomeCareBookingStatus, Gender, NursingQualification } from '@prisma/client';
+import type { AuditAction } from '@prisma/client';
 import {
   isPrismaSerializationError,
   isPrismaUniqueConstraintError,
@@ -188,7 +188,7 @@ export class AdminService {
     ) {
       await auditService.record({
         actorId: 'anonymous',
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'AdminBootstrap',
         resourceId: 'initial_super_admin',
         ipAddress: clientContext?.ip,
@@ -266,7 +266,7 @@ export class AdminService {
         await auditService.record(
           {
             actorId: adminUser.id,
-            action: AuditAction.USER_REGISTERED,
+            action: 'USER_REGISTERED',
             resourceType: 'User',
             resourceId: adminUser.id,
             ipAddress: clientContext?.ip,
@@ -305,7 +305,7 @@ export class AdminService {
     if (actor.role !== UserRole.SUPER_ADMIN) {
       await auditService.record({
         actorId: actor.id,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'User',
         resourceId: 'create_managed_user',
         ipAddress: clientContext?.ip,
@@ -369,7 +369,7 @@ export class AdminService {
         await auditService.record(
           {
             actorId: actor.id,
-            action: AuditAction.USER_REGISTERED,
+            action: 'USER_REGISTERED',
             resourceType: 'User',
             resourceId: user.id,
             ipAddress: clientContext?.ip,
@@ -469,7 +469,7 @@ export class AdminService {
     if (actor.role !== UserRole.SUPER_ADMIN && RESTRICTED_ADMIN_ROLES.has(targetRole)) {
       await auditService.record({
         actorId: actor.id,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'User',
         resourceId: targetUser.id,
         ipAddress: clientContext?.ip,
@@ -542,7 +542,7 @@ export class AdminService {
         await auditService.record(
           {
             actorId: actor.id,
-            action: AuditAction.USER_LOGOUT,
+            action: 'USER_LOGOUT',
             resourceType: 'User',
             resourceId: currentTarget.id,
             ipAddress: clientContext?.ip,
@@ -766,7 +766,7 @@ export class AdminService {
     if (actor.role !== UserRole.SUPER_ADMIN) {
       await auditService.record({
         actorId: actor.id,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'UserPassword',
         resourceId: targetUserId,
         ipAddress: clientContext?.ip,
@@ -821,7 +821,7 @@ export class AdminService {
       await auditService.record(
         {
           actorId: actor.id,
-          action: AuditAction.USER_LOGOUT,
+          action: 'USER_LOGOUT',
           resourceType: 'UserPassword',
           resourceId: saved.id,
           ipAddress: clientContext?.ip,
@@ -878,7 +878,7 @@ export class AdminService {
     ) {
       await auditService.record({
         actorId: 'anonymous',
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'SuperAdminRecovery',
         resourceId: 'recover_super_admin',
         ipAddress: clientContext?.ip,
@@ -911,7 +911,7 @@ export class AdminService {
     if ((existingUser.role as UserRole) !== UserRole.SUPER_ADMIN) {
       await auditService.record({
         actorId: existingUser.id,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'SuperAdminRecovery',
         resourceId: existingUser.id,
         ipAddress: clientContext?.ip,
@@ -943,7 +943,7 @@ export class AdminService {
       await auditService.record(
         {
           actorId: saved.id,
-          action: AuditAction.USER_LOGOUT,
+          action: 'USER_LOGOUT',
           resourceType: 'SuperAdminRecovery',
           resourceId: saved.id,
           ipAddress: clientContext?.ip,
@@ -1056,7 +1056,7 @@ export class AdminService {
         : Promise.resolve([]),
       canSeeBookingsAndDisputes
         ? prisma.homeCareBooking.findMany({
-            where: { status: HomeCareBookingStatus.PENDING_ASSIGNMENT },
+            where: { status: 'PENDING_ASSIGNMENT' },
             orderBy: { createdAt: 'desc' },
             take: 50,
           })
@@ -1431,7 +1431,7 @@ export class AdminService {
     const now = new Date();
     await auditService.record({
       actorId: actor.id,
-      action: AuditAction.USER_LOGIN_SUCCESS,
+      action: 'USER_LOGIN_SUCCESS',
       resourceType: 'AdminNotificationReadReceipt',
       resourceId: cleanId,
       ipAddress: clientContext?.ip,
@@ -1464,7 +1464,7 @@ export class AdminService {
     for (const item of unreadItems) {
       await auditService.record({
         actorId: actor.id,
-        action: AuditAction.USER_LOGIN_SUCCESS,
+        action: 'USER_LOGIN_SUCCESS',
         resourceType: 'AdminNotificationReadReceipt',
         resourceId: item.id,
         ipAddress: clientContext?.ip,
@@ -1491,8 +1491,8 @@ export class AdminService {
     clientContext?: { ip?: string; userAgent?: string }
   ) {
     const schema = z.object({
-      gender: z.nativeEnum(Gender),
-      qualification: z.nativeEnum(NursingQualification),
+      gender: z.enum(['MALE', 'FEMALE', 'OTHER', 'NOT_SPECIFIED']),
+      qualification: z.enum(['ANM', 'GNM', 'BSC_NURSING', 'OTHER']),
       qualificationOther: z.string().trim().max(120).optional().nullable(),
       registrationAuthority: z.string().trim().min(3).max(160),
       registrationNumber: z.string().trim().min(3).max(80),
@@ -1521,7 +1521,7 @@ export class AdminService {
     if (!staffUser || !staffUser.isActive) throw AppError.conflict('Active nursing staff account required', ErrorCodes.CONFLICT);
 
     const input = parsed.data;
-    if (input.qualification === NursingQualification.OTHER && !input.qualificationOther?.trim()) {
+    if (input.qualification === 'OTHER' && !input.qualificationOther?.trim()) {
       throw AppError.validation('Please describe the nursing qualification');
     }
     const expiry = new Date(input.registrationExpiryDate);
@@ -1561,7 +1561,7 @@ export class AdminService {
       const data = {
         gender: input.gender,
         qualification: input.qualification,
-        qualificationOther: input.qualification === NursingQualification.OTHER ? input.qualificationOther!.trim() : null,
+        qualificationOther: input.qualification === 'OTHER' ? input.qualificationOther!.trim() : null,
         registrationAuthority: input.registrationAuthority,
         registrationNumberHash: registrationHash,
         registrationNumberMasked: maskLicenseNumber(input.registrationNumber),
@@ -1579,7 +1579,7 @@ export class AdminService {
         ? await prisma.nursingStaffProfile.update({ where: { userId: user.id }, data })
         : await prisma.nursingStaffProfile.create({ data: { userId: user.id, ...data } });
       await auditService.record({
-        actorId: user.id, action: AuditAction.PARTNER_VERIFICATION_STATUS_UPDATED,
+        actorId: user.id, action: 'PARTNER_VERIFICATION_STATUS_UPDATED',
         resourceType: 'NursingStaffProfile', resourceId: saved.id,
         ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
         details: { event: 'NURSING_PROFILE_SUBMITTED', verificationStatus: saved.verificationStatus },
@@ -1650,7 +1650,7 @@ export class AdminService {
     if (!driveFileId) throw AppError.notFound('Verification document not found', ErrorCodes.RESOURCE_NOT_FOUND);
     const downloaded = await googleDriveStorageProvider.downloadPatientDocument({ driveFileId });
     await auditService.record({
-      actorId: actor.id, action: AuditAction.MEDICAL_RECORD_SHARE_ACCESSED,
+      actorId: actor.id, action: 'MEDICAL_RECORD_SHARE_ACCESSED',
       resourceType: 'NursingStaffVerificationDocument', resourceId: profile.id,
       ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
       details: { userId, documentType },
@@ -1716,7 +1716,7 @@ export class AdminService {
       },
     });
     await auditService.record({
-      actorId: actor.id, action: AuditAction.PARTNER_VERIFICATION_STATUS_UPDATED,
+      actorId: actor.id, action: 'PARTNER_VERIFICATION_STATUS_UPDATED',
       resourceType: 'NursingStaffProfile', resourceId: updated.id,
       ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
       details: { userId, decision: updated.verificationStatus, governmentIdStatus, policeVerificationStatus },
