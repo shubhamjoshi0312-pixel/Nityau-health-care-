@@ -13,6 +13,10 @@ import { prisma, type MarketplaceModelDelegate } from '../../database/prisma.js'
 
 export const doctorConsultationsRouter = Router();
 
+// Fail closed until patient payment verification, the secure call UI, media permissions,
+// and post-acceptance patient-data controls are implemented and verified end to end.
+const DOCTOR_LIVE_CONSULTATION_ACCEPTANCE_ENABLED = false;
+
 export function verifyLiveKitWebhook(
   body: Buffer | string,
   authorizationHeader: string,
@@ -1045,6 +1049,11 @@ doctorConsultationsRouter.post(
   '/me/consultations/:consultationId/accept',
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
+      if (!DOCTOR_LIVE_CONSULTATION_ACCEPTANCE_ENABLED) {
+        throw AppError.serviceUnavailable(
+          'Secure doctor consultation calling is not ready. Please decline this request or wait for the call feature to be enabled.'
+        );
+      }
       const profile = await getVerifiedDoctorProfile(req.user!.id);
       const consultationId = String(req.params.consultationId);
       const now = new Date();
