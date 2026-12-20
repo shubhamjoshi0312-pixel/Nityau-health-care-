@@ -11,6 +11,42 @@ const HomeCareAssignmentStatus = { OFFERED: 'OFFERED', ACCEPTED: 'ACCEPTED', IN_
 const HomeCareBookingStatus = { PENDING_ASSIGNMENT: 'PENDING_ASSIGNMENT', ASSIGNED: 'ASSIGNED' } as const;
 const HomeCareServiceType = { STAFF_NURSE: 'STAFF_NURSE', GDA: 'GDA', CRITICAL_CARE_NURSE: 'CRITICAL_CARE_NURSE', ICU_NURSE: 'ICU_NURSE', PHYSIOTHERAPY: 'PHYSIOTHERAPY' } as const;
 const StaffAvailabilityStatus = { AVAILABLE: 'AVAILABLE', ASSIGNED: 'ASSIGNED' } as const;
+
+type NurseVerificationProfile = {
+  verificationStatus: string;
+  qualification: string;
+  governmentIdStatus: string;
+  policeVerificationStatus: string;
+  registrationExpiryDate: Date | null;
+  gender: string;
+};
+type HomeCarePartnerProfile = {
+  partnerCategory: string;
+  verificationStatus: string;
+  licenseExpiryDate: Date;
+  isAcceptingBookings: boolean;
+};
+const isNursingService = (serviceType: HomeCareServiceTypeValue) =>
+  ['STAFF_NURSE', 'CRITICAL_CARE_NURSE', 'ICU_NURSE'].includes(serviceType);
+const isVerifiedNurse = (profile: NurseVerificationProfile | null) =>
+  !!profile &&
+  profile.verificationStatus === 'VERIFIED' &&
+  ['ANM', 'GNM', 'BSC_NURSING'].includes(profile.qualification) &&
+  profile.governmentIdStatus === 'VERIFIED' &&
+  profile.policeVerificationStatus === 'VERIFIED' &&
+  !!profile.registrationExpiryDate &&
+  profile.registrationExpiryDate.getTime() > Date.now();
+const isVerifiedHomeCarePartner = (
+  profile: HomeCarePartnerProfile | null,
+  serviceType: HomeCareServiceTypeValue
+) => {
+  const expectedCategory = serviceType === 'GDA' ? 'GDA_CAREGIVER' : 'PHYSIOTHERAPIST';
+  return !!profile &&
+    profile.partnerCategory === expectedCategory &&
+    profile.verificationStatus === 'VERIFIED_APPROVED' &&
+    profile.licenseExpiryDate.getTime() > Date.now() &&
+    profile.isAcceptingBookings;
+};
 import {
   isPrismaSerializationError,
   isPrismaUniqueConstraintError,
@@ -138,21 +174,13 @@ export class HomeCareAssignmentService {
           );
         }
 
-        if (
-          booking.serviceType !== HomeCareServiceType.STAFF_NURSE &&
-          booking.serviceType !== HomeCareServiceType.CRITICAL_CARE_NURSE &&
-          booking.serviceType !== HomeCareServiceType.ICU_NURSE
-        ) {
-          throw AppError.conflict(
-            'This home care service requires its own verified staff credential profile before assignment',
-            ErrorCodes.CONFLICT
-          );
-        }
-
         const staffUser = await tx.user.findUnique({
           where: { id: input.staffUserId },
         });
         const nurseProfile = await tx.nursingStaffProfile.findUnique({
+          where: { userId: input.staffUserId },
+        });
+        const partnerProfile = await tx.partnerProfile.findUnique({
           where: { userId: input.staffUserId },
         });
         const expectedRoleByService: Record<HomeCareServiceTypeValue, string> = {
@@ -162,29 +190,23 @@ export class HomeCareAssignmentService {
           [HomeCareServiceType.ICU_NURSE]: 'ICU_NURSE',
           [HomeCareServiceType.PHYSIOTHERAPY]: 'PHYSIOTHERAPIST',
         };
+        const profileIsEligible = isNursingService(booking.serviceType)
+          ? isVerifiedNurse(nurseProfile) &&
+            (booking.genderPreference === 'ANY' ||
+              String(nurseProfile?.gender) === String(booking.genderPreference))
+          : isVerifiedHomeCarePartner(partnerProfile, booking.serviceType) &&
+            booking.genderPreference === 'ANY';
+
         if (
           !staffUser ||
           !staffUser.isActive ||
           staffUser.role !== expectedRoleByService[booking.serviceType] ||
-          !nurseProfile ||
-          nurseProfile.verificationStatus !== 'VERIFIED' ||
-          !['ANM', 'GNM', 'BSC_NURSING'].includes(nurseProfile.qualification) ||
-          nurseProfile.governmentIdStatus !== 'VERIFIED' ||
-          nurseProfile.policeVerificationStatus !== 'VERIFIED' ||
-          (!nurseProfile.registrationExpiryDate ||
-            nurseProfile.registrationExpiryDate.getTime() <= Date.now())
+          !profileIsEligible
         ) {
           throw AppError.conflict(
-            'Only nurses with approved credentials, government ID, police verification, and a current registration can be assigned',
-            ErrorCodes.CONFLICT
-          );
-        }
-        if (
-          booking.genderPreference !== 'ANY' &&
-          String(nurseProfile.gender) !== String(booking.genderPreference)
-        ) {
-          throw AppError.conflict(
-            'Nurse does not match the patient gender preference',
+            isNursingService(booking.serviceType)
+              ? 'Only nurses with approved credentials, government ID, police verification, and a current registration can be assigned'
+              : 'Only an approved home-care partner with a current license can be assigned; gender-specific matching is not yet supported for this partner profile',
             ErrorCodes.CONFLICT
           );
         }
@@ -427,23 +449,23 @@ export class HomeCareAssignmentService {
         };
         const staffUser = await tx.user.findUnique({ where: { id: staffUserId } });
         const nurseProfile = await tx.nursingStaffProfile.findUnique({ where: { userId: staffUserId } });
+        const partnerProfile = await tx.partnerProfile.findUnique({ where: { userId: staffUserId } });
+        const profileIsEligible = isNursingService(booking.serviceType)
+          ? isVerifiedNurse(nurseProfile) &&
+            (booking.genderPreference === 'ANY' ||
+              String(nurseProfile?.gender) === String(booking.genderPreference))
+          : isVerifiedHomeCarePartner(partnerProfile, booking.serviceType) &&
+            booking.genderPreference === 'ANY';
         if (
           !staffUser ||
           !staffUser.isActive ||
           staffUser.role !== expectedRoleByService[booking.serviceType] ||
-          !nurseProfile ||
-          nurseProfile.verificationStatus !== 'VERIFIED' ||
-          !['ANM', 'GNM', 'BSC_NURSING'].includes(nurseProfile.qualification) ||
-          nurseProfile.governmentIdStatus !== 'VERIFIED' ||
-          nurseProfile.policeVerificationStatus !== 'VERIFIED' ||
-          !nurseProfile.registrationExpiryDate ||
-          nurseProfile.registrationExpiryDate.getTime() <= Date.now() ||
-          (booking.genderPreference !== 'ANY' && String(nurseProfile.gender) !== String(booking.genderPreference)) ||
+          !profileIsEligible ||
           (booking.shiftType === 'NIGHT' &&
             (booking.familyMemberPresentAtNight !== true || !booking.familyPresenceConfirmedAt))
         ) {
           throw AppError.conflict(
-            'Nurse safety verification or booking safeguards are no longer valid',
+            'Staff credential verification or booking safeguards are no longer valid',
             ErrorCodes.CONFLICT
           );
         }
