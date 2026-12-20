@@ -1,10 +1,10 @@
 import crypto from 'crypto';
 import { z } from 'zod';
 import type {
-  HomeCareServiceType,
-  HomeCareShiftType,
-  HomeCareGenderPreference,
-  StaffAvailabilityStatus,
+  HomeCareServiceType as HomeCareServiceTypeValue,
+  HomeCareShiftType as HomeCareShiftTypeValue,
+  HomeCareGenderPreference as HomeCareGenderPreferenceValue,
+  StaffAvailabilityStatus as StaffAvailabilityStatusValue,
 } from '@prisma/client';
 
 const HomeCareServiceType = {
@@ -48,7 +48,7 @@ const createAvailabilityZodSchema = z
   })
   .strict();
 
-const AVAILABILITY_STATUS_LABELS: Record<StaffAvailabilityStatus, string> = {
+const AVAILABILITY_STATUS_LABELS: Record<StaffAvailabilityStatusValue, string> = {
   [StaffAvailabilityStatus.AVAILABLE]: 'Available',
   [StaffAvailabilityStatus.ASSIGNED]: 'Assigned',
   [StaffAvailabilityStatus.CANCELLED]: 'Cancelled',
@@ -85,10 +85,10 @@ export class StaffAvailabilityService {
   }
 
   static async findEligible(
-    serviceType: HomeCareServiceType,
-    shiftType: HomeCareShiftType,
+    serviceType: HomeCareServiceTypeValue,
+    shiftType: HomeCareShiftTypeValue,
     serviceDate: string,
-    genderPreference: HomeCareGenderPreference = HomeCareGenderPreference.ANY
+    genderPreference: HomeCareGenderPreferenceValue = HomeCareGenderPreference.ANY
   ): Promise<StaffAvailabilityResponse[]> {
     // This verification model covers licensed nursing roles only. GDA and physiotherapy
     // must not be approved by reusing a nursing credential profile.
@@ -121,7 +121,7 @@ export class StaffAvailabilityService {
         }),
       ]);
 
-      const expectedRoleByService: Record<HomeCareServiceType, string> = {
+      const expectedRoleByService: Record<HomeCareServiceTypeValue, string> = {
         [HomeCareServiceType.STAFF_NURSE]: 'STAFF_NURSE',
         [HomeCareServiceType.GDA]: 'GDA',
         [HomeCareServiceType.CRITICAL_CARE_NURSE]: 'CRITICAL_CARE_NURSE',
