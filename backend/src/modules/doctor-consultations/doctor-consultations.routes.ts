@@ -59,10 +59,10 @@ export function canJoinConsultationRoom(
   actor: { id: string; role: UserRole }
 ): boolean {
   if (!['ACCEPTED', 'CONNECTING', 'IN_PROGRESS'].includes(consultation.status)) return false;
-  // Fail closed: a room token requires a server-recorded authorized/captured payment.
-  // A client-submitted UTR or a PAYMENT_PENDING record is not payment verification.
+  // Fail closed: a room token requires a server-recorded CAPTURED payment.
+  // Authorization alone, a client-submitted UTR, or a pending record is not settled payment.
   const paymentVerified = consultation.payments?.some((payment) =>
-    ['AUTHORIZED', 'CAPTURED'].includes(payment.status)
+    payment.status === 'CAPTURED'
   ) === true;
   if (!paymentVerified) return false;
   if (actor.role === UserRole.PATIENT) return consultation.patientId === actor.id;
