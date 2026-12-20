@@ -1487,22 +1487,68 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(uploadBeforeProcessing.status, 422);
 
-    const sampleStages = [
-      { status: 'SAMPLE_COLLECTED', sampleBarcode: 'NA-HBA1C-7701', sampleType: 'BLOOD' },
-      { status: 'RECEIVED_AT_LAB', sampleBarcode: 'NA-HBA1C-7701', sampleType: 'BLOOD' },
-      { status: 'PROCESSING', sampleBarcode: 'NA-HBA1C-7701', sampleType: 'BLOOD' },
-    ];
-    for (const stage of sampleStages) {
-      const stageResponse = await sendRequest(
-        baseUrl,
-        'POST',
-        `/api/v1/partner/lab-bookings/${booking.id}/sample-status`,
-        { token: labUser.token, body: stage }
-      );
-      assert.equal(stageResponse.status, 200);
-      assert.equal(stageResponse.body.data.status, stage.status);
-      assert.equal(stageResponse.body.data.collectionMode, 'HOME_COLLECTION');
+    const sampleBarcode = 'NA-HBA1C-7701';
+    const sampleStatusPath = `/api/v1/partner/lab-bookings/${booking.id}/sample-status`;
+    const collected = await sendRequest(baseUrl, 'POST', sampleStatusPath, {
+      token: labUser.token,
+      body: { status: 'SAMPLE_COLLECTED', sampleBarcode, sampleType: 'BLOOD' },
+    });
+    assert.equal(collected.status, 200);
+    assert.equal(collected.body.data.collectionMode, 'HOME_COLLECTION');
+
+    // Two different valid next states race from the same committed state.
+    // Exactly one compare-and-swap should win; the loser must receive 409.
+    const competingTransitions = await Promise.all([
+      sendRequest(baseUrl, 'POST', sampleStatusPath, {
+        token: labUser.token,
+        body: { status: 'RECEIVED_AT_LAB', sampleBarcode, sampleType: 'BLOOD' },
+      }),
+      sendRequest(baseUrl, 'POST', sampleStatusPath, {
+        token: labUser.token,
+        body: { status: 'RECOLLECTION_REQUIRED', sampleBarcode, sampleType: 'BLOOD', reason: 'Concurrent race test' },
+      }),
+    ]);
+    assert.deepEqual(
+      competingTransitions.map((response) => response.status).sort(),
+      [200, 409]
+    );
+
+    const afterRace = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.ok(afterRace);
+    assert.ok(['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED'].includes(afterRace.status));
+
+    // If recollection won the race, exercise the documented recollection restart.
+    if (afterRace.status === 'RECOLLECTION_REQUIRED') {
+      const recollected = await sendRequest(baseUrl, 'POST', sampleStatusPath, {
+        token: labUser.token,
+        body: { status: 'SAMPLE_COLLECTED', sampleBarcode, sampleType: 'BLOOD' },
+      });
+      assert.equal(recollected.status, 200);
     }
+    const received = await sendRequest(baseUrl, 'POST', sampleStatusPath, {
+      token: labUser.token,
+      body: { status: 'RECEIVED_AT_LAB', sampleBarcode, sampleType: 'BLOOD' },
+    });
+    assert.equal(received.status, 200);
+    const processing = await sendRequest(baseUrl, 'POST', sampleStatusPath, {
+      token: labUser.token,
+      body: { status: 'PROCESSING', sampleBarcode, sampleType: 'BLOOD' },
+    });
+    assert.equal(processing.status, 200);
+    assert.equal(processing.body.data.collectionMode, 'HOME_COLLECTION');
+
+    // Generic status updates must not bypass the report-upload gate.
+    const prematureReady = await sendRequest(baseUrl, 'POST', sampleStatusPath, {
+      token: labUser.token,
+      body: { status: 'REPORT_READY', sampleBarcode, sampleType: 'BLOOD' },
+    });
+    assert.equal(prematureReady.status, 422);
+    const stillProcessing = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.equal(stillProcessing?.status, 'PROCESSING');
 
     // First upload is allowed only from PROCESSING and advances to REPORT_READY.
     const firstUpload = await sendRequest(
@@ -1577,7 +1623,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(sampleAfterReplacement?.collectionMode, 'HOME_COLLECTION');
     assert.equal(
       JSON.parse(sampleAfterReplacement?.eventHistoryJson ?? '[]').length,
-      4
+      assert.ok(JSON.parse(sampleAfterReplacement?.eventHistoryJson ?? '[]').length >= 4)
     );
 
     // Patient sees exactly 1 active lab report with REPORT_READY sample status
