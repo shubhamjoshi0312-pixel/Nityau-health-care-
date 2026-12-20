@@ -10,7 +10,10 @@ import {
   ShiftAttendanceStatus,
   StaffAvailabilityStatus,
 } from '@prisma/client';
+import type { HomeCareGenderPreference as HomeCareGenderPreferenceValue } from '@prisma/client';
 import type { CreateHomeCareBookingInput, HomeCareBookingResponse } from './home-care.types.js';
+
+const HomeCareGenderPreference = { ANY: 'ANY', FEMALE: 'FEMALE', MALE: 'MALE' } as const;
 import {
   prisma,
   runSerializableTransaction,
@@ -28,6 +31,8 @@ const createBookingZodSchema = z
   .object({
     serviceType: z.nativeEnum(HomeCareServiceType),
     shiftType: z.nativeEnum(HomeCareShiftType),
+    genderPreference: z.enum(['ANY', 'FEMALE', 'MALE']).default('ANY'),
+    familyMemberPresentAtNight: z.boolean().optional(),
     serviceDate: z
       .string()
       .trim()
@@ -43,7 +48,16 @@ const createBookingZodSchema = z
     patientNotes: z.string().trim().max(500).nullable().optional(),
     careRequirements: z.string().trim().max(500).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.shiftType === HomeCareShiftType.NIGHT && value.familyMemberPresentAtNight !== true) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['familyMemberPresentAtNight'],
+        message: 'An adult family member must be confirmed present for night home-care shifts',
+      });
+    }
+  });
 
 const cancelBookingZodSchema = z
   .object({
@@ -190,6 +204,8 @@ export class HomeCareService {
       serviceType: entity.serviceType,
       serviceTypeLabel: String(entity.serviceType),
       shiftType: entity.shiftType,
+      genderPreference: entity.genderPreference,
+      familyMemberPresentAtNight: entity.familyMemberPresentAtNight,
       shiftTypeLabel: String(entity.shiftType),
       serviceDate: entity.serviceDate,
       startDateTime: entity.startDateTime.toISOString(),
@@ -252,6 +268,9 @@ export class HomeCareService {
             patientUserId,
             serviceDate: input.serviceDate,
             shiftType: input.shiftType,
+            genderPreference: input.genderPreference,
+            familyMemberPresentAtNight: input.shiftType === HomeCareShiftType.NIGHT ? true : null,
+            familyPresenceConfirmedAt: input.shiftType === HomeCareShiftType.NIGHT ? new Date() : null,
             serviceType: input.serviceType,
           },
         });
