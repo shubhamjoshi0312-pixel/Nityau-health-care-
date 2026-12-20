@@ -1204,7 +1204,9 @@ fun NityaAyuAppRoot(
 
     ActivePortal.PATIENT_PORTAL -> {
       BackHandler {
-        terminateSessionAndReturnToAuth()
+        // System Back at a portal root backgrounds the app; it is not an explicit logout.
+        // The encrypted session remains available for normal startup restoration.
+        this@MainActivity.moveTaskToBack(true)
       }
 
       key(activePatientId, appSessionState) {
@@ -1236,7 +1238,9 @@ fun NityaAyuAppRoot(
 
     ActivePortal.STAFF_PORTAL -> {
       BackHandler {
-        terminateSessionAndReturnToAuth()
+        // System Back at a portal root backgrounds the app; it is not an explicit logout.
+        // The encrypted session remains available for normal startup restoration.
+        this@MainActivity.moveTaskToBack(true)
       }
 
       StaffConsoleScreen(
