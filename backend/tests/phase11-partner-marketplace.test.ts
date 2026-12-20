@@ -1104,6 +1104,13 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       }
     );
     assert.equal(paySub.status, 201);
+    const pendingUtrClaim = await prisma.manualPaymentReferenceClaim.findUnique({
+      where: { normalizedReference: 'UTROTP600000' },
+    });
+    assert.equal(pendingUtrClaim?.workflow, 'MARKETPLACE_BOOKING');
+    assert.equal(pendingUtrClaim?.status, 'PENDING');
+    assert.equal(pendingUtrClaim?.amountPaise, 600_000);
+    assert.equal(pendingUtrClaim?.marketplacePaymentLedgerEntryId, paySub.body.data.id);
 
     const payVer = await sendRequest(
       baseUrl,
@@ -1115,6 +1122,12 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       }
     );
     assert.equal(payVer.status, 200);
+    const verifiedUtrClaim = await prisma.manualPaymentReferenceClaim.findUnique({
+      where: { normalizedReference: 'UTROTP600000' },
+    });
+    assert.equal(verifiedUtrClaim?.status, 'VERIFIED');
+    assert.equal(verifiedUtrClaim?.reviewedByAdminUserId, setup.financeAdmin.id);
+    assert.ok(verifiedUtrClaim?.reviewedAt instanceof Date);
 
     // Partner accepts -> starts -> marks service completed
     const acceptRes = await sendRequest(
