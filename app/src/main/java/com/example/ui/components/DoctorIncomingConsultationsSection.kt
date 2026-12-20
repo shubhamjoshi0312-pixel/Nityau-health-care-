@@ -52,6 +52,14 @@ fun DoctorIncomingConsultationsSection(
   var actingId by remember { mutableStateOf<String?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
+  var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+
+  LaunchedEffect(Unit) {
+    while (true) {
+      nowMillis = System.currentTimeMillis()
+      delay(1_000)
+    }
+  }
 
   val load: suspend () -> Unit = {
     when (val result = repository.listIncoming()) {
@@ -123,9 +131,9 @@ fun DoctorIncomingConsultationsSection(
         Text(if (isHindi) "अभी कोई भुगतान-सत्यापित अनुरोध नहीं है।" else "No payment-verified requests right now.", fontSize = 13.sp)
       } else {
         requests.forEach { request ->
-          val secondsLeft = remember(request.expiresAt) {
+          val secondsLeft = remember(request.expiresAt, nowMillis) {
             runCatching {
-              Duration.between(Instant.now(), Instant.parse(request.expiresAt)).seconds.coerceAtLeast(0)
+              Duration.between(Instant.ofEpochMilli(nowMillis), Instant.parse(request.expiresAt)).seconds.coerceAtLeast(0)
             }.getOrDefault(0)
           }
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
