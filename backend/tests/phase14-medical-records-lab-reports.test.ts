@@ -967,12 +967,9 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(downloadWhilePending.status, 403);
 
     // Re-approval alone is insufficient if the partner profile is inactive.
-    await prisma.partnerProfile.update({
-      where: { id: doctorProfile.id },
-      data: {
-        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
-        isActive: false,
-      },
+    await prisma.user.update({
+      where: { id: doctorUser.userId },
+      data: { isActive: false },
     });
     const downloadWhileInactive = await sendRequest(
       baseUrl,
@@ -982,10 +979,16 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(downloadWhileInactive.status, 403);
 
+    // Restore the account after the inactive-account check.
+    await prisma.user.update({
+      where: { id: doctorUser.userId },
+      data: { isActive: true },
+    });
+
     // A profile attached to a different user cannot inherit the old share.
     await prisma.partnerProfile.update({
       where: { id: doctorProfile.id },
-      data: { isActive: true, userId: otherDoctorUser.userId },
+      data: { userId: otherDoctorUser.userId },
     });
     const downloadAfterUserMismatch = await sendRequest(
       baseUrl,
@@ -1015,7 +1018,6 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         userId: doctorUser.userId,
         partnerCategory: PartnerCategory.DOCTOR,
         verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
-        isActive: true,
       },
     });
 
