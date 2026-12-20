@@ -806,6 +806,25 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(crossLabUpload.status, 403);
 
+    // The report must follow the persisted collection lifecycle.
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const sampleStage = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+        {
+          token: labUserA.token,
+          body: {
+            status,
+            sampleBarcode: 'CBC-LABA-2026-01',
+            sampleType: 'BLOOD',
+          },
+        }
+      );
+      assert.equal(sampleStage.status, 200);
+      assert.equal(sampleStage.body.data.collectionMode, 'HOME_COLLECTION');
+    }
+
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
       baseUrl,
@@ -1192,6 +1211,41 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(stage1.body.data.sampleBarcode, 'NA-BC-90001');
     assert.ok(stage1.body.data.collectedAt);
 
+    // A network retry of the already-committed state is idempotent and must not duplicate history.
+    const stage1Retry = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90001',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(stage1Retry.status, 200);
+    assert.equal(stage1Retry.body.data.eventHistory.length, 1);
+
+    // Same status with a different barcode is not an idempotent retry and must conflict.
+    const conflictingSameStatus = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking1.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90099',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(conflictingSameStatus.status, 409);
+
     // Barcode uniqueness: Booking 2 cannot reuse barcode NA-BC-90001 -> 409 CONFLICT
     const duplicateBarcodeRes = await sendRequest(
       baseUrl,
@@ -1256,6 +1310,23 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       }
     );
     assert.equal(missingReasonRes.status, 422);
+
+    // The lifecycle requires an initial collection event before recollection can be requested.
+    const booking2Collected = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${booking2.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          sampleType: 'BLOOD',
+          sampleBarcode: 'NA-BC-90002',
+          status: 'SAMPLE_COLLECTED',
+          collectorName: 'Rajesh Phlebotomist',
+        },
+      }
+    );
+    assert.equal(booking2Collected.status, 200);
 
     const validRecollectionRes = await sendRequest(
       baseUrl,
@@ -1397,7 +1468,88 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       },
     });
 
-    // First upload succeeds and automatically transitions sample status to REPORT_READY
+    // A report upload must fail closed until the persisted sample reaches PROCESSING.
+    const uploadBeforeProcessing = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: booking.id,
+          title: 'Premature HbA1c Report',
+          reportDate: '2026-11-23',
+          fileName: 'premature_report.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+        },
+      }
+    );
+    assert.equal(uploadBeforeProcessing.status, 422);
+
+    const sampleBarcode = 'NA-HBA1C-7701';
+    const sampleStatusPath = `/api/v1/partner/lab-bookings/${booking.id}/sample-status`;
+    const collected = await sendRequest(baseUrl, 'POST', sampleStatusPath, {
+      token: labUser.token,
+      body: { status: 'SAMPLE_COLLECTED', sampleBarcode, sampleType: 'BLOOD' },
+    });
+    assert.equal(collected.status, 200);
+    assert.equal(collected.body.data.collectionMode, 'HOME_COLLECTION');
+
+    // Submit competing valid transitions together. Depending on whether the
+    // second request reads the old or newly committed state, it either loses
+    // the compare-and-swap (409) or advances along the valid sequential path.
+    const competingTransitions = await Promise.all([
+      sendRequest(baseUrl, 'POST', sampleStatusPath, {
+        token: labUser.token,
+        body: { status: 'RECEIVED_AT_LAB', sampleBarcode, sampleType: 'BLOOD' },
+      }),
+      sendRequest(baseUrl, 'POST', sampleStatusPath, {
+        token: labUser.token,
+        body: { status: 'RECOLLECTION_REQUIRED', sampleBarcode, sampleType: 'BLOOD', reason: 'Concurrent race test' },
+      }),
+    ]);
+    assert.ok(competingTransitions.some((response) => response.status === 200));
+    assert.ok(competingTransitions.every((response) => [200, 409].includes(response.status)));
+
+    const afterRace = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.ok(afterRace);
+    assert.ok(['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED'].includes(afterRace.status));
+
+    // If recollection won the race, exercise the documented recollection restart.
+    if (afterRace.status === 'RECOLLECTION_REQUIRED') {
+      const recollected = await sendRequest(baseUrl, 'POST', sampleStatusPath, {
+        token: labUser.token,
+        body: { status: 'SAMPLE_COLLECTED', sampleBarcode, sampleType: 'BLOOD' },
+      });
+      assert.equal(recollected.status, 200);
+    }
+    const received = await sendRequest(baseUrl, 'POST', sampleStatusPath, {
+      token: labUser.token,
+      body: { status: 'RECEIVED_AT_LAB', sampleBarcode, sampleType: 'BLOOD' },
+    });
+    assert.equal(received.status, 200);
+    const processing = await sendRequest(baseUrl, 'POST', sampleStatusPath, {
+      token: labUser.token,
+      body: { status: 'PROCESSING', sampleBarcode, sampleType: 'BLOOD' },
+    });
+    assert.equal(processing.status, 200);
+    assert.equal(processing.body.data.collectionMode, 'HOME_COLLECTION');
+
+    // Generic status updates must not bypass the report-upload gate.
+    const prematureReady = await sendRequest(baseUrl, 'POST', sampleStatusPath, {
+      token: labUser.token,
+      body: { status: 'REPORT_READY', sampleBarcode, sampleType: 'BLOOD' },
+    });
+    assert.equal(prematureReady.status, 422);
+    const stillProcessing = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.equal(stillProcessing?.status, 'PROCESSING');
+
+    // First upload is allowed only from PROCESSING and advances to REPORT_READY.
     const firstUpload = await sendRequest(
       baseUrl,
       'POST',
@@ -1420,6 +1572,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(firstUpload.status, 201);
     assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
     assert.equal(firstUpload.body.data.sampleBarcode, 'NA-HBA1C-7701');
+    assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
 
     // Duplicate upload with same booking + title/checksum when replaceExisting=false -> 409 CONFLICT
     const duplicateUpload = await sendRequest(
@@ -1462,6 +1615,14 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       }
     );
     assert.equal(replacementUpload.status, 201);
+    const sampleAfterReplacement = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.equal(sampleAfterReplacement?.status, 'REPORT_READY');
+    assert.equal(sampleAfterReplacement?.collectionMode, 'HOME_COLLECTION');
+    assert.ok(
+      JSON.parse(sampleAfterReplacement?.eventHistoryJson ?? '[]').length >= 4
+    );
 
     // Patient sees exactly 1 active lab report with REPORT_READY sample status
     const patientList = await sendRequest(
@@ -1474,6 +1635,67 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientList.body.data.labReportCount, 1);
     assert.equal(patientList.body.data.items[0].sampleStatus, 'REPORT_READY');
     assert.equal(patientList.body.data.items[0].sampleBarcode, 'NA-HBA1C-7701');
+
+    // Dedicated LAB_WALK_IN path: the persisted booking fulfillment mode must
+    // determine collectionMode and the report must follow the same lifecycle gate.
+    const walkInBooking = await prisma.marketplaceBooking.create({
+      data: {
+        idempotencyKey: `idem_walkin_${crypto.randomUUID()}`,
+        patientId: patient.patient.id,
+        bookedByUserId: patient.userId,
+        consentId: mktConsent.id,
+        partnerProfileId: labProfile.id,
+        partnerCategorySnapshot: PartnerCategory.LABORATORY,
+        serviceCatalogId: service.id,
+        availabilitySlotId: slot.id,
+        deliveryMode: ServiceDeliveryMode.CLINIC_OR_FACILITY,
+        startDateTime: slot.slotStartTime,
+        endDateTime: slot.slotEndTime,
+        quotedBasePricePaise: 45000,
+        quotedHomeVisitFeePaise: 0,
+        grossTotalAmountPaise: 45000,
+        appliedCommissionConfigId: commission.id,
+        appliedCommissionBps: 500,
+        appliedHomeVisitCommissionBps: 500,
+        platformServiceCommissionPaise: 2250,
+        platformHomeVisitCommissionPaise: 0,
+        platformCommissionPaise: 2250,
+        partnerServiceSharePaise: 42750,
+        partnerHomeVisitSharePaise: 0,
+        partnerNetPayablePaise: 42750,
+        bookingStatus: MarketplaceBookingStatus.IN_PROGRESS,
+      },
+    });
+    const walkInPath = `/api/v1/partner/lab-bookings/${walkInBooking.id}/sample-status`;
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const response = await sendRequest(baseUrl, 'POST', walkInPath, {
+        token: labUser.token,
+        body: { status, sampleBarcode: 'NA-WALKIN-7702', sampleType: 'BLOOD' },
+      });
+      assert.equal(response.status, 200);
+      assert.equal(response.body.data.collectionMode, 'LAB_WALK_IN');
+    }
+    const walkInReport = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: walkInBooking.id,
+          title: 'Walk-in HbA1c Report',
+          reportDate: '2026-11-23',
+          fileName: 'walkin_hba1c_report.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+          sampleBarcode: 'NA-WALKIN-7702',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(walkInReport.status, 201);
+    assert.equal(walkInReport.body.data.sampleStatus, 'REPORT_READY');
+    assert.equal(walkInReport.body.data.collectionMode, 'LAB_WALK_IN');
   });
 
   it('8. Google Drive OAuth Missing Refresh Token Rejection & Super Admin Storage Health Check', async () => {
