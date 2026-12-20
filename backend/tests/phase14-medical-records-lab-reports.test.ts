@@ -1508,7 +1508,6 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(firstUpload.status, 201);
     assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
     assert.equal(firstUpload.body.data.sampleBarcode, 'NA-HBA1C-7701');
-    const sampleEventsAfterFirstUpload = firstUpload.body.data.sampleTracking?.eventHistory;
     assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
 
     // Duplicate upload with same booking + title/checksum when replaceExisting=false -> 409 CONFLICT
