@@ -29,6 +29,10 @@ const DoctorLiveConsultationSettings = lazy(() =>
   import('../components/DoctorLiveConsultationSettings').then((m) => ({ default: m.DoctorLiveConsultationSettings }))
 );
 
+const DoctorIncomingConsultations = lazy(() =>
+  import('../components/DoctorIncomingConsultations').then((m) => ({ default: m.DoctorIncomingConsultations }))
+);
+
 const LabMasterTestLibrarySection = lazy(() =>
   import('../components/LabMasterTestLibrarySection').then((m) => ({
     default: m.LabMasterTestLibrarySection,
@@ -857,6 +861,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
               {workspace.profile.partnerCategory === 'DOCTOR' && workspace.profile.verificationStatus === 'VERIFIED_APPROVED' && (
                 <Suspense fallback={<div className="card">{t('लाइव परामर्श सेटिंग लोड हो रही है…', 'Loading live consultation settings…')}</div>}>
                   <DoctorLiveConsultationSettings doctorProfileId={workspace.profile.id} />
+                  <DoctorIncomingConsultations />
                 </Suspense>
               )}
 
