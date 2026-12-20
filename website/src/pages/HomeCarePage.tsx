@@ -33,6 +33,8 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
 
   const [serviceType, setServiceType] = useState<HomeCareServiceType>('STAFF_NURSE');
   const [shiftType, setShiftType] = useState<HomeCareShiftType>('MORNING');
+  const [genderPreference, setGenderPreference] = useState<'ANY' | 'FEMALE' | 'MALE'>('ANY');
+  const [familyMemberPresentAtNight, setFamilyMemberPresentAtNight] = useState(false);
   const [serviceDate, setServiceDate] = useState<string>(tomorrowDate);
   const [address, setAddress] = useState<string>('');
   const [landmark, setLandmark] = useState<string>('');
@@ -72,6 +74,16 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
       return;
     }
 
+    if (shiftType === 'NIGHT' && !familyMemberPresentAtNight) {
+      setErrorMsg(
+        t(
+          'रात्रि शिफ्ट के लिए वयस्क परिवार सदस्य की मौजूदगी की पुष्टि आवश्यक है।',
+          'An adult family member must be confirmed present for a night shift.'
+        )
+      );
+      return;
+    }
+
     if (!consentChecked) {
       setErrorMsg(
         t(
@@ -94,6 +106,8 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
       const booking = await patientApi.createHomeCareBooking({
         serviceType,
         shiftType,
+        genderPreference,
+        ...(shiftType === 'NIGHT' ? { familyMemberPresentAtNight } : {}),
         serviceDate,
         address: address.trim(),
         landmark: landmark.trim() || undefined,
@@ -253,6 +267,39 @@ export const HomeCarePage: React.FC<HomeCarePageProps> = ({ onNavigate }) => {
                   </option>
                 </select>
               </div>
+
+              <div className="form-group">
+                <label htmlFor="hc-gender-preference" className="form-label">
+                  {t('नर्स की पसंद (Nurse Gender Preference)', 'Nurse Gender Preference')}
+                </label>
+                <select
+                  id="hc-gender-preference"
+                  className="form-select"
+                  value={genderPreference}
+                  onChange={(e) => setGenderPreference(e.target.value as 'ANY' | 'FEMALE' | 'MALE')}
+                >
+                  <option value="ANY">{t('कोई भी (Any)', 'Any')}</option>
+                  <option value="FEMALE">{t('केवल महिला (Only Female)', 'Only Female')}</option>
+                  <option value="MALE">{t('केवल पुरुष (Only Male)', 'Only Male')}</option>
+                </select>
+              </div>
+              {shiftType === 'NIGHT' && (
+                <div className="form-group" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem' }}>
+                  <input
+                    id="hc-family-present-night"
+                    type="checkbox"
+                    checked={familyMemberPresentAtNight}
+                    onChange={(e) => setFamilyMemberPresentAtNight(e.target.checked)}
+                    style={{ width: 20, height: 20, marginTop: 4 }}
+                  />
+                  <label htmlFor="hc-family-present-night" className="form-label">
+                    {t(
+                      'मैं पुष्टि करता/करती हूँ कि रात्रि सेवा के दौरान एक वयस्क परिवार सदस्य घर पर मौजूद रहेगा।',
+                      'I confirm an adult family member will be present at home during the night shift.'
+                    )}
+                  </label>
+                </div>
+              )}
 
               <div className="grid-2">
                 <div className="form-group">
