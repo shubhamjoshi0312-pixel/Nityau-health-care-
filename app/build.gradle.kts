@@ -58,10 +58,16 @@ android {
         keyPassword = "android"
     }
     create("release") {
-        storeFile = rootProject.file("debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
+        // Release builds must use a dedicated private keystore supplied by CI.
+        // Never fall back to the publicly known Android debug certificate.
+        val releaseStorePath = System.getenv("RELEASE_STORE_FILE")?.trim().orEmpty()
+        val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")?.trim().orEmpty()
+        val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")?.trim().orEmpty()
+        val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")?.trim().orEmpty()
+        if (releaseStorePath.isNotEmpty()) storeFile = file(releaseStorePath)
+        if (releaseStorePassword.isNotEmpty()) storePassword = releaseStorePassword
+        if (releaseKeyAlias.isNotEmpty()) keyAlias = releaseKeyAlias
+        if (releaseKeyPassword.isNotEmpty()) keyPassword = releaseKeyPassword
     }
 }
 
@@ -109,6 +115,29 @@ android {
                 it.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
             }
         }
+    }
+}
+
+// Fail during Gradle configuration, before AGP's release dependency graph
+// (including lintVitalAnalyzeRelease) can run. This keeps the safety check
+// deterministic even on memory-constrained CI runners. Debug builds are unaffected.
+val releaseSigningTasksRequested = gradle.startParameter.taskNames.any { requestedTask ->
+    requestedTask.substringAfterLast(':') in setOf("assembleRelease", "validateSigningRelease")
+}
+if (releaseSigningTasksRequested) {
+    val requiredReleaseSigningSecrets = listOf(
+        "RELEASE_STORE_FILE",
+        "RELEASE_STORE_PASSWORD",
+        "RELEASE_KEY_ALIAS",
+        "RELEASE_KEY_PASSWORD"
+    )
+    val missingReleaseSigningSecrets = requiredReleaseSigningSecrets.filter {
+        System.getenv(it).isNullOrBlank()
+    }
+    if (missingReleaseSigningSecrets.isNotEmpty()) {
+        throw GradleException(
+            "Release signing is blocked: configure dedicated CI secrets: ${missingReleaseSigningSecrets.joinToString()}"
+        )
     }
 }
 

@@ -29,7 +29,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-pr-${{ github.event.pull_request.number || github.ref }}
+  # Isolate runs by commit so a stalled older attempt cannot block verification of a fix.
+  group: android-pr-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -64,6 +65,28 @@ jobs:
       - name: Verify Gradle wrapper
         id: verify_wrapper
         run: ./gradlew --version
+
+      - name: Verify release signing fails closed without private secrets
+        env:
+          RELEASE_STORE_FILE: ''
+          RELEASE_STORE_PASSWORD: ''
+          RELEASE_KEY_ALIAS: ''
+          RELEASE_KEY_PASSWORD: ''
+        run: |
+          set +e
+          output=$(./gradlew --no-daemon :app:assembleRelease 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "ERROR: release signing unexpectedly passed without private signing secrets."
+            exit 1
+          fi
+          if ! printf '%s' "$output" | grep -F "Release signing is blocked: configure dedicated CI secrets" >/dev/null; then
+            echo "ERROR: release signing failed for an unexpected reason."
+            exit 1
+          fi
+          echo "Verified: release signing is blocked when dedicated secrets are absent."
 
       - name: Run Android unit and Robolectric tests
         id: unit_tests
