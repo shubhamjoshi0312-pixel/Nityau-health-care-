@@ -162,7 +162,8 @@ data class RemoteAuthenticatedUser(
   val isActive: Boolean,
   val lastLoginAt: String? = null,
   val createdAt: String = "",
-  val updatedAt: String = ""
+  val updatedAt: String = "",
+  val preferredLocale: String = "hi-IN"
 )
 
 data class RemoteAuthSession(

@@ -328,6 +328,7 @@ model User {
   passwordSalt                          String
   role                                  String
   fullName                              String?
+  preferredLocale                       String                        @default("hi-IN") @db.VarChar(20)
   isActive                              Boolean                       @default(true)
   lastLoginAt                           DateTime?
   patient                               Patient?

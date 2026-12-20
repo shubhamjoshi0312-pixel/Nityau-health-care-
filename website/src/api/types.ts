@@ -43,11 +43,14 @@ export type ConsentPurpose =
   | 'MARKETPLACE_SERVICE_DELIVERY'
   | 'EMERGENCY_CONTACT_DISCLOSURE';
 
+export type PreferredLocale = 'hi-IN' | 'en-IN' | 'hi-Latn-IN' | 'mr-IN' | 'gu-IN' | 'ta-IN' | 'te-IN' | 'bn-IN' | 'pa-IN';
+
 export interface AuthenticatedUser {
   id: string;
   mobile: string;
   fullName: string | null;
   role: UserRole;
+  preferredLocale?: PreferredLocale;
   isActive?: boolean;
   lastLoginAt?: string | null;
   createdAt?: string;
