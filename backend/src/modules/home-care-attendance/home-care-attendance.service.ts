@@ -1,10 +1,13 @@
 import crypto from 'crypto';
-import {
-  AuditAction,
+import type {
   HomeCareAssignmentStatus,
   HomeCareBookingStatus,
   ShiftAttendanceStatus,
 } from '@prisma/client';
+
+const HomeCareAssignmentStatus = { OFFERED: 'OFFERED', ACCEPTED: 'ACCEPTED', IN_PROGRESS: 'IN_PROGRESS', REJECTED: 'REJECTED', COMPLETED: 'COMPLETED' } as const;
+const HomeCareBookingStatus = { ASSIGNED: 'ASSIGNED', IN_PROGRESS: 'IN_PROGRESS', COMPLETED: 'COMPLETED' } as const;
+const ShiftAttendanceStatus = { PENDING_START: 'PENDING_START', IN_PROGRESS: 'IN_PROGRESS', COMPLETED: 'COMPLETED' } as const;
 import {
   prisma,
   isUsingTestAdapter,
@@ -86,7 +89,7 @@ export class HomeCareAttendanceService {
     if (assignment.staffUserId !== staffUserId) {
       await auditService.record({
         actorId: staffUserId,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'HomeCareAttendance',
         resourceId: assignmentId,
         details: { reason: 'CROSS_STAFF_START_OTP_REQUEST_BLOCKED' },
@@ -223,7 +226,7 @@ export class HomeCareAttendanceService {
     if (record.staffUserId !== staffUserId) {
       await auditService.record({
         actorId: staffUserId,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'HomeCareAttendance',
         resourceId: record.id,
         details: { reason: 'CROSS_STAFF_START_OTP_VERIFY_BLOCKED' },
@@ -321,7 +324,7 @@ export class HomeCareAttendanceService {
         await auditService.record(
           {
             actorId: staffUserId,
-            action: AuditAction.HOMECARE_SHIFT_STARTED,
+            action: 'HOMECARE_SHIFT_STARTED',
             resourceType: 'HomeCareAttendance',
             resourceId: att.id,
             details: { assignmentId },
@@ -361,7 +364,7 @@ export class HomeCareAttendanceService {
     if (record.staffUserId !== staffUserId) {
       await auditService.record({
         actorId: staffUserId,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'HomeCareAttendance',
         resourceId: record.id,
         details: { reason: 'CROSS_STAFF_END_OTP_REQUEST_BLOCKED' },
@@ -476,7 +479,7 @@ export class HomeCareAttendanceService {
     if (record.staffUserId !== staffUserId) {
       await auditService.record({
         actorId: staffUserId,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'HomeCareAttendance',
         resourceId: record.id,
         details: { reason: 'CROSS_STAFF_END_OTP_VERIFY_BLOCKED' },
@@ -574,7 +577,7 @@ export class HomeCareAttendanceService {
         await auditService.record(
           {
             actorId: staffUserId,
-            action: AuditAction.HOMECARE_SHIFT_COMPLETED,
+            action: 'HOMECARE_SHIFT_COMPLETED',
             resourceType: 'HomeCareAttendance',
             resourceId: att.id,
             details: { assignmentId },
