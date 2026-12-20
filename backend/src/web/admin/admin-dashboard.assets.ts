@@ -3240,6 +3240,9 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         if (item.verificationStatus !== 'VERIFIED') {
           const approve = el('button', 'btn btn-primary', 'Approve Nurse');
           approve.type = 'button';
+          const registrationCurrent = Boolean(item.registrationAuthority && item.registrationNumberMasked && item.registrationExpiryDate && new Date(item.registrationExpiryDate).getTime() > Date.now());
+          approve.disabled = !(item.hasGovernmentIdDocument && item.hasPoliceVerificationDocument && registrationCurrent && ['ANM', 'GNM', 'BSC_NURSING'].includes(item.qualification));
+          if (approve.disabled) approve.title = 'Required documents, recognized qualification, registration details and current registration expiry must be present before review.';
           approve.addEventListener('click', async () => {
             if (!window.confirm('Confirm that the displayed registration details and both original documents have been checked and are valid?')) return;
             approve.disabled = true;
