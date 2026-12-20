@@ -16,6 +16,8 @@ import { MANUAL_PAYMENT_REFERENCE_REGEX, normalizeManualPaymentReference } from 
 const PINCODE_REGEX = /^[1-9][0-9]{5}$/;
 const UPI_ID_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
 const OTP_REGEX = /^[0-9]{6}$/;
+// Keep the existing reference validation contract for gateway/refund/admin references.
+const UTR_REGEX = MANUAL_PAYMENT_REFERENCE_REGEX;
 
 export const registerPartnerProfileSchema = z
   .object({
