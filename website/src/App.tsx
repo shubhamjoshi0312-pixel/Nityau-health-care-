@@ -33,6 +33,9 @@ const PatientProfilePage = lazy(() =>
 const MedicalRecordsPage = lazy(() =>
   import('./pages/MedicalRecordsPage').then((m) => ({ default: m.MedicalRecordsPage }))
 );
+const DoctorConsultationsPage = lazy(() =>
+  import('./pages/DoctorConsultationsPage').then((m) => ({ default: m.DoctorConsultationsPage }))
+);
 
 function isAppPageRoute(value: unknown): value is AppPageRoute {
   if (!value || typeof value !== 'object' || !('page' in value)) return false;
@@ -45,6 +48,7 @@ function isAppPageRoute(value: unknown): value is AppPageRoute {
     case 'PRIVACY':
     case 'PATIENT_PROFILE':
     case 'MEDICAL_RECORDS':
+    case 'DOCTOR_CONSULTATIONS':
       return true;
     case 'AUTH':
       return route.initialMode === undefined || route.initialMode === 'LOGIN' || route.initialMode === 'REGISTER';
@@ -250,6 +254,7 @@ const AppContent: React.FC = () => {
           }
         >
           {activeRoute.page === 'HOME' && <HomePage onNavigate={handleNavigate} />}
+          {activeRoute.page === 'DOCTOR_CONSULTATIONS' && <DoctorConsultationsPage />}
           {activeRoute.page === 'SERVICE_BOOKING' && (
             <DedicatedBookingPage serviceKey={activeRoute.serviceKey} onNavigate={handleNavigate} />
           )}

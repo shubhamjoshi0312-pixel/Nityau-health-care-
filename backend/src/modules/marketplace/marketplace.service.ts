@@ -3252,6 +3252,13 @@ export class MarketplaceService {
       submitBookingPaymentSchema,
       rawPayload
     );
+    if (input.channelType !== PaymentChannelType.MANUAL_UTR_VERIFIED) {
+      throw new AppError(
+        'Patient-submitted payment references must use the manual UTR verification channel.',
+        400,
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
 
     const existingByIdempotency = await prisma.paymentLedgerEntry.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
@@ -3295,6 +3302,19 @@ export class MarketplaceService {
             gatewaySignatureVerified: false,
             verificationStatus: PaymentVerificationStatus.PENDING,
             submittedByUserId: actor.userId,
+          },
+        });
+        // Reserve the normalized reference globally in the same transaction as the
+        // marketplace ledger row. Rejected claims remain reserved permanently.
+        await tx.manualPaymentReferenceClaim.create({
+          data: {
+            normalizedReference: input.externalReferenceUtr,
+            workflow: 'MARKETPLACE_BOOKING',
+            status: 'PENDING',
+            amountPaise: input.amountPaise,
+            currency: 'INR',
+            submittedByUserId: actor.userId,
+            marketplacePaymentLedgerEntryId: ledgerEntry.id,
           },
         });
         tracker.acquire(
@@ -3418,6 +3438,17 @@ export class MarketplaceService {
             rejectionReason: input.rejectionReason ?? 'Payment UTR rejected by Finance Admin',
           },
         });
+        if (entry.channelType === PaymentChannelType.MANUAL_UTR_VERIFIED) {
+          await tx.manualPaymentReferenceClaim.update({
+            where: { marketplacePaymentLedgerEntryId: entry.id },
+            data: {
+              status: 'REJECTED',
+              reviewedByAdminUserId: adminActor.userId,
+              reviewedAt: updatedEntry.verifiedAt,
+              rejectionReason: updatedEntry.rejectionReason,
+            },
+          });
+        }
 
         const slot = await tx.partnerAvailabilitySlot.findUnique({
           where: { id: booking.availabilitySlotId },
@@ -3470,6 +3501,16 @@ export class MarketplaceService {
           verifiedAt: new Date(),
         },
       });
+      if (entry.channelType === PaymentChannelType.MANUAL_UTR_VERIFIED) {
+        await tx.manualPaymentReferenceClaim.update({
+          where: { marketplacePaymentLedgerEntryId: entry.id },
+          data: {
+            status: 'VERIFIED',
+            reviewedByAdminUserId: adminActor.userId,
+            reviewedAt: updatedEntry.verifiedAt,
+          },
+        });
+      }
 
       // Late payment on an already expired or cancelled booking -> Auto Refund Queue
       if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {

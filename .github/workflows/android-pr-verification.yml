@@ -96,7 +96,7 @@ jobs:
 
       - name: Assemble staging-connected debug APK
         id: assemble_debug
-        if: ${{ always() && steps.verify_wrapper.outcome == 'success' }}
+        if: ${{ success() && steps.unit_tests.outcome == 'success' }}
         env:
           # This is the verified staging API only; production remains unconfigured.
           NITYAAYU_API_BASE_URL: 'https://nityaayu-backend-staging.onrender.com'

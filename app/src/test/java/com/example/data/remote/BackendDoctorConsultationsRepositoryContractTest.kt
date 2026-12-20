@@ -1,0 +1,78 @@
+package com.example.data.remote
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.json.JSONObject
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class BackendDoctorConsultationsRepositoryContractTest {
+  @Test
+  fun `accept is confirmed only by the accepted server state`() {
+    assertTrue(isConfirmedDoctorConsultationAction("accept", "ACCEPTED"))
+    assertFalse(isConfirmedDoctorConsultationAction("accept", "RINGING"))
+    assertFalse(isConfirmedDoctorConsultationAction("accept", "DOCTOR_DECLINED"))
+    assertFalse(isConfirmedDoctorConsultationAction("accept", ""))
+  }
+
+  @Test
+  fun `decline is confirmed only by the declined server state`() {
+    assertTrue(isConfirmedDoctorConsultationAction("decline", "DOCTOR_DECLINED"))
+    assertFalse(isConfirmedDoctorConsultationAction("decline", "RINGING"))
+    assertFalse(isConfirmedDoctorConsultationAction("decline", "ACCEPTED"))
+    assertFalse(isConfirmedDoctorConsultationAction("decline", ""))
+  }
+
+  @Test
+  fun `unknown actions never produce a successful confirmation`() {
+    assertFalse(isConfirmedDoctorConsultationAction("cancel", "ACCEPTED"))
+    assertFalse(isConfirmedDoctorConsultationAction("", "DOCTOR_DECLINED"))
+  }
+  @Test
+  fun `LiveKit credentials require secure endpoint and bounded expiry`() {
+    val credentials = parseLiveKitJoinCredentials(
+      JSONObject()
+        .put("serverUrl", "wss://example.livekit.cloud")
+        .put("participantToken", "short-lived-token")
+        .put("roomName", "consultation-room")
+        .put("expiresInSeconds", 300)
+    )
+    assertTrue(credentials.serverUrl.startsWith("wss://"))
+    assertTrue(credentials.participantToken.isNotBlank())
+    assertTrue(credentials.expiresInSeconds in 1..300)
+  }
+
+  @Test
+  fun `LiveKit credentials reject insecure endpoints`() {
+    val invalid = JSONObject()
+      .put("serverUrl", "http://example.livekit.cloud")
+      .put("participantToken", "short-lived-token")
+      .put("roomName", "consultation-room")
+      .put("expiresInSeconds", 300)
+    var rejected = false
+    try {
+      parseLiveKitJoinCredentials(invalid)
+    } catch (_: IllegalArgumentException) {
+      rejected = true
+    }
+    assertTrue(rejected)
+  }
+
+  @Test
+  fun `LiveKit credentials reject missing token and excessive expiry`() {
+    val invalid = JSONObject()
+      .put("serverUrl", "wss://example.livekit.cloud")
+      .put("participantToken", "")
+      .put("roomName", "consultation-room")
+      .put("expiresInSeconds", 301)
+    var rejected = false
+    try {
+      parseLiveKitJoinCredentials(invalid)
+    } catch (_: IllegalArgumentException) {
+      rejected = true
+    }
+    assertTrue(rejected)
+  }
+}

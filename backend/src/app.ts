@@ -33,6 +33,7 @@ import {
   publicPrivacyRouter,
 } from './modules/privacy/privacy.routes.js';
 import { medicalRecordsRouter } from './modules/medical-records/medical-records.routes.js';
+import { doctorConsultationsRouter } from './modules/doctor-consultations/doctor-consultations.routes.js';
 
 const CLINICAL_STAFF_ROLES = [
   UserRole.STAFF_NURSE,
@@ -108,6 +109,12 @@ export function createApp(): Express {
   app.use(
     ['/api/v1/patient/medical-records', '/api/v1/partner/medical-records/lab-reports'],
     express.json({ limit: '16mb' })
+  );
+
+  // LiveKit signs the exact raw webhook bytes; parse this endpoint before JSON middleware.
+  app.use(
+    '/api/v1/doctors/webhooks/livekit',
+    express.raw({ type: 'application/webhook+json', limit: '1mb' })
   );
 
   app.use(
@@ -222,6 +229,9 @@ export function createApp(): Express {
 
   // 1. Patient Identity, Profile & Consent Routes
   app.use('/api/v1/patient', patientRouter);
+
+  // Doctor discovery and verified doctor live-availability settings.
+  app.use('/api/v1/doctors', doctorConsultationsRouter);
 
   // 2. Patient Home-Care Booking Routes (Patient-Scoped)
   app.post(

@@ -487,6 +487,7 @@ export interface DatabaseClient {
   marketplaceBooking: MarketplaceModelDelegate;
   bookingRescheduleReceipt: MarketplaceModelDelegate;
   paymentLedgerEntry: MarketplaceModelDelegate;
+  manualPaymentReferenceClaim: MarketplaceModelDelegate;
   paymentWebhookEventReceipt: MarketplaceModelDelegate;
   platformRefundReserveAccount: MarketplaceModelDelegate;
   platformRefundReserveLedger: MarketplaceModelDelegate;
@@ -504,6 +505,17 @@ export interface DatabaseClient {
   labSampleTracking: MarketplaceModelDelegate;
   labClinicalReview: MarketplaceModelDelegate;
   patientNotification: MarketplaceModelDelegate;
+  doctorConsultationSettings?: MarketplaceModelDelegate;
+  doctorLiveAvailability?: MarketplaceModelDelegate;
+  doctorAvailabilitySlot?: MarketplaceModelDelegate;
+  doctorConsultation?: MarketplaceModelDelegate;
+  consultationPayment?: MarketplaceModelDelegate;
+  consultationLedgerEntry?: MarketplaceModelDelegate;
+  consultationEvent?: MarketplaceModelDelegate;
+  consultationPrescription?: MarketplaceModelDelegate;
+  consultationPrescriptionItem?: MarketplaceModelDelegate;
+  consultationFollowUpAccess?: MarketplaceModelDelegate;
+  consultationOutboxEvent?: MarketplaceModelDelegate;
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,
     options?: TransactionOptions
@@ -513,7 +525,7 @@ export const DatabaseClient = {};
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface MarketplaceModelDelegate<T = any> {
-  findUnique(args: { where: Record<string, unknown> }): Promise<T | null>;
+  findUnique(args: { where: Record<string, unknown>; include?: Record<string, unknown>; select?: Record<string, unknown> }): Promise<T | null>;
   findFirst(args?: {
     where?: Record<string, unknown>;
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
@@ -523,6 +535,8 @@ export interface MarketplaceModelDelegate<T = any> {
     orderBy?: Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
     take?: number;
     skip?: number;
+    include?: Record<string, unknown>;
+    select?: Record<string, unknown>;
   }): Promise<T[]>;
   create(args: { data: Record<string, unknown> }): Promise<T>;
   update(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<T>;
@@ -752,6 +766,9 @@ export const prisma: DatabaseClient = {
   get paymentLedgerEntry() {
     return getActiveClient().paymentLedgerEntry;
   },
+  get manualPaymentReferenceClaim() {
+    return getActiveClient().manualPaymentReferenceClaim;
+  },
   get paymentWebhookEventReceipt() {
     return getActiveClient().paymentWebhookEventReceipt;
   },
@@ -802,6 +819,39 @@ export const prisma: DatabaseClient = {
   },
   get patientNotification() {
     return getActiveClient().patientNotification;
+  },
+  get doctorConsultationSettings() {
+    return getActiveClient().doctorConsultationSettings;
+  },
+  get doctorLiveAvailability() {
+    return getActiveClient().doctorLiveAvailability;
+  },
+  get doctorAvailabilitySlot() {
+    return getActiveClient().doctorAvailabilitySlot;
+  },
+  get doctorConsultation() {
+    return getActiveClient().doctorConsultation;
+  },
+  get consultationPayment() {
+    return getActiveClient().consultationPayment;
+  },
+  get consultationLedgerEntry() {
+    return getActiveClient().consultationLedgerEntry;
+  },
+  get consultationEvent() {
+    return getActiveClient().consultationEvent;
+  },
+  get consultationPrescription() {
+    return getActiveClient().consultationPrescription;
+  },
+  get consultationPrescriptionItem() {
+    return getActiveClient().consultationPrescriptionItem;
+  },
+  get consultationFollowUpAccess() {
+    return getActiveClient().consultationFollowUpAccess;
+  },
+  get consultationOutboxEvent() {
+    return getActiveClient().consultationOutboxEvent;
   },
   $transaction<T>(
     fn: (tx: DatabaseClient) => Promise<T>,

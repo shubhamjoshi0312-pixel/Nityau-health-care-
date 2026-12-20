@@ -25,6 +25,14 @@ const LabPartnerDashboard = lazy(() =>
   import('../components/LabPartnerDashboard').then((m) => ({ default: m.LabPartnerDashboard }))
 );
 
+const DoctorLiveConsultationSettings = lazy(() =>
+  import('../components/DoctorLiveConsultationSettings').then((m) => ({ default: m.DoctorLiveConsultationSettings }))
+);
+
+const DoctorIncomingConsultations = lazy(() =>
+  import('../components/DoctorIncomingConsultations').then((m) => ({ default: m.DoctorIncomingConsultations }))
+);
+
 const LabMasterTestLibrarySection = lazy(() =>
   import('../components/LabMasterTestLibrarySection').then((m) => ({
     default: m.LabMasterTestLibrarySection,
@@ -826,8 +834,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
                         <span className={`badge ${workspace.profile.isAcceptingBookings ? 'badge-verified' : 'badge-warning'}`}>
                           {workspace.profile.isAcceptingBookings
-                            ? t('ऑनलाइन • नई बुकिंग चालू', 'ONLINE • Accepting bookings')
-                            : t('ऑफलाइन • नई बुकिंग बंद', 'OFFLINE • Bookings paused')}
+                            ? t('अपॉइंटमेंट बुकिंग चालू', 'Appointment bookings enabled')
+                            : t('अपॉइंटमेंट बुकिंग बंद', 'Appointment bookings paused')}
                         </span>
                         <button
                           type="button"
@@ -843,12 +851,19 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                               : t('ऑनलाइन जाएँ', 'Go Online')}
                         </button>
                         <span style={{ width: '100%', fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
-                          {t('ऑनलाइन का अर्थ है नई कंसल्टेशन बुकिंग स्वीकार करना; पहले से तय अपॉइंटमेंट रद्द नहीं होंगी।', 'Online means accepting new consultation bookings; existing confirmed appointments are not cancelled.')}
+                          {t('यह सामान्य अपॉइंटमेंट बुकिंग की सेटिंग है। लाइव वीडियो/ऑडियो परामर्श की स्थिति नीचे अलग से नियंत्रित होती है।', 'This controls regular appointment bookings. Live video/audio consultation availability is managed separately below.')}
                         </span>
                       </div>
                     )}
                 </div>
               </div>
+
+              {workspace.profile.partnerCategory === 'DOCTOR' && workspace.profile.verificationStatus === 'VERIFIED_APPROVED' && (
+                <Suspense fallback={<div className="card">{t('लाइव परामर्श सेटिंग लोड हो रही है…', 'Loading live consultation settings…')}</div>}>
+                  <DoctorLiveConsultationSettings doctorProfileId={workspace.profile.id} />
+                  <DoctorIncomingConsultations />
+                </Suspense>
+              )}
 
               {(user.role === 'LAB' ||
                 workspace.profile.partnerCategory === 'LABORATORY' ||
