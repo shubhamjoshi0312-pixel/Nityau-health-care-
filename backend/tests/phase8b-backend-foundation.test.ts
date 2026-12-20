@@ -651,6 +651,20 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     assert.strictEqual(afternoonAvailRes.body.data.startDateTime, afternoonRes.body.data.startDateTime);
     assert.strictEqual(afternoonAvailRes.body.data.endDateTime, afternoonRes.body.data.endDateTime);
 
+    const nightMissingFamilyRes = await request(app)
+      .post('/api/v1/patient/home-care/bookings')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        serviceType: 'CRITICAL_CARE_NURSE',
+        shiftType: 'NIGHT',
+        serviceDate: '2027-10-20',
+        address: '10 MI Road',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      });
+    assert.strictEqual(nightMissingFamilyRes.status, 422);
+
     const nightRes = await request(app)
       .post('/api/v1/patient/home-care/bookings')
       .set('Authorization', `Bearer ${patToken}`)
@@ -658,6 +672,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
         serviceType: 'CRITICAL_CARE_NURSE',
         shiftType: 'NIGHT',
         familyMemberPresentAtNight: true,
+        genderPreference: 'FEMALE',
         serviceDate: '2027-10-20',
         address: '10 MI Road',
         city: 'Jaipur',
@@ -665,6 +680,8 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
         pincode: '302001',
       });
     assert.strictEqual(nightRes.status, 201);
+    assert.strictEqual(nightRes.body.data.genderPreference, 'FEMALE');
+    assert.strictEqual(nightRes.body.data.familyMemberPresentAtNight, true);
     assert.strictEqual(nightRes.body.data.startDateTime, '2027-10-20T14:30:00.000Z');
     assert.strictEqual(nightRes.body.data.endDateTime, '2027-10-21T02:30:00.000Z');
     assert.strictEqual(nightRes.body.data.shiftDisplay.durationHours, 12);
