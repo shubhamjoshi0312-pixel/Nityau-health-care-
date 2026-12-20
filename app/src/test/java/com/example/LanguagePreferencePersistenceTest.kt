@@ -34,8 +34,10 @@ class LanguagePreferencePersistenceTest {
   }
 
   @After
-  fun tearDown() = runBlocking {
-    context.appPreferencesDataStore.edit { it.clear() }
+  fun tearDown() {
+    runBlocking {
+      context.appPreferencesDataStore.edit { it.clear() }
+    }
   }
 
   @Test
