@@ -50,10 +50,21 @@ export function matchesConsultationIdempotencyReplay(
 }
 
 export function canJoinConsultationRoom(
-  consultation: { patientId: string; doctorUserId: string; status: string },
+  consultation: {
+    patientId: string;
+    doctorUserId: string;
+    status: string;
+    payments?: Array<{ status: string }>;
+  },
   actor: { id: string; role: UserRole }
 ): boolean {
   if (!['ACCEPTED', 'CONNECTING', 'IN_PROGRESS'].includes(consultation.status)) return false;
+  // Fail closed: a room token requires a server-recorded authorized/captured payment.
+  // A client-submitted UTR or a PAYMENT_PENDING record is not payment verification.
+  const paymentVerified = consultation.payments?.some((payment) =>
+    ['AUTHORIZED', 'CAPTURED'].includes(payment.status)
+  ) === true;
+  if (!paymentVerified) return false;
   if (actor.role === UserRole.PATIENT) return consultation.patientId === actor.id;
   if (actor.role === UserRole.DOCTOR) return consultation.doctorUserId === actor.id;
   return false;
@@ -535,6 +546,7 @@ doctorConsultationsRouter.post(
     try {
       const consultation = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
         where: { id: String(req.params.consultationId) },
+        include: { payments: { select: { status: true } } },
       }) as any;
       // Consultation.patientId references Patient.id, not User.id. Resolve the
       // authenticated patient account to its patient profile before authorization.
