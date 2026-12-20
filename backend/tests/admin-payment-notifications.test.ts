@@ -59,7 +59,7 @@ describe('Admin payment notification access and state', () => {
     const paymentItems = items.filter((item) => item.category === 'PAYMENT_VERIFICATION');
     assert.equal(paymentItems.length, 1);
     assert.equal(paymentItems[0].id, 'notif_payment_verify_payment-pending');
-    assert.match(paymentItems[0].message, /UTR UTR-PENDING-001/);
+    assert.match(paymentItems[0].message, /with UTR UTR-PENDING-001/);
     assert.match(paymentItems[0].message, /manual bank-credit verification/);
   });
 
