@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { marketplaceApi } from '../api/marketplace.api';
 import { patientApi } from '../api/patient.api';
+import { patientMedicalRecordsApi, type PatientLabSampleTracking } from '../api/patientMedicalRecords.api';
 import type {
   HomeCareBookingRecord,
   MarketplaceBookingRecord,
@@ -21,6 +22,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
 
   const [marketplaceBookings, setMarketplaceBookings] = useState<MarketplaceBookingRecord[]>([]);
   const [homeCareBookings, setHomeCareBookings] = useState<HomeCareBookingRecord[]>([]);
+  const [sampleTrackings, setSampleTrackings] = useState<PatientLabSampleTracking[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -43,6 +45,13 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       ]);
       setMarketplaceBookings(mkt);
       setHomeCareBookings(hc);
+      // Tracking is supplementary: a tracking API outage must not hide the patient's bookings.
+      try {
+        const tracking = await patientMedicalRecordsApi.listSampleTrackings();
+        setSampleTrackings(tracking);
+      } catch {
+        // Preserve the last successful tracking snapshot and keep bookings usable.
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
@@ -62,6 +71,27 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
   useEffect(() => {
     void loadAllBookings();
   }, [loadAllBookings]);
+
+  useEffect(() => {
+    if (!user || user.role !== 'PATIENT') return;
+    let active = true;
+    let timeoutId: number | undefined;
+    const refreshTracking = async () => {
+      try {
+        const rows = await patientMedicalRecordsApi.listSampleTrackings();
+        if (active) setSampleTrackings(rows);
+      } catch {
+        // Keep the last successfully loaded tracking state visible during temporary network failures.
+      } finally {
+        if (active) timeoutId = window.setTimeout(() => void refreshTracking(), 30_000);
+      }
+    };
+    timeoutId = window.setTimeout(() => void refreshTracking(), 30_000);
+    return () => {
+      active = false;
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    };
+  }, [user?.id, user?.role]);
 
   const handleSubmitUtr = async (booking: MarketplaceBookingRecord) => {
     const rawUtr = (utrInputs[booking.id] || '').trim().toUpperCase();
@@ -259,6 +289,41 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             <div className="alert alert-success" role="status">
               {actionSuccess}
             </div>
+          )}
+
+          {sampleTrackings.length > 0 && (
+            <section className="card" aria-labelledby="booking-lab-progress-heading" style={{ marginBottom: '2rem' }}>
+              <h2 id="booking-lab-progress-heading" style={{ fontSize: '1.2rem', marginTop: 0 }}>
+                {t('लैब सैंपल की प्रगति', 'Lab Sample Progress')}
+              </h2>
+              <p style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.88rem' }}>
+                {t('यह जानकारी हर 30 सेकंड में अपने-आप अपडेट होती है।', 'This information refreshes automatically every 30 seconds.')}
+              </p>
+              <div style={{ display: 'grid', gap: '0.85rem' }}>
+                {sampleTrackings.map((sample) => (
+                  <article key={sample.id} style={{ border: '1px solid var(--nitya-border)', borderRadius: '0.75rem', padding: '0.85rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+                      <strong>{sample.status.replaceAll('_', ' ')}</strong>
+                      <span className="badge badge-verified">{sample.sampleBarcode}</span>
+                    </div>
+                    {sample.collectorName && (
+                      <p style={{ margin: '0.4rem 0 0', color: 'var(--nitya-text-secondary)', fontSize: '0.9rem' }}>
+                        {t('कलेक्टर', 'Collector')}: {sample.collectorName}{sample.collectorMobile ? ` • ${sample.collectorMobile}` : ''}
+                      </p>
+                    )}
+                    <ol style={{ margin: '0.65rem 0 0', paddingLeft: '1.2rem', display: 'grid', gap: '0.35rem' }}>
+                      {sample.eventHistory.slice(-5).reverse().map((event) => (
+                        <li key={event.id} style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.85rem' }}>
+                          <strong>{event.status.replaceAll('_', ' ')}</strong>
+                          <span style={{ display: 'block', color: 'var(--nitya-text-muted)', fontSize: '0.78rem' }}>{new Date(event.timestamp).toLocaleString()}</span>
+                          {event.reason && <span>{event.reason}</span>}
+                        </li>
+                      ))}
+                    </ol>
+                  </article>
+                ))}
+              </div>
+            </section>
           )}
 
           {/* Section 1: Marketplace Bookings */}
