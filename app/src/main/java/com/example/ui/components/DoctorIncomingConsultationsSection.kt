@@ -88,12 +88,16 @@ fun DoctorIncomingConsultationsSection(
       val result = if (accept) repository.accept(id) else repository.decline(id)
       when (result) {
         is BackendApiResult.Success -> {
-          notice = if (accept) {
-            if (isHindi) "अनुरोध स्वीकार हुआ। सुरक्षित कॉल स्क्रीन अभी उपलब्ध नहीं है।" else "Request accepted. The secure call screen is not available yet."
+          if (result.data) {
+            notice = if (accept) {
+              if (isHindi) "अनुरोध स्वीकार हुआ। सुरक्षित कॉल स्क्रीन अभी उपलब्ध नहीं है।" else "Request accepted. The secure call screen is not available yet."
+            } else {
+              if (isHindi) "अनुरोध अस्वीकार किया गया।" else "Request declined."
+            }
+            load()
           } else {
-            if (isHindi) "अनुरोध अस्वीकार किया गया।" else "Request declined."
+            error = if (isHindi) "सर्वर ने अनुरोध की पुष्टि नहीं की। सूची रीफ्रेश करें।" else "The server did not confirm the requested change. Refresh the list."
           }
-          load()
         }
         is BackendApiResult.Unauthorized -> { error = if (isHindi) result.messageHi else result.messageEn; onSessionExpired() }
         is BackendApiResult.OfflineMode -> error = if (isHindi) result.messageHi else result.messageEn
