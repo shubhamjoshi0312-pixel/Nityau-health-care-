@@ -1116,6 +1116,8 @@ doctorConsultationsRouter.post(
             doctorProfileId: profile.id,
             doctorUserId: req.user!.id,
             status: 'RINGING',
+            // A request that has already timed out cannot be reclassified as a decline.
+            ringExpiresAt: { gt: now },
           },
           data: {
             status: 'DOCTOR_DECLINED',
