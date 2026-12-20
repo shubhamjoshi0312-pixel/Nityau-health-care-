@@ -984,20 +984,20 @@ class Phase1ANavigationTest {
     )
     assertEquals("Closing Edit Profile dialog via Back must never log out", 0, logoutCount)
 
-    // 8B. Open Voice Assistant Modal -> Back closes only the modal
+    // 8B. Open HridU Guide Modal -> Back closes only the modal
     composeRule.onNodeWithTag("portal_voice_btn").assertIsDisplayed().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithText("AYUVDWAR Voice Assistant").assertIsDisplayed()
+    composeRule.onNodeWithText("HridU • Your guide").assertIsDisplayed()
 
     composeRule.runOnUiThread {
       composeRule.activity.onBackPressedDispatcher.onBackPressed()
     }
     composeRule.waitForIdle()
     assertTrue(
-      "Back press must close Voice Assistant dialog",
-      composeRule.onAllNodesWithText("AYUVDWAR Voice Assistant").fetchSemanticsNodes().isEmpty()
+      "Back press must close HridU guide dialog",
+      composeRule.onAllNodesWithText("HridU • Your guide").fetchSemanticsNodes().isEmpty()
     )
-    assertEquals("Closing Voice Assistant dialog via Back must never log out", 0, logoutCount)
+    assertEquals("Closing HridU guide dialog via Back must never log out", 0, logoutCount)
   }
 
   @Test
