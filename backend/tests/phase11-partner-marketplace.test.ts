@@ -309,6 +309,56 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     };
   }
 
+  it('Payment idempotency replay cannot disclose another patient payment entry', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.DOCTOR });
+    const owner = await seedPatientWithConsent('PAYOWNER');
+    const otherPatient = await seedPatientWithConsent('PAYOTHER');
+
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: owner.token,
+        body: {
+          idempotencyKey: 'booking-payment-idem-owner',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: '45 Vaishali Nagar, Jaipur',
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+
+    const paymentBody = {
+      idempotencyKey: 'payment-idem-owner-001',
+      amountPaise: bookingRes.body.data.grossTotalAmountPaise,
+      channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+      externalReferenceUtr: 'UTR-IDEMPOTENCY-OWNER',
+    };
+    const paymentRes = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      { token: owner.token, body: paymentBody }
+    );
+    assert.equal(paymentRes.status, 201);
+
+    const unauthorizedReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+      { token: otherPatient.token, body: paymentBody }
+    );
+    assert.equal(unauthorizedReplay.status, 403);
+    assert.equal(
+      unauthorizedReplay.body.error.code,
+      'INSUFFICIENT_PERMISSIONS'
+    );
+  });
+
   it('0b. Video consultation and medicine delivery modes enforce partner-category eligibility', async () => {
     const doctorSetup = await seedVerifiedPartnerWithServiceAndSlot({ role: UserRole.DOCTOR });
     const allowedVideo = await sendRequest(
@@ -2305,4 +2355,3 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(financeOverviewRes.body.data.bookings[0].completionOtpForPatient, undefined);
   });
 });
-

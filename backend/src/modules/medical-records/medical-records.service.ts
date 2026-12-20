@@ -2036,7 +2036,76 @@ export class MedicalRecordsService {
   // 4. DOCTOR / PROVIDER ACCESS TO SHARED PATIENT RECORDS
   // ==========================================================================
 
-  async listRecordsSharedWithProvider(userId: string, role: UserRole) {
+  private async isCurrentShareRecipientEligible(
+    share: Record<string, any>,
+    userId: string,
+    role: UserRole,
+    trace?: RequestTraceContext
+  ): Promise<boolean> {
+    const expectedCategoryByRole: Partial<Record<UserRole, PartnerCategory>> = {
+      [UserRole.DOCTOR]: PartnerCategory.DOCTOR,
+      [UserRole.LAB]: PartnerCategory.LABORATORY,
+      [UserRole.PHLEBOTOMIST]: PartnerCategory.PHLEBOTOMIST,
+      [UserRole.HOSPITAL]: PartnerCategory.HOSPITAL_PARTNER,
+      [UserRole.PHARMACY]: PartnerCategory.PHARMACY,
+      [UserRole.DELIVERY]: PartnerCategory.DELIVERY_PARTNER,
+      [UserRole.STAFF_NURSE]: PartnerCategory.STAFF_NURSE,
+      [UserRole.GDA]: PartnerCategory.GDA_CAREGIVER,
+      [UserRole.CRITICAL_CARE_NURSE]: PartnerCategory.CRITICAL_CARE_NURSE,
+      [UserRole.ICU_NURSE]: PartnerCategory.ICU_NURSE,
+      [UserRole.PHYSIOTHERAPIST]: PartnerCategory.PHYSIOTHERAPIST,
+    };
+
+    const profile = share.recipientPartnerProfileId
+      ? await prisma.partnerProfile.findUnique({
+          where: { id: share.recipientPartnerProfileId },
+        })
+      : null;
+
+    let denialReason: string | null = null;
+    if (!profile) {
+      denialReason = 'Recipient partner profile no longer exists';
+    } else if (
+      profile.userId !== userId ||
+      share.recipientUserId !== userId
+    ) {
+      denialReason = 'Recipient partner profile no longer belongs to the authenticated user';
+    } else if (
+      !expectedCategoryByRole[role] ||
+      profile.partnerCategory !== expectedCategoryByRole[role] ||
+      share.recipientCategory !== profile.partnerCategory
+    ) {
+      denialReason = 'Recipient partner category does not match the authenticated role and original share';
+    } else if (
+      profile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
+    ) {
+      denialReason = 'Recipient partner profile is not currently VERIFIED_APPROVED';
+    }
+
+    if (!denialReason) return true;
+
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+      resourceType: 'MedicalDocumentShare',
+      resourceId: String(share.id),
+      ipAddress: trace?.ipAddress,
+      userAgent: trace?.userAgent,
+      details: {
+        reason: 'Stale medical-record share blocked after recipient eligibility revalidation',
+        denialReason,
+        recipientPartnerProfileId: share.recipientPartnerProfileId ?? null,
+        authenticatedRole: role,
+      },
+    });
+    return false;
+  }
+
+  async listRecordsSharedWithProvider(
+    userId: string,
+    role: UserRole,
+    trace?: RequestTraceContext
+  ) {
     this.assertNotFinanceAdmin(role);
 
     const shares = await prisma.medicalDocumentShare.findMany({
@@ -2063,11 +2132,25 @@ export class MedicalRecordsService {
       };
     }
 
+    const eligibleShares = [];
+    for (const share of validShares) {
+      if (await this.isCurrentShareRecipientEligible(share, userId, role, trace)) {
+        eligibleShares.push(share);
+      }
+    }
+
+    if (eligibleShares.length === 0) {
+      return {
+        totalActiveCount: 0,
+        items: [],
+      };
+    }
+
     const docIds = Array.from(
-      new Set(validShares.map((s) => String(s.documentId)).filter(Boolean))
+      new Set(eligibleShares.map((s) => String(s.documentId)).filter(Boolean))
     );
     const patientIds = Array.from(
-      new Set(validShares.map((s) => String(s.patientId)).filter(Boolean))
+      new Set(eligibleShares.map((s) => String(s.patientId)).filter(Boolean))
     );
 
     const [docsList, patientsList] = await Promise.all([
@@ -2090,7 +2173,7 @@ export class MedicalRecordsService {
     );
 
     const activeItems = [];
-    for (const share of validShares) {
+    for (const share of eligibleShares) {
       const doc = docById.get(String(share.documentId));
       if (!doc || doc.status !== MedicalDocumentStatus.ACTIVE) continue;
 
@@ -2217,6 +2300,14 @@ export class MedicalRecordsService {
       throw new AppError(
         ErrorCodes.INSUFFICIENT_PERMISSIONS,
         'This shared medical record permission has expired.',
+        403
+      );
+    }
+
+    if (!(await this.isCurrentShareRecipientEligible(share, userId, role, trace))) {
+      throw new AppError(
+        ErrorCodes.INSUFFICIENT_PERMISSIONS,
+        'Access denied: Your healthcare partner profile is no longer eligible to access this shared medical record.',
         403
       );
     }

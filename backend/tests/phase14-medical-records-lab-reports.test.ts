@@ -932,6 +932,109 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       VALID_SAMPLE_PDF_BASE64
     );
 
+    // Existing shares are invalidated immediately when the recipient is suspended.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: { verificationStatus: PartnerVerificationStatus.SUSPENDED },
+    });
+    const listWhileSuspended = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/medical-records/shared-with-me',
+      { token: doctorUser.token }
+    );
+    assert.equal(listWhileSuspended.status, 200);
+    assert.equal(listWhileSuspended.body.data.totalActiveCount, 0);
+    const downloadWhileSuspended = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadWhileSuspended.status, 403);
+
+    // Pending/unapproved profiles are also denied.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: { verificationStatus: PartnerVerificationStatus.PENDING_ADMIN_REVIEW },
+    });
+    const downloadWhilePending = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadWhilePending.status, 403);
+
+    // A deactivated user account is rejected by authentication before the
+    // medical-record service is reached; this is distinct from partner-profile
+    // verification and must return 401.
+    await prisma.user.update({
+      where: { id: doctorUser.userId },
+      data: { isActive: false },
+    });
+    const downloadWithInactiveAccount = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadWithInactiveAccount.status, 401);
+
+    // Restore the account after the authentication-layer check.
+    await prisma.user.update({
+      where: { id: doctorUser.userId },
+      data: { isActive: true },
+    });
+
+    // A profile attached to a different user cannot inherit the old share.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: { userId: otherDoctorUser.userId },
+    });
+    const downloadAfterUserMismatch = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadAfterUserMismatch.status, 403);
+
+    // A doctor role cannot use a profile whose current category is Laboratory.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: { userId: doctorUser.userId, partnerCategory: PartnerCategory.LABORATORY },
+    });
+    const downloadAfterCategoryMismatch = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadAfterCategoryMismatch.status, 403);
+
+    // Restore a valid profile so the remaining revoke/expiry checks test their own conditions.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: {
+        userId: doctorUser.userId,
+        partnerCategory: PartnerCategory.DOCTOR,
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+      },
+    });
+
+    const blockedShareAudits = await prisma.auditLog.findMany({
+      where: {
+        resourceType: 'MedicalDocumentShare',
+        resourceId: shareId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+      },
+    });
+    assert.ok(
+      blockedShareAudits.length >= 4,
+      'Suspended, unapproved, mismatched-user and mismatched-category attempts must be audited'
+    );
+
     // Another doctor who was NOT granted the share is blocked with 403
     const wrongDoctorRes = await sendRequest(
       baseUrl,

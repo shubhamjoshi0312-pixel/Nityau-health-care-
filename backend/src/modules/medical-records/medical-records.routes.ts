@@ -12,7 +12,6 @@ import { notifyPatientForMarketplaceBooking } from '../patient/patient-notificat
 export const medicalRecordsRouter = Router();
 
 const PARTNER_LAB_AND_PROVIDER_ROLES: UserRole[] = [
-  UserRole.PATIENT,
   UserRole.DOCTOR,
   UserRole.LAB,
   UserRole.PHLEBOTOMIST,
@@ -413,7 +412,11 @@ medicalRecordsRouter.get(
     try {
       const result = await medicalRecordsService.listRecordsSharedWithProvider(
         req.user!.id,
-        req.user!.role
+        req.user!.role,
+        {
+          ipAddress: req.ip || req.socket?.remoteAddress,
+          userAgent: req.get('user-agent'),
+        }
       );
       sendSuccess(res, result);
     } catch (err) {

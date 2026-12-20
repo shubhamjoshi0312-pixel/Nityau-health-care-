@@ -1,0 +1,157 @@
+name: HridU AI — Safe Code Review
+
+on:
+  # Only owner-controlled updates to this dedicated feature branch trigger AI.
+  # PRs and fork content are deliberately not processed automatically.
+  push:
+    branches:
+      - feature/hridu-ai-dev-assistant
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hridu-ai-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hridu-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HRIDU_GEMINI_KEY_AVAILABLE: ${{ secrets.GEMINI_API_KEY != '' }}
+      GEMINI_CLI_TRUST_WORKSPACE: "true"
+
+    steps:
+      - name: Stop clearly when Gemini credential is missing
+        if: env.HRIDU_GEMINI_KEY_AVAILABLE != 'true'
+        run: |
+          echo "::error::HridU AI cannot run because the encrypted Actions secret GEMINI_API_KEY is not configured."
+          exit 1
+
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run HridU AI read-only review
+        id: hridu
+        uses: google-github-actions/run-gemini-cli@v0.1.22
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: gemini-3.5-flash-lite
+          prompt: |
+            You are HridU AI, AYUVDWAR's read-only engineering reviewer.
+            Review the checked-out feature branch and the repository's current code.
+            Read GEMINI.md first. Do not claim to have compared against main
+            or reviewed a diff unless that information is available in files.
+
+            Use only the read-only tools explicitly allowed in settings.
+            Do not execute shell commands, run scripts, install packages, access
+            network services, inspect environment variables, or read secret files.
+            Do not edit files, create commits, post comments, approve or merge PRs,
+            deploy, run migrations, or access production systems.
+
+            Review correctness, authorization, privacy, consent, encryption,
+            medical workflow safety, payments, data integrity, error handling,
+            accessibility, and regression risks. Use synthetic examples only.
+
+            Evidence and completeness requirements:
+            - Read the relevant implementation before making each finding.
+            - For EVERY reviewed security/control area, provide an evidence matrix
+              row with exact repository-relative file path, line range, observed
+              code behavior, and why that evidence supports the assessment.
+            - Add a separate "## Exact source excerpts" section. For every material
+              claim, include a short verbatim code excerpt in a fenced code block,
+              with its exact path and line range immediately above it. Excerpts must
+              be copied from files actually read; never reconstruct or invent code.
+            - If you cannot supply exact excerpts for a material claim, mark the
+              report INCOMPLETE. Filenames, headings, comments, and line ranges alone
+              are not evidence.
+            - Every finding must include path, exact line range, observed behavior,
+              impact, severity, and practical remediation. Do not invent lines.
+            - For "no issue found", cite the exact code path/condition inspected
+              and explain what threat/control it addresses. Do not infer safety
+              from names, comments, or a narrow sample.
+            - Separate verified findings, questions/assumptions, and unreviewed
+              areas. Explicitly list files and areas actually read.
+            - Never write "Critical / None Found" or equivalent severity-free
+              reassurance. Do not turn absence of observed findings into a claim
+              that a security area is safe.
+            - Never claim "no Critical/High issues" or that the codebase is safe
+              unless the scope is sufficient and each claim has code evidence.
+            - For authentication, explicitly inspect what happens when the database
+              is connected but the token subject has no matching user row.
+            - For encryption, inspect the actual key derivation and fallback order;
+              distinguish a dedicated encryption key from reuse of JWT secrets.
+            - For medical-record role isolation, trace each sensitive service method
+              and route to the role check; a private guard's existence alone does not
+              prove all routes invoke it.
+            - For marketplace claims, inspect executable methods and their call paths;
+              imports, enum lists, comments, and the first 150 lines are not proof.
+            - Do not claim Android files were inspected unless you name the exact
+              files and cite their relevant source excerpts.
+            - Do not claim tests ran. List tests not run and why.
+            - Begin the report with exactly one line:
+              "Review quality: COMPLETE" or "Review quality: INCOMPLETE".
+              Use COMPLETE only if all material claims have precise code evidence;
+              otherwise use INCOMPLETE.
+            - Use these exact section headings:
+              "## Scope and evidence matrix"
+              "## Exact source excerpts"
+              "## Verified findings"
+              "## Unreviewed areas and limitations"
+              "## Tests"
+            - A successful CLI exit is not proof of a complete review.
+
+          settings: |
+            {
+              "coreTools": [
+                "ReadFileTool",
+                "ReadManyFilesTool",
+                "FindFilesTool",
+                "SearchTextTool",
+                "ListDirectoryTool"
+              ]
+            }
+
+      - name: Enforce evidence-backed review quality
+        if: always()
+        env:
+          HRIDU_SUMMARY: ${{ steps.hridu.outputs.summary }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${HRIDU_SUMMARY}" ]]; then
+            echo "::error::HridU produced no review summary."
+            exit 1
+          fi
+          if ! grep -Fxq "Review quality: COMPLETE" <<< "${HRIDU_SUMMARY}"; then
+            echo "::error::HridU review is INCOMPLETE or missing its explicit quality declaration."
+            exit 1
+          fi
+          for heading in             "## Scope and evidence matrix"             "## Exact source excerpts"             "## Verified findings"             "## Unreviewed areas and limitations"             "## Tests"; do
+            if ! grep -Fq "${heading}" <<< "${HRIDU_SUMMARY}"; then
+              echo "::error::HridU review is missing required section: ${heading}"
+              exit 1
+            fi
+          done
+          if grep -Eiq "Critical[[:space:]]*/[[:space:]]*None Found|No Critical/High issues|codebase is safe" <<< "${HRIDU_SUMMARY}"; then
+            echo "::error::HridU used prohibited unsupported safety-reassurance language."
+            exit 1
+          fi
+          excerpt_count=$(awk '/^```/{n++} END{print n+0}' <<< "${HRIDU_SUMMARY}")
+          if (( excerpt_count < 10 )); then
+            echo "::error::HridU must provide at least five fenced exact source excerpts (opening and closing fences)."
+            exit 1
+          fi
+
+      - name: Publish review summary in the Actions run
+        if: always() && steps.hridu.outputs.summary != ''
+        env:
+          HRIDU_SUMMARY: ${{ steps.hridu.outputs.summary }}
+        run: |
+          {
+            echo "## HridU AI Review"
+            echo
+            printf '%s\\n' "$HRIDU_SUMMARY"
+          } >> "$GITHUB_STEP_SUMMARY"

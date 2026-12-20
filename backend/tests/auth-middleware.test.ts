@@ -11,7 +11,7 @@ import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { sendSuccess } from '../src/common/utils/response.util.js';
 import { AuthenticatedRequest } from '../src/common/types/common.types.js';
 import { env } from '../src/config/env.js';
-import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
+import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 
 describe('Auth & RBAC Middleware Foundation', () => {
@@ -137,7 +137,33 @@ describe('Auth & RBAC Middleware Foundation', () => {
     assert.strictEqual(res.body.error.code, 'INVALID_TOKEN');
   });
 
+  test('Rejects a validly signed token when its database user no longer exists', async () => {
+    const token = cryptoUtil.signAccessToken({
+      userId: 'deleted-user-999',
+      mobile: '9800099999',
+      role: UserRole.PATIENT,
+    });
+
+    const res = await request(app)
+      .get('/protected-me')
+      .set('Authorization', `Bearer ${token}`);
+
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.success, false);
+    assert.strictEqual(res.body.error.code, 'UNAUTHORIZED');
+  });
+
   test('Accepts valid Bearer token for authenticated route', async () => {
+    await prisma.user.create({
+      data: {
+        id: 'test-user-123',
+        mobile: '9800011122',
+        passwordHash: 'test-password-hash',
+        passwordSalt: 'test-password-salt',
+        role: UserRole.PATIENT,
+        isActive: true,
+      },
+    });
     const token = cryptoUtil.signAccessToken({
       userId: 'test-user-123',
       mobile: '9800011122',
@@ -156,6 +182,16 @@ describe('Auth & RBAC Middleware Foundation', () => {
   });
 
   test('Rejects request with 403 when user lacks required role (PATIENT accessing nurse area)', async () => {
+    await prisma.user.create({
+      data: {
+        id: 'patient-456',
+        mobile: '9811122233',
+        passwordHash: 'test-password-hash',
+        passwordSalt: 'test-password-salt',
+        role: UserRole.PATIENT,
+        isActive: true,
+      },
+    });
     const patientToken = cryptoUtil.signAccessToken({
       userId: 'patient-456',
       mobile: '9811122233',
@@ -173,6 +209,16 @@ describe('Auth & RBAC Middleware Foundation', () => {
   });
 
   test('Allows request with 200 when user has permitted role (STAFF_NURSE accessing nurse area)', async () => {
+    await prisma.user.create({
+      data: {
+        id: 'nurse-789',
+        mobile: '9822233344',
+        passwordHash: 'test-password-hash',
+        passwordSalt: 'test-password-salt',
+        role: UserRole.STAFF_NURSE,
+        isActive: true,
+      },
+    });
     const nurseToken = cryptoUtil.signAccessToken({
       userId: 'nurse-789',
       mobile: '9822233344',

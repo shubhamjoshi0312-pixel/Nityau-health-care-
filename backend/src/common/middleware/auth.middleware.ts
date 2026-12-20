@@ -105,8 +105,17 @@ export const authenticateToken = async (
       const existingUser = await prisma.user.findUnique({
         where: { id: resolvedId },
       });
-      if (existingUser) {
-        if (!existingUser.isActive) {
+      if (!existingUser) {
+        if (authSource === 'COOKIE') {
+          clearAuthSessionCookies(res, req);
+        }
+        next(
+          AppError.unauthorized('User account not found', ErrorCodes.UNAUTHORIZED)
+        );
+        return;
+      }
+
+      if (!existingUser.isActive) {
           if (authSource === 'COOKIE') {
             clearAuthSessionCookies(res, req);
           }
@@ -115,9 +124,8 @@ export const authenticateToken = async (
           );
           return;
         }
-        authoritativeRole = existingUser.role as UserRole;
-        authoritativeMobile = existingUser.mobile;
-      }
+      authoritativeRole = existingUser.role as UserRole;
+      authoritativeMobile = existingUser.mobile;
     }
 
     // Enforce Origin/Referer and Double-Submit CSRF verification on cookie-authenticated mutations

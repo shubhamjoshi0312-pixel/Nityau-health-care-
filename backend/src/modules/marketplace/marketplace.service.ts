@@ -3257,6 +3257,31 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      if (existingByIdempotency.bookingId !== bookingId) {
+        throw new AppError(
+          'Idempotency key is already associated with a different booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+
+      const existingBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingByIdempotency.bookingId },
+      });
+      if (!existingBooking) {
+        throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (
+        existingBooking.bookedByUserId !== actor.userId &&
+        actor.role !== UserRole.SUPER_ADMIN &&
+        actor.role !== UserRole.FINANCE_ADMIN
+      ) {
+        throw new AppError(
+          'Only the booking patient or authorized finance/admin staff can access this payment submission',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
       return existingByIdempotency;
     }
 
@@ -6761,5 +6786,4 @@ export class MarketplaceService {
 }
 
 export const marketplaceService = new MarketplaceService();
-
 
