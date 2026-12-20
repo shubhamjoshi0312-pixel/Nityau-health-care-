@@ -121,7 +121,9 @@ android {
 // Fail explicitly when a distributable release is requested without all dedicated
 // signing secrets. Debug builds are not affected.
 tasks.configureEach {
-    if (name == "validateSigningRelease") {
+    // Guard the release entry point as well as AGP's signing validation task.
+    // This makes the CI negative test fail fast before release compilation starts.
+    if (name == "assembleRelease" || name == "validateSigningRelease") {
         doFirst {
             val required = listOf(
                 "RELEASE_STORE_FILE",
