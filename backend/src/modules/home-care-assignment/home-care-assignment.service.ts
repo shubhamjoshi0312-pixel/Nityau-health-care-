@@ -1,12 +1,16 @@
 import crypto from 'crypto';
 import { z } from 'zod';
-import {
-  AuditAction,
+import type {
   HomeCareAssignmentStatus,
   HomeCareBookingStatus,
   HomeCareServiceType,
   StaffAvailabilityStatus,
 } from '@prisma/client';
+
+const HomeCareAssignmentStatus = { OFFERED: 'OFFERED', ACCEPTED: 'ACCEPTED', IN_PROGRESS: 'IN_PROGRESS', REJECTED: 'REJECTED', COMPLETED: 'COMPLETED' } as const;
+const HomeCareBookingStatus = { PENDING_ASSIGNMENT: 'PENDING_ASSIGNMENT', ASSIGNED: 'ASSIGNED' } as const;
+const HomeCareServiceType = { STAFF_NURSE: 'STAFF_NURSE', GDA: 'GDA', CRITICAL_CARE_NURSE: 'CRITICAL_CARE_NURSE', ICU_NURSE: 'ICU_NURSE', PHYSIOTHERAPY: 'PHYSIOTHERAPY' } as const;
+const StaffAvailabilityStatus = { AVAILABLE: 'AVAILABLE', ASSIGNED: 'ASSIGNED' } as const;
 import {
   isPrismaSerializationError,
   isPrismaUniqueConstraintError,
@@ -94,7 +98,7 @@ export class HomeCareAssignmentService {
 
     await auditService.record({
       actorId: actorUserId,
-      action: AuditAction.HOMECARE_MATCHING_QUERIED,
+      action: 'HOMECARE_MATCHING_QUERIED',
       resourceType: 'HomeCareBooking',
       resourceId: bookingId,
       ipAddress: clientContext?.ip,
@@ -291,7 +295,7 @@ export class HomeCareAssignmentService {
         await auditService.record(
           {
             actorId: actorUserId,
-            action: AuditAction.HOMECARE_ASSIGNMENT_CREATED,
+            action: 'HOMECARE_ASSIGNMENT_CREATED',
             resourceType: 'HomeCareAssignment',
             resourceId: record.id,
             ipAddress: clientContext?.ip,
@@ -352,7 +356,7 @@ export class HomeCareAssignmentService {
     if (record.staffUserId !== staffUserId) {
       await auditService.record({
         actorId: staffUserId,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'HomeCareAssignment',
         resourceId: id,
         ipAddress: clientContext?.ip,
@@ -482,7 +486,7 @@ export class HomeCareAssignmentService {
         await auditService.record(
           {
             actorId: staffUserId,
-            action: AuditAction.HOMECARE_ASSIGNMENT_ACCEPTED,
+            action: 'HOMECARE_ASSIGNMENT_ACCEPTED',
             resourceType: 'HomeCareAssignment',
             resourceId: id,
             ipAddress: clientContext?.ip,
@@ -552,7 +556,7 @@ export class HomeCareAssignmentService {
         await auditService.record(
           {
             actorId: staffUserId,
-            action: AuditAction.HOMECARE_ASSIGNMENT_REJECTED,
+            action: 'HOMECARE_ASSIGNMENT_REJECTED',
             resourceType: 'HomeCareAssignment',
             resourceId: id,
             ipAddress: clientContext?.ip,
