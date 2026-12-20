@@ -865,7 +865,7 @@ fun HomeCareAndServerSyncSection(
                             }
                           }
                         },
-                        enabled = !isSubmittingBooking && isServerSessionActive && (selectedShiftType != "NIGHT" || familyMemberPresentAtNight),
+                        enabled = !isSubmittingBooking && isServerSessionActive,
                         modifier = Modifier.testTag("cancel_booking_btn_${booking.id}")
                       ) {
                         Text(if (isHindi) "बुकिंग रद्द करें" else "Cancel Booking", fontSize = 11.sp, color = EmergencyRed)
