@@ -356,7 +356,7 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
   // ===========================================================================
 
   test('User Status Management: enforces self-lockout guard, blocks OPERATIONS_ADMIN from mutating admins, and immediately revokes deactivated user access', async () => {
-    const { superAdminToken } = await bootstrapAndLoginSuperAdmin();
+    const { superAdminToken, superAdminId } = await bootstrapAndLoginSuperAdmin();
 
     // Provision an OPERATIONS_ADMIN and a STAFF_NURSE
     const opsCreate = await request(app)
