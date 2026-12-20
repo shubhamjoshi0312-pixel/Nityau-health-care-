@@ -64,6 +64,7 @@ import com.example.ui.components.ServicePurposeConsentDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.components.VitalMetricCard
 import com.example.ui.components.HridUPatientLabGuide
+import com.example.ui.components.HridUQuickDestination
 import com.example.ui.components.HridUPatientLabGuideDialog
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
@@ -825,6 +826,14 @@ fun PatientPortalScreen(
       stepIndex = hriduGuideStep,
       onStepChange = { hriduGuideStep = it },
       onDismiss = { showVoiceModal = false },
+      onQuickNavigate = { destination ->
+        activeTab = when (destination) {
+          HridUQuickDestination.MEDICINES -> NavigationTab.MEDICINE
+          HridUQuickDestination.EMERGENCY -> NavigationTab.EMERGENCY
+          HridUQuickDestination.RECORDS -> NavigationTab.RECORDS
+        }
+        showVoiceModal = false
+      },
       onOpenLabDirectory = {
         activeTab = NavigationTab.HOME
         activeHomeFocusSection = PatientHomeFocusSection.PARTNER_MARKETPLACE
