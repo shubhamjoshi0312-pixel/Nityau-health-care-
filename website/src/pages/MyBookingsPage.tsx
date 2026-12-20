@@ -758,11 +758,14 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           <p style={{ fontSize: '1.2rem', fontWeight: 800 }}>
             {t('कुल देय राशि:', 'Total Payable:')} {formatPaiseToInr(paymentDialogBooking.grossTotalAmountPaise)}
           </p>
+          <div style={{ textAlign: 'center', padding: '0.75rem', border: '1px solid var(--nitya-border, #d8e4df)', borderRadius: '0.75rem' }}>
+            <p style={{ fontWeight: 700, marginTop: 0 }}>{t('PhonePe से भुगतान करें', 'Pay using PhonePe')}</p>
+            <img src="/ayuvdwar-payment-qr.png" alt="AYUVDWAR PhonePe payment QR" style={{ display: 'block', width: 'min(100%, 240px)', height: 'auto', margin: '0 auto' }} />
+            <p style={{ marginBottom: '0.25rem', fontWeight: 700 }}>{t('UPI ID', 'UPI ID')}: <span style={{ userSelect: 'all' }}>9314410801-2@ybl</span></p>
+            <a className="btn btn-outline" href={`upi://pay?pa=9314410801-2@ybl&pn=AYUVDWAR&am=${(paymentDialogBooking.grossTotalAmountPaise / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(`AYUVDWAR Booking ${paymentDialogBooking.id}`)}`}>{t('UPI ऐप से भुगतान खोलें', 'Open UPI app to pay')}</a>
+          </div>
           <div className="alert alert-warning" role="note">
-            {t(
-              'भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस विंडो में अभी QR/UPI ID कॉन्फ़िगर नहीं है। किसी व्यक्तिगत खाते में पैसे न भेजें।',
-              'AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.'
-            )}
+            {t('भुगतान के बाद UTR / Transaction ID दर्ज करें। भुगतान एडमिन सत्यापन के बाद ही Verified होगा।', 'Enter the UTR / Transaction ID after payment. Payment is verified only after administrator review.')}
           </div>
           <label htmlFor="existing-booking-utr" className="form-label">
             {t('भुगतान के बाद UTR / बैंक ट्रांजैक्शन ID', 'UTR / Bank Transaction ID after payment')}
@@ -771,7 +774,6 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             id="existing-booking-utr"
             type="text"
             className="form-input"
-            disabled
             value={utrInputs[paymentDialogBooking.id] || ''}
             maxLength={64}
             onChange={(event) => setUtrInputs((prev) => ({ ...prev, [paymentDialogBooking.id]: event.target.value }))}
@@ -795,10 +797,10 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             <button
               type="button"
               className="btn btn-primary"
-              disabled
+              disabled={busyBookingId === paymentDialogBooking.id}
               onClick={() => void handleSubmitUtr(paymentDialogBooking)}
             >
-              {t('अभी उपलब्ध नहीं', 'Not available yet')}
+              {t('UTR जमा करें', 'Submit UTR')}
             </button>
           </div>
         </section>
