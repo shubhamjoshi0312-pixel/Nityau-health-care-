@@ -148,3 +148,16 @@ The consultation intent expiry and the live doctor ring deadline are separate fi
 - Regression coverage verifies that both the patient and assigned doctor are denied for every non-captured payment state, even when consultation status is otherwise `ACCEPTED`.
 - This is a defensive access gate only. No consultation UTR submission, Finance verification route, payment destination, or payment-to-ringing transition is active. The live consultation payment workflow remains blocked until the official collection destination and audited verification flow are configured.
 - Android CI for the previous commit remained queued/pending with no job payload or artifact available; the latest commits require fresh CI verification.
+
+
+## Consultation payment integration audit — 2026-12-20
+
+A follow-up review compared the consultation payment schema with the existing Marketplace manual-UTR workflow:
+
+- `ConsultationPayment` currently has provider references and idempotency, but no manual UTR, submitter identity, Finance verifier identity, verification timestamp, or rejection reason fields. No consultation-specific UTR submission or Finance verification endpoint is implemented.
+- Marketplace `PaymentLedgerEntry.externalReferenceUtr` is unique within that table, but a unique constraint on a separate consultation table would not prevent the same UTR being submitted once in each table. A shared UTR registry (or another database-enforced cross-workflow uniqueness design) is required before enabling both workflows.
+- Marketplace's `submitBookingPayment` currently fails closed outside `NODE_ENV=test` until an official AYUVDWAR collection destination is configured. Its Finance verification logic is therefore an architectural reference, not a live collection path that consultation can safely reuse today.
+- Consultation booking intentionally remains `PAYMENT_PENDING` with `paymentInitiated: false`; it must not ring a doctor. The room-token guard remains fail-closed and requires a server-recorded `CAPTURED` consultation payment.
+- Do not add a payment destination, accept UTRs, transition consultations to `RINGING`, or mark payments captured until the official collection destination and cross-workflow duplicate-UTR design are approved and covered by transactional tests.
+
+Required implementation sequence before enabling collection: establish the approved collection destination; implement database-enforced global UTR uniqueness; record patient submitter and Finance verifier audit identity; atomically validate amount/currency/consultation and handle duplicate/replay/late-payment races; write balanced 5% commission and doctor-earning ledger entries; enqueue in-app notifications; and test rejection, expiry, cancellation, refund, and idempotent verification. No SMS notifications are part of this workflow.
