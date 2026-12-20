@@ -88,6 +88,7 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
         <button type="button" class="nav-tab active" data-screen="overview">1. Overview</button>
         <button type="button" id="nav-tab-bookings" class="nav-tab" data-screen="bookings">2. Booking Queue</button>
         <button type="button" id="nav-tab-booking-detail" class="nav-tab" data-screen="booking-detail">3. Booking &amp; Dispatch</button>
+        <button type="button" id="nav-tab-nursing" class="nav-tab hidden" data-screen="nursing-review">7. Nursing Verification</button>
         <button type="button" id="nav-tab-users" class="nav-tab" data-screen="users">4. User Directory</button>
         <button type="button" id="nav-tab-audit" class="nav-tab" data-screen="audit-logs">5. Audit Logs</button>
         <button type="button" id="nav-tab-marketplace" class="nav-tab" data-screen="marketplace">6. Marketplace Operations</button>
@@ -230,6 +231,35 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
             <button type="button" id="bookings-next-btn" class="btn btn-secondary">Next</button>
           </div>
         </div>
+      </section>
+
+      <!-- CLINICAL ADMIN: NURSING STAFF CREDENTIAL REVIEW -->
+      <section id="screen-nursing-review" class="screen-panel hidden" aria-labelledby="nursing-review-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="nursing-review-heading" class="section-title">Nursing Staff Verification Queue</h2>
+            <p class="section-note">Review nursing qualification, current registration, government ID and police verification. Full ID numbers and private storage references are never shown.</p>
+          </div>
+          <button type="button" id="nursing-refresh-btn" class="btn btn-secondary">Refresh Queue</button>
+        </div>
+        <div class="card filter-grid">
+          <div class="form-group">
+            <label for="nursing-status-filter">Verification Status</label>
+            <select id="nursing-status-filter">
+              <option value="PENDING_REVIEW">Pending Review</option>
+              <option value="DRAFT">Draft</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="VERIFIED">Verified</option>
+              <option value="SUSPENDED">Suspended</option>
+              <option value="">All Statuses</option>
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button type="button" id="nursing-filter-btn" class="btn btn-primary">Apply Filter</button>
+          </div>
+        </div>
+        <div id="nursing-review-feedback" class="inline-alert hidden" role="status"></div>
+        <div id="nursing-review-list" class="card table-responsive"><div class="empty-state">Load nursing verification queue.</div></div>
       </section>
 
       <!-- SCREEN 4: BOOKING DETAIL & DISPATCH WORKFLOW -->
@@ -1135,6 +1165,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       overview: document.getElementById('screen-overview'),
       bookings: document.getElementById('screen-bookings'),
       'booking-detail': document.getElementById('screen-booking-detail'),
+      'nursing-review': document.getElementById('screen-nursing-review'),
       users: document.getElementById('screen-users'),
       'audit-logs': document.getElementById('screen-audit-logs'),
       marketplace: document.getElementById('screen-marketplace'),
@@ -1158,6 +1189,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (screenName === 'users') loadUsersDirectory(state.usersOffset);
     if (screenName === 'audit-logs') loadAuditLogs(state.auditOffset);
     if (screenName === 'marketplace') loadMarketplaceOperations();
+    if (screenName === 'nursing-review') loadNursingReviewQueue();
   }
 
   function applyRolePermissionsUI(user) {
@@ -1170,6 +1202,8 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     if (auditTab) {
       auditTab.classList.toggle('hidden', !caps || !caps.canViewAuditLogs);
     }
+    const nursingTab = document.getElementById('nav-tab-nursing');
+    if (nursingTab) nursingTab.classList.toggle('hidden', !user || !['SUPER_ADMIN', 'CLINICAL_ADMIN'].includes(user.role));
     const marketplaceTab = document.getElementById('nav-tab-marketplace');
     if (marketplaceTab) {
       marketplaceTab.classList.toggle(
@@ -2230,6 +2264,10 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       });
     });
 
+    const nursingRefresh = document.getElementById('nursing-refresh-btn');
+    if (nursingRefresh) nursingRefresh.addEventListener('click', () => loadNursingReviewQueue());
+    const nursingFilter = document.getElementById('nursing-filter-btn');
+    if (nursingFilter) nursingFilter.addEventListener('click', () => loadNursingReviewQueue());
     const clinicalReviewForm = document.getElementById('lab-clinical-review-form');
     if (clinicalReviewForm) {
       clinicalReviewForm.addEventListener('submit', async (ev) => {
@@ -3149,6 +3187,107 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     });
     table.appendChild(tbody);
     container.appendChild(table);
+  }
+
+  async function loadNursingReviewQueue() {
+    const container = document.getElementById('nursing-review-list');
+    if (!container) return;
+    clearNode(container);
+    container.appendChild(el('div', 'empty-state', 'Loading nursing verification queue…'));
+    showInlineAlert('nursing-review-feedback', '', 'info');
+    const status = document.getElementById('nursing-status-filter').value;
+    const params = new URLSearchParams({ limit: '50', offset: '0' });
+    if (status) params.set('status', status);
+    try {
+      const result = await apiRequest('/api/v1/admin/nursing-profiles?' + params.toString());
+      const items = result && Array.isArray(result.items) ? result.items : [];
+      clearNode(container);
+      if (!items.length) {
+        container.appendChild(el('div', 'empty-state', 'No nursing profiles match this filter.'));
+        return;
+      }
+      const table = el('table', 'data-table');
+      const head = el('thead');
+      const headRow = el('tr');
+      ['Staff', 'Qualification / Registration', 'Government ID', 'Police Verification', 'Status', 'Documents / Review'].forEach((label) => headRow.appendChild(el('th', '', label)));
+      head.appendChild(headRow);
+      table.appendChild(head);
+      const body = el('tbody');
+      items.forEach((item) => {
+        const row = el('tr');
+        row.appendChild(el('td', '', (item.fullName || 'Nurse') + ' · ' + (item.mobile || item.userId)));
+        const registration = [item.qualification, item.registrationAuthority, item.registrationNumberMasked, item.registrationExpiryDate ? 'Expiry: ' + new Date(item.registrationExpiryDate).toLocaleDateString() : 'Expiry not recorded'].filter(Boolean).join(' / ');
+        row.appendChild(el('td', '', registration));
+        row.appendChild(el('td', '', item.governmentIdStatus || 'PENDING'));
+        row.appendChild(el('td', '', item.policeVerificationStatus || 'PENDING'));
+        const statusCell = el('td');
+        statusCell.appendChild(el('span', 'status-pill', item.verificationStatus || 'PENDING_REVIEW'));
+        if (item.rejectionReason) statusCell.appendChild(el('p', 'section-note', 'Reason: ' + item.rejectionReason));
+        row.appendChild(statusCell);
+        const actions = el('td');
+        if (item.hasGovernmentIdDocument) {
+          const idLink = el('a', 'btn btn-secondary', 'View ID document');
+          idLink.href = '/api/v1/admin/nursing-profiles/' + encodeURIComponent(item.userId) + '/documents/GOVERNMENT_ID';
+          idLink.target = '_blank'; idLink.rel = 'noopener noreferrer';
+          actions.appendChild(idLink);
+        }
+        if (item.hasPoliceVerificationDocument) {
+          const policeLink = el('a', 'btn btn-secondary', 'View Police document');
+          policeLink.href = '/api/v1/admin/nursing-profiles/' + encodeURIComponent(item.userId) + '/documents/POLICE_VERIFICATION';
+          policeLink.target = '_blank'; policeLink.rel = 'noopener noreferrer';
+          actions.appendChild(policeLink);
+        }
+        if (item.verificationStatus !== 'VERIFIED') {
+          const approve = el('button', 'btn btn-primary', 'Approve Nurse');
+          approve.type = 'button';
+          approve.addEventListener('click', async () => {
+            if (!window.confirm('Confirm that the displayed registration details and both original documents have been checked and are valid?')) return;
+            approve.disabled = true;
+            try {
+              await apiRequest('/api/v1/admin/nursing-profiles/' + encodeURIComponent(item.userId) + '/review', {
+                method: 'PATCH',
+                body: { decision: 'VERIFIED', governmentIdStatus: 'VERIFIED', policeVerificationStatus: 'VERIFIED' },
+              });
+              showInlineAlert('nursing-review-feedback', 'Nursing profile approved and audit event recorded.', 'success');
+              await loadNursingReviewQueue();
+            } catch (err) {
+              showInlineAlert('nursing-review-feedback', err.message, 'error');
+            } finally { approve.disabled = false; }
+          });
+          actions.appendChild(approve);
+          const reject = el('button', 'btn btn-danger', 'Reject');
+          reject.type = 'button';
+          reject.addEventListener('click', async () => {
+            const reason = (window.prompt('Enter rejection reason (at least 5 characters):') || '').trim();
+            if (reason.length < 5) {
+              showInlineAlert('nursing-review-feedback', 'A rejection reason of at least 5 characters is required.', 'error');
+              return;
+            }
+            reject.disabled = true;
+            try {
+              await apiRequest('/api/v1/admin/nursing-profiles/' + encodeURIComponent(item.userId) + '/review', {
+                method: 'PATCH',
+                body: { decision: 'REJECTED', rejectionReason: reason },
+              });
+              showInlineAlert('nursing-review-feedback', 'Nursing profile rejected and audit event recorded.', 'success');
+              await loadNursingReviewQueue();
+            } catch (err) {
+              showInlineAlert('nursing-review-feedback', err.message, 'error');
+            } finally { reject.disabled = false; }
+          });
+          actions.appendChild(reject);
+        }
+        row.appendChild(actions);
+        body.appendChild(row);
+      });
+      table.appendChild(body);
+      container.appendChild(table);
+      container.appendChild(el('p', 'section-note', 'Showing ' + items.length + ' of ' + (result.total || items.length) + ' profiles. Only authorized clinical administrators can access this queue.'));
+    } catch (err) {
+      clearNode(container);
+      container.appendChild(el('div', 'empty-state', 'Unable to load nursing verification queue.'));
+      showInlineAlert('nursing-review-feedback', err.message, 'error');
+    }
   }
 
   async function init() {
