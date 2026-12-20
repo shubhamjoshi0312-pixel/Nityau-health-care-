@@ -115,8 +115,7 @@ export const authenticateToken = async (
         return;
       }
 
-      {
-        if (!existingUser.isActive) {
+      if (!existingUser.isActive) {
           if (authSource === 'COOKIE') {
             clearAuthSessionCookies(res, req);
           }
@@ -125,9 +124,8 @@ export const authenticateToken = async (
           );
           return;
         }
-        authoritativeRole = existingUser.role as UserRole;
-        authoritativeMobile = existingUser.mobile;
-      }
+      authoritativeRole = existingUser.role as UserRole;
+      authoritativeMobile = existingUser.mobile;
     }
 
     // Enforce Origin/Referer and Double-Submit CSRF verification on cookie-authenticated mutations
