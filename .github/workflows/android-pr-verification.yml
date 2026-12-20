@@ -73,7 +73,7 @@ jobs:
           RELEASE_KEY_PASSWORD: ''
         run: |
           set +e
-          output=$(./gradlew --no-daemon :app:validateSigningRelease 2>&1)
+          output=$(./gradlew --no-daemon :app:assembleRelease 2>&1)
           status=$?
           set -e
           printf '%s\n' "$output"
