@@ -1449,7 +1449,43 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       },
     });
 
-    // First upload succeeds and automatically transitions sample status to REPORT_READY
+    // A report upload must fail closed until the persisted sample reaches PROCESSING.
+    const uploadBeforeProcessing = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: booking.id,
+          title: 'Premature HbA1c Report',
+          reportDate: '2026-11-23',
+          fileName: 'premature_report.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+        },
+      }
+    );
+    assert.equal(uploadBeforeProcessing.status, 422);
+
+    const sampleStages = [
+      { status: 'SAMPLE_COLLECTED', sampleBarcode: 'NA-HBA1C-7701', sampleType: 'BLOOD' },
+      { status: 'RECEIVED_AT_LAB', sampleBarcode: 'NA-HBA1C-7701', sampleType: 'BLOOD' },
+      { status: 'PROCESSING', sampleBarcode: 'NA-HBA1C-7701', sampleType: 'BLOOD' },
+    ];
+    for (const stage of sampleStages) {
+      const stageResponse = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${booking.id}/sample-status`,
+        { token: labUser.token, body: stage }
+      );
+      assert.equal(stageResponse.status, 200);
+      assert.equal(stageResponse.body.data.status, stage.status);
+      assert.equal(stageResponse.body.data.collectionMode, 'HOME_COLLECTION');
+    }
+
+    // First upload is allowed only from PROCESSING and advances to REPORT_READY.
     const firstUpload = await sendRequest(
       baseUrl,
       'POST',
@@ -1472,6 +1508,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(firstUpload.status, 201);
     assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
     assert.equal(firstUpload.body.data.sampleBarcode, 'NA-HBA1C-7701');
+    const sampleEventsAfterFirstUpload = firstUpload.body.data.sampleTracking?.eventHistory;
+    assert.equal(firstUpload.body.data.sampleStatus, 'REPORT_READY');
 
     // Duplicate upload with same booking + title/checksum when replaceExisting=false -> 409 CONFLICT
     const duplicateUpload = await sendRequest(
@@ -1514,6 +1552,15 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       }
     );
     assert.equal(replacementUpload.status, 201);
+    const sampleAfterReplacement = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: booking.id },
+    });
+    assert.equal(sampleAfterReplacement?.status, 'REPORT_READY');
+    assert.equal(sampleAfterReplacement?.collectionMode, 'HOME_COLLECTION');
+    assert.equal(
+      JSON.parse(sampleAfterReplacement?.eventHistoryJson ?? '[]').length,
+      4
+    );
 
     // Patient sees exactly 1 active lab report with REPORT_READY sample status
     const patientList = await sendRequest(
