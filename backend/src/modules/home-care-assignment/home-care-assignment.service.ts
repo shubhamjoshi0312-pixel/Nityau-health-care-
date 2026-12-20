@@ -190,23 +190,41 @@ export class HomeCareAssignmentService {
           [HomeCareServiceType.ICU_NURSE]: 'ICU_NURSE',
           [HomeCareServiceType.PHYSIOTHERAPY]: 'PHYSIOTHERAPIST',
         };
+        const nurseGenderMatches =
+          booking.genderPreference === 'ANY' ||
+          String(nurseProfile?.gender) === String(booking.genderPreference);
         const profileIsEligible = isNursingService(booking.serviceType)
-          ? isVerifiedNurse(nurseProfile) &&
-            (booking.genderPreference === 'ANY' ||
-              String(nurseProfile?.gender) === String(booking.genderPreference))
+          ? isVerifiedNurse(nurseProfile) && nurseGenderMatches
           : isVerifiedHomeCarePartner(partnerProfile, booking.serviceType) &&
             booking.genderPreference === 'ANY';
 
-        if (
-          !staffUser ||
-          !staffUser.isActive ||
-          staffUser.role !== expectedRoleByService[booking.serviceType] ||
-          !profileIsEligible
-        ) {
+        if (!staffUser || !staffUser.isActive || staffUser.role !== expectedRoleByService[booking.serviceType]) {
           throw AppError.conflict(
-            isNursingService(booking.serviceType)
-              ? 'Only nurses with approved credentials, government ID, police verification, and a current registration can be assigned'
-              : 'Only an approved home-care partner with a current license can be assigned; gender-specific matching is not yet supported for this partner profile',
+            'Staff account is inactive or its role does not match the requested home-care service',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (isNursingService(booking.serviceType) && !isVerifiedNurse(nurseProfile)) {
+          throw AppError.conflict(
+            'Only nurses with approved credentials, government ID, police verification, and a current registration can be assigned',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (isNursingService(booking.serviceType) && !nurseGenderMatches) {
+          throw AppError.conflict(
+            'Nurse gender does not match the patient gender preference',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (!isNursingService(booking.serviceType) && !partnerProfile) {
+          throw AppError.conflict(
+            'This service requires its own verified staff credential profile',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (!profileIsEligible) {
+          throw AppError.conflict(
+            'Only an approved home-care partner with a current license can be assigned',
             ErrorCodes.CONFLICT
           );
         }
