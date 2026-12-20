@@ -175,3 +175,12 @@ Required implementation sequence before enabling collection: establish the appro
 ### Safe next implementation boundary
 
 Before adding a shared UTR table, inspect and reconcile existing Marketplace UTR values in the target database, including whitespace/case normalization and any collisions. Then design a single normalized claim table with a unique normalized UTR and explicit workflow/payment identity, amount/currency, submitter, reviewer, verification state, and audit timestamps. Migrate/backfill must be collision-aware and transactional; do not silently discard or auto-merge conflicting historical claims. Link both Marketplace and Consultation payment records to that registry, then update both submission/verification paths and their concurrency/idempotency tests together. Until that end-to-end change is ready, keep both collection paths fail-closed.
+
+
+### Shared manual payment reference normalization — 2026-12-20
+
+- Added `backend/src/common/utils/payment-reference.util.ts` as the shared normalization policy for manual payment references.
+- Marketplace payment schema now uses the shared normalizer and shared validation expression.
+- The existing Marketplace contract is **6–64 characters** from the alphabet A–Z, 0–9, underscore, and hyphen; it is not strictly alphanumeric. This clarifies an earlier shorthand description in the audit notes.
+- Added unit tests for whitespace/case normalization, accepted characters, and invalid lengths/characters.
+- This is a validation consistency improvement only. It does **not** create a global UTR registry, add doctor UTR submission, or enable consultation payments. The registry and transactional claim/release/verification flow remain release blockers.
