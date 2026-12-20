@@ -102,6 +102,25 @@ jobs:
           NITYAAYU_API_BASE_URL: 'https://nityaayu-backend-staging.onrender.com'
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
+      - name: Verify production release is blocked without signing secrets
+        if: ${{ always() && steps.verify_wrapper.outcome == 'success' && steps.assemble_debug.outcome == 'success' }}
+        shell: bash
+        run: |
+          set +e
+          output="$(./gradlew --no-daemon :app:assembleRelease 2>&1)"
+          status=$?
+          set -e
+          printf '%s\\n' "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "ERROR: Release build unexpectedly succeeded without dedicated signing secrets."
+            exit 1
+          fi
+          if ! grep -Fq "Production release signing is not configured" <<< "$output"; then
+            echo "ERROR: Release build failed for an unexpected reason; signing guard was not verified."
+            exit 1
+          fi
+          echo "Verified: production release is blocked when dedicated signing secrets are absent."
+
       - name: Upload installable debug APK
         if: ${{ always() && steps.verify_wrapper.outcome == 'success' && steps.assemble_debug.outcome == 'success' }}
         uses: actions/upload-artifact@v4
