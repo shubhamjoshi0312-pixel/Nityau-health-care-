@@ -806,6 +806,25 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(crossLabUpload.status, 403);
 
+    // The report must follow the persisted collection lifecycle.
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const sampleStage = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+        {
+          token: labUserA.token,
+          body: {
+            status,
+            sampleBarcode: 'CBC-LABA-2026-01',
+            sampleType: 'BLOOD',
+          },
+        }
+      );
+      assert.equal(sampleStage.status, 200);
+      assert.equal(sampleStage.body.data.collectionMode, 'HOME_COLLECTION');
+    }
+
     // Lab A uploads the report for its own linked booking -> succeeds (201)
     const validLabUpload = await sendRequest(
       baseUrl,
