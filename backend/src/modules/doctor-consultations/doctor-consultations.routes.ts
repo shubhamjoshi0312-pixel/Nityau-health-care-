@@ -59,6 +59,11 @@ export function canJoinConsultationRoom(
   return false;
 }
 
+export function consultationPublishSources(mode: 'VIDEO' | 'AUDIO'): string[] {
+  // Restrict each participant to the media sources required by the booked mode.
+  return mode === 'AUDIO' ? ['microphone'] : ['camera', 'microphone'];
+}
+
 export function shouldMarkDoctorNoAnswer(
   consultation: { status: string; ringExpiresAt: Date | string | null },
   now: Date = new Date()
@@ -560,6 +565,7 @@ doctorConsultationsRouter.post(
             roomJoin: true,
             room: consultation.roomName,
             canPublish: true,
+            canPublishSources: consultationPublishSources(consultation.mode),
             canSubscribe: true,
             canPublishData: false,
           },
