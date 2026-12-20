@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - 'feature/ayuvdwar-phonepe-upi-payment'
     paths:
       - 'backend/**'
       - '.github/workflows/backend-pr-verification.yml'
