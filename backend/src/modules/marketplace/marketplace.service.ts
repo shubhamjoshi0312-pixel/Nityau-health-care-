@@ -5023,6 +5023,8 @@ export class MarketplaceService {
               unpaidPayout &&
               (unpaidPayout.payoutStatus === PayoutRequestStatus.REQUESTED ||
                 unpaidPayout.payoutStatus === PayoutRequestStatus.APPROVED_PROCESSING)
+            ) {
+              await this.supersedeUnpaidPayoutBatchInTx(
                 tx,
                 tracker,
                 unpaidPayout,
