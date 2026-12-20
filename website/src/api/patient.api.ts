@@ -68,6 +68,8 @@ export const patientApi = {
   async createHomeCareBooking(input: {
     serviceType: HomeCareServiceType;
     shiftType: HomeCareShiftType;
+    genderPreference?: 'ANY' | 'FEMALE' | 'MALE';
+    familyMemberPresentAtNight?: boolean;
     serviceDate: string;
     address: string;
     landmark?: string;
