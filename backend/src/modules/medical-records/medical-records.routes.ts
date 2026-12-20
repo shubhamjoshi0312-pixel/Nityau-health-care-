@@ -351,6 +351,66 @@ medicalRecordsRouter.get(
   }
 );
 
+medicalRecordsRouter.get(
+  '/collector/availability',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await medicalRecordsService.getMyCollectorAvailability(req.user!.id, req.user!.role)); }
+    catch (err) { next(err); }
+  }
+);
+
+medicalRecordsRouter.put(
+  '/collector/availability',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await medicalRecordsService.updateMyCollectorAvailability(req.user!.id, req.user!.role, req.body)); }
+    catch (err) { next(err); }
+  }
+);
+
+medicalRecordsRouter.post(
+  '/collector/availability/heartbeat',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await medicalRecordsService.heartbeatMyCollectorAvailability(req.user!.id, req.user!.role)); }
+    catch (err) { next(err); }
+  }
+);
+
+medicalRecordsRouter.get(
+  '/patient/lab-collection/availability',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await medicalRecordsService.getLabCollectionAvailabilityForPatient(req.user!.id, req.user!.role, req.query.pincode)); }
+    catch (err) { next(err); }
+  }
+);
+
+medicalRecordsRouter.post(
+  '/collector/lab-assignments/:assignmentId/specimens/scan',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await medicalRecordsService.scanCollectorSpecimenBarcode(req.user!.id, req.user!.role, req.params.assignmentId, req.body)); }
+    catch (err) { next(err); }
+  }
+);
+
+medicalRecordsRouter.get(
+  '/partner/lab-bookings/:bookingId/specimens',
+  authenticateToken,
+  requireRole(UserRole.LAB),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try { sendSuccess(res, await medicalRecordsService.listLabSpecimensForBooking(req.user!.id, req.user!.role, req.params.bookingId)); }
+    catch (err) { next(err); }
+  }
+);
+
 medicalRecordsRouter.post(
   '/collector/lab-assignments/:assignmentId/respond',
   authenticateToken,
@@ -388,6 +448,17 @@ medicalRecordsRouter.get(
 );
 
 medicalRecordsRouter.post(
+  '/collector/lab-assignments/:assignmentId/pickup-verification/verify',
+  authenticateToken,
+  requireRole(UserRole.PHLEBOTOMIST),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await medicalRecordsService.verifyCollectorPickupOtp(req.user!.id, req.user!.role, req.params.assignmentId as string, req.body));
+    } catch (err) { next(err); }
+  }
+);
+
+medicalRecordsRouter.post(
   '/collector/lab-assignments/:assignmentId/location-consent',
   authenticateToken,
   requireRole(UserRole.PHLEBOTOMIST),
@@ -420,6 +491,17 @@ medicalRecordsRouter.post(
   }
 );
 
+
+medicalRecordsRouter.post(
+  '/patient/lab-bookings/:bookingId/pickup-verification/issue',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      sendSuccess(res, await medicalRecordsService.issuePatientPickupOtp(req.user!.id, req.user!.role, req.params.bookingId as string));
+    } catch (err) { next(err); }
+  }
+);
 
 medicalRecordsRouter.post(
   '/patient/lab-bookings/:bookingId/collector-pickup-location',

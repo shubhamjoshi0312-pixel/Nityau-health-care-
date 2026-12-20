@@ -42,7 +42,11 @@ export const marketplaceApi = {
   async createBooking(input: {
     partnerProfileId: string;
     serviceCatalogId: string;
-    availabilitySlotId: string;
+    availabilitySlotId?: string;
+    bookingMode?: 'INSTANT' | 'SCHEDULED';
+    servicePinCode?: string;
+    schedulePeriod?: 'MORNING' | 'AFTERNOON' | 'EVENING';
+    scheduledDate?: string;
     patientAddress?: string;
     clinicalNotes?: string;
   }): Promise<MarketplaceBookingRecord> {
@@ -52,7 +56,11 @@ export const marketplaceApi = {
         idempotencyKey: generateIdempotencyKey('web-bkg'),
         partnerProfileId: input.partnerProfileId,
         serviceCatalogId: input.serviceCatalogId,
-        availabilitySlotId: input.availabilitySlotId,
+        ...(input.availabilitySlotId ? { availabilitySlotId: input.availabilitySlotId } : {}),
+        ...(input.bookingMode ? { bookingMode: input.bookingMode } : {}),
+        ...(input.servicePinCode ? { servicePinCode: input.servicePinCode } : {}),
+        ...(input.schedulePeriod ? { schedulePeriod: input.schedulePeriod } : {}),
+        ...(input.scheduledDate ? { scheduledDate: input.scheduledDate } : {}),
         ...(input.patientAddress ? { patientAddress: input.patientAddress } : {}),
         ...(input.clinicalNotes ? { clinicalNotes: input.clinicalNotes } : {}),
       },

@@ -20,6 +20,24 @@ data class RemoteLabSampleTrackingDto(
 
 data class RemoteLabCollectorRosterMember(val id: String, val userId: String, val fullName: String, val isActive: Boolean, val approvedAt: String?)
 
+data class RemoteLabCollectorAvailability(
+  val status: String,
+  val servicePinCodes: List<String>,
+  val serviceRadiusKm: Int,
+  val etaMinutes: Int?,
+  val availableAt: String?,
+  val lastHeartbeatAt: String?
+)
+
+data class RemoteLabSpecimen(
+  val id: String,
+  val bookingId: String,
+  val barcode: String,
+  val specimenType: String,
+  val status: String,
+  val collectedAt: String
+)
+
 data class RemoteLabCollectorAssignment(
   val id: String,
   val bookingId: String,
@@ -44,7 +62,8 @@ data class RemoteLabCollectorTracking(
   val collectorName: String?,
   val location: RemoteLabCollectorLocation?,
   val etaMinutes: Int? = null,
-  val patientLocationConsent: Boolean = false
+  val patientLocationConsent: Boolean = false,
+  val specimens: List<RemoteLabSpecimen> = emptyList()
 )
 
 data class RemoteLabEligibleBookingDto(
@@ -194,6 +213,72 @@ class BackendLabWorkflowRepository(
     }
   }
 
+  suspend fun scanCollectorSpecimenBarcode(assignmentId: String, barcode: String, specimenType: String): BackendApiResult<RemoteLabSpecimen> {
+    require(barcode.matches(Regex("^[A-Za-z0-9_-]{6,64}$")))
+    require(specimenType in setOf("EDTA", "SERUM", "FLUORIDE", "URINE", "OTHER"))
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/collector/lab-assignments/$assignmentId/specimens/scan",
+      requiresAuth = true,
+      requestBodyJson = JSONObject().put("barcode", barcode.trim()).put("specimenType", specimenType)
+    ) { json ->
+      RemoteLabSpecimen(
+        id = json.optString("id"),
+        bookingId = json.optString("bookingId"),
+        barcode = json.optString("barcode"),
+        specimenType = json.optString("specimenType"),
+        status = json.optString("status"),
+        collectedAt = json.optString("collectedAt")
+      )
+    }
+  }
+
+  suspend fun getMyCollectorAvailability(): BackendApiResult<RemoteLabCollectorAvailability> {
+    return backendClient.executeJsonRequest(
+      method = "GET", path = "/api/v1/collector/availability", requiresAuth = true
+    ) { json ->
+      val pins = json.optJSONArray("servicePinCodes") ?: org.json.JSONArray()
+      RemoteLabCollectorAvailability(
+        status = json.optString("status", "OFFLINE"),
+        servicePinCodes = buildList { for (i in 0 until pins.length()) add(pins.optString(i)) },
+        serviceRadiusKm = json.optInt("serviceRadiusKm", 10),
+        etaMinutes = if (json.isNull("etaMinutes")) null else json.optInt("etaMinutes"),
+        availableAt = json.nullableString("availableAt"),
+        lastHeartbeatAt = json.nullableString("lastHeartbeatAt")
+      )
+    }
+  }
+
+  suspend fun updateMyCollectorAvailability(status: String, servicePinCodes: List<String>, serviceRadiusKm: Int, etaMinutes: Int?): BackendApiResult<RemoteLabCollectorAvailability> {
+    require(status in setOf("ONLINE", "BUSY", "OFFLINE"))
+    require(servicePinCodes.isNotEmpty() && servicePinCodes.all { it.matches(Regex("^[1-9]\\d{5}$")) })
+    val body = JSONObject().apply {
+      put("status", status)
+      put("servicePinCodes", org.json.JSONArray(servicePinCodes))
+      put("serviceRadiusKm", serviceRadiusKm)
+      if (etaMinutes != null) put("etaMinutes", etaMinutes)
+    }
+    return backendClient.executeJsonRequest(
+      method = "PUT", path = "/api/v1/collector/availability", requiresAuth = true, requestBodyJson = body
+    ) { json ->
+      val pins = json.optJSONArray("servicePinCodes") ?: org.json.JSONArray()
+      RemoteLabCollectorAvailability(
+        status = json.optString("status", "OFFLINE"),
+        servicePinCodes = buildList { for (i in 0 until pins.length()) add(pins.optString(i)) },
+        serviceRadiusKm = json.optInt("serviceRadiusKm", 10),
+        etaMinutes = if (json.isNull("etaMinutes")) null else json.optInt("etaMinutes"),
+        availableAt = json.nullableString("availableAt"),
+        lastHeartbeatAt = json.nullableString("lastHeartbeatAt")
+      )
+    }
+  }
+
+  suspend fun heartbeatMyCollectorAvailability(): BackendApiResult<Boolean> {
+    return backendClient.executeJsonRequest(
+      method = "POST", path = "/api/v1/collector/availability/heartbeat", requiresAuth = true
+    ) { json -> json.optBoolean("heartbeatAccepted", false) }
+  }
+
   suspend fun respondToCollectorAssignment(assignmentId: String, accept: Boolean): BackendApiResult<Boolean> {
     return backendClient.executeJsonRequest(
       method = "POST", path = "/api/v1/collector/lab-assignments/$assignmentId/respond",
@@ -202,11 +287,29 @@ class BackendLabWorkflowRepository(
   }
 
   suspend fun updateCollectorAssignmentStatus(assignmentId: String, status: String): BackendApiResult<Boolean> {
-    require(status in setOf("EN_ROUTE", "ARRIVED", "SAMPLE_COLLECTED"))
+    require(status in setOf("EN_ROUTE", "ARRIVED"))
     return backendClient.executeJsonRequest(
       method = "POST", path = "/api/v1/collector/lab-assignments/$assignmentId/status",
       requiresAuth = true, requestBodyJson = JSONObject().put("status", status)
     ) { json -> json.optString("status").isNotBlank() }
+  }
+
+  suspend fun verifyCollectorPickupOtp(assignmentId: String, otp: String): BackendApiResult<Boolean> {
+    require(otp.matches(Regex("^\\d{4}$")))
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/collector/lab-assignments/$assignmentId/pickup-verification/verify",
+      requiresAuth = true,
+      requestBodyJson = JSONObject().put("otp", otp)
+    ) { json -> json.optString("status") == "SAMPLE_COLLECTED" }
+  }
+
+  suspend fun issuePatientPickupOtp(bookingId: String): BackendApiResult<String> {
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/patient/lab-bookings/$bookingId/pickup-verification/issue",
+      requiresAuth = true
+    ) { json -> json.optString("pickupOtp").takeIf { it.matches(Regex("^\\d{4}$")) } ?: "" }
   }
 
   suspend fun setCollectorLocationConsent(assignmentId: String, granted: Boolean): BackendApiResult<Boolean> {
@@ -300,6 +403,29 @@ class BackendLabWorkflowRepository(
     }
   }
 
+  suspend fun listLabSpecimensForBooking(bookingId: String): BackendApiResult<List<RemoteLabSpecimen>> {
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/partner/lab-bookings/$bookingId/specimens",
+      requiresAuth = true
+    ) { json ->
+      val items = json.optJSONArray("items") ?: json.optJSONArray("data") ?: org.json.JSONArray()
+      buildList {
+        for (index in 0 until items.length()) {
+          val item = items.optJSONObject(index) ?: continue
+          add(RemoteLabSpecimen(
+            id = item.optString("id"),
+            bookingId = bookingId,
+            barcode = item.optString("barcode"),
+            specimenType = item.optString("specimenType"),
+            status = item.optString("status"),
+            collectedAt = item.optString("collectedAt")
+          ))
+        }
+      }
+    }
+  }
+
   suspend fun assignLabCollector(bookingId: String, staffMembershipId: String): BackendApiResult<Boolean> {
     return backendClient.executeJsonRequest(
       method = "POST", path = "/api/v1/partner/lab-bookings/$bookingId/collector-assignment",
@@ -322,7 +448,21 @@ class BackendLabWorkflowRepository(
       locationSharing = json.optString("locationSharing", "NOT_AVAILABLE"),
       collectorName = json.nullableString("collectorName"), location = location,
       etaMinutes = if (json.isNull("etaMinutes")) null else json.optInt("etaMinutes"),
-      patientLocationConsent = json.optBoolean("patientLocationConsent", false)
+      patientLocationConsent = json.optBoolean("patientLocationConsent", false),
+      specimens = buildList {
+        val items = json.optJSONArray("specimens") ?: org.json.JSONArray()
+        for (index in 0 until items.length()) {
+          val item = items.optJSONObject(index) ?: continue
+          add(RemoteLabSpecimen(
+            id = item.optString("id"),
+            bookingId = item.optString("bookingId"),
+            barcode = item.optString("barcode"),
+            specimenType = item.optString("specimenType"),
+            status = item.optString("status"),
+            collectedAt = item.optString("collectedAt")
+          ))
+        }
+      }
     )
   }
 

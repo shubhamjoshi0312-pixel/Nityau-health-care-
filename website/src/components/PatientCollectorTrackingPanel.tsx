@@ -21,6 +21,9 @@ export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) =>
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [pickupOtp, setPickupOtp] = useState<{ code: string; expiresAt: string } | null>(null);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpIssueAttempted, setOtpIssueAttempted] = useState(false);
   const lastSentAt = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -41,6 +44,33 @@ export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) =>
     const timer = window.setInterval(() => void refresh(), 15_000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+ 
+  const issuePickupOtp = useCallback(async () => {
+    setOtpIssueAttempted(true);
+    setOtpLoading(true);
+    setError('');
+    try {
+      const issued = await labCollectorApi.issuePickupOtp(bookingId);
+      setPickupOtp({ code: issued.pickupOtp, expiresAt: issued.expiresAt });
+      setOtpIssueAttempted(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('वेरिफिकेशन कोड नहीं बन सका।', 'Could not generate pickup verification code.'));
+      setOtpIssueAttempted(true);
+    } finally {
+      setOtpLoading(false);
+    }
+  }, [bookingId, t]);
+
+  useEffect(() => {
+    if (tracking?.status === 'ARRIVED' && !pickupOtp && !otpIssueAttempted) {
+      void issuePickupOtp();
+    }
+    if (tracking?.status && tracking.status !== 'ARRIVED') {
+      setPickupOtp(null);
+      setOtpIssueAttempted(false);
+    }
+  }, [tracking?.status, pickupOtp, otpIssueAttempted, issuePickupOtp]);
+
 
   const sendPickupLocation = useCallback((position: GeolocationPosition) => {
     const now = Date.now();
@@ -118,6 +148,31 @@ export const PatientCollectorTrackingPanel: React.FC<Props> = ({ bookingId }) =>
               : t('कलेक्टर ने अभी लाइव लोकेशन साझा नहीं की है।', 'Collector has not shared a live location yet.')}</p>
           )}
           {tracking.etaMinutes == null && <small>{t('ETA अभी उपलब्ध नहीं है; गलत समय नहीं दिखाया जा रहा।', 'ETA is not available yet; no estimated time is being guessed.')}</small>}
+          {tracking.specimens && tracking.specimens.length > 0 && (
+            <div className="card" style={{ marginTop: '0.7rem', padding: '0.75rem', border: '1px solid var(--nitya-border)', borderRadius: '12px' }}>
+              <strong>{t(`लिंक किए गए सैंपल: ${tracking.specimens.length}`, `Linked specimens: ${tracking.specimens.length}`)}</strong>
+              {tracking.specimens.map((specimen) => (
+                <div key={specimen.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6rem', padding: '0.35rem 0', borderTop: '1px solid var(--nitya-border-muted)' }}>
+                  <span>{specimen.specimenType} · {specimen.barcode}</span>
+                  <small>{specimen.status.replace(/_/g, ' ')}</small>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tracking.status === 'ARRIVED' && (
+            <div className="card" style={{ marginTop: '0.7rem', padding: '0.85rem', border: '1px solid var(--nitya-border)', borderRadius: '12px' }}>
+              <strong>{t('कलेक्टर को यह 4-अंकीय कोड दिखाएँ', 'Show this 4-digit code to the collector')}</strong>
+              {pickupOtp ? (
+                <>
+                  <div aria-label={t('आपका पिकअप कोड', 'Your pickup code')} style={{ fontSize: '2rem', fontWeight: 800, letterSpacing: '0.55rem', textAlign: 'center', padding: '0.65rem' }}>{pickupOtp.code}</div>
+                  <small>{t('समाप्त होगा:', 'Expires:')} {new Date(pickupOtp.expiresAt).toLocaleTimeString('en-IN')}</small>
+                </>
+              ) : <p>{t('सुरक्षित कोड तैयार किया जा रहा है।', 'Preparing your secure code.')}</p>}
+              <button type="button" className="btn btn-outline" disabled={otpLoading} onClick={() => void issuePickupOtp()}>{otpLoading ? t('प्रतीक्षा करें…', 'Please wait…') : t('नया कोड बनाएँ', 'Generate a new code')}</button>
+              <small style={{ display: 'block', marginTop: '0.35rem' }}>{t('यह कोड केवल ऐप/वेबसाइट में दिखेगा। किसी को फोन या संदेश से नहीं भेजा जाएगा।', 'This code is shown only in the app/website. It is never sent by SMS or messaging.')}</small>
+            </div>
+          )}
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.65rem' }}>
             {!sharingPickup ? (
               <button type="button" className="btn btn-primary" disabled={busy || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(tracking.status)} onClick={() => void enablePickupSharing()}>

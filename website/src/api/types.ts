@@ -168,6 +168,9 @@ export interface MarketplaceBookingRecord {
   serviceCatalogId: string;
   availabilitySlotId: string;
   deliveryMode: ServiceDeliveryMode;
+  bookingMode?: 'INSTANT' | 'SCHEDULED';
+  schedulePeriod?: 'MORNING' | 'AFTERNOON' | 'EVENING' | null;
+  scheduledDate?: string | null;
   startDateTime: string;
   endDateTime: string;
   quotedBasePricePaise: number;
