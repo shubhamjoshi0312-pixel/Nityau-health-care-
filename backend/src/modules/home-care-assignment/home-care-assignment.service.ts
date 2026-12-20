@@ -418,7 +418,7 @@ export class HomeCareAssignmentService {
             ErrorCodes.CONFLICT
           );
         }
-        const expectedRoleByService: Record<HomeCareServiceType, string> = {
+        const expectedRoleByService: Record<HomeCareServiceTypeValue, string> = {
           [HomeCareServiceType.STAFF_NURSE]: 'STAFF_NURSE',
           [HomeCareServiceType.GDA]: 'GDA',
           [HomeCareServiceType.CRITICAL_CARE_NURSE]: 'CRITICAL_CARE_NURSE',
