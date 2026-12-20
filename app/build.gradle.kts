@@ -118,26 +118,26 @@ android {
     }
 }
 
-// Fail explicitly when a distributable release is requested without all dedicated
-// signing secrets. Debug builds are not affected.
-tasks.configureEach {
-    // Guard the release entry point as well as AGP's signing validation task.
-    // This makes the CI negative test fail fast before release compilation starts.
-    if (name == "assembleRelease" || name == "validateSigningRelease") {
-        doFirst {
-            val required = listOf(
-                "RELEASE_STORE_FILE",
-                "RELEASE_STORE_PASSWORD",
-                "RELEASE_KEY_ALIAS",
-                "RELEASE_KEY_PASSWORD"
-            )
-            val missing = required.filter { System.getenv(it).isNullOrBlank() }
-            if (missing.isNotEmpty()) {
-                throw GradleException(
-                    "Release signing is blocked: configure dedicated CI secrets: ${missing.joinToString()}"
-                )
-            }
-        }
+// Fail during Gradle configuration, before AGP's release dependency graph
+// (including lintVitalAnalyzeRelease) can run. This keeps the safety check
+// deterministic even on memory-constrained CI runners. Debug builds are unaffected.
+val releaseSigningTasksRequested = gradle.startParameter.taskNames.any { requestedTask ->
+    requestedTask.substringAfterLast(':') in setOf("assembleRelease", "validateSigningRelease")
+}
+if (releaseSigningTasksRequested) {
+    val requiredReleaseSigningSecrets = listOf(
+        "RELEASE_STORE_FILE",
+        "RELEASE_STORE_PASSWORD",
+        "RELEASE_KEY_ALIAS",
+        "RELEASE_KEY_PASSWORD"
+    )
+    val missingReleaseSigningSecrets = requiredReleaseSigningSecrets.filter {
+        System.getenv(it).isNullOrBlank()
+    }
+    if (missingReleaseSigningSecrets.isNotEmpty()) {
+        throw GradleException(
+            "Release signing is blocked: configure dedicated CI secrets: ${missingReleaseSigningSecrets.joinToString()}"
+        )
     }
 }
 
