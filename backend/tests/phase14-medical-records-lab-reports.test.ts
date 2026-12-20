@@ -1621,9 +1621,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     });
     assert.equal(sampleAfterReplacement?.status, 'REPORT_READY');
     assert.equal(sampleAfterReplacement?.collectionMode, 'HOME_COLLECTION');
-    assert.equal(
-      JSON.parse(sampleAfterReplacement?.eventHistoryJson ?? '[]').length,
-      assert.ok(JSON.parse(sampleAfterReplacement?.eventHistoryJson ?? '[]').length >= 4)
+    assert.ok(
+      JSON.parse(sampleAfterReplacement?.eventHistoryJson ?? '[]').length >= 4
     );
 
     // Patient sees exactly 1 active lab report with REPORT_READY sample status
@@ -1637,6 +1636,67 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientList.body.data.labReportCount, 1);
     assert.equal(patientList.body.data.items[0].sampleStatus, 'REPORT_READY');
     assert.equal(patientList.body.data.items[0].sampleBarcode, 'NA-HBA1C-7701');
+
+    // Dedicated LAB_WALK_IN path: the persisted booking fulfillment mode must
+    // determine collectionMode and the report must follow the same lifecycle gate.
+    const walkInBooking = await prisma.marketplaceBooking.create({
+      data: {
+        idempotencyKey: `idem_walkin_${crypto.randomUUID()}`,
+        patientId: patient.patient.id,
+        bookedByUserId: patient.userId,
+        consentId: mktConsent.id,
+        partnerProfileId: labProfile.id,
+        partnerCategorySnapshot: PartnerCategory.LABORATORY,
+        serviceCatalogId: service.id,
+        availabilitySlotId: slot.id,
+        deliveryMode: ServiceDeliveryMode.CLINIC_OR_FACILITY,
+        startDateTime: slot.slotStartTime,
+        endDateTime: slot.slotEndTime,
+        quotedBasePricePaise: 45000,
+        quotedHomeVisitFeePaise: 0,
+        grossTotalAmountPaise: 45000,
+        appliedCommissionConfigId: commission.id,
+        appliedCommissionBps: 500,
+        appliedHomeVisitCommissionBps: 500,
+        platformServiceCommissionPaise: 2250,
+        platformHomeVisitCommissionPaise: 0,
+        platformCommissionPaise: 2250,
+        partnerServiceSharePaise: 42750,
+        partnerHomeVisitSharePaise: 0,
+        partnerNetPayablePaise: 42750,
+        bookingStatus: MarketplaceBookingStatus.IN_PROGRESS,
+      },
+    });
+    const walkInPath = `/api/v1/partner/lab-bookings/${walkInBooking.id}/sample-status`;
+    for (const status of ['SAMPLE_COLLECTED', 'RECEIVED_AT_LAB', 'PROCESSING']) {
+      const response = await sendRequest(baseUrl, 'POST', walkInPath, {
+        token: labUser.token,
+        body: { status, sampleBarcode: 'NA-WALKIN-7702', sampleType: 'BLOOD' },
+      });
+      assert.equal(response.status, 200);
+      assert.equal(response.body.data.collectionMode, 'LAB_WALK_IN');
+    }
+    const walkInReport = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/medical-records/lab-reports',
+      {
+        token: labUser.token,
+        body: {
+          bookingId: walkInBooking.id,
+          title: 'Walk-in HbA1c Report',
+          reportDate: '2026-11-23',
+          fileName: 'walkin_hba1c_report.pdf',
+          mimeType: 'application/pdf',
+          fileContentBase64: VALID_SAMPLE_PDF_BASE64,
+          sampleBarcode: 'NA-WALKIN-7702',
+          sampleType: 'BLOOD',
+        },
+      }
+    );
+    assert.equal(walkInReport.status, 201);
+    assert.equal(walkInReport.body.data.sampleStatus, 'REPORT_READY');
+    assert.equal(walkInReport.body.data.collectionMode, 'LAB_WALK_IN');
   });
 
   it('8. Google Drive OAuth Missing Refresh Token Rejection & Super Admin Storage Health Check', async () => {
