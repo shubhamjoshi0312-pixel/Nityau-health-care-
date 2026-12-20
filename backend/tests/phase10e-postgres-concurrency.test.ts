@@ -1314,6 +1314,7 @@ describe('Checkpoint 4.2 / 4.3 — Live PostgreSQL HomeCareBooking Partial Uniqu
         const concurrentPayload = {
           serviceType: 'CRITICAL_CARE_NURSE' as const,
           shiftType: 'NIGHT' as const,
+          familyMemberPresentAtNight: true,
           serviceDate: '2028-05-12',
           address: '101 Station Road',
           city: 'Jaipur',
