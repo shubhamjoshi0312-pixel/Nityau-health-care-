@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.R
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
