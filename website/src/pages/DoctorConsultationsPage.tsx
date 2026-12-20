@@ -16,8 +16,6 @@ type Doctor = {
   canAcceptLiveCalls: boolean;
 };
 
-type DoctorListResponse = { items: Doctor[] };
-
 const formatFee = (paise: number) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100);
 
@@ -31,8 +29,8 @@ export const DoctorConsultationsPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await apiRequest<DoctorListResponse>('/doctors', { method: 'GET' });
-      setDoctors(Array.isArray(response.items) ? response.items : []);
+      const response = await apiRequest<Doctor[]>('/doctors', { method: 'GET' });
+      setDoctors(Array.isArray(response) ? response : []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('डॉक्टरों की सूची अभी उपलब्ध नहीं है।', 'The doctor list is not available right now.'));
     } finally {
