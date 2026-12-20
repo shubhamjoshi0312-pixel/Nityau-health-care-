@@ -17,6 +17,42 @@ const HomeCareServiceType = {
 const HomeCareShiftType = { MORNING: 'MORNING', AFTERNOON: 'AFTERNOON', NIGHT: 'NIGHT' } as const;
 const HomeCareGenderPreference = { ANY: 'ANY', FEMALE: 'FEMALE', MALE: 'MALE' } as const;
 const StaffAvailabilityStatus = { AVAILABLE: 'AVAILABLE', ASSIGNED: 'ASSIGNED', CANCELLED: 'CANCELLED' } as const;
+
+type NurseVerificationProfile = {
+  verificationStatus: string;
+  qualification: string;
+  governmentIdStatus: string;
+  policeVerificationStatus: string;
+  registrationExpiryDate: Date | null;
+  gender: string;
+};
+type HomeCarePartnerProfile = {
+  partnerCategory: string;
+  verificationStatus: string;
+  licenseExpiryDate: Date;
+  isAcceptingBookings: boolean;
+};
+const isNursingService = (serviceType: HomeCareServiceTypeValue) =>
+  ['STAFF_NURSE', 'CRITICAL_CARE_NURSE', 'ICU_NURSE'].includes(serviceType);
+const isVerifiedNurse = (profile: NurseVerificationProfile | null) =>
+  !!profile &&
+  profile.verificationStatus === 'VERIFIED' &&
+  ['ANM', 'GNM', 'BSC_NURSING'].includes(profile.qualification) &&
+  profile.governmentIdStatus === 'VERIFIED' &&
+  profile.policeVerificationStatus === 'VERIFIED' &&
+  !!profile.registrationExpiryDate &&
+  profile.registrationExpiryDate.getTime() > Date.now();
+const isVerifiedHomeCarePartner = (
+  profile: HomeCarePartnerProfile | null,
+  serviceType: HomeCareServiceTypeValue
+) => {
+  const expectedCategory = serviceType === 'GDA' ? 'GDA_CAREGIVER' : 'PHYSIOTHERAPIST';
+  return !!profile &&
+    profile.partnerCategory === expectedCategory &&
+    profile.verificationStatus === 'VERIFIED_APPROVED' &&
+    profile.licenseExpiryDate.getTime() > Date.now() &&
+    profile.isAcceptingBookings;
+};
 import type {
   CreateStaffAvailabilityInput,
   StaffAvailabilityResponse,
@@ -90,16 +126,6 @@ export class StaffAvailabilityService {
     serviceDate: string,
     genderPreference: HomeCareGenderPreferenceValue = HomeCareGenderPreference.ANY
   ): Promise<StaffAvailabilityResponse[]> {
-    // This verification model covers licensed nursing roles only. GDA and physiotherapy
-    // must not be approved by reusing a nursing credential profile.
-    if (
-      serviceType !== HomeCareServiceType.STAFF_NURSE &&
-      serviceType !== HomeCareServiceType.CRITICAL_CARE_NURSE &&
-      serviceType !== HomeCareServiceType.ICU_NURSE
-    ) {
-      return [];
-    }
-
     const records = await prisma.staffAvailability.findMany({
       where: {
         serviceType,
@@ -113,9 +139,10 @@ export class StaffAvailabilityService {
 
     const eligible: StaffAvailabilityResponse[] = [];
     for (const r of records) {
-      const [staffUser, nurseProfile, existingAssignments] = await Promise.all([
+      const [staffUser, nurseProfile, partnerProfile, existingAssignments] = await Promise.all([
         prisma.user.findUnique({ where: { id: r.staffUserId } }),
         prisma.nursingStaffProfile.findUnique({ where: { userId: r.staffUserId } }),
+        prisma.partnerProfile.findUnique({ where: { userId: r.staffUserId } }),
         prisma.homeCareAssignment.findMany({
           where: { availabilityId: r.id },
         }),
@@ -129,19 +156,18 @@ export class StaffAvailabilityService {
         [HomeCareServiceType.PHYSIOTHERAPY]: 'PHYSIOTHERAPIST',
       };
 
+      const profileIsEligible = isNursingService(serviceType)
+        ? isVerifiedNurse(nurseProfile) &&
+          (genderPreference === HomeCareGenderPreference.ANY ||
+            String(nurseProfile?.gender) === String(genderPreference))
+        : isVerifiedHomeCarePartner(partnerProfile, serviceType) &&
+          genderPreference === HomeCareGenderPreference.ANY;
+
       if (
         !staffUser ||
         !staffUser.isActive ||
         staffUser.role !== expectedRoleByService[serviceType] ||
-        !nurseProfile ||
-        nurseProfile.verificationStatus !== 'VERIFIED' ||
-        !['ANM', 'GNM', 'BSC_NURSING'].includes(nurseProfile.qualification) ||
-        nurseProfile.governmentIdStatus !== 'VERIFIED' ||
-        nurseProfile.policeVerificationStatus !== 'VERIFIED' ||
-        !nurseProfile.registrationExpiryDate ||
-        nurseProfile.registrationExpiryDate.getTime() <= Date.now() ||
-        (genderPreference !== HomeCareGenderPreference.ANY &&
-          String(nurseProfile.gender) !== String(genderPreference))
+        !profileIsEligible
       ) {
         continue;
       }
