@@ -92,9 +92,22 @@ describe('Doctor live consultation access boundaries', () => {
       patientId: 'patient-1',
       doctorUserId: 'doctor-user-1',
       status: 'ACCEPTED',
+      payments: [{ status: 'AUTHORIZED' }],
     };
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'patient-1', role: UserRole.PATIENT }), true);
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'doctor-user-1', role: UserRole.DOCTOR }), true);
+    for (const paymentStatus of ['PENDING', 'FAILED', 'VOID_PENDING', 'VOIDED', 'REFUND_PENDING', 'REFUNDED']) {
+      assert.strictEqual(
+        canJoinConsultationRoom({ ...consultation, payments: [{ status: paymentStatus }] }, { id: 'patient-1', role: UserRole.PATIENT }),
+        false,
+        `room access must be denied for payment status ${paymentStatus}`
+      );
+    }
+    assert.strictEqual(
+      canJoinConsultationRoom({ ...consultation, payments: [] }, { id: 'patient-1', role: UserRole.PATIENT }),
+      false,
+      'room access must be denied when no payment record exists'
+    );
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'other-patient', role: UserRole.PATIENT }), false);
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'other-doctor', role: UserRole.DOCTOR }), false);
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'patient-1', role: UserRole.SUPER_ADMIN }), false);
