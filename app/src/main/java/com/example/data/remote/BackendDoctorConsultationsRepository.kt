@@ -19,6 +19,28 @@ data class RemoteDoctorIncomingConsultation(
   val expiresAt: String
 )
 
+data class RemoteLiveKitJoinCredentials(
+  val serverUrl: String,
+  val participantToken: String,
+  val roomName: String,
+  val expiresInSeconds: Int
+)
+
+internal fun parseLiveKitJoinCredentials(json: JSONObject): RemoteLiveKitJoinCredentials {
+  val serverUrl = json.optString("serverUrl")
+  val serverUri = runCatching { java.net.URI(serverUrl) }.getOrNull()
+  require(serverUri?.scheme.equals("wss", ignoreCase = true) && !serverUri.host.isNullOrBlank()) {
+    "LiveKit server URL must use a secure WebSocket endpoint."
+  }
+  val participantToken = json.optString("participantToken")
+  val roomName = json.optString("roomName")
+  val expiresInSeconds = json.optInt("expiresInSeconds", 0)
+  require(participantToken.isNotBlank() && roomName.isNotBlank() && expiresInSeconds in 1..300) {
+    "LiveKit join credentials are incomplete or have an invalid expiry."
+  }
+  return RemoteLiveKitJoinCredentials(serverUrl, participantToken, roomName, expiresInSeconds)
+}
+
 data class RemoteDoctorDirectoryItem(
   val id: String,
   val displayName: String,
@@ -81,6 +103,24 @@ class BackendDoctorConsultationsRepository(
           items.optJSONObject(index)?.let(::parseIncoming)
         }
       }
+    )
+  }
+
+  /**
+   * Requests a short-lived room token from the backend. The server remains authoritative:
+   * unpaid, unaccepted, expired, or unauthorized consultations are rejected there.
+   */
+  suspend fun requestLiveKitJoinCredentials(
+    consultationId: String
+  ): BackendApiResult<RemoteLiveKitJoinCredentials> {
+    require(consultationId.isNotBlank()) { "consultationId must not be blank" }
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/doctors/consultations/${Uri.encode(consultationId.trim())}/token",
+      requiresAuth = true,
+      requestBodyJson = JSONObject(),
+      responseParser = ::parseLiveKitJoinCredentials
     )
   }
 
