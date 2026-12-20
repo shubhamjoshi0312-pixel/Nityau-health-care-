@@ -116,7 +116,7 @@ fun HridUPatientLabGuideDialog(
       }
     },
     dismissButton = {
-      androidx.compose.foundation.layout.Row {
+      androidx.compose.foundation.layout.Column {
         TextButton(
           enabled = stepIndex > 0,
           onClick = { onStepChange(HridUPatientLabGuide.back(stepIndex)) }
