@@ -11,7 +11,6 @@ import { medicalRecordsService } from './medical-records.service.js';
 export const medicalRecordsRouter = Router();
 
 const PARTNER_LAB_AND_PROVIDER_ROLES: UserRole[] = [
-  UserRole.PATIENT,
   UserRole.DOCTOR,
   UserRole.LAB,
   UserRole.PHLEBOTOMIST,
