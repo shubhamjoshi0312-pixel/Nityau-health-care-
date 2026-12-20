@@ -98,7 +98,31 @@ describe('Doctor live consultation access boundaries', () => {
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'other-patient', role: UserRole.PATIENT }), false);
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'other-doctor', role: UserRole.DOCTOR }), false);
     assert.strictEqual(canJoinConsultationRoom(consultation, { id: 'patient-1', role: UserRole.SUPER_ADMIN }), false);
-    assert.strictEqual(canJoinConsultationRoom({ ...consultation, status: 'RINGING' }, { id: 'patient-1', role: UserRole.PATIENT }), false);
+    for (const status of [
+      'CREATED',
+      'PAYMENT_PENDING',
+      'PAYMENT_AUTHORIZED',
+      'PAYMENT_EXPIRED',
+      'RINGING',
+      'DOCTOR_NO_ANSWER',
+      'PATIENT_CANCELLED',
+      'DOCTOR_DECLINED',
+      'FAILED',
+      'REFUND_PENDING',
+      'REFUNDED',
+      'DISPUTED',
+    ]) {
+      assert.strictEqual(
+        canJoinConsultationRoom({ ...consultation, status }, { id: 'patient-1', role: UserRole.PATIENT }),
+        false,
+        `patient must not join a consultation in ${status}`
+      );
+      assert.strictEqual(
+        canJoinConsultationRoom({ ...consultation, status }, { id: 'doctor-user-1', role: UserRole.DOCTOR }),
+        false,
+        `doctor must not join a consultation in ${status}`
+      );
+    }
   });
 
   test('doctor no-answer timeout applies only to expired ringing requests', () => {
