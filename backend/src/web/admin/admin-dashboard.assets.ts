@@ -447,6 +447,12 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <div id="marketplace-partners-container" class="table-responsive"></div>
         </div>
 
+        <div id="collector-approvals-card" class="card hidden">
+          <h3 class="subsection-title">Lab Collector Enrollment Requests</h3>
+          <p class="section-note">Review collector requests submitted by verified laboratories. Only active phlebotomist accounts can be approved.</p>
+          <div id="collector-approvals-container" class="table-responsive"></div>
+        </div>
+
         <div id="partner-credential-review-card" class="card hidden">
           <h3 class="subsection-title">Partner Licence &amp; Credential Evidence (Owner only)</h3>
           <p class="section-note">Private partner documents. Only the Super Admin can inspect, download, approve, reject, or request changes.</p>
@@ -482,11 +488,19 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
           <div id="marketplace-payout-accounts-container" class="table-responsive"></div>
         </div>
         <div id="marketplace-payments-card" class="card">
-          <h3 class="subsection-title">6. Manual UTR Payment Verification Queue</h3>
+          <div class="section-heading-row">
+            <h3 class="subsection-title">6. Pending UPI Payments <span id="marketplace-payments-pending-count" class="status-pill">0 pending</span></h3>
+            <button type="button" id="marketplace-payments-refresh" class="btn btn-outline">Refresh payments</button>
+          </div>
           <p class="section-note">
-            Authorized for SUPER_ADMIN and FINANCE_ADMIN. Only mark a payment verified after independently matching its UTR/reference against the bank or provider record.
+            New payment references appear here for Finance/Admin review. Confirm payment only after matching the reference with the bank statement. This page never marks a payment successful automatically.
           </p>
           <div id="marketplace-payments-container" class="table-responsive"></div>
+          <div class="section-heading-row" style="margin-top:18px">
+            <h4 class="subsection-title">Admin payment alerts <span id="admin-payment-alert-count" class="status-pill">0 unread</span></h4>
+            <button type="button" id="admin-payment-alerts-refresh" class="btn btn-outline">Refresh alerts</button>
+          </div>
+          <div id="admin-payment-alerts-container" class="table-responsive"></div>
         </div>
 
         <!-- 7D. Refund Requests & Reserve Top-Up (SUPER_ADMIN, FINANCE_ADMIN) -->
@@ -2047,6 +2061,23 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const privacyRefresh = document.getElementById('privacy-refresh-btn');
     if (privacyRefresh) privacyRefresh.addEventListener('click', () => loadPrivacyOperations());
 
+    const adminAlertsRefresh = document.getElementById('admin-payment-alerts-refresh');
+    if (adminAlertsRefresh) adminAlertsRefresh.addEventListener('click', () => loadAdminPaymentAlerts());
+
+    const paymentsRefresh = document.getElementById('marketplace-payments-refresh');
+    if (paymentsRefresh) paymentsRefresh.addEventListener('click', async () => {
+      if (!state.currentUser || !['SUPER_ADMIN', 'FINANCE_ADMIN'].includes(state.currentUser.role)) {
+        showInlineAlert('marketplace-feedback', 'इस काम की अनुमति आपके खाते में नहीं है।', 'error');
+        return;
+      }
+      paymentsRefresh.disabled = true;
+      try {
+        await loadMarketplaceOperations();
+      } finally {
+        paymentsRefresh.disabled = false;
+      }
+    });
+
     document.getElementById('refresh-current-btn').addEventListener('click', () => {
       switchScreen(state.activeScreen);
     });
@@ -2353,6 +2384,122 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     return 'INR ' + (num / 100).toFixed(2) + ' (' + num + ' paise)';
   }
 
+  async function loadCollectorApprovalQueue() {
+    const card = document.getElementById('collector-approvals-card');
+    const container = document.getElementById('collector-approvals-container');
+    const role = state.currentUser && state.currentUser.role;
+    if (!card || !container || !['SUPER_ADMIN', 'OPERATIONS_ADMIN'].includes(role)) {
+      if (card) card.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+    clearNode(container);
+    try {
+      const result = await apiRequest('/api/v1/admin/lab-staff/pending');
+      const items = Array.isArray(result) ? result : [];
+      if (!items.length) {
+        container.appendChild(el('div', 'empty-state', 'No lab collector requests are waiting for approval.'));
+        return;
+      }
+      const table = el('table', 'data-table');
+      const head = el('thead');
+      const header = el('tr');
+      ['Collector', 'Registered mobile', 'Laboratory', 'City', 'Requested', 'Action'].forEach((label) => header.appendChild(el('th', '', label)));
+      head.appendChild(header);
+      table.appendChild(head);
+      const body = el('tbody');
+      items.forEach((item) => {
+        const row = el('tr');
+        row.appendChild(el('td', '', item.collectorName || '-'));
+        row.appendChild(el('td', '', item.collectorMobile || '-'));
+        row.appendChild(el('td', '', item.labName || '-'));
+        row.appendChild(el('td', '', item.labCity || '-'));
+        row.appendChild(el('td', '', item.requestedAt ? new Date(item.requestedAt).toLocaleString('en-IN') : '-'));
+        const actions = el('td');
+        const approve = el('button', 'btn btn-primary', 'Approve');
+        approve.type = 'button';
+        approve.addEventListener('click', async () => {
+          approve.disabled = true;
+          try {
+            await apiRequest('/api/v1/admin/lab-staff/' + encodeURIComponent(item.id) + '/approval', {
+              method: 'PATCH', body: { approved: true },
+            });
+            showInlineAlert('marketplace-feedback', 'Collector approved. The laboratory can now assign this collector.', 'success');
+            await loadCollectorApprovalQueue();
+          } catch {
+            approve.disabled = false;
+            showInlineAlert('marketplace-feedback', 'Could not approve this collector. Refresh and try again.', 'error');
+          }
+        });
+        const reject = el('button', 'btn btn-danger', 'Decline');
+        reject.type = 'button';
+        reject.addEventListener('click', async () => {
+          reject.disabled = true;
+          try {
+            await apiRequest('/api/v1/admin/lab-staff/' + encodeURIComponent(item.id) + '/approval', {
+              method: 'PATCH', body: { approved: false },
+            });
+            showInlineAlert('marketplace-feedback', 'Collector request declined.', 'warning');
+            await loadCollectorApprovalQueue();
+          } catch {
+            reject.disabled = false;
+            showInlineAlert('marketplace-feedback', 'Could not update this request. Refresh and try again.', 'error');
+          }
+        });
+        actions.appendChild(approve);
+        actions.appendChild(reject);
+        row.appendChild(actions);
+        body.appendChild(row);
+      });
+      table.appendChild(body);
+      container.appendChild(table);
+    } catch {
+      showInlineAlert('marketplace-feedback', 'Could not load collector requests. Please try again.', 'error');
+    }
+  }
+
+  async function loadAdminPaymentAlerts() {
+    const container = document.getElementById('admin-payment-alerts-container');
+    const count = document.getElementById('admin-payment-alert-count');
+    if (!container || !state.currentUser || !['SUPER_ADMIN', 'FINANCE_ADMIN', 'OPERATIONS_ADMIN'].includes(state.currentUser.role)) return;
+    clearNode(container);
+    try {
+      const result = await apiRequest('/api/v1/admin/notifications?limit=20');
+      const items = result && Array.isArray(result.items) ? result.items : [];
+      if (count) count.textContent = (result && Number(result.unreadCount) || 0) + ' unread';
+      if (!items.length) {
+        container.appendChild(el('div', 'empty-state', 'No new admin alerts.'));
+        return;
+      }
+      items.forEach((item) => {
+        const row = el('div', 'notification-row');
+        const copy = el('div', 'notification-copy');
+        copy.appendChild(el('strong', '', item.titleHi || item.titleEn || 'Payment alert'));
+        copy.appendChild(el('p', 'section-note', item.bodyHi || item.bodyEn || 'A payment needs review.'));
+        copy.appendChild(el('small', 'muted', new Date(item.createdAt).toLocaleString()));
+        row.appendChild(copy);
+        if (!item.readAt) {
+          const read = el('button', 'btn btn-outline', 'Mark read');
+          read.type = 'button';
+          read.addEventListener('click', async () => {
+            read.disabled = true;
+            try {
+              await apiRequest('/api/v1/admin/notifications/' + encodeURIComponent(item.id) + '/read', { method: 'PATCH' });
+              await loadAdminPaymentAlerts();
+            } catch (error) {
+              read.disabled = false;
+              showInlineAlert('marketplace-feedback', error.message || 'Could not update alert.', 'error');
+            }
+          });
+          row.appendChild(read);
+        }
+        container.appendChild(row);
+      });
+    } catch (error) {
+      container.appendChild(el('div', 'empty-state', 'Admin alerts could not be loaded. Please refresh.'));
+    }
+  }
+
   async function loadMarketplaceOperations() {
     showInlineAlert('marketplace-feedback', '', 'info');
     const partnersBox = document.getElementById('marketplace-partners-container');
@@ -2365,6 +2512,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const recoveriesBox = document.getElementById('marketplace-recoveries-container');
     const payoutAccountsBox = document.getElementById('marketplace-payout-accounts-container');
     const labTestsBox = document.getElementById('marketplace-lab-tests-container');
+    const pendingPaymentsCount = document.getElementById('marketplace-payments-pending-count');
 
     clearNode(labTestsBox);
     clearNode(partnersBox);
@@ -2404,9 +2552,13 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
         renderMarketplaceDisputesTable(disputesBox, data ? data.disputes : []);
       }
       if (caps && caps.canManageMarketplaceFinance) {
+        await loadAdminPaymentAlerts();
         renderMarketplacePayoutAccountsTable(payoutAccountsBox, data ? data.payoutAccounts : []);
         renderMarketplaceRecoveriesTable(recoveriesBox, data ? data.recoveries : []);
-        renderMarketplacePaymentsTable(paymentsBox, data ? data.payments : []);
+        const paymentRows = data && Array.isArray(data.payments) ? data.payments : [];
+        const pendingCount = paymentRows.filter((payment) => payment.verificationStatus === 'PENDING').length;
+        if (pendingPaymentsCount) pendingPaymentsCount.textContent = pendingCount + ' pending';
+        renderMarketplacePaymentsTable(paymentsBox, paymentRows);
         renderMarketplaceReserveAndRefunds(
           reserveBox,
           refundsBox,
@@ -2872,13 +3024,13 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
   function renderMarketplacePaymentsTable(container, payments) {
     clearNode(container);
     if (!payments || payments.length === 0) {
-      container.appendChild(el('div', 'empty-state', 'No manual UTR or gateway payment records pending verification.'));
+      container.appendChild(el('div', 'empty-state', 'No payments are waiting for verification.'));
       return;
     }
     const table = el('table', 'data-table');
     const thead = el('thead');
     const trHead = el('tr');
-    ['Payment ID', 'Booking ID', 'Channel', 'UTR / Reference', 'Amount', 'Status', 'Finance Action'].forEach((h) =>
+    ['Payment ID', 'Booking ID', 'Payment method', 'Payment reference', 'Amount', 'Status', 'Finance Action'].forEach((h) =>
       trHead.appendChild(el('th', '', h))
     );
     thead.appendChild(trHead);

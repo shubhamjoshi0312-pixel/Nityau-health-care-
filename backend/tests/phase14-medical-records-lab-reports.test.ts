@@ -717,7 +717,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         serviceCode: 'CBC_PANEL_01',
         title: 'Complete Blood Count (CBC) & ESR',
         description: 'Automated 5-part hematology analyzer panel',
-        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        deliveryMode: ServiceDeliveryMode.CLINIC_OR_FACILITY,
         basePricePaise: 35000,
         homeVisitFeePaise: 5000,
         durationMinutes: 30,
@@ -769,7 +769,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
         partnerCategorySnapshot: PartnerCategory.LABORATORY,
         serviceCatalogId: serviceA.id,
         availabilitySlotId: slotA.id,
-        deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP,
+        deliveryMode: ServiceDeliveryMode.CLINIC_OR_FACILITY,
         startDateTime: slotA.slotStartTime,
         endDateTime: slotA.slotEndTime,
         quotedBasePricePaise: 35000,
@@ -865,7 +865,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       baseUrl,
       'POST',
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
-      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'HOME_COLLECTION' } }
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'LAB_WALK_IN' } }
     );
     assert.equal(homeCollectionMissingDetails.status, 422);
 
@@ -889,21 +889,61 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       baseUrl,
       'POST',
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
-      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'HOME_COLLECTION', collectorName: 'Test Collector', collectorMobile: '12345', collectionAddress: 'Test address' } }
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', collectionMode: 'LAB_WALK_IN', collectorName: 'Test Collector', collectorMobile: '12345', collectionAddress: 'Test address' } }
     );
     assert.equal(homeCollectionInvalidMobile.status, 422);
+
+    // A home-collection booking cannot be marked collected by the lab portal
+    // until its authenticated assigned collector has confirmed the pickup.
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingForLabA.id },
+      data: { deliveryMode: ServiceDeliveryMode.SAMPLE_PICKUP },
+    });
+    const labCannotSelfConfirmHomePickup = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      {
+        token: labUserA.token,
+        body: {
+          status: 'SAMPLE_COLLECTED',
+          sampleType: 'URINE',
+          collectionMode: 'HOME_COLLECTION',
+          collectorName: 'Test Collector',
+          collectorMobile: '9876543210',
+          collectionAddress: 'Patient pickup address',
+        },
+      }
+    );
+    assert.equal(labCannotSelfConfirmHomePickup.status, 422);
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingForLabA.id },
+      data: { deliveryMode: ServiceDeliveryMode.CLINIC_OR_FACILITY },
+    });
+
+    const homeModeOverride = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', sampleType: 'URINE', collectionMode: 'HOME_COLLECTION' } }
+    );
+    assert.equal(homeModeOverride.status, 422);
 
     const collectedSample = await sendRequest(
       baseUrl,
       'POST',
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
-      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', sampleType: 'URINE', collectionMode: 'LAB_WALK_IN', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'Test address', notes: 'Collected at patient centre' } }
+      { token: labUserA.token, body: { status: 'SAMPLE_COLLECTED', sampleType: 'URINE', collectionMode: 'LAB_WALK_IN', collectorName: 'Test Collector', collectorMobile: '9876543210', collectionAddress: 'This must not be retained', notes: 'Collected at laboratory facility' } }
     );
     assert.equal(collectedSample.status, 200);
     assert.match(collectedSample.body.data.sampleBarcode, /^AYU-[A-F0-9]{8}$/);
     assert.equal(collectedSample.body.data.status, 'SAMPLE_COLLECTED');
     assert.equal(collectedSample.body.data.sampleType, 'URINE');
     assert.equal(collectedSample.body.data.collectionMode, 'LAB_WALK_IN');
+    const walkInSampleRow = await prisma.labSampleTracking.findUnique({
+      where: { marketplaceBookingId: bookingForLabA.id },
+    });
+    assert.equal(walkInSampleRow?.collectionAddressEncrypted, null);
 
     const changedSampleType = await sendRequest(
       baseUrl,
@@ -911,7 +951,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       `/api/v1/partner/lab-bookings/${bookingForLabA.id}/sample-status`,
       { token: labUserA.token, body: { status: 'RECEIVED_AT_LAB', sampleType: 'BLOOD' } }
     );
-    assert.equal(changedSampleType.status, 409);
+    assert.equal(changedSampleType.status, 409, JSON.stringify(changedSampleType.body));
 
     const changedSampleBarcode = await sendRequest(
       baseUrl,
@@ -1077,7 +1117,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.match(savedSample?.collectorMobileEncrypted ?? '', /^v2:/);
     assert.equal(savedSample?.collectionAddress, null);
     assert.equal(savedSample?.collectionNotes, null);
-    assert.match(savedSample?.collectionAddressEncrypted ?? '', /^v2:/);
+    // Facility walk-in bookings must never persist a pickup address.
+    assert.equal(savedSample?.collectionAddressEncrypted ?? '', '');
     assert.match(savedSample?.collectionNotesEncrypted ?? '', /^v2:/);
 
     const completionAfterReport = await sendRequest(
@@ -1108,7 +1149,8 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].status, 'REPORT_READY');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorName, 'Test Collector');
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectorMobile, '9876543210');
-    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionAddress, 'Test address');
+    // This fixture is a LAB_WALK_IN booking; never expose or retain a home pickup address.
+    assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionAddress, null);
     assert.equal(patientRecordsRes.body.data.sampleTrackings[0].collectionNotes, 'Second sample collected');
     const patientSampleEvents = patientRecordsRes.body.data.sampleTrackings[0].eventHistory;
     const patientRecollectionEvent = patientSampleEvents.find((event: any) => event.status === 'RECOLLECTION_REQUIRED');

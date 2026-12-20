@@ -19,12 +19,21 @@ class AppError extends BaseAppError {
   }
 }
 import { auditService } from '../../common/services/audit.service.js';
+import { notifyPatientForMarketplaceBooking } from '../patient/patient-notifications.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { prisma, runSerializableTransaction } from '../../database/prisma.js';
 import { patientService } from '../patient/patient.service.js';
 import { googleDriveStorageProvider } from './google-drive-storage.provider.js';
 import {
   createMedicalDocumentShareSchema,
+  createLabStaffMembershipSchema,
+  assignLabCollectorSchema,
+  collectorAssignmentDecisionSchema,
+  collectorLocationUpdateSchema,
+  collectorLocationConsentSchema,
+  collectorAssignmentStatusSchema,
+  patientCollectorLocationConsentSchema,
+  patientPickupLocationUpdateSchema,
   decodeAndVerifyMedicalFileBytes,
   listPatientMedicalRecordsQuerySchema,
   updateLabSampleStatusSchema,
@@ -35,6 +44,7 @@ import {
   uploadPatientMedicalRecordSchema,
 } from './medical-records.schemas.js';
 import type { IPrivateMedicalStorageProvider } from './storage-provider.interface.js';
+import { hasCompletedLabSampleProcessingCycle, isAllowedLabSampleTransition, resolveLabCollectionMode } from './lab-sample-workflow.js';
 
 const ELIGIBLE_MEDICAL_RECORD_SHARE_CATEGORIES = new Set<PartnerCategory>([
   PartnerCategory.DOCTOR,
@@ -1290,6 +1300,518 @@ export class MedicalRecordsService {
     };
   }
 
+  async listCollectorLabAssignments(userId: string, role: UserRole) {
+    if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only an enrolled PHLEBOTOMIST can view collector assignments.', 403);
+    const membership = await prisma.labPartnerStaff!.findUnique({ where: { userId } });
+    if (!membership || !membership.isActive || !membership.approvedAt) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'You are not an active, approved collector for a laboratory.', 403);
+    }
+    const assignments = await prisma.labCollectorAssignment!.findMany({
+      where: { staffMembershipId: membership.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    return assignments.map((assignment: any) => ({
+      id: assignment.id,
+      bookingId: assignment.bookingId,
+      status: assignment.status,
+      createdAt: assignment.createdAt instanceof Date ? assignment.createdAt.toISOString() : String(assignment.createdAt),
+      trackingStoppedAt: assignment.trackingStoppedAt ? (assignment.trackingStoppedAt instanceof Date ? assignment.trackingStoppedAt.toISOString() : String(assignment.trackingStoppedAt)) : null,
+      collectorLocationConsent: Boolean(assignment.collectorLocationConsentAt),
+    }));
+  }
+
+  async listLabCollectorAssignments(userId: string, role: UserRole) {
+    if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the laboratory can view its collector assignments.', 403);
+    const profile = await this.resolveVerifiedLabPartnerProfile(userId);
+    if (profile.licenseExpiryDate <= new Date()) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Laboratory licence has expired; assignment access is blocked.', 403);
+    }
+    const assignments = await prisma.labCollectorAssignment!.findMany({
+      where: { partnerProfileId: profile.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    return Promise.all(assignments.map(async (assignment: any) => {
+      const membership = await prisma.labPartnerStaff!.findUnique({ where: { id: assignment.staffMembershipId } });
+      const staff = membership ? await prisma.user.findUnique({ where: { id: membership.userId } }) : null;
+      return {
+        id: assignment.id,
+        bookingId: assignment.bookingId,
+        staffMembershipId: assignment.staffMembershipId,
+        collectorName: staff?.fullName ?? 'Assigned collector',
+        status: assignment.status,
+        createdAt: assignment.createdAt instanceof Date ? assignment.createdAt.toISOString() : String(assignment.createdAt),
+        trackingStoppedAt: assignment.trackingStoppedAt ? (assignment.trackingStoppedAt instanceof Date ? assignment.trackingStoppedAt.toISOString() : String(assignment.trackingStoppedAt)) : null,
+      };
+    }));
+  }
+
+  async listLabStaffMemberships(userId: string, role: UserRole) {
+    if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the laboratory can view its collector roster.', 403);
+    const profile = await this.resolveVerifiedLabPartnerProfile(userId);
+    if (profile.licenseExpiryDate <= new Date()) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Laboratory licence has expired; collector roster access is blocked.', 403);
+    }
+    const memberships = await prisma.labPartnerStaff!.findMany({
+      where: { partnerProfileId: profile.id, isActive: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    const roster = await Promise.all(memberships.map(async (membership: any) => {
+      const staff = await prisma.user.findUnique({ where: { id: membership.userId } });
+      if (!staff || !staff.isActive || staff.role !== UserRole.PHLEBOTOMIST) return null;
+      return { id: membership.id, userId: staff.id, fullName: staff.fullName, isActive: membership.isActive, approvedAt: membership.approvedAt };
+    }));
+    return roster.filter(Boolean);
+  }
+
+  async createLabStaffMembership(userId: string, role: UserRole, rawBody: unknown) {
+    if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the verified lab owner can register its collectors.', 403);
+    const profile = await this.resolveVerifiedLabPartnerProfile(userId);
+    if (profile.licenseExpiryDate <= new Date()) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Laboratory licence has expired; collector enrollment is blocked.', 403);
+    }
+    const input = parseOrThrowMedicalValidation(createLabStaffMembershipSchema, rawBody);
+    const staff = input.staffUserId
+      ? await prisma.user.findUnique({ where: { id: input.staffUserId } })
+      : await prisma.user.findUnique({ where: { mobile: input.staffMobile! } });
+    if (!staff || !staff.isActive || staff.role !== UserRole.PHLEBOTOMIST) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Collector must be an active PHLEBOTOMIST account.', 403);
+    }
+    const existingMembership = await prisma.labPartnerStaff!.findUnique({ where: { userId: staff.id } });
+    if (existingMembership && existingMembership.partnerProfileId !== profile.id) {
+      throw new AppError(ErrorCodes.CONFLICT, 'This collector is already registered with another laboratory.', 409);
+    }
+    const existing = await prisma.labPartnerStaff!.findUnique({ where: { userId: staff.id } });
+    if (existing && existing.partnerProfileId !== profile.id) {
+      throw new AppError(ErrorCodes.CONFLICT, 'This collector is already registered with another laboratory.', 409);
+    }
+    if (existing?.isActive) {
+      // A lab may submit an enrollment request, but cannot approve or reset an existing approval.
+      return existing;
+    }
+    const membership = existing
+      ? await prisma.labPartnerStaff!.update({
+          where: { id: existing.id },
+          data: { isActive: true, approvedByUserId: null, approvedAt: null },
+        })
+      : await prisma.labPartnerStaff!.create({
+          data: { partnerProfileId: profile.id, userId: staff.id, isActive: true, approvedByUserId: null, approvedAt: null },
+        });
+    await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabPartnerStaff', resourceId: membership.id, details: { partnerProfileId: profile.id, staffUserId: staff.id, action: 'LAB_COLLECTOR_ENROLLMENT_REQUESTED' } });
+    return membership;
+  }
+
+  async listPendingLabStaffMemberships(adminUserId: string, role: UserRole) {
+    if (!new Set<UserRole>([UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN]).has(role)) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only Super Admin or Operations Admin can review collector enrollment.', 403);
+    }
+    const pending = await prisma.labPartnerStaff!.findMany({
+      where: { isActive: true, approvedAt: null },
+      orderBy: { createdAt: 'asc' },
+    });
+    const rows = await Promise.all(pending.map(async (membership: any) => {
+      const [staff, profile] = await Promise.all([
+        prisma.user.findUnique({ where: { id: membership.userId } }),
+        prisma.partnerProfile.findUnique({ where: { id: membership.partnerProfileId } }),
+      ]);
+      if (!staff || !staff.isActive || staff.role !== UserRole.PHLEBOTOMIST || !profile) return null;
+      return {
+        id: membership.id,
+        collectorName: staff.fullName,
+        collectorMobile: staff.mobile,
+        labName: profile.displayName,
+        labCity: profile.serviceCity,
+        requestedAt: membership.createdAt,
+      };
+    }));
+    return rows.filter(Boolean);
+  }
+
+  async reviewLabStaffMembership(
+    adminUserId: string,
+    role: UserRole,
+    membershipId: string,
+    rawBody: unknown
+  ) {
+    if (!new Set<UserRole>([UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN]).has(role)) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only Super Admin or Operations Admin can approve collector enrollment.', 403);
+    }
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody) ||
+        typeof (rawBody as Record<string, unknown>).approved !== 'boolean') {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'approved must be a boolean.', 422);
+    }
+    const approved = (rawBody as { approved: boolean }).approved;
+    const membership = await prisma.labPartnerStaff!.findUnique({ where: { id: membershipId }, include: { user: true } });
+    if (!membership) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Collector enrollment request not found.', 404);
+    if (approved && (!membership.user.isActive || membership.user.role !== UserRole.PHLEBOTOMIST)) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Only an active PHLEBOTOMIST account can be approved as a collector.', 422);
+    }
+    const updated = await prisma.labPartnerStaff!.update({
+      where: { id: membershipId },
+      data: approved
+        ? { isActive: true, approvedByUserId: adminUserId, approvedAt: new Date() }
+        : { isActive: false, approvedByUserId: adminUserId, approvedAt: null },
+    });
+    await auditService.record({
+      actorId: adminUserId,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: 'LabPartnerStaff',
+      resourceId: membershipId,
+      details: { action: approved ? 'ADMIN_APPROVED_LAB_COLLECTOR' : 'ADMIN_REJECTED_LAB_COLLECTOR', partnerProfileId: membership.partnerProfileId },
+    });
+    return { id: updated.id, isActive: updated.isActive, approvedAt: updated.approvedAt?.toISOString() ?? null };
+  }
+
+  async assignLabCollector(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
+    if (role !== UserRole.LAB) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the verified laboratory can assign its collector.', 403);
+    const profile = await this.resolveVerifiedLabPartnerProfile(userId);
+    if (profile.licenseExpiryDate <= new Date()) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Laboratory licence has expired; collector assignment is blocked.', 403);
+    }
+    const input = parseOrThrowMedicalValidation(assignLabCollectorSchema, rawBody);
+    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId }, include: { patient: true } });
+    if (!booking || booking.partnerProfileId !== profile.id) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Booking not found for this laboratory.', 404);
+    if (booking.deliveryMode !== 'SAMPLE_PICKUP' || ![MarketplaceBookingStatus.PARTNER_ACCEPTED, MarketplaceBookingStatus.IN_PROGRESS].includes(booking.bookingStatus) || booking.paymentStatus !== 'PAID_VERIFIED') {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector assignment is available only for paid, accepted home-collection bookings.', 422);
+    }
+    const membership = await prisma.labPartnerStaff!.findFirst({
+      where: { id: input.staffMembershipId, partnerProfileId: profile.id, isActive: true, approvedAt: { not: null }, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+    });
+    if (!membership) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Collector is not an active, approved member of this laboratory.', 403);
+    try {
+      const existing = await prisma.labCollectorAssignment!.findUnique({ where: { bookingId } });
+      let assignment: any;
+      if (existing) {
+        if (!['DECLINED', 'CANCELLED', 'EXPIRED'].includes(existing.status)) {
+          throw new AppError(ErrorCodes.CONFLICT, 'This booking already has an active or completed collector assignment.', 409);
+        }
+        const reopened = await prisma.labCollectorAssignment!.updateMany({
+          where: { id: existing.id, status: existing.status, trackingStoppedAt: existing.trackingStoppedAt },
+          data: {
+            staffMembershipId: membership.id,
+            assignedByUserId: userId,
+            status: 'ASSIGNED',
+            patientLocationConsentAt: null,
+            patientLocationCiphertext: null,
+            patientLocationRecordedAt: null,
+            collectorLocationConsentAt: null,
+            acceptedAt: null,
+            declinedAt: null,
+            enRouteAt: null,
+            arrivedAt: null,
+            sampleCollectedAt: null,
+            trackingStoppedAt: null,
+          },
+        });
+        if (reopened.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh and retry.', 409);
+        await prisma.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId: existing.id } });
+        assignment = await prisma.labCollectorAssignment!.findUnique({
+          where: { id: existing.id },
+          include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
+        });
+      } else {
+        assignment = await prisma.labCollectorAssignment!.create({
+          data: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, assignedByUserId: userId },
+          select: { id: true, bookingId: true, status: true, createdAt: true, staffMembership: { select: { user: { select: { fullName: true } } } } },
+        });
+      }
+      await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignment.id, details: { bookingId, partnerProfileId: profile.id, staffMembershipId: membership.id, action: existing ? 'COLLECTOR_REASSIGNED' : 'COLLECTOR_ASSIGNED' } });
+      await notifyPatientForMarketplaceBooking(bookingId, {
+        type: 'LAB_COLLECTOR_ASSIGNED',
+        titleHi: 'सैंपल कलेक्टर नियुक्त हो गया',
+        titleEn: 'Sample collector assigned',
+        bodyHi: 'आपकी होम कलेक्शन बुकिंग के लिए कलेक्टर नियुक्त किया गया है।',
+        bodyEn: 'A collector has been assigned to your home collection booking.',
+      }, 'collector:' + assignment.id + ':assigned:' + assignment.createdAt.toISOString());
+      return assignment;
+    } catch (error) {
+      if ((error as { code?: string })?.code === 'P2002') throw new AppError(ErrorCodes.CONFLICT, 'This collector is already assigned to another active booking.', 409);
+      throw error;
+    }
+  }
+
+  async respondToLabCollectorAssignment(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can respond.', 403);
+    const input = parseOrThrowMedicalValidation(collectorAssignmentDecisionSchema, rawBody);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({ where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } }, include: { booking: true } });
+    if (!assignment || assignment.status !== 'ASSIGNED') throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    const now = new Date();
+    const updated = await prisma.labCollectorAssignment!.updateMany({
+      where: { id: assignmentId, status: 'ASSIGNED', staffMembership: { userId, isActive: true } },
+      data: input.accept
+        ? { status: 'ACCEPTED', acceptedAt: now }
+        : {
+            status: 'DECLINED',
+            declinedAt: now,
+            trackingStoppedAt: now,
+            patientLocationConsentAt: null,
+            patientLocationCiphertext: null,
+            patientLocationRecordedAt: null,
+            collectorLocationConsentAt: null,
+          },
+    });
+    if (updated.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment has already changed. Refresh and try again.', 409);
+    await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: assignmentId, details: { action: input.accept ? 'COLLECTOR_ACCEPTED' : 'COLLECTOR_DECLINED' } });
+    await notifyPatientForMarketplaceBooking(assignment.bookingId, {
+      type: input.accept ? 'LAB_COLLECTOR_ACCEPTED' : 'LAB_COLLECTOR_DECLINED',
+      titleHi: input.accept ? 'कलेक्टर ने बुकिंग स्वीकार की' : 'कलेक्टर उपलब्ध नहीं है',
+      titleEn: input.accept ? 'Collector accepted the booking' : 'Collector is unavailable',
+      bodyHi: input.accept ? 'कलेक्टर आपकी सैंपल कलेक्शन बुकिंग के लिए आ रहा है।' : 'लैब से दूसरे कलेक्टर की नियुक्ति की प्रतीक्षा करें।',
+      bodyEn: input.accept ? 'Your sample collection is being prepared by the assigned collector.' : 'Please wait for the laboratory to assign another collector.',
+    }, 'collector:' + assignmentId + ':' + (input.accept ? 'accepted' : 'declined'));
+    return { assignmentId, status: input.accept ? 'ACCEPTED' : 'DECLINED' };
+  }
+
+  async grantPatientCollectorLocationConsent(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
+    if (role !== UserRole.PATIENT) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the patient can grant location-sharing consent.', 403);
+    const booking = await prisma.marketplaceBooking.findFirst({ where: { id: bookingId, patient: { userId } }, include: { labCollectorAssignment: true } });
+    if (!booking || booking.deliveryMode !== 'SAMPLE_PICKUP' || !booking.labCollectorAssignment || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(booking.labCollectorAssignment.status)) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'There is no active home-collection assignment for this booking.', 422);
+    }
+    const input = parseOrThrowMedicalValidation(patientCollectorLocationConsentSchema, rawBody);
+    const now = new Date();
+    await prisma.labCollectorAssignment!.update({
+      where: { id: booking.labCollectorAssignment.id },
+      data: input.granted
+        ? { patientLocationConsentAt: now }
+        : { patientLocationConsentAt: null, patientLocationCiphertext: null, patientLocationRecordedAt: null },
+    });
+    await auditService.record({ actorId: userId, action: AuditAction.PARTNER_PROFILE_UPDATED, resourceType: 'LabCollectorAssignment', resourceId: booking.labCollectorAssignment.id, details: { action: input.granted ? 'PATIENT_LOCATION_CONSENT_GRANTED' : 'PATIENT_LOCATION_CONSENT_REVOKED', bookingId } });
+    return { bookingId, locationSharing: input.granted ? 'CONSENTED' : 'REVOKED' };
+  }
+
+
+
+    async updatePatientPickupLocation(userId: string, role: UserRole, bookingId: string, rawBody: unknown) {
+    if (role !== UserRole.PATIENT) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the booking patient can share pickup location.', 403);
+    const input = parseOrThrowMedicalValidation(patientPickupLocationUpdateSchema, rawBody);
+    const booking = await prisma.marketplaceBooking.findFirst({
+      where: { id: bookingId, patient: { userId } },
+      include: { labCollectorAssignment: true },
+    });
+    const assignment = booking?.labCollectorAssignment;
+    if (!booking || booking.deliveryMode !== 'SAMPLE_PICKUP' || !assignment ||
+        !assignment.patientLocationConsentAt ||
+        !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Grant pickup-location consent and ensure the collector assignment is active before sharing GPS.', 403);
+    }
+    const now = new Date();
+    if (assignment.patientLocationRecordedAt && now.getTime() - assignment.patientLocationRecordedAt.getTime() < 10_000) {
+      throw new AppError(ErrorCodes.CONFLICT, 'Pickup location updates are limited to one every 10 seconds.', 429);
+    }
+    const ciphertext = encryptFieldAes256Gcm(JSON.stringify({
+      latitude: input.latitude,
+      longitude: input.longitude,
+      accuracyM: input.accuracyM ?? null,
+    }));
+    // Conditional row update locks the consent-bearing assignment row. A revoke
+    // that wins the race makes this update fail; a revoke after it clears the data.
+    const saved = await prisma.$transaction(async (tx) => {
+      const guard = await tx.labCollectorAssignment!.updateMany({
+        where: {
+          id: assignment.id,
+          patientLocationConsentAt: assignment.patientLocationConsentAt,
+          status: { in: ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
+          trackingStoppedAt: null,
+          OR: [{ patientLocationRecordedAt: null }, { patientLocationRecordedAt: { lte: new Date(now.getTime() - 10_000) } }],
+        },
+        data: { patientLocationCiphertext: ciphertext, patientLocationRecordedAt: now },
+      });
+      return guard.count;
+    });
+    if (saved !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Pickup-location consent or assignment changed. Refresh and try again.', 409);
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: 'LabCollectorAssignment',
+      resourceId: assignment.id,
+      details: { action: 'PATIENT_PICKUP_LOCATION_UPDATED', bookingId },
+    });
+    return { bookingId, recordedAt: now.toISOString(), status: 'LOCATION_UPDATED' };
+  }
+
+  async getCollectorPatientPickupLocation(userId: string, role: UserRole, assignmentId: string) {
+    if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can view pickup location.', 403);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: {
+        id: assignmentId,
+        staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } },
+      },
+    });
+    if (!assignment || !assignment.patientLocationConsentAt ||
+        !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) ||
+        assignment.trackingStoppedAt || !assignment.patientLocationCiphertext || !assignment.patientLocationRecordedAt) {
+      return { assignmentId, locationSharing: 'NOT_AVAILABLE', location: null };
+    }
+    const ageMs = Date.now() - assignment.patientLocationRecordedAt.getTime();
+    if (ageMs < 0 || ageMs > 2 * 60 * 1000) {
+      return { assignmentId, locationSharing: 'STALE', location: null };
+    }
+    try {
+      const location = JSON.parse(decryptFieldAes256Gcm(assignment.patientLocationCiphertext)) as {
+        latitude: number; longitude: number; accuracyM: number | null;
+      };
+      return {
+        assignmentId,
+        locationSharing: 'LIVE',
+        location: { ...location, recordedAt: assignment.patientLocationRecordedAt.toISOString() },
+      };
+    } catch {
+      await prisma.labCollectorAssignment!.update({
+        where: { id: assignmentId },
+        data: { patientLocationCiphertext: null, patientLocationRecordedAt: null },
+      });
+      return { assignmentId, locationSharing: 'NOT_AVAILABLE', location: null };
+    }
+  }
+
+  async setCollectorLocationConsent(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can manage their location consent.', 403);
+    const input = parseOrThrowMedicalValidation(collectorLocationConsentSchema, rawBody);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
+    });
+    if (!assignment || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    }
+    const now = new Date();
+    await prisma.labCollectorAssignment!.update({
+      where: { id: assignmentId },
+      data: input.granted ? { collectorLocationConsentAt: now } : { collectorLocationConsentAt: null },
+    });
+    if (!input.granted) {
+      await prisma.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId } });
+    }
+    await auditService.record({
+      actorId: userId,
+      action: AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: 'LabCollectorAssignment',
+      resourceId: assignmentId,
+      details: { action: input.granted ? 'COLLECTOR_LOCATION_CONSENT_GRANTED' : 'COLLECTOR_LOCATION_CONSENT_REVOKED' },
+    });
+    return { assignmentId, locationSharing: input.granted ? 'CONSENTED' : 'REVOKED' };
+  }
+
+    async updateCollectorLocation(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can share location.', 403);
+    const input = parseOrThrowMedicalValidation(collectorLocationUpdateSchema, rawBody);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
+    });
+    if (!assignment || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'No active assignment permits location sharing.', 403);
+    }
+    if (!assignment.collectorLocationConsentAt) {
+      throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Collector must explicitly grant location consent before sharing GPS.', 403);
+    }
+    const now = new Date();
+    const created = await prisma.$transaction(async (tx) => {
+      // This conditional write serializes against consent revocation and
+      // collection completion. If either wins, no location point is stored.
+      const guard = await tx.labCollectorAssignment!.updateMany({
+        where: {
+          id: assignmentId,
+          collectorLocationConsentAt: assignment.collectorLocationConsentAt,
+          status: { in: ['ACCEPTED', 'EN_ROUTE', 'ARRIVED'] },
+          trackingStoppedAt: null,
+        },
+        data: { updatedAt: now },
+      });
+      if (guard.count !== 1) return false;
+      const lastLocation = await tx.labCollectorLocationUpdate!.findFirst({
+        where: { assignmentId }, orderBy: { recordedAt: 'desc' },
+      });
+      if (lastLocation && now.getTime() - lastLocation.recordedAt.getTime() < 10_000) {
+        throw new AppError(ErrorCodes.CONFLICT, 'Location updates are limited to one every 10 seconds.', 429);
+      }
+      await tx.labCollectorLocationUpdate!.create({
+        data: { assignmentId, latitude: input.latitude, longitude: input.longitude, accuracyM: input.accuracyM, recordedAt: now },
+      });
+      return true;
+    });
+    if (!created) throw new AppError(ErrorCodes.CONFLICT, 'Location consent or assignment changed. Refresh before sharing GPS.', 409);
+    return { assignmentId, recordedAt: now.toISOString(), status: 'LOCATION_UPDATED' };
+  }
+
+    async updateCollectorAssignmentStatus(userId: string, role: UserRole, assignmentId: string, rawBody: unknown) {
+    if (role !== UserRole.PHLEBOTOMIST) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the assigned collector can update collection progress.', 403);
+    const input = parseOrThrowMedicalValidation(collectorAssignmentStatusSchema, rawBody);
+    const assignment = await prisma.labCollectorAssignment!.findFirst({
+      where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
+      include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
+    });
+    if (!assignment) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    // A retry after the collector's SAMPLE_COLLECTED write may arrive when the
+    // server response or notification was lost. Treat the completed transition
+    // as idempotent and re-attempt the deduplicated patient notification.
+    if (assignment.trackingStoppedAt) {
+      if (assignment.status === 'SAMPLE_COLLECTED' && input.status === 'SAMPLE_COLLECTED') {
+        await notifyPatientForMarketplaceBooking(assignment.bookingId, {
+          type: 'LAB_SAMPLE_COLLECTED',
+          titleHi: 'सैंपल ले लिया गया',
+          titleEn: 'Sample collected',
+          bodyHi: 'आपका सैंपल एकत्र हो गया है और आगे लैब प्रक्रिया में जाएगा।',
+          bodyEn: 'Your sample has been collected and will proceed to laboratory processing.',
+        }, 'collector:' + assignmentId + ':sample_collected');
+        return { assignmentId, status: 'SAMPLE_COLLECTED', trackingStopped: true, sampleTrackingId: null };
+      }
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    }
+    const allowed = (assignment.status === 'ACCEPTED' && input.status === 'EN_ROUTE') ||
+      (assignment.status === 'EN_ROUTE' && input.status === 'ARRIVED') ||
+      (assignment.status === 'ARRIVED' && input.status === 'SAMPLE_COLLECTED') ||
+      assignment.status === input.status;
+    if (!allowed) throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Collector progress must follow Accepted → En route → Arrived → Sample collected.', 422);
+    const now = new Date();
+    const data = input.status === 'EN_ROUTE' ? { status: 'EN_ROUTE' as const, enRouteAt: assignment.enRouteAt ?? now } :
+      input.status === 'ARRIVED' ? { status: 'ARRIVED' as const, arrivedAt: assignment.arrivedAt ?? now } :
+      { status: 'SAMPLE_COLLECTED' as const, sampleCollectedAt: assignment.sampleCollectedAt ?? now, trackingStoppedAt: now,
+        patientLocationConsentAt: null, patientLocationCiphertext: null, patientLocationRecordedAt: null,
+        collectorLocationConsentAt: null };
+    const changed = await prisma.$transaction(async (tx) => {
+      const result = await tx.labCollectorAssignment!.updateMany({
+        where: { id: assignmentId, status: assignment.status, trackingStoppedAt: null },
+        data,
+      });
+      if (result.count !== 1) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
+      if (input.status === 'SAMPLE_COLLECTED') {
+        await tx.labCollectorLocationUpdate!.deleteMany({ where: { assignmentId } });
+      }
+      return result.count === 1;
+    });
+    if (!changed) throw new AppError(ErrorCodes.CONFLICT, 'Assignment changed concurrently. Refresh before retrying.', 409);
+    await auditService.record({
+      actorId: userId,
+      action: input.status === 'SAMPLE_COLLECTED' ? AuditAction.MARKETPLACE_BOOKING_STATUS_UPDATED : AuditAction.PARTNER_PROFILE_UPDATED,
+      resourceType: 'LabCollectorAssignment',
+      resourceId: assignmentId,
+      details: { action: 'COLLECTOR_STATUS_UPDATED', assignmentId, status: input.status },
+    });
+    const notificationCopy = {
+      EN_ROUTE: { type: 'LAB_COLLECTOR_EN_ROUTE', hi: 'कलेक्टर रास्ते में है', en: 'Collector is on the way', bodyHi: 'आपकी सैंपल कलेक्शन बुकिंग के लिए कलेक्टर रास्ते में है।', bodyEn: 'The assigned collector is on the way for your sample collection.' },
+      ARRIVED: { type: 'LAB_COLLECTOR_ARRIVED', hi: 'कलेक्टर पहुँच गया', en: 'Collector has arrived', bodyHi: 'कलेक्टर ने आपके स्थान पर पहुँचने की सूचना दी है।', bodyEn: 'The collector has marked arrival at your pickup location.' },
+      SAMPLE_COLLECTED: { type: 'LAB_SAMPLE_COLLECTED', hi: 'सैंपल ले लिया गया', en: 'Sample collected', bodyHi: 'आपका सैंपल एकत्र हो गया है और आगे लैब प्रक्रिया में जाएगा।', bodyEn: 'Your sample has been collected and will proceed to laboratory processing.' },
+    }[input.status];
+    await notifyPatientForMarketplaceBooking(assignment.bookingId, {
+      type: notificationCopy.type, titleHi: notificationCopy.hi, titleEn: notificationCopy.en,
+      bodyHi: notificationCopy.bodyHi, bodyEn: notificationCopy.bodyEn,
+    }, 'collector:' + assignmentId + ':' + input.status.toLowerCase());
+    return { assignmentId, status: input.status, trackingStopped: input.status === 'SAMPLE_COLLECTED', sampleTrackingId: null };
+  }
+
+  async getPatientCollectorTracking(userId: string, role: UserRole, bookingId: string) {
+    if (role !== UserRole.PATIENT) throw new AppError(ErrorCodes.INSUFFICIENT_PERMISSIONS, 'Only the booking patient can view collector tracking.', 403);
+    const booking = await prisma.marketplaceBooking.findFirst({ where: { id: bookingId, patient: { userId } }, include: { labCollectorAssignment: { include: { staffMembership: { include: { user: { select: { fullName: true } } } }, locations: { orderBy: { recordedAt: 'desc' }, take: 1 } } } } });
+    const assignment = booking?.labCollectorAssignment;
+    if (!booking || !assignment) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'No collector assignment found.', 404);
+    if (!assignment.collectorLocationConsentAt || !['ACCEPTED', 'EN_ROUTE', 'ARRIVED'].includes(assignment.status) || assignment.trackingStoppedAt) {
+      return { assignmentId: assignment.id, status: assignment.status, locationSharing: 'NOT_AVAILABLE', collectorName: assignment.staffMembership.user.fullName, location: null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt) };
+    }
+    const latest = assignment.locations[0];
+    const locationAgeMs = latest ? Date.now() - latest.recordedAt.getTime() : Number.POSITIVE_INFINITY;
+    const fresh = Boolean(latest) && locationAgeMs >= 0 && locationAgeMs <= 2 * 60 * 1000;
+    return { assignmentId: assignment.id, status: assignment.status, locationSharing: fresh ? 'LIVE' : 'STALE', collectorName: assignment.staffMembership.user.fullName, location: fresh ? { latitude: Number(latest.latitude), longitude: Number(latest.longitude), accuracyM: latest.accuracyM ? Number(latest.accuracyM) : null, recordedAt: latest.recordedAt.toISOString() } : null, etaMinutes: null, patientLocationConsent: Boolean(assignment.patientLocationConsentAt) };
+  }
+
   async updateLabSampleStatus(
     userId: string,
     role: UserRole,
@@ -1345,24 +1867,37 @@ export class MedicalRecordsService {
       const existingSample = await tx.labSampleTracking.findUnique({
         where: { marketplaceBookingId: currentBooking.id },
       });
+
+      // Home collection is confirmed only by the authenticated assigned collector.
+      // The lab portal may advance the sample after that collector event is persisted.
+      if (input.status === 'SAMPLE_COLLECTED' && currentBooking.deliveryMode === 'SAMPLE_PICKUP') {
+        const confirmedAssignment = await tx.labCollectorAssignment!.findFirst({
+          where: {
+            bookingId: currentBooking.id,
+            partnerProfileId: labProfile.id,
+            status: 'SAMPLE_COLLECTED',
+            trackingStoppedAt: { not: null },
+          },
+          select: { id: true },
+        });
+        if (!confirmedAssignment) {
+          throw new AppError(
+            ErrorCodes.VALIDATION_ERROR,
+            'The assigned collector must confirm home sample collection before the lab records it.',
+            422
+          );
+        }
+      }
+
       if (existingSample && existingSample.status === input.status) {
         return existingSample;
       }
-      const allowedNext: Record<string, string[]> = {
-        SAMPLE_COLLECTED: ['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED'],
-        RECEIVED_AT_LAB: ['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED'],
-        PROCESSING: ['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED'],
-        RECOLLECTION_REQUIRED: ['SAMPLE_COLLECTED', 'REJECTED'],
-        REPORT_READY: [],
-        REJECTED: [],
-      };
-      if (
-        !existingSample &&
-        !['SAMPLE_COLLECTED', 'RECOLLECTION_REQUIRED', 'REJECTED'].includes(input.status)
-      ) {
+      if (!isAllowedLabSampleTransition(existingSample?.status, input.status)) {
         throw new AppError(
           ErrorCodes.CONFLICT,
-          'A new sample must be recorded as collected, recollection-required, or rejected with a clinical reason.',
+          existingSample
+            ? `Invalid sample status transition from ${existingSample.status} to ${input.status}.`
+            : 'A new sample must first be recorded as collected.',
           409
         );
       }
@@ -1374,19 +1909,26 @@ export class MedicalRecordsService {
         );
       }
       const resolvedSampleType = input.sampleType ?? existingSample?.sampleType;
-      const resolvedCollectionMode =
-        input.collectionMode ?? existingSample?.collectionMode ?? 'HOME_COLLECTION';
+      const expectedCollectionMode = resolveLabCollectionMode(String(currentBooking.deliveryMode));
+      if (!expectedCollectionMode) {
+        throw new AppError(
+          ErrorCodes.VALIDATION_ERROR,
+          'This booking has an unsupported laboratory collection delivery mode.',
+          422
+        );
+      }
+      if (input.collectionMode && input.collectionMode !== expectedCollectionMode) {
+        throw new AppError(
+          ErrorCodes.VALIDATION_ERROR,
+          'Collection mode must match the patient booking delivery mode.',
+          422
+        );
+      }
+      const resolvedCollectionMode = expectedCollectionMode;
       if (!resolvedSampleType) {
         throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Sample type is required.', 422);
       }
 
-      if (existingSample && !allowedNext[String(existingSample.status)]?.includes(input.status)) {
-        throw new AppError(
-          ErrorCodes.CONFLICT,
-          `Invalid sample status transition from ${existingSample.status} to ${input.status}.`,
-          409
-        );
-      }
       if (existingSample && input.sampleType && input.sampleType !== existingSample.sampleType) {
         throw new AppError(ErrorCodes.CONFLICT, 'The sample type cannot be changed after collection has been recorded.', 409);
       }
@@ -1472,9 +2014,11 @@ export class MedicalRecordsService {
             ? this.encryptSampleField(collectorMobileInput)
             : existingSample?.collectorMobileEncrypted ?? this.encryptSampleField(existingSample?.collectorMobile),
         collectionAddressEncrypted:
-          input.collectionAddress !== undefined
-            ? this.encryptSampleField(input.collectionAddress)
-            : existingSample?.collectionAddressEncrypted ?? this.encryptSampleField(existingSample?.collectionAddress ?? currentBooking.serviceAddressLine ?? null),
+          resolvedCollectionMode === 'LAB_WALK_IN'
+            ? null
+            : input.collectionAddress !== undefined
+              ? this.encryptSampleField(input.collectionAddress)
+              : existingSample?.collectionAddressEncrypted ?? this.encryptSampleField(existingSample?.collectionAddress ?? currentBooking.serviceAddressLine ?? null),
         collectionNotesEncrypted:
           input.notes !== undefined
             ? this.encryptSampleField(input.notes)
@@ -1614,6 +2158,14 @@ export class MedicalRecordsService {
         422
       );
     }
+    const sampleEventStatuses = this.parseSampleEventHistory(sampleTracking.eventHistoryJson).map((event) => event.status);
+    if (!hasCompletedLabSampleProcessingCycle(sampleEventStatuses)) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'A lab report requires a verified collection, lab receipt, and processing sequence for the current sample.',
+        422
+      );
+    }
     if (input.sampleBarcode && input.sampleBarcode.trim().toUpperCase() !== sampleTracking.sampleBarcode) {
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Report barcode does not match the tracked sample.', 422);
     }
@@ -1689,9 +2241,28 @@ export class MedicalRecordsService {
       checksumSha256,
     });
 
-    const { createdDoc, updatedSampleRow } = await prisma.$transaction(async (tx) => {
+    let createdDoc: any;
+    let updatedSampleRow: any;
+    try {
+      ({ createdDoc, updatedSampleRow } = await prisma.$transaction(async (tx) => {
+      const currentBooking = await tx.marketplaceBooking.findUnique({
+        where: { id: booking.id },
+      });
+      if (
+        !currentBooking ||
+        currentBooking.partnerProfileId !== labProfile.id ||
+        currentBooking.patientId !== patient.id ||
+        !ELIGIBLE_LAB_REPORT_UPLOAD_BOOKING_STATUSES.has(currentBooking.bookingStatus)
+      ) {
+        throw new AppError(
+          ErrorCodes.CONFLICT,
+          'The booking was cancelled, changed, or is no longer eligible while the report was uploading. The report was not attached.',
+          409
+        );
+      }
+
       const currentSample = await tx.labSampleTracking.findUnique({
-        where: { marketplaceBookingId: booking.id },
+        where: { marketplaceBookingId: currentBooking.id },
       });
       if (
         !currentSample ||
@@ -1804,7 +2375,18 @@ export class MedicalRecordsService {
       }, tx);
 
       return { createdDoc, updatedSampleRow };
-    });
+      }));
+    } catch (error) {
+      // Avoid leaving an unreferenced private Drive object if DB persistence fails.
+      // If Drive cleanup itself is unavailable, preserve the original DB error;
+      // orphan reconciliation remains an operational follow-up.
+      try {
+        await this.storageProvider.deletePatientDocument({ driveFileId: uploadResult.driveFileId });
+      } catch {
+        // Do not mask the primary persistence failure with a cleanup failure.
+      }
+      throw error;
+    }
 
     return {
       ...this.formatDocumentResponse(createdDoc),

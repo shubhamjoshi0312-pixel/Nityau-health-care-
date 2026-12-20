@@ -27,13 +27,19 @@ import com.example.data.local.NityaAyuDatabase
 import com.example.data.local.entity.CareTaskEntity
 import com.example.data.local.entity.ShiftHandoverEntity
 import com.example.data.remote.NityaAyuBackendClient
+import com.example.data.remote.BackendApiResult
+import com.example.data.remote.BackendPartnerNotificationsRepository
+import com.example.data.remote.RemotePatientNotificationDto
 import com.example.security.StaffAccessPolicy
 import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.components.PartnerMarketplaceConsoleSection
+import com.example.ui.components.LabCollectorAssignmentSection
+import com.example.ui.components.LabCollectorDashboardSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StaffServerOperationsSection
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -69,8 +75,35 @@ fun StaffConsoleScreen(
   val careTaskDao = remember { db.careTaskDao() }
   val handoverDao = remember { db.shiftHandoverDao() }
   val backendClient = remember { NityaAyuBackendClient.sharedInstance }
+  val partnerNotificationsRepository = remember(backendClient) { BackendPartnerNotificationsRepository(backendClient) }
+  var showPartnerNotifications by remember { mutableStateOf(false) }
+  var partnerNotifications by remember { mutableStateOf<List<RemotePatientNotificationDto>>(emptyList()) }
+  var partnerUnreadNotifications by remember { mutableStateOf(0) }
+  var partnerNotificationsLoading by remember { mutableStateOf(false) }
+  var focusPartnerBookingId by remember { mutableStateOf<String?>(null) }
   val isServerSessionActive =
     isServerSessionActiveOverride ?: (backendClient.isBackendConfigured && backendClient.hasActiveSessionToken())
+  LaunchedEffect(isServerSessionActive) {
+    if (isServerSessionActive) {
+      while (true) {
+        try {
+          when (val result = partnerNotificationsRepository.listNotifications()) {
+            is BackendApiResult.Success -> {
+              partnerNotifications = result.data.items
+              partnerUnreadNotifications = result.data.unreadCount
+            }
+            else -> Unit
+          }
+        } catch (_: Exception) {
+          // Keep the portal available if the notification service is temporarily unreachable.
+        }
+        delay(60_000L)
+      }
+    } else {
+      partnerNotifications = emptyList()
+      partnerUnreadNotifications = 0
+    }
+  }
   val showLocalDemoSandboxSections = isDebugDemoModeEnabled && !isServerSessionActive
 
   val shifts = listOf(
@@ -177,6 +210,36 @@ fun StaffConsoleScreen(
           }
         },
         actions = {
+          if (isServerSessionActive) {
+            IconButton(
+              onClick = {
+                showPartnerNotifications = true
+                coroutineScope.launch {
+                  partnerNotificationsLoading = true
+                  try {
+                    when (val result = partnerNotificationsRepository.listNotifications()) {
+                      is BackendApiResult.Success -> {
+                        partnerNotifications = result.data.items
+                        partnerUnreadNotifications = result.data.unreadCount
+                      }
+                      else -> Unit
+                    }
+                  } catch (_: Exception) {
+                    // Keep the staff portal usable when notifications are temporarily unavailable.
+                  } finally {
+                    partnerNotificationsLoading = false
+                  }
+                }
+              },
+            modifier = Modifier.testTag("partner_notifications_button")
+          ) {
+            BadgedBox(badge = {
+              if (partnerUnreadNotifications > 0) Badge { Text(partnerUnreadNotifications.coerceAtMost(99).toString()) }
+            }) {
+              Icon(Icons.Filled.Notifications, contentDescription = if (isHindi) "सूचनाएँ" else "Notifications", tint = NityaDeepEmerald)
+            }
+          }
+          }
           IconButton(onClick = onLogout, modifier = Modifier.testTag("staff_logout_button")) {
             Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout", tint = EmergencyRed)
           }
@@ -185,7 +248,7 @@ fun StaffConsoleScreen(
       )
     },
     floatingActionButton = {
-      if (showLocalDemoSandboxSections && authorizedScopeId != null) {
+      if (showLocalDemoSandboxSections && authorizedScopeId != null && staffRole != "PHLEBOTOMIST") {
         ExtendedFloatingActionButton(
           onClick = { showAddTaskDialog = true },
           containerColor = StaffNavy,
@@ -223,11 +286,48 @@ fun StaffConsoleScreen(
           staffRole = staffRole,
           isHindi = isHindi,
           backendClient = backendClient,
-          onSessionExpired = { onLogout() }
+          onSessionExpired = { onLogout() },
+          focusBookingId = focusPartnerBookingId
         )
       }
 
-      if (showLocalDemoSandboxSections) {
+      if (staffRole == "LAB") {
+        item(key = "lab_collector_assignment") {
+          if (isServerSessionActive) {
+            LabCollectorAssignmentSection(
+              isHindi = isHindi,
+              backendClient = backendClient,
+              onSessionExpired = onLogout
+            )
+          }
+        }
+      }
+
+      if (staffRole == "PHLEBOTOMIST") {
+        item(key = "lab_collector_dashboard") {
+          if (isServerSessionActive) {
+            LabCollectorDashboardSection(
+              isHindi = isHindi,
+              backendClient = backendClient,
+              onSessionExpired = onLogout
+            )
+          } else {
+            Card(
+              modifier = Modifier.fillMaxWidth(),
+              colors = CardDefaults.cardColors(containerColor = CardWhite)
+            ) {
+              Text(
+                text = if (isHindi) "कलेक्टर की बुकिंग देखने के लिए अपने सत्यापित खाते से लॉगिन करें।"
+                  else "Sign in to your verified account to view collector assignments.",
+                modifier = Modifier.padding(16.dp),
+                color = TextMuted
+              )
+            }
+          }
+        }
+      }
+
+      if (showLocalDemoSandboxSections && staffRole != "PHLEBOTOMIST") {
         // Prominent Local Demo & Patient Data Protection Banner
         item {
           Card(
@@ -788,5 +888,113 @@ fun StaffConsoleScreen(
         }
       }
     )
+
+  if (showPartnerNotifications) {
+    AlertDialog(
+      onDismissRequest = { showPartnerNotifications = false },
+      title = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Filled.Notifications, contentDescription = null, tint = NityaDeepEmerald)
+          Spacer(Modifier.width(8.dp))
+          Text(if (isHindi) "आपकी सूचनाएँ" else "Your notifications")
+          if (partnerUnreadNotifications > 0) {
+            Spacer(Modifier.width(8.dp))
+            Badge { Text(partnerUnreadNotifications.coerceAtMost(99).toString()) }
+          }
+        }
+      },
+      text = {
+        Column(
+          modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          if (partnerNotificationsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+          if (!partnerNotificationsLoading && partnerNotifications.isEmpty()) {
+            Text(if (isHindi) "अभी कोई सूचना नहीं है।" else "No notifications yet.")
+          }
+          partnerNotifications.forEach { item ->
+            Card(colors = CardDefaults.cardColors(containerColor = if (item.isRead) CardWhite else TealLight.copy(alpha = 0.35f))) {
+              Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                Text(if (isHindi) item.titleHi else item.titleEn, fontWeight = FontWeight.Bold, color = NityaDeepEmerald)
+                Spacer(Modifier.height(4.dp))
+                Text(if (isHindi) item.bodyHi else item.bodyEn, fontSize = 13.sp)
+                if (item.targetType == "MARKETPLACE_BOOKING" && !item.targetId.isNullOrBlank()) {
+                  TextButton(onClick = {
+                    focusPartnerBookingId = item.targetId
+                    showPartnerNotifications = false
+                    if (!item.isRead) {
+                      coroutineScope.launch {
+                        try {
+                          when (val result = partnerNotificationsRepository.markRead(item.id)) {
+                            is BackendApiResult.Success -> if (result.data) {
+                              partnerNotifications = partnerNotifications.map { row -> if (row.id == item.id) row.copy(readAt = java.time.Instant.now().toString()) else row }
+                              partnerUnreadNotifications = (partnerUnreadNotifications - 1).coerceAtLeast(0)
+                            }
+                            else -> Unit
+                          }
+                        } catch (_: Exception) {
+                          // Keep the item unread until the server confirms it was read.
+                        }
+                      }
+                    }
+                  }) { Text(if (isHindi) "बुकिंग खोलें" else "Open booking") }
+                }
+                if (!item.isRead) {
+                  TextButton(onClick = {
+                    coroutineScope.launch {
+                      try {
+                        when (val result = partnerNotificationsRepository.markRead(item.id)) {
+                          is BackendApiResult.Success -> if (result.data) {
+                            partnerNotifications = partnerNotifications.map { row -> if (row.id == item.id) row.copy(readAt = java.time.Instant.now().toString()) else row }
+                            partnerUnreadNotifications = (partnerUnreadNotifications - 1).coerceAtLeast(0)
+                          }
+                          else -> Unit
+                        }
+                      } catch (_: Exception) {
+                        // Keep the item unread until the server confirms it was read.
+                      }
+                    }
+                  }) { Text(if (isHindi) "पढ़ लिया" else "Mark read") }
+                }
+              }
+            }
+          }
+        }
+      },
+      confirmButton = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          if (partnerUnreadNotifications > 0) {
+            TextButton(
+              enabled = !partnerNotificationsLoading,
+              onClick = {
+                coroutineScope.launch {
+                  partnerNotificationsLoading = true
+                  try {
+                    when (val result = partnerNotificationsRepository.markAllRead()) {
+                      is BackendApiResult.Success -> {
+                        val readAt = java.time.Instant.now().toString()
+                        partnerNotifications = partnerNotifications.map { row ->
+                          if (row.isRead) row else row.copy(readAt = readAt)
+                        }
+                        partnerUnreadNotifications = 0
+                      }
+                      else -> Unit
+                    }
+                  } catch (_: Exception) {
+                    // Keep the unread count unless the server confirms the action.
+                  } finally {
+                    partnerNotificationsLoading = false
+                  }
+                }
+              }
+            ) { Text(if (isHindi) "सभी पढ़ें" else "Mark all read") }
+          }
+          TextButton(onClick = { showPartnerNotifications = false }) {
+            Text(if (isHindi) "बंद करें" else "Close")
+          }
+        }
+      }
+    )
+  }
   }
 }

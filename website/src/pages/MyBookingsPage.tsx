@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { marketplaceApi } from '../api/marketplace.api';
 import { patientApi } from '../api/patient.api';
+import { patientNotificationsApi, type PatientNotificationRecord } from '../api/patientNotifications.api';
+import { PatientCollectorTrackingPanel } from '../components/PatientCollectorTrackingPanel';
 import type {
   HomeCareBookingRecord,
   MarketplaceBookingRecord,
@@ -11,16 +13,74 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { formatPaiseToInr } from '../i18n/translations';
 
+const AYUVDWAR_COLLECTION_UPI_VPA = '9314410801-2@ybl';
+
 interface MyBookingsPageProps {
   onNavigate: (route: AppPageRoute) => void;
+  initialBookingId?: string;
 }
 
-export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) => {
+const BOOKING_STATUS_LABELS: Record<string, [string, string]> = {
+  PENDING_PAYMENT: ['भुगतान बाकी', 'Payment required'],
+  PAYMENT_SUBMITTED_AWAITING_VERIFICATION: ['भुगतान की जाँच हो रही है', 'Payment being checked'],
+  CONFIRMED: ['बुकिंग पक्की हो गई', 'Booking confirmed'],
+  PARTNER_ACCEPTED: ['पार्टनर ने बुकिंग स्वीकार की', 'Accepted by provider'],
+  IN_PROGRESS: ['सेवा जारी है', 'Service in progress'],
+  SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['सेवा पूरी — आपकी पुष्टि बाकी', 'Service complete — your confirmation needed'],
+  COMPLETED: ['सेवा पूरी हो गई', 'Service completed'],
+  CANCELLED_BY_PATIENT: ['आपने बुकिंग रद्द की', 'Cancelled by you'],
+  CANCELLED_BY_PARTNER: ['पार्टनर ने बुकिंग रद्द की', 'Cancelled by provider'],
+  EXPIRED_UNPAID: ['समय पर भुगतान नहीं हुआ', 'Payment window expired'],
+  REFUND_PENDING: ['रिफंड की प्रक्रिया शुरू है', 'Refund being processed'],
+  REFUNDED: ['रिफंड पूरा हो गया', 'Refund completed'],
+};
+
+const PAYMENT_STATUS_LABELS: Record<string, [string, string]> = {
+  UNPAID: ['भुगतान बाकी', 'Payment due'],
+  PAYMENT_PENDING_VERIFICATION: ['भुगतान की जाँच हो रही है', 'Payment being checked'],
+  PAID_VERIFIED: ['भुगतान की पुष्टि हो गई', 'Payment verified'],
+  CAPTURED_VERIFIED: ['भुगतान की पुष्टि हो गई', 'Payment verified'],
+  PAYMENT_FAILED: ['भुगतान सफल नहीं हुआ', 'Payment not successful'],
+  PAYMENT_REJECTED: ['भुगतान की पुष्टि नहीं हो सकी', 'Payment could not be verified'],
+  REFUND_PENDING: ['रिफंड की प्रक्रिया जारी है', 'Refund in progress'],
+  REFUNDED: ['रिफंड पूरा हो गया', 'Refund completed'],
+};
+
+function getBookingStatusLabel(status: string, language: string): string {
+  const labels = BOOKING_STATUS_LABELS[status];
+  if (!labels) return language === 'HI' ? 'स्थिति अपडेट हो रही है' : language === 'EN' ? 'Status updating' : 'स्थिति अपडेट हो रही है (Status updating)';
+  return language === 'HI' ? labels[0] : language === 'EN' ? labels[1] : `${labels[0]} (${labels[1]})`;
+}
+
+function getPaymentStatusLabel(status: string, language: string): string {
+  const labels = PAYMENT_STATUS_LABELS[status];
+  if (!labels) return language === 'HI' ? 'भुगतान की स्थिति अपडेट हो रही है' : language === 'EN' ? 'Payment status updating' : 'भुगतान की स्थिति अपडेट हो रही है (Payment status updating)';
+  return language === 'HI' ? labels[0] : language === 'EN' ? labels[1] : `${labels[0]} (${labels[1]})`;
+}
+
+function getFriendlyError(err: unknown, hindi: boolean): string {
+  if (err instanceof ApiClientError) {
+    if (err.isNetworkError || err.statusCode === 0) {
+      return hindi ? 'इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।' : 'Please check your internet connection and try again.';
+    }
+    if (err.statusCode === 401) return hindi ? 'आपका सत्र समाप्त हो गया है। कृपया दोबारा लॉगिन करें।' : 'Your session has expired. Please sign in again.';
+    if (err.statusCode === 403) return hindi ? 'इस काम की अनुमति उपलब्ध नहीं है। सहायता के लिए संपर्क करें।' : 'You do not have permission to do this. Please contact support.';
+    if (err.statusCode === 409) return hindi ? 'यह बुकिंग अभी इस काम के लिए उपलब्ध नहीं है। स्थिति ताज़ा करके देखें।' : 'This booking is not ready for that action. Refresh and check its status.';
+    if (err.statusCode === 422 || err.statusCode === 400) return hindi ? 'दी गई जानकारी जाँचें और दोबारा प्रयास करें।' : 'Please check the information and try again.';
+    if (err.statusCode === 429) return hindi ? 'अभी बहुत सारे अनुरोध आ रहे हैं। थोड़ी देर बाद फिर प्रयास करें।' : 'There are too many requests right now. Please try again shortly.';
+    if (err.statusCode >= 500) return hindi ? 'सेवा अभी अस्थायी रूप से उपलब्ध नहीं है। आपका डेटा सुरक्षित है; थोड़ी देर बाद प्रयास करें।' : 'The service is temporarily unavailable. Your information is safe; please try again shortly.';
+  }
+  return hindi ? 'अभी यह काम पूरा नहीं हो सका। कृपया फिर प्रयास करें।' : 'We could not complete that action. Please try again.';
+}
+
+export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate, initialBookingId }) => {
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
   const [marketplaceBookings, setMarketplaceBookings] = useState<MarketplaceBookingRecord[]>([]);
   const [homeCareBookings, setHomeCareBookings] = useState<HomeCareBookingRecord[]>([]);
+  const [notifications, setNotifications] = useState<PatientNotificationRecord[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -29,6 +89,13 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
   const [utrInputs, setUtrInputs] = useState<Record<string, string>>({});
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
+  const [selectedPaymentBooking, setSelectedPaymentBooking] = useState<MarketplaceBookingRecord | null>(null);
+
+  useEffect(() => {
+    if (!initialBookingId || isLoading) return;
+    const timer = window.setTimeout(() => document.getElementById(`marketplace-booking-${initialBookingId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+    return () => window.clearTimeout(timer);
+  }, [initialBookingId, isLoading, marketplaceBookings]);
 
   const loadAllBookings = useCallback(async () => {
     if (!user || user.role !== 'PATIENT') {
@@ -43,9 +110,16 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       ]);
       setMarketplaceBookings(mkt);
       setHomeCareBookings(hc);
+      try {
+        const inbox = await patientNotificationsApi.list(15);
+        setNotifications(inbox.items);
+        setUnreadNotifications(inbox.unreadCount);
+      } catch {
+        // Booking access remains available if the optional notification inbox is temporarily unavailable.
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(getFriendlyError(err, language !== 'EN'));
       } else {
         setErrorMsg(
           t(
@@ -63,16 +137,16 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     void loadAllBookings();
   }, [loadAllBookings]);
 
-  const handleSubmitUtr = async (booking: MarketplaceBookingRecord) => {
+  const handleSubmitUtr = async (booking: MarketplaceBookingRecord): Promise<boolean> => {
     const rawUtr = (utrInputs[booking.id] || '').trim().toUpperCase();
     if (!/^[A-Z0-9\-_]{6,64}$/.test(rawUtr)) {
       setErrorMsg(
         t(
-          'कृपया वैध 6 से 64 अक्षरों/अंकों का UPI या बैंक UTR संदर्भ नंबर दर्ज करें।',
-          'Please enter a valid 6-64 character alphanumeric UPI or Bank UTR reference number.'
+          'कृपया अपने UPI ऐप में दिख रहा सही भुगतान संदर्भ नंबर दर्ज करें।',
+          'Please enter the payment reference number shown by your UPI app.'
         )
       );
-      return;
+      return false;
     }
 
     setBusyBookingId(booking.id);
@@ -85,15 +159,19 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       });
       setActionSuccess(
         t(
-          `UTR संदर्भ (${rawUtr}) सफलतापूर्वक जमा किया गया। स्थिति: वित्त प्रशासन सत्यापन की प्रतीक्षा (PAYMENT_SUBMITTED_AWAITING_VERIFICATION)।`,
-          `UTR Reference (${rawUtr}) submitted. Truthful Status: PAYMENT_SUBMITTED_AWAITING_VERIFICATION (pending Finance Admin verification).`
+          `आपका भुगतान संदर्भ (${rawUtr}) जमा हो गया है। भुगतान की पुष्टि होने के बाद बुकिंग आगे बढ़ेगी।`,
+          `Your payment reference (${rawUtr}) has been submitted. The booking will proceed after payment verification.`
         )
       );
       await loadAllBookings();
+      return true;
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(getFriendlyError(err, language !== 'EN'));
+      } else {
+        setErrorMsg(t('भुगतान संदर्भ जमा नहीं हो सका। फिर प्रयास करें।', 'Could not submit the payment reference. Please try again.'));
       }
+      return false;
     } finally {
       setBusyBookingId(null);
     }
@@ -104,8 +182,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     if (rawOtp && !/^[0-9]{6}$/.test(rawOtp)) {
       setErrorMsg(
         t(
-          'पूर्णता OTP 6 अंकों का होना चाहिए।',
-          'Completion OTP must be a 6-digit number.'
+          'कृपया 6 अंकों का सही पुष्टि कोड दर्ज करें।',
+          'Please enter the correct 6-digit confirmation code.'
         )
       );
       return;
@@ -128,7 +206,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       await loadAllBookings();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(getFriendlyError(err, language !== 'EN'));
       }
     } finally {
       setBusyBookingId(null);
@@ -145,12 +223,12 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
         'Cancelled by patient from AYUVDWAR web portal'
       );
       setActionSuccess(
-        t('मार्केटप्लेस बुकिंग रद्द कर दी गई है।', 'Marketplace booking has been cancelled.')
+        t('आपकी बुकिंग रद्द कर दी गई है।', 'Your booking has been cancelled.')
       );
       await loadAllBookings();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(getFriendlyError(err, language !== 'EN'));
       }
     } finally {
       setBusyBookingId(null);
@@ -172,10 +250,32 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
       await loadAllBookings();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(getFriendlyError(err, language !== 'EN'));
       }
     } finally {
       setBusyBookingId(null);
+    }
+  };
+
+  const handleMarkNotificationRead = async (notificationId: string) => {
+    try {
+      const result = await patientNotificationsApi.markRead(notificationId);
+      if (result.updated) {
+        setNotifications((items) => items.map((item) => item.id === notificationId ? { ...item, readAt: new Date().toISOString() } : item));
+        setUnreadNotifications((count) => Math.max(0, count - 1));
+      }
+    } catch {
+      setErrorMsg(t('सूचना अपडेट नहीं हो सकी। फिर प्रयास करें।', 'Could not update the notification. Please try again.'));
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      await patientNotificationsApi.markAllRead();
+      setNotifications((items) => items.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() })));
+      setUnreadNotifications(0);
+    } catch {
+      setErrorMsg(t('सूचनाएँ अपडेट नहीं हो सकीं। फिर प्रयास करें।', 'Could not update notifications. Please try again.'));
     }
   };
 
@@ -192,12 +292,12 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           </button>
           <div>
             <h1 style={{ fontSize: '1.35rem', margin: 0 }}>
-              {t('मेरी बुकिंग, UTR भुगतान और सेवा OTP', 'My Bookings, Manual UTR Payments & Completion OTP')}
+              {t('मेरी बुकिंग, भुगतान और सेवा की पुष्टि', 'My Bookings, Payments & Service Confirmation')}
             </h1>
             <span style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)' }}>
               {t(
-                'वास्तविक समय बुकिंग स्थिति, मैनुअल UTR सत्यापन और 6-अंकीय पूर्णता OTP',
-                'Live booking status from PostgreSQL, truthful manual UTR verification status, and 6-digit completion OTP'
+                'अपनी बुकिंग, भुगतान और सेवा की स्थिति यहाँ देखें।',
+                'View your booking, payment and service updates in one place.'
               )}
             </span>
           </div>
@@ -213,6 +313,46 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           </button>
         )}
       </div>
+
+
+      {user?.role === 'PATIENT' && (
+        <section className="card" aria-label={t('बुकिंग सूचनाएँ', 'Booking notifications')} style={{ marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <h2 style={{ fontSize: '1.05rem', margin: 0 }}>
+              {t('बुकिंग अपडेट', 'Booking updates')} {unreadNotifications > 0 ? '(' + unreadNotifications + ')' : ''}
+            </h2>
+            {unreadNotifications > 0 && (
+              <button type="button" className="btn btn-outline" onClick={() => void handleMarkAllNotificationsRead()}>
+                {t('सभी पढ़ें', 'Mark all read')}
+              </button>
+            )}
+          </div>
+          {notifications.length === 0 ? (
+            <p style={{ color: 'var(--nitya-text-secondary)', marginBottom: 0 }}>
+              {t('अभी कोई नया अपडेट नहीं है। आपकी बुकिंग की स्थिति यहाँ दिखाई देगी।', 'No new updates yet. Your booking progress will appear here.')}
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gap: '0.65rem', marginTop: '0.75rem' }}>
+              {notifications.map((item) => (
+                <article key={item.id} style={{ padding: '0.75rem', borderRadius: '0.65rem', border: '1px solid var(--nitya-border)', background: item.readAt ? 'transparent' : 'var(--nitya-soft-sage)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'flex-start' }}>
+                    <div>
+                      <strong>{language === 'EN' ? item.titleEn : item.titleHi}</strong>
+                      <p style={{ margin: '0.25rem 0', color: 'var(--nitya-text-secondary)' }}>{language === 'EN' ? item.bodyEn : item.bodyHi}</p>
+                      <small style={{ color: 'var(--nitya-text-muted)' }}>{new Date(item.createdAt).toLocaleString(language === 'EN' ? 'en-IN' : 'hi-IN')}</small>
+                    </div>
+                    {!item.readAt && (
+                      <button type="button" className="btn btn-outline" onClick={() => void handleMarkNotificationRead(item.id)}>
+                        {t('पढ़ लिया', 'Read')}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {!user ? (
         <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
@@ -265,8 +405,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
           <section style={{ marginBottom: '2.5rem' }}>
             <h2 style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
               {t(
-                `1. डॉक्टर, लैब एवं फार्मेसी बुकिंग (${marketplaceBookings.length})`,
-                `1. Doctor, Lab, Sample Collection & Pharmacy Bookings (${marketplaceBookings.length})`
+                `डॉक्टर, लैब एवं फार्मेसी बुकिंग (${marketplaceBookings.length})`,
+                `Doctor, Lab, Sample Collection & Pharmacy Bookings (${marketplaceBookings.length})`
               )}
             </h2>
 
@@ -279,7 +419,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                 <p style={{ color: 'var(--nitya-text-secondary)', margin: '0 0 1rem' }}>
                   {t(
                     'अभी आपकी कोई मार्केटप्लेस बुकिंग दर्ज नहीं है।',
-                    'You have no marketplace bookings yet.'
+                    'You have no bookings yet.'
                   )}
                 </p>
                 <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
@@ -302,7 +442,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             ) : (
               <div className="grid-2">
                 {marketplaceBookings.map((b) => {
-                  const canSubmitUtr = b.bookingStatus === 'PENDING_PAYMENT';
+                  const isLabWalkIn = b.partnerCategorySnapshot === 'LABORATORY' && b.deliveryMode === 'CLINIC_OR_FACILITY';
+                  const canSubmitUtr = b.bookingStatus === 'PENDING_PAYMENT' && !isLabWalkIn;
                   const canConfirmCompletion =
                     b.bookingStatus === 'SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION';
                   const isServiceInProgress = b.bookingStatus === 'IN_PROGRESS';
@@ -318,10 +459,10 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                     null;
 
                   return (
-                    <article key={b.id} className="card">
+                    <article id={`marketplace-booking-${b.id}`} key={b.id} className="card" style={initialBookingId === b.id ? { outline: '3px solid var(--nitya-emerald, #0e8b70)', outlineOffset: 3 } : undefined}>
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.75rem' }}>
-                          <span className="badge badge-gold">{b.bookingStatus}</span>
+                          <span className="badge badge-gold">{getBookingStatusLabel(b.bookingStatus, language)}</span>
                           <span
                             className={`badge ${
                               b.paymentStatus === 'CAPTURED_VERIFIED'
@@ -329,7 +470,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                                 : 'badge-warning'
                             }`}
                           >
-                            {t('भुगतान:', 'Payment:')} {b.paymentStatus}
+                            {t('भुगतान:', 'Payment:')} {getPaymentStatusLabel(b.paymentStatus, language)}
                           </span>
                         </div>
 
@@ -362,80 +503,47 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
 
                         {b.latestPayment && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
-                            <strong>{t('जमा किया गया UTR:', 'Submitted Manual UTR:')}</strong>{' '}
+                            <strong>{t('जमा किया गया भुगतान संदर्भ:', 'Payment reference submitted:')}</strong>{' '}
                             {b.latestPayment.externalReferenceUtr}
                             <br />
-                            <strong>{t('सत्यापन स्थिति:', 'UTR Verification Status:')}</strong>{' '}
-                            {b.latestPayment.verificationStatus}
+                            <strong>{t('सत्यापन स्थिति:', 'Payment review status:')}</strong>{' '}
+                            {b.latestPayment.verificationStatus === 'PENDING' ? t('जाँच बाकी', 'Under review') : b.latestPayment.verificationStatus === 'VERIFIED' ? t('पुष्टि हो गई', 'Verified') : b.latestPayment.verificationStatus === 'REJECTED' ? t('पुष्टि नहीं हुई', 'Not verified') : t('स्थिति अपडेट हो रही है', 'Status updating')}
                           </div>
                         )}
 
                         {isServiceInProgress && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
                             {t(
-                              'सेवा वर्तमान में प्रगति पर (IN_PROGRESS) है। प्रदाता द्वारा सेवा पूर्ण चिह्नित करने के बाद आपका 6-अंकीय पूर्णता OTP और पुष्टि विकल्प सक्रिय हो जाएगा।',
-                              'Service is currently IN_PROGRESS. Your 6-digit completion OTP and confirmation button will unlock once the provider marks the service completed.'
+                              'आपकी सेवा जारी है। प्रदाता के सेवा पूरी करने के बाद पुष्टि का विकल्प दिखाई देगा।',
+                              'Your service is in progress. You can confirm it after the provider marks it complete.'
                             )}
                           </div>
                         )}
 
                         {activeCompletionOtp && (
                           <div className="alert alert-warning" style={{ padding: '0.65rem 0.85rem', fontSize: '0.9rem' }}>
-                            <strong>{t('आपका गोपनीय 6-अंकीय सेवा पूर्णता OTP:', 'Your 6-Digit Service Completion OTP:')}</strong>{' '}
+                            <strong>{t('सेवा पूरी होने की पुष्टि का कोड:', 'Service confirmation code:')}</strong>{' '}
                             <span style={{ fontSize: '1.15rem', fontWeight: 800, letterSpacing: '0.08em' }}>
                               {activeCompletionOtp}
                             </span>
                             <div style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
                               {t(
-                                'यह OTP केवल सेवा पूरी होने पर ही साझा या दर्ज करें।',
-                                'Share or submit this OTP only after the healthcare provider has completed the service.'
+                                'यह कोड केवल सेवा पूरी होने के बाद ही साझा या दर्ज करें।',
+                                'Share or enter this code only after the healthcare provider has completed the service.'
                               )}
                             </div>
                           </div>
                         )}
 
                         {canSubmitUtr && (
-                          <div
-                            style={{
-                              backgroundColor: 'var(--nitya-soft-sage)',
-                              padding: '0.9rem',
-                              borderRadius: 'var(--radius-sm)',
-                              marginBottom: '0.85rem',
-                            }}
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            style={{ width: '100%', marginBottom: '0.85rem' }}
+                            onClick={() => setSelectedPaymentBooking(b)}
                           >
-                            <label htmlFor={`utr-${b.id}`} className="form-label" style={{ fontSize: '0.88rem' }}>
-                              {t(
-                                `मैनुअल UPI / बैंक UTR संदर्भ जमा करें (${formatPaiseToInr(b.grossTotalAmountPaise)})`,
-                                `Submit Manual UPI / Bank UTR Reference (${formatPaiseToInr(b.grossTotalAmountPaise)})`
-                              )}
-                            </label>
-                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                              <input
-                                id={`utr-${b.id}`}
-                                type="text"
-                                className="form-input"
-                                value={utrInputs[b.id] || ''}
-                                onChange={(e) =>
-                                  setUtrInputs((prev) => ({ ...prev, [b.id]: e.target.value }))
-                                }
-                                placeholder="UTR1234567890"
-                              />
-                              <button
-                                type="button"
-                                className="btn btn-primary"
-                                disabled={busyBookingId === b.id}
-                                onClick={() => void handleSubmitUtr(b)}
-                              >
-                                {t('UTR जमा करें', 'Submit UTR')}
-                              </button>
-                            </div>
-                            <small style={{ color: 'var(--nitya-text-secondary)', display: 'block', marginTop: '0.35rem' }}>
-                              {t(
-                                'नोट: UTR जमा करने के बाद स्थिति PAYMENT_SUBMITTED_AWAITING_VERIFICATION रहेगी जब तक वित्त एडमिन सत्यापित न करे।',
-                                'Note: Submitting UTR sets status to PAYMENT_SUBMITTED_AWAITING_VERIFICATION until verified by Finance Admin.'
-                              )}
-                            </small>
-                          </div>
+                            {t('भुगतान करें', 'Make payment')}
+                          </button>
                         )}
 
                         {canConfirmCompletion && (
@@ -449,8 +557,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           >
                             <label htmlFor={`otp-${b.id}`} className="form-label" style={{ fontSize: '0.88rem' }}>
                               {t(
-                                'सेवा पूर्णता की पुष्टि करें (6-अंकीय OTP वैकल्पिक या प्रत्यक्ष पुष्टि)',
-                                'Confirm Service Completion (6-Digit OTP or Direct Patient Confirmation)'
+                                'सेवा पूरी होने की पुष्टि करें (6 अंकों का कोड या सीधे पुष्टि)',
+                                'Confirm service completion (6-digit code or direct confirmation)'
                               )}
                             </label>
                             <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -466,7 +574,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                                     [b.id]: e.target.value.replace(/[^0-9]/g, ''),
                                   }))
                                 }
-                                placeholder="6-digit OTP"
+                                placeholder="6-digit confirmation code"
                               />
                               <button
                                 type="button"
@@ -480,6 +588,10 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           </div>
                         )}
                       </div>
+
+                      {b.deliveryMode === 'SAMPLE_PICKUP' && (
+                        <PatientCollectorTrackingPanel bookingId={b.id} />
+                      )}
 
                       {canCancel && (
                         <div>
@@ -561,6 +673,65 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             )}
           </section>
         </>
+      )}
+      {selectedPaymentBooking && (
+        <div
+          role="presentation"
+          onClick={(event) => { if (event.target === event.currentTarget && busyBookingId !== selectedPaymentBooking.id) setSelectedPaymentBooking(null); }}
+          style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', background: 'rgba(0,0,0,.58)' }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="payment-dialog-title"
+            className="card"
+            style={{ width: 'min(100%, 480px)', maxHeight: '90vh', overflowY: 'auto', background: 'var(--nitya-surface, #fff)', boxShadow: '0 18px 55px rgba(0,0,0,.28)' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+              <h2 id="payment-dialog-title" style={{ margin: 0, fontSize: '1.2rem' }}>{t('भुगतान पूरा करें', 'Complete payment')}</h2>
+              <button type="button" className="btn btn-outline" aria-label={t('बंद करें', 'Close')} disabled={busyBookingId === selectedPaymentBooking.id} onClick={() => setSelectedPaymentBooking(null)}>✕</button>
+            </div>
+            <p style={{ margin: '0.75rem 0' }}>
+              <strong>{t('देय राशि:', 'Amount due:')} {formatPaiseToInr(selectedPaymentBooking.grossTotalAmountPaise)}</strong>
+            </p>
+            <p style={{ margin: '0.4rem 0' }}>{t('UPI ID:', 'UPI ID:')} <strong>{AYUVDWAR_COLLECTION_UPI_VPA}</strong></p>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+              <button type="button" className="btn btn-primary" onClick={() => {
+                const upiUrl = new URL('upi://pay');
+                upiUrl.searchParams.set('pa', AYUVDWAR_COLLECTION_UPI_VPA);
+                upiUrl.searchParams.set('pn', 'AYUVDWAR');
+                upiUrl.searchParams.set('am', (selectedPaymentBooking.grossTotalAmountPaise / 100).toFixed(2));
+                upiUrl.searchParams.set('cu', 'INR');
+                upiUrl.searchParams.set('tn', 'AYUVDWAR Healthcare Payment');
+                window.location.href = upiUrl.toString();
+              }}>{t('UPI ऐप खोलें', 'Open UPI app')}</button>
+              <button type="button" className="btn btn-outline" onClick={() => {
+                void navigator.clipboard?.writeText(AYUVDWAR_COLLECTION_UPI_VPA);
+                setActionSuccess(t('UPI ID कॉपी करने का अनुरोध भेजा गया।', 'Copy request sent for UPI ID.'));
+              }}>{t('UPI ID कॉपी करें', 'Copy UPI ID')}</button>
+            </div>
+            <label htmlFor="payment-reference-dialog" className="form-label">{t('UPI भुगतान के बाद भुगतान संदर्भ नंबर दर्ज करें', 'After paying in your UPI app, enter the payment reference number')}</label>
+            <input
+              id="payment-reference-dialog"
+              type="text"
+              className="form-input"
+              value={utrInputs[selectedPaymentBooking.id] || ''}
+              onChange={(event) => setUtrInputs((previous) => ({ ...previous, [selectedPaymentBooking.id]: event.target.value }))}
+              placeholder={t('उदाहरण: 123456789012', 'Example: 123456789012')}
+              autoComplete="off"
+            />
+            <p style={{ margin: '0.6rem 0', fontSize: '0.86rem', color: 'var(--nitya-text-secondary)' }}>
+              {t('भुगतान संदर्भ जमा करने के बाद एडमिन बैंक में भुगतान जाँचेंगे। पुष्टि होने तक बुकिंग आगे नहीं बढ़ेगी।', 'After submission, our team will check the bank credit. Your booking will not proceed until payment is verified.')}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-outline" disabled={busyBookingId === selectedPaymentBooking.id} onClick={() => setSelectedPaymentBooking(null)}>{t('बाद में', 'Cancel')}</button>
+              <button type="button" className="btn btn-primary" disabled={busyBookingId === selectedPaymentBooking.id || !(utrInputs[selectedPaymentBooking.id] || '').trim()} onClick={async () => {
+                const submitted = await handleSubmitUtr(selectedPaymentBooking);
+                if (submitted) setSelectedPaymentBooking(null);
+              }}>{busyBookingId === selectedPaymentBooking.id ? t('जमा हो रहा है…', 'Submitting…') : t('भुगतान संदर्भ जमा करें', 'Submit payment reference')}</button>
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );

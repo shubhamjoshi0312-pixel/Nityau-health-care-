@@ -4,6 +4,8 @@ on:
   pull_request:
     branches:
       - main
+      - staging/render-free-backend
+      - integration/staging-lab-workflow-2026-12-18
     paths:
       - 'backend/**'
       - '.github/workflows/backend-pr-verification.yml'

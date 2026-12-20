@@ -30,6 +30,40 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const { t, tb } = useLanguage();
   const meta = DEDICATED_SERVICES[serviceKey];
 
+  const bookingStatusLabel = (status: string) => {
+    const labels: Record<string, [string, string]> = {
+      PENDING_PAYMENT: ['भुगतान बाकी है', 'Payment required'],
+      PAYMENT_SUBMITTED_AWAITING_VERIFICATION: ['भुगतान की जाँच हो रही है', 'Payment is being checked'],
+      CONFIRMED: ['बुकिंग पक्की हो गई है', 'Booking confirmed'],
+      PARTNER_ACCEPTED: ['सेवा प्रदाता ने बुकिंग स्वीकार कर ली है', 'Provider accepted the booking'],
+      IN_PROGRESS: ['सेवा जारी है', 'Service in progress'],
+      SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION: ['सेवा पूरी — आपकी पुष्टि बाकी है', 'Service completed — your confirmation is needed'],
+      COMPLETED: ['सेवा पूरी हो गई है', 'Service completed'],
+      CANCELLED_BY_PATIENT: ['बुकिंग रद्द कर दी गई है', 'Booking cancelled'],
+      CANCELLED_BY_PARTNER: ['सेवा प्रदाता ने बुकिंग रद्द की है', 'Provider cancelled the booking'],
+      EXPIRED_UNPAID: ['भुगतान का समय समाप्त हो गया', 'Payment window expired'],
+      REFUND_PENDING: ['रिफंड की प्रक्रिया जारी है', 'Refund in progress'],
+      REFUNDED: ['रिफंड पूरा हो गया है', 'Refund completed'],
+    };
+    const pair = labels[status];
+    return pair ? t(pair[0], pair[1]) : t('स्थिति अपडेट हो रही है', 'Status is being updated');
+  };
+  const paymentStatusLabel = (status: string) => {
+    const labels: Record<string, [string, string]> = {
+      UNPAID: ['भुगतान बाकी है', 'Payment due'],
+      PAYMENT_PENDING_VERIFICATION: ['भुगतान की जाँच हो रही है', 'Payment is being checked'],
+      PAID_VERIFIED: ['भुगतान की पुष्टि हो गई है', 'Payment verified'],
+      CAPTURED_VERIFIED: ['भुगतान की पुष्टि हो गई है', 'Payment verified'],
+      PAYMENT_FAILED: ['भुगतान सफल नहीं हुआ', 'Payment unsuccessful'],
+      PAYMENT_REJECTED: ['भुगतान की पुष्टि नहीं हो सकी', 'Payment could not be verified'],
+      REFUND_PENDING: ['रिफंड की प्रक्रिया जारी है', 'Refund in progress'],
+      REFUNDED: ['रिफंड पूरा हो गया है', 'Refund completed'],
+    };
+    const pair = labels[status];
+    return pair ? t(pair[0], pair[1]) : t('भुगतान की स्थिति अपडेट हो रही है', 'Payment status is being updated');
+  };
+
+
   const [pincodeFilter, setPincodeFilter] = useState('321611');
   const [deliveryModeFilter, setDeliveryModeFilter] = useState<ServiceDeliveryMode | ''>('');
   const [keywordFilter, setKeywordFilter] = useState('');
@@ -53,6 +87,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const [isBookingSubmitting, setIsBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = useState<MarketplaceBookingRecord | null>(null);
+  const [showCreatedBookingPaymentDialog, setShowCreatedBookingPaymentDialog] = useState(false);
+  const [createdBookingUtr, setCreatedBookingUtr] = useState('');
+  const [isSubmittingCreatedBookingUtr, setIsSubmittingCreatedBookingUtr] = useState(false);
+  const [createdBookingPaymentError, setCreatedBookingPaymentError] = useState<string | null>(null);
 
   const loadCatalog = useCallback(async () => {
     if (!user) {
@@ -430,23 +468,60 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 ✓ {t('बुकिंग सफलतापूर्वक दर्ज हो गई है!', 'Booking Created Successfully!')}
               </h3>
               <p style={{ margin: '0 0 0.5rem' }}>
-                <strong>{t('बुकिंग आईडी:', 'Booking ID:')}</strong> {createdBooking.id}
-                <br />
-                <strong>{t('स्थिति (Status):', 'Booking Status:')}</strong> {createdBooking.bookingStatus}
+                <strong>{t('स्थिति (Status):', 'Booking Status:')}</strong> {bookingStatusLabel(createdBooking.bookingStatus)}
                 <br />
                 <strong>{t('भुगतान स्थिति (Payment Status):', 'Payment Status:')}</strong>{' '}
-                {createdBooking.paymentStatus}
+                {paymentStatusLabel(createdBooking.paymentStatus)}
                 <br />
                 <strong>{t('कुल शुल्क (Total Amount):', 'Gross Total:')}</strong>{' '}
                 {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
               </p>
-              <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
+              {serviceKey === 'LABORATORY' && createdBooking.deliveryMode === 'CLINIC_OR_FACILITY' ? (
+                <div className="alert alert-info" role="status" style={{ marginTop: '0.75rem' }}>
+                  {t('लैब विज़िट चुनी गई है। कृपया चुने गए समय पर लैब पहुँचें और शुल्क लैब काउंटर पर दें। इस बुकिंग के लिए ऑनलाइन UPI भुगतान आवश्यक नहीं है।', 'Lab visit selected. Please arrive at the lab at your chosen time and pay at the lab counter. Online UPI payment is not required for this booking.')}
+                </div>
+              ) : (
+                <div className="card" style={{ marginTop: '0.75rem', padding: '1rem', border: '1px solid var(--nitya-border)' }}>
+
                 <h4 style={{ margin: '0 0 0.5rem' }}>{t('UPI से भुगतान करें', 'Pay using UPI')}</h4>
                 <p style={{ margin: '0 0 0.5rem' }}>
                   <strong>{t('UPI ID:', 'UPI ID:')}</strong> 9314410801-2@ybl
                   <br />
                   <strong>{t('राशि:', 'Amount:')}</strong> {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
                 </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setCreatedBookingUtr('');
+                    setCreatedBookingPaymentError(null);
+                    setShowCreatedBookingPaymentDialog(true);
+                  }}
+                >
+                  {t('भुगतान करें और संदर्भ नंबर दर्ज करें', 'Pay and enter payment reference')}
+                </button>
+              </div>
+              )}
+            </div>
+          )}
+
+          {showCreatedBookingPaymentDialog && createdBooking && (
+            <div
+              role="presentation"
+              onClick={() => { if (!isSubmittingCreatedBookingUtr) setShowCreatedBookingPaymentDialog(false); }}
+              style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
+            >
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="new-booking-payment-title"
+                className="card"
+                onClick={(event) => event.stopPropagation()}
+                style={{ width: 'min(100%, 480px)', maxHeight: '90vh', overflowY: 'auto', background: 'var(--nitya-surface, #fff)', boxShadow: '0 18px 55px rgba(0,0,0,.28)' }}
+              >
+                <h3 id="new-booking-payment-title">{t('भुगतान पूरा करें', 'Complete payment')}</h3>
+                <p><strong>{t('देय राशि:', 'Amount due:')} {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}</strong></p>
+                <p>{t('UPI ID:', 'UPI ID:')} <strong>9314410801-2@ybl</strong></p>
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -462,19 +537,58 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                     window.location.href = `upi://pay?${params.toString()}`;
                   }}
                 >
-                  {t('भुगतान के लिए UPI ऐप चुनें', 'Choose UPI App to Pay')}
+                  {t('UPI ऐप खोलें', 'Open UPI app')}
                 </button>
-                <p style={{ fontSize: '0.85rem', color: 'var(--nitya-text-secondary)', margin: '0.6rem 0' }}>
-                  {t('UPI ऐप से वापस आने के बाद नीचे दिए बटन से UTR दर्ज करें। केवल ऐप खुलना भुगतान की पुष्टि नहीं है।', 'After returning from your UPI app, submit the UTR below. Opening the app alone does not confirm payment.')}
+                <label htmlFor="new-booking-payment-utr" className="form-label" style={{ display: 'block', marginTop: '1rem' }}>
+                  {t('UPI भुगतान के बाद संदर्भ नंबर दर्ज करें', 'After paying, enter the UPI reference number')}
+                </label>
+                <input
+                  id="new-booking-payment-utr"
+                  type="text"
+                  className="form-input"
+                  value={createdBookingUtr}
+                  onChange={(event) => setCreatedBookingUtr(event.target.value)}
+                  placeholder={t('उदाहरण: 123456789012', 'Example: 123456789012')}
+                  autoComplete="off"
+                  maxLength={64}
+                />
+                {createdBookingPaymentError && <div className="alert alert-error" role="alert">{createdBookingPaymentError}</div>}
+                <p style={{ fontSize: '0.86rem', color: 'var(--nitya-text-secondary)' }}>
+                  {t('संदर्भ नंबर जमा करने के बाद एडमिन बैंक में भुगतान जाँचेंगे। केवल UPI ऐप खुलना भुगतान की पुष्टि नहीं है।', 'After submission, an admin will verify the bank credit. Opening the UPI app alone does not confirm payment.')}
                 </p>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
-                >
-                  {t('मैंने भुगतान कर दिया — UTR दर्ज करें', 'I have paid — Submit UTR')}
-                </button>
-              </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '.6rem', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-outline" disabled={isSubmittingCreatedBookingUtr} onClick={() => setShowCreatedBookingPaymentDialog(false)}>{t('बंद करें', 'Close')}</button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={isSubmittingCreatedBookingUtr || !createdBookingUtr.trim()}
+                    onClick={async () => {
+                      const utr = createdBookingUtr.trim().toUpperCase();
+                      if (!/^[A-Z0-9_-]{6,64}$/.test(utr)) {
+                        setCreatedBookingPaymentError(t('कृपया सही भुगतान संदर्भ नंबर दर्ज करें।', 'Enter a valid payment reference number.'));
+                        return;
+                      }
+                      setIsSubmittingCreatedBookingUtr(true);
+                      setCreatedBookingPaymentError(null);
+                      try {
+                        await marketplaceApi.submitManualUtrPayment(createdBooking.id, {
+                          amountPaise: createdBooking.grossTotalAmountPaise,
+                          externalReferenceUtr: utr,
+                        });
+                        setCreatedBooking((current) => current ? { ...current, paymentStatus: 'PAYMENT_SUBMITTED_AWAITING_VERIFICATION' } : current);
+                        setShowCreatedBookingPaymentDialog(false);
+                        setCreatedBookingUtr('');
+                      } catch (error) {
+                        setCreatedBookingPaymentError(error instanceof ApiClientError ? error.message : t('भुगतान संदर्भ जमा नहीं हो सका। फिर प्रयास करें।', 'Could not submit the payment reference. Please try again.'));
+                      } finally {
+                        setIsSubmittingCreatedBookingUtr(false);
+                      }
+                    }}
+                  >
+                    {isSubmittingCreatedBookingUtr ? t('जमा हो रहा है…', 'Submitting…') : t('भुगतान संदर्भ जमा करें', 'Submit payment reference')}
+                  </button>
+                </div>
+              </section>
             </div>
           )}
 
@@ -482,8 +596,8 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
             <div className="card" style={{ textAlign: 'center', padding: '2.5rem' }}>
               <p style={{ fontWeight: 600, margin: 0 }}>
                 {t(
-                  'सत्यापित प्रदाताओं और लाइव स्लॉट की जानकारी लोड हो रही है...',
-                  'Loading verified healthcare providers and live availability slots from PostgreSQL...'
+                  'सत्यापित सेवा प्रदाताओं और उपलब्ध समय की जानकारी लोड हो रही है...',
+                  'Loading verified providers and available appointment times...'
                 )}
               </p>
             </div>

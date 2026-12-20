@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '../api/client';
 import { partnerApi } from '../api/partner.api';
 import { LabPartnerWorkspace } from '../components/LabPartnerWorkspace';
+import { LabCollectorDashboard } from '../components/LabCollectorDashboard';
 import { PartnerCredentialsPanel } from '../components/PartnerCredentialsPanel';
 import type {
   MarketplaceBookingRecord,
@@ -15,6 +16,7 @@ import { formatPaiseToInr } from '../i18n/translations';
 
 interface PartnerOnboardingPageProps {
   onNavigate: (route: AppPageRoute) => void;
+  initialBookingId?: string;
 }
 
 const PARTNER_ROLES = new Set([
@@ -31,8 +33,35 @@ const PARTNER_ROLES = new Set([
   'HOSPITAL',
 ]);
 
+function partnerFriendlyError(error: unknown, t: (hi: string, en: string) => string): string {
+  if (error instanceof ApiClientError) {
+    if (error.isNetworkError || error.statusCode === 0) return t('इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।', 'Check your internet connection and try again.');
+    if (error.statusCode === 401) return t('आपका लॉगिन समाप्त हो गया है। कृपया दोबारा लॉगिन करें।', 'Your session expired. Please sign in again.');
+    if (error.statusCode === 403) return t('इस काम की अनुमति उपलब्ध नहीं है।', 'You do not have permission to do this.');
+    if (error.statusCode === 404) return t('मांगी गई जानकारी नहीं मिली। पेज ताज़ा करें।', 'The requested information was not found. Refresh the page.');
+    if (error.statusCode === 409) return t('यह जानकारी पहले से बदल चुकी है। पेज ताज़ा करके फिर प्रयास करें।', 'This information has changed. Refresh and try again.');
+    if (error.statusCode === 422) return t('दर्ज की गई जानकारी जाँचें और फिर जमा करें।', 'Please check the information and submit again.');
+    if (error.statusCode === 429) return t('बहुत जल्दी कई प्रयास हुए हैं। थोड़ी देर बाद प्रयास करें।', 'Too many attempts. Please wait and try again.');
+    if (error.statusCode >= 500) return t('सेवा अभी उपलब्ध नहीं है। थोड़ी देर बाद प्रयास करें।', 'The service is temporarily unavailable. Please try again shortly.');
+  }
+  return t('अभी यह काम पूरा नहीं हो सका। कृपया फिर प्रयास करें।', 'We could not complete that action. Please try again.');
+}
+
+function partnerVerificationLabel(status: string, t: (hi: string, en: string) => string): string {
+  const labels: Record<string, [string, string]> = {
+    PENDING_ADMIN_REVIEW: ['दस्तावेज़ों की जाँच जारी', 'Documents under review'],
+    VERIFIED_APPROVED: ['सत्यापित और मंजूर', 'Verified and approved'],
+    CHANGES_REQUESTED: ['सुधार आवश्यक', 'Changes requested'],
+    REJECTED: ['मंजूर नहीं हुआ', 'Not approved'],
+    SUSPENDED: ['अस्थायी रूप से रोका गया', 'Temporarily suspended'],
+  };
+  const label = labels[status];
+  return label ? t(label[0], label[1]) : t('स्थिति उपलब्ध नहीं', 'Status unavailable');
+}
+
 export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   onNavigate,
+  initialBookingId,
 }) => {
   const { user } = useAuth();
   const { t } = useLanguage();
@@ -86,6 +115,12 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
 
   const isEligiblePartner = Boolean(user && PARTNER_ROLES.has(user.role));
 
+  useEffect(() => {
+    if (!initialBookingId || isLoading) return;
+    const timer = window.setTimeout(() => document.getElementById(`partner-booking-${initialBookingId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+    return () => window.clearTimeout(timer);
+  }, [initialBookingId, isLoading, workspace]);
+
   const loadWorkspace = useCallback(async () => {
     if (!isEligiblePartner) return;
     setIsLoading(true);
@@ -121,7 +156,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       setWorkspace(data);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     } finally {
       setIsLoading(false);
@@ -153,14 +188,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       });
       setSuccessMsg(
         t(
-          'पार्टनर KYC प्रोफ़ाइल सफलतापूर्वक जमा हो गई है! प्रशासन सत्यापन (VERIFIED_APPROVED) के बाद यह कैटलॉग में लाइव होगी।',
-          'Partner KYC profile submitted for Admin verification (PENDING_ADMIN_REVIEW -> VERIFIED_APPROVED).'
+          'पार्टनर KYC प्रोफ़ाइल सफलतापूर्वक जमा हो गई है! जाँच पूरी होने के बाद यह मरीजों को दिखाई देगी।',
+          'Your partner profile has been submitted for review. It will be visible to patients after approval.'
         )
       );
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     }
   };
@@ -197,7 +232,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     }
   };
@@ -248,7 +283,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     }
   };
@@ -283,7 +318,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     }
   };
@@ -300,7 +335,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
         : t('नई बुकिंग रोक दी गई हैं।', 'New bookings are now paused.'));
       await loadWorkspace();
     } catch (err) {
-      if (err instanceof ApiClientError) setErrorMsg(err.message);
+      if (err instanceof ApiClientError) setErrorMsg(partnerFriendlyError(err, t));
     } finally {
       setIsUpdatingBookingAvailability(false);
     }
@@ -328,7 +363,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     } finally {
       setBusyBookingId(null);
@@ -347,7 +382,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     } finally {
       setBusyBookingId(null);
@@ -369,7 +404,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     } finally {
       setBusyBookingId(null);
@@ -402,12 +437,16 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       await loadWorkspace();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
+        setErrorMsg(partnerFriendlyError(err, t));
       }
     } finally {
       setBusyBookingId(null);
     }
   };
+
+  if (user?.role === 'PHLEBOTOMIST') {
+    return <LabCollectorDashboard onNavigateHome={() => onNavigate({ page: 'HOME' })} />;
+  }
 
   if (user?.role === 'LAB' && workspace?.profile?.verificationStatus === 'VERIFIED_APPROVED') {
     return <><PartnerCredentialsPanel /><LabPartnerWorkspace /></>;
@@ -430,9 +469,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 ? t('डॉक्टर पोर्टल', 'Doctor Portal')
                 : user?.role === 'LAB'
                   ? t('लैब पार्टनर पोर्टल', 'Laboratory Partner Portal')
-                  : user?.role === 'PHLEBOTOMIST'
-                    ? t('सैंपल कलेक्शन पोर्टल', 'Sample Collection Portal')
-                    : user?.role === 'PHARMACY'
+                  : user?.role === 'PHARMACY'
                       ? t('फार्मेसी पोर्टल', 'Pharmacy Portal')
                       : user?.role === 'DELIVERY'
                         ? t('डिलीवरी पार्टनर पोर्टल', 'Delivery Partner Portal')
@@ -445,9 +482,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 ? t('डॉक्टर प्रोफ़ाइल, परामर्श सेवाएँ, उपलब्ध समय और मरीजों की बुकिंग', 'Doctor profile, consultation services, availability, and patient appointments')
                 : user?.role === 'LAB'
                   ? t('लैब टेस्ट, टेस्ट की कीमतें, सैंपल बुकिंग, रिपोर्ट और पेआउट', 'Lab tests, test pricing, sample bookings, reports, and payouts')
-                  : user?.role === 'PHLEBOTOMIST'
-                    ? t('सैंपल कलेक्शन, निर्धारित विज़िट और बुकिंग', 'Sample collection visits and assigned bookings')
-                    : user?.role === 'PHARMACY'
+                  : user?.role === 'PHARMACY'
                       ? t('दवाइयों की सूची, ऑर्डर और डिलीवरी', 'Medicine listings, orders, and delivery')
                       : user?.role === 'DELIVERY'
                         ? t('डिलीवरी कार्य और सौंपे गए ऑर्डर', 'Delivery tasks and assigned orders')
@@ -735,7 +770,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                         : 'badge-warning'
                     }`}
                   >
-                    KYC Status: {workspace.profile.verificationStatus}
+                    {t('स्थिति:', 'Status:')} {partnerVerificationLabel(workspace.profile.verificationStatus, t)}
                   </span>
                 </div>
               </div>
@@ -760,7 +795,7 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                 <div className="card" role="status" aria-live="polite">
                   <h3 style={{ fontSize: '1.12rem', marginTop: 0 }}>
                     {workspace.profile.verificationStatus === 'PENDING_ADMIN_REVIEW'
-                      ? t('आपकी प्रोफ़ाइल Owner की जाँच में है', 'Your profile is awaiting AYUVDWAR Admin review')
+                      ? t('आपकी प्रोफ़ाइल आयुव्द्वार टीम की जाँच में है', 'Your profile is being reviewed by the AYUVDWAR team')
                       : workspace.profile.verificationStatus === 'CHANGES_REQUESTED'
                         ? t('प्रोफ़ाइल में सुधार आवश्यक है', 'Changes are requested on your profile')
                         : workspace.profile.verificationStatus === 'REJECTED'
@@ -1123,8 +1158,11 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
 
                       return (
                         <article
+                          id={`partner-booking-${b.id}`}
                           key={b.id}
                           style={{
+                            outline: initialBookingId === b.id ? '3px solid var(--nitya-emerald, #0e8b70)' : undefined,
+                            outlineOffset: initialBookingId === b.id ? 3 : undefined,
                             border: '1px solid var(--nitya-border)',
                             borderRadius: 'var(--radius-sm)',
                             padding: '1rem',

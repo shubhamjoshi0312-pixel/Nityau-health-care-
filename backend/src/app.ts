@@ -10,6 +10,7 @@ import { sendSuccess } from './common/utils/response.util.js';
 import { env } from './config/env.js';
 import { checkDatabaseReadiness } from './database/prisma.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { teleconsultDoctorRouter } from './modules/teleconsult/teleconsult-doctor.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
 import { medicalRecordsRouter } from './modules/medical-records/medical-records.routes.js';
 import { partnerCredentialsRouter } from './modules/partner-credentials/partner-credentials.routes.js';
@@ -143,6 +144,9 @@ export function createApp(): Express {
 
   // AI assistant: authenticated, role-aware and consent-gated; never auto-loads patient records.
   app.use('/api/v1/ai', aiRouter);
+
+  // Teleconsultation doctor settings and live availability (reuses existing DOCTOR auth).
+  app.use('/api/v1/teleconsult', teleconsultDoctorRouter);
 
   // 0. Authentication & Session Routes (/register, /login, /me, /logout)
   app.use('/api/v1/auth', authRouter);

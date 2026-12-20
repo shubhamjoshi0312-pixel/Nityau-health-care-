@@ -26,6 +26,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { assertActivePatientConsent } from '../../common/middleware/consent.middleware.js';
 import { auditService } from '../../common/services/audit.service.js';
+import { createPatientNotification, notifyPatientForMarketplaceBooking, notifyPartnerForMarketplaceBookingEvent } from '../patient/patient-notifications.service.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { LAB_TEST_MASTER_CATALOG, findLabMasterTest } from './lab-test-master-catalog.js';
 
@@ -2796,6 +2797,29 @@ export class MarketplaceService {
         },
       });
 
+      // A cancelled pickup must immediately stop tracking and erase precise location data.
+      if (tx.labCollectorAssignment) {
+        const collectorAssignment = await tx.labCollectorAssignment.findUnique({ where: { bookingId } });
+        if (collectorAssignment) {
+          await tx.labCollectorAssignment.update({
+            where: { id: collectorAssignment.id },
+            data: {
+              status: 'CANCELLED',
+              trackingStoppedAt: new Date(),
+              patientLocationConsentAt: null,
+              patientLocationCiphertext: null,
+              patientLocationRecordedAt: null,
+              collectorLocationConsentAt: null,
+            },
+          });
+          if (tx.labCollectorLocationUpdate) {
+            await tx.labCollectorLocationUpdate.deleteMany({
+              where: { assignmentId: collectorAssignment.id },
+            });
+          }
+        }
+      }
+
       await auditService.record(
         {
           actorId: actor.userId,
@@ -2911,6 +2935,27 @@ export class MarketplaceService {
       );
     }
 
+    // Resolve and enforce the booking's offline lab-visit rule before the
+    // idempotency fast path. Otherwise a previously-created matching ledger
+    // entry could be replayed and bypass the walk-in payment restriction.
+    const bookingForPayment = await prisma.marketplaceBooking.findUnique({
+      where: { id: bookingId },
+      select: { id: true, partnerCategorySnapshot: true, deliveryMode: true },
+    });
+    if (!bookingForPayment) {
+      throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    if (
+      bookingForPayment.partnerCategorySnapshot === PartnerCategory.LABORATORY &&
+      bookingForPayment.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY
+    ) {
+      throw new AppError(
+        'Lab visit bookings are paid at the laboratory counter; online payment is not required',
+        400,
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
+
     const existingByIdempotency = await prisma.paymentLedgerEntry.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
@@ -2941,6 +2986,18 @@ export class MarketplaceService {
         const booking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
         if (!booking) {
           throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+        // Lab visits are paid offline at the laboratory counter. Reject manual
+        // UTR submissions at the API boundary even if a client is modified.
+        if (
+          booking.partnerCategorySnapshot === PartnerCategory.LABORATORY &&
+          booking.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY
+        ) {
+          throw new AppError(
+            'Lab visit bookings are paid at the laboratory counter; online payment is not required',
+            400,
+            ErrorCodes.VALIDATION_ERROR
+          );
         }
         if (
           booking.bookedByUserId !== actor.userId &&
@@ -3002,6 +3059,33 @@ export class MarketplaceService {
         return ledgerEntry;
       });
       this.recordLockTrace(tracker);
+
+      // In-app alert to active Finance/Super Admin accounts. This is deliberately
+      // best-effort: notification delivery must never undo a valid payment submission.
+      try {
+        const [superAdmins, financeAdmins] = await Promise.all([
+          prisma.user.findMany({
+            where: { isActive: true, role: UserRole.SUPER_ADMIN },
+          }),
+          prisma.user.findMany({
+            where: { isActive: true, role: UserRole.FINANCE_ADMIN },
+          }),
+        ]);
+        const paymentReviewAdmins = [...superAdmins, ...financeAdmins];
+        await Promise.all(paymentReviewAdmins.map((admin) => createPatientNotification({
+          userId: admin.id,
+          type: 'MARKETPLACE_PAYMENT_SUBMITTED',
+          titleHi: 'नया भुगतान सत्यापन के लिए आया है',
+          titleEn: 'New payment awaiting verification',
+          bodyHi: 'एक बुकिंग का भुगतान संदर्भ जाँच के लिए आया है। बैंक में राशि मिलने के बाद ही पुष्टि करें।',
+          bodyEn: 'A booking payment reference is ready for review. Confirm only after matching the bank credit.',
+          targetType: 'PAYMENT_LEDGER_ENTRY',
+          targetId: entry.id,
+          dedupeKey: 'admin-payment-submitted:' + admin.id + ':' + entry.id,
+        })));
+      } catch (notificationError) {
+        console.error('[marketplace-payment] Could not notify finance admins:', notificationError);
+      }
       return entry;
     } catch (err) {
       if (isPrismaUniqueConstraintError(err)) {
@@ -3239,6 +3323,53 @@ export class MarketplaceService {
       };
     });
     this.recordLockTrace(tracker);
+
+    // Notify both sides after the financial decision is committed. These alerts are
+    // best-effort and contain no patient address, report, or clinical information.
+    if (input.decision === 'VERIFY' && result.autoRefundRequest) {
+      await notifyPatientForMarketplaceBooking(result.booking.id, {
+        type: 'PAYMENT_LATE_REFUND_QUEUED',
+        titleHi: 'भुगतान मिल गया — रिफंड की प्रक्रिया शुरू है',
+        titleEn: 'Payment received — refund has been queued',
+        bodyHi: 'यह बुकिंग पहले बंद हो चुकी थी। भुगतान की राशि लौटाने की प्रक्रिया शुरू की गई है।',
+        bodyEn: 'This booking was already closed. A refund process has been started for the received payment.',
+      }, 'late-payment-refund-queued');
+    } else if (input.decision === 'VERIFY') {
+      await Promise.all([
+        notifyPatientForMarketplaceBooking(result.booking.id, {
+          type: 'PAYMENT_VERIFIED',
+          titleHi: 'आपका भुगतान पक्का हो गया है',
+          titleEn: 'Your payment is confirmed',
+          bodyHi: 'आपका भुगतान जाँचकर स्वीकार कर लिया गया है। बुकिंग आगे बढ़ेगी।',
+          bodyEn: 'Your payment has been checked and accepted. The booking can proceed.',
+        }, 'payment-verified'),
+        notifyPartnerForMarketplaceBookingEvent(result.booking.id, {
+          type: 'PARTNER_PAYMENT_VERIFIED',
+          titleHi: 'बुकिंग का भुगतान पक्का हो गया है',
+          titleEn: 'Booking payment confirmed',
+          bodyHi: 'इस बुकिंग का भुगतान जाँचकर स्वीकार कर लिया गया है।',
+          bodyEn: 'The payment for this booking has been verified.',
+        }, 'payment-verified'),
+      ]);
+    } else {
+      await Promise.all([
+        notifyPatientForMarketplaceBooking(result.booking.id, {
+          type: 'PAYMENT_REJECTED',
+          titleHi: 'भुगतान की पुष्टि नहीं हो सकी',
+          titleEn: 'Payment could not be verified',
+          bodyHi: 'भुगतान संदर्भ बैंक रिकॉर्ड से मेल नहीं खाया। सहायता के लिए संपर्क करें।',
+          bodyEn: 'The payment reference did not match the bank record. Please contact support.',
+        }, 'payment-rejected'),
+        notifyPartnerForMarketplaceBookingEvent(result.booking.id, {
+          type: 'PARTNER_PAYMENT_REJECTED',
+          titleHi: 'बुकिंग का भुगतान सत्यापित नहीं हुआ',
+          titleEn: 'Booking payment was not verified',
+          bodyHi: 'इस बुकिंग का भुगतान सत्यापित नहीं हो सका।',
+          bodyEn: 'The payment for this booking could not be verified.',
+        }, 'payment-rejected'),
+      ]);
+    }
+
     return {
       entry: result.entry,
       booking: this.sanitizeBooking(result.booking, { viewerRole: adminActor.role }),
