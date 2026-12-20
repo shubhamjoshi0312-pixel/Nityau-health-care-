@@ -21,6 +21,7 @@ import com.example.data.local.entity.PatientLocalProfileEntity
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.*
 import com.example.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -292,6 +293,10 @@ fun HomeCareAndServerSyncSection(
         refreshBookingsOnly()
       } else {
         refreshServerData()
+      }
+      while (isServerSessionActive) {
+        delay(60_000L)
+        refreshBookingsOnly()
       }
     } else {
       profileSyncState = buildOfflineProfileNotice()
@@ -955,6 +960,8 @@ fun HomeCareAndServerSyncSection(
   if (showCreateBookingDialog) {
     var selectedServiceType by remember { mutableStateOf("STAFF_NURSE") }
     var selectedShiftType by remember { mutableStateOf("MORNING") }
+    var selectedGenderPreference by remember { mutableStateOf("ANY") }
+    var familyMemberPresentAtNight by remember { mutableStateOf(false) }
     var serviceDate by remember { mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(1).toString()) }
     var addressLine by remember { mutableStateOf("") }
     var city by remember { mutableStateOf(localProfile?.city ?: "") }
@@ -1000,6 +1007,33 @@ fun HomeCareAndServerSyncSection(
               )
             }
           }
+          Text(
+            if (isHindi) "नर्स की पसंद" else "Nurse Gender Preference",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+          )
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            listOf("ANY", "FEMALE", "MALE").forEach { preference ->
+              FilterChip(
+                selected = selectedGenderPreference == preference,
+                onClick = { selectedGenderPreference = preference },
+                label = {
+                  Text(
+                    when (preference) {
+                      "FEMALE" -> if (isHindi) "केवल महिला" else "Only Female"
+                      "MALE" -> if (isHindi) "केवल पुरुष" else "Only Male"
+                      else -> if (isHindi) "कोई भी" else "Any"
+                    },
+                    fontSize = 11.sp
+                  )
+                }
+              )
+            }
+          }
           FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1010,6 +1044,25 @@ fun HomeCareAndServerSyncSection(
                 selected = selectedShiftType == shf,
                 onClick = { selectedShiftType = shf },
                 label = { Text(shf, fontSize = 11.sp) }
+              )
+            }
+          }
+          if (selectedShiftType == "NIGHT") {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Checkbox(
+                checked = familyMemberPresentAtNight,
+                onCheckedChange = { familyMemberPresentAtNight = it },
+                modifier = Modifier.testTag("night_family_presence_checkbox")
+              )
+              Text(
+                if (isHindi)
+                  "मैं पुष्टि करता/करती हूँ कि रात्रि शिफ्ट में एक वयस्क परिवार सदस्य घर पर मौजूद रहेगा।"
+                else
+                  "I confirm an adult family member will be present at home during the night shift.",
+                fontSize = 12.sp
               )
             }
           }
@@ -1062,6 +1115,8 @@ fun HomeCareAndServerSyncSection(
             val req = CreateHomeCareBookingRequest(
               serviceType = selectedServiceType,
               shiftType = selectedShiftType,
+              genderPreference = selectedGenderPreference,
+              familyMemberPresentAtNight = if (selectedShiftType == "NIGHT") familyMemberPresentAtNight else null,
               serviceDate = serviceDate,
               address = addressLine,
               city = city,

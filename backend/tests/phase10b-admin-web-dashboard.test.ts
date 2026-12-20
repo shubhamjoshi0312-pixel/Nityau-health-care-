@@ -385,6 +385,24 @@ describe('Phase 10B: Admin Web Dashboard Foundation & Cookie/CSRF Session Securi
       });
     assert.equal(createGdaRes.status, 201);
     const gdaStaffId = createGdaRes.body.data.id as string;
+    await testPrismaAdapter.partnerProfile.create({
+      data: {
+        userId: gdaStaffId,
+        partnerCategory: 'GDA_CAREGIVER',
+        displayName: 'Mohan GDA',
+        registrationNumberEncrypted: 'enc-gda-0033',
+        licenseNumberHash: 'hash-gda-0033',
+        licenseNumberMasked: '****0033',
+        licenseAuthority: 'Rajasthan Home Care Registry',
+        licenseExpiryDate: new Date('2035-12-31T00:00:00.000Z'),
+        qualificationSummary: 'Verified General Duty Assistant training',
+        serviceCity: 'Todabhim',
+        servicePincode: '321611',
+        verificationStatus: 'VERIFIED_APPROVED',
+        isPubliclyListed: true,
+        isAcceptingBookings: true,
+      },
+    });
 
     const gdaLogin = await request(app).post('/api/v1/auth/login').send({
       mobile: '9876500033',

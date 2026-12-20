@@ -1,11 +1,58 @@
 import crypto from 'crypto';
 import { z } from 'zod';
-import {
-  AuditAction,
-  HomeCareServiceType,
-  HomeCareShiftType,
-  StaffAvailabilityStatus,
+import type {
+  HomeCareServiceType as HomeCareServiceTypeValue,
+  HomeCareShiftType as HomeCareShiftTypeValue,
+  HomeCareGenderPreference as HomeCareGenderPreferenceValue,
+  StaffAvailabilityStatus as StaffAvailabilityStatusValue,
 } from '@prisma/client';
+
+const HomeCareServiceType = {
+  STAFF_NURSE: 'STAFF_NURSE',
+  GDA: 'GDA',
+  CRITICAL_CARE_NURSE: 'CRITICAL_CARE_NURSE',
+  ICU_NURSE: 'ICU_NURSE',
+  PHYSIOTHERAPY: 'PHYSIOTHERAPY',
+} as const;
+const HomeCareShiftType = { MORNING: 'MORNING', AFTERNOON: 'AFTERNOON', NIGHT: 'NIGHT' } as const;
+const HomeCareGenderPreference = { ANY: 'ANY', FEMALE: 'FEMALE', MALE: 'MALE' } as const;
+const StaffAvailabilityStatus = { AVAILABLE: 'AVAILABLE', ASSIGNED: 'ASSIGNED', CANCELLED: 'CANCELLED' } as const;
+
+type NurseVerificationProfile = {
+  verificationStatus: string;
+  qualification: string;
+  governmentIdStatus: string;
+  policeVerificationStatus: string;
+  registrationExpiryDate: Date | null;
+  gender: string;
+};
+type HomeCarePartnerProfile = {
+  partnerCategory: string;
+  verificationStatus: string;
+  licenseExpiryDate: Date;
+  isAcceptingBookings: boolean;
+};
+const isNursingService = (serviceType: HomeCareServiceTypeValue) =>
+  ['STAFF_NURSE', 'CRITICAL_CARE_NURSE', 'ICU_NURSE'].includes(serviceType);
+const isVerifiedNurse = (profile: NurseVerificationProfile | null) =>
+  !!profile &&
+  profile.verificationStatus === 'VERIFIED' &&
+  ['ANM', 'GNM', 'BSC_NURSING'].includes(profile.qualification) &&
+  profile.governmentIdStatus === 'VERIFIED' &&
+  profile.policeVerificationStatus === 'VERIFIED' &&
+  !!profile.registrationExpiryDate &&
+  profile.registrationExpiryDate.getTime() > Date.now();
+const isVerifiedHomeCarePartner = (
+  profile: HomeCarePartnerProfile | null,
+  serviceType: HomeCareServiceTypeValue
+) => {
+  const expectedCategory = serviceType === 'GDA' ? 'GDA_CAREGIVER' : 'PHYSIOTHERAPIST';
+  return !!profile &&
+    profile.partnerCategory === expectedCategory &&
+    profile.verificationStatus === 'VERIFIED_APPROVED' &&
+    profile.licenseExpiryDate.getTime() > Date.now() &&
+    profile.isAcceptingBookings;
+};
 import type {
   CreateStaffAvailabilityInput,
   StaffAvailabilityResponse,
@@ -32,12 +79,12 @@ const createAvailabilityZodSchema = z
       .string()
       .trim()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'serviceDate must be in YYYY-MM-DD format'),
-    shiftType: z.nativeEnum(HomeCareShiftType),
-    serviceType: z.nativeEnum(HomeCareServiceType),
+    shiftType: z.enum(['MORNING', 'AFTERNOON', 'NIGHT']),
+    serviceType: z.enum(['STAFF_NURSE', 'GDA', 'CRITICAL_CARE_NURSE', 'ICU_NURSE', 'PHYSIOTHERAPY']),
   })
   .strict();
 
-const AVAILABILITY_STATUS_LABELS: Record<StaffAvailabilityStatus, string> = {
+const AVAILABILITY_STATUS_LABELS: Record<StaffAvailabilityStatusValue, string> = {
   [StaffAvailabilityStatus.AVAILABLE]: 'Available',
   [StaffAvailabilityStatus.ASSIGNED]: 'Assigned',
   [StaffAvailabilityStatus.CANCELLED]: 'Cancelled',
@@ -74,9 +121,10 @@ export class StaffAvailabilityService {
   }
 
   static async findEligible(
-    serviceType: HomeCareServiceType,
-    shiftType: HomeCareShiftType,
-    serviceDate: string
+    serviceType: HomeCareServiceTypeValue,
+    shiftType: HomeCareShiftTypeValue,
+    serviceDate: string,
+    genderPreference: HomeCareGenderPreferenceValue = HomeCareGenderPreference.ANY
   ): Promise<StaffAvailabilityResponse[]> {
     const records = await prisma.staffAvailability.findMany({
       where: {
@@ -91,14 +139,36 @@ export class StaffAvailabilityService {
 
     const eligible: StaffAvailabilityResponse[] = [];
     for (const r of records) {
-      const [staffUser, existingAssignments] = await Promise.all([
+      const [staffUser, nurseProfile, partnerProfile, existingAssignments] = await Promise.all([
         prisma.user.findUnique({ where: { id: r.staffUserId } }),
+        prisma.nursingStaffProfile.findUnique({ where: { userId: r.staffUserId } }),
+        prisma.partnerProfile.findUnique({ where: { userId: r.staffUserId } }),
         prisma.homeCareAssignment.findMany({
           where: { availabilityId: r.id },
         }),
       ]);
 
-      if (staffUser && !staffUser.isActive) {
+      const expectedRoleByService: Record<HomeCareServiceTypeValue, string> = {
+        [HomeCareServiceType.STAFF_NURSE]: 'STAFF_NURSE',
+        [HomeCareServiceType.GDA]: 'GDA',
+        [HomeCareServiceType.CRITICAL_CARE_NURSE]: 'CRITICAL_CARE_NURSE',
+        [HomeCareServiceType.ICU_NURSE]: 'ICU_NURSE',
+        [HomeCareServiceType.PHYSIOTHERAPY]: 'PHYSIOTHERAPIST',
+      };
+
+      const profileIsEligible = isNursingService(serviceType)
+        ? isVerifiedNurse(nurseProfile) &&
+          (genderPreference === HomeCareGenderPreference.ANY ||
+            String(nurseProfile?.gender) === String(genderPreference))
+        : isVerifiedHomeCarePartner(partnerProfile, serviceType) &&
+          genderPreference === HomeCareGenderPreference.ANY;
+
+      if (
+        !staffUser ||
+        !staffUser.isActive ||
+        staffUser.role !== expectedRoleByService[serviceType] ||
+        !profileIsEligible
+      ) {
         continue;
       }
 
@@ -190,7 +260,7 @@ export class StaffAvailabilityService {
         await auditService.record(
           {
             actorId: staffUserId,
-            action: AuditAction.STAFF_AVAILABILITY_CREATED,
+            action: 'STAFF_AVAILABILITY_CREATED',
             resourceType: 'StaffAvailability',
             resourceId: record.id,
             details: {

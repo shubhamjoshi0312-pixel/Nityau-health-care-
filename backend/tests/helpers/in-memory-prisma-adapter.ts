@@ -1,17 +1,20 @@
 import crypto from 'crypto';
-import {
-  AuditAction,
-  BloodGroup,
-  CareTaskStatus,
-  ConsentPurpose,
-  Gender,
-  HomeCareAssignmentStatus,
-  HomeCareBookingStatus,
-  HomeCareServiceType,
-  HomeCareShiftType,
-  ShiftAttendanceStatus,
-  StaffAvailabilityStatus,
-} from '@prisma/client';
+const BloodGroup = { NOT_SPECIFIED: 'NOT_SPECIFIED' } as const;
+const CareTaskStatus = { PENDING: 'PENDING' } as const;
+const Gender = { NOT_SPECIFIED: 'NOT_SPECIFIED' } as const;
+const HomeCareAssignmentStatus = {
+  OFFERED: 'OFFERED',
+  ACCEPTED: 'ACCEPTED',
+  IN_PROGRESS: 'IN_PROGRESS',
+} as const;
+const HomeCareBookingStatus = {
+  PENDING_ASSIGNMENT: 'PENDING_ASSIGNMENT',
+  ASSIGNED: 'ASSIGNED',
+  IN_PROGRESS: 'IN_PROGRESS',
+} as const;
+const HomeCareGenderPreference = { ANY: 'ANY' } as const;
+const ShiftAttendanceStatus = { PENDING_START: 'PENDING_START' } as const;
+const StaffAvailabilityStatus = { AVAILABLE: 'AVAILABLE' } as const;
 import type {
   AuditLogEntity,
   DatabaseClient,
@@ -79,7 +82,8 @@ type MarketplaceTableKey =
   | 'googleDriveOAuthStateNonce'
   | 'labSampleTracking'
   | 'labClinicalReview'
-  | 'patientNotification';
+  | 'patientNotification'
+  | 'nursingStaffProfile';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerProfile',
@@ -106,6 +110,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'googleDriveStorageConfig',
   'googleDriveOAuthStateNonce',
   'labSampleTracking',
+  'nursingStaffProfile',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -226,6 +231,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     labSampleTracking: new Map(),
     labClinicalReview: new Map(),
     patientNotification: new Map(),
+    nursingStaffProfile: new Map(),
   };
 
   /**
@@ -274,6 +280,35 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     };
     this.usersById.set(entity.id, entity);
     return entity;
+  }
+
+  seedNursingStaffProfile(input: {
+    id: string;
+    userId: string;
+    gender: 'MALE' | 'FEMALE' | 'OTHER' | 'NOT_SPECIFIED';
+    qualification: 'ANM' | 'GNM' | 'BSC_NURSING' | 'OTHER';
+    registrationAuthority: string;
+    registrationNumberHash: string;
+    registrationNumberMasked: string;
+    registrationExpiryDate: Date | null;
+    governmentIdStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
+    governmentIdReference?: string | null;
+    policeVerificationStatus: 'PENDING' | 'VERIFIED' | 'REJECTED';
+    policeVerificationReference?: string | null;
+    verificationStatus: 'DRAFT' | 'PENDING_REVIEW' | 'VERIFIED' | 'REJECTED' | 'SUSPENDED';
+  }): void {
+    const now = new Date();
+    this.marketplaceStores.nursingStaffProfile.set(input.id, {
+      ...input,
+      governmentIdReference: input.governmentIdReference ?? null,
+      policeVerificationReference: input.policeVerificationReference ?? null,
+      qualificationOther: null,
+      reviewedByAdminUserId: null,
+      reviewedAt: null,
+      rejectionReason: null,
+      createdAt: now,
+      updatedAt: now,
+    });
   }
 
   user: DatabaseClient['user'] = {
@@ -727,6 +762,9 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         patientUserId: data.patientUserId,
         serviceType: data.serviceType,
         shiftType: data.shiftType,
+        genderPreference: data.genderPreference ?? HomeCareGenderPreference.ANY,
+        familyMemberPresentAtNight: data.familyMemberPresentAtNight ?? null,
+        familyPresenceConfirmedAt: data.familyPresenceConfirmedAt ?? null,
         serviceDate: data.serviceDate,
         startDateTime: data.startDateTime,
         endDateTime: data.endDateTime,
@@ -762,6 +800,13 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         ...(data.patientNotes !== undefined ? { patientNotes: data.patientNotes } : {}),
         ...(data.careRequirements !== undefined
           ? { careRequirements: data.careRequirements }
+          : {}),
+        ...(data.genderPreference !== undefined ? { genderPreference: data.genderPreference } : {}),
+        ...(data.familyMemberPresentAtNight !== undefined
+          ? { familyMemberPresentAtNight: data.familyMemberPresentAtNight }
+          : {}),
+        ...(data.familyPresenceConfirmedAt !== undefined
+          ? { familyPresenceConfirmedAt: data.familyPresenceConfirmedAt }
           : {}),
         updatedAt: new Date(),
       };
@@ -1589,6 +1634,13 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         return items.slice(start, end).map((item) => ({ ...item }));
       },
 
+      count: async (args?: { where?: Record<string, unknown> }) => {
+        const store = this.marketplaceStores[table];
+        return Array.from(store.values()).filter((item) =>
+          matchesWhereClause(item, args?.where)
+        ).length;
+      },
+
       upsert: async ({
         where,
         create,
@@ -1828,6 +1880,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
   labClinicalReview = this.createMarketplaceDelegate('labClinicalReview');
   patientNotification = this.createMarketplaceDelegate('patientNotification');
+  nursingStaffProfile = this.createMarketplaceDelegate('nursingStaffProfile');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 

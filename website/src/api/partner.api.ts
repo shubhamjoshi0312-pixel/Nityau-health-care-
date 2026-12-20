@@ -1,5 +1,6 @@
 import { apiRequest } from './client';
 import type {
+  NursingProfileStatus,
   MarketplaceAvailabilitySlot,
   MarketplaceBookingRecord,
   MarketplacePartnerSummary,
@@ -10,6 +11,23 @@ import type {
 } from './types';
 
 export const partnerApi = {
+  async getOwnNursingProfile(): Promise<NursingProfileStatus | null> {
+    return apiRequest<NursingProfileStatus | null>('/admin/nursing-profile', { method: 'GET' });
+  },
+
+  async submitNursingProfile(input: {
+    gender: 'MALE' | 'FEMALE' | 'OTHER' | 'NOT_SPECIFIED';
+    qualification: 'ANM' | 'GNM' | 'BSC_NURSING' | 'OTHER';
+    qualificationOther?: string;
+    registrationAuthority: string;
+    registrationNumber: string;
+    registrationExpiryDate: string;
+    governmentIdFile: { fileName: string; mimeType: 'application/pdf' | 'image/png' | 'image/jpeg'; fileContentBase64: string };
+    policeVerificationFile: { fileName: string; mimeType: 'application/pdf' | 'image/png' | 'image/jpeg'; fileContentBase64: string };
+  }): Promise<NursingProfileStatus> {
+    return apiRequest<NursingProfileStatus>('/admin/nursing-profile', { method: 'POST', body: input });
+  },
+
   async getOwnProfile(): Promise<MarketplacePartnerSummary> {
     return apiRequest<MarketplacePartnerSummary>('/partner/marketplace/profile', {
       method: 'GET',

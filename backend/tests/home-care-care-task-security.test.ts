@@ -4,6 +4,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
+import { authRateLimiter } from '../src/common/middleware/rate-limit.middleware.js';
 import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
 import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 
@@ -28,11 +29,18 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
     role: UserRole.OPERATIONS_ADMIN,
   });
 
+  const clinicalAdminToken = cryptoUtil.signAccessToken({
+    userId: 'clinical-admin-uuid-8888',
+    mobile: '9877766655',
+    role: UserRole.CLINICAL_ADMIN,
+  });
+
   const testDate = '2027-04-10';
 
-  beforeEach(() => {
+  beforeEach(async () => {
     testPrismaAdapter.reset();
     injectTestDatabaseAdapter(testPrismaAdapter);
+    authRateLimiter.resetForTests();
     testPrismaAdapter.seedTestUser({
       id: 'nurse-uuid-1111',
       mobile: '9811122233',
@@ -48,12 +56,35 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
       mobile: '9899988877',
       role: UserRole.OPERATIONS_ADMIN,
     });
+    testPrismaAdapter.seedTestUser({
+      id: 'clinical-admin-uuid-8888',
+      mobile: '9877766655',
+      role: UserRole.CLINICAL_ADMIN,
+    });
+    await testPrismaAdapter.nursingStaffProfile.create({
+      data: {
+        userId: 'nurse-uuid-1111',
+        gender: 'FEMALE',
+        qualification: 'GNM',
+        registrationAuthority: 'Rajasthan Nursing Council',
+        registrationNumberHash: 'test-registration-hash-nurse-1111',
+        registrationNumberMasked: '****1111',
+        governmentIdStatus: 'VERIFIED',
+        governmentIdReference: 'test-gov-id-ref-nurse-1111',
+        policeVerificationStatus: 'VERIFIED',
+        policeVerificationReference: 'test-police-check-ref-nurse-1111',
+        verificationStatus: 'VERIFIED',
+        reviewedByAdminUserId: 'admin-uuid-9999',
+        reviewedAt: new Date(),
+        registrationExpiryDate: new Date('2030-12-31T00:00:00.000Z'),
+      },
+    });
   });
 
   /**
    * Helper: Accepted booking and assignment without starting attendance
    */
-  async function setupAcceptedAssignmentOnly() {
+  async function setupAcceptedAssignmentOnly(profileOverrides: Record<string, unknown> = {}) {
     await request(app)
       .put('/api/v1/patient/consents')
       .set('Authorization', `Bearer ${patientToken}`)
@@ -77,6 +108,27 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
       });
     const bookingId = bookingRes.body.data.id;
 
+    if (Object.keys(profileOverrides).length > 0) {
+      await testPrismaAdapter.nursingStaffProfile.upsert({
+        where: { userId: 'nurse-uuid-1111' },
+        create: {
+          userId: 'nurse-uuid-1111',
+          gender: 'FEMALE',
+          qualification: 'GNM',
+          registrationAuthority: 'Rajasthan Nursing Council',
+          registrationNumberHash: 'test-registration-hash-nurse-1111',
+          registrationNumberMasked: '****1111',
+          governmentIdStatus: 'VERIFIED',
+          governmentIdReference: 'test-gov-id-ref-nurse-1111',
+          policeVerificationStatus: 'VERIFIED',
+          policeVerificationReference: 'test-police-check-ref-nurse-1111',
+          verificationStatus: 'VERIFIED',
+          registrationExpiryDate: new Date('2030-12-31T00:00:00.000Z'),
+        },
+        update: profileOverrides,
+      });
+    }
+
     const availRes = await request(app)
       .post('/api/v1/staff/home-care/availability')
       .set('Authorization', `Bearer ${nurseToken}`)
@@ -95,6 +147,9 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
         staffUserId: 'nurse-uuid-1111',
         availabilityId,
       });
+    if (assignRes.status !== 201) {
+      return { bookingId, assignmentId: null, assignmentResponse: assignRes };
+    }
     const assignmentId = assignRes.body.data.id;
 
     await request(app)
@@ -102,7 +157,7 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
       .set('Authorization', `Bearer ${nurseToken}`)
       .send({});
 
-    return { bookingId, assignmentId };
+    return { bookingId, assignmentId, assignmentResponse: assignRes };
   }
 
   /**
@@ -126,6 +181,112 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
   }
 
   // ==========================================================================
+  test('Nursing safety: assignment rejects a nurse whose clinical verification is pending', async () => {
+    const result = await setupAcceptedAssignmentOnly({
+      verificationStatus: 'PENDING_REVIEW',
+    });
+
+    assert.strictEqual(result.assignmentResponse.status, 409);
+    assert.strictEqual(result.assignmentResponse.body.success, false);
+    assert.strictEqual(result.assignmentResponse.body.error.code, 'CONFLICT');
+    assert.ok(result.assignmentResponse.body.error.message.includes('Only nurses with approved credentials'));
+  });
+
+
+  test('Nursing admin review: VERIFIED decision requires both document checks', async () => {
+    await testPrismaAdapter.nursingStaffProfile.update({
+      where: { userId: 'nurse-uuid-1111' },
+      data: { governmentIdStatus: 'PENDING', verificationStatus: 'PENDING_REVIEW' },
+    });
+
+    const blocked = await request(app)
+      .patch('/api/v1/admin/nursing-profiles/nurse-uuid-1111/review')
+      .set('Authorization', `Bearer ${clinicalAdminToken}`)
+      .send({ decision: 'VERIFIED' });
+    assert.strictEqual(blocked.status, 409);
+    assert.strictEqual(blocked.body.error.code, 'CONFLICT');
+
+    const approved = await request(app)
+      .patch('/api/v1/admin/nursing-profiles/nurse-uuid-1111/review')
+      .set('Authorization', `Bearer ${clinicalAdminToken}`)
+      .send({
+        decision: 'VERIFIED',
+        governmentIdStatus: 'VERIFIED',
+        policeVerificationStatus: 'VERIFIED',
+      });
+    assert.strictEqual(approved.status, 200);
+    assert.strictEqual(approved.body.data.verificationStatus, 'VERIFIED');
+  });
+
+  test('Nursing admin queue: returns masked registration details only', async () => {
+    const res = await request(app)
+      .get('/api/v1/admin/nursing-profiles?status=VERIFIED')
+      .set('Authorization', `Bearer ${clinicalAdminToken}`);
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.body.data.items.length, 1);
+    assert.strictEqual(res.body.data.items[0].registrationNumberMasked, '****1111');
+    assert.strictEqual('registrationNumberHash' in res.body.data.items[0], false);
+    assert.strictEqual('governmentIdReference' in res.body.data.items[0], false);
+  });
+
+  test('Home Care OTP verification: rate limit blocks repeated invalid codes', async () => {
+    authRateLimiter.configureForTests({ windowMs: 60_000, maxAttempts: 2 });
+    const { assignmentId } = await setupAcceptedAssignmentOnly();
+
+    const otpRequest = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/request`)
+      .set('Authorization', `Bearer ${nurseToken}`);
+    assert.strictEqual(otpRequest.status, 200);
+
+    const first = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000000' });
+    const second = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000001' });
+    const blocked = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000002' });
+
+    assert.strictEqual(first.status, 400);
+    assert.strictEqual(second.status, 400);
+    assert.strictEqual(blocked.status, 429);
+    assert.strictEqual(blocked.body.error.code, 'RATE_LIMIT_EXCEEDED');
+    assert.ok(blocked.headers['retry-after']);
+  });
+
+  test('Home Care End OTP verification: rate limit blocks repeated invalid codes', async () => {
+    authRateLimiter.configureForTests({ windowMs: 60_000, maxAttempts: 2 });
+    const { assignmentId } = await setupActiveShiftAssignment();
+
+    const otpRequest = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/end-otp/request`)
+      .set('Authorization', `Bearer ${nurseToken}`);
+    assert.strictEqual(otpRequest.status, 200);
+
+    const first = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/end-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000000' });
+    const second = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/end-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000001' });
+    const blocked = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/end-otp/verify`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ otp: '000002' });
+
+    assert.strictEqual(first.status, 400);
+    assert.strictEqual(second.status, 400);
+    assert.strictEqual(blocked.status, 429);
+    assert.strictEqual(blocked.body.error.code, 'RATE_LIMIT_EXCEEDED');
+    assert.ok(blocked.headers['retry-after']);
+  });
+
   // OBJECTIVE 1, 2 & 3: ATTENDANCE COUPLING (IN_PROGRESS REQUIRED)
   // ==========================================================================
 

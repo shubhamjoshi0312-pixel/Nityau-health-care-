@@ -247,6 +247,24 @@ describe('Phase 10E — PostgreSQL Concurrency Safety & Lifecycle Constraint Ver
         role: 'STAFF_NURSE',
       });
     const nurse2Id = nurse2Create.body.data.id as string;
+    for (const nurseId of [nurse1Id, nurse2Id]) {
+      await testPrismaAdapter.nursingStaffProfile.create({
+        data: {
+          userId: nurseId,
+          gender: 'FEMALE',
+          qualification: 'GNM',
+          registrationAuthority: 'Rajasthan Nursing Council',
+          registrationNumberHash: `hash-${nurseId}`,
+          registrationNumberMasked: '****0022',
+          registrationExpiryDate: new Date('2036-01-01T00:00:00.000Z'),
+          governmentIdStatus: 'VERIFIED',
+          governmentIdReference: `gov-id-${nurseId}`,
+          policeVerificationStatus: 'VERIFIED',
+          policeVerificationReference: `police-${nurseId}`,
+          verificationStatus: 'VERIFIED',
+        },
+      });
+    }
     const nurse2Login = await request(app).post('/api/v1/auth/login').send({
       mobile: '9876500023',
       password: 'StaffPassword123!',
@@ -1314,6 +1332,7 @@ describe('Checkpoint 4.2 / 4.3 — Live PostgreSQL HomeCareBooking Partial Uniqu
         const concurrentPayload = {
           serviceType: 'CRITICAL_CARE_NURSE' as const,
           shiftType: 'NIGHT' as const,
+          familyMemberPresentAtNight: true,
           serviceDate: '2028-05-12',
           address: '101 Station Road',
           city: 'Jaipur',

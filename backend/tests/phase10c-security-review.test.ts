@@ -268,6 +268,26 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       });
     const gda1Id = gda1Create.body.data.id as string;
     const gda2Id = gda2Create.body.data.id as string;
+    for (const [id, suffix] of [[gda1Id, '0021'], [gda2Id, '0022']] as const) {
+      await testPrismaAdapter.partnerProfile.create({
+        data: {
+          userId: id,
+          partnerCategory: 'GDA_CAREGIVER',
+          displayName: `GDA Staff ${suffix}`,
+          registrationNumberEncrypted: `enc-gda-${suffix}`,
+          licenseNumberHash: `hash-gda-${suffix}`,
+          licenseNumberMasked: `****${suffix}`,
+          licenseAuthority: 'Rajasthan Home Care Registry',
+          licenseExpiryDate: new Date('2035-12-31T00:00:00.000Z'),
+          qualificationSummary: 'Verified General Duty Assistant training',
+          serviceCity: 'Todabhim',
+          servicePincode: '321611',
+          verificationStatus: 'VERIFIED_APPROVED',
+          isPubliclyListed: true,
+          isAcceptingBookings: true,
+        },
+      });
+    }
 
     const gda1Login = await request(app).post('/api/v1/auth/login').send({
       mobile: '9876590021',

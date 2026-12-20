@@ -49,6 +49,135 @@ const PARTNER_ROLES = new Set([
   'HOSPITAL',
 ]);
 
+
+async function encodeNursingUpload(file: File): Promise<{ fileName: string; mimeType: 'application/pdf' | 'image/png' | 'image/jpeg'; fileContentBase64: string }> {
+  const allowed = ['application/pdf', 'image/png', 'image/jpeg'];
+  if (!allowed.includes(file.type)) throw new Error('Only PDF, PNG or JPEG documents are accepted.');
+  if (file.size <= 0 || file.size > 5 * 1024 * 1024) throw new Error('Each verification document must be 5 MB or smaller.');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return {
+    fileName: file.name.slice(0, 160),
+    mimeType: file.type as 'application/pdf' | 'image/png' | 'image/jpeg',
+    fileContentBase64: btoa(binary),
+  };
+}
+
+const NursingCredentialCard: React.FC = () => {
+  const { t } = useLanguage();
+  const [profile, setProfile] = useState<import('../api/types').NursingProfileStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [gender, setGender] = useState<'MALE' | 'FEMALE' | 'OTHER' | 'NOT_SPECIFIED'>('NOT_SPECIFIED');
+  const [qualification, setQualification] = useState<'ANM' | 'GNM' | 'BSC_NURSING'>('GNM');
+  const [authority, setAuthority] = useState('');
+  const [registrationNumber, setRegistrationNumber] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [governmentFile, setGovernmentFile] = useState<File | null>(null);
+  const [policeFile, setPoliceFile] = useState<File | null>(null);
+
+  const refresh = async () => {
+    setLoading(true);
+    try {
+      setProfile(await partnerApi.getOwnNursingProfile());
+    } catch (e) {
+      setError(e instanceof ApiClientError ? e.message : 'Could not load nursing verification status.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void refresh(); }, []);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setSuccess('');
+    if (!governmentFile || !policeFile) {
+      setError(t('सरकारी पहचान और पुलिस सत्यापन—दोनों दस्तावेज़ आवश्यक हैं।', 'Both government ID and police verification documents are required.'));
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const result = await partnerApi.submitNursingProfile({
+        gender,
+        qualification,
+        registrationAuthority: authority.trim(),
+        registrationNumber: registrationNumber.trim(),
+        registrationExpiryDate: expiry,
+        governmentIdFile: await encodeNursingUpload(governmentFile),
+        policeVerificationFile: await encodeNursingUpload(policeFile),
+      });
+      setProfile(result);
+      setGovernmentFile(null);
+      setPoliceFile(null);
+      setSuccess(t('नर्सिंग दस्तावेज़ सुरक्षित रूप से जमा हो गए हैं। प्रशासनिक सत्यापन लंबित है।', 'Nursing credentials were submitted securely. Admin verification is pending.'));
+    } catch (e) {
+      setError(e instanceof ApiClientError ? e.message : e instanceof Error ? e.message : 'Could not submit nursing credentials.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="card" style={{ marginBottom: '1rem' }}>
+      <h2 style={{ marginTop: 0 }}>{t('नर्सिंग योग्यता और सुरक्षा सत्यापन', 'Nursing Qualification & Safety Verification')}</h2>
+      <p style={{ color: 'var(--nitya-text-secondary)' }}>
+        {t('ANM/GNM/B.Sc Nursing पंजीकरण, सरकारी पहचान और पुलिस सत्यापन जमा करें। मंज़ूरी तक Home Care नर्स असाइनमेंट नहीं मिलेंगे।', 'Submit your ANM/GNM/B.Sc Nursing registration, government ID and police verification. Home Care assignments remain unavailable until approved.')}
+      </p>
+      {loading ? <p>{t('स्थिति लोड हो रही है…', 'Loading status…')}</p> : profile ? (
+        <div role="status" aria-live="polite">
+          <p><strong>{t('स्थिति:', 'Status:')}</strong> {profile.verificationStatus}</p>
+          <p>{t('योग्यता:', 'Qualification:')} {profile.qualification} · {profile.registrationNumberMasked}</p>
+          <p>{t('सरकारी पहचान:', 'Government ID:')} {profile.governmentIdStatus} · {t('पुलिस सत्यापन:', 'Police verification:')} {profile.policeVerificationStatus}</p>
+          {profile.rejectionReason && <p>{t('सुधार का कारण:', 'Reason for changes:')} {profile.rejectionReason}</p>}
+          <button type="button" className="btn btn-outline" onClick={() => void refresh()}>{t('स्थिति ताज़ा करें', 'Refresh status')}</button>
+        </div>
+      ) : null}
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {success && <p className="alert alert-success" role="status">{success}</p>}
+      {(!profile || profile.verificationStatus === 'REJECTED') && (
+        <form onSubmit={(e) => void submit(e)}>
+          <div className="grid-2">
+            <div className="form-group">
+              <label className="form-label">{t('लिंग', 'Gender')}</label>
+              <select className="form-select" value={gender} onChange={(e) => setGender(e.target.value as typeof gender)}>
+                <option value="NOT_SPECIFIED">{t('नहीं बताया', 'Prefer not to say')}</option>
+                <option value="FEMALE">{t('महिला', 'Female')}</option>
+                <option value="MALE">{t('पुरुष', 'Male')}</option>
+                <option value="OTHER">{t('अन्य', 'Other')}</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">{t('नर्सिंग योग्यता', 'Nursing qualification')}</label>
+              <select className="form-select" value={qualification} onChange={(e) => setQualification(e.target.value as typeof qualification)}>
+                <option value="ANM">ANM</option><option value="GNM">GNM</option><option value="BSC_NURSING">B.Sc Nursing</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid-2">
+            <div className="form-group"><label className="form-label">{t('नर्सिंग काउंसिल / पंजीकरण प्राधिकरण', 'Nursing council / registration authority')}</label><input className="form-input" value={authority} onChange={(e) => setAuthority(e.target.value)} minLength={3} maxLength={160} required /></div>
+            <div className="form-group"><label className="form-label">{t('पंजीकरण संख्या', 'Registration number')}</label><input className="form-input" value={registrationNumber} onChange={(e) => setRegistrationNumber(e.target.value)} minLength={3} maxLength={80} required /></div>
+          </div>
+          <div className="form-group"><label className="form-label">{t('पंजीकरण समाप्ति तिथि', 'Registration expiry date')}</label><input type="date" className="form-input" value={expiry} onChange={(e) => setExpiry(e.target.value)} min={new Date().toISOString().slice(0, 10)} required /></div>
+          <div className="grid-2">
+            <div className="form-group"><label className="form-label">{t('सरकारी पहचान दस्तावेज़ (PDF/JPG/PNG, अधिकतम 5 MB)', 'Government ID document (PDF/JPG/PNG, max 5 MB)')}</label><input type="file" className="form-input" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={(e) => setGovernmentFile(e.target.files?.[0] || null)} required /></div>
+            <div className="form-group"><label className="form-label">{t('पुलिस सत्यापन दस्तावेज़ (PDF/JPG/PNG, अधिकतम 5 MB)', 'Police verification document (PDF/JPG/PNG, max 5 MB)')}</label><input type="file" className="form-input" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={(e) => setPoliceFile(e.target.files?.[0] || null)} required /></div>
+          </div>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('जमा हो रहा है…', 'Submitting…') : t('नर्सिंग सत्यापन के लिए जमा करें', 'Submit nursing verification')}</button>
+        </form>
+      )}
+      <p className="section-note">{t('दस्तावेज़ निजी स्टोरेज में रखे जाते हैं। पूरा पहचान नंबर वेबसाइट पर नहीं दिखाया जाता। केवल अधिकृत clinical admin समीक्षा कर सकते हैं।', 'Documents are stored privately. Full identity numbers are not displayed in the portal. Only authorized clinical admins can review them.')}</p>
+    </section>
+  );
+};
+
 export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   onNavigate,
 }) => {
@@ -590,6 +719,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
               {successMsg}
             </div>
           )}
+
+          {user && ['STAFF_NURSE', 'CRITICAL_CARE_NURSE', 'ICU_NURSE'].includes(user.role) && <NursingCredentialCard />}
 
           {isLoading ? (
             <div className="card">

@@ -1,11 +1,52 @@
 import crypto from 'crypto';
 import { z } from 'zod';
-import {
-  AuditAction,
-  HomeCareAssignmentStatus,
-  HomeCareBookingStatus,
-  StaffAvailabilityStatus,
+import type {
+  HomeCareAssignmentStatus as HomeCareAssignmentStatusValue,
+  HomeCareBookingStatus as HomeCareBookingStatusValue,
+  HomeCareServiceType as HomeCareServiceTypeValue,
+  StaffAvailabilityStatus as StaffAvailabilityStatusValue,
 } from '@prisma/client';
+
+const HomeCareAssignmentStatus = { OFFERED: 'OFFERED', ACCEPTED: 'ACCEPTED', IN_PROGRESS: 'IN_PROGRESS', REJECTED: 'REJECTED', COMPLETED: 'COMPLETED' } as const;
+const HomeCareBookingStatus = { PENDING_ASSIGNMENT: 'PENDING_ASSIGNMENT', ASSIGNED: 'ASSIGNED' } as const;
+const HomeCareServiceType = { STAFF_NURSE: 'STAFF_NURSE', GDA: 'GDA', CRITICAL_CARE_NURSE: 'CRITICAL_CARE_NURSE', ICU_NURSE: 'ICU_NURSE', PHYSIOTHERAPY: 'PHYSIOTHERAPY' } as const;
+const StaffAvailabilityStatus = { AVAILABLE: 'AVAILABLE', ASSIGNED: 'ASSIGNED' } as const;
+
+type NurseVerificationProfile = {
+  verificationStatus: string;
+  qualification: string;
+  governmentIdStatus: string;
+  policeVerificationStatus: string;
+  registrationExpiryDate: Date | null;
+  gender: string;
+};
+type HomeCarePartnerProfile = {
+  partnerCategory: string;
+  verificationStatus: string;
+  licenseExpiryDate: Date;
+  isAcceptingBookings: boolean;
+};
+const isNursingService = (serviceType: HomeCareServiceTypeValue) =>
+  ['STAFF_NURSE', 'CRITICAL_CARE_NURSE', 'ICU_NURSE'].includes(serviceType);
+const isVerifiedNurse = (profile: NurseVerificationProfile | null) =>
+  !!profile &&
+  profile.verificationStatus === 'VERIFIED' &&
+  ['ANM', 'GNM', 'BSC_NURSING'].includes(profile.qualification) &&
+  profile.governmentIdStatus === 'VERIFIED' &&
+  profile.policeVerificationStatus === 'VERIFIED' &&
+  !!profile.registrationExpiryDate &&
+  profile.registrationExpiryDate.getTime() > Date.now();
+const isVerifiedHomeCarePartner = (
+  profile: HomeCarePartnerProfile | null,
+  serviceType: HomeCareServiceTypeValue
+) => {
+  const expectedCategory = serviceType === 'GDA' ? 'GDA_CAREGIVER' : 'PHYSIOTHERAPIST';
+  return !!profile &&
+    profile.partnerCategory === expectedCategory &&
+    profile.verificationStatus === 'VERIFIED_APPROVED' &&
+    profile.licenseExpiryDate.getTime() > Date.now() &&
+    profile.isAcceptingBookings;
+};
 import {
   isPrismaSerializationError,
   isPrismaUniqueConstraintError,
@@ -19,7 +60,7 @@ import { auditService } from '../../common/services/audit.service.js';
 import { parseBoundedPagination } from '../../common/types/common.types.js';
 import { StaffAvailabilityService } from '../staff-availability/staff-availability.service.js';
 
-export const ACTIVE_ASSIGNMENT_STATUSES: ReadonlySet<HomeCareAssignmentStatus> = new Set([
+export const ACTIVE_ASSIGNMENT_STATUSES: ReadonlySet<HomeCareAssignmentStatusValue> = new Set([
   HomeCareAssignmentStatus.OFFERED,
   HomeCareAssignmentStatus.ACCEPTED,
   HomeCareAssignmentStatus.IN_PROGRESS,
@@ -30,7 +71,7 @@ export interface AssignmentRecord {
   bookingId: string;
   staffUserId: string;
   availabilityId: string;
-  status: HomeCareAssignmentStatus;
+  status: HomeCareAssignmentStatusValue;
   rejectionReason: string | null;
   acceptedAt?: string | null;
   rejectedAt?: string | null;
@@ -79,15 +120,21 @@ export class HomeCareAssignmentService {
       throw AppError.notFound('Booking not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
 
-    const candidates = await StaffAvailabilityService.findEligible(
+    const rawCandidates = await StaffAvailabilityService.findEligible(
       booking.serviceType,
       booking.shiftType,
-      booking.serviceDate
+      booking.serviceDate,
+      booking.genderPreference
     );
+    const candidates =
+      booking.shiftType === 'NIGHT' &&
+      (booking.familyMemberPresentAtNight !== true || !booking.familyPresenceConfirmedAt)
+        ? []
+        : rawCandidates;
 
     await auditService.record({
       actorId: actorUserId,
-      action: AuditAction.HOMECARE_MATCHING_QUERIED,
+      action: 'HOMECARE_MATCHING_QUERIED',
       resourceType: 'HomeCareBooking',
       resourceId: bookingId,
       ipAddress: clientContext?.ip,
@@ -130,7 +177,67 @@ export class HomeCareAssignmentService {
         const staffUser = await tx.user.findUnique({
           where: { id: input.staffUserId },
         });
-        if (staffUser && !staffUser.isActive) {
+        const nurseProfile = await tx.nursingStaffProfile.findUnique({
+          where: { userId: input.staffUserId },
+        });
+        const partnerProfile = await tx.partnerProfile.findUnique({
+          where: { userId: input.staffUserId },
+        });
+        const expectedRoleByService: Record<HomeCareServiceTypeValue, string> = {
+          [HomeCareServiceType.STAFF_NURSE]: 'STAFF_NURSE',
+          [HomeCareServiceType.GDA]: 'GDA',
+          [HomeCareServiceType.CRITICAL_CARE_NURSE]: 'CRITICAL_CARE_NURSE',
+          [HomeCareServiceType.ICU_NURSE]: 'ICU_NURSE',
+          [HomeCareServiceType.PHYSIOTHERAPY]: 'PHYSIOTHERAPIST',
+        };
+        const nurseGenderMatches =
+          booking.genderPreference === 'ANY' ||
+          String(nurseProfile?.gender) === String(booking.genderPreference);
+        const profileIsEligible = isNursingService(booking.serviceType)
+          ? isVerifiedNurse(nurseProfile) && nurseGenderMatches
+          : isVerifiedHomeCarePartner(partnerProfile, booking.serviceType) &&
+            booking.genderPreference === 'ANY';
+
+        if (!isNursingService(booking.serviceType) && !partnerProfile) {
+          throw AppError.conflict(
+            'This service requires its own verified staff credential profile',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (!staffUser || !staffUser.isActive || staffUser.role !== expectedRoleByService[booking.serviceType]) {
+          throw AppError.conflict(
+            'Staff account is inactive or its role does not match the requested home-care service',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (isNursingService(booking.serviceType) && !isVerifiedNurse(nurseProfile)) {
+          throw AppError.conflict(
+            'Only nurses with approved credentials, government ID, police verification, and a current registration can be assigned',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (isNursingService(booking.serviceType) && !nurseGenderMatches) {
+          throw AppError.conflict(
+            'Nurse gender does not match the patient gender preference',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (!profileIsEligible) {
+          throw AppError.conflict(
+            'Only an approved home-care partner with a current license can be assigned',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (
+          booking.shiftType === 'NIGHT' &&
+          (booking.familyMemberPresentAtNight !== true || !booking.familyPresenceConfirmedAt)
+        ) {
+          throw AppError.conflict(
+            'Night-care assignment requires confirmed adult family presence',
+            ErrorCodes.CONFLICT
+          );
+        }
+        if (!staffUser || !staffUser.isActive) {
           throw AppError.conflict(
             'Cannot assign a deactivated staff account to a booking',
             ErrorCodes.CONFLICT
@@ -228,7 +335,7 @@ export class HomeCareAssignmentService {
         await auditService.record(
           {
             actorId: actorUserId,
-            action: AuditAction.HOMECARE_ASSIGNMENT_CREATED,
+            action: 'HOMECARE_ASSIGNMENT_CREATED',
             resourceType: 'HomeCareAssignment',
             resourceId: record.id,
             ipAddress: clientContext?.ip,
@@ -259,7 +366,7 @@ export class HomeCareAssignmentService {
 
   async listStaffAssignments(
     staffUserId: string,
-    statusFilter?: HomeCareAssignmentStatus,
+    statusFilter?: HomeCareAssignmentStatusValue,
     query: Record<string, unknown> = {}
   ): Promise<AssignmentRecord[]> {
     const { limit, offset } = parseBoundedPagination(query, 20, 50);
@@ -289,7 +396,7 @@ export class HomeCareAssignmentService {
     if (record.staffUserId !== staffUserId) {
       await auditService.record({
         actorId: staffUserId,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'HomeCareAssignment',
         resourceId: id,
         ipAddress: clientContext?.ip,
@@ -341,12 +448,59 @@ export class HomeCareAssignmentService {
           );
         }
 
+        if (
+          booking.serviceType !== HomeCareServiceType.STAFF_NURSE &&
+          booking.serviceType !== HomeCareServiceType.CRITICAL_CARE_NURSE &&
+          booking.serviceType !== HomeCareServiceType.ICU_NURSE
+        ) {
+          throw AppError.conflict(
+            'This assignment no longer maps to a supported verified nursing service',
+            ErrorCodes.CONFLICT
+          );
+        }
+        const expectedRoleByService: Record<HomeCareServiceTypeValue, string> = {
+          [HomeCareServiceType.STAFF_NURSE]: 'STAFF_NURSE',
+          [HomeCareServiceType.GDA]: 'GDA',
+          [HomeCareServiceType.CRITICAL_CARE_NURSE]: 'CRITICAL_CARE_NURSE',
+          [HomeCareServiceType.ICU_NURSE]: 'ICU_NURSE',
+          [HomeCareServiceType.PHYSIOTHERAPY]: 'PHYSIOTHERAPIST',
+        };
+        const staffUser = await tx.user.findUnique({ where: { id: staffUserId } });
+        const nurseProfile = await tx.nursingStaffProfile.findUnique({ where: { userId: staffUserId } });
+        const partnerProfile = await tx.partnerProfile.findUnique({ where: { userId: staffUserId } });
+        const profileIsEligible = isNursingService(booking.serviceType)
+          ? isVerifiedNurse(nurseProfile) &&
+            (booking.genderPreference === 'ANY' ||
+              String(nurseProfile?.gender) === String(booking.genderPreference))
+          : isVerifiedHomeCarePartner(partnerProfile, booking.serviceType) &&
+            booking.genderPreference === 'ANY';
+        if (
+          !staffUser ||
+          !staffUser.isActive ||
+          staffUser.role !== expectedRoleByService[booking.serviceType] ||
+          !profileIsEligible ||
+          (booking.shiftType === 'NIGHT' &&
+            (booking.familyMemberPresentAtNight !== true || !booking.familyPresenceConfirmedAt))
+        ) {
+          throw AppError.conflict(
+            'Staff credential verification or booking safeguards are no longer valid',
+            ErrorCodes.CONFLICT
+          );
+        }
+
         const availability = await tx.staffAvailability.findUnique({
           where: { id: currentAssignment.availabilityId },
         });
-        if (!availability || availability.status !== StaffAvailabilityStatus.AVAILABLE) {
+        if (
+          !availability ||
+          availability.status !== StaffAvailabilityStatus.AVAILABLE ||
+          availability.staffUserId !== staffUserId ||
+          availability.serviceType !== booking.serviceType ||
+          availability.shiftType !== booking.shiftType ||
+          availability.serviceDate !== booking.serviceDate
+        ) {
           throw AppError.conflict(
-            `Cannot accept assignment: staff availability slot is in status ${availability?.status ?? 'UNKNOWN'}`,
+            'Cannot accept assignment: staff availability no longer matches the verified booking',
             ErrorCodes.CONFLICT
           );
         }
@@ -372,7 +526,7 @@ export class HomeCareAssignmentService {
         await auditService.record(
           {
             actorId: staffUserId,
-            action: AuditAction.HOMECARE_ASSIGNMENT_ACCEPTED,
+            action: 'HOMECARE_ASSIGNMENT_ACCEPTED',
             resourceType: 'HomeCareAssignment',
             resourceId: id,
             ipAddress: clientContext?.ip,
@@ -442,7 +596,7 @@ export class HomeCareAssignmentService {
         await auditService.record(
           {
             actorId: staffUserId,
-            action: AuditAction.HOMECARE_ASSIGNMENT_REJECTED,
+            action: 'HOMECARE_ASSIGNMENT_REJECTED',
             resourceType: 'HomeCareAssignment',
             resourceId: id,
             ipAddress: clientContext?.ip,

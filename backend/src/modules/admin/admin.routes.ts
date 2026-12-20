@@ -3,6 +3,8 @@ import { authenticateToken, requireRole } from '../../common/middleware/auth.mid
 import { authRateLimiter } from '../../common/middleware/rate-limit.middleware.js';
 import { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { UserRole } from '../../common/types/roles.enum.js';
+import { AppError } from '../../common/errors/app-error.js';
+import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { adminService } from './admin.service.js';
 
@@ -296,3 +298,116 @@ adminRouter.post(
   }
 );
 
+
+/**
+ * GET /api/v1/admin/nursing-profiles
+ * Clinical review queue; sensitive document references and full identifiers are not exposed.
+ */
+adminRouter.get(
+  '/nursing-profiles',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.listNursingStaffProfiles(req.query as Record<string, unknown>);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * PATCH /api/v1/admin/nursing-profiles/:userId/review
+ * Records clinical document review. VERIFIED is rejected unless all required checks pass.
+ */
+adminRouter.patch(
+  '/nursing-profiles/:userId/review',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.reviewNursingStaffProfile(
+        req.user!,
+        req.params.userId as string,
+        req.body,
+        {
+          ip: req.ip || req.socket?.remoteAddress,
+          userAgent: req.get('user-agent'),
+        }
+      );
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+
+/**
+ * GET /api/v1/admin/nursing-profile
+ * Returns only the authenticated nurse's own masked verification status.
+ */
+adminRouter.get(
+  '/nursing-profile',
+  authenticateToken,
+  requireRole(UserRole.STAFF_NURSE, UserRole.CRITICAL_CARE_NURSE, UserRole.ICU_NURSE),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.getOwnNursingStaffProfile(req.user!.id);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * POST /api/v1/admin/nursing-profile
+ * Staff self-service nursing profile and private credential submission.
+ */
+adminRouter.post(
+  '/nursing-profile',
+  authenticateToken,
+  requireRole(UserRole.STAFF_NURSE, UserRole.CRITICAL_CARE_NURSE, UserRole.ICU_NURSE),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.submitNursingStaffProfile(req.user!, req.body, {
+        ip: req.ip || req.socket?.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      sendSuccess(res, result, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
+ * GET /api/v1/admin/nursing-profiles/:userId/documents/:documentType
+ * Private document streaming; drive IDs are never exposed to clients.
+ */
+adminRouter.get(
+  '/nursing-profiles/:userId/documents/:documentType',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const documentType = String(req.params.documentType).toUpperCase();
+      if (documentType !== 'GOVERNMENT_ID' && documentType !== 'POLICE_VERIFICATION') {
+        throw AppError.validation('Invalid nursing verification document type', ErrorCodes.VALIDATION_ERROR);
+      }
+      const file = await adminService.downloadNursingVerificationDocument(
+        req.user!, req.params.userId as string, documentType as 'GOVERNMENT_ID' | 'POLICE_VERIFICATION',
+        { ip: req.ip || req.socket?.remoteAddress, userAgent: req.get('user-agent') }
+      );
+      res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+      res.setHeader('Cache-Control', 'no-store, private');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', 'attachment; filename="nursing-verification-document"');
+      res.status(200).send(file.fileBuffer);
+    } catch (err) {
+      next(err);
+    }
+  }
+);

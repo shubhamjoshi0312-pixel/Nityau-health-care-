@@ -146,7 +146,7 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
   // ===========================================================================
 
   test('User Provisioning & RBAC: SUPER_ADMIN can create provider and delegated admin accounts, while non-SUPER_ADMIN roles are blocked with 403', async () => {
-    const { superAdminToken } = await bootstrapAndLoginSuperAdmin();
+    const { superAdminToken, superAdminId } = await bootstrapAndLoginSuperAdmin();
 
     // 1. SUPER_ADMIN creates an OPERATIONS_ADMIN
     const createOpsRes = await request(app)
@@ -306,6 +306,7 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
       .send({
         serviceType: 'GDA',
         shiftType: 'NIGHT',
+        familyMemberPresentAtNight: true,
         serviceDate: '2027-09-11',
         address: 'Main Market Karauli',
         city: 'Karauli',
@@ -487,4 +488,70 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
     assert.strictEqual(invalidActionRes.status, 422);
     assert.strictEqual(invalidActionRes.body.error.code, 'VALIDATION_ERROR');
   });
+  test('Nursing verification queue rejects invalid filters and blocks non-nursing or expired profiles', async () => {
+    const { superAdminToken, superAdminId } = await bootstrapAndLoginSuperAdmin();
+
+    testPrismaAdapter.seedTestUser({
+      id: 'gda-review-user',
+      mobile: '9900000091',
+      role: UserRole.GDA,
+      fullName: 'GDA Candidate',
+      isActive: true,
+    });
+    testPrismaAdapter.seedNursingStaffProfile({
+      id: 'gda-review-profile',
+      userId: 'gda-review-user',
+      gender: 'FEMALE',
+      qualification: 'GNM',
+      registrationAuthority: 'Rajasthan Nursing Council',
+      registrationNumberHash: 'gda-review-hash',
+      registrationNumberMasked: '******7890',
+      registrationExpiryDate: new Date('2036-01-01T00:00:00.000Z'),
+      governmentIdStatus: 'VERIFIED',
+      policeVerificationStatus: 'VERIFIED',
+      verificationStatus: 'PENDING_REVIEW',
+    });
+
+    const invalidFilter = await request(app)
+      .get('/api/v1/admin/nursing-profiles?status=NOT_A_STATUS')
+      .set('Authorization', `Bearer ${superAdminToken}`);
+    assert.strictEqual(invalidFilter.status, 422);
+
+    const wrongRoleReview = await request(app)
+      .patch('/api/v1/admin/nursing-profiles/gda-review-user/review')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({ decision: 'VERIFIED' });
+    assert.strictEqual(wrongRoleReview.status, 409);
+    assert.match(wrongRoleReview.body.error.message, /Only registered nursing roles/);
+
+    testPrismaAdapter.seedTestUser({
+      id: 'expired-nurse-user',
+      mobile: '9900000092',
+      role: UserRole.STAFF_NURSE,
+      fullName: 'Expired Nurse',
+      isActive: true,
+    });
+    testPrismaAdapter.seedNursingStaffProfile({
+      id: 'expired-nurse-profile',
+      userId: 'expired-nurse-user',
+      gender: 'FEMALE',
+      qualification: 'GNM',
+      registrationAuthority: 'Rajasthan Nursing Council',
+      registrationNumberHash: 'expired-nurse-hash',
+      registrationNumberMasked: '******1234',
+      registrationExpiryDate: new Date('2020-01-01T00:00:00.000Z'),
+      governmentIdStatus: 'VERIFIED',
+      policeVerificationStatus: 'VERIFIED',
+      verificationStatus: 'PENDING_REVIEW',
+    });
+
+    const expiredReview = await request(app)
+      .patch('/api/v1/admin/nursing-profiles/expired-nurse-user/review')
+      .set('Authorization', `Bearer ${superAdminToken}`)
+      .send({ decision: 'VERIFIED' });
+    assert.strictEqual(expiredReview.status, 409);
+    assert.match(expiredReview.body.error.message, /cannot be verified until ID/);
+
+  });
+
 });

@@ -1,4 +1,5 @@
-import {
+import { PrismaClient } from '@prisma/client';
+import type {
   AuditAction,
   BloodGroup,
   CareTaskStatus,
@@ -6,9 +7,9 @@ import {
   Gender,
   HomeCareAssignmentStatus,
   HomeCareBookingStatus,
+  HomeCareGenderPreference,
   HomeCareServiceType,
   HomeCareShiftType,
-  PrismaClient,
   ShiftAttendanceStatus,
   StaffAvailabilityStatus,
 } from '@prisma/client';
@@ -90,6 +91,9 @@ export interface HomeCareBookingEntity {
   patientUserId: string;
   serviceType: HomeCareServiceType;
   shiftType: HomeCareShiftType;
+  genderPreference: HomeCareGenderPreference;
+  familyMemberPresentAtNight: boolean | null;
+  familyPresenceConfirmedAt: Date | null;
   serviceDate: string;
   startDateTime: Date;
   endDateTime: Date;
@@ -106,6 +110,29 @@ export interface HomeCareBookingEntity {
   createdAt: Date;
   updatedAt: Date;
 }
+export interface NursingStaffProfileEntity {
+  id: string;
+  userId: string;
+  gender: Gender;
+  qualification: string;
+  qualificationOther: string | null;
+  registrationAuthority: string;
+  registrationNumberHash: string;
+  registrationNumberMasked: string;
+  registrationExpiryDate: Date | null;
+  governmentIdStatus: string;
+  governmentIdReference: string | null;
+  policeVerificationStatus: string;
+  policeVerificationReference: string | null;
+  verificationStatus: string;
+  reviewedByAdminUserId: string | null;
+  reviewedAt: Date | null;
+  rejectionReason: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export const NursingStaffProfileEntity = {};
+
 export const HomeCareBookingEntity = {};
 
 export interface StaffAvailabilityEntity {
@@ -301,6 +328,28 @@ export interface DatabaseClient {
       };
     }): Promise<PatientConsentEntity>;
   };
+  nursingStaffProfile: {
+    findUnique(args: { where: { userId?: string; id?: string; registrationNumberHash?: string } }): Promise<NursingStaffProfileEntity | null>;
+    create(args: { data: Omit<NursingStaffProfileEntity, 'id' | 'createdAt' | 'updatedAt'> & { id?: string } }): Promise<NursingStaffProfileEntity>;
+    findMany(args?: {
+      where?: {
+        verificationStatus?: string;
+        governmentIdStatus?: string;
+        policeVerificationStatus?: string;
+      };
+      orderBy?: { createdAt?: 'asc' | 'desc' };
+      take?: number;
+      skip?: number;
+    }): Promise<NursingStaffProfileEntity[]>;
+    count(args?: { where?: { verificationStatus?: string } }): Promise<number>;
+    update(args: {
+      where: { userId?: string; id?: string; registrationNumberHash?: string };
+      data: Partial<Pick<NursingStaffProfileEntity,
+        'governmentIdStatus' | 'policeVerificationStatus' | 'verificationStatus' |
+        'reviewedByAdminUserId' | 'reviewedAt' | 'rejectionReason'
+      >>;
+    }): Promise<NursingStaffProfileEntity>;
+  };
   homeCareBooking: {
     findUnique(args: {
       where: { id?: string; bookingReference?: string };
@@ -329,14 +378,14 @@ export interface DatabaseClient {
       };
     }): Promise<number>;
     create(args: {
-      data: Omit<HomeCareBookingEntity, 'id' | 'createdAt' | 'updatedAt'> & { id?: string };
+      data: Omit<HomeCareBookingEntity, 'id' | 'createdAt' | 'updatedAt' | 'genderPreference' | 'familyMemberPresentAtNight' | 'familyPresenceConfirmedAt'> & Partial<Pick<HomeCareBookingEntity, 'genderPreference' | 'familyMemberPresentAtNight' | 'familyPresenceConfirmedAt'>> & { id?: string };
     }): Promise<HomeCareBookingEntity>;
     update(args: {
       where: { id: string };
       data: Partial<
         Pick<
           HomeCareBookingEntity,
-          'status' | 'cancellationReason' | 'cancelledAt' | 'patientNotes' | 'careRequirements'
+          'status' | 'cancellationReason' | 'cancelledAt' | 'patientNotes' | 'careRequirements' | 'genderPreference' | 'familyMemberPresentAtNight' | 'familyPresenceConfirmedAt'
         >
       >;
     }): Promise<HomeCareBookingEntity>;
@@ -706,6 +755,9 @@ export const prisma: DatabaseClient = {
   },
   get patientConsent() {
     return getActiveClient().patientConsent;
+  },
+  get nursingStaffProfile() {
+    return getActiveClient().nursingStaffProfile;
   },
   get homeCareBooking() {
     return getActiveClient().homeCareBooking;

@@ -299,6 +299,24 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       fullName: 'NurseSunita',
     });
 
+    for (const nurse of [nurseA, nurseB]) {
+      testPrismaAdapter.seedNursingStaffProfile({
+        id: `profile-${nurse.id}`,
+        userId: nurse.id,
+        gender: 'FEMALE',
+        qualification: 'GNM',
+        registrationAuthority: 'Rajasthan Nursing Council',
+        registrationNumberHash: `hash-${nurse.id}`,
+        registrationNumberMasked: '****1234',
+        registrationExpiryDate: new Date('2036-01-01T00:00:00.000Z'),
+        governmentIdStatus: 'VERIFIED',
+        governmentIdReference: `gov-id-${nurse.id}`,
+        policeVerificationStatus: 'VERIFIED',
+        policeVerificationReference: `police-${nurse.id}`,
+        verificationStatus: 'VERIFIED',
+      });
+    }
+
     const opsAdmin = testPrismaAdapter.seedTestUser({
       id: 'ops-admin-1',
       mobile: '9333344449',
@@ -404,15 +422,17 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       .send({ rejectionReason: 'Changed mind' });
     assert.strictEqual(rejectAfterAccept.status, 409);
 
-    // 6. Verify SMS_OTP_PROVIDER=DISABLED blocks live OTP requests with 503 SERVICE_UNAVAILABLE
+    // 6. Legacy SMS configuration must not gate in-app OTP verification.
+    // Even when SMS is explicitly disabled, the test adapter can issue its test OTP.
     process.env.SMS_OTP_PROVIDER = 'DISABLED';
     const disabledOtpRes = await request(app)
       .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/request`)
       .set('Authorization', `Bearer ${nurseAToken}`);
-    assert.strictEqual(disabledOtpRes.status, 503);
-    assert.strictEqual(disabledOtpRes.body.error.code, 'SERVICE_UNAVAILABLE');
+    assert.strictEqual(disabledOtpRes.status, 200);
+    assert.strictEqual(disabledOtpRes.body.data.otpProviderStatus, 'TEST_HARNESS');
+    assert.ok(disabledOtpRes.body.data.testOtp);
 
-    // Re-enable test harness for OTP flow verification
+    // Legacy SMS provider configuration is deliberately ignored.
     delete process.env.SMS_OTP_PROVIDER;
     const startOtpRes = await request(app)
       .post(`/api/v1/staff/home-care/assignments/${assignmentId}/start-otp/request`)
@@ -649,7 +669,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
     assert.strictEqual(afternoonAvailRes.body.data.startDateTime, afternoonRes.body.data.startDateTime);
     assert.strictEqual(afternoonAvailRes.body.data.endDateTime, afternoonRes.body.data.endDateTime);
 
-    const nightRes = await request(app)
+    const nightMissingFamilyRes = await request(app)
       .post('/api/v1/patient/home-care/bookings')
       .set('Authorization', `Bearer ${patToken}`)
       .send({
@@ -661,7 +681,25 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
         state: 'Rajasthan',
         pincode: '302001',
       });
+    assert.strictEqual(nightMissingFamilyRes.status, 422);
+
+    const nightRes = await request(app)
+      .post('/api/v1/patient/home-care/bookings')
+      .set('Authorization', `Bearer ${patToken}`)
+      .send({
+        serviceType: 'CRITICAL_CARE_NURSE',
+        shiftType: 'NIGHT',
+        familyMemberPresentAtNight: true,
+        genderPreference: 'FEMALE',
+        serviceDate: '2027-10-20',
+        address: '10 MI Road',
+        city: 'Jaipur',
+        state: 'Rajasthan',
+        pincode: '302001',
+      });
     assert.strictEqual(nightRes.status, 201);
+    assert.strictEqual(nightRes.body.data.genderPreference, 'FEMALE');
+    assert.strictEqual(nightRes.body.data.familyMemberPresentAtNight, true);
     assert.strictEqual(nightRes.body.data.startDateTime, '2027-10-20T14:30:00.000Z');
     assert.strictEqual(nightRes.body.data.endDateTime, '2027-10-21T02:30:00.000Z');
     assert.strictEqual(nightRes.body.data.shiftDisplay.durationHours, 12);
@@ -691,6 +729,7 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
         .send({
           serviceType: 'STAFF_NURSE',
           shiftType: 'NIGHT',
+          familyMemberPresentAtNight: true,
           serviceDate: dateStr,
           address: '10 MI Road',
           city: 'Jaipur',

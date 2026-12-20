@@ -1,5 +1,6 @@
 import crypto from 'crypto';
-import { AuditAction, HomeCareBookingStatus } from '@prisma/client';
+import { z } from 'zod';
+import type { AuditAction } from '@prisma/client';
 import {
   isPrismaSerializationError,
   isPrismaUniqueConstraintError,
@@ -10,7 +11,9 @@ import {
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { UserRole } from '../../common/types/roles.enum.js';
-import { cryptoUtil } from '../../common/utils/crypto.util.js';
+import { cryptoUtil, hashDeterministicSha256, maskLicenseNumber } from '../../common/utils/crypto.util.js';
+import { googleDriveStorageProvider } from '../medical-records/google-drive-storage.provider.js';
+import { decodeAndVerifyMedicalFileBytes, sanitizeMedicalFileName } from '../medical-records/medical-records.schemas.js';
 import { generatePatientId } from '../../common/utils/patient-id.util.js';
 import { auditService } from '../../common/services/audit.service.js';
 import { HomeCareService } from '../home-care/home-care.service.js';
@@ -119,6 +122,35 @@ function isConstantTimeMatch(provided: string, expected: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB) && provided.length === expected.length;
 }
 
+export function parseNursingRegistrationExpiryDate(
+  value: string,
+  now: Date = new Date()
+): Date {
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  let expiry = new Date(value);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    const calendarDate = new Date(Date.UTC(year, month - 1, day));
+    if (
+      month < 1 || month > 12 || day < 1 || day > 31 ||
+      calendarDate.getUTCFullYear() !== year ||
+      calendarDate.getUTCMonth() !== month - 1 ||
+      calendarDate.getUTCDate() !== day
+    ) {
+      throw AppError.validation('Invalid nursing registration expiry date');
+    }
+    // Date inputs represent a calendar day in India; keep the registration valid
+    // through the end of that day instead of expiring at 05:30 IST.
+    expiry = new Date(`${value}T23:59:59.999+05:30`);
+  }
+  if (Number.isNaN(expiry.getTime()) || expiry.getTime() <= now.getTime()) {
+    throw AppError.validation('Nursing registration must be current and not expired');
+  }
+  return expiry;
+}
+
 export interface AdminBookingQueueItem extends HomeCareBookingResponse {
   patientSummary: {
     userId: string;
@@ -185,7 +217,7 @@ export class AdminService {
     ) {
       await auditService.record({
         actorId: 'anonymous',
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'AdminBootstrap',
         resourceId: 'initial_super_admin',
         ipAddress: clientContext?.ip,
@@ -263,7 +295,7 @@ export class AdminService {
         await auditService.record(
           {
             actorId: adminUser.id,
-            action: AuditAction.USER_REGISTERED,
+            action: 'USER_REGISTERED',
             resourceType: 'User',
             resourceId: adminUser.id,
             ipAddress: clientContext?.ip,
@@ -302,7 +334,7 @@ export class AdminService {
     if (actor.role !== UserRole.SUPER_ADMIN) {
       await auditService.record({
         actorId: actor.id,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'User',
         resourceId: 'create_managed_user',
         ipAddress: clientContext?.ip,
@@ -366,7 +398,7 @@ export class AdminService {
         await auditService.record(
           {
             actorId: actor.id,
-            action: AuditAction.USER_REGISTERED,
+            action: 'USER_REGISTERED',
             resourceType: 'User',
             resourceId: user.id,
             ipAddress: clientContext?.ip,
@@ -466,7 +498,7 @@ export class AdminService {
     if (actor.role !== UserRole.SUPER_ADMIN && RESTRICTED_ADMIN_ROLES.has(targetRole)) {
       await auditService.record({
         actorId: actor.id,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'User',
         resourceId: targetUser.id,
         ipAddress: clientContext?.ip,
@@ -539,7 +571,7 @@ export class AdminService {
         await auditService.record(
           {
             actorId: actor.id,
-            action: AuditAction.USER_LOGOUT,
+            action: 'USER_LOGOUT',
             resourceType: 'User',
             resourceId: currentTarget.id,
             ipAddress: clientContext?.ip,
@@ -763,7 +795,7 @@ export class AdminService {
     if (actor.role !== UserRole.SUPER_ADMIN) {
       await auditService.record({
         actorId: actor.id,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'UserPassword',
         resourceId: targetUserId,
         ipAddress: clientContext?.ip,
@@ -818,7 +850,7 @@ export class AdminService {
       await auditService.record(
         {
           actorId: actor.id,
-          action: AuditAction.USER_LOGOUT,
+          action: 'USER_LOGOUT',
           resourceType: 'UserPassword',
           resourceId: saved.id,
           ipAddress: clientContext?.ip,
@@ -875,7 +907,7 @@ export class AdminService {
     ) {
       await auditService.record({
         actorId: 'anonymous',
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'SuperAdminRecovery',
         resourceId: 'recover_super_admin',
         ipAddress: clientContext?.ip,
@@ -908,7 +940,7 @@ export class AdminService {
     if ((existingUser.role as UserRole) !== UserRole.SUPER_ADMIN) {
       await auditService.record({
         actorId: existingUser.id,
-        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+        action: 'UNAUTHORIZED_ACCESS_BLOCKED',
         resourceType: 'SuperAdminRecovery',
         resourceId: existingUser.id,
         ipAddress: clientContext?.ip,
@@ -940,7 +972,7 @@ export class AdminService {
       await auditService.record(
         {
           actorId: saved.id,
-          action: AuditAction.USER_LOGOUT,
+          action: 'USER_LOGOUT',
           resourceType: 'SuperAdminRecovery',
           resourceId: saved.id,
           ipAddress: clientContext?.ip,
@@ -1053,7 +1085,7 @@ export class AdminService {
         : Promise.resolve([]),
       canSeeBookingsAndDisputes
         ? prisma.homeCareBooking.findMany({
-            where: { status: HomeCareBookingStatus.PENDING_ASSIGNMENT },
+            where: { status: 'PENDING_ASSIGNMENT' },
             orderBy: { createdAt: 'desc' },
             take: 50,
           })
@@ -1428,7 +1460,7 @@ export class AdminService {
     const now = new Date();
     await auditService.record({
       actorId: actor.id,
-      action: AuditAction.USER_LOGIN_SUCCESS,
+      action: 'USER_LOGIN_SUCCESS',
       resourceType: 'AdminNotificationReadReceipt',
       resourceId: cleanId,
       ipAddress: clientContext?.ip,
@@ -1461,7 +1493,7 @@ export class AdminService {
     for (const item of unreadItems) {
       await auditService.record({
         actorId: actor.id,
-        action: AuditAction.USER_LOGIN_SUCCESS,
+        action: 'USER_LOGIN_SUCCESS',
         resourceType: 'AdminNotificationReadReceipt',
         resourceId: item.id,
         ipAddress: clientContext?.ip,
@@ -1481,6 +1513,273 @@ export class AdminService {
       readAt: now.toISOString(),
     };
   }
+
+  async getOwnNursingStaffProfile(userId: string) {
+    const profile = await prisma.nursingStaffProfile.findUnique({ where: { userId } });
+    if (!profile) return null;
+    return {
+      userId: profile.userId,
+      gender: profile.gender,
+      qualification: profile.qualification,
+      qualificationOther: profile.qualificationOther,
+      registrationAuthority: profile.registrationAuthority,
+      registrationNumberMasked: profile.registrationNumberMasked,
+      registrationExpiryDate: profile.registrationExpiryDate?.toISOString() ?? null,
+      governmentIdStatus: profile.governmentIdStatus,
+      policeVerificationStatus: profile.policeVerificationStatus,
+      verificationStatus: profile.verificationStatus,
+      reviewedAt: profile.reviewedAt?.toISOString() ?? null,
+      rejectionReason: profile.rejectionReason,
+      hasGovernmentIdDocument: Boolean(profile.governmentIdReference),
+      hasPoliceVerificationDocument: Boolean(profile.policeVerificationReference),
+    };
+  }
+
+  async submitNursingStaffProfile(
+    user: { id: string; role: UserRole },
+    rawInput: unknown,
+    clientContext?: { ip?: string; userAgent?: string }
+  ) {
+    const schema = z.object({
+      gender: z.enum(['MALE', 'FEMALE', 'OTHER', 'NOT_SPECIFIED']),
+      qualification: z.enum(['ANM', 'GNM', 'BSC_NURSING', 'OTHER']),
+      qualificationOther: z.string().trim().max(120).optional().nullable(),
+      registrationAuthority: z.string().trim().min(3).max(160),
+      registrationNumber: z.string().trim().min(3).max(80),
+      registrationExpiryDate: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+      governmentIdFile: z.object({
+        fileName: z.string().trim().min(1).max(160),
+        mimeType: z.enum(['application/pdf', 'image/png', 'image/jpeg']),
+        fileContentBase64: z.string().min(8).max(7_000_000),
+      }).strict(),
+      policeVerificationFile: z.object({
+        fileName: z.string().trim().min(1).max(160),
+        mimeType: z.enum(['application/pdf', 'image/png', 'image/jpeg']),
+        fileContentBase64: z.string().min(8).max(7_000_000),
+      }).strict(),
+    }).strict();
+    const parsed = schema.safeParse(rawInput);
+    if (!parsed.success) throw AppError.validation('Invalid nursing profile submission', parsed.error.issues);
+
+    const nursingRoles = new Set<UserRole>([
+      UserRole.STAFF_NURSE, UserRole.CRITICAL_CARE_NURSE, UserRole.ICU_NURSE,
+    ]);
+    if (!nursingRoles.has(user.role)) {
+      throw AppError.forbidden('Only registered nursing staff can submit a nursing profile', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const staffUser = await prisma.user.findUnique({ where: { id: user.id } });
+    if (!staffUser || !staffUser.isActive) throw AppError.conflict('Active nursing staff account required', ErrorCodes.CONFLICT);
+
+    const input = parsed.data;
+    if (input.qualification === 'OTHER' && !input.qualificationOther?.trim()) {
+      throw AppError.validation('Please describe the nursing qualification');
+    }
+    const expiry = parseNursingRegistrationExpiryDate(input.registrationExpiryDate);
+    const registrationHash = hashDeterministicSha256(input.registrationNumber, 'ayuvdwar-nursing-registration');
+    const existing = await prisma.nursingStaffProfile.findUnique({ where: { userId: user.id } });
+    const duplicate = await prisma.nursingStaffProfile.findUnique({ where: { registrationNumberHash: registrationHash } });
+    if (duplicate && duplicate.userId !== user.id) {
+      throw AppError.conflict('This nursing registration number is already linked to another account', ErrorCodes.CONFLICT);
+    }
+
+    const governmentBytes = decodeAndVerifyMedicalFileBytes(input.governmentIdFile.fileContentBase64, input.governmentIdFile.mimeType);
+    const policeBytes = decodeAndVerifyMedicalFileBytes(input.policeVerificationFile.fileContentBase64, input.policeVerificationFile.mimeType);
+    const governmentDocId = crypto.randomUUID();
+    const policeDocId = crypto.randomUUID();
+    const uploaded: string[] = [];
+    try {
+      const governmentUpload = await googleDriveStorageProvider.uploadPatientDocument({
+        opaquePatientUuid: user.id,
+        documentId: governmentDocId,
+        safeFileName: sanitizeMedicalFileName('government-id-proof', input.governmentIdFile.mimeType),
+        mimeType: input.governmentIdFile.mimeType,
+        fileBuffer: governmentBytes.fileBuffer,
+        checksumSha256: governmentBytes.checksumSha256,
+      });
+      uploaded.push(governmentUpload.driveFileId);
+      const policeUpload = await googleDriveStorageProvider.uploadPatientDocument({
+        opaquePatientUuid: user.id,
+        documentId: policeDocId,
+        safeFileName: sanitizeMedicalFileName('police-verification-proof', input.policeVerificationFile.mimeType),
+        mimeType: input.policeVerificationFile.mimeType,
+        fileBuffer: policeBytes.fileBuffer,
+        checksumSha256: policeBytes.checksumSha256,
+      });
+      uploaded.push(policeUpload.driveFileId);
+
+      const data = {
+        gender: input.gender,
+        qualification: input.qualification,
+        qualificationOther: input.qualification === 'OTHER' ? input.qualificationOther!.trim() : null,
+        registrationAuthority: input.registrationAuthority,
+        registrationNumberHash: registrationHash,
+        registrationNumberMasked: maskLicenseNumber(input.registrationNumber),
+        registrationExpiryDate: expiry,
+        governmentIdStatus: 'PENDING' as const,
+        governmentIdReference: governmentUpload.driveFileId,
+        policeVerificationStatus: 'PENDING' as const,
+        policeVerificationReference: policeUpload.driveFileId,
+        verificationStatus: 'PENDING_REVIEW' as const,
+        reviewedByAdminUserId: null,
+        reviewedAt: null,
+        rejectionReason: null,
+      };
+      const saved = existing
+        ? await prisma.nursingStaffProfile.update({ where: { userId: user.id }, data })
+        : await prisma.nursingStaffProfile.create({ data: { userId: user.id, ...data } });
+      await auditService.record({
+        actorId: user.id, action: 'PARTNER_VERIFICATION_STATUS_UPDATED',
+        resourceType: 'NursingStaffProfile', resourceId: saved.id,
+        ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
+        details: { event: 'NURSING_PROFILE_SUBMITTED', verificationStatus: saved.verificationStatus },
+      });
+      return {
+        userId: saved.userId, qualification: saved.qualification,
+        registrationNumberMasked: saved.registrationNumberMasked,
+        verificationStatus: saved.verificationStatus,
+        governmentIdStatus: saved.governmentIdStatus,
+        policeVerificationStatus: saved.policeVerificationStatus,
+        submittedAt: saved.updatedAt.toISOString(),
+        hasGovernmentIdDocument: Boolean(saved.governmentIdReference),
+        hasPoliceVerificationDocument: Boolean(saved.policeVerificationReference),
+      };
+    } catch (error) {
+      await Promise.all(uploaded.map((driveFileId) =>
+        googleDriveStorageProvider.deletePatientDocument({ driveFileId }).catch(() => undefined)
+      ));
+      throw error;
+    }
+  }
+
+  async listNursingStaffProfiles(query: Record<string, unknown> = {}) {
+    const limit = Math.min(50, Math.max(1, Number(query.limit) || 20));
+    const offset = Math.max(0, Number(query.offset) || 0);
+    const allowedStatuses = new Set(['DRAFT', 'PENDING_REVIEW', 'VERIFIED', 'REJECTED', 'SUSPENDED']);
+    const status = typeof query.status === 'string' ? query.status.trim() : undefined;
+    if (status && !allowedStatuses.has(status)) {
+      throw AppError.validation('Invalid nursing verification status filter');
+    }
+    const where = status ? { verificationStatus: status } : undefined;
+    const [profiles, total] = await Promise.all([
+      prisma.nursingStaffProfile.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, skip: offset }),
+      prisma.nursingStaffProfile.count({ where }),
+    ]);
+    const items = await Promise.all(profiles.map(async (profile) => {
+      const user = await prisma.user.findUnique({ where: { id: profile.userId } });
+      return {
+        userId: profile.userId, fullName: user?.fullName ?? null, mobile: user?.mobile ?? null,
+        gender: profile.gender, qualification: profile.qualification,
+        registrationAuthority: profile.registrationAuthority,
+        registrationNumberMasked: profile.registrationNumberMasked,
+        registrationExpiryDate: profile.registrationExpiryDate?.toISOString() ?? null,
+        governmentIdStatus: profile.governmentIdStatus,
+        policeVerificationStatus: profile.policeVerificationStatus,
+        hasGovernmentIdDocument: Boolean(profile.governmentIdReference),
+        hasPoliceVerificationDocument: Boolean(profile.policeVerificationReference),
+        verificationStatus: profile.verificationStatus,
+        reviewedAt: profile.reviewedAt?.toISOString() ?? null,
+        rejectionReason: profile.rejectionReason, createdAt: profile.createdAt.toISOString(),
+      };
+    }));
+    return { items, total, limit, offset };
+  }
+
+  async downloadNursingVerificationDocument(
+    actor: { id: string; role: UserRole },
+    userId: string,
+    documentType: 'GOVERNMENT_ID' | 'POLICE_VERIFICATION',
+    clientContext?: { ip?: string; userAgent?: string }
+  ) {
+    if (![UserRole.SUPER_ADMIN, UserRole.CLINICAL_ADMIN].includes(actor.role)) {
+      throw AppError.forbidden('Clinical admin access is required for nursing verification documents', ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+    const profile = await prisma.nursingStaffProfile.findUnique({ where: { userId } });
+    if (!profile) throw AppError.notFound('Nursing staff profile not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    const driveFileId = documentType === 'GOVERNMENT_ID'
+      ? profile.governmentIdReference
+      : profile.policeVerificationReference;
+    if (!driveFileId) throw AppError.notFound('Verification document not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    const downloaded = await googleDriveStorageProvider.downloadPatientDocument({ driveFileId });
+    await auditService.record({
+      actorId: actor.id, action: 'MEDICAL_RECORD_SHARE_ACCESSED',
+      resourceType: 'NursingStaffVerificationDocument', resourceId: profile.id,
+      ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
+      details: { userId, documentType },
+    });
+    return downloaded;
+  }
+
+  async reviewNursingStaffProfile(
+    actor: { id: string; role: UserRole },
+    userId: string,
+    rawInput: unknown,
+    clientContext?: { ip?: string; userAgent?: string }
+  ) {
+    const inputSchema = z.object({
+      governmentIdStatus: z.enum(['PENDING', 'VERIFIED', 'REJECTED']).optional(),
+      policeVerificationStatus: z.enum(['PENDING', 'VERIFIED', 'REJECTED']).optional(),
+      decision: z.enum(['PENDING_REVIEW', 'VERIFIED', 'REJECTED']),
+      rejectionReason: z.string().trim().min(5).max(500).optional(),
+    }).strict();
+    const parsed = inputSchema.safeParse(rawInput);
+    if (!parsed.success) throw AppError.validation('Invalid nurse verification review payload', parsed.error.issues);
+    const profile = await prisma.nursingStaffProfile.findUnique({ where: { userId } });
+    if (!profile) throw AppError.notFound('Nursing staff profile not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    const staffUser = await prisma.user.findUnique({ where: { id: userId } });
+    if (!staffUser || !staffUser.isActive) {
+      throw AppError.conflict('Inactive or missing staff accounts cannot be verified', ErrorCodes.CONFLICT);
+    }
+    const nursingRoles = new Set<UserRole>([
+      UserRole.STAFF_NURSE,
+      UserRole.CRITICAL_CARE_NURSE,
+      UserRole.ICU_NURSE,
+    ]);
+    if (!nursingRoles.has(staffUser.role as UserRole)) {
+      throw AppError.conflict('Only registered nursing roles can be approved through nursing verification', ErrorCodes.CONFLICT);
+    }
+    const governmentIdStatus = parsed.data.governmentIdStatus ?? profile.governmentIdStatus;
+    const policeVerificationStatus = parsed.data.policeVerificationStatus ?? profile.policeVerificationStatus;
+    if (parsed.data.decision === 'VERIFIED' && (
+      governmentIdStatus !== 'VERIFIED' || policeVerificationStatus !== 'VERIFIED' ||
+      !['ANM', 'GNM', 'BSC_NURSING'].includes(profile.qualification) ||
+      !profile.registrationNumberHash ||
+      !profile.registrationAuthority.trim() ||
+      !profile.registrationNumberMasked.trim() ||
+      !profile.governmentIdReference ||
+      !profile.policeVerificationReference ||
+      (!profile.registrationExpiryDate || profile.registrationExpiryDate.getTime() <= Date.now())
+    )) {
+      throw AppError.conflict(
+        'Nurse cannot be verified until ID, police check, recognized qualification, and current registration are approved',
+        ErrorCodes.CONFLICT
+      );
+    }
+    if (parsed.data.decision === 'REJECTED' && !parsed.data.rejectionReason) {
+      throw AppError.validation('A rejection reason is required');
+    }
+    const updated = await prisma.nursingStaffProfile.update({
+      where: { userId },
+      data: {
+        governmentIdStatus, policeVerificationStatus,
+        verificationStatus: parsed.data.decision,
+        reviewedByAdminUserId: actor.id, reviewedAt: new Date(),
+        rejectionReason: parsed.data.decision === 'REJECTED' ? parsed.data.rejectionReason! : null,
+      },
+    });
+    await auditService.record({
+      actorId: actor.id, action: 'PARTNER_VERIFICATION_STATUS_UPDATED',
+      resourceType: 'NursingStaffProfile', resourceId: updated.id,
+      ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
+      details: { userId, decision: updated.verificationStatus, governmentIdStatus, policeVerificationStatus },
+    });
+    return {
+      userId: updated.userId, governmentIdStatus: updated.governmentIdStatus,
+      policeVerificationStatus: updated.policeVerificationStatus,
+      verificationStatus: updated.verificationStatus,
+      reviewedAt: updated.reviewedAt?.toISOString() ?? null, rejectionReason: updated.rejectionReason,
+    };
+  }
+
 }
 
 export const adminService = new AdminService();

@@ -41,6 +41,33 @@ enum HomeCareShiftType {
   NIGHT
 }
 
+enum HomeCareGenderPreference {
+  ANY
+  FEMALE
+  MALE
+}
+
+enum NursingQualification {
+  ANM
+  GNM
+  BSC_NURSING
+  OTHER
+}
+
+enum NursingVerificationStatus {
+  DRAFT
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum NursingDocumentVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
 enum HomeCareBookingStatus {
   PENDING_ASSIGNMENT
   ASSIGNED
@@ -340,6 +367,8 @@ model User {
   attendances                           HomeCareAttendance[]
   completedTasks                        HomeCareCareTask[]            @relation("TaskCompletedBy")
   partnerProfile                        PartnerProfile?               @relation("PartnerUser")
+  nursingStaffProfile                   NursingStaffProfile?           @relation("NursingStaffUser")
+  reviewedNursingStaffProfiles           NursingStaffProfile[]          @relation("NursingStaffProfileReviewedBy")
   verifiedPartnerProfiles               PartnerProfile[]              @relation("PartnerVerifiedByAdmin")
   verifiedPayoutAccounts                PartnerPayoutAccount[]        @relation("PayoutAccountVerifiedByAdmin")
   approvedServiceCatalogs               PartnerServiceCatalog[]       @relation("ServiceApprovedByAdmin")
@@ -468,6 +497,9 @@ model HomeCareBooking {
   patientUser        User                  @relation("PatientUserBookings", fields: [patientUserId], references: [id], onDelete: Restrict)
   serviceType        HomeCareServiceType
   shiftType          HomeCareShiftType
+  genderPreference   HomeCareGenderPreference @default(ANY)
+  familyMemberPresentAtNight Boolean?
+  familyPresenceConfirmedAt DateTime?          @db.Timestamptz(3)
   serviceDate        String
   startDateTime      DateTime
   endDateTime        DateTime
@@ -635,6 +667,33 @@ model PartnerProfile {
 
   @@index([partnerCategory, verificationStatus, isPubliclyListed])
   @@index([serviceCity, servicePincode])
+}
+
+model NursingStaffProfile {
+  id                         String                             @id @default(uuid())
+  userId                     String                             @unique
+  user                       User                               @relation("NursingStaffUser", fields: [userId], references: [id], onDelete: Restrict)
+  gender                     Gender                             @default(NOT_SPECIFIED)
+  qualification              NursingQualification
+  qualificationOther         String?
+  registrationAuthority      String
+  registrationNumberHash     String                             @unique
+  registrationNumberMasked   String
+  registrationExpiryDate     DateTime?                          @db.Timestamptz(3)
+  governmentIdStatus         NursingDocumentVerificationStatus  @default(PENDING)
+  governmentIdReference      String?
+  policeVerificationStatus   NursingDocumentVerificationStatus  @default(PENDING)
+  policeVerificationReference String?
+  verificationStatus         NursingVerificationStatus          @default(DRAFT)
+  reviewedByAdminUserId      String?
+  reviewedByAdminUser        User?                              @relation("NursingStaffProfileReviewedBy", fields: [reviewedByAdminUserId], references: [id], onDelete: Restrict)
+  reviewedAt                 DateTime?                          @db.Timestamptz(3)
+  rejectionReason            String?
+  createdAt                  DateTime                           @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime                           @updatedAt @db.Timestamptz(3)
+
+  @@index([verificationStatus, governmentIdStatus, policeVerificationStatus])
+  @@index([gender, qualification, registrationExpiryDate])
 }
 
 model PartnerPayoutAccount {
