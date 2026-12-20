@@ -276,6 +276,7 @@ export class MedicalRecordsService {
           : null),
       sampleBarcode: formattedSample?.sampleBarcode ?? null,
       sampleType: formattedSample?.sampleType ?? null,
+      collectionMode: formattedSample?.collectionMode ?? null,
       sampleTracking: formattedSample,
       canPatientDelete:
         doc.sourceType === MedicalDocumentSourceType.PATIENT_UPLOADED &&
