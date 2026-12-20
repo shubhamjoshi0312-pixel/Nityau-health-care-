@@ -2059,6 +2059,7 @@ export class MedicalRecordsService {
     const profile = share.recipientPartnerProfileId
       ? await prisma.partnerProfile.findUnique({
           where: { id: share.recipientPartnerProfileId },
+          include: { user: { select: { isActive: true } } },
         })
       : null;
 
@@ -2080,8 +2081,8 @@ export class MedicalRecordsService {
       profile.verificationStatus !== PartnerVerificationStatus.VERIFIED_APPROVED
     ) {
       denialReason = 'Recipient partner profile is not currently VERIFIED_APPROVED';
-    } else if (profile.isActive !== true) {
-      denialReason = 'Recipient partner profile is inactive';
+    } else if (profile.user?.isActive !== true) {
+      denialReason = 'Recipient partner account is inactive';
     }
 
     if (!denialReason) return true;
