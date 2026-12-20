@@ -5,7 +5,7 @@ import { createApp } from '../src/app.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { injectTestDatabaseAdapter, prisma } from '../src/database/prisma.js';
-import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.js';
+import { testPrismaAdapter } from './helpers/in-memory-prisma-adapter.ts';
 
 describe('Admin payment notification access and state', () => {
   beforeEach(() => {
