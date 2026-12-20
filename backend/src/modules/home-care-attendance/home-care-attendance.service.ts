@@ -1,10 +1,4 @@
 import crypto from 'crypto';
-import type {
-  HomeCareAssignmentStatus,
-  HomeCareBookingStatus,
-  ShiftAttendanceStatus,
-} from '@prisma/client';
-
 const HomeCareAssignmentStatus = { OFFERED: 'OFFERED', ACCEPTED: 'ACCEPTED', IN_PROGRESS: 'IN_PROGRESS', REJECTED: 'REJECTED', COMPLETED: 'COMPLETED' } as const;
 const HomeCareBookingStatus = { ASSIGNED: 'ASSIGNED', IN_PROGRESS: 'IN_PROGRESS', COMPLETED: 'COMPLETED' } as const;
 const ShiftAttendanceStatus = { PENDING_START: 'PENDING_START', IN_PROGRESS: 'IN_PROGRESS', COMPLETED: 'COMPLETED' } as const;
