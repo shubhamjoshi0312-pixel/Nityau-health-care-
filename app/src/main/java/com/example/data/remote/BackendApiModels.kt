@@ -341,7 +341,9 @@ data class CreateHomeCareBookingRequest(
   val state: String,
   val pincode: String,
   val patientNotes: String? = null,
-  val careRequirements: String? = null
+  val careRequirements: String? = null,
+  val genderPreference: String = "ANY",
+  val familyMemberPresentAtNight: Boolean? = null
 )
 
 data class CancelHomeCareBookingRequest(
