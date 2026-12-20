@@ -10,10 +10,7 @@ import {
   ShiftAttendanceStatus,
   StaffAvailabilityStatus,
 } from '@prisma/client';
-import type { HomeCareGenderPreference as HomeCareGenderPreferenceValue } from '@prisma/client';
 import type { CreateHomeCareBookingInput, HomeCareBookingResponse } from './home-care.types.js';
-
-const HomeCareGenderPreference = { ANY: 'ANY', FEMALE: 'FEMALE', MALE: 'MALE' } as const;
 import {
   prisma,
   runSerializableTransaction,
