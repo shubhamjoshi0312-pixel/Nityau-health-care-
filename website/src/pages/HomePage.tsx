@@ -23,6 +23,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     }
 
     let active = true;
+    let timeoutId: number | undefined;
     const loadTracking = async () => {
       try {
         const rows = await patientMedicalRecordsApi.listSampleTrackings();
@@ -32,14 +33,16 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         }
       } catch {
         if (active) setTrackingLoadFailed(true);
+      } finally {
+        // Schedule the next refresh after the current request finishes to avoid overlapping requests.
+        if (active) timeoutId = window.setTimeout(() => void loadTracking(), 30_000);
       }
     };
 
     void loadTracking();
-    const intervalId = window.setInterval(() => void loadTracking(), 30_000);
     return () => {
       active = false;
-      window.clearInterval(intervalId);
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
   }, [user?.id, user?.role]);
 
@@ -169,6 +172,19 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   <p style={{ margin: '0.35rem 0 0', color: 'var(--nitya-text-muted)', fontSize: '0.8rem' }}>
                     {t('आखिरी अपडेट', 'Last updated')}: {sample.updatedAt ? new Date(sample.updatedAt).toLocaleString() : t('उपलब्ध नहीं', 'Unavailable')}
                   </p>
+                  {sample.eventHistory.length > 0 && (
+                    <ol style={{ margin: '0.75rem 0 0', paddingLeft: '1.2rem', display: 'grid', gap: '0.4rem' }}>
+                      {sample.eventHistory.slice(-4).reverse().map((event) => (
+                        <li key={event.id} style={{ color: 'var(--nitya-text-secondary)', fontSize: '0.85rem' }}>
+                          <strong>{sampleStatusLabel(event.status)}</strong>
+                          <span style={{ display: 'block', color: 'var(--nitya-text-muted)', fontSize: '0.78rem' }}>
+                            {new Date(event.timestamp).toLocaleString()}
+                          </span>
+                          {event.reason && <span>{event.reason}</span>}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                 </article>
               ))}
             </div>
