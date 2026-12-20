@@ -3,6 +3,7 @@ import type { AppPageRoute } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { DEDICATED_SERVICES, type ServiceRouteKey } from '../i18n/translations';
+import { patientMedicalRecordsApi, type PatientLabSampleTracking } from '../api/patientMedicalRecords.api';
 
 interface HomePageProps {
   onNavigate: (route: AppPageRoute) => void;
@@ -11,6 +12,49 @@ interface HomePageProps {
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const { user } = useAuth();
   const { t, tb } = useLanguage();
+  const [sampleTrackings, setSampleTrackings] = React.useState<PatientLabSampleTracking[]>([]);
+  const [trackingLoadFailed, setTrackingLoadFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    if (user?.role !== 'PATIENT') {
+      setSampleTrackings([]);
+      setTrackingLoadFailed(false);
+      return;
+    }
+
+    let active = true;
+    const loadTracking = async () => {
+      try {
+        const rows = await patientMedicalRecordsApi.listSampleTrackings();
+        if (active) {
+          setSampleTrackings(rows);
+          setTrackingLoadFailed(false);
+        }
+      } catch {
+        if (active) setTrackingLoadFailed(true);
+      }
+    };
+
+    void loadTracking();
+    const intervalId = window.setInterval(() => void loadTracking(), 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [user?.id, user?.role]);
+
+  const sampleStatusLabel = (status: string) => {
+    const labels: Record<string, [string, string]> = {
+      SAMPLE_COLLECTED: ['सैंपल एकत्र हो गया', 'Sample collected'],
+      RECEIVED_AT_LAB: ['लैब में सैंपल पहुँच गया', 'Received at lab'],
+      PROCESSING: ['जाँच जारी है', 'Testing in progress'],
+      REPORT_READY: ['रिपोर्ट तैयार है', 'Report ready'],
+      RECOLLECTION_REQUIRED: ['दोबारा सैंपल देना होगा', 'Recollection required'],
+      REJECTED: ['सैंपल स्वीकार नहीं हुआ', 'Sample rejected'],
+    };
+    const label = labels[status] ?? ['स्थिति अपडेट हुई', status.replaceAll('_', ' ')];
+    return t(label[0], label[1]);
+  };
 
   const serviceKeys: ServiceRouteKey[] = [
     'DOCTOR',
@@ -84,6 +128,53 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           )}
         </div>
       </section>
+
+      {user?.role === 'PATIENT' && (
+        <section className="card" aria-labelledby="patient-lab-progress-heading" style={{ marginTop: '1.25rem', marginBottom: '1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            <div>
+              <h2 id="patient-lab-progress-heading" style={{ fontSize: '1.2rem', marginBottom: '0.25rem' }}>
+                {t('मेरी लैब जाँच की स्थिति', 'My Lab Test Progress')}
+              </h2>
+              <p style={{ margin: 0, color: 'var(--nitya-text-secondary)', fontSize: '0.9rem' }}>
+                {t('स्थिति अपने-आप हर 30 सेकंड में अपडेट होती है।', 'Status refreshes automatically every 30 seconds.')}
+              </p>
+            </div>
+            <button type="button" className="btn btn-outline" onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}>
+              {t('सभी बुकिंग देखें', 'View all bookings')}
+            </button>
+          </div>
+          {trackingLoadFailed ? (
+            <p role="status" style={{ color: 'var(--nitya-text-secondary)', marginBottom: 0 }}>
+              {t('अभी स्थिति लोड नहीं हो सकी। कृपया थोड़ी देर बाद फिर देखें।', 'Progress could not be loaded right now. Please try again shortly.')}
+            </p>
+          ) : sampleTrackings.length === 0 ? (
+            <p style={{ color: 'var(--nitya-text-secondary)', marginBottom: 0 }}>
+              {t('अभी कोई सैंपल ट्रैकिंग अपडेट उपलब्ध नहीं है। लैब द्वारा सैंपल दर्ज होने पर यहाँ दिखाई देगा।', 'No sample tracking update is available yet. It will appear here after the lab records the sample.')}
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gap: '0.75rem', marginTop: '1rem' }}>
+              {sampleTrackings.slice(0, 4).map((sample) => (
+                <article key={sample.id} style={{ border: '1px solid var(--nitya-border)', borderRadius: '0.75rem', padding: '0.85rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+                    <strong>{sampleStatusLabel(sample.status)}</strong>
+                    <span className="badge badge-verified">{sample.sampleBarcode}</span>
+                  </div>
+                  {sample.collectorName && (
+                    <p style={{ margin: '0.4rem 0 0', color: 'var(--nitya-text-secondary)', fontSize: '0.9rem' }}>
+                      {t('कलेक्टर', 'Collector')}: {sample.collectorName}
+                      {sample.collectorMobile ? ` • ${sample.collectorMobile}` : ''}
+                    </p>
+                  )}
+                  <p style={{ margin: '0.35rem 0 0', color: 'var(--nitya-text-muted)', fontSize: '0.8rem' }}>
+                    {t('आखिरी अपडेट', 'Last updated')}: {sample.updatedAt ? new Date(sample.updatedAt).toLocaleString() : t('उपलब्ध नहीं', 'Unavailable')}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="services-heading" style={{ marginBottom: '2.5rem' }}>
         <div style={{ marginBottom: '1.25rem' }}>
