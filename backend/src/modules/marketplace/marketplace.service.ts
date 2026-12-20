@@ -3079,15 +3079,8 @@ export class MarketplaceService {
         ) {
           throw new AppError('Cash at facility is not enabled for this booking', 400, ErrorCodes.VALIDATION_ERROR);
         }
-        if (
-          ![
-            MarketplaceBookingStatus.PARTNER_ACCEPTED,
-            MarketplaceBookingStatus.IN_PROGRESS,
-            MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
-            MarketplaceBookingStatus.COMPLETED,
-          ].includes(booking.bookingStatus)
-        ) {
-          throw new AppError('Cash must be recorded after the lab accepts the booking and before service completion', 409, ErrorCodes.CONFLICT);
+        if (booking.bookingStatus !== MarketplaceBookingStatus.PARTNER_ACCEPTED) {
+          throw new AppError('Cash must be recorded after lab acceptance and before service starts', 409, ErrorCodes.CONFLICT);
         }
         if (booking.paymentStatus !== MarketplacePaymentStatus.UNPAID) {
           throw new AppError('Cash can only be recorded once while the booking is unpaid', 409, ErrorCodes.CONFLICT);
