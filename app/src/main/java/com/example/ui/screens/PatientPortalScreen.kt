@@ -58,6 +58,7 @@ import com.example.ui.components.NityaAyuServiceVisualGalleryStrip
 import com.example.ui.components.NityaAyuUiStateIllustration
 import com.example.ui.components.NityaAyuVisualAsset
 import com.example.ui.components.PatientMarketplaceSection
+import com.example.ui.components.PatientDoctorDirectorySection
 import com.example.ui.components.PatientPrivacyRightsSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ServicePurposeConsentDialog
@@ -1156,6 +1157,13 @@ private fun HomeDashboardContent(
         NityaAyuServiceVisualGalleryStrip(
           isHindi = isHindi,
           onServiceSelected = onServiceCardSelected
+        )
+      }
+
+      item(key = "section_verified_doctor_directory") {
+        PatientDoctorDirectorySection(
+          isHindi = isHindi,
+          backendClient = backendClient
         )
       }
 
