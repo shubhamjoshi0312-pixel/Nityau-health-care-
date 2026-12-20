@@ -76,7 +76,7 @@ jobs:
           output=$(./gradlew --no-daemon :app:validateSigningRelease 2>&1)
           status=$?
           set -e
-          printf '%s\\n' "$output"
+          printf '%s\n' "$output"
           if [ "$status" -eq 0 ]; then
             echo "ERROR: release signing unexpectedly passed without private signing secrets."
             exit 1
