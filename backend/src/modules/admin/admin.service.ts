@@ -1239,7 +1239,7 @@ export class AdminService {
     // 5. Payment Verifications & Failed Payment Transactions
     for (const pay of rawPayments) {
       const amountInr = ((Number(pay.amountPaise) || 0) / 100).toFixed(2);
-      if (pay.verificationStatus === 'PENDING' || pay.verificationStatus === 'PENDING_ADMIN_VERIFICATION') {
+      if (pay.verificationStatus === 'PENDING') {
         pushNotif({
           id: `notif_payment_verify_${pay.id}`,
           category: 'PAYMENT_VERIFICATION',
