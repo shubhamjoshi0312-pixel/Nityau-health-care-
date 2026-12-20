@@ -39,14 +39,19 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const [mkt, hc, tracking] = await Promise.all([
+      const [mkt, hc] = await Promise.all([
         marketplaceApi.listPatientBookings(),
         patientApi.listHomeCareBookings(),
-        patientMedicalRecordsApi.listSampleTrackings(),
       ]);
       setMarketplaceBookings(mkt);
       setHomeCareBookings(hc);
-      setSampleTrackings(tracking);
+      // Tracking is supplementary: a tracking API outage must not hide the patient's bookings.
+      try {
+        const tracking = await patientMedicalRecordsApi.listSampleTrackings();
+        setSampleTrackings(tracking);
+      } catch {
+        // Preserve the last successful tracking snapshot and keep bookings usable.
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
