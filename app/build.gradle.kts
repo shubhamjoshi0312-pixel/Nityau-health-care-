@@ -83,8 +83,11 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
-        if (hasReleaseSigning) {
-            create("release") {
+        // Always register the named config because the release build type
+        // references it during Gradle configuration, even for debug-only tasks.
+        // Actual release tasks are blocked above unless all dedicated secrets exist.
+        create("release") {
+            if (hasReleaseSigning) {
                 storeFile = file(releaseStoreFile!!)
                 storePassword = releaseStorePassword!!
                 keyAlias = releaseKeyAlias!!
