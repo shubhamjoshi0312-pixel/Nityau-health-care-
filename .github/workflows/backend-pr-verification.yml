@@ -25,9 +25,23 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend build and tests (Node 22)
+    name: Backend build, migration verification and tests (Node 22)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: nityaayu_ci
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -p 5432 -U ci_user -d nityaayu_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
     defaults:
       run:
         working-directory: backend
@@ -53,6 +67,12 @@ jobs:
 
       - name: Generate Prisma Client
         run: npm run db:generate
+
+      - name: Apply every Prisma migration to disposable CI PostgreSQL 16 and verify status
+        run: |
+          set -euo pipefail
+          npm run migrate:deploy
+          npm run migrate:status
 
       - name: Compile production backend
         run: npm run build
