@@ -107,7 +107,7 @@ export function createApp(): Express {
 
   // Allow up to 16MB JSON payloads strictly for base64 medical document & lab report uploads (up to 10MB binary)
   app.use(
-    ['/api/v1/patient/medical-records', '/api/v1/partner/medical-records/lab-reports'],
+    ['/api/v1/patient/medical-records', '/api/v1/partner/medical-records/lab-reports', '/api/v1/admin/nursing-profile'],
     express.json({ limit: '16mb' })
   );
 
