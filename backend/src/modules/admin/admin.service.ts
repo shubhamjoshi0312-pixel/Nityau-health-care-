@@ -1485,6 +1485,27 @@ export class AdminService {
     };
   }
 
+  async getOwnNursingStaffProfile(userId: string) {
+    const profile = await prisma.nursingStaffProfile.findUnique({ where: { userId } });
+    if (!profile) return null;
+    return {
+      userId: profile.userId,
+      gender: profile.gender,
+      qualification: profile.qualification,
+      qualificationOther: profile.qualificationOther,
+      registrationAuthority: profile.registrationAuthority,
+      registrationNumberMasked: profile.registrationNumberMasked,
+      registrationExpiryDate: profile.registrationExpiryDate?.toISOString() ?? null,
+      governmentIdStatus: profile.governmentIdStatus,
+      policeVerificationStatus: profile.policeVerificationStatus,
+      verificationStatus: profile.verificationStatus,
+      reviewedAt: profile.reviewedAt?.toISOString() ?? null,
+      rejectionReason: profile.rejectionReason,
+      hasGovernmentIdDocument: Boolean(profile.governmentIdReference),
+      hasPoliceVerificationDocument: Boolean(profile.policeVerificationReference),
+    };
+  }
+
   async submitNursingStaffProfile(
     user: { id: string; role: UserRole },
     rawInput: unknown,
