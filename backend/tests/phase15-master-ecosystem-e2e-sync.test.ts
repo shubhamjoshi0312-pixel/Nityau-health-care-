@@ -1200,7 +1200,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       assert.equal(sampleRes.body.data.collectionMode, 'HOME_COLLECTION');
     }
 
-    // A terminal REPORT_READY sample cannot move backwards into processing.
+    // A sample in PROCESSING cannot move backwards to RECEIVED_AT_LAB.
     const invalidBackwardsTransitionRes = await sendRequest(
       baseUrl,
       'POST',
@@ -1208,7 +1208,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       {
         token: labToken,
         body: {
-          status: 'PROCESSING',
+          status: 'RECEIVED_AT_LAB',
           sampleBarcode: 'SMP-2026-8881',
           sampleType: 'BLOOD',
         },
