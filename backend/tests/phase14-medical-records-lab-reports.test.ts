@@ -966,20 +966,22 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     );
     assert.equal(downloadWhilePending.status, 403);
 
-    // Re-approval alone is insufficient if the partner profile is inactive.
+    // A deactivated user account is rejected by authentication before the
+    // medical-record service is reached; this is distinct from partner-profile
+    // verification and must return 401.
     await prisma.user.update({
       where: { id: doctorUser.userId },
       data: { isActive: false },
     });
-    const downloadWhileInactive = await sendRequest(
+    const downloadWithInactiveAccount = await sendRequest(
       baseUrl,
       'GET',
       `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
       { token: doctorUser.token }
     );
-    assert.equal(downloadWhileInactive.status, 403);
+    assert.equal(downloadWithInactiveAccount.status, 401);
 
-    // Restore the account after the inactive-account check.
+    // Restore the account after the authentication-layer check.
     await prisma.user.update({
       where: { id: doctorUser.userId },
       data: { isActive: true },
@@ -1030,7 +1032,7 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
     });
     assert.ok(
       blockedShareAudits.length >= 5,
-      'Suspended, unapproved, inactive, mismatched-user and mismatched-category attempts must be audited'
+      'Suspended, unapproved, mismatched-user and mismatched-category attempts must be audited'
     );
 
     // Another doctor who was NOT granted the share is blocked with 403
