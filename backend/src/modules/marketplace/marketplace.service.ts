@@ -2935,6 +2935,27 @@ export class MarketplaceService {
       );
     }
 
+    // Resolve and enforce the booking's offline lab-visit rule before the
+    // idempotency fast path. Otherwise a previously-created matching ledger
+    // entry could be replayed and bypass the walk-in payment restriction.
+    const bookingForPayment = await prisma.marketplaceBooking.findUnique({
+      where: { id: bookingId },
+      select: { id: true, partnerCategorySnapshot: true, deliveryMode: true },
+    });
+    if (!bookingForPayment) {
+      throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    if (
+      bookingForPayment.partnerCategorySnapshot === PartnerCategory.LABORATORY &&
+      bookingForPayment.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY
+    ) {
+      throw new AppError(
+        'Lab visit bookings are paid at the laboratory counter; online payment is not required',
+        400,
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
+
     const existingByIdempotency = await prisma.paymentLedgerEntry.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
