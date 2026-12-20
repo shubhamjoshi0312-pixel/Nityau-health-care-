@@ -1650,7 +1650,7 @@ export class AdminService {
     if (!driveFileId) throw AppError.notFound('Verification document not found', ErrorCodes.RESOURCE_NOT_FOUND);
     const downloaded = await googleDriveStorageProvider.downloadPatientDocument({ driveFileId });
     await auditService.record({
-      actorId: actor.id, action: AuditAction.MEDICAL_RECORD_ACCESSED,
+      actorId: actor.id, action: AuditAction.MEDICAL_RECORD_SHARE_ACCESSED,
       resourceType: 'NursingStaffVerificationDocument', resourceId: profile.id,
       ipAddress: clientContext?.ip, userAgent: clientContext?.userAgent,
       details: { userId, documentType },
