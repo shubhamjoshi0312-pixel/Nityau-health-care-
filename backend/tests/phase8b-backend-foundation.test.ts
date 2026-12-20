@@ -299,6 +299,24 @@ describe('Phase 8B: Real Backend Foundation (Injectable Test Adapter Suite)', ()
       fullName: 'NurseSunita',
     });
 
+    for (const nurse of [nurseA, nurseB]) {
+      testPrismaAdapter.seedNursingStaffProfile({
+        id: `profile-${nurse.id}`,
+        userId: nurse.id,
+        gender: 'FEMALE',
+        qualification: 'GNM',
+        registrationAuthority: 'Rajasthan Nursing Council',
+        registrationNumberHash: `hash-${nurse.id}`,
+        registrationNumberMasked: '****1234',
+        registrationExpiryDate: new Date('2036-01-01T00:00:00.000Z'),
+        governmentIdStatus: 'VERIFIED',
+        governmentIdReference: `gov-id-${nurse.id}`,
+        policeVerificationStatus: 'VERIFIED',
+        policeVerificationReference: `police-${nurse.id}`,
+        verificationStatus: 'VERIFIED',
+      });
+    }
+
     const opsAdmin = testPrismaAdapter.seedTestUser({
       id: 'ops-admin-1',
       mobile: '9333344449',
