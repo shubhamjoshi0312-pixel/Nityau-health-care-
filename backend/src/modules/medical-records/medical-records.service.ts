@@ -47,7 +47,8 @@ const ELIGIBLE_LAB_REPORT_BOOKING_STATUSES = new Set<string>([
 const ALLOWED_LAB_SAMPLE_TRANSITIONS: Record<string, ReadonlySet<string>> = {
   SAMPLE_COLLECTED: new Set(['RECEIVED_AT_LAB', 'RECOLLECTION_REQUIRED', 'REJECTED']),
   RECEIVED_AT_LAB: new Set(['PROCESSING', 'RECOLLECTION_REQUIRED', 'REJECTED']),
-  PROCESSING: new Set(['REPORT_READY', 'RECOLLECTION_REQUIRED', 'REJECTED']),
+  // REPORT_READY is reached only by a successful report upload, never by a generic status update.
+  PROCESSING: new Set(['RECOLLECTION_REQUIRED', 'REJECTED']),
   // A fresh collection may restart the workflow after a recollection request.
   RECOLLECTION_REQUIRED: new Set(['SAMPLE_COLLECTED', 'REJECTED']),
   REPORT_READY: new Set(),
