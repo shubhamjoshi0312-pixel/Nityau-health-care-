@@ -3,8 +3,11 @@ package com.example.data.remote
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.json.JSONObject
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class BackendDoctorConsultationsRepositoryContractTest {
   @Test
   fun `accept is confirmed only by the accepted server state`() {
