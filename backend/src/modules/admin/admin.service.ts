@@ -1517,7 +1517,7 @@ export class AdminService {
       qualificationOther: z.string().trim().max(120).optional().nullable(),
       registrationAuthority: z.string().trim().min(3).max(160),
       registrationNumber: z.string().trim().min(3).max(80),
-      registrationExpiryDate: z.string().datetime().or(z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/)),
+      registrationExpiryDate: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
       governmentIdFile: z.object({
         fileName: z.string().trim().min(1).max(160),
         mimeType: z.enum(['application/pdf', 'image/png', 'image/jpeg']),
@@ -1545,7 +1545,28 @@ export class AdminService {
     if (input.qualification === 'OTHER' && !input.qualificationOther?.trim()) {
       throw AppError.validation('Please describe the nursing qualification');
     }
-    const expiry = new Date(input.registrationExpiryDate);
+    const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.registrationExpiryDate);
+    let expiry = new Date(input.registrationExpiryDate);
+    if (dateOnlyMatch) {
+      const year = Number(dateOnlyMatch[1]);
+      const month = Number(dateOnlyMatch[2]);
+      const day = Number(dateOnlyMatch[3]);
+      const calendarDate = new Date(Date.UTC(year, month - 1, day));
+      if (
+        month < 1 || month > 12 || day < 1 || day > 31 ||
+        calendarDate.getUTCFullYear() !== year ||
+        calendarDate.getUTCMonth() !== month - 1 ||
+        calendarDate.getUTCDate() !== day
+      ) {
+        throw AppError.validation('Invalid nursing registration expiry date');
+      }
+      // Date inputs represent a calendar day in India; keep the registration valid
+      // through the end of that day instead of expiring at 05:30 IST.
+      expiry = new Date(`${input.registrationExpiryDate}T23:59:59.999+05:30`);
+    }
+    if (Number.isNaN(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+      throw AppError.validation('Nursing registration must be current and not expired');
+    }
     if (Number.isNaN(expiry.getTime())) throw AppError.validation('Invalid registration expiry date');
     const registrationHash = hashDeterministicSha256(input.registrationNumber, 'ayuvdwar-nursing-registration');
     const existing = await prisma.nursingStaffProfile.findUnique({ where: { userId: user.id } });
