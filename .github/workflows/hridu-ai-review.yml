@@ -139,7 +139,7 @@ jobs:
             echo "::error::HridU used prohibited unsupported safety-reassurance language."
             exit 1
           fi
-          excerpt_count=$(grep -c '^\`\`\`' <<< "${HRIDU_SUMMARY}" || true)
+          excerpt_count=$(awk '/^```/{n++} END{print n+0}' <<< "${HRIDU_SUMMARY}")
           if (( excerpt_count < 10 )); then
             echo "::error::HridU must provide at least five fenced exact source excerpts (opening and closing fences)."
             exit 1
