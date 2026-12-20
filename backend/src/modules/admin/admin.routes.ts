@@ -345,6 +345,24 @@ adminRouter.patch(
 
 
 /**
+ * GET /api/v1/admin/nursing-profile
+ * Returns only the authenticated nurse's own masked verification status.
+ */
+adminRouter.get(
+  '/nursing-profile',
+  authenticateToken,
+  requireRole(UserRole.STAFF_NURSE, UserRole.CRITICAL_CARE_NURSE, UserRole.ICU_NURSE),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await adminService.getOwnNursingStaffProfile(req.user!.id);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * POST /api/v1/admin/nursing-profile
  * Staff self-service nursing profile and private credential submission.
  */
