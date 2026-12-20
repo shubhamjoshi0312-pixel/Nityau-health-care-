@@ -37,11 +37,11 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
   const [paymentDialogBooking, setPaymentDialogBooking] = useState<MarketplaceBookingRecord | null>(null);
 
-  const loadAllBookings = useCallback(async () => {
+  const loadAllBookings = useCallback(async (silent = false) => {
     if (!user || user.role !== 'PATIENT') {
       return;
     }
-    setIsLoading(true);
+    if (!silent) setIsLoading(true);
     setErrorMsg(null);
     try {
       const [mkt, hc] = await Promise.all([
@@ -62,12 +62,14 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
         );
       }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [user, t]);
 
   useEffect(() => {
     void loadAllBookings();
+    const interval = window.setInterval(() => void loadAllBookings(true), 60_000);
+    return () => window.clearInterval(interval);
   }, [loadAllBookings]);
   const loadNotifications = useCallback(async () => {
     if (!user || user.role !== 'PATIENT') return;
