@@ -55,8 +55,22 @@ jobs:
             Review correctness, authorization, privacy, consent, encryption,
             medical workflow safety, payments, data integrity, error handling,
             accessibility, and regression risks. Use synthetic examples only.
-            Report findings with severity and exact file/line references.
-            Clearly say when a check cannot be completed. Do not claim tests ran.
+
+            Evidence requirements:
+            - Read the relevant implementation before making each finding.
+            - Every finding must include a precise repository-relative path,
+              line number or line range, the observed code behavior, the impact,
+              and a practical remediation. Do not invent line numbers.
+            - If line numbers are unavailable, say so and do not present the
+              observation as a verified finding.
+            - Separate verified findings from questions, assumptions, and
+              areas not reviewed. State which files and areas were actually read.
+            - Do not say "no Critical/High issues" unless the relevant security
+              surfaces were actually inspected; otherwise say "not established".
+            - A clean or successful CLI exit is not proof that the review is
+              complete. If the output lacks evidence, explicitly mark review
+              quality as INCOMPLETE.
+            - Do not claim tests ran. List tests not run and why.
           settings: |
             {
               "coreTools": [
