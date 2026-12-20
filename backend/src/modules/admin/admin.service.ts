@@ -1567,7 +1567,7 @@ export class AdminService {
     if (Number.isNaN(expiry.getTime()) || expiry.getTime() <= Date.now()) {
       throw AppError.validation('Nursing registration must be current and not expired');
     }
-    if (Number.isNaN(expiry.getTime())) throw AppError.validation('Invalid registration expiry date');
+
     const registrationHash = hashDeterministicSha256(input.registrationNumber, 'ayuvdwar-nursing-registration');
     const existing = await prisma.nursingStaffProfile.findUnique({ where: { userId: user.id } });
     const duplicate = await prisma.nursingStaffProfile.findUnique({ where: { registrationNumberHash: registrationHash } });
