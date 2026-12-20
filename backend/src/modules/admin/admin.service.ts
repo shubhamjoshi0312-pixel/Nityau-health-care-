@@ -122,6 +122,35 @@ function isConstantTimeMatch(provided: string, expected: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB) && provided.length === expected.length;
 }
 
+export function parseNursingRegistrationExpiryDate(
+  value: string,
+  now: Date = new Date()
+): Date {
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  let expiry = new Date(value);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    const calendarDate = new Date(Date.UTC(year, month - 1, day));
+    if (
+      month < 1 || month > 12 || day < 1 || day > 31 ||
+      calendarDate.getUTCFullYear() !== year ||
+      calendarDate.getUTCMonth() !== month - 1 ||
+      calendarDate.getUTCDate() !== day
+    ) {
+      throw AppError.validation('Invalid nursing registration expiry date');
+    }
+    // Date inputs represent a calendar day in India; keep the registration valid
+    // through the end of that day instead of expiring at 05:30 IST.
+    expiry = new Date(`${value}T23:59:59.999+05:30`);
+  }
+  if (Number.isNaN(expiry.getTime()) || expiry.getTime() <= now.getTime()) {
+    throw AppError.validation('Nursing registration must be current and not expired');
+  }
+  return expiry;
+}
+
 export interface AdminBookingQueueItem extends HomeCareBookingResponse {
   patientSummary: {
     userId: string;
@@ -1545,29 +1574,7 @@ export class AdminService {
     if (input.qualification === 'OTHER' && !input.qualificationOther?.trim()) {
       throw AppError.validation('Please describe the nursing qualification');
     }
-    const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.registrationExpiryDate);
-    let expiry = new Date(input.registrationExpiryDate);
-    if (dateOnlyMatch) {
-      const year = Number(dateOnlyMatch[1]);
-      const month = Number(dateOnlyMatch[2]);
-      const day = Number(dateOnlyMatch[3]);
-      const calendarDate = new Date(Date.UTC(year, month - 1, day));
-      if (
-        month < 1 || month > 12 || day < 1 || day > 31 ||
-        calendarDate.getUTCFullYear() !== year ||
-        calendarDate.getUTCMonth() !== month - 1 ||
-        calendarDate.getUTCDate() !== day
-      ) {
-        throw AppError.validation('Invalid nursing registration expiry date');
-      }
-      // Date inputs represent a calendar day in India; keep the registration valid
-      // through the end of that day instead of expiring at 05:30 IST.
-      expiry = new Date(`${input.registrationExpiryDate}T23:59:59.999+05:30`);
-    }
-    if (Number.isNaN(expiry.getTime()) || expiry.getTime() <= Date.now()) {
-      throw AppError.validation('Nursing registration must be current and not expired');
-    }
-
+    const expiry = parseNursingRegistrationExpiryDate(input.registrationExpiryDate);
     const registrationHash = hashDeterministicSha256(input.registrationNumber, 'ayuvdwar-nursing-registration');
     const existing = await prisma.nursingStaffProfile.findUnique({ where: { userId: user.id } });
     const duplicate = await prisma.nursingStaffProfile.findUnique({ where: { registrationNumberHash: registrationHash } });
