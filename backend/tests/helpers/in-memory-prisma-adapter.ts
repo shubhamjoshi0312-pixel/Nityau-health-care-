@@ -63,6 +63,7 @@ type MarketplaceTableKey =
   | 'marketplaceBooking'
   | 'bookingRescheduleReceipt'
   | 'paymentLedgerEntry'
+  | 'manualPaymentReferenceClaim'
   | 'paymentWebhookEventReceipt'
   | 'platformRefundReserveAccount'
   | 'platformRefundReserveLedger'
@@ -91,6 +92,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'marketplaceBooking',
   'bookingRescheduleReceipt',
   'paymentLedgerEntry',
+  'manualPaymentReferenceClaim',
   'paymentWebhookEventReceipt',
   'platformRefundReserveAccount',
   'platformRefundReserveLedger',
@@ -209,6 +211,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     marketplaceBooking: new Map(),
     bookingRescheduleReceipt: new Map(),
     paymentLedgerEntry: new Map(),
+    manualPaymentReferenceClaim: new Map(),
     paymentWebhookEventReceipt: new Map(),
     platformRefundReserveAccount: new Map(),
     platformRefundReserveLedger: new Map(),
@@ -1343,6 +1346,21 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
             'PaymentLedgerEntry_one_verified_collection_per_booking_key',
           ]);
         }
+      } else if (table === 'manualPaymentReferenceClaim') {
+        if (row.normalizedReference === candidate.normalizedReference) {
+          throw createUniqueConstraintError(['normalizedReference']);
+        }
+        if (candidate.marketplacePaymentLedgerEntryId && row.marketplacePaymentLedgerEntryId === candidate.marketplacePaymentLedgerEntryId) {
+          throw createUniqueConstraintError(['marketplacePaymentLedgerEntryId']);
+        }
+        if (candidate.consultationPaymentId && row.consultationPaymentId === candidate.consultationPaymentId) {
+          throw createUniqueConstraintError(['consultationPaymentId']);
+        }
+        const marketplaceOwner = typeof candidate.marketplacePaymentLedgerEntryId === 'string';
+        const consultationOwner = typeof candidate.consultationPaymentId === 'string';
+        if (marketplaceOwner === consultationOwner || candidate.amountPaise <= 0 || !/^[A-Z0-9_-]{6,64}$/.test(candidate.normalizedReference)) {
+          throw createCheckConstraintError('ManualPaymentReferenceClaim_owner_reference_amount_chk');
+        }
       } else if (table === 'paymentWebhookEventReceipt') {
         if (
           candidate.paymentLedgerEntryId &&
@@ -1515,6 +1533,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
       checkRef('serviceDisputeTicket', 'bookingId');
       checkRef('partnerRecoveryLedger', 'bookingId');
     } else if (table === 'paymentLedgerEntry') {
+      checkRef('manualPaymentReferenceClaim', 'marketplacePaymentLedgerEntryId');
       checkRef('paymentWebhookEventReceipt', 'paymentLedgerEntryId');
       checkRef('refundRequest', 'paymentLedgerEntryId');
     } else if (table === 'platformRefundReserveAccount') {
@@ -1811,6 +1830,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   marketplaceBooking = this.createMarketplaceDelegate('marketplaceBooking');
   bookingRescheduleReceipt = this.createMarketplaceDelegate('bookingRescheduleReceipt');
   paymentLedgerEntry = this.createMarketplaceDelegate('paymentLedgerEntry');
+  manualPaymentReferenceClaim = this.createMarketplaceDelegate('manualPaymentReferenceClaim');
   paymentWebhookEventReceipt = this.createMarketplaceDelegate('paymentWebhookEventReceipt');
   platformRefundReserveAccount = this.createMarketplaceDelegate('platformRefundReserveAccount');
   platformRefundReserveLedger = this.createMarketplaceDelegate('platformRefundReserveLedger');
