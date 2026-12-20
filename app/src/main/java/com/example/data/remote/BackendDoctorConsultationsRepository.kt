@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -88,10 +89,13 @@ class BackendDoctorConsultationsRepository(
     protectedSessionError()?.let { return it }
     return backendClient.executeJsonRequest(
       method = "POST",
-      path = "/api/v1/doctors/me/consultations/${consultationId.trim()}/$action",
+      path = "/api/v1/doctors/me/consultations/${Uri.encode(consultationId.trim())}/$action",
       requiresAuth = true,
       requestBodyJson = JSONObject(),
-      responseParser = { json -> json.optBoolean("accepted", json.optBoolean("declined", true)) }
+      responseParser = { json ->
+        val expectedStatus = if (action == "accept") "ACCEPTED" else "DOCTOR_DECLINED"
+        json.optString("status") == expectedStatus
+      }
     )
   }
 
