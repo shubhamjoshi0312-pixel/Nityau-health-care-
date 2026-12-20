@@ -29,7 +29,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-pr-${{ github.event.pull_request.number || github.ref }}
+  # Isolate runs by commit so a stalled older attempt cannot block verification of a fix.
+  group: android-pr-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
