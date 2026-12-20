@@ -5023,3 +5023,1761 @@ export class MarketplaceService {
               unpaidPayout &&
               (unpaidPayout.payoutStatus === PayoutRequestStatus.REQUESTED ||
                 unpaidPayout.payoutStatus === PayoutRequestStatus.APPROVED_PROCESSING)
+            if (
+              unpaidPayout &&
+              (unpaidPayout.payoutStatus === PayoutRequestStatus.REQUESTED ||
+                unpaidPayout.payoutStatus === PayoutRequestStatus.APPROVED_PROCESSING)
+            ) {
+              await this.supersedeUnpaidPayoutBatchInTx(
+                tx,
+                tracker,
+                unpaidPayout,
+                'Auto-superseded due to refund disbursement before bank settlement'
+              );
+            }
+          }
+
+          let reserveLockedPaise = 0;
+          let reserveLocked = false;
+          if (isPostPayout) {
+            if (currentReserve.availableReservePaise < split.approvedAmountPaise) {
+              throw new AppError(`Insufficient PlatformRefundReserveAccount available balance (${currentReserve.availableReservePaise} paise) to fund post-payout refund (${split.approvedAmountPaise} paise)`, 409, ErrorCodes.CONFLICT);
+            }
+            currentReserve = await tx.platformRefundReserveAccount.update({
+              where: { id: currentReserve.id },
+              data: {
+                availableReservePaise:
+                  currentReserve.availableReservePaise - split.approvedAmountPaise,
+                lockedPendingRefundPaise:
+                  currentReserve.lockedPendingRefundPaise + split.approvedAmountPaise,
+                updatedByAdminUserId: adminActor.userId,
+              },
+            });
+            await tx.platformRefundReserveLedger.create({
+              data: {
+                reserveAccountId: currentReserve.id,
+                entryType: ReserveLedgerEntryType.REFUND_LOCK_RESERVE,
+                amountPaise: split.approvedAmountPaise,
+                balanceAfterAvailablePaise: currentReserve.availableReservePaise,
+                balanceAfterLockedPaise: currentReserve.lockedPendingRefundPaise,
+                referenceRefundRequestId: activeRefund.id,
+                initiatedByAdminUserId: adminActor.userId,
+                reason: `Reserve locked for post-payout refund request ${activeRefund.id}`,
+              },
+            });
+            reserveLockedPaise = split.approvedAmountPaise;
+            reserveLocked = true;
+          }
+
+          activeRefund = await tx.refundRequest.update({
+            where: { id: activeRefund.id },
+            data: {
+              approvedByAdminUserId: adminActor.userId,
+              allocationMode: split.allocationMode,
+              approvedAmountPaise: split.approvedAmountPaise,
+              serviceGrossRefundedPaise: split.serviceGrossRefundedPaise,
+              homeVisitGrossRefundedPaise: split.homeVisitGrossRefundedPaise,
+              commissionReversedPaise: split.commissionReversedPaise,
+              partnerPayableReducedPaise: split.partnerPayableReducedPaise,
+              reserveLockedPaise,
+              reserveLocked,
+              refundStatus: MarketplaceRefundStatus.REFUND_PROCESSING,
+            },
+          });
+        } else if (
+          activeRefund.refundStatus !== MarketplaceRefundStatus.REFUND_PROCESSING &&
+          activeRefund.refundStatus !==
+            MarketplaceRefundStatus.REFUND_GATEWAY_RECONCILIATION_REQUIRED
+        ) {
+          throw new AppError(`Cannot confirm disbursement for refund in status ${activeRefund.refundStatus}`, 409, ErrorCodes.CONFLICT);
+        }
+
+        const approvedAmountPaise = activeRefund.approvedAmountPaise!;
+        const debitEntry = await tx.paymentLedgerEntry.create({
+          data: {
+            bookingId: booking.id,
+            idempotencyKey: `refund-debit:${activeRefund.id}`,
+            entryType: PaymentLedgerEntryType.REFUND_DEBIT,
+            amountPaise: approvedAmountPaise,
+            channelType: PaymentChannelType.ADMIN_VERIFIED_TRANSFER,
+            externalReferenceUtr: input.disbursementReferenceUtr,
+            verificationStatus: PaymentVerificationStatus.VERIFIED,
+            submittedByUserId: adminActor.userId,
+            verifiedByAdminUserId: adminActor.userId,
+            verifiedAt: new Date(),
+          },
+        });
+
+        if (activeRefund.reserveLocked && activeRefund.reserveLockedPaise > 0) {
+          currentReserve = await tx.platformRefundReserveAccount.update({
+            where: { id: currentReserve.id },
+            data: {
+              lockedPendingRefundPaise: Math.max(
+                0,
+                currentReserve.lockedPendingRefundPaise - activeRefund.reserveLockedPaise
+              ),
+              totalDisbursedRefundPaise:
+                currentReserve.totalDisbursedRefundPaise + activeRefund.reserveLockedPaise,
+              updatedByAdminUserId: adminActor.userId,
+            },
+          });
+          await tx.platformRefundReserveLedger.create({
+            data: {
+              reserveAccountId: currentReserve.id,
+              entryType: ReserveLedgerEntryType.REFUND_DISBURSED_FINAL,
+              amountPaise: activeRefund.reserveLockedPaise,
+              balanceAfterAvailablePaise: currentReserve.availableReservePaise,
+              balanceAfterLockedPaise: currentReserve.lockedPendingRefundPaise,
+              referenceRefundRequestId: activeRefund.id,
+              bankTreasuryReferenceUtr: input.disbursementReferenceUtr,
+              initiatedByAdminUserId: adminActor.userId,
+              reason: `Final post-payout refund disbursed via UTR ${input.disbursementReferenceUtr}`,
+            },
+          });
+        }
+
+        const completedRefund = await tx.refundRequest.update({
+          where: { id: activeRefund.id },
+          data: {
+            refundStatus: MarketplaceRefundStatus.REFUND_COMPLETED,
+            disbursementReferenceUtr: input.disbursementReferenceUtr,
+            paymentLedgerEntryId: debitEntry.id,
+            reserveLocked: false,
+            processedAt: new Date(),
+          },
+        });
+
+        const newRefundedGross = booking.refundedGrossAmountPaise + approvedAmountPaise;
+        const newRefundedService =
+          booking.refundedServiceGrossPaise + activeRefund.serviceGrossRefundedPaise;
+        const newRefundedHome =
+          booking.refundedHomeVisitGrossPaise + activeRefund.homeVisitGrossRefundedPaise;
+        const newRefundedComm =
+          booking.refundedCommissionPaise + activeRefund.commissionReversedPaise;
+        const newRefundedPartner =
+          booking.refundedPartnerAmountPaise + activeRefund.partnerPayableReducedPaise;
+        const isFullRefund = newRefundedGross === booking.grossTotalAmountPaise;
+
+        let nextSettlementStatus = booking.settlementStatus;
+        let recoveryLedger: Record<string, any> | null = null;
+
+        if (settlement) {
+          if (isPostPayout) {
+            // Historical SETTLED_PAID PartnerSettlementLedger & PartnerPayoutRequest remain 100% immutable!
+            // If partnerPayableReducedPaise > 0, record a PartnerRecoveryLedger at L18.
+            // If partnerPayableReducedPaise == 0 (e.g. 1-paisa boundary where commissionReversed == 1, partnerReduced == 0),
+            // skip creating PartnerRecoveryLedger to satisfy totalRecoveryAmountPaise > 0 CHECK constraint.
+            if (activeRefund.partnerPayableReducedPaise > 0) {
+              const createdRecovery = await tx.partnerRecoveryLedger.create({
+                data: {
+                  partnerProfileId: booking.partnerProfileId,
+                  bookingId: booking.id,
+                  refundRequestId: completedRefund.id,
+                  originalPayoutRequestId: settlement.payoutRequestId!,
+                  totalRecoveryAmountPaise: activeRefund.partnerPayableReducedPaise,
+                  recoveredAmountPaise: 0,
+                  remainingAmountPaise: activeRefund.partnerPayableReducedPaise,
+                  recoveryStatus: PartnerRecoveryStatus.PENDING_DEDUCTION,
+                },
+              });
+              recoveryLedger = createdRecovery;
+              tracker.acquire(
+                LockLevel.L18_PARTNER_PAYOUT_AND_RECOVERY,
+                'PartnerRecoveryLedger',
+                createdRecovery.id
+              );
+
+              await auditService.record(
+                {
+                  actorId: adminActor.userId,
+                  action: AuditAction.MARKETPLACE_RECOVERY_RECORDED,
+                  resourceType: 'PartnerRecoveryLedger',
+                  resourceId: createdRecovery.id,
+                  details: {
+                    partnerProfileId: booking.partnerProfileId,
+                    bookingId: booking.id,
+                    refundRequestId: completedRefund.id,
+                    totalRecoveryAmountPaise: createdRecovery.totalRecoveryAmountPaise,
+                  },
+                },
+                tx
+              );
+            }
+          } else {
+            // Pre-payout refund: directly reduce PartnerSettlementLedger
+            const newRefundDeduction =
+              settlement.refundDeductionPaise + activeRefund.partnerPayableReducedPaise;
+            const newFinalPayable =
+              settlement.initialPartnerPayablePaise - newRefundDeduction;
+            const updatedSettlementStatus =
+              newFinalPayable === 0
+                ? MarketplaceSettlementStatus.REVERSED_REFUNDED
+                : settlement.settlementStatus;
+
+            await tx.partnerSettlementLedger.update({
+              where: { id: settlement.id },
+              data: {
+                refundDeductionPaise: newRefundDeduction,
+                finalPartnerPayablePaise: newFinalPayable,
+                settlementStatus: updatedSettlementStatus,
+              },
+            });
+            nextSettlementStatus = updatedSettlementStatus;
+          }
+        }
+
+        const updatedBooking = await tx.marketplaceBooking.update({
+          where: { id: booking.id },
+          data: {
+            refundedGrossAmountPaise: newRefundedGross,
+            refundedServiceGrossPaise: newRefundedService,
+            refundedHomeVisitGrossPaise: newRefundedHome,
+            refundedCommissionPaise: newRefundedComm,
+            refundedPartnerAmountPaise: newRefundedPartner,
+            paymentStatus: isFullRefund
+              ? MarketplacePaymentStatus.FULLY_REFUNDED
+              : MarketplacePaymentStatus.PARTIALLY_REFUNDED,
+            refundStatus: MarketplaceRefundStatus.REFUND_COMPLETED,
+            settlementStatus: nextSettlementStatus,
+          },
+        });
+
+        await auditService.record(
+          {
+            actorId: adminActor.userId,
+            action: AuditAction.MARKETPLACE_REFUND_PROCESSED,
+            resourceType: 'RefundRequest',
+            resourceId: completedRefund.id,
+            details: {
+              bookingId: booking.id,
+              approvedAmountPaise,
+              serviceGrossRefundedPaise: completedRefund.serviceGrossRefundedPaise,
+              homeVisitGrossRefundedPaise: completedRefund.homeVisitGrossRefundedPaise,
+              commissionReversedPaise: completedRefund.commissionReversedPaise,
+              partnerPayableReducedPaise: completedRefund.partnerPayableReducedPaise,
+              isPostPayout,
+              recoveryLedgerId: recoveryLedger?.id ?? null,
+            },
+          },
+          tx
+        );
+
+        return {
+          refundRequest: completedRefund,
+          booking: updatedBooking,
+          recoveryLedger,
+        };
+      }
+
+      throw new AppError('Unsupported refund action', 400, ErrorCodes.VALIDATION_ERROR);
+    });
+
+    this.recordLockTrace(tracker);
+    return {
+      ...result.refundRequest,
+      refundRequest: result.refundRequest,
+      booking: this.sanitizeBooking(result.booking, { viewerRole: adminActor.role }),
+      recoveryLedger: result.recoveryLedger,
+    };
+  }
+
+  /**
+   * Internal helper: Supersedes an unpaid PartnerPayoutRequest (`REQUESTED` or `APPROVED_PROCESSING`)
+   * when one of its constituent settlements is disputed or refunded before bank disbursement.
+   * Restores all constituent settlements to `ELIGIBLE_FOR_PAYOUT`, reverses any `PAYOUT_OFFSET`
+   * recovery deductions back to `PartnerRecoveryLedger`, and marks the batch `CANCELLED_SUPERSEDED`.
+   */
+  private async supersedeUnpaidPayoutBatchInTx(
+    tx: DatabaseClient,
+    tracker: LockOrderTracker,
+    payoutRequest: Record<string, any>,
+    reason: string
+  ): Promise<void> {
+    tracker.acquire(
+      LockLevel.L18_PARTNER_PAYOUT_AND_RECOVERY,
+      'PartnerPayoutRequest',
+      payoutRequest.id
+    );
+
+    const constituentSettlements = await tx.partnerSettlementLedger.findMany({
+      where: { payoutRequestId: payoutRequest.id },
+    });
+    for (const s of constituentSettlements.sort((a, b) => a.id.localeCompare(b.id))) {
+      await tx.partnerSettlementLedger.update({
+        where: { id: s.id },
+        data: {
+          payoutRequestId: null,
+          settlementStatus: MarketplaceSettlementStatus.ELIGIBLE_FOR_PAYOUT,
+        },
+      });
+      await tx.marketplaceBooking.update({
+        where: { id: s.bookingId },
+        data: {
+          settlementStatus: MarketplaceSettlementStatus.ELIGIBLE_FOR_PAYOUT,
+        },
+      });
+    }
+
+    // Reverse any PAYOUT_OFFSET recovery deductions attached to this unpaid payout batch
+    const deductions = await tx.partnerRecoveryDeduction.findMany({
+      where: {
+        payoutRequestId: payoutRequest.id,
+        deductionMethod: RecoveryDeductionMethod.PAYOUT_OFFSET,
+      },
+    });
+    for (const ded of deductions) {
+      const recLedger = await tx.partnerRecoveryLedger.findUnique({
+        where: { id: ded.recoveryLedgerId },
+      });
+      if (recLedger) {
+        const restoredRecovered = Math.max(
+          0,
+          recLedger.recoveredAmountPaise - ded.deductedAmountPaise
+        );
+        const restoredRemaining =
+          recLedger.totalRecoveryAmountPaise - restoredRecovered;
+        await tx.partnerRecoveryLedger.update({
+          where: { id: recLedger.id },
+          data: {
+            recoveredAmountPaise: restoredRecovered,
+            remainingAmountPaise: restoredRemaining,
+            recoveryStatus:
+              restoredRecovered === 0
+                ? PartnerRecoveryStatus.PENDING_DEDUCTION
+                : PartnerRecoveryStatus.PARTIALLY_RECOVERED,
+          },
+        });
+      }
+      await tx.partnerRecoveryDeduction.delete({ where: { id: ded.id } });
+    }
+
+    await tx.partnerPayoutRequest.update({
+      where: { id: payoutRequest.id },
+      data: {
+        payoutStatus: PayoutRequestStatus.CANCELLED_SUPERSEDED,
+        failureReason: reason,
+      },
+    });
+  }
+
+  // ==========================================================================
+  // 13. SETTLEMENT RELEASE, PAYOUT REQUEST & FIFO RECOVERY DEDUCTION
+  // ==========================================================================
+
+  /**
+   * Releases mature `HELD_DISPUTE_WINDOW` settlements whose 24h dispute window has elapsed
+   * and have no open dispute tickets or pending refund requests into `ELIGIBLE_FOR_PAYOUT`.
+   */
+  async releaseMatureSettlements(nowOverride?: Date) {
+    const now = nowOverride ?? new Date();
+    const candidates = await prisma.partnerSettlementLedger.findMany({
+      where: {
+        settlementStatus: MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW,
+      },
+    });
+
+    const releasedIds: string[] = [];
+    for (const s of candidates) {
+      if (
+        !s.eligibleForPayoutAt ||
+        new Date(s.eligibleForPayoutAt).getTime() > now.getTime()
+      ) {
+        continue;
+      }
+      const openDisputes = await prisma.serviceDisputeTicket.count({
+        where: {
+          bookingId: s.bookingId,
+          status: {
+            in: [DisputeTicketStatus.OPEN, DisputeTicketStatus.UNDER_ADMIN_REVIEW],
+          },
+        },
+      });
+      if (openDisputes > 0) continue;
+
+      const activeRefunds = await prisma.refundRequest.count({
+        where: {
+          bookingId: s.bookingId,
+          refundStatus: {
+            in: [
+              MarketplaceRefundStatus.REFUND_REQUESTED,
+              MarketplaceRefundStatus.REFUND_PROCESSING,
+              MarketplaceRefundStatus.REFUND_GATEWAY_RECONCILIATION_REQUIRED,
+            ],
+          },
+        },
+      });
+      if (activeRefunds > 0) continue;
+
+      if (s.finalPartnerPayablePaise <= 0) continue;
+
+      await runSerializableTransaction(async (tx) => {
+        await tx.partnerSettlementLedger.update({
+          where: { id: s.id },
+          data: {
+            settlementStatus: MarketplaceSettlementStatus.ELIGIBLE_FOR_PAYOUT,
+          },
+        });
+        await tx.marketplaceBooking.update({
+          where: { id: s.bookingId },
+          data: {
+            settlementStatus: MarketplaceSettlementStatus.ELIGIBLE_FOR_PAYOUT,
+          },
+        });
+      });
+      releasedIds.push(s.id);
+    }
+
+    return { releasedCount: releasedIds.length, releasedSettlementIds: releasedIds };
+  }
+
+  /**
+   * Creates a PartnerPayoutRequest batching all `ELIGIBLE_FOR_PAYOUT` settlements for the partner,
+   * automatically applying FIFO offsets from any `PENDING_DEDUCTION` / `PARTIALLY_RECOVERED`
+   * `PartnerRecoveryLedger` entries (`DISPUTED_BY_PARTNER` recovery entries are paused until admin review).
+   */
+  async createPartnerPayoutRequest(
+    partnerActor: { userId: string; role: UserRole },
+    rawPayload: unknown
+  ) {
+    const input = parseZodOrThrow<ReturnType<typeof createPayoutRequestSchema.parse>>(
+      createPayoutRequestSchema,
+      rawPayload
+    );
+
+    const existingByIdempotency = await prisma.partnerPayoutRequest.findUnique({
+      where: { idempotencyKey: input.idempotencyKey },
+    });
+    if (existingByIdempotency) {
+      return existingByIdempotency;
+    }
+
+    const tracker = new LockOrderTracker();
+    const result = await runSerializableTransaction(async (tx) => {
+      tracker.acquire(LockLevel.L1_USER, 'User', partnerActor.userId);
+      const profile = await tx.partnerProfile.findUnique({
+        where: { userId: partnerActor.userId },
+      });
+      if (!profile) {
+        throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
+      tracker.acquire(
+        LockLevel.L5_PARTNER_PAYOUT_ACCOUNT,
+        'PartnerPayoutAccount',
+        input.payoutAccountId
+      );
+
+      const payoutAccount = await tx.partnerPayoutAccount.findUnique({
+        where: { id: input.payoutAccountId },
+      });
+      if (!payoutAccount || payoutAccount.partnerProfileId !== profile.id) {
+        throw new AppError('Payout account not found for this partner', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (
+        payoutAccount.verificationStatus !== PayoutAccountVerificationStatus.VERIFIED ||
+        !payoutAccount.isActive
+      ) {
+        throw new AppError('Payout account must be VERIFIED and active before requesting a payout', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+      if (payoutAccount.payoutMethod !== PayoutMethodType.UPI_VPA) {
+        throw new AppError(
+          'Only verified UPI VPA payout accounts are supported. Contact AYUVDWAR support to update legacy payout details.',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+
+      const eligibleSettlements = (
+        await tx.partnerSettlementLedger.findMany({
+          where: {
+            partnerProfileId: profile.id,
+            settlementStatus: MarketplaceSettlementStatus.ELIGIBLE_FOR_PAYOUT,
+          },
+        })
+      )
+        .filter((s) => s.finalPartnerPayablePaise > 0)
+        .sort((a, b) => a.id.localeCompare(b.id));
+
+      if (eligibleSettlements.length === 0) {
+        throw new AppError('No eligible settlements available for payout', 409, ErrorCodes.CONFLICT);
+      }
+
+      // Lock bookings at L10 then settlements at L17
+      const bookingIds = Array.from(
+        new Set(eligibleSettlements.map((s) => s.bookingId))
+      ).sort();
+      for (const bId of bookingIds) {
+        tracker.acquire(LockLevel.L10_MARKETPLACE_BOOKING, 'MarketplaceBooking', bId);
+      }
+      for (const s of eligibleSettlements) {
+        tracker.acquire(
+          LockLevel.L17_PARTNER_SETTLEMENT_LEDGER,
+          'PartnerSettlementLedger',
+          s.id
+        );
+      }
+
+      const grossEligiblePayablePaise = eligibleSettlements.reduce(
+        (sum, s) => sum + s.finalPartnerPayablePaise,
+        0
+      );
+
+      // Fetch active recovery ledgers in FIFO createdAt order (excluding DISPUTED_BY_PARTNER)
+      const activeRecoveries = (
+        await tx.partnerRecoveryLedger.findMany({
+          where: {
+            partnerProfileId: profile.id,
+            recoveryStatus: {
+              in: [
+                PartnerRecoveryStatus.PENDING_DEDUCTION,
+                PartnerRecoveryStatus.PARTIALLY_RECOVERED,
+              ],
+            },
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        })
+      ).filter((r) => r.remainingAmountPaise > 0);
+
+      let remainingGrossToOffset = grossEligiblePayablePaise;
+      const plannedDeductions: Array<{
+        recoveryLedger: Record<string, any>;
+        deductedAmountPaise: number;
+      }> = [];
+
+      for (const rec of activeRecoveries) {
+        if (remainingGrossToOffset <= 0) break;
+        const deduct = Math.min(remainingGrossToOffset, rec.remainingAmountPaise);
+        if (deduct > 0) {
+          plannedDeductions.push({ recoveryLedger: rec, deductedAmountPaise: deduct });
+          remainingGrossToOffset -= deduct;
+        }
+      }
+
+      const recoveryDeductedPaise =
+        grossEligiblePayablePaise - remainingGrossToOffset;
+      const totalNetPayablePaise = remainingGrossToOffset;
+
+      const payoutRequest = await tx.partnerPayoutRequest.create({
+        data: {
+          partnerProfileId: profile.id,
+          payoutAccountId: payoutAccount.id,
+          idempotencyKey: input.idempotencyKey,
+          grossEligiblePayablePaise,
+          recoveryDeductedPaise,
+          totalNetPayablePaise,
+          payoutStatus: PayoutRequestStatus.REQUESTED,
+          requestedByUserId: partnerActor.userId,
+        },
+      });
+      tracker.acquire(
+        LockLevel.L18_PARTNER_PAYOUT_AND_RECOVERY,
+        'PartnerPayoutRequest',
+        payoutRequest.id
+      );
+
+      for (const s of eligibleSettlements) {
+        await tx.partnerSettlementLedger.update({
+          where: { id: s.id },
+          data: {
+            payoutRequestId: payoutRequest.id,
+            settlementStatus: MarketplaceSettlementStatus.PAYOUT_INITIATED,
+          },
+        });
+        await tx.marketplaceBooking.update({
+          where: { id: s.bookingId },
+          data: {
+            settlementStatus: MarketplaceSettlementStatus.PAYOUT_INITIATED,
+          },
+        });
+      }
+
+      const createdDeductions: Record<string, any>[] = [];
+      for (const plan of plannedDeductions) {
+        const newRecovered =
+          plan.recoveryLedger.recoveredAmountPaise + plan.deductedAmountPaise;
+        const newRemaining =
+          plan.recoveryLedger.totalRecoveryAmountPaise - newRecovered;
+
+        await tx.partnerRecoveryLedger.update({
+          where: { id: plan.recoveryLedger.id },
+          data: {
+            recoveredAmountPaise: newRecovered,
+            remainingAmountPaise: newRemaining,
+            recoveryStatus:
+              newRemaining === 0
+                ? PartnerRecoveryStatus.FULLY_RECOVERED
+                : PartnerRecoveryStatus.PARTIALLY_RECOVERED,
+          },
+        });
+
+        const deductionRecord = await tx.partnerRecoveryDeduction.create({
+          data: {
+            recoveryLedgerId: plan.recoveryLedger.id,
+            payoutRequestId: payoutRequest.id,
+            deductionMethod: RecoveryDeductionMethod.PAYOUT_OFFSET,
+            deductedAmountPaise: plan.deductedAmountPaise,
+          },
+        });
+        createdDeductions.push(deductionRecord);
+      }
+
+      await auditService.record(
+        {
+          actorId: partnerActor.userId,
+          action: AuditAction.MARKETPLACE_PAYOUT_REQUESTED,
+          resourceType: 'PartnerPayoutRequest',
+          resourceId: payoutRequest.id,
+          details: {
+            partnerProfileId: profile.id,
+            grossEligiblePayablePaise,
+            recoveryDeductedPaise,
+            totalNetPayablePaise,
+            settlementCount: eligibleSettlements.length,
+            deductionCount: createdDeductions.length,
+          },
+        },
+        tx
+      );
+
+      return { payoutRequest, deductions: createdDeductions };
+    });
+
+    this.recordLockTrace(tracker);
+    return result;
+  }
+
+  /**
+   * Settles or fails a PartnerPayoutRequest.
+   * When settled:
+   * - Marks all constituent settlements and bookings `SETTLED_PAID`
+   * - Replenishes `PlatformRefundReserveAccount` (`RECOVERY_REPLENISH_CREDIT`) for any
+   *   `PAYOUT_OFFSET` recovery deductions included in this payout batch.
+   */
+  async adminSettlePayoutRequest(
+    adminActor: { userId: string; role: UserRole },
+    payoutRequestId: string,
+    rawPayload: unknown
+  ) {
+    if (
+      adminActor.role !== UserRole.SUPER_ADMIN &&
+      adminActor.role !== UserRole.FINANCE_ADMIN
+    ) {
+      throw new AppError('Only SUPER_ADMIN or FINANCE_ADMIN can settle partner payout requests', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+
+    const input = parseZodOrThrow<ReturnType<typeof adminSettlePayoutRequestSchema.parse>>(
+      adminSettlePayoutRequestSchema,
+      rawPayload
+    );
+
+    const prePayout = await prisma.partnerPayoutRequest.findUnique({
+      where: { id: payoutRequestId },
+    });
+    if (!prePayout) {
+      throw new AppError('Payout request not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    const tracker = new LockOrderTracker();
+    const settled = await runSerializableTransaction(async (tx) => {
+      tracker.acquire(LockLevel.L1_USER, 'User', adminActor.userId);
+      tracker.acquire(
+        LockLevel.L4_PARTNER_PROFILE,
+        'PartnerProfile',
+        prePayout.partnerProfileId
+      );
+
+      const settlements = (
+        await tx.partnerSettlementLedger.findMany({
+          where: { payoutRequestId },
+        })
+      ).sort((a, b) => a.id.localeCompare(b.id));
+
+      const bookingIds = Array.from(new Set(settlements.map((s) => s.bookingId))).sort();
+      for (const bId of bookingIds) {
+        tracker.acquire(LockLevel.L10_MARKETPLACE_BOOKING, 'MarketplaceBooking', bId);
+      }
+
+      const reserve = await this.getOrCreateRefundReserveAccount(tx);
+      tracker.acquire(
+        LockLevel.L14_PLATFORM_REFUND_RESERVE_ACCOUNT,
+        'PlatformRefundReserveAccount',
+        reserve.id
+      );
+
+      for (const s of settlements) {
+        tracker.acquire(
+          LockLevel.L17_PARTNER_SETTLEMENT_LEDGER,
+          'PartnerSettlementLedger',
+          s.id
+        );
+      }
+
+      const payout = await tx.partnerPayoutRequest.findUnique({
+        where: { id: payoutRequestId },
+      });
+      if (!payout) {
+        throw new AppError('Payout request not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+
+      if (
+        payout.payoutStatus !== PayoutRequestStatus.REQUESTED &&
+        payout.payoutStatus !== PayoutRequestStatus.APPROVED_PROCESSING
+      ) {
+        throw new AppError(`Cannot settle or fail payout request in terminal status ${payout.payoutStatus}`, 409, ErrorCodes.CONFLICT);
+      }
+
+      if (input.decision === 'FAIL') {
+        await this.supersedeUnpaidPayoutBatchInTx(
+          tx,
+          tracker,
+          payout,
+          input.failureReason ?? 'Payout transfer failed at bank gateway'
+        );
+        const failed = await tx.partnerPayoutRequest.update({
+          where: { id: payout.id },
+          data: {
+            payoutStatus: PayoutRequestStatus.FAILED,
+            processedByAdminUserId: adminActor.userId,
+            failureReason: input.failureReason ?? 'Payout transfer failed',
+          },
+        });
+        return failed;
+      }
+
+      // SETTLE path
+      if (payout.totalNetPayablePaise > 0 && !input.bankReferenceUtr) {
+        throw new AppError('bankReferenceUtr is required when settling a non-zero net payout', 400, ErrorCodes.VALIDATION_ERROR);
+      }
+      tracker.acquire(
+        LockLevel.L18_PARTNER_PAYOUT_AND_RECOVERY,
+        'PartnerPayoutRequest',
+        payout.id
+      );
+
+      const now = new Date();
+      const updatedPayout = await tx.partnerPayoutRequest.update({
+        where: { id: payout.id },
+        data: {
+          payoutStatus: PayoutRequestStatus.SETTLED,
+          processedByAdminUserId: adminActor.userId,
+          bankReferenceUtr:
+            input.bankReferenceUtr ?? `ZERO-NET-OFFSET-${payout.id.slice(0, 8)}`,
+          settledAt: now,
+        },
+      });
+
+      for (const s of settlements) {
+        await tx.partnerSettlementLedger.update({
+          where: { id: s.id },
+          data: {
+            settlementStatus: MarketplaceSettlementStatus.SETTLED_PAID,
+            settledAt: now,
+          },
+        });
+        await tx.marketplaceBooking.update({
+          where: { id: s.bookingId },
+          data: {
+            settlementStatus: MarketplaceSettlementStatus.SETTLED_PAID,
+          },
+        });
+      }
+
+      // Replenish PlatformRefundReserveAccount for any PAYOUT_OFFSET recovery deductions
+      const deductions = await tx.partnerRecoveryDeduction.findMany({
+        where: {
+          payoutRequestId: payout.id,
+          deductionMethod: RecoveryDeductionMethod.PAYOUT_OFFSET,
+        },
+      });
+      let currentReserve = reserve;
+      for (const ded of deductions) {
+        currentReserve = await tx.platformRefundReserveAccount.update({
+          where: { id: currentReserve.id },
+          data: {
+            availableReservePaise:
+              currentReserve.availableReservePaise + ded.deductedAmountPaise,
+            totalRecoveredFromPartnersPaise:
+              currentReserve.totalRecoveredFromPartnersPaise + ded.deductedAmountPaise,
+            updatedByAdminUserId: adminActor.userId,
+          },
+        });
+        await tx.platformRefundReserveLedger.create({
+          data: {
+            reserveAccountId: currentReserve.id,
+            entryType: ReserveLedgerEntryType.RECOVERY_REPLENISH_CREDIT,
+            amountPaise: ded.deductedAmountPaise,
+            balanceAfterAvailablePaise: currentReserve.availableReservePaise,
+            balanceAfterLockedPaise: currentReserve.lockedPendingRefundPaise,
+            referenceRecoveryDeductionId: ded.id,
+            initiatedByAdminUserId: adminActor.userId,
+            reason: `Reserve replenished via payout recovery deduction ${ded.id}`,
+          },
+        });
+      }
+
+      await auditService.record(
+        {
+          actorId: adminActor.userId,
+          action: AuditAction.MARKETPLACE_PAYOUT_SETTLED,
+          resourceType: 'PartnerPayoutRequest',
+          resourceId: updatedPayout.id,
+          details: {
+            partnerProfileId: updatedPayout.partnerProfileId,
+            grossEligiblePayablePaise: updatedPayout.grossEligiblePayablePaise,
+            recoveryDeductedPaise: updatedPayout.recoveryDeductedPaise,
+            totalNetPayablePaise: updatedPayout.totalNetPayablePaise,
+            bankReferenceUtr: updatedPayout.bankReferenceUtr,
+          },
+        },
+        tx
+      );
+
+      return updatedPayout;
+    });
+
+    this.recordLockTrace(tracker);
+    return settled;
+  }
+
+  // ==========================================================================
+  // 14. POST-PAYOUT PARTNER RECOVERY DISPUTE, DIRECT REPAYMENT & ADMIN WAIVER
+  // ==========================================================================
+
+  async partnerDisputeRecoveryLedger(
+    partnerActor: { userId: string; role: UserRole },
+    recoveryLedgerId: string,
+    rawPayload: unknown
+  ) {
+    const input = parseZodOrThrow<ReturnType<typeof partnerDisputeRecoverySchema.parse>>(
+      partnerDisputeRecoverySchema,
+      rawPayload
+    );
+
+    const tracker = new LockOrderTracker();
+    const updated = await runSerializableTransaction(async (tx) => {
+      tracker.acquire(LockLevel.L1_USER, 'User', partnerActor.userId);
+      const profile = await tx.partnerProfile.findUnique({
+        where: { userId: partnerActor.userId },
+      });
+      if (!profile) {
+        throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', profile.id);
+      tracker.acquire(
+        LockLevel.L18_PARTNER_PAYOUT_AND_RECOVERY,
+        'PartnerRecoveryLedger',
+        recoveryLedgerId
+      );
+
+      const rec = await tx.partnerRecoveryLedger.findUnique({
+        where: { id: recoveryLedgerId },
+      });
+      if (!rec || rec.partnerProfileId !== profile.id) {
+        throw new AppError('Partner recovery ledger not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (
+        rec.recoveryStatus !== PartnerRecoveryStatus.PENDING_DEDUCTION &&
+        rec.recoveryStatus !== PartnerRecoveryStatus.PARTIALLY_RECOVERED
+      ) {
+        throw new AppError(`Cannot dispute recovery ledger in status ${rec.recoveryStatus}`, 409, ErrorCodes.CONFLICT);
+      }
+
+      return tx.partnerRecoveryLedger.update({
+        where: { id: recoveryLedgerId },
+        data: {
+          recoveryStatus: PartnerRecoveryStatus.DISPUTED_BY_PARTNER,
+          partnerDisputeReason: input.disputeReason,
+          disputedAt: new Date(),
+        },
+      });
+    });
+    this.recordLockTrace(tracker);
+    return updated;
+  }
+
+  async adminResolveRecoveryLedger(
+    adminActor: { userId: string; role: UserRole },
+    recoveryLedgerId: string,
+    rawPayload: unknown
+  ) {
+    if (
+      adminActor.role !== UserRole.SUPER_ADMIN &&
+      adminActor.role !== UserRole.FINANCE_ADMIN
+    ) {
+      throw new AppError('Only SUPER_ADMIN or FINANCE_ADMIN can resolve partner recovery ledgers', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+
+    const input = parseZodOrThrow<ReturnType<typeof adminResolveRecoverySchema.parse>>(
+      adminResolveRecoverySchema,
+      rawPayload
+    );
+
+    const tracker = new LockOrderTracker();
+    const resolved = await runSerializableTransaction(async (tx) => {
+      tracker.acquire(LockLevel.L1_USER, 'User', adminActor.userId);
+      const reserve = await this.getOrCreateRefundReserveAccount(tx);
+      tracker.acquire(
+        LockLevel.L14_PLATFORM_REFUND_RESERVE_ACCOUNT,
+        'PlatformRefundReserveAccount',
+        reserve.id
+      );
+      tracker.acquire(
+        LockLevel.L18_PARTNER_PAYOUT_AND_RECOVERY,
+        'PartnerRecoveryLedger',
+        recoveryLedgerId
+      );
+
+      const rec = await tx.partnerRecoveryLedger.findUnique({
+        where: { id: recoveryLedgerId },
+      });
+      if (!rec) {
+        throw new AppError('Partner recovery ledger not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+
+      const now = new Date();
+
+      if (input.action === 'UPHOLD_RECOVERY') {
+        return tx.partnerRecoveryLedger.update({
+          where: { id: rec.id },
+          data: {
+            recoveryStatus:
+              rec.recoveredAmountPaise > 0
+                ? PartnerRecoveryStatus.PARTIALLY_RECOVERED
+                : PartnerRecoveryStatus.PENDING_DEDUCTION,
+            disputeReviewedByAdminUserId: adminActor.userId,
+            disputeResolutionNotes: input.reason,
+            disputeResolvedAt: now,
+          },
+        });
+      }
+
+      if (input.action === 'RECORD_DIRECT_REPAYMENT') {
+        if (!input.directRepaymentUtr) {
+          throw new AppError('directRepaymentUtr is required for RECORD_DIRECT_REPAYMENT', 400, ErrorCodes.VALIDATION_ERROR);
+        }
+        const repayAmount = input.amountPaise ?? rec.remainingAmountPaise;
+        if (repayAmount <= 0 || repayAmount > rec.remainingAmountPaise) {
+          throw new AppError(`Direct repayment amount (${repayAmount}) must be between 1 and ${rec.remainingAmountPaise} paise`, 400, ErrorCodes.VALIDATION_ERROR);
+        }
+
+        const deduction = await tx.partnerRecoveryDeduction.create({
+          data: {
+            recoveryLedgerId: rec.id,
+            deductionMethod: RecoveryDeductionMethod.DIRECT_BANK_REPAYMENT,
+            deductedAmountPaise: repayAmount,
+            directRepaymentUtr: input.directRepaymentUtr,
+            recordedByAdminUserId: adminActor.userId,
+          },
+        });
+
+        const updatedReserve = await tx.platformRefundReserveAccount.update({
+          where: { id: reserve.id },
+          data: {
+            availableReservePaise: reserve.availableReservePaise + repayAmount,
+            totalRecoveredFromPartnersPaise:
+              reserve.totalRecoveredFromPartnersPaise + repayAmount,
+            updatedByAdminUserId: adminActor.userId,
+          },
+        });
+        await tx.platformRefundReserveLedger.create({
+          data: {
+            reserveAccountId: reserve.id,
+            entryType: ReserveLedgerEntryType.RECOVERY_REPLENISH_CREDIT,
+            amountPaise: repayAmount,
+            balanceAfterAvailablePaise: updatedReserve.availableReservePaise,
+            balanceAfterLockedPaise: updatedReserve.lockedPendingRefundPaise,
+            referenceRecoveryDeductionId: deduction.id,
+            bankTreasuryReferenceUtr: input.directRepaymentUtr,
+            initiatedByAdminUserId: adminActor.userId,
+            reason: input.reason,
+          },
+        });
+
+        const newRecovered = rec.recoveredAmountPaise + repayAmount;
+        const newRemaining = rec.totalRecoveryAmountPaise - newRecovered;
+
+        return tx.partnerRecoveryLedger.update({
+          where: { id: rec.id },
+          data: {
+            recoveredAmountPaise: newRecovered,
+            remainingAmountPaise: newRemaining,
+            recoveryStatus:
+              newRemaining === 0
+                ? PartnerRecoveryStatus.SETTLED_DIRECT_REPAYMENT
+                : PartnerRecoveryStatus.PARTIALLY_RECOVERED,
+          },
+        });
+      }
+
+      if (input.action === 'WAIVE_RECOVERY') {
+        if (rec.remainingAmountPaise >= DUAL_CONTROL_HIGH_VALUE_THRESHOLD_PAISE) {
+          if (
+            !input.secondApproverAdminUserId ||
+            input.secondApproverAdminUserId === adminActor.userId
+          ) {
+            throw new AppError(
+              'Recovery waiver >= 500,000 paise (₹5,000) requires a distinct secondApproverAdminUserId (Dual Control)',
+              400,
+              ErrorCodes.VALIDATION_ERROR
+            );
+          }
+        }
+
+        const waiveAmount = rec.remainingAmountPaise;
+        if (waiveAmount <= 0) {
+          throw new AppError('No remaining balance to waive on this recovery ledger', 409, ErrorCodes.CONFLICT);
+        }
+
+        await tx.partnerRecoveryDeduction.create({
+          data: {
+            recoveryLedgerId: rec.id,
+            deductionMethod: RecoveryDeductionMethod.ADMIN_WAIVER,
+            deductedAmountPaise: waiveAmount,
+            recordedByAdminUserId: adminActor.userId,
+          },
+        });
+
+        return tx.partnerRecoveryLedger.update({
+          where: { id: rec.id },
+          data: {
+            recoveredAmountPaise: rec.totalRecoveryAmountPaise,
+            remainingAmountPaise: 0,
+            recoveryStatus: PartnerRecoveryStatus.WAIVED_BY_ADMIN,
+            waivedByAdminUserId: adminActor.userId,
+            waiverSecondApproverUserId: input.secondApproverAdminUserId ?? null,
+            waiverReason: input.reason,
+            waivedAt: now,
+          },
+        });
+      }
+
+      throw new AppError('Unsupported recovery resolution action', 400, ErrorCodes.VALIDATION_ERROR);
+    });
+    this.recordLockTrace(tracker);
+    return resolved;
+  }
+
+  // ==========================================================================
+  // 15. SERVICE DISPUTE TICKETS & UNPAID PAYOUT BATCH AUTO-SUPERSEDE
+  // ==========================================================================
+
+  /**
+   * Opens a ServiceDisputeTicket on a booking.
+   * If the booking's settlement is currently in `HELD_DISPUTE_WINDOW`, `ELIGIBLE_FOR_PAYOUT`, or
+   * `PAYOUT_INITIATED` (attached to an unpaid payout batch), it automatically supersedes the unpaid
+   * payout batch and holds the settlement in `HELD_DISPUTE_WINDOW`.
+   */
+  async createServiceDisputeTicket(
+    actor: { userId: string; role: UserRole },
+    bookingId: string,
+    rawPayload: unknown
+  ) {
+    const input = parseZodOrThrow<ReturnType<typeof createDisputeTicketSchema.parse>>(
+      createDisputeTicketSchema,
+      rawPayload
+    );
+
+    const preBooking = await prisma.marketplaceBooking.findUnique({ where: { id: bookingId } });
+    if (!preBooking) {
+      throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    const tracker = new LockOrderTracker();
+    const result = await runSerializableTransaction(async (tx) => {
+      tracker.acquire(LockLevel.L1_USER, 'User', actor.userId);
+      tracker.acquire(
+        LockLevel.L4_PARTNER_PROFILE,
+        'PartnerProfile',
+        preBooking.partnerProfileId
+      );
+      tracker.acquire(LockLevel.L10_MARKETPLACE_BOOKING, 'MarketplaceBooking', bookingId);
+
+      const booking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
+      const partner = await tx.partnerProfile.findUnique({
+        where: { id: preBooking.partnerProfileId },
+      });
+      if (!booking || !partner) {
+        throw new AppError('Booking or partner not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+
+      const isPatientOwner = booking.bookedByUserId === actor.userId;
+      const isPartnerOwner = partner.userId === actor.userId;
+      const isAdmin =
+        actor.role === UserRole.SUPER_ADMIN ||
+        actor.role === UserRole.OPERATIONS_ADMIN ||
+        actor.role === UserRole.CLINICAL_ADMIN ||
+        actor.role === UserRole.SUPPORT_ADMIN;
+
+      if (!isPatientOwner && !isPartnerOwner && !isAdmin) {
+        throw new AppError('Only the patient, assigned partner, or an authorized admin can open a dispute ticket', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+
+      const settlement = await tx.partnerSettlementLedger.findUnique({
+        where: { bookingId: booking.id },
+      });
+      let supersededPayoutRequestId: string | null = null;
+
+      if (settlement) {
+        tracker.acquire(
+          LockLevel.L17_PARTNER_SETTLEMENT_LEDGER,
+          'PartnerSettlementLedger',
+          settlement.id
+        );
+
+        if (
+          settlement.payoutRequestId &&
+          settlement.settlementStatus === MarketplaceSettlementStatus.PAYOUT_INITIATED
+        ) {
+          const payoutReq = await tx.partnerPayoutRequest.findUnique({
+            where: { id: settlement.payoutRequestId },
+          });
+          if (
+            payoutReq &&
+            (payoutReq.payoutStatus === PayoutRequestStatus.REQUESTED ||
+              payoutReq.payoutStatus === PayoutRequestStatus.APPROVED_PROCESSING)
+          ) {
+            await this.supersedeUnpaidPayoutBatchInTx(
+              tx,
+              tracker,
+              payoutReq,
+              `Auto-superseded because booking ${booking.id} entered DISPUTED status before payout settlement`
+            );
+            supersededPayoutRequestId = payoutReq.id;
+          }
+        }
+
+        if (settlement.settlementStatus !== MarketplaceSettlementStatus.SETTLED_PAID) {
+          await tx.partnerSettlementLedger.update({
+            where: { id: settlement.id },
+            data: {
+              settlementStatus: MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW,
+              payoutRequestId: null,
+            },
+          });
+        }
+      }
+
+      const updatedBooking = await tx.marketplaceBooking.update({
+        where: { id: booking.id },
+        data: {
+          bookingStatus: MarketplaceBookingStatus.DISPUTED,
+          ...(booking.settlementStatus !== MarketplaceSettlementStatus.SETTLED_PAID
+            ? { settlementStatus: MarketplaceSettlementStatus.HELD_DISPUTE_WINDOW }
+            : {}),
+        },
+      });
+
+      const ticket = await tx.serviceDisputeTicket.create({
+        data: {
+          bookingId: booking.id,
+          raisedByUserId: actor.userId,
+          category: input.category,
+          descriptionEncrypted: encryptFieldAes256Gcm(input.description),
+          status: DisputeTicketStatus.OPEN,
+        },
+      });
+
+      await auditService.record(
+        {
+          actorId: actor.userId,
+          action: AuditAction.MARKETPLACE_DISPUTE_OPENED,
+          resourceType: 'ServiceDisputeTicket',
+          resourceId: ticket.id,
+          details: {
+            bookingId: booking.id,
+            category: ticket.category,
+            supersededPayoutRequestId,
+          },
+        },
+        tx
+      );
+
+      return {
+        ticket,
+        booking: updatedBooking,
+        supersededPayoutRequestId,
+      };
+    });
+
+    this.recordLockTrace(tracker);
+    return {
+      ticket: result.ticket,
+      booking: this.sanitizeBooking(result.booking, { viewerRole: actor.role }),
+      supersededPayoutRequestId: result.supersededPayoutRequestId,
+      supersededPayoutIds: result.supersededPayoutRequestId
+        ? [result.supersededPayoutRequestId]
+        : [],
+    };
+  }
+
+  async adminResolveDisputeTicket(
+    adminActor: { userId: string; role: UserRole },
+    ticketId: string,
+    rawPayload: unknown
+  ) {
+    const allowedRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.SUPPORT_ADMIN,
+    ]);
+    if (!allowedRoles.has(adminActor.role)) {
+      throw new AppError('Not authorized to resolve service dispute tickets', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+    }
+
+    const input = parseZodOrThrow<ReturnType<typeof adminResolveDisputeTicketSchema.parse>>(
+      adminResolveDisputeTicketSchema,
+      rawPayload
+    );
+
+    const updated = await runSerializableTransaction(async (tx) => {
+      const ticket = await tx.serviceDisputeTicket.findUnique({ where: { id: ticketId } });
+      if (!ticket) {
+        throw new AppError('Dispute ticket not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+
+      const resolvedTicket = await tx.serviceDisputeTicket.update({
+        where: { id: ticketId },
+        data: {
+          status: input.status,
+          resolvedByAdminUserId: adminActor.userId,
+          resolutionNotes: input.resolutionNotes,
+          resolvedAt: new Date(),
+        },
+      });
+
+      if (input.status === DisputeTicketStatus.RESOLVED_PARTNER_FAVOR) {
+        const settlement = await tx.partnerSettlementLedger.findUnique({
+          where: { bookingId: ticket.bookingId },
+        });
+        if (
+          settlement &&
+          settlement.settlementStatus !== MarketplaceSettlementStatus.SETTLED_PAID
+        ) {
+          await tx.partnerSettlementLedger.update({
+            where: { id: settlement.id },
+            data: {
+              settlementStatus: MarketplaceSettlementStatus.ELIGIBLE_FOR_PAYOUT,
+            },
+          });
+          await tx.marketplaceBooking.update({
+            where: { id: ticket.bookingId },
+            data: {
+              bookingStatus: MarketplaceBookingStatus.COMPLETED,
+              settlementStatus: MarketplaceSettlementStatus.ELIGIBLE_FOR_PAYOUT,
+            },
+          });
+        }
+      }
+
+      return resolvedTicket;
+    });
+    return updated;
+  }
+
+  /**
+   * Verifies `ON DELETE RESTRICT` referential integrity by attempting a database delete
+   * and converting Prisma `P2003` foreign key errors into `409 Conflict`.
+   */
+  async attemptDeleteProtectedEntity(
+    entityType: 'PartnerProfile' | 'PartnerServiceCatalog' | 'MarketplaceBooking',
+    id: string
+  ) {
+    try {
+      if (entityType === 'PartnerProfile') {
+        return await prisma.partnerProfile.delete({ where: { id } });
+      }
+      if (entityType === 'PartnerServiceCatalog') {
+        return await prisma.partnerServiceCatalog.delete({ where: { id } });
+      }
+      return await prisma.marketplaceBooking.delete({ where: { id } });
+    } catch (err) {
+      if (isPrismaForeignKeyConstraintError(err)) {
+        throw new AppError(`ON DELETE RESTRICT: Cannot delete ${entityType} (${id}) because dependent marketplace financial or clinical records reference it`, 409, ErrorCodes.CONFLICT);
+      }
+      throw err;
+    }
+  }
+
+  // ==========================================================================
+  // 14. ADDITIVE PATIENT, PARTNER & ADMIN WORKSPACE QUERIES (DAY 2)
+  // ==========================================================================
+
+  /**
+   * Grants or updates the patient's MARKETPLACE_SERVICE_DELIVERY consent so that
+   * authenticated patients can book verified marketplace partners directly from Android.
+   */
+  async upsertPatientMarketplaceConsent(
+    patientActor: { userId: string; role: UserRole },
+    rawPayload?: unknown
+  ) {
+    if (patientActor.role !== UserRole.PATIENT) {
+      throw new AppError(
+        'Only authenticated PATIENT accounts can grant marketplace service delivery consent',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const body =
+      rawPayload && typeof rawPayload === 'object'
+        ? (rawPayload as Record<string, unknown>)
+        : {};
+    const isGranted = body.isGranted === undefined ? true : Boolean(body.isGranted);
+    const consentVersion =
+      typeof body.consentVersion === 'string' && body.consentVersion.trim().length > 0
+        ? body.consentVersion.trim().slice(0, 32)
+        : '1.0';
+
+    const tracker = new LockOrderTracker();
+    const saved = await runSerializableTransaction(async (tx) => {
+      tracker.acquire(LockLevel.L1_USER, 'User', patientActor.userId);
+      let patient = await tx.patient.findUnique({
+        where: { userId: patientActor.userId },
+      });
+
+      if (!patient) {
+        const userRecord = await tx.user.findUnique({
+          where: { id: patientActor.userId },
+        });
+        patient = await tx.patient.create({
+          data: {
+            patientId: `NTA-2026-${Math.floor(100000 + Math.random() * 899999)}`,
+            userId: patientActor.userId,
+            fullName: userRecord?.fullName || 'AYUVDWAR Patient',
+            city: 'Todabhim',
+            state: 'Rajasthan',
+            pincode: '321611',
+          },
+        });
+      }
+      tracker.acquire(LockLevel.L2_PATIENT, 'Patient', patient.id);
+
+      const now = new Date();
+      const existingConsent = await tx.patientConsent.findUnique({
+        where: {
+          patientUserId_purpose: {
+            patientUserId: patientActor.userId,
+            purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+          },
+        },
+      });
+
+      const consentRecord = await tx.patientConsent.upsert({
+        where: {
+          patientUserId_purpose: {
+            patientUserId: patientActor.userId,
+            purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+          },
+        },
+        create: {
+          patientUserId: patientActor.userId,
+          patientProfileId: patient.id,
+          purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+          isGranted,
+          consentVersion,
+          grantedAt: isGranted ? now : null,
+          revokedAt: isGranted ? null : now,
+        },
+        update: {
+          patientProfileId: patient.id,
+          isGranted,
+          consentVersion,
+          grantedAt: isGranted ? now : existingConsent?.grantedAt ?? null,
+          revokedAt: isGranted ? null : now,
+        },
+      });
+
+      tracker.acquire(LockLevel.L3_PATIENT_CONSENT, 'PatientConsent', consentRecord.id);
+
+      await auditService.record(
+        {
+          actorId: patientActor.userId,
+          action: isGranted ? AuditAction.PATIENT_CONSENT_GRANTED : AuditAction.PATIENT_CONSENT_REVOKED,
+          resourceType: 'PatientConsent',
+          resourceId: consentRecord.id,
+          details: {
+            purpose: ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY,
+            isGranted,
+            consentVersion,
+          },
+        },
+        tx
+      );
+
+      return consentRecord;
+    });
+
+    this.recordLockTrace(tracker);
+    return saved;
+  }
+
+  /**
+   * Lists the authenticated patient's own marketplace bookings with sanitized details,
+   * partner display info, service title, latest payment record, and patient-only completion OTP.
+   */
+  async listPatientMarketplaceBookings(patientActor: { userId: string; role: UserRole }) {
+    if (patientActor.role !== UserRole.PATIENT) {
+      throw new AppError(
+        'Only authenticated PATIENT accounts can list their marketplace bookings',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const bookings = await prisma.marketplaceBooking.findMany({
+      where: { bookedByUserId: patientActor.userId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (bookings.length === 0) {
+      return { items: [] };
+    }
+
+    const bookingIds = bookings.map((b: Record<string, any>) => String(b.id));
+    const partnerProfileIds = Array.from(
+      new Set(bookings.map((b: Record<string, any>) => String(b.partnerProfileId)).filter(Boolean))
+    );
+    const serviceCatalogIds = Array.from(
+      new Set(bookings.map((b: Record<string, any>) => String(b.serviceCatalogId)).filter(Boolean))
+    );
+
+    // Wave 1 (max 3 concurrent DB queries to respect connection limits)
+    const [partnersList, servicesList, paymentsList] = await Promise.all([
+      prisma.partnerProfile.findMany({
+        where: { id: { in: partnerProfileIds } },
+      }),
+      prisma.partnerServiceCatalog.findMany({
+        where: { id: { in: serviceCatalogIds } },
+      }),
+      prisma.paymentLedgerEntry.findMany({
+        where: { bookingId: { in: bookingIds } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    // Wave 2 (max 2 concurrent DB queries)
+    const [refundsList, disputesList] = await Promise.all([
+      prisma.refundRequest.findMany({
+        where: { bookingId: { in: bookingIds } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.serviceDisputeTicket.findMany({
+        where: { bookingId: { in: bookingIds } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const partnerById = new Map<string, Record<string, any>>(
+      partnersList.map((p: Record<string, any>) => [String(p.id), p])
+    );
+    const serviceById = new Map<string, Record<string, any>>(
+      servicesList.map((s: Record<string, any>) => [String(s.id), s])
+    );
+    const latestPaymentByBookingId = new Map<string, Record<string, any>>();
+    for (const p of paymentsList) {
+      const bId = String(p.bookingId);
+      if (!latestPaymentByBookingId.has(bId)) {
+        latestPaymentByBookingId.set(bId, p);
+      }
+    }
+    const latestRefundByBookingId = new Map<string, Record<string, any>>();
+    for (const r of refundsList) {
+      const bId = String(r.bookingId);
+      if (!latestRefundByBookingId.has(bId)) {
+        latestRefundByBookingId.set(bId, r);
+      }
+    }
+    const latestDisputeByBookingId = new Map<string, Record<string, any>>();
+    for (const d of disputesList) {
+      const bId = String(d.bookingId);
+      if (!latestDisputeByBookingId.has(bId)) {
+        latestDisputeByBookingId.set(bId, d);
+      }
+    }
+
+    const items: Array<Record<string, any>> = [];
+    for (const b of bookings) {
+      const sanitized = this.sanitizeBooking(b, {
+        viewerRole: patientActor.role,
+        isPatientOwner: true,
+      });
+      const partner = partnerById.get(String(b.partnerProfileId));
+      const service = serviceById.get(String(b.serviceCatalogId));
+      const latestPayment = latestPaymentByBookingId.get(String(b.id)) ?? null;
+      const latestRefund = latestRefundByBookingId.get(String(b.id)) ?? null;
+      const latestDisputeRow = latestDisputeByBookingId.get(String(b.id)) ?? null;
+
+      items.push({
+        ...sanitized,
+        partnerSummary: partner
+          ? {
+              id: partner.id,
+              displayName: partner.displayName,
+              partnerCategory: partner.partnerCategory,
+              verificationStatus: partner.verificationStatus,
+              serviceCity: partner.serviceCity,
+              servicePincode: partner.servicePincode,
+            }
+          : null,
+        serviceSummary: service
+          ? {
+              id: service.id,
+              serviceCode: service.serviceCode,
+              serviceNameEn: service.serviceNameEn,
+              serviceNameHi: service.serviceNameHi,
+              deliveryMode: service.deliveryMode,
+              durationMinutes: service.durationMinutes,
+            }
+          : null,
+        latestPayment,
+        latestRefund,
+        latestDispute: latestDisputeRow
+          ? {
+              id: latestDisputeRow.id,
+              category: latestDisputeRow.category,
+              status: latestDisputeRow.status,
+              resolutionNotes: latestDisputeRow.resolutionNotes,
+            }
+          : null,
+      });
+    }
+
+    return { items };
+  }
+
+  /**
+   * Returns the authenticated partner's own workspace: profile, masked payout accounts,
+   * service catalog items, availability slots, assigned bookings (strictly sanitized so
+   * patient completion OTP is NEVER exposed to partner), settlements, payout requests,
+   * and recovery ledgers.
+   */
+  async getPartnerWorkspaceOverview(partnerActor: { userId: string; role: UserRole }) {
+    if (!PARTNER_USER_ROLES.has(partnerActor.role)) {
+      throw new AppError(
+        `Role ${partnerActor.role} is not eligible for Partner Marketplace console access`,
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const profile = await prisma.partnerProfile.findUnique({
+      where: { userId: partnerActor.userId },
+    });
+    if (!profile) {
+      return {
+        profile: null,
+        payoutAccounts: [],
+        services: [],
+        availabilitySlots: [],
+        bookings: [],
+        settlements: [],
+        payoutRequests: [],
+        recoveries: [],
+      };
+    }
+
+    // Bounded concurrency waves (max 4 concurrent queries per wave)
+    const [rawPayoutAccounts, services, availabilitySlots, rawBookings] = await Promise.all([
+      prisma.partnerPayoutAccount.findMany({
+        where: { partnerProfileId: profile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.partnerServiceCatalog.findMany({
+        where: { partnerProfileId: profile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.partnerAvailabilitySlot.findMany({
+        where: { partnerProfileId: profile.id },
+        orderBy: { slotStartTime: 'asc' },
+      }),
+      prisma.marketplaceBooking.findMany({
+        where: { partnerProfileId: profile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const [settlements, payoutRequests, recoveries] = await Promise.all([
+      prisma.partnerSettlementLedger.findMany({
+        where: { partnerProfileId: profile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.partnerPayoutRequest.findMany({
+        where: { partnerProfileId: profile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.partnerRecoveryLedger.findMany({
+        where: { partnerProfileId: profile.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const serviceMap = new Map<string, Record<string, any>>(
+      services.map((s: Record<string, any>) => [String(s.id), s])
+    );
+    const sanitizedBookings = rawBookings.map((b: Record<string, any>) => {
+      const clean = this.sanitizeBooking(b, {
+        viewerRole: partnerActor.role,
+        isPatientOwner: false,
+      });
+      // Authorize delivery address for home-visit/delivery modes only when booking is confirmed or active
+      const authorizedStatusesForAddress = new Set<MarketplaceBookingStatus>([
+        MarketplaceBookingStatus.CONFIRMED,
+        MarketplaceBookingStatus.PARTNER_ACCEPTED,
+        MarketplaceBookingStatus.IN_PROGRESS,
+        MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
+      ]);
+      if (!authorizedStatusesForAddress.has(b.bookingStatus)) {
+        delete clean.patientAddress;
+        delete clean.clinicalNotes;
+      }
+      const svc = serviceMap.get(String(b.serviceCatalogId));
+      return {
+        ...clean,
+        serviceSummary: svc
+          ? {
+              id: svc.id,
+              serviceCode: svc.serviceCode,
+              serviceNameEn: svc.serviceNameEn,
+              serviceNameHi: svc.serviceNameHi,
+              deliveryMode: svc.deliveryMode,
+              durationMinutes: svc.durationMinutes,
+            }
+          : null,
+      };
+    });
+
+    return {
+      profile: this.sanitizePartnerProfile(profile, partnerActor.role),
+      weeklySchedule: profile.weeklyScheduleJson ? JSON.parse(profile.weeklyScheduleJson) : null,
+      payoutAccounts: rawPayoutAccounts.map((acc: Record<string, any>) =>
+        this.sanitizePayoutAccount(acc)
+      ),
+      services,
+      availabilitySlots,
+      bookings: sanitizedBookings,
+      settlements,
+      payoutRequests,
+      recoveries,
+    };
+  }
+
+  /**
+   * Role-restricted Admin Marketplace Operations overview for the Admin Web Dashboard.
+   * Strictly enforces the FINANCE_ADMIN clinical firewall (FINANCE_ADMIN never receives
+   * clinicalNotes or patientAddress) and restricts operational/clinical queues by role.
+   */
+  async getAdminMarketplaceOverview(adminActor: { userId: string; role: UserRole }) {
+    const allowedAdminRoles = new Set<UserRole>([
+      UserRole.SUPER_ADMIN,
+      UserRole.OPERATIONS_ADMIN,
+      UserRole.CLINICAL_ADMIN,
+      UserRole.FINANCE_ADMIN,
+      UserRole.SUPPORT_ADMIN,
+    ]);
+    if (!allowedAdminRoles.has(adminActor.role)) {
+      throw new AppError(
+        'Not authorized to access admin marketplace operations overview',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+
+    const canVerifyPartnersAndServices =
+      adminActor.role === UserRole.SUPER_ADMIN ||
+      adminActor.role === UserRole.OPERATIONS_ADMIN ||
+      adminActor.role === UserRole.CLINICAL_ADMIN;
+
+    const canManageFinance =
+      adminActor.role === UserRole.SUPER_ADMIN || adminActor.role === UserRole.FINANCE_ADMIN;
+
+    // Bounded concurrency waves (max 4 concurrent queries per wave to protect DB pool)
+    const [rawPartners, rawPayoutAccounts, rawServices, rawBookings] = await Promise.all([
+      prisma.partnerProfile.findMany({ orderBy: { createdAt: 'desc' } }),
+      canManageFinance
+        ? prisma.partnerPayoutAccount.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canVerifyPartnersAndServices
+        ? prisma.partnerServiceCatalog.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      prisma.marketplaceBooking.findMany({ orderBy: { createdAt: 'desc' } }),
+    ]);
+
+    const [rawPayments, rawRefunds, rawSettlements, rawPayoutRequests] = await Promise.all([
+      canManageFinance
+        ? prisma.paymentLedgerEntry.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canManageFinance
+        ? prisma.refundRequest.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canManageFinance
+        ? prisma.partnerSettlementLedger.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canManageFinance
+        ? prisma.partnerPayoutRequest.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+    ]);
+
+    const [rawRecoveries, rawDisputes, reserveAccount] = await Promise.all([
+      canManageFinance
+        ? prisma.partnerRecoveryLedger.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canVerifyPartnersAndServices || adminActor.role === UserRole.SUPPORT_ADMIN
+        ? prisma.serviceDisputeTicket.findMany({ orderBy: { createdAt: 'desc' } })
+        : Promise.resolve([]),
+      canManageFinance
+        ? prisma.platformRefundReserveAccount.findUnique({
+            where: { reserveAccountCode: 'PRIMARY_RESERVE' },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    return {
+      roleCapabilities: {
+        role: adminActor.role,
+        canVerifyPartnersAndServices,
+        canManageFinance,
+        canResolveDisputes:
+          canVerifyPartnersAndServices || adminActor.role === UserRole.SUPPORT_ADMIN,
+      },
+      partners: rawPartners.map((p: Record<string, any>) =>
+        this.sanitizePartnerProfile(p, adminActor.role)
+      ),
+      payoutAccounts: canManageFinance
+        ? rawPayoutAccounts.map((acc: Record<string, any>) => this.sanitizePayoutAccount(acc))
+        : [],
+      services: canVerifyPartnersAndServices ? rawServices : [],
+      bookings: rawBookings.map((b: Record<string, any>) =>
+        this.sanitizeBooking(b, {
+          viewerRole: adminActor.role,
+          isPatientOwner: false,
+        })
+      ),
+      payments: rawPayments,
+      refunds: rawRefunds,
+      settlements: rawSettlements,
+      payoutRequests: rawPayoutRequests,
+      recoveries: rawRecoveries,
+      disputes: rawDisputes.map((d: Record<string, any>) => ({
+        id: d.id,
+        bookingId: d.bookingId,
+        raisedByUserId: d.raisedByUserId,
+        category: d.category,
+        status: d.status,
+        resolutionNotes: d.resolutionNotes,
+        resolvedByAdminUserId: d.resolvedByAdminUserId,
+        createdAt: d.createdAt,
+        resolvedAt: d.resolvedAt,
+      })),
+      reserveAccount: reserveAccount ?? {
+        reserveAccountCode: 'PRIMARY_RESERVE',
+        availableBalancePaise: 0,
+        totalFundedPaise: 0,
+        totalUtilizedPaise: 0,
+      },
+    };
+  }
+}
+
+export const marketplaceService = new MarketplaceService();
+
