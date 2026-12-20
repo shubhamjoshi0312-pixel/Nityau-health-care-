@@ -115,3 +115,28 @@ The consultation intent expiry and the live doctor ring deadline are separate fi
   the inbox. Until that worker and trusted payment confirmation are implemented, this
   fallback is not a guaranteed real-time timeout and no paid consultation should be
   advertised as fully operational.
+
+
+## Verified continuation audit — 2026-12-20
+
+### Media token least-privilege correction
+- The consultation token now restricts publishing sources by the persisted consultation mode:
+  - `AUDIO`: microphone only.
+  - `VIDEO`: camera and microphone.
+- `canPublishData` remains explicitly false and the token remains short-lived.
+- Automated unit coverage asserts the exact source allow-list for both modes.
+- This is a server-side permission boundary; client-side hiding of a camera button is not a security control.
+
+### Release blockers confirmed in repository
+- Website `package.json` does not yet include `livekit-client`; no browser call screen can be considered implemented.
+- Android SDK dependency and manifest declarations exist, but a user-consented runtime permission flow and actual room UI/track lifecycle still need implementation and device testing.
+- The consultation request endpoint currently creates a `PAYMENT_PENDING` intent and explicitly does not initiate payment or doctor ringing. A verified payment adapter, UTR/manual Finance workflow (if selected for this product), authoritative authorization/capture state transition, reconciliation and refund/void handling are not implemented in this consultation module.
+- The doctor ring transition must never be enabled by client input or a submitted UTR alone. It must follow server-side Finance/provider verification and an atomic ledger/event/outbox transaction.
+- Outbox delivery code currently writes patient in-app inbox notifications. No deployed scheduled worker or confirmed doctor-side delivery channel is present; therefore delivery is not yet continuously active.
+- LiveKit webhook/token foundations do not equal a complete call experience. Browser/Android connection, participant track subscription, reconnect, call-end UX, consent and two-device QA remain release gates.
+
+### Current verification boundary
+- Website CI passed on commit `412344d016a3b2bd93523f6b2449ea77361d028b`.
+- Backend CI was running automated tests at the last check; final conclusion not yet available.
+- Android workflow was pending with no job created at the last check; APK build is not verified for this commit.
+- Keep this PR Draft and do not deploy or apply its migrations until the release gates and explicit approval are satisfied.
