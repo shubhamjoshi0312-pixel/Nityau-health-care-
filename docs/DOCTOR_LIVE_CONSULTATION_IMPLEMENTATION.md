@@ -161,3 +161,17 @@ A follow-up review compared the consultation payment schema with the existing Ma
 - Do not add a payment destination, accept UTRs, transition consultations to `RINGING`, or mark payments captured until the official collection destination and cross-workflow duplicate-UTR design are approved and covered by transactional tests.
 
 Required implementation sequence before enabling collection: establish the approved collection destination; implement database-enforced global UTR uniqueness; record patient submitter and Finance verifier audit identity; atomically validate amount/currency/consultation and handle duplicate/replay/late-payment races; write balanced 5% commission and doctor-earning ledger entries; enqueue in-app notifications; and test rejection, expiry, cancellation, refund, and idempotent verification. No SMS notifications are part of this workflow.
+
+
+## Release-gate revalidation — 2026-12-20
+
+- Revalidated the current PR branch head and the doctor acceptance route. The backend defines `DOCTOR_LIVE_CONSULTATION_ACCEPTANCE_ENABLED = false`; the accept handler returns a service-unavailable response before any state transition while this gate is false. Decline remains separately available.
+- This server-side gate is authoritative; hiding or disabling an Accept control in a client is not sufficient on its own.
+- The consultation payment model still has no manual UTR claim, patient submitter audit, Finance verifier audit, verification timestamp, or rejection reason. The Marketplace UTR unique constraint is table-local and does not create cross-workflow uniqueness.
+- The current Marketplace submission method returns HTTP 503 in non-test runtimes until an official AYUVDWAR collection destination is configured. Do not bypass this guard or substitute a partner payout VPA.
+- Current PR head at revalidation: `8c186cccb4a7b87f89c1b6d531418346b2649d47`. Backend and Website PR checks passed (runs `50612609110` and `50612609099`). Android run `50612609094` was still executing unit/Robolectric tests; no APK success is claimed until the workflow completes.
+- No schema migration, deployment, merge, payment activation, or LiveKit acceptance enablement was performed during this audit.
+
+### Safe next implementation boundary
+
+Before adding a shared UTR table, inspect and reconcile existing Marketplace UTR values in the target database, including whitespace/case normalization and any collisions. Then design a single normalized claim table with a unique normalized UTR and explicit workflow/payment identity, amount/currency, submitter, reviewer, verification state, and audit timestamps. Migrate/backfill must be collision-aware and transactional; do not silently discard or auto-merge conflicting historical claims. Link both Marketplace and Consultation payment records to that registry, then update both submission/verification paths and their concurrency/idempotency tests together. Until that end-to-end change is ready, keep both collection paths fail-closed.
