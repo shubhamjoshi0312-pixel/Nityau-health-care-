@@ -265,6 +265,38 @@ class Phase8DStaffAndReleaseReadinessTest {
     assertEquals("COMPLETED", (verifyEnd as BackendApiResult.Success).data.status)
   }
 
+  @Test
+  fun testStaffRequestsPatientControlledShiftStartApproval_withoutSmsOtp() = runBlocking {
+    val client = NityaAyuBackendClient(configuredBaseUrl = baseUrl)
+    client.setSessionAccessToken("jwt-staff-nurse-approval-token")
+    val staffRepo = BackendStaffRepository(client)
+
+    customHandler = { exchange ->
+      sendJson(
+        exchange,
+        201,
+        JSONObject().put("success", true).put(
+          "data",
+          JSONObject()
+            .put("id", "approval-req-101")
+            .put("assignmentId", "assign-202")
+            .put("action", "START")
+            .put("status", "PENDING")
+            .put("expiresAt", "2026-12-18T10:05:00.000Z")
+        )
+      )
+    }
+
+    val result = staffRepo.requestPatientShiftApproval("assign-202", "START")
+    assertTrue(result is BackendApiResult.Success)
+    assertEquals("POST", lastReceivedMethod)
+    assertEquals("/api/v1/staff/home-care/assignments/assign-202/approval-request", lastReceivedPath)
+    assertEquals("START", JSONObject(lastReceivedBody ?: "{}").optString("action"))
+    val approval = (result as BackendApiResult.Success).data
+    assertEquals("approval-req-101", approval.id)
+    assertEquals("PENDING", approval.status)
+  }
+
   // ===========================================================================
   // 2. NEGATIVE CONTRACTS: 503 UNCONFIGURED OTP PROVIDER, 409 CONFLICT, 403 CROSS-STAFF
   // ===========================================================================

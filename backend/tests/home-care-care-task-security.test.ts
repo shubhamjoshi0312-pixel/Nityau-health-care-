@@ -289,4 +289,167 @@ describe('Step 3.6.2: Home Care Care Task Security Hardening Regression Suite (T
     assert.strictEqual(badInputRes.body.success, false);
     assert.strictEqual(badInputRes.body.error.code, 'VALIDATION_ERROR');
   });
+
+  // ==========================================================================
+  // OBJECTIVE 8: PATIENT-CONTROLLED SHIFT APPROVAL PERSISTENCE CONSTRAINTS
+  // ==========================================================================
+
+  test('Approval persistence: enforce assignment and user foreign keys', async () => {
+    const { assignmentId } = await setupAcceptedAssignmentOnly();
+    const base = {
+      assignmentId,
+      patientUserId: 'patient-uuid-5555',
+      staffUserId: 'nurse-uuid-1111',
+      action: 'START',
+      status: 'PENDING',
+      requestHash: 'approval-hash-fk-check',
+      expiresAt: new Date(Date.now() + 5 * 60_000),
+    };
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, assignmentId: 'missing-assignment' },
+      }),
+      { code: 'P2003' }
+    );
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, requestHash: 'approval-hash-missing-patient', patientUserId: 'missing-patient' },
+      }),
+      { code: 'P2003' }
+    );
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, requestHash: 'approval-hash-missing-staff', staffUserId: 'missing-staff' },
+      }),
+      { code: 'P2003' }
+    );
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, requestHash: 'approval-hash-missing-decider', decidedByUserId: 'missing-decider' },
+      }),
+      { code: 'P2003' }
+    );
+  });
+
+  test('Approval persistence: allow only one pending request per assignment/action and allow a fresh request after rejection', async () => {
+    const { assignmentId } = await setupAcceptedAssignmentOnly();
+    const base = {
+      assignmentId,
+      patientUserId: 'patient-uuid-5555',
+      staffUserId: 'nurse-uuid-1111',
+      action: 'START',
+      expiresAt: new Date(Date.now() + 5 * 60_000),
+    };
+
+    const firstPending = await testPrismaAdapter.homeCareShiftApprovalRequest.create({
+      data: { ...base, status: 'PENDING', requestHash: 'approval-pending-first' },
+    });
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, status: 'PENDING', requestHash: 'approval-pending-duplicate' },
+      }),
+      { code: 'P2002' }
+    );
+
+    await testPrismaAdapter.homeCareShiftApprovalRequest.update({
+      where: { id: firstPending.id },
+      data: { status: 'REJECTED', decidedAt: new Date(), decidedByUserId: 'patient-uuid-5555' },
+    });
+
+    const nextPending = await testPrismaAdapter.homeCareShiftApprovalRequest.create({
+      data: { ...base, status: 'PENDING', requestHash: 'approval-pending-after-rejection' },
+    });
+    assert.strictEqual(nextPending.status, 'PENDING');
+  });
+
+  test('Approval persistence: request hash remains globally unique', async () => {
+    const { assignmentId } = await setupAcceptedAssignmentOnly();
+    const base = {
+      assignmentId,
+      patientUserId: 'patient-uuid-5555',
+      staffUserId: 'nurse-uuid-1111',
+      status: 'REJECTED',
+      expiresAt: new Date(Date.now() + 5 * 60_000),
+      requestHash: 'approval-hash-must-be-unique',
+    };
+
+    await testPrismaAdapter.homeCareShiftApprovalRequest.create({
+      data: { ...base, action: 'START' },
+    });
+
+    await assert.rejects(
+      testPrismaAdapter.homeCareShiftApprovalRequest.create({
+        data: { ...base, action: 'END' },
+      }),
+      { code: 'P2002' }
+    );
+  });
+
+
+  test('Patient-controlled shift approval: patient can approve own START and state changes atomically', async () => {
+    const { bookingId, assignmentId } = await setupAcceptedAssignmentOnly();
+    const requested = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/approval-request`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ action: 'START' });
+    assert.strictEqual(requested.status, 201);
+
+    const inbox = await request(app)
+      .get('/api/v1/patient/home-care/shift-approvals')
+      .set('Authorization', `Bearer ${patientToken}`);
+    assert.strictEqual(inbox.status, 200);
+    assert.strictEqual(inbox.body.data.items.length, 1);
+
+    const decided = await request(app)
+      .post(`/api/v1/patient/home-care/shift-approvals/${requested.body.data.id}/decision`)
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({ decision: 'APPROVE' });
+    assert.strictEqual(decided.status, 200);
+    const attendance = await testPrismaAdapter.homeCareAttendance.findUnique({ where: { assignmentId } });
+    const assignment = await testPrismaAdapter.homeCareAssignment.findUnique({ where: { id: assignmentId } });
+    const booking = await testPrismaAdapter.homeCareBooking.findUnique({ where: { id: bookingId } });
+    assert.strictEqual(attendance?.status, 'IN_PROGRESS');
+    assert.strictEqual(assignment?.status, 'IN_PROGRESS');
+    assert.strictEqual(booking?.status, 'IN_PROGRESS');
+  });
+
+  test('Patient-controlled shift approval: rejecting START leaves shift unstarted', async () => {
+    const { assignmentId } = await setupAcceptedAssignmentOnly();
+    const requested = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/approval-request`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ action: 'START' });
+    assert.strictEqual(requested.status, 201);
+    const decided = await request(app)
+      .post(`/api/v1/patient/home-care/shift-approvals/${requested.body.data.id}/decision`)
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({ decision: 'REJECT' });
+    assert.strictEqual(decided.status, 200);
+    const attendance = await testPrismaAdapter.homeCareAttendance.findUnique({ where: { assignmentId } });
+    assert.strictEqual(attendance?.status, 'PENDING_START');
+  });
+
+  test('Patient-controlled shift approval: END is blocked until versioned care policy and clinical review exist', async () => {
+    const { assignmentId } = await setupAcceptedAssignmentOnly();
+    const startRequest = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/approval-request`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ action: 'START' });
+    assert.strictEqual(startRequest.status, 201);
+    await request(app)
+      .post(`/api/v1/patient/home-care/shift-approvals/${startRequest.body.data.id}/decision`)
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({ decision: 'APPROVE' });
+    const endRequest = await request(app)
+      .post(`/api/v1/staff/home-care/assignments/${assignmentId}/approval-request`)
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ action: 'END' });
+    assert.strictEqual(endRequest.status, 409);
+  });
+
 });

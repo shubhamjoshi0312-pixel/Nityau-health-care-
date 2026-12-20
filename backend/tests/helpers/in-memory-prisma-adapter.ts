@@ -81,7 +81,8 @@ type MarketplaceTableKey =
   | 'medicalDocument'
   | 'medicalDocumentShare'
   | 'medicalDocumentAccessLog'
-  | 'labSampleTracking';
+  | 'labSampleTracking'
+  | 'homeCareShiftApprovalRequest';
 
 const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'refreshToken',
@@ -112,6 +113,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'medicalDocumentShare',
   'medicalDocumentAccessLog',
   'labSampleTracking',
+  'homeCareShiftApprovalRequest',
 ];
 
 function matchesWhereClause(item: Record<string, any>, where?: Record<string, any>): boolean {
@@ -237,6 +239,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     medicalDocumentShare: new Map(),
     medicalDocumentAccessLog: new Map(),
     labSampleTracking: new Map(),
+    homeCareShiftApprovalRequest: new Map(),
   };
 
   /**
@@ -1006,6 +1009,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         rejectionReason: data.rejectionReason ?? null,
         acceptedAt: data.acceptedAt ?? null,
         rejectedAt: data.rejectedAt ?? null,
+        taskPolicyVersion: data.taskPolicyVersion ?? null,
         createdAt: now,
         updatedAt: now,
       };
@@ -1048,6 +1052,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         ...(data.rejectionReason !== undefined ? { rejectionReason: data.rejectionReason } : {}),
         ...(data.acceptedAt !== undefined ? { acceptedAt: data.acceptedAt } : {}),
         ...(data.rejectedAt !== undefined ? { rejectedAt: data.rejectedAt } : {}),
+        ...(data.taskPolicyVersion !== undefined ? { taskPolicyVersion: data.taskPolicyVersion } : {}),
         updatedAt: new Date(),
       };
       this.assignmentsById.set(where.id, updated);
@@ -1163,6 +1168,10 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         completionNotes: data.completionNotes ?? null,
         skippedReason: data.skippedReason ?? null,
         completedByUserId: data.completedByUserId ?? null,
+        policyVersion: data.policyVersion ?? null,
+        isRequired: data.isRequired ?? null,
+        clinicalReviewedAt: data.clinicalReviewedAt ?? null,
+        clinicalReviewedByUserId: data.clinicalReviewedByUserId ?? null,
         startedAt: data.startedAt ?? null,
         completedAt: data.completedAt ?? null,
         createdAt: now,
@@ -1185,6 +1194,10 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         ...(data.completedByUserId !== undefined
           ? { completedByUserId: data.completedByUserId }
           : {}),
+        ...(data.policyVersion !== undefined ? { policyVersion: data.policyVersion } : {}),
+        ...(data.isRequired !== undefined ? { isRequired: data.isRequired } : {}),
+        ...(data.clinicalReviewedAt !== undefined ? { clinicalReviewedAt: data.clinicalReviewedAt } : {}),
+        ...(data.clinicalReviewedByUserId !== undefined ? { clinicalReviewedByUserId: data.clinicalReviewedByUserId } : {}),
         ...(data.startedAt !== undefined ? { startedAt: data.startedAt } : {}),
         ...(data.completedAt !== undefined ? { completedAt: data.completedAt } : {}),
         updatedAt: new Date(),
@@ -1263,13 +1276,24 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     existingId?: string
   ): void {
     const store = this.marketplaceStores[table];
+    if (table === 'homeCareShiftApprovalRequest') {
+      if (!this.assignmentsById.has(String(candidate.assignmentId))) throw createForeignKeyConstraintError('HomeCareShiftApprovalRequest.assignmentId');
+      if (!this.usersById.has(String(candidate.patientUserId))) throw createForeignKeyConstraintError('HomeCareShiftApprovalRequest.patientUserId');
+      if (!this.usersById.has(String(candidate.staffUserId))) throw createForeignKeyConstraintError('HomeCareShiftApprovalRequest.staffUserId');
+      if (candidate.decidedByUserId && !this.usersById.has(String(candidate.decidedByUserId))) throw createForeignKeyConstraintError('HomeCareShiftApprovalRequest.decidedByUserId');
+    }
     if (table === 'refreshToken' && !this.usersById.has(String(candidate.userId))) {
       throw createForeignKeyConstraintError('RefreshToken.userId');
     }
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
-      if (table === 'labSampleTracking') {
+      if (table === 'homeCareShiftApprovalRequest') {
+        if (row.requestHash === candidate.requestHash) throw createUniqueConstraintError(['requestHash']);
+        if (row.assignmentId === candidate.assignmentId && row.action === candidate.action && row.status === 'PENDING' && candidate.status === 'PENDING') {
+          throw createUniqueConstraintError(['HomeCareShiftApprovalRequest_one_pending_per_assignment_action']);
+        }
+      } else if (table === 'labSampleTracking') {
         if (row.marketplaceBookingId === candidate.marketplaceBookingId) {
           throw createUniqueConstraintError(['marketplaceBookingId']);
         }
@@ -1886,6 +1910,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
   medicalDocumentShare = this.createMarketplaceDelegate('medicalDocumentShare');
   medicalDocumentAccessLog = this.createMarketplaceDelegate('medicalDocumentAccessLog');
   labSampleTracking = this.createMarketplaceDelegate('labSampleTracking');
+  homeCareShiftApprovalRequest = this.createMarketplaceDelegate('homeCareShiftApprovalRequest');
 
   private txQueue: Promise<unknown> = Promise.resolve();
 
