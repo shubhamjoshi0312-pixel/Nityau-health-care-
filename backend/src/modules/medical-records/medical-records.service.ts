@@ -1502,6 +1502,16 @@ export class MedicalRecordsService {
       rawBody
     );
 
+    // REPORT_READY is reserved for the atomic report-upload transaction. The
+    // generic status endpoint must never mark a sample complete without a report.
+    if (input.status === 'REPORT_READY') {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'REPORT_READY is set only after a lab report has been successfully uploaded.',
+        422
+      );
+    }
+
     const booking = await prisma.marketplaceBooking.findUnique({
       where: { id: bookingId },
     });
