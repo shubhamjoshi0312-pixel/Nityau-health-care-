@@ -1019,6 +1019,18 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       },
     });
 
+    const blockedShareAudits = await prisma.auditLog.findMany({
+      where: {
+        resourceType: 'MedicalDocumentShare',
+        resourceId: shareId,
+        action: AuditAction.UNAUTHORIZED_ACCESS_BLOCKED,
+      },
+    });
+    assert.ok(
+      blockedShareAudits.length >= 5,
+      'Suspended, unapproved, inactive, mismatched-user and mismatched-category attempts must be audited'
+    );
+
     // Another doctor who was NOT granted the share is blocked with 403
     const wrongDoctorRes = await sendRequest(
       baseUrl,
