@@ -349,6 +349,8 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                       }
                       if (item.targetType === 'MARKETPLACE_BOOKING') {
                         document.getElementById(`marketplace-booking-${item.targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      } else if (item.targetType === 'HOME_CARE_BOOKING') {
+                        document.getElementById(`home-care-booking-${item.targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                       }
                     }}
                   >
@@ -692,7 +694,7 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
             ) : (
               <div className="grid-2">
                 {homeCareBookings.map((hc) => (
-                  <article key={hc.id} className="card">
+                  <article key={hc.id} id={`home-care-booking-${hc.id}`} className="card">
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
                         <span className="badge badge-verified">{hc.bookingReference}</span>
