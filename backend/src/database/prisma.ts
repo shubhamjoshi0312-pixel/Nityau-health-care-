@@ -487,6 +487,7 @@ export interface DatabaseClient {
   marketplaceBooking: MarketplaceModelDelegate;
   bookingRescheduleReceipt: MarketplaceModelDelegate;
   paymentLedgerEntry: MarketplaceModelDelegate;
+  manualPaymentReferenceClaim: MarketplaceModelDelegate;
   paymentWebhookEventReceipt: MarketplaceModelDelegate;
   platformRefundReserveAccount: MarketplaceModelDelegate;
   platformRefundReserveLedger: MarketplaceModelDelegate;
@@ -764,6 +765,9 @@ export const prisma: DatabaseClient = {
   },
   get paymentLedgerEntry() {
     return getActiveClient().paymentLedgerEntry;
+  },
+  get manualPaymentReferenceClaim() {
+    return getActiveClient().manualPaymentReferenceClaim;
   },
   get paymentWebhookEventReceipt() {
     return getActiveClient().paymentWebhookEventReceipt;
