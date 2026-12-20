@@ -932,6 +932,93 @@ describe('Phase 14: Complete Secure Medical Records, Lab Reports, Consented Shar
       VALID_SAMPLE_PDF_BASE64
     );
 
+    // Existing shares are invalidated immediately when the recipient is suspended.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: { verificationStatus: PartnerVerificationStatus.SUSPENDED },
+    });
+    const listWhileSuspended = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/partner/medical-records/shared-with-me',
+      { token: doctorUser.token }
+    );
+    assert.equal(listWhileSuspended.status, 200);
+    assert.equal(listWhileSuspended.body.data.totalActiveCount, 0);
+    const downloadWhileSuspended = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadWhileSuspended.status, 403);
+
+    // Pending/unapproved profiles are also denied.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: { verificationStatus: PartnerVerificationStatus.PENDING_ADMIN_REVIEW },
+    });
+    const downloadWhilePending = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadWhilePending.status, 403);
+
+    // Re-approval alone is insufficient if the partner profile is inactive.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: {
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        isActive: false,
+      },
+    });
+    const downloadWhileInactive = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadWhileInactive.status, 403);
+
+    // A profile attached to a different user cannot inherit the old share.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: { isActive: true, userId: otherDoctorUser.userId },
+    });
+    const downloadAfterUserMismatch = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadAfterUserMismatch.status, 403);
+
+    // A doctor role cannot use a profile whose current category is Laboratory.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: { userId: doctorUser.userId, partnerCategory: PartnerCategory.LABORATORY },
+    });
+    const downloadAfterCategoryMismatch = await sendRequest(
+      baseUrl,
+      'GET',
+      `/api/v1/partner/medical-records/shared-with-me/${shareId}/download`,
+      { token: doctorUser.token }
+    );
+    assert.equal(downloadAfterCategoryMismatch.status, 403);
+
+    // Restore a valid profile so the remaining revoke/expiry checks test their own conditions.
+    await prisma.partnerProfile.update({
+      where: { id: doctorProfile.id },
+      data: {
+        userId: doctorUser.userId,
+        partnerCategory: PartnerCategory.DOCTOR,
+        verificationStatus: PartnerVerificationStatus.VERIFIED_APPROVED,
+        isActive: true,
+      },
+    });
+
     // Another doctor who was NOT granted the share is blocked with 403
     const wrongDoctorRes = await sendRequest(
       baseUrl,
