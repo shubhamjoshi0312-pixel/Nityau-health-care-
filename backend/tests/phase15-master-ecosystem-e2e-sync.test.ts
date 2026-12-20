@@ -1291,7 +1291,7 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
     assert.ok(Array.isArray(patientSampleRows));
     assert.equal(
       patientSampleRows.some((row: any) =>
-        row.marketplaceBookingId === androidBookingId && row.status === 'REPORT_READY'
+        row.marketplaceBookingId === androidBookingId && row.status === 'PROCESSING'
       ),
       true
     );
@@ -1316,7 +1316,6 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       'LAB_SAMPLE_COLLECTED',
       'LAB_SAMPLE_RECEIVED',
       'LAB_TEST_PROCESSING',
-      'LAB_REPORT_READY',
       'LAB_RECOLLECTION_REQUIRED',
       'LAB_SAMPLE_REJECTED',
     ]) {
@@ -1351,6 +1350,19 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       }
     );
     assert.equal(uploadReportRes.status, 201);
+    const patientNotificationsAfterReport = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/notifications?limit=50',
+      { token: patientWebToken }
+    );
+    assert.equal(patientNotificationsAfterReport.status, 200);
+    assert.equal(
+      patientNotificationsAfterReport.body.data.items.some(
+        (item: any) => item.type === 'LAB_REPORT_UPLOADED'
+      ),
+      true
+    );
     // Report upload, not a standalone status request, commits REPORT_READY.
     const reportReadyTracking = await prisma.labSampleTracking.findUnique({
       where: { marketplaceBookingId: androidBookingId },
