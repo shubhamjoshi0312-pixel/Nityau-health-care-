@@ -2720,7 +2720,7 @@ private fun PatientNotificationsInboxCard(
                       else -> loadError = true
                     }
                   }
-                  if (item.targetType == "MARKETPLACE_BOOKING") onOpenBookings()
+                  if (item.targetType == "MARKETPLACE_BOOKING" || item.targetType == "HOME_CARE_BOOKING") onOpenBookings()
                 }
               }
               .padding(9.dp)
