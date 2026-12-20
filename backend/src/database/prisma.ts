@@ -1,4 +1,5 @@
-import {
+import { PrismaClient } from '@prisma/client';
+import type {
   AuditAction,
   BloodGroup,
   CareTaskStatus,
@@ -9,7 +10,6 @@ import {
   HomeCareGenderPreference,
   HomeCareServiceType,
   HomeCareShiftType,
-  PrismaClient,
   ShiftAttendanceStatus,
   StaffAvailabilityStatus,
 } from '@prisma/client';
