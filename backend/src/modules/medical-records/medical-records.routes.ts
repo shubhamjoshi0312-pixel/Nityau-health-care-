@@ -353,7 +353,11 @@ medicalRecordsRouter.get(
     try {
       const result = await medicalRecordsService.listRecordsSharedWithProvider(
         req.user!.id,
-        req.user!.role
+        req.user!.role,
+        {
+          ipAddress: req.ip || req.socket?.remoteAddress,
+          userAgent: req.get('user-agent'),
+        }
       );
       sendSuccess(res, result);
     } catch (err) {
