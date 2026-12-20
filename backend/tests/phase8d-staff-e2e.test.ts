@@ -310,6 +310,21 @@ describe('Phase 8D: End-to-End Staff Workflow Contracts (In-Memory Test Adapter 
       role: UserRole.STAFF_NURSE,
     });
     const nurseAId = nurseA.id;
+    testPrismaAdapter.seedNursingStaffProfile({
+      id: 'profile-staff-nurse-phase8d-neg-a',
+      userId: nurseAId,
+      gender: 'FEMALE',
+      qualification: 'GNM',
+      registrationAuthority: 'Rajasthan Nursing Council',
+      registrationNumberHash: 'hash-staff-nurse-phase8d-neg-a',
+      registrationNumberMasked: '****2222',
+      registrationExpiryDate: new Date('2036-01-01T00:00:00.000Z'),
+      governmentIdStatus: 'VERIFIED',
+      governmentIdReference: 'gov-id-staff-nurse-phase8d-neg-a',
+      policeVerificationStatus: 'VERIFIED',
+      policeVerificationReference: 'police-staff-nurse-phase8d-neg-a',
+      verificationStatus: 'VERIFIED',
+    });
 
     const nurseB = testPrismaAdapter.seedTestUser({
       id: 'staff-nurse-phase8d-neg-b',
