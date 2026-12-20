@@ -140,3 +140,11 @@ The consultation intent expiry and the live doctor ring deadline are separate fi
 - Backend CI was running automated tests at the last check; final conclusion not yet available.
 - Android workflow was pending with no job created at the last check; APK build is not verified for this commit.
 - Keep this PR Draft and do not deploy or apply its migrations until the release gates and explicit approval are satisfied.
+
+## Payment gate hardening — 2026-12-20
+
+- LiveKit room-token authorization now requires a related consultation payment row in `CAPTURED` state. `AUTHORIZED` alone is insufficient; pending, failed, voided, refunded, or absent payment records fail closed.
+- The token route explicitly selects related payment statuses from the database before evaluating room access.
+- Regression coverage verifies that both the patient and assigned doctor are denied for every non-captured payment state, even when consultation status is otherwise `ACCEPTED`.
+- This is a defensive access gate only. No consultation UTR submission, Finance verification route, payment destination, or payment-to-ringing transition is active. The live consultation payment workflow remains blocked until the official collection destination and audited verification flow are configured.
+- Android CI for the previous commit remained queued/pending with no job payload or artifact available; the latest commits require fresh CI verification.
