@@ -115,6 +115,7 @@ export interface NursingStaffProfileEntity {
   userId: string;
   gender: Gender;
   qualification: string;
+  qualificationOther: string | null;
   registrationAuthority: string;
   registrationNumberHash: string;
   registrationNumberMasked: string;
