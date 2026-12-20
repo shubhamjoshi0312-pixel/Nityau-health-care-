@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
-import { canJoinConsultationRoom, matchesConsultationIdempotencyReplay, shouldExpireUnpaidConsultation, shouldMarkDoctorNoAnswer, verifyLiveKitWebhook } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
+import { canJoinConsultationRoom, consultationPublishSources, matchesConsultationIdempotencyReplay, shouldExpireUnpaidConsultation, shouldMarkDoctorNoAnswer, verifyLiveKitWebhook } from '../src/modules/doctor-consultations/doctor-consultations.routes.js';
 import { UserRole } from '../src/common/types/roles.enum.js';
 import { cryptoUtil } from '../src/common/utils/crypto.util.js';
 import { injectTestDatabaseAdapter } from '../src/database/prisma.js';
@@ -80,6 +80,11 @@ describe('Doctor live consultation access boundaries', () => {
       ...original,
       patientId: 'patient-2',
     }), false);
+  });
+
+  test('LiveKit publishing permissions match the booked consultation mode', () => {
+    assert.deepStrictEqual(consultationPublishSources('AUDIO'), ['microphone']);
+    assert.deepStrictEqual(consultationPublishSources('VIDEO'), ['camera', 'microphone']);
   });
 
   test('LiveKit room access is limited to the patient or assigned doctor after acceptance', () => {
