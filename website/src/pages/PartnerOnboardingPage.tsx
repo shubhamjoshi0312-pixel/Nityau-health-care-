@@ -50,8 +50,6 @@ const PARTNER_ROLES = new Set([
 ]);
 
 
-type NursingUploadFile = File & { type: 'application/pdf' | 'image/png' | 'image/jpeg' };
-
 async function encodeNursingUpload(file: File): Promise<{ fileName: string; mimeType: 'application/pdf' | 'image/png' | 'image/jpeg'; fileContentBase64: string }> {
   const allowed = ['application/pdf', 'image/png', 'image/jpeg'];
   if (!allowed.includes(file.type)) throw new Error('Only PDF, PNG or JPEG documents are accepted.');
@@ -122,7 +120,6 @@ const NursingCredentialCard: React.FC = () => {
       setGovernmentFile(null);
       setPoliceFile(null);
       setSuccess(t('नर्सिंग दस्तावेज़ सुरक्षित रूप से जमा हो गए हैं। प्रशासनिक सत्यापन लंबित है।', 'Nursing credentials were submitted securely. Admin verification is pending.'));
-      event.currentTarget.reset();
     } catch (e) {
       setError(e instanceof ApiClientError ? e.message : e instanceof Error ? e.message : 'Could not submit nursing credentials.');
     } finally {
