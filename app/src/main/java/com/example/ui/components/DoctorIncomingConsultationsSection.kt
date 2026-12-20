@@ -153,10 +153,10 @@ fun DoctorIncomingConsultationsSection(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               Button(
-                onClick = { respond(request.id, true) },
-                enabled = actingId == null && secondsLeft > 0,
+                onClick = {},
+                enabled = false,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF075B49))
-              ) { Text(if (isHindi) "स्वीकार करें" else "Accept") }
+              ) { Text(if (isHindi) "कॉल स्क्रीन तैयार होने पर उपलब्ध होगा" else "Available when call screen is ready") }
               OutlinedButton(
                 onClick = { respond(request.id, false) },
                 enabled = actingId == null && secondsLeft > 0
@@ -170,7 +170,7 @@ fun DoctorIncomingConsultationsSection(
         }
       }
       Text(
-        text = if (isHindi) "नोट: स्वीकार करने से कॉल अपने आप शुरू नहीं होती। LiveKit कॉल स्क्रीन और मरीज की जानकारी के सुरक्षित अनुमति-नियम अभी बाकी हैं।" else "Note: Accepting does not start a call. The LiveKit call screen and post-acceptance patient-data access controls are still pending.",
+        text = if (isHindi) "सुरक्षित LiveKit कॉल स्क्रीन, माइक्रोफोन/कैमरा अनुमति और मरीज की जानकारी के अनुमति-नियम तैयार होने तक अनुरोध स्वीकार करना बंद है। आप अनुरोध अस्वीकार कर सकते हैं।" else "Accept is disabled until the secure LiveKit call screen, microphone/camera permissions and patient-data access controls are ready. You can still decline a request.",
         fontSize = 11.sp,
         color = Color(0xFF7A5B14)
       )
