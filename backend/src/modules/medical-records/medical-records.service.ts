@@ -1739,7 +1739,23 @@ export class MedicalRecordsService {
       where: { id: assignmentId, staffMembership: { userId, isActive: true, user: { isActive: true, role: UserRole.PHLEBOTOMIST } } },
       include: { staffMembership: { include: { user: { select: { fullName: true } } } } },
     });
-    if (!assignment || assignment.trackingStoppedAt) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    if (!assignment) throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    // A retry after the collector's SAMPLE_COLLECTED write may arrive when the
+    // server response or notification was lost. Treat the completed transition
+    // as idempotent and re-attempt the deduplicated patient notification.
+    if (assignment.trackingStoppedAt) {
+      if (assignment.status === 'SAMPLE_COLLECTED' && input.status === 'SAMPLE_COLLECTED') {
+        await notifyPatientForMarketplaceBooking(assignment.bookingId, {
+          type: 'LAB_SAMPLE_COLLECTED',
+          titleHi: 'सैंपल ले लिया गया',
+          titleEn: 'Sample collected',
+          bodyHi: 'आपका सैंपल एकत्र हो गया है और आगे लैब प्रक्रिया में जाएगा।',
+          bodyEn: 'Your sample has been collected and will proceed to laboratory processing.',
+        }, 'collector:' + assignmentId + ':sample_collected');
+        return { assignmentId, status: 'SAMPLE_COLLECTED', trackingStopped: true, sampleTrackingId: null };
+      }
+      throw new AppError(ErrorCodes.RESOURCE_NOT_FOUND, 'Active collector assignment not found.', 404);
+    }
     const allowed = (assignment.status === 'ACCEPTED' && input.status === 'EN_ROUTE') ||
       (assignment.status === 'EN_ROUTE' && input.status === 'ARRIVED') ||
       (assignment.status === 'ARRIVED' && input.status === 'SAMPLE_COLLECTED') ||
