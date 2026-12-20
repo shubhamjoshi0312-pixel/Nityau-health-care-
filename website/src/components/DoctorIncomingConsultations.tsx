@@ -95,9 +95,12 @@ export const DoctorIncomingConsultations: React.FC = () => {
                   <span className="badge badge-warning">{t('उत्तर दें:', 'Respond in:')} {seconds}{t(' सेकंड', 's')}</span>
                 </div>
                 <p style={{ margin: '.5rem 0' }}>{formatFee(item.feePaise)} • {new Date(item.createdAt).toLocaleTimeString(language === 'HI' ? 'hi-IN' : 'en-IN')}</p>
+                <p style={{ margin: '0 0 .5rem', color: 'var(--nitya-text-secondary)', fontSize: '.85rem' }}>
+                  {t('अभी अनुरोध अस्वीकार किया जा सकता है। स्वीकार करने का विकल्प कॉल स्क्रीन, माइक्रोफोन/कैमरा अनुमति और सुरक्षित कनेक्शन तैयार होने के बाद खुलेगा।', 'You may decline a request now. Accept will be enabled only after the call screen, microphone/camera permissions and secure connection are ready.')}
+                </p>
                 <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
-                  <button type="button" className="btn btn-primary" disabled={busyId !== null || seconds <= 0} onClick={() => void respond(item.id, 'accept')}>
-                    {busyId === item.id ? t('प्रक्रिया जारी…', 'Processing…') : t('स्वीकार करें', 'Accept')}
+                  <button type="button" className="btn btn-primary" disabled title={t('सुरक्षित कॉल स्क्रीन तैयार होने पर उपलब्ध होगा।', 'Available when the secure call screen is ready.')}>
+                    {t('कॉल स्क्रीन तैयार होने पर उपलब्ध होगा', 'Available when call screen is ready')}
                   </button>
                   <button type="button" className="btn btn-outline" disabled={busyId !== null} onClick={() => void respond(item.id, 'decline')}>
                     {t('अस्वीकार करें', 'Decline')}
