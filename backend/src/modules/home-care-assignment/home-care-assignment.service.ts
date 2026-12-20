@@ -198,6 +198,12 @@ export class HomeCareAssignmentService {
           : isVerifiedHomeCarePartner(partnerProfile, booking.serviceType) &&
             booking.genderPreference === 'ANY';
 
+        if (!isNursingService(booking.serviceType) && !partnerProfile) {
+          throw AppError.conflict(
+            'This service requires its own verified staff credential profile',
+            ErrorCodes.CONFLICT
+          );
+        }
         if (!staffUser || !staffUser.isActive || staffUser.role !== expectedRoleByService[booking.serviceType]) {
           throw AppError.conflict(
             'Staff account is inactive or its role does not match the requested home-care service',
@@ -213,12 +219,6 @@ export class HomeCareAssignmentService {
         if (isNursingService(booking.serviceType) && !nurseGenderMatches) {
           throw AppError.conflict(
             'Nurse gender does not match the patient gender preference',
-            ErrorCodes.CONFLICT
-          );
-        }
-        if (!isNursingService(booking.serviceType) && !partnerProfile) {
-          throw AppError.conflict(
-            'This service requires its own verified staff credential profile',
             ErrorCodes.CONFLICT
           );
         }
