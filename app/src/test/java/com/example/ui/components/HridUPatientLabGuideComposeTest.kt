@@ -36,6 +36,7 @@ class HridUPatientLabGuideComposeTest {
     composeRule.onNodeWithText("जाँच चुनें").assertIsDisplayed()
     composeRule.onNodeWithText("पीछे").performClick()
     composeRule.onNodeWithText("लैब जाँच खोलें").assertIsDisplayed()
+    composeRule.onNodeWithText("देख लिया • आगे बढ़ें").performClick()
     composeRule.onNodeWithText("रीस्टार्ट").assertIsDisplayed()
   }
 
