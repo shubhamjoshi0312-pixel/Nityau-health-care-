@@ -425,6 +425,61 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     }
   });
 
+  it('0b. Cross-workflow UTR collision rejects marketplace submission and rolls back its ledger row', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+    const patient = await seedPatientWithConsent('CrossWorkflowUtr');
+    const booking = await sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+      token: patient.token,
+      body: {
+        idempotencyKey: `cross-workflow-booking-${crypto.randomUUID()}`,
+        partnerProfileId: setup.profileId,
+        serviceCatalogId: setup.serviceId,
+        availabilitySlotId: setup.slotId,
+        patientAddress: 'Test Address, Jaipur',
+      },
+    });
+    assert.equal(booking.status, 201);
+
+    await (testPrismaAdapter as any).manualPaymentReferenceClaim.create({
+      data: {
+        normalizedReference: 'UTRCROSSWORKFLOW01',
+        workflow: 'DOCTOR_CONSULTATION',
+        status: 'REJECTED',
+        amountPaise: booking.body.data.grossTotalAmountPaise,
+        currency: 'INR',
+        submittedByUserId: patient.id,
+        consultationPaymentId: 'existing-consultation-payment',
+        rejectionReason: 'Reference already reviewed',
+        reviewedByAdminUserId: setup.financeAdmin.id,
+        reviewedAt: new Date(),
+      },
+    });
+
+    const submission = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${booking.body.data.id}/payments`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `cross-workflow-payment-${crypto.randomUUID()}`,
+          amountPaise: booking.body.data.grossTotalAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: 'UTRCROSSWORKFLOW01',
+        },
+      }
+    );
+    assert.equal(submission.status, 409);
+    const ledgerEntry = await prisma.paymentLedgerEntry.findUnique({
+      where: { externalReferenceUtr: 'UTRCROSSWORKFLOW01' },
+    });
+    assert.equal(ledgerEntry, null);
+    const unchangedBooking = await prisma.marketplaceBooking.findUnique({
+      where: { id: booking.body.data.id },
+    });
+    assert.equal(unchangedBooking?.bookingStatus, MarketplaceBookingStatus.PENDING_PAYMENT);
+  });
+
   it('0a. New bank-account payout registration is rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     const rejected = await sendRequest(
