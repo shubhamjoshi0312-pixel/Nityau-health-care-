@@ -3,6 +3,7 @@ package com.example.data.remote
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONObject
 
 class BackendDoctorConsultationsRepositoryContractTest {
   @Test
@@ -25,5 +26,50 @@ class BackendDoctorConsultationsRepositoryContractTest {
   fun `unknown actions never produce a successful confirmation`() {
     assertFalse(isConfirmedDoctorConsultationAction("cancel", "ACCEPTED"))
     assertFalse(isConfirmedDoctorConsultationAction("", "DOCTOR_DECLINED"))
+  }
+  @Test
+  fun `LiveKit credentials require secure endpoint and bounded expiry`() {
+    val credentials = parseLiveKitJoinCredentials(
+      JSONObject()
+        .put("serverUrl", "wss://example.livekit.cloud")
+        .put("participantToken", "short-lived-token")
+        .put("roomName", "consultation-room")
+        .put("expiresInSeconds", 300)
+    )
+    assertTrue(credentials.serverUrl.startsWith("wss://"))
+    assertTrue(credentials.participantToken.isNotBlank())
+    assertTrue(credentials.expiresInSeconds in 1..300)
+  }
+
+  @Test
+  fun `LiveKit credentials reject insecure endpoints`() {
+    val invalid = JSONObject()
+      .put("serverUrl", "http://example.livekit.cloud")
+      .put("participantToken", "short-lived-token")
+      .put("roomName", "consultation-room")
+      .put("expiresInSeconds", 300)
+    var rejected = false
+    try {
+      parseLiveKitJoinCredentials(invalid)
+    } catch (_: IllegalArgumentException) {
+      rejected = true
+    }
+    assertTrue(rejected)
+  }
+
+  @Test
+  fun `LiveKit credentials reject missing token and excessive expiry`() {
+    val invalid = JSONObject()
+      .put("serverUrl", "wss://example.livekit.cloud")
+      .put("participantToken", "")
+      .put("roomName", "consultation-room")
+      .put("expiresInSeconds", 301)
+    var rejected = false
+    try {
+      parseLiveKitJoinCredentials(invalid)
+    } catch (_: IllegalArgumentException) {
+      rejected = true
+    }
+    assertTrue(rejected)
   }
 }
