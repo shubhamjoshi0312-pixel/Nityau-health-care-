@@ -146,7 +146,7 @@ describe('Phase 10A: Admin Operations API, Bootstrap, Booking Queue, User Status
   // ===========================================================================
 
   test('User Provisioning & RBAC: SUPER_ADMIN can create provider and delegated admin accounts, while non-SUPER_ADMIN roles are blocked with 403', async () => {
-    const { superAdminToken } = await bootstrapAndLoginSuperAdmin();
+    const { superAdminToken, superAdminId } = await bootstrapAndLoginSuperAdmin();
 
     // 1. SUPER_ADMIN creates an OPERATIONS_ADMIN
     const createOpsRes = await request(app)
