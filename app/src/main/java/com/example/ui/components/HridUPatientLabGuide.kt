@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 
+enum class HridUQuickDestination { MEDICINES, EMERGENCY, RECORDS }
+
 data class HridUGuideStep(
   val id: String,
   val titleHi: String,
@@ -69,6 +71,7 @@ fun HridUPatientLabGuideDialog(
   stepIndex: Int,
   onStepChange: (Int) -> Unit,
   onOpenLabDirectory: () -> Unit,
+  onQuickNavigate: (HridUQuickDestination) -> Unit,
   onDismiss: () -> Unit
 ) {
   val step = HridUPatientLabGuide.current(stepIndex)
@@ -98,6 +101,16 @@ fun HridUPatientLabGuideDialog(
             if (hindi) "यह ऐप चलाने की सहायता है, चिकित्सा सलाह नहीं। आपात स्थिति में 108 एम्बुलेंस या 112 पर संपर्क करें।"
             else "This is app navigation help, not medical advice. In an emergency, contact 108 ambulance or 112."
           )
+          Text(if (hindi) "अन्य सहायता" else "Other help")
+          TextButton(onClick = { onQuickNavigate(HridUQuickDestination.MEDICINES) }) {
+            Text(if (hindi) "दवा रिमाइंडर खोलें" else "Open medicine reminders")
+          }
+          TextButton(onClick = { onQuickNavigate(HridUQuickDestination.EMERGENCY) }) {
+            Text(if (hindi) "आपातकालीन सहायता खोलें" else "Open emergency support")
+          }
+          TextButton(onClick = { onQuickNavigate(HridUQuickDestination.RECORDS) }) {
+            Text(if (hindi) "स्वास्थ्य रिकॉर्ड खोलें" else "Open health records")
+          }
         }
       }
     },
