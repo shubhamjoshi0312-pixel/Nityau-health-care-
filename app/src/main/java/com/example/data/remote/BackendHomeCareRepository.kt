@@ -120,6 +120,8 @@ class BackendHomeCareRepository(
     val body = JSONObject().apply {
       put("serviceType", request.serviceType)
       put("shiftType", request.shiftType)
+      put("genderPreference", request.genderPreference)
+      request.familyMemberPresentAtNight?.let { put("familyMemberPresentAtNight", it) }
       put("serviceDate", request.serviceDate.trim())
       put("address", request.address.trim())
       if (!request.landmark.isNullOrBlank()) {
