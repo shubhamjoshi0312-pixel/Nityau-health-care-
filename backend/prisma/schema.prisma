@@ -264,6 +264,17 @@ enum MarketplaceSettlementStatus {
   REVERSED_REFUNDED
 }
 
+enum ManualPaymentReferenceWorkflow {
+  MARKETPLACE_BOOKING
+  DOCTOR_CONSULTATION
+}
+
+enum ManualPaymentReferenceStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
 enum PaymentLedgerEntryType {
   COLLECTION_CREDIT
   REFUND_DEBIT
@@ -353,6 +364,8 @@ model User {
   rescheduledBookings                   BookingRescheduleReceipt[]    @relation("BookingRescheduledByUser")
   submittedPayments                     PaymentLedgerEntry[]          @relation("PaymentSubmittedByUser")
   verifiedPayments                      PaymentLedgerEntry[]          @relation("PaymentVerifiedByAdmin")
+  submittedManualPaymentReferences      ManualPaymentReferenceClaim[] @relation("ManualPaymentReferenceSubmittedBy")
+  reviewedManualPaymentReferences       ManualPaymentReferenceClaim[] @relation("ManualPaymentReferenceReviewedBy")
   updatedReserveAccounts                PlatformRefundReserveAccount[] @relation("ReserveUpdatedByAdmin")
   initiatedReserveLedgers               PlatformRefundReserveLedger[] @relation("ReserveLedgerInitiatedByAdmin")
   secondApprovedReserveLedgers          PlatformRefundReserveLedger[] @relation("ReserveLedgerSecondApprovedByAdmin")
@@ -911,9 +924,34 @@ model PaymentLedgerEntry {
   rejectionReason          String?
   webhookReceipt           PaymentWebhookEventReceipt?
   refundRequest            RefundRequest?
+  manualReferenceClaim     ManualPaymentReferenceClaim?
   createdAt                DateTime                    @default(now()) @db.Timestamptz(3)
 
   @@index([bookingId, entryType, verificationStatus])
+}
+
+
+model ManualPaymentReferenceClaim {
+  id                             String                         @id @default(uuid())
+  normalizedReference            String                         @unique @db.VarChar(64)
+  workflow                       ManualPaymentReferenceWorkflow
+  status                         ManualPaymentReferenceStatus   @default(PENDING)
+  amountPaise                    Int
+  currency                       String                         @default("INR") @db.VarChar(3)
+  submittedByUserId              String
+  submittedByUser                User                           @relation("ManualPaymentReferenceSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  reviewedByAdminUserId          String?
+  reviewedByAdminUser            User?                          @relation("ManualPaymentReferenceReviewedBy", fields: [reviewedByAdminUserId], references: [id], onDelete: Restrict)
+  rejectionReason                String?
+  submittedAt                    DateTime                       @default(now()) @db.Timestamptz(3)
+  reviewedAt                     DateTime?                      @db.Timestamptz(3)
+  marketplacePaymentLedgerEntryId String?                        @unique
+  marketplacePaymentLedgerEntry  PaymentLedgerEntry?            @relation(fields: [marketplacePaymentLedgerEntryId], references: [id], onDelete: Restrict)
+  consultationPaymentId          String?                        @unique
+  consultationPayment            ConsultationPayment?           @relation(fields: [consultationPaymentId], references: [id], onDelete: Restrict)
+
+  @@index([workflow, status, submittedAt])
+  @@index([submittedByUserId, submittedAt])
 }
 
 model PaymentWebhookEventReceipt {
@@ -1511,6 +1549,7 @@ model ConsultationPayment {
   voidedAt                 DateTime?                 @db.Timestamptz(3)
   refundedAt               DateTime?                 @db.Timestamptz(3)
   lastProviderEventId      String?                   @unique
+  manualReferenceClaim     ManualPaymentReferenceClaim?
   createdAt                DateTime                  @default(now()) @db.Timestamptz(3)
   updatedAt                DateTime                  @updatedAt @db.Timestamptz(3)
 
