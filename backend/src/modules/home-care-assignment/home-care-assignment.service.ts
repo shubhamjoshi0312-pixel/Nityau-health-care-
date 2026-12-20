@@ -1,10 +1,10 @@
 import crypto from 'crypto';
 import { z } from 'zod';
 import type {
-  HomeCareAssignmentStatus,
-  HomeCareBookingStatus,
-  HomeCareServiceType,
-  StaffAvailabilityStatus,
+  HomeCareAssignmentStatus as HomeCareAssignmentStatusValue,
+  HomeCareBookingStatus as HomeCareBookingStatusValue,
+  HomeCareServiceType as HomeCareServiceTypeValue,
+  StaffAvailabilityStatus as StaffAvailabilityStatusValue,
 } from '@prisma/client';
 
 const HomeCareAssignmentStatus = { OFFERED: 'OFFERED', ACCEPTED: 'ACCEPTED', IN_PROGRESS: 'IN_PROGRESS', REJECTED: 'REJECTED', COMPLETED: 'COMPLETED' } as const;
@@ -24,7 +24,7 @@ import { auditService } from '../../common/services/audit.service.js';
 import { parseBoundedPagination } from '../../common/types/common.types.js';
 import { StaffAvailabilityService } from '../staff-availability/staff-availability.service.js';
 
-export const ACTIVE_ASSIGNMENT_STATUSES: ReadonlySet<HomeCareAssignmentStatus> = new Set([
+export const ACTIVE_ASSIGNMENT_STATUSES: ReadonlySet<HomeCareAssignmentStatusValue> = new Set([
   HomeCareAssignmentStatus.OFFERED,
   HomeCareAssignmentStatus.ACCEPTED,
   HomeCareAssignmentStatus.IN_PROGRESS,
@@ -35,7 +35,7 @@ export interface AssignmentRecord {
   bookingId: string;
   staffUserId: string;
   availabilityId: string;
-  status: HomeCareAssignmentStatus;
+  status: HomeCareAssignmentStatusValue;
   rejectionReason: string | null;
   acceptedAt?: string | null;
   rejectedAt?: string | null;
@@ -155,7 +155,7 @@ export class HomeCareAssignmentService {
         const nurseProfile = await tx.nursingStaffProfile.findUnique({
           where: { userId: input.staffUserId },
         });
-        const expectedRoleByService: Record<HomeCareServiceType, string> = {
+        const expectedRoleByService: Record<HomeCareServiceTypeValue, string> = {
           [HomeCareServiceType.STAFF_NURSE]: 'STAFF_NURSE',
           [HomeCareServiceType.GDA]: 'GDA',
           [HomeCareServiceType.CRITICAL_CARE_NURSE]: 'CRITICAL_CARE_NURSE',
@@ -326,7 +326,7 @@ export class HomeCareAssignmentService {
 
   async listStaffAssignments(
     staffUserId: string,
-    statusFilter?: HomeCareAssignmentStatus,
+    statusFilter?: HomeCareAssignmentStatusValue,
     query: Record<string, unknown> = {}
   ): Promise<AssignmentRecord[]> {
     const { limit, offset } = parseBoundedPagination(query, 20, 50);
