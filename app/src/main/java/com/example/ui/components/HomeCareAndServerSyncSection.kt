@@ -21,6 +21,7 @@ import com.example.data.local.entity.PatientLocalProfileEntity
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.*
 import com.example.ui.theme.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -292,6 +293,10 @@ fun HomeCareAndServerSyncSection(
         refreshBookingsOnly()
       } else {
         refreshServerData()
+      }
+      while (isServerSessionActive) {
+        delay(60_000L)
+        refreshBookingsOnly()
       }
     } else {
       profileSyncState = buildOfflineProfileNotice()
