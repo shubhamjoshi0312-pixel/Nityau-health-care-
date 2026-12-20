@@ -58,10 +58,18 @@ android {
         keyPassword = "android"
     }
     create("release") {
-        storeFile = rootProject.file("debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
+        // A release build must use a dedicated private keystore supplied by CI.
+        // Never fall back to the publicly known Android debug certificate.
+        val releaseStorePath = System.getenv("RELEASE_STORE_FILE")?.trim().orEmpty()
+        val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")?.trim().orEmpty()
+        val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")?.trim().orEmpty()
+        val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")?.trim().orEmpty()
+        if (releaseStorePath.isNotEmpty()) {
+            storeFile = file(releaseStorePath)
+        }
+        if (releaseStorePassword.isNotEmpty()) storePassword = releaseStorePassword
+        if (releaseKeyAlias.isNotEmpty()) keyAlias = releaseKeyAlias
+        if (releaseKeyPassword.isNotEmpty()) keyPassword = releaseKeyPassword
     }
 }
 
@@ -79,6 +87,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Release signing is configured only from dedicated CI secrets above.
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
@@ -107,6 +116,27 @@ android {
                     "https://maven-central.storage-download.googleapis.com/maven2/"
                 )
                 it.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+            }
+        }
+    }
+}
+
+// Fail explicitly and safely when someone requests a distributable release without
+// all four dedicated signing secrets. Debug builds remain unaffected.
+tasks.configureEach {
+    if (name == "validateSigningRelease") {
+        doFirst {
+            val required = listOf(
+                "RELEASE_STORE_FILE",
+                "RELEASE_STORE_PASSWORD",
+                "RELEASE_KEY_ALIAS",
+                "RELEASE_KEY_PASSWORD"
+            )
+            val missing = required.filter { System.getenv(it).isNullOrBlank() }
+            if (missing.isNotEmpty()) {
+                throw GradleException(
+                    "Release signing is blocked: configure dedicated CI secrets: ${missing.joinToString()}"
+                )
             }
         }
     }
