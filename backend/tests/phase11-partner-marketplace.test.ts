@@ -1073,6 +1073,14 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(refreshed.body.data.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
     assert.equal(refreshed.body.data.paymentStatus, MarketplacePaymentStatus.PAYMENT_PENDING_VERIFICATION);
 
+    const blockedStart = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingRes.body.data.id}/start`,
+      { token: lab.partnerActor.token }
+    );
+    assert.equal(blockedStart.status, 409);
+
     const verified = await sendRequest(
       baseUrl,
       'POST',
@@ -1083,6 +1091,15 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(verified.body.data.booking.bookingStatus, MarketplaceBookingStatus.PARTNER_ACCEPTED);
     assert.equal(verified.body.data.booking.paymentStatus, MarketplacePaymentStatus.PAID_VERIFIED);
     assert.equal(verified.body.data.settlement.settlementStatus, MarketplaceSettlementStatus.HELD_IN_ESCROW);
+
+    const allowedStart = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/partner/marketplace/bookings/${bookingRes.body.data.id}/start`,
+      { token: lab.partnerActor.token }
+    );
+    assert.equal(allowedStart.status, 200);
+    assert.equal(allowedStart.body.data.bookingStatus, MarketplaceBookingStatus.IN_PROGRESS);
   });
 
   it('rejecting a lab cash receipt preserves the accepted booking and reserved slot', async () => {
