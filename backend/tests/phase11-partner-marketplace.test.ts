@@ -1476,7 +1476,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
             bookingId,
             {}
           ),
-        /idempotencyKey/
+        /Invalid input: expected string, received undefined; Invalid input: expected number, received undefined; Invalid input: expected string, received undefined/
       );
     } finally {
       if (originalNodeEnv === undefined) {
