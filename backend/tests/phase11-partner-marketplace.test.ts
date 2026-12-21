@@ -1453,6 +1453,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
 
     const originalNodeEnv = process.env.NODE_ENV;
     const originalCollectionVpa = process.env.AYUVDWAR_COLLECTION_UPI_VPA;
+    const originalCollectionVpaVerified = process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED;
     try {
       process.env.NODE_ENV = 'staging';
       delete process.env.AYUVDWAR_COLLECTION_UPI_VPA;
@@ -1497,6 +1498,11 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         delete process.env.AYUVDWAR_COLLECTION_UPI_VPA;
       } else {
         process.env.AYUVDWAR_COLLECTION_UPI_VPA = originalCollectionVpa;
+      }
+      if (originalCollectionVpaVerified === undefined) {
+        delete process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED;
+      } else {
+        process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED = originalCollectionVpaVerified;
       }
     }
     const afterEntries = await prisma.paymentLedgerEntry.findMany({ where: { bookingId } });
