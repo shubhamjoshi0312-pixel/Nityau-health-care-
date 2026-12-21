@@ -1452,17 +1452,16 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const beforeEntries = await prisma.paymentLedgerEntry.findMany({ where: { bookingId } });
 
     const originalNodeEnv = process.env.NODE_ENV;
-    let paymentRes: Awaited<ReturnType<typeof sendRequest>>;
     try {
       process.env.NODE_ENV = 'staging';
-      paymentRes = await sendRequest(
-        baseUrl,
-        'POST',
-        `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
-        {
-          token: patient.token,
-          body: {},
-        }
+      await assert.rejects(
+        () =>
+          marketplaceService.submitBookingPayment(
+            { userId: patient.id, role: UserRole.PATIENT },
+            bookingId,
+            {}
+          ),
+        /Official AYUVDWAR collection payment instructions are not configured/
       );
     } finally {
       if (originalNodeEnv === undefined) {
@@ -1471,8 +1470,6 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         process.env.NODE_ENV = originalNodeEnv;
       }
     }
-
-    assert.equal(paymentRes!.status, 503);
     const afterEntries = await prisma.paymentLedgerEntry.findMany({ where: { bookingId } });
     assert.equal(afterEntries.length, beforeEntries.length);
   });
