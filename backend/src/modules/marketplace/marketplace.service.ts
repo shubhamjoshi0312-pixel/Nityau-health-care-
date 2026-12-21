@@ -2944,10 +2944,13 @@ export class MarketplaceService {
     bookingId: string,
     rawPayload: unknown
   ) {
-    // Fail closed in every real runtime until AYUVDWAR has published a verified collection destination.
-    // The test runtime may exercise the payment state machine with synthetic data only.
-    // Partner payout accounts are never collection destinations.
-    if (process.env.NODE_ENV !== 'test') {
+    // The official collection VPA is configured only on the staging/production runtime.
+    // Never infer a collection destination from partner payout accounts.
+    // Test runtime may exercise the payment state machine with synthetic data only.
+    const collectionUpiVpa = (process.env.AYUVDWAR_COLLECTION_UPI_VPA ?? '').trim();
+    const hasVerifiedCollectionDestination =
+      /^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$/.test(collectionUpiVpa);
+    if (process.env.NODE_ENV !== 'test' && !hasVerifiedCollectionDestination) {
       throw new AppError(
         'Official AYUVDWAR collection payment instructions are not configured. UTR submission is temporarily unavailable.',
         503,
