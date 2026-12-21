@@ -1425,6 +1425,58 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(afterEffectiveDateRes.body.data.appliedCommissionBps, 800);
   });
 
+  it('2c. Real-runtime manual UTR submissions fail closed without a verified AYUVDWAR collection destination', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      basePricePaise: 100_000,
+      homeVisitFeePaise: 0,
+    });
+    const patient = await seedPatientWithConsent('CollectionDestinationGuard');
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-collection-destination-guard',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+    const beforeEntries = await prisma.paymentLedgerEntry.findMany({ where: { bookingId } });
+
+    const originalNodeEnv = process.env.NODE_ENV;
+    let paymentRes: Awaited<ReturnType<typeof sendRequest>>;
+    try {
+      process.env.NODE_ENV = 'staging';
+      paymentRes = await sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+        {
+          token: patient.token,
+          body: {},
+        }
+      );
+    } finally {
+      if (originalNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = originalNodeEnv;
+      }
+    }
+
+    assert.equal(paymentRes!.status, 503);
+    const afterEntries = await prisma.paymentLedgerEntry.findMany({ where: { bookingId } });
+    assert.equal(afterEntries.length, beforeEntries.length);
+  });
+
   it('3. Individual Practitioner Time-Overlap Prevention vs Facility Sweep-Line Peak Concurrency & Lexicographical Reschedule Lock Ordering', async () => {
     // Part A: Individual Practitioner (DOCTOR) cannot create overlapping slots or overlapping bookings
     const docSetup = await seedVerifiedPartnerWithServiceAndSlot({
