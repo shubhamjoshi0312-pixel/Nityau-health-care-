@@ -180,6 +180,7 @@ export const upsertCommissionConfigSchema = z
     serviceCatalogId: z.string().uuid().optional(),
     commissionBasisPoints: z.number().int().min(0).max(3000),
     homeVisitFeeCommissionBps: z.number().int().min(0).max(3000),
+    effectiveFrom: z.string().datetime({ offset: true }).optional(),
     reason: z.string().trim().min(3).max(400),
   })
   .strict()
