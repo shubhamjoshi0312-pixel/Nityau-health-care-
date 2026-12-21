@@ -1466,9 +1466,18 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         /Official AYUVDWAR collection payment instructions are not configured/
       );
 
-      // A syntactically valid configured destination passes the runtime safety
-      // gate; the request still must pass normal payload validation before any ledger write.
+      // A syntactically valid VPA alone is not proof of an approved AYUVDWAR account.
       process.env.AYUVDWAR_COLLECTION_UPI_VPA = 'ayuvdwar.staging@ybl';
+      delete process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED;
+      await assert.rejects(
+        () => marketplaceService.submitBookingPayment(
+          { userId: patient.id, role: UserRole.PATIENT }, bookingId, {}
+        ),
+        /Official AYUVDWAR collection payment instructions are not configured/
+      );
+
+      // Even with the explicit operator attestation, payload validation must pass before ledger writes.
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED = 'true';
       await assert.rejects(
         () =>
           marketplaceService.submitBookingPayment(
