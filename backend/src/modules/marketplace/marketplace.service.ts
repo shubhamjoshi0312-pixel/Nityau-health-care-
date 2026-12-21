@@ -229,12 +229,25 @@ export class MarketplaceService {
       },
     });
     if (!globalDefault) {
+      // If the first global rate is scheduled for the future, install a temporary
+      // 5% fallback only for the gap before it starts. Keep it inactive so the
+      // existing one-active-row constraint remains satisfied.
+      const nextGlobalDefault = await tx.platformCommissionConfig.findFirst({
+        where: {
+          scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+          effectiveFrom: { gt: now },
+          OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }],
+        },
+        orderBy: { effectiveFrom: 'asc' },
+      });
       globalDefault = await tx.platformCommissionConfig.create({
         data: {
           scopeType: CommissionScopeType.GLOBAL_DEFAULT,
           commissionBasisPoints: 500,
           homeVisitFeeCommissionBps: 500,
-          isActive: true,
+          isActive: !nextGlobalDefault,
+          effectiveFrom: now,
+          effectiveTo: nextGlobalDefault ? nextGlobalDefault.effectiveFrom : null,
           configuredByAdminUserId: params.adminFallbackUserId,
           reason: 'Bootstrap approved 5% platform default commission (500 bps)',
         },
@@ -2313,7 +2326,7 @@ export class MarketplaceService {
       }
 
       // Keep commission history as non-overlapping effective windows. The active flag
-      // remains a single-current-config marker for the existing partial unique indexes;
+      // remains a single-config marker for the existing partial unique indexes;
       // the resolver uses the effective date window so a scheduled row can take over
       // automatically without a cron job or schema migration.
       const effectiveFrom = input.effectiveFrom ? new Date(input.effectiveFrom) : new Date();
