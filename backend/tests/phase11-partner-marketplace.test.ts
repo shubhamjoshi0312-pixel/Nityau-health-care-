@@ -749,6 +749,236 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(booking2Res.body.data.platformHomeVisitCommissionPaise, 600); // 2% of 30,000
     assert.equal(booking2Res.body.data.platformCommissionPaise, 6_600);
     assert.equal(booking2Res.body.data.partnerNetPayablePaise, 173_400);
+
+    // A future commission rate must not supersede the current rate before its start time.
+    const scheduledEffectiveFrom = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const scheduledConfigRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/marketplace/commission-configs',
+      {
+        token: setup.financeAdmin.token,
+        body: {
+          scopeType: CommissionScopeType.SERVICE_OVERRIDE,
+          serviceCatalogId: setup.serviceId,
+          commissionBasisPoints: 900,
+          homeVisitFeeCommissionBps: 900,
+          effectiveFrom: scheduledEffectiveFrom.toISOString(),
+          reason: 'Scheduled service commission rate',
+        },
+      }
+    );
+    assert.equal(scheduledConfigRes.status, 201);
+
+    const currentServiceConfig = await prisma.platformCommissionConfig.findFirst({
+      where: {
+        serviceCatalogId: setup.serviceId,
+        commissionBasisPoints: 400,
+      },
+    });
+    const scheduledServiceConfig = await prisma.platformCommissionConfig.findFirst({
+      where: {
+        serviceCatalogId: setup.serviceId,
+        commissionBasisPoints: 900,
+      },
+    });
+    assert.ok(currentServiceConfig);
+    assert.ok(scheduledServiceConfig);
+    assert.equal(
+      new Date(currentServiceConfig.effectiveTo).getTime(),
+      scheduledEffectiveFrom.getTime()
+    );
+
+    const slot3Start = new Date(Date.now() + 300 * 60 * 1000);
+    const slot3End = new Date(slot3Start.getTime() + 60 * 60 * 1000);
+    const slot3Res = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: setup.serviceId,
+          slotStartTime: slot3Start.toISOString(),
+          slotEndTime: slot3End.toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(slot3Res.status, 201);
+    const beforeEffectiveDateRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-before-scheduled-effective-date',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: slot3Res.body.data.id,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+        },
+      }
+    );
+    assert.equal(beforeEffectiveDateRes.status, 201);
+    assert.equal(beforeEffectiveDateRes.body.data.appliedCommissionBps, 400);
+
+    // Move the clock-bound rows to the post-effective window to verify automatic takeover.
+    await prisma.platformCommissionConfig.update({
+      where: { id: currentServiceConfig.id },
+      data: { effectiveTo: new Date(Date.now() - 1_000) },
+    });
+    await prisma.platformCommissionConfig.update({
+      where: { id: scheduledServiceConfig.id },
+      data: { effectiveFrom: new Date(Date.now() - 1_000) },
+    });
+
+    const slot4Start = new Date(Date.now() + 360 * 60 * 1000);
+    const slot4End = new Date(slot4Start.getTime() + 60 * 60 * 1000);
+    const slot4Res = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: setup.serviceId,
+          slotStartTime: slot4Start.toISOString(),
+          slotEndTime: slot4End.toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(slot4Res.status, 201);
+    const afterEffectiveDateRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-after-scheduled-effective-date',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: slot4Res.body.data.id,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+        },
+      }
+    );
+    assert.equal(afterEffectiveDateRes.status, 201);
+    assert.equal(afterEffectiveDateRes.body.data.appliedCommissionBps, 900);
+    assert.equal(afterEffectiveDateRes.body.data.appliedHomeVisitCommissionBps, 900);
+  });
+
+  it('2b. Future Global Default Keeps a Temporary 5% Fallback Until the Scheduled Rate Starts', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      basePricePaise: 100_000,
+      homeVisitFeePaise: 0,
+    });
+    const patient = await seedPatientWithConsent('ScheduledGlobal');
+
+    const scheduledEffectiveFrom = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const scheduledConfigRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/marketplace/commission-configs',
+      {
+        token: setup.financeAdmin.token,
+        body: {
+          scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+          commissionBasisPoints: 800,
+          homeVisitFeeCommissionBps: 800,
+          effectiveFrom: scheduledEffectiveFrom.toISOString(),
+          reason: 'Scheduled global commission rate',
+        },
+      }
+    );
+    assert.equal(scheduledConfigRes.status, 201);
+
+    const beforeEffectiveDateRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-global-fallback-before-date',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+        },
+      }
+    );
+    assert.equal(beforeEffectiveDateRes.status, 201);
+    assert.equal(beforeEffectiveDateRes.body.data.appliedCommissionBps, 500);
+
+    const fallbackConfig = await prisma.platformCommissionConfig.findFirst({
+      where: {
+        scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+        commissionBasisPoints: 500,
+      },
+    });
+    const scheduledConfig = await prisma.platformCommissionConfig.findFirst({
+      where: {
+        scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+        commissionBasisPoints: 800,
+      },
+    });
+    assert.ok(fallbackConfig);
+    assert.ok(scheduledConfig);
+    assert.equal(fallbackConfig.isActive, false);
+    assert.equal(
+      new Date(fallbackConfig.effectiveTo).getTime(),
+      scheduledEffectiveFrom.getTime()
+    );
+
+    await prisma.platformCommissionConfig.update({
+      where: { id: fallbackConfig.id },
+      data: { effectiveTo: new Date(Date.now() - 1_000) },
+    });
+    await prisma.platformCommissionConfig.update({
+      where: { id: scheduledConfig.id },
+      data: { effectiveFrom: new Date(Date.now() - 1_000) },
+    });
+
+    const nextSlotStart = new Date(setup.slotEnd.getTime() + 60 * 60 * 1000);
+    const nextSlotEnd = new Date(nextSlotStart.getTime() + 60 * 60 * 1000);
+    const nextSlotRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: setup.serviceId,
+          slotStartTime: nextSlotStart.toISOString(),
+          slotEndTime: nextSlotEnd.toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(nextSlotRes.status, 201);
+
+    const afterEffectiveDateRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-global-fallback-after-date',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: nextSlotRes.body.data.id,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+        },
+      }
+    );
+    assert.equal(afterEffectiveDateRes.status, 201);
+    assert.equal(afterEffectiveDateRes.body.data.appliedCommissionBps, 800);
   });
 
   it('3. Individual Practitioner Time-Overlap Prevention vs Facility Sweep-Line Peak Concurrency & Lexicographical Reschedule Lock Ordering', async () => {

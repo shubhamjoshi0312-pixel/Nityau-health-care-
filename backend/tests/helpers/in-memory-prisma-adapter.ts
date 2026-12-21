@@ -1620,8 +1620,14 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
           throw createUniqueConstraintError(['id']);
         }
         const tableDefaults: Record<string, any> =
-          table === 'marketplaceBooking'
+          table === 'platformCommissionConfig'
             ? {
+                isActive: true,
+                effectiveFrom: now,
+                effectiveTo: null,
+              }
+            : table === 'marketplaceBooking'
+              ? {
                 refundedGrossAmountPaise: 0,
                 refundedServiceGrossPaise: 0,
                 refundedHomeVisitGrossPaise: 0,
