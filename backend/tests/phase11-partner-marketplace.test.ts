@@ -1194,8 +1194,6 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(booking2Res.body.data.platformHomeVisitCommissionPaise, 600); // 2% of 30,000
     assert.equal(booking2Res.body.data.platformCommissionPaise, 6_600);
     assert.equal(booking2Res.body.data.partnerNetPayablePaise, 173_400);
-  });
-
     // A future commission rate must not supersede the current rate before its start time.
     const scheduledEffectiveFrom = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const scheduledConfigRes = await sendRequest(
