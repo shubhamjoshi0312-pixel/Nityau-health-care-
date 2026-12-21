@@ -2943,6 +2943,17 @@ export class MarketplaceService {
     bookingId: string,
     rawPayload: unknown
   ) {
+    // Fail closed in every real runtime until AYUVDWAR has published a verified collection destination.
+    // The test runtime may exercise the payment state machine with synthetic data only.
+    // Partner payout accounts are never collection destinations.
+    if (process.env.NODE_ENV !== 'test') {
+      throw new AppError(
+        'Official AYUVDWAR collection payment instructions are not configured. UTR submission is temporarily unavailable.',
+        503,
+        ErrorCodes.SERVICE_UNAVAILABLE
+      );
+    }
+
     const input = parseZodOrThrow<ReturnType<typeof submitBookingPaymentSchema.parse>>(
       submitBookingPaymentSchema,
       rawPayload
