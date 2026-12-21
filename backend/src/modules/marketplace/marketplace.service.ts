@@ -2948,8 +2948,13 @@ export class MarketplaceService {
     // Never infer a collection destination from partner payout accounts.
     // Test runtime may exercise the payment state machine with synthetic data only.
     const collectionUpiVpa = (process.env.AYUVDWAR_COLLECTION_UPI_VPA ?? '').trim();
-    const hasVerifiedCollectionDestination =
+    const hasValidCollectionVpa =
       /^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$/.test(collectionUpiVpa);
+    // A valid-looking VPA is not proof that the account belongs to AYUVDWAR.
+    // Runtime UTR submissions require an explicit operator-verified attestation.
+    const collectionVpaExplicitlyVerified =
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED === 'true';
+    const hasVerifiedCollectionDestination = hasValidCollectionVpa && collectionVpaExplicitlyVerified;
     if (process.env.NODE_ENV !== 'test' && !hasVerifiedCollectionDestination) {
       throw new AppError(
         'Official AYUVDWAR collection payment instructions are not configured. UTR submission is temporarily unavailable.',

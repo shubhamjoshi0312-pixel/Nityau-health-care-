@@ -1453,6 +1453,7 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
 
     const originalNodeEnv = process.env.NODE_ENV;
     const originalCollectionVpa = process.env.AYUVDWAR_COLLECTION_UPI_VPA;
+    const originalCollectionVpaVerified = process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED;
     try {
       process.env.NODE_ENV = 'staging';
       delete process.env.AYUVDWAR_COLLECTION_UPI_VPA;
@@ -1466,9 +1467,39 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         /Official AYUVDWAR collection payment instructions are not configured/
       );
 
-      // A syntactically valid configured destination passes the runtime safety
-      // gate; the request still must pass normal payload validation before any ledger write.
+      // A syntactically valid VPA alone is not proof of an approved AYUVDWAR account.
       process.env.AYUVDWAR_COLLECTION_UPI_VPA = 'ayuvdwar.staging@ybl';
+      delete process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED;
+      await assert.rejects(
+        () => marketplaceService.submitBookingPayment(
+          { userId: patient.id, role: UserRole.PATIENT }, bookingId, {}
+        ),
+        /Official AYUVDWAR collection payment instructions are not configured/
+      );
+
+      // An explicit negative attestation must also fail closed.
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED = 'false';
+      await assert.rejects(
+        () => marketplaceService.submitBookingPayment(
+          { userId: patient.id, role: UserRole.PATIENT }, bookingId, {}
+        ),
+        /Official AYUVDWAR collection payment instructions are not configured/
+      );
+
+      // Invalid VPA syntax must fail even when the operator flag is true.
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA = 'not-a-valid-vpa';
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED = 'true';
+      await assert.rejects(
+        () => marketplaceService.submitBookingPayment(
+          { userId: patient.id, role: UserRole.PATIENT }, bookingId, {}
+        ),
+        /Official AYUVDWAR collection payment instructions are not configured/
+      );
+
+      // Even with a valid VPA and explicit operator attestation, payload validation
+      // must pass before any ledger write.
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA = 'ayuvdwar.staging@ybl';
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED = 'true';
       await assert.rejects(
         () =>
           marketplaceService.submitBookingPayment(
@@ -1488,6 +1519,11 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
         delete process.env.AYUVDWAR_COLLECTION_UPI_VPA;
       } else {
         process.env.AYUVDWAR_COLLECTION_UPI_VPA = originalCollectionVpa;
+      }
+      if (originalCollectionVpaVerified === undefined) {
+        delete process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED;
+      } else {
+        process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED = originalCollectionVpaVerified;
       }
     }
     const afterEntries = await prisma.paymentLedgerEntry.findMany({ where: { bookingId } });
