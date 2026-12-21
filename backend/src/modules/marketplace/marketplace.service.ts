@@ -2361,7 +2361,9 @@ export class MarketplaceService {
         (row) => new Date(row.effectiveFrom).getTime() > effectiveFrom.getTime()
       );
 
-      for (const previous of orderedConfigs) {
+      // The lock hierarchy requires ascending UUID order within L8, independent
+      // of the effective-date ordering used to calculate adjacent windows.
+      for (const previous of [...orderedConfigs].sort((a, b) => a.id.localeCompare(b.id))) {
         tracker.acquire(
           LockLevel.L8_PLATFORM_COMMISSION_CONFIG,
           'PlatformCommissionConfig',
