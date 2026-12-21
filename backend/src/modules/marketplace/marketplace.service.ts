@@ -147,11 +147,17 @@ export class MarketplaceService {
       adminFallbackUserId: string;
     }
   ): Promise<Record<string, any>> {
+    const now = new Date();
+    const effectiveWindow = {
+      effectiveFrom: { lte: now },
+      OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }],
+    };
+
     const serviceOverride = await tx.platformCommissionConfig.findFirst({
       where: {
         scopeType: CommissionScopeType.SERVICE_OVERRIDE,
         serviceCatalogId: params.serviceCatalogId,
-        isActive: true,
+        ...effectiveWindow,
       },
     });
     if (serviceOverride) return serviceOverride;
@@ -160,7 +166,7 @@ export class MarketplaceService {
       where: {
         scopeType: CommissionScopeType.PARTNER_OVERRIDE,
         partnerProfileId: params.partnerProfileId,
-        isActive: true,
+        ...effectiveWindow,
       },
     });
     if (partnerOverride) return partnerOverride;
@@ -169,7 +175,7 @@ export class MarketplaceService {
       where: {
         scopeType: CommissionScopeType.CATEGORY_OVERRIDE,
         partnerCategory: params.partnerCategory,
-        isActive: true,
+        ...effectiveWindow,
       },
     });
     if (categoryOverride) return categoryOverride;
@@ -177,16 +183,29 @@ export class MarketplaceService {
     let globalDefault = await tx.platformCommissionConfig.findFirst({
       where: {
         scopeType: CommissionScopeType.GLOBAL_DEFAULT,
-        isActive: true,
+        ...effectiveWindow,
       },
     });
     if (!globalDefault) {
+      // If the first global rate is scheduled for the future, install a temporary
+      // 5% fallback only for the gap before it starts. Keep it inactive so the
+      // existing one-active-row constraint remains satisfied.
+      const nextGlobalDefault = await tx.platformCommissionConfig.findFirst({
+        where: {
+          scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+          effectiveFrom: { gt: now },
+          OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }],
+        },
+        orderBy: { effectiveFrom: 'asc' },
+      });
       globalDefault = await tx.platformCommissionConfig.create({
         data: {
           scopeType: CommissionScopeType.GLOBAL_DEFAULT,
           commissionBasisPoints: 500,
           homeVisitFeeCommissionBps: 500,
-          isActive: true,
+          isActive: !nextGlobalDefault,
+          effectiveFrom: now,
+          effectiveTo: nextGlobalDefault ? nextGlobalDefault.effectiveFrom : null,
           configuredByAdminUserId: params.adminFallbackUserId,
           reason: 'Bootstrap approved 5% platform default commission (500 bps)',
         },
@@ -1982,8 +2001,12 @@ export class MarketplaceService {
         );
       }
 
-      // Deactivate any previous active config for the exact same scope target
-      const existingActive = await tx.platformCommissionConfig.findMany({
+      // Keep commission history as non-overlapping effective windows. The active flag
+      // remains a single-config marker for the existing partial unique indexes;
+      // the resolver uses the effective date window so a scheduled row can take over
+      // automatically without a cron job or schema migration.
+      const effectiveFrom = input.effectiveFrom ? new Date(input.effectiveFrom) : new Date();
+      const existingConfigs = await tx.platformCommissionConfig.findMany({
         where: {
           scopeType: input.scopeType,
           ...(input.scopeType === CommissionScopeType.CATEGORY_OVERRIDE
@@ -1995,22 +2018,44 @@ export class MarketplaceService {
           ...(input.scopeType === CommissionScopeType.SERVICE_OVERRIDE
             ? { serviceCatalogId: input.serviceCatalogId }
             : {}),
-          isActive: true,
         },
       });
 
-      const now = new Date();
-      for (const prev of existingActive.sort((a, b) => a.id.localeCompare(b.id))) {
+      if (existingConfigs.some(
+        (row) => new Date(row.effectiveFrom).getTime() === effectiveFrom.getTime()
+      )) {
+        throw new AppError(
+          'A commission configuration already exists for this scope and effective date',
+          409
+        );
+      }
+
+      const orderedConfigs = [...existingConfigs].sort(
+        (a, b) => new Date(a.effectiveFrom).getTime() - new Date(b.effectiveFrom).getTime()
+      );
+      const nextConfig = orderedConfigs.find(
+        (row) => new Date(row.effectiveFrom).getTime() > effectiveFrom.getTime()
+      );
+
+      // The lock hierarchy requires ascending UUID order within L8, independent
+      // of the effective-date ordering used to calculate adjacent windows.
+      for (const previous of [...orderedConfigs].sort((a, b) => a.id.localeCompare(b.id))) {
         tracker.acquire(
           LockLevel.L8_PLATFORM_COMMISSION_CONFIG,
           'PlatformCommissionConfig',
-          prev.id
+          previous.id
         );
+        const previousStart = new Date(previous.effectiveFrom).getTime();
+        const previousEnd = previous.effectiveTo ? new Date(previous.effectiveTo).getTime() : null;
+        const overlapsNewStart =
+          previousStart < effectiveFrom.getTime() &&
+          (previousEnd === null || previousEnd > effectiveFrom.getTime());
+
         await tx.platformCommissionConfig.update({
-          where: { id: prev.id },
+          where: { id: previous.id },
           data: {
             isActive: false,
-            effectiveTo: now,
+            ...(overlapsNewStart ? { effectiveTo: effectiveFrom } : {}),
           },
         });
       }
@@ -2043,6 +2088,8 @@ export class MarketplaceService {
             serviceCatalogId: config.serviceCatalogId,
             commissionBasisPoints: config.commissionBasisPoints,
             homeVisitFeeCommissionBps: config.homeVisitFeeCommissionBps,
+            effectiveFrom: config.effectiveFrom,
+            effectiveTo: config.effectiveTo,
           },
         },
         tx
