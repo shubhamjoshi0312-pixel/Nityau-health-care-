@@ -1452,8 +1452,10 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const beforeEntries = await prisma.paymentLedgerEntry.findMany({ where: { bookingId } });
 
     const originalNodeEnv = process.env.NODE_ENV;
+    const originalCollectionVpa = process.env.AYUVDWAR_COLLECTION_UPI_VPA;
     try {
       process.env.NODE_ENV = 'staging';
+      delete process.env.AYUVDWAR_COLLECTION_UPI_VPA;
       await assert.rejects(
         () =>
           marketplaceService.submitBookingPayment(
@@ -1463,11 +1465,29 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
           ),
         /Official AYUVDWAR collection payment instructions are not configured/
       );
+
+      // A syntactically valid configured destination passes the runtime safety
+      // gate; the request still must pass normal payload validation before any ledger write.
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA = 'ayuvdwar.staging@ybl';
+      await assert.rejects(
+        () =>
+          marketplaceService.submitBookingPayment(
+            { userId: patient.id, role: UserRole.PATIENT },
+            bookingId,
+            {}
+          ),
+        /idempotencyKey/
+      );
     } finally {
       if (originalNodeEnv === undefined) {
         delete process.env.NODE_ENV;
       } else {
         process.env.NODE_ENV = originalNodeEnv;
+      }
+      if (originalCollectionVpa === undefined) {
+        delete process.env.AYUVDWAR_COLLECTION_UPI_VPA;
+      } else {
+        process.env.AYUVDWAR_COLLECTION_UPI_VPA = originalCollectionVpa;
       }
     }
     const afterEntries = await prisma.paymentLedgerEntry.findMany({ where: { bookingId } });
