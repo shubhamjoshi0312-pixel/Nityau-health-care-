@@ -14,6 +14,8 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
     : null;
   const service = new MarketplaceService();
   const createdUserIds: string[] = [];
+  const createdProfileIds: string[] = [];
+  const createdServiceIds: string[] = [];
   const createdConfigIds: string[] = [];
 
   after(async () => {
@@ -22,6 +24,12 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       await prisma.platformCommissionConfig.deleteMany({
         where: { id: { in: createdConfigIds } },
       });
+    }
+    if (createdServiceIds.length) {
+      await prisma.partnerServiceCatalog.deleteMany({ where: { id: { in: createdServiceIds } } });
+    }
+    if (createdProfileIds.length) {
+      await prisma.partnerProfile.deleteMany({ where: { id: { in: createdProfileIds } } });
     }
     if (createdUserIds.length) {
       await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
@@ -145,6 +153,7 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       }});
 
       const profileId = randomUUID();
+      createdProfileIds.push(profileId);
       await prisma.partnerProfile.create({ data: {
         id: profileId, userId: partnerUserId, partnerCategory: 'DOCTOR',
         displayName: 'Disposable Commission Partner',
@@ -157,6 +166,7 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       }});
 
       const serviceId = randomUUID();
+      createdServiceIds.push(serviceId);
       await prisma.partnerServiceCatalog.create({ data: {
         id: serviceId, partnerProfileId: profileId, serviceCode: 'PG-COMMISSION-TEST',
         title: 'Disposable Commission Service', description: 'Integration fixture',
