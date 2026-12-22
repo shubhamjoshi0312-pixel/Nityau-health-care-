@@ -105,7 +105,7 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
               { isolationLevel: 'Serializable' },
             );
           } catch (error) {
-            if ((error as { code?: string })?.code === 'P2034' && retries < 3) {
+            if (['P2034', 'P2002'].includes((error as { code?: string })?.code ?? '') && retries < 3) {
               retries += 1;
               continue;
             }
@@ -163,6 +163,31 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       assert.equal(afterStart.id, futureConfig.id);
       assert.equal(afterStart.commissionBasisPoints, 800);
       assert.equal(afterStart.homeVisitFeeCommissionBps, 800);
+
+      // Also exercise the no-future-global case where the fallback is active
+      // and the partial unique index is the final concurrency guard.
+      await prisma.platformCommissionConfig.deleteMany({
+        where: { id: { in: [futureConfig.id, beforeStart.id] } },
+      });
+      const [activeFallbackA, activeFallbackB] = await Promise.all([
+        resolveFallbackSerializable(),
+        resolveFallbackSerializable(),
+      ]);
+      assert.equal(activeFallbackA.id, activeFallbackB.id);
+      assert.equal(activeFallbackA.isActive, true);
+      assert.equal(
+        await prisma.platformCommissionConfig.count({
+          where: {
+            scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+            commissionBasisPoints: 500,
+            configuredByAdminUserId: userId,
+            reason: 'Bootstrap approved 5% platform default commission (500 bps)',
+          },
+        }),
+        1,
+        'Concurrent active fallback bootstrap must converge to one row under the partial unique index',
+      );
+      createdConfigIds.push(activeFallbackA.id);
     },
   );
 
@@ -301,7 +326,7 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       if (duplicateFailures[0].status === 'rejected') {
         assert.match(String(duplicateFailures[0].reason?.message), /already exists for this scope and effective date/i);
       }
-      createdConfigIds.push(duplicateSuccesses[0].status === 'fulfilled' ? duplicateSuccesses[0].value.id : '');
+      if (duplicateSuccesses[0].status === 'fulfilled') createdConfigIds.push(duplicateSuccesses[0].value.id);
     },
   );
 
