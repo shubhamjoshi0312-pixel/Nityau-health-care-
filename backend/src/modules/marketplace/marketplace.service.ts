@@ -1224,8 +1224,10 @@ export class MarketplaceService {
       rawPayload
     );
 
-    const tracker = new LockOrderTracker();
+    let tracker = new LockOrderTracker();
     const result = await runSerializableTransaction(async (tx) => {
+      // A serialization retry starts with a fresh lock-order trace.
+      tracker = new LockOrderTracker();
       tracker.acquire(LockLevel.L1_USER, 'User', adminActor.userId);
       tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', partnerProfileId);
       const profile = await tx.partnerProfile.findUnique({
@@ -1984,8 +1986,10 @@ export class MarketplaceService {
       rawPayload
     );
 
-    const tracker = new LockOrderTracker();
+    let tracker = new LockOrderTracker();
     const created = await runSerializableTransaction(async (tx) => {
+      // A retry is a new transaction attempt; never carry prior lock trace state into it.
+      tracker = new LockOrderTracker();
       tracker.acquire(LockLevel.L1_USER, 'User', adminActor.userId);
       if (input.partnerProfileId) {
         tracker.acquire(
@@ -3010,9 +3014,11 @@ export class MarketplaceService {
       return existingByIdempotency;
     }
 
-    const tracker = new LockOrderTracker();
+    let tracker = new LockOrderTracker();
     try {
       const entry = await runSerializableTransaction(async (tx) => {
+        // Reset the lock-order trace for each serializable retry attempt.
+        tracker = new LockOrderTracker();
         tracker.acquire(LockLevel.L1_USER, 'User', actor.userId);
         tracker.acquire(LockLevel.L10_MARKETPLACE_BOOKING, 'MarketplaceBooking', bookingId);
 
