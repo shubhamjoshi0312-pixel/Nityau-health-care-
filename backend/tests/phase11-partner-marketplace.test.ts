@@ -1050,6 +1050,30 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     });
     const patient = await seedPatientWithConsent('CommTest');
 
+    // Retroactive commission changes are prohibited: reject the request before
+    // it can rewrite any existing effective window or commission history.
+    const backdatedCommissionReason = 'Reject retroactive commission rate test';
+    const backdatedCommissionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/marketplace/commission-configs',
+      {
+        token: setup.financeAdmin.token,
+        body: {
+          scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+          commissionBasisPoints: 900,
+          homeVisitFeeCommissionBps: 900,
+          effectiveFrom: new Date(Date.now() - 60 * 1000).toISOString(),
+          reason: backdatedCommissionReason,
+        },
+      }
+    );
+    assert.equal(backdatedCommissionRes.status, 400);
+    const rejectedBackdatedRows = await prisma.platformCommissionConfig.findMany({
+      where: { reason: backdatedCommissionReason },
+    });
+    assert.equal(rejectedBackdatedRows.length, 0);
+
     // Update service price and verify PartnerServicePriceHistory is created while existing booking snapshots remain immutable
     const priceUpdateRes = await sendRequest(
       baseUrl,
