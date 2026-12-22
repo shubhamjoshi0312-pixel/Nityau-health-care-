@@ -2051,9 +2051,12 @@ export class MarketplaceService {
       const nextConfig = orderedConfigs.find(
         (row) => new Date(row.effectiveFrom).getTime() > effectiveFrom.getTime()
       );
+      const now = new Date();
+      const startsImmediately = effectiveFrom.getTime() <= now.getTime();
 
       // The lock hierarchy requires ascending UUID order within L8, independent
       // of the effective-date ordering used to calculate adjacent windows.
+      // A future schedule must not deactivate the rate that is effective today.
       for (const previous of [...orderedConfigs].sort((a, b) => a.id.localeCompare(b.id))) {
         tracker.acquire(
           LockLevel.L8_PLATFORM_COMMISSION_CONFIG,
@@ -2065,11 +2068,16 @@ export class MarketplaceService {
         const overlapsNewStart =
           previousStart < effectiveFrom.getTime() &&
           (previousEnd === null || previousEnd > effectiveFrom.getTime());
+        const isEffectiveToday =
+          previousStart <= now.getTime() &&
+          (previousEnd === null || previousEnd > now.getTime());
 
         await tx.platformCommissionConfig.update({
           where: { id: previous.id },
           data: {
-            isActive: false,
+            ...(startsImmediately && overlapsNewStart && isEffectiveToday
+              ? { isActive: false }
+              : {}),
             ...(overlapsNewStart ? { effectiveTo: effectiveFrom } : {}),
           },
         });
@@ -2083,7 +2091,7 @@ export class MarketplaceService {
           serviceCatalogId: input.serviceCatalogId ?? null,
           commissionBasisPoints: input.commissionBasisPoints,
           homeVisitFeeCommissionBps: input.homeVisitFeeCommissionBps,
-          isActive: true,
+          isActive: startsImmediately,
           effectiveFrom,
           effectiveTo: nextConfig ? nextConfig.effectiveFrom : null,
           configuredByAdminUserId: adminActor.userId,
