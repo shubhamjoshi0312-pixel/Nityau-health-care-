@@ -1252,6 +1252,10 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     });
     assert.ok(currentServiceConfig);
     assert.ok(scheduledServiceConfig);
+    assert.equal(currentServiceConfig.isActive, true,
+      'scheduling a future rate must preserve the currently effective rate as active');
+    assert.equal(scheduledServiceConfig.isActive, false,
+      'a future-dated commission rate must not be marked active before its effectiveFrom');
     assert.equal(
       new Date(currentServiceConfig.effectiveTo).getTime(),
       scheduledEffectiveFrom.getTime()
