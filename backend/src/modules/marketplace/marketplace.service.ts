@@ -2111,7 +2111,7 @@ export class MarketplaceService {
         tx
       );
       return config;
-    }, { database: databaseClient });
+    }, { database: databaseClient, retryUniqueConstraint: true });
     this.recordLockTrace(tracker);
     return created;
   }
@@ -2269,9 +2269,11 @@ export class MarketplaceService {
       });
     }
 
-    const tracker = new LockOrderTracker();
+    let tracker = new LockOrderTracker();
     try {
       const created = await runSerializableTransaction(async (tx) => {
+        // A transaction retry must rebuild its lock trace from the first lock.
+        tracker = new LockOrderTracker();
         // L1 -> L2 -> L3 -> L4 -> L6 -> L8 -> L9 -> L10
         tracker.acquire(LockLevel.L1_USER, 'User', patientActor.userId);
         const patient = await tx.patient.findUnique({
@@ -2491,7 +2493,7 @@ export class MarketplaceService {
         );
 
         return booking;
-      });
+      }, { retryUniqueConstraint: true });
       this.recordLockTrace(tracker);
       return this.sanitizeBooking(created, {
         viewerRole: patientActor.role,
