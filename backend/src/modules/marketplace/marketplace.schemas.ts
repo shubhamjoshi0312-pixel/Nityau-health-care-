@@ -224,6 +224,14 @@ export const upsertCommissionConfigSchema = z
   })
   .strict()
   .superRefine((data, ctx) => {
+    if (data.effectiveFrom && new Date(data.effectiveFrom).getTime() < Date.now()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Commission effectiveFrom cannot be in the past; retroactive commission changes are prohibited',
+        path: ['effectiveFrom'],
+      });
+    }
+
     if (data.scopeType === CommissionScopeType.GLOBAL_DEFAULT) {
       if (data.partnerCategory || data.partnerProfileId || data.serviceCatalogId) {
         ctx.addIssue({
