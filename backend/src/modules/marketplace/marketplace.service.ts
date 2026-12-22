@@ -2006,6 +2006,16 @@ export class MarketplaceService {
       // the resolver uses the effective date window so a scheduled row can take over
       // automatically without a cron job or schema migration.
       const effectiveFrom = input.effectiveFrom ? new Date(input.effectiveFrom) : new Date();
+      // Defense in depth: the API schema rejects backdated values, and the
+      // service re-checks inside the transaction before changing any history.
+      if (input.effectiveFrom && effectiveFrom.getTime() < Date.now()) {
+        throw new AppError(
+          'Commission effectiveFrom cannot be in the past; retroactive commission changes are prohibited',
+          400,
+          ErrorCodes.VALIDATION_ERROR
+        );
+      }
+
       const existingConfigs = await tx.platformCommissionConfig.findMany({
         where: {
           scopeType: input.scopeType,
