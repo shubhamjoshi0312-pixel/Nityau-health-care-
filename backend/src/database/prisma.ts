@@ -790,7 +790,7 @@ export const prisma: DatabaseClient = {
  */
 export async function runSerializableTransaction<T>(
   fn: (tx: DatabaseClient) => Promise<T>,
-  options?: { maxRetries?: number }
+  options?: { maxRetries?: number; database?: DatabaseClient; retryUniqueConstraint?: boolean }
 ): Promise<T> {
   const rawRetries =
     typeof options?.maxRetries === 'number' && Number.isFinite(options.maxRetries)
@@ -801,9 +801,13 @@ export async function runSerializableTransaction<T>(
 
   while (true) {
     try {
-      return await prisma.$transaction(fn, { isolationLevel: 'Serializable' });
+      return await (options?.database ?? prisma).$transaction(fn, { isolationLevel: 'Serializable' });
     } catch (err: unknown) {
-      if (isPrismaSerializationError(err) && attempt < maxRetries) {
+      if (
+        (isPrismaSerializationError(err) ||
+          (options?.retryUniqueConstraint && isPrismaUniqueConstraintError(err))) &&
+        attempt < maxRetries
+      ) {
         attempt += 1;
         continue;
       }

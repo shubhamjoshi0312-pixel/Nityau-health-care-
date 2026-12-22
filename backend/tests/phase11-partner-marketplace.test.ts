@@ -1050,6 +1050,30 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     });
     const patient = await seedPatientWithConsent('CommTest');
 
+    // Retroactive commission changes are prohibited: reject the request before
+    // it can rewrite any existing effective window or commission history.
+    const backdatedCommissionReason = 'Reject retroactive commission rate test';
+    const backdatedCommissionRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/marketplace/commission-configs',
+      {
+        token: setup.financeAdmin.token,
+        body: {
+          scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+          commissionBasisPoints: 900,
+          homeVisitFeeCommissionBps: 900,
+          effectiveFrom: new Date(Date.now() - 60 * 1000).toISOString(),
+          reason: backdatedCommissionReason,
+        },
+      }
+    );
+    assert.equal(backdatedCommissionRes.status, 400);
+    const rejectedBackdatedRows = await prisma.platformCommissionConfig.findMany({
+      where: { reason: backdatedCommissionReason },
+    });
+    assert.equal(rejectedBackdatedRows.length, 0);
+
     // Update service price and verify PartnerServicePriceHistory is created while existing booking snapshots remain immutable
     const priceUpdateRes = await sendRequest(
       baseUrl,
@@ -1194,6 +1218,340 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(booking2Res.body.data.platformHomeVisitCommissionPaise, 600); // 2% of 30,000
     assert.equal(booking2Res.body.data.platformCommissionPaise, 6_600);
     assert.equal(booking2Res.body.data.partnerNetPayablePaise, 173_400);
+    // A future commission rate must not supersede the current rate before its start time.
+    const scheduledEffectiveFrom = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const scheduledConfigRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/marketplace/commission-configs',
+      {
+        token: setup.financeAdmin.token,
+        body: {
+          scopeType: CommissionScopeType.SERVICE_OVERRIDE,
+          serviceCatalogId: setup.serviceId,
+          commissionBasisPoints: 900,
+          homeVisitFeeCommissionBps: 900,
+          effectiveFrom: scheduledEffectiveFrom.toISOString(),
+          reason: 'Scheduled service commission rate',
+        },
+      }
+    );
+    assert.equal(scheduledConfigRes.status, 201);
+
+    const currentServiceConfig = await prisma.platformCommissionConfig.findFirst({
+      where: {
+        serviceCatalogId: setup.serviceId,
+        commissionBasisPoints: 400,
+      },
+    });
+    const scheduledServiceConfig = await prisma.platformCommissionConfig.findFirst({
+      where: {
+        serviceCatalogId: setup.serviceId,
+        commissionBasisPoints: 900,
+      },
+    });
+    assert.ok(currentServiceConfig);
+    assert.ok(scheduledServiceConfig);
+    assert.equal(currentServiceConfig.isActive, true,
+      'scheduling a future rate must preserve the currently effective rate as active');
+    assert.equal(scheduledServiceConfig.isActive, false,
+      'a future-dated commission rate must not be marked active before its effectiveFrom');
+    assert.equal(
+      new Date(currentServiceConfig.effectiveTo).getTime(),
+      scheduledEffectiveFrom.getTime()
+    );
+
+    const slot3Start = new Date(Date.now() + 300 * 60 * 1000);
+    const slot3End = new Date(slot3Start.getTime() + 60 * 60 * 1000);
+    const slot3Res = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: setup.serviceId,
+          slotStartTime: slot3Start.toISOString(),
+          slotEndTime: slot3End.toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(slot3Res.status, 201);
+    const beforeEffectiveDateRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-before-scheduled-effective-date',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: slot3Res.body.data.id,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+        },
+      }
+    );
+    assert.equal(beforeEffectiveDateRes.status, 201);
+    assert.equal(beforeEffectiveDateRes.body.data.appliedCommissionBps, 400);
+
+    // Move the clock-bound rows to the post-effective window to verify automatic takeover.
+    await prisma.platformCommissionConfig.update({
+      where: { id: currentServiceConfig.id },
+      data: { effectiveTo: new Date(Date.now() - 1_000) },
+    });
+    await prisma.platformCommissionConfig.update({
+      where: { id: scheduledServiceConfig.id },
+      data: { effectiveFrom: new Date(Date.now() - 1_000) },
+    });
+
+    const slot4Start = new Date(Date.now() + 360 * 60 * 1000);
+    const slot4End = new Date(slot4Start.getTime() + 60 * 60 * 1000);
+    const slot4Res = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: setup.serviceId,
+          slotStartTime: slot4Start.toISOString(),
+          slotEndTime: slot4End.toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(slot4Res.status, 201);
+    const afterEffectiveDateRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-after-scheduled-effective-date',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: slot4Res.body.data.id,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+        },
+      }
+    );
+    assert.equal(afterEffectiveDateRes.status, 201);
+    assert.equal(afterEffectiveDateRes.body.data.appliedCommissionBps, 900);
+    assert.equal(afterEffectiveDateRes.body.data.appliedHomeVisitCommissionBps, 900);
+  });
+
+  it('2b. Future Global Default Keeps a Temporary 5% Fallback Until the Scheduled Rate Starts', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      basePricePaise: 100_000,
+      homeVisitFeePaise: 0,
+    });
+    const patient = await seedPatientWithConsent('ScheduledGlobal');
+
+    const scheduledEffectiveFrom = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const scheduledConfigRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/admin/marketplace/commission-configs',
+      {
+        token: setup.financeAdmin.token,
+        body: {
+          scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+          commissionBasisPoints: 800,
+          homeVisitFeeCommissionBps: 800,
+          effectiveFrom: scheduledEffectiveFrom.toISOString(),
+          reason: 'Scheduled global commission rate',
+        },
+      }
+    );
+    assert.equal(scheduledConfigRes.status, 201);
+
+    const beforeEffectiveDateRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-global-fallback-before-date',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+        },
+      }
+    );
+    assert.equal(beforeEffectiveDateRes.status, 201);
+    assert.equal(beforeEffectiveDateRes.body.data.appliedCommissionBps, 500);
+
+    const fallbackConfig = await prisma.platformCommissionConfig.findFirst({
+      where: {
+        scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+        commissionBasisPoints: 500,
+      },
+    });
+    const scheduledConfig = await prisma.platformCommissionConfig.findFirst({
+      where: {
+        scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+        commissionBasisPoints: 800,
+      },
+    });
+    assert.ok(fallbackConfig);
+    assert.ok(scheduledConfig);
+    assert.equal(fallbackConfig.isActive, false);
+    assert.equal(
+      new Date(fallbackConfig.effectiveTo).getTime(),
+      scheduledEffectiveFrom.getTime()
+    );
+
+    await prisma.platformCommissionConfig.update({
+      where: { id: fallbackConfig.id },
+      data: { effectiveTo: new Date(Date.now() - 1_000) },
+    });
+    await prisma.platformCommissionConfig.update({
+      where: { id: scheduledConfig.id },
+      data: { effectiveFrom: new Date(Date.now() - 1_000) },
+    });
+
+    const nextSlotStart = new Date(setup.slotEnd.getTime() + 60 * 60 * 1000);
+    const nextSlotEnd = new Date(nextSlotStart.getTime() + 60 * 60 * 1000);
+    const nextSlotRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: setup.serviceId,
+          slotStartTime: nextSlotStart.toISOString(),
+          slotEndTime: nextSlotEnd.toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(nextSlotRes.status, 201);
+
+    const afterEffectiveDateRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-comm-global-fallback-after-date',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: nextSlotRes.body.data.id,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+        },
+      }
+    );
+    assert.equal(afterEffectiveDateRes.status, 201);
+    assert.equal(afterEffectiveDateRes.body.data.appliedCommissionBps, 800);
+  });
+
+  it('2c. Real-runtime manual UTR submissions fail closed without a verified AYUVDWAR collection destination', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      basePricePaise: 100_000,
+      homeVisitFeePaise: 0,
+    });
+    const patient = await seedPatientWithConsent('CollectionDestinationGuard');
+    const bookingRes = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: 'idem-collection-destination-guard',
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: '22 Civil Lines, Jaipur 302006',
+        },
+      }
+    );
+    assert.equal(bookingRes.status, 201);
+    const bookingId = bookingRes.body.data.id as string;
+    const beforeEntries = await prisma.paymentLedgerEntry.findMany({ where: { bookingId } });
+
+    const originalNodeEnv = process.env.NODE_ENV;
+    const originalCollectionVpa = process.env.AYUVDWAR_COLLECTION_UPI_VPA;
+    const originalCollectionVpaVerified = process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED;
+    try {
+      process.env.NODE_ENV = 'staging';
+      delete process.env.AYUVDWAR_COLLECTION_UPI_VPA;
+      await assert.rejects(
+        () =>
+          marketplaceService.submitBookingPayment(
+            { userId: patient.id, role: UserRole.PATIENT },
+            bookingId,
+            {}
+          ),
+        /Official AYUVDWAR collection payment instructions are not configured/
+      );
+
+      // A syntactically valid VPA alone is not proof of an approved AYUVDWAR account.
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA = 'ayuvdwar.staging@ybl';
+      delete process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED;
+      await assert.rejects(
+        () => marketplaceService.submitBookingPayment(
+          { userId: patient.id, role: UserRole.PATIENT }, bookingId, {}
+        ),
+        /Official AYUVDWAR collection payment instructions are not configured/
+      );
+
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED = 'false';
+      await assert.rejects(
+        () => marketplaceService.submitBookingPayment(
+          { userId: patient.id, role: UserRole.PATIENT }, bookingId, {}
+        ),
+        /Official AYUVDWAR collection payment instructions are not configured/
+      );
+
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA = 'not-a-valid-vpa';
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED = 'true';
+      await assert.rejects(
+        () => marketplaceService.submitBookingPayment(
+          { userId: patient.id, role: UserRole.PATIENT }, bookingId, {}
+        ),
+        /Official AYUVDWAR collection payment instructions are not configured/
+      );
+
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA = 'ayuvdwar.staging@ybl';
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED = 'true';
+      await assert.rejects(
+        () =>
+          marketplaceService.submitBookingPayment(
+            { userId: patient.id, role: UserRole.PATIENT },
+            bookingId,
+            {}
+          ),
+        /Invalid input: expected string, received undefined; Invalid input: expected number, received undefined; Invalid input: expected string, received undefined/
+      );
+    } finally {
+      if (originalNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = originalNodeEnv;
+      }
+      if (originalCollectionVpa === undefined) {
+        delete process.env.AYUVDWAR_COLLECTION_UPI_VPA;
+      } else {
+        process.env.AYUVDWAR_COLLECTION_UPI_VPA = originalCollectionVpa;
+      }
+      if (originalCollectionVpaVerified === undefined) {
+        delete process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED;
+      } else {
+        process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED = originalCollectionVpaVerified;
+      }
+    }
+    const afterEntries = await prisma.paymentLedgerEntry.findMany({ where: { bookingId } });
+    assert.equal(afterEntries.length, beforeEntries.length);
   });
 
   it('3. Individual Practitioner Time-Overlap Prevention vs Facility Sweep-Line Peak Concurrency & Lexicographical Reschedule Lock Ordering', async () => {
@@ -1622,21 +1980,47 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const bookingId = bRes.body.data.id as string;
 
     // Submit & verify manual UTR payment
-    const paySub = await sendRequest(
-      baseUrl,
-      'POST',
-      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
-      {
-        token: patient.token,
-        body: {
-          idempotencyKey: 'pay-otp-high-val',
-          amountPaise: 600_000,
-          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
-          externalReferenceUtr: 'UTROTP600000',
-        },
-      }
+    const concurrentPaymentSubmissions = await Promise.all([
+      sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+        {
+          token: patient.token,
+          body: {
+            idempotencyKey: 'pay-otp-high-val',
+            amountPaise: 600_000,
+            channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+            externalReferenceUtr: 'UTROTP600000',
+          },
+        }
+      ),
+      sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+        {
+          token: patient.token,
+          body: {
+            idempotencyKey: 'pay-otp-high-val',
+            amountPaise: 600_000,
+            channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+            externalReferenceUtr: 'UTROTP600000',
+          },
+        }
+      ),
+    ]);
+    assert.deepEqual(
+      concurrentPaymentSubmissions.map((response) => response.status),
+      [201, 201],
+      'Concurrent exact payment retries must both return the committed ledger entry',
     );
-    assert.equal(paySub.status, 201);
+    const paySub = concurrentPaymentSubmissions[0];
+    assert.equal(
+      concurrentPaymentSubmissions[1].body.data.id,
+      paySub.body.data.id,
+      'Concurrent exact retries must resolve to one payment ledger row',
+    );
 
     // Exact retry is idempotent; changed payload cannot reuse the same key.
     const payRetry = await sendRequest(
@@ -1688,16 +2072,37 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(forgedGatewaySubmission.status, 400);
 
-    const payVer = await sendRequest(
-      baseUrl,
-      'POST',
-      `/api/v1/admin/marketplace/payments/${paySub.body.data.id}/verify`,
-      {
-        token: setup.financeAdmin.token,
-        body: { decision: 'VERIFY' },
-      }
+    const concurrentVerifications = await Promise.all([
+      sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/admin/marketplace/payments/${paySub.body.data.id}/verify`,
+        {
+          token: setup.financeAdmin.token,
+          body: { decision: 'VERIFY' },
+        }
+      ),
+      sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/admin/marketplace/payments/${paySub.body.data.id}/verify`,
+        {
+          token: setup.financeAdmin.token,
+          body: { decision: 'VERIFY' },
+        }
+      ),
+    ]);
+    assert.deepEqual(
+      concurrentVerifications.map((response) => response.status).sort((a, b) => a - b),
+      [200, 409],
+      'Only one concurrent Finance verification may transition a payment',
     );
-    assert.equal(payVer.status, 200);
+    const payVer = concurrentVerifications.find((response) => response.status === 200)!;
+    assert.equal(
+      await prisma.partnerSettlementLedger.count({ where: { bookingId } }),
+      1,
+      'Concurrent payment verification must create exactly one settlement ledger row',
+    );
 
     const initialSettlement = await prisma.partnerSettlementLedger.findUnique({
       where: { bookingId },

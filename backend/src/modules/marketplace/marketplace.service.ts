@@ -147,11 +147,17 @@ export class MarketplaceService {
       adminFallbackUserId: string;
     }
   ): Promise<Record<string, any>> {
+    const now = new Date();
+    const effectiveWindow = {
+      effectiveFrom: { lte: now },
+      OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }],
+    };
+
     const serviceOverride = await tx.platformCommissionConfig.findFirst({
       where: {
         scopeType: CommissionScopeType.SERVICE_OVERRIDE,
         serviceCatalogId: params.serviceCatalogId,
-        isActive: true,
+        ...effectiveWindow,
       },
     });
     if (serviceOverride) return serviceOverride;
@@ -160,7 +166,7 @@ export class MarketplaceService {
       where: {
         scopeType: CommissionScopeType.PARTNER_OVERRIDE,
         partnerProfileId: params.partnerProfileId,
-        isActive: true,
+        ...effectiveWindow,
       },
     });
     if (partnerOverride) return partnerOverride;
@@ -169,7 +175,7 @@ export class MarketplaceService {
       where: {
         scopeType: CommissionScopeType.CATEGORY_OVERRIDE,
         partnerCategory: params.partnerCategory,
-        isActive: true,
+        ...effectiveWindow,
       },
     });
     if (categoryOverride) return categoryOverride;
@@ -177,16 +183,29 @@ export class MarketplaceService {
     let globalDefault = await tx.platformCommissionConfig.findFirst({
       where: {
         scopeType: CommissionScopeType.GLOBAL_DEFAULT,
-        isActive: true,
+        ...effectiveWindow,
       },
     });
     if (!globalDefault) {
+      // If the first global rate is scheduled for the future, install a temporary
+      // 5% fallback only for the gap before it starts. Keep it inactive so the
+      // existing one-active-row constraint remains satisfied.
+      const nextGlobalDefault = await tx.platformCommissionConfig.findFirst({
+        where: {
+          scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+          effectiveFrom: { gt: now },
+          OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }],
+        },
+        orderBy: { effectiveFrom: 'asc' },
+      });
       globalDefault = await tx.platformCommissionConfig.create({
         data: {
           scopeType: CommissionScopeType.GLOBAL_DEFAULT,
           commissionBasisPoints: 500,
           homeVisitFeeCommissionBps: 500,
-          isActive: true,
+          isActive: !nextGlobalDefault,
+          effectiveFrom: now,
+          effectiveTo: nextGlobalDefault ? nextGlobalDefault.effectiveFrom : null,
           configuredByAdminUserId: params.adminFallbackUserId,
           reason: 'Bootstrap approved 5% platform default commission (500 bps)',
         },
@@ -1205,8 +1224,10 @@ export class MarketplaceService {
       rawPayload
     );
 
-    const tracker = new LockOrderTracker();
+    let tracker = new LockOrderTracker();
     const result = await runSerializableTransaction(async (tx) => {
+      // A serialization retry starts with a fresh lock-order trace.
+      tracker = new LockOrderTracker();
       tracker.acquire(LockLevel.L1_USER, 'User', adminActor.userId);
       tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', partnerProfileId);
       const profile = await tx.partnerProfile.findUnique({
@@ -1950,7 +1971,8 @@ export class MarketplaceService {
 
   async adminUpsertCommissionConfig(
     adminActor: { userId: string; role: UserRole },
-    rawPayload: unknown
+    rawPayload: unknown,
+    databaseClient?: DatabaseClient
   ) {
     if (
       adminActor.role !== UserRole.SUPER_ADMIN &&
@@ -1964,8 +1986,10 @@ export class MarketplaceService {
       rawPayload
     );
 
-    const tracker = new LockOrderTracker();
+    let tracker = new LockOrderTracker();
     const created = await runSerializableTransaction(async (tx) => {
+      // A retry is a new transaction attempt; never carry prior lock trace state into it.
+      tracker = new LockOrderTracker();
       tracker.acquire(LockLevel.L1_USER, 'User', adminActor.userId);
       if (input.partnerProfileId) {
         tracker.acquire(
@@ -1982,8 +2006,22 @@ export class MarketplaceService {
         );
       }
 
-      // Deactivate any previous active config for the exact same scope target
-      const existingActive = await tx.platformCommissionConfig.findMany({
+      // Keep commission history as non-overlapping effective windows. The active flag
+      // remains a single-config marker for the existing partial unique indexes;
+      // the resolver uses the effective date window so a scheduled row can take over
+      // automatically without a cron job or schema migration.
+      const effectiveFrom = input.effectiveFrom ? new Date(input.effectiveFrom) : new Date();
+      // Defense in depth: the API schema rejects backdated values, and the
+      // service re-checks inside the transaction before changing any history.
+      if (input.effectiveFrom && effectiveFrom.getTime() < Date.now()) {
+        throw new AppError(
+          'Commission effectiveFrom cannot be in the past; retroactive commission changes are prohibited',
+          400,
+          ErrorCodes.VALIDATION_ERROR
+        );
+      }
+
+      const existingConfigs = await tx.platformCommissionConfig.findMany({
         where: {
           scopeType: input.scopeType,
           ...(input.scopeType === CommissionScopeType.CATEGORY_OVERRIDE
@@ -1995,22 +2033,52 @@ export class MarketplaceService {
           ...(input.scopeType === CommissionScopeType.SERVICE_OVERRIDE
             ? { serviceCatalogId: input.serviceCatalogId }
             : {}),
-          isActive: true,
         },
       });
 
+      if (existingConfigs.some(
+        (row) => new Date(row.effectiveFrom).getTime() === effectiveFrom.getTime()
+      )) {
+        throw new AppError(
+          'A commission configuration already exists for this scope and effective date',
+          409
+        );
+      }
+
+      const orderedConfigs = [...existingConfigs].sort(
+        (a, b) => new Date(a.effectiveFrom).getTime() - new Date(b.effectiveFrom).getTime()
+      );
+      const nextConfig = orderedConfigs.find(
+        (row) => new Date(row.effectiveFrom).getTime() > effectiveFrom.getTime()
+      );
       const now = new Date();
-      for (const prev of existingActive.sort((a, b) => a.id.localeCompare(b.id))) {
+      const startsImmediately = effectiveFrom.getTime() <= now.getTime();
+
+      // The lock hierarchy requires ascending UUID order within L8, independent
+      // of the effective-date ordering used to calculate adjacent windows.
+      // A future schedule must not deactivate the rate that is effective today.
+      for (const previous of [...orderedConfigs].sort((a, b) => a.id.localeCompare(b.id))) {
         tracker.acquire(
           LockLevel.L8_PLATFORM_COMMISSION_CONFIG,
           'PlatformCommissionConfig',
-          prev.id
+          previous.id
         );
+        const previousStart = new Date(previous.effectiveFrom).getTime();
+        const previousEnd = previous.effectiveTo ? new Date(previous.effectiveTo).getTime() : null;
+        const overlapsNewStart =
+          previousStart < effectiveFrom.getTime() &&
+          (previousEnd === null || previousEnd > effectiveFrom.getTime());
+        const isEffectiveToday =
+          previousStart <= now.getTime() &&
+          (previousEnd === null || previousEnd > now.getTime());
+
         await tx.platformCommissionConfig.update({
-          where: { id: prev.id },
+          where: { id: previous.id },
           data: {
-            isActive: false,
-            effectiveTo: now,
+            ...(startsImmediately && overlapsNewStart && isEffectiveToday
+              ? { isActive: false }
+              : {}),
+            ...(overlapsNewStart ? { effectiveTo: effectiveFrom } : {}),
           },
         });
       }
@@ -2023,8 +2091,9 @@ export class MarketplaceService {
           serviceCatalogId: input.serviceCatalogId ?? null,
           commissionBasisPoints: input.commissionBasisPoints,
           homeVisitFeeCommissionBps: input.homeVisitFeeCommissionBps,
-          isActive: true,
-          effectiveFrom: now,
+          isActive: startsImmediately,
+          effectiveFrom,
+          effectiveTo: nextConfig ? nextConfig.effectiveFrom : null,
           configuredByAdminUserId: adminActor.userId,
           reason: input.reason,
         },
@@ -2043,12 +2112,14 @@ export class MarketplaceService {
             serviceCatalogId: config.serviceCatalogId,
             commissionBasisPoints: config.commissionBasisPoints,
             homeVisitFeeCommissionBps: config.homeVisitFeeCommissionBps,
+            effectiveFrom: config.effectiveFrom,
+            effectiveTo: config.effectiveTo,
           },
         },
         tx
       );
       return config;
-    });
+    }, { database: databaseClient, retryUniqueConstraint: true });
     this.recordLockTrace(tracker);
     return created;
   }
@@ -2206,9 +2277,11 @@ export class MarketplaceService {
       });
     }
 
-    const tracker = new LockOrderTracker();
+    let tracker = new LockOrderTracker();
     try {
       const created = await runSerializableTransaction(async (tx) => {
+        // A transaction retry must rebuild its lock trace from the first lock.
+        tracker = new LockOrderTracker();
         // L1 -> L2 -> L3 -> L4 -> L6 -> L8 -> L9 -> L10
         tracker.acquire(LockLevel.L1_USER, 'User', patientActor.userId);
         const patient = await tx.patient.findUnique({
@@ -2428,7 +2501,7 @@ export class MarketplaceService {
         );
 
         return booking;
-      });
+      }, { retryUniqueConstraint: true });
       this.recordLockTrace(tracker);
       return this.sanitizeBooking(created, {
         viewerRole: patientActor.role,
@@ -2896,6 +2969,25 @@ export class MarketplaceService {
     bookingId: string,
     rawPayload: unknown
   ) {
+    // The official collection VPA is configured only on the staging/production runtime.
+    // Never infer a collection destination from partner payout accounts.
+    // Test runtime may exercise the payment state machine with synthetic data only.
+    const collectionUpiVpa = (process.env.AYUVDWAR_COLLECTION_UPI_VPA ?? '').trim();
+    const hasValidCollectionVpa =
+      /^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$/.test(collectionUpiVpa);
+    // A valid-looking VPA is not proof that the account belongs to AYUVDWAR.
+    // Runtime UTR submissions require an explicit operator-verified attestation.
+    const collectionVpaExplicitlyVerified =
+      process.env.AYUVDWAR_COLLECTION_UPI_VPA_VERIFIED === 'true';
+    const hasVerifiedCollectionDestination = hasValidCollectionVpa && collectionVpaExplicitlyVerified;
+    if (process.env.NODE_ENV !== 'test' && !hasVerifiedCollectionDestination) {
+      throw new AppError(
+        'Official AYUVDWAR collection payment instructions are not configured. UTR submission is temporarily unavailable.',
+        503,
+        ErrorCodes.SERVICE_UNAVAILABLE
+      );
+    }
+
     const input = parseZodOrThrow<ReturnType<typeof submitBookingPaymentSchema.parse>>(
       submitBookingPaymentSchema,
       rawPayload
@@ -2911,18 +3003,18 @@ export class MarketplaceService {
       );
     }
 
+    const isSameSubmission = (entry: Record<string, any>) =>
+      entry.bookingId === bookingId &&
+      entry.submittedByUserId === actor.userId &&
+      entry.amountPaise === input.amountPaise &&
+      entry.channelType === PaymentChannelType.MANUAL_UTR_VERIFIED &&
+      entry.externalReferenceUtr === input.externalReferenceUtr;
+
     const existingByIdempotency = await prisma.paymentLedgerEntry.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
-      const sameSubmission =
-        existingByIdempotency.bookingId === bookingId &&
-        existingByIdempotency.submittedByUserId === actor.userId &&
-        existingByIdempotency.amountPaise === input.amountPaise &&
-        existingByIdempotency.channelType === PaymentChannelType.MANUAL_UTR_VERIFIED &&
-        existingByIdempotency.externalReferenceUtr === input.externalReferenceUtr;
-
-      if (!sameSubmission) {
+      if (!isSameSubmission(existingByIdempotency)) {
         throw new AppError(
           'Idempotency key is already associated with a different payment submission',
           409,
@@ -2932,11 +3024,32 @@ export class MarketplaceService {
       return existingByIdempotency;
     }
 
-    const tracker = new LockOrderTracker();
+    let tracker = new LockOrderTracker();
     try {
       const entry = await runSerializableTransaction(async (tx) => {
+        // Reset the lock-order trace for each serializable retry attempt.
+        tracker = new LockOrderTracker();
         tracker.acquire(LockLevel.L1_USER, 'User', actor.userId);
         tracker.acquire(LockLevel.L10_MARKETPLACE_BOOKING, 'MarketplaceBooking', bookingId);
+
+        const transactionExisting = await tx.paymentLedgerEntry.findUnique({
+          where: { idempotencyKey: input.idempotencyKey },
+        });
+        if (transactionExisting) {
+          tracker.acquire(
+            LockLevel.L12_PAYMENT_LEDGER_ENTRY,
+            'PaymentLedgerEntry',
+            transactionExisting.id
+          );
+          if (!isSameSubmission(transactionExisting)) {
+            throw new AppError(
+              'Idempotency key is already associated with a different payment submission',
+              409,
+              ErrorCodes.CONFLICT
+            );
+          }
+          return transactionExisting;
+        }
 
         const booking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
         if (!booking) {
@@ -3005,6 +3118,12 @@ export class MarketplaceService {
       return entry;
     } catch (err) {
       if (isPrismaUniqueConstraintError(err)) {
+        // A concurrent exact retry may win the unique-key race after our initial
+        // lookup. Return its committed ledger row when the complete payload matches.
+        const racedEntry = await prisma.paymentLedgerEntry.findUnique({
+          where: { idempotencyKey: input.idempotencyKey },
+        });
+        if (racedEntry && isSameSubmission(racedEntry)) return racedEntry;
         throw new AppError('Duplicate payment UTR reference or idempotency key', 409, ErrorCodes.CONFLICT);
       }
       throw err;
