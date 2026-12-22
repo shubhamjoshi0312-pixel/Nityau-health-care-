@@ -5,6 +5,7 @@ import { PrismaClient, CommissionScopeType } from '@prisma/client';
 import { evaluateDisposablePostgresTestGate } from './helpers/postgres-test-gate.js';
 import { MarketplaceService } from '../src/modules/marketplace/marketplace.service.js';
 import type { DatabaseClient } from '../src/database/prisma.js';
+import { UserRole } from '../src/common/types/roles.enum.js';
 
 describe('Phase 11 — Commission effective windows on disposable PostgreSQL', () => {
   const gateDecision = evaluateDisposablePostgresTestGate(process.env);
@@ -86,13 +87,54 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       createdConfigIds.push(futureConfig.id);
 
       const resolverDb = prisma as unknown as DatabaseClient;
-      const beforeStart = await service.resolveEffectiveCommissionConfig(resolverDb, {
+      const fallbackParams = {
         serviceCatalogId: randomUUID(),
         partnerProfileId: randomUUID(),
         partnerCategory: 'DOCTOR' as any,
         adminFallbackUserId: userId,
-      });
+      };
+      const resolveFallbackSerializable = async () => {
+        let retries = 0;
+        while (true) {
+          try {
+            return await prisma.$transaction(
+              (tx) => service.resolveEffectiveCommissionConfig(
+                tx as unknown as DatabaseClient,
+                fallbackParams,
+              ),
+              { isolationLevel: 'Serializable' },
+            );
+          } catch (error) {
+            if ((error as { code?: string })?.code === 'P2034' && retries < 3) {
+              retries += 1;
+              continue;
+            }
+            throw error;
+          }
+        }
+      };
+      const [beforeStart, concurrentFallback] = await Promise.all([
+        resolveFallbackSerializable(),
+        resolveFallbackSerializable(),
+      ]);
 
+      assert.equal(
+        beforeStart.id,
+        concurrentFallback.id,
+        'Concurrent booking transactions must converge on one committed fallback row',
+      );
+      assert.equal(
+        await prisma.platformCommissionConfig.count({
+          where: {
+            scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+            commissionBasisPoints: 500,
+            configuredByAdminUserId: userId,
+            reason: 'Bootstrap approved 5% platform default commission (500 bps)',
+          },
+        }),
+        1,
+        'Concurrent fallback bootstrap must not create duplicate 5% rows',
+      );
       assert.equal(beforeStart.commissionBasisPoints, 500);
       assert.equal(beforeStart.homeVisitFeeCommissionBps, 500);
       assert.equal(beforeStart.isActive, false);
@@ -213,6 +255,53 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       await prisma.platformCommissionConfig.update({ where: { id: serviceRow.id }, data: { effectiveFrom: now } });
       selected = await service.resolveEffectiveCommissionConfig(resolverDb, params);
       assert.equal(selected.id, serviceRow.id, 'Service must take precedence over Partner');
+
+      // Concurrent distinct future schedules on one scope must serialize into
+      // non-overlapping windows; same-instant duplicates must resolve as one 409.
+      const firstStart = new Date(Date.now() + 60 * 60 * 1000);
+      const secondStart = new Date(Date.now() + 2 * 60 * 60 * 1000);
+      const adminActor = { userId: adminId, role: UserRole.FINANCE_ADMIN };
+      const schedule = (bps: number, effectiveFrom: Date) =>
+        service.adminUpsertCommissionConfig(
+          adminActor,
+          {
+            scopeType: CommissionScopeType.SERVICE_OVERRIDE,
+            serviceCatalogId: serviceId,
+            commissionBasisPoints: bps,
+            homeVisitFeeCommissionBps: bps,
+            effectiveFrom: effectiveFrom.toISOString(),
+            reason: 'Concurrent PostgreSQL commission schedule test',
+          },
+          resolverDb,
+        );
+      const [firstScheduled, secondScheduled] = await Promise.all([
+        schedule(650, firstStart),
+        schedule(750, secondStart),
+      ]);
+      createdConfigIds.push(firstScheduled.id, secondScheduled.id);
+      const scheduledRows = await prisma.platformCommissionConfig.findMany({
+        where: { serviceCatalogId: serviceId },
+        orderBy: { effectiveFrom: 'asc' },
+      });
+      const firstRow = scheduledRows.find((row) => row.id === firstScheduled.id);
+      const secondRow = scheduledRows.find((row) => row.id === secondScheduled.id);
+      assert.ok(firstRow && secondRow);
+      assert.equal(new Date(firstRow.effectiveTo).getTime(), secondStart.getTime());
+      assert.equal(secondRow.effectiveTo, null);
+
+      const duplicateStart = new Date(Date.now() + 3 * 60 * 60 * 1000);
+      const duplicateAttempts = await Promise.allSettled([
+        schedule(820, duplicateStart),
+        schedule(830, duplicateStart),
+      ]);
+      const duplicateSuccesses = duplicateAttempts.filter((result) => result.status === 'fulfilled');
+      const duplicateFailures = duplicateAttempts.filter((result) => result.status === 'rejected');
+      assert.equal(duplicateSuccesses.length, 1, 'Exactly one same-instant commission schedule may succeed');
+      assert.equal(duplicateFailures.length, 1, 'Concurrent duplicate effectiveFrom must be rejected');
+      if (duplicateFailures[0].status === 'rejected') {
+        assert.match(String(duplicateFailures[0].reason?.message), /already exists for this scope and effective date/i);
+      }
+      createdConfigIds.push(duplicateSuccesses[0].status === 'fulfilled' ? duplicateSuccesses[0].value.id : '');
     },
   );
 
