@@ -1976,21 +1976,47 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     const bookingId = bRes.body.data.id as string;
 
     // Submit & verify manual UTR payment
-    const paySub = await sendRequest(
-      baseUrl,
-      'POST',
-      `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
-      {
-        token: patient.token,
-        body: {
-          idempotencyKey: 'pay-otp-high-val',
-          amountPaise: 600_000,
-          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
-          externalReferenceUtr: 'UTROTP600000',
-        },
-      }
+    const concurrentPaymentSubmissions = await Promise.all([
+      sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+        {
+          token: patient.token,
+          body: {
+            idempotencyKey: 'pay-otp-high-val',
+            amountPaise: 600_000,
+            channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+            externalReferenceUtr: 'UTROTP600000',
+          },
+        }
+      ),
+      sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/patient/marketplace/bookings/${bookingId}/payments`,
+        {
+          token: patient.token,
+          body: {
+            idempotencyKey: 'pay-otp-high-val',
+            amountPaise: 600_000,
+            channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+            externalReferenceUtr: 'UTROTP600000',
+          },
+        }
+      ),
+    ]);
+    assert.deepEqual(
+      concurrentPaymentSubmissions.map((response) => response.status),
+      [201, 201],
+      'Concurrent exact payment retries must both return the committed ledger entry',
     );
-    assert.equal(paySub.status, 201);
+    const paySub = concurrentPaymentSubmissions[0];
+    assert.equal(
+      concurrentPaymentSubmissions[1].body.data.id,
+      paySub.body.data.id,
+      'Concurrent exact retries must resolve to one payment ledger row',
+    );
 
     // Exact retry is idempotent; changed payload cannot reuse the same key.
     const payRetry = await sendRequest(
@@ -2042,16 +2068,37 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     );
     assert.equal(forgedGatewaySubmission.status, 400);
 
-    const payVer = await sendRequest(
-      baseUrl,
-      'POST',
-      `/api/v1/admin/marketplace/payments/${paySub.body.data.id}/verify`,
-      {
-        token: setup.financeAdmin.token,
-        body: { decision: 'VERIFY' },
-      }
+    const concurrentVerifications = await Promise.all([
+      sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/admin/marketplace/payments/${paySub.body.data.id}/verify`,
+        {
+          token: setup.financeAdmin.token,
+          body: { decision: 'VERIFY' },
+        }
+      ),
+      sendRequest(
+        baseUrl,
+        'POST',
+        `/api/v1/admin/marketplace/payments/${paySub.body.data.id}/verify`,
+        {
+          token: setup.financeAdmin.token,
+          body: { decision: 'VERIFY' },
+        }
+      ),
+    ]);
+    assert.deepEqual(
+      concurrentVerifications.map((response) => response.status).sort((a, b) => a - b),
+      [200, 409],
+      'Only one concurrent Finance verification may transition a payment',
     );
-    assert.equal(payVer.status, 200);
+    const payVer = concurrentVerifications.find((response) => response.status === 200)!;
+    assert.equal(
+      await prisma.partnerSettlementLedger.count({ where: { bookingId } }),
+      1,
+      'Concurrent payment verification must create exactly one settlement ledger row',
+    );
 
     const initialSettlement = await prisma.partnerSettlementLedger.findUnique({
       where: { bookingId },
