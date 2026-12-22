@@ -1969,7 +1969,8 @@ export class MarketplaceService {
 
   async adminUpsertCommissionConfig(
     adminActor: { userId: string; role: UserRole },
-    rawPayload: unknown
+    rawPayload: unknown,
+    databaseClient?: DatabaseClient
   ) {
     if (
       adminActor.role !== UserRole.SUPER_ADMIN &&
@@ -2106,7 +2107,7 @@ export class MarketplaceService {
         tx
       );
       return config;
-    });
+    }, { database: databaseClient });
     this.recordLockTrace(tracker);
     return created;
   }
@@ -2988,18 +2989,18 @@ export class MarketplaceService {
       );
     }
 
+    const isSameSubmission = (entry: Record<string, any>) =>
+      entry.bookingId === bookingId &&
+      entry.submittedByUserId === actor.userId &&
+      entry.amountPaise === input.amountPaise &&
+      entry.channelType === PaymentChannelType.MANUAL_UTR_VERIFIED &&
+      entry.externalReferenceUtr === input.externalReferenceUtr;
+
     const existingByIdempotency = await prisma.paymentLedgerEntry.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
-      const sameSubmission =
-        existingByIdempotency.bookingId === bookingId &&
-        existingByIdempotency.submittedByUserId === actor.userId &&
-        existingByIdempotency.amountPaise === input.amountPaise &&
-        existingByIdempotency.channelType === PaymentChannelType.MANUAL_UTR_VERIFIED &&
-        existingByIdempotency.externalReferenceUtr === input.externalReferenceUtr;
-
-      if (!sameSubmission) {
+      if (!isSameSubmission(existingByIdempotency)) {
         throw new AppError(
           'Idempotency key is already associated with a different payment submission',
           409,
@@ -3014,6 +3015,25 @@ export class MarketplaceService {
       const entry = await runSerializableTransaction(async (tx) => {
         tracker.acquire(LockLevel.L1_USER, 'User', actor.userId);
         tracker.acquire(LockLevel.L10_MARKETPLACE_BOOKING, 'MarketplaceBooking', bookingId);
+
+        const transactionExisting = await tx.paymentLedgerEntry.findUnique({
+          where: { idempotencyKey: input.idempotencyKey },
+        });
+        if (transactionExisting) {
+          tracker.acquire(
+            LockLevel.L12_PAYMENT_LEDGER_ENTRY,
+            'PaymentLedgerEntry',
+            transactionExisting.id
+          );
+          if (!isSameSubmission(transactionExisting)) {
+            throw new AppError(
+              'Idempotency key is already associated with a different payment submission',
+              409,
+              ErrorCodes.CONFLICT
+            );
+          }
+          return transactionExisting;
+        }
 
         const booking = await tx.marketplaceBooking.findUnique({ where: { id: bookingId } });
         if (!booking) {
@@ -3082,6 +3102,12 @@ export class MarketplaceService {
       return entry;
     } catch (err) {
       if (isPrismaUniqueConstraintError(err)) {
+        // A concurrent exact retry may win the unique-key race after our initial
+        // lookup. Return its committed ledger row when the complete payload matches.
+        const racedEntry = await prisma.paymentLedgerEntry.findUnique({
+          where: { idempotencyKey: input.idempotencyKey },
+        });
+        if (racedEntry && isSameSubmission(racedEntry)) return racedEntry;
         throw new AppError('Duplicate payment UTR reference or idempotency key', 409, ErrorCodes.CONFLICT);
       }
       throw err;
