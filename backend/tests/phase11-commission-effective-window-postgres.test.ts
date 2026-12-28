@@ -417,4 +417,83 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
   );
 
 
+  it(
+    'projects commission history isActive from effective windows and restricts finance visibility',
+    { skip: skipReason },
+    async () => {
+      assert.equal(gateDecision.status, 'ALLOW');
+      assert.ok(prisma);
+      await prisma.$connect();
+
+      const adminId = randomUUID();
+      createdUserIds.push(adminId);
+      await prisma.user.create({ data: {
+        id: adminId,
+        mobile: `7${randomUUID().replace(/-/g, '').slice(0, 9)}`,
+        passwordHash: 'disposable-commission-list-test',
+        passwordSalt: 'disposable-commission-list-test',
+        role: 'FINANCE_ADMIN',
+        fullName: 'Commission Listing Test',
+      }});
+
+      const asOf = new Date('2030-06-15T12:00:00.000Z');
+      const expired = await prisma.platformCommissionConfig.create({ data: {
+        scopeType: CommissionScopeType.CATEGORY_OVERRIDE,
+        partnerCategory: 'DELIVERY_PARTNER',
+        commissionBasisPoints: 400,
+        homeVisitFeeCommissionBps: 400,
+        isActive: false,
+        effectiveFrom: new Date('2030-05-01T00:00:00.000Z'),
+        effectiveTo: new Date('2030-06-01T00:00:00.000Z'),
+        configuredByAdminUserId: adminId,
+        reason: 'Disposable expired commission listing fixture',
+      }});
+      const current = await prisma.platformCommissionConfig.create({ data: {
+        scopeType: CommissionScopeType.CATEGORY_OVERRIDE,
+        partnerCategory: 'DELIVERY_PARTNER',
+        commissionBasisPoints: 500,
+        homeVisitFeeCommissionBps: 500,
+        isActive: true,
+        effectiveFrom: new Date('2030-06-01T00:00:00.000Z'),
+        effectiveTo: new Date('2030-07-01T00:00:00.000Z'),
+        configuredByAdminUserId: adminId,
+        reason: 'Disposable current commission listing fixture',
+      }});
+      const scheduled = await prisma.platformCommissionConfig.create({ data: {
+        scopeType: CommissionScopeType.CATEGORY_OVERRIDE,
+        partnerCategory: 'DELIVERY_PARTNER',
+        commissionBasisPoints: 700,
+        homeVisitFeeCommissionBps: 700,
+        isActive: false,
+        effectiveFrom: new Date('2030-07-01T00:00:00.000Z'),
+        effectiveTo: null,
+        configuredByAdminUserId: adminId,
+        reason: 'Disposable scheduled commission listing fixture',
+      }});
+      createdConfigIds.push(expired.id, current.id, scheduled.id);
+
+      const listing = await service.adminListCommissionConfigs(
+        { userId: adminId, role: UserRole.FINANCE_ADMIN },
+        asOf
+      );
+      const byId = new Map(listing.items.map((item) => [item.id, item]));
+      assert.equal(byId.get(expired.id)?.isActive, false);
+      assert.equal(byId.get(expired.id)?.status, 'EXPIRED');
+      assert.equal(byId.get(current.id)?.isActive, true);
+      assert.equal(byId.get(current.id)?.status, 'CURRENT');
+      assert.equal(byId.get(scheduled.id)?.isActive, false);
+      assert.equal(byId.get(scheduled.id)?.status, 'SCHEDULED');
+      assert.equal(byId.get(scheduled.id)?.storedIsActive, false);
+
+      await assert.rejects(
+        service.adminListCommissionConfigs(
+          { userId: adminId, role: UserRole.OPERATIONS_ADMIN },
+          asOf
+        ),
+        /Only SUPER_ADMIN or FINANCE_ADMIN/
+      );
+    },
+  );
+
+
 });
