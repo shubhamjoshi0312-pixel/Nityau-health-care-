@@ -78,7 +78,7 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
           scopeType: CommissionScopeType.GLOBAL_DEFAULT,
           commissionBasisPoints: 800,
           homeVisitFeeCommissionBps: 800,
-          isActive: true,
+          isActive: false,
           effectiveFrom: futureStart,
           configuredByAdminUserId: userId,
           reason: 'Disposable PostgreSQL future effective-date integration test',
@@ -137,7 +137,10 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       );
       assert.equal(beforeStart.commissionBasisPoints, 500);
       assert.equal(beforeStart.homeVisitFeeCommissionBps, 500);
-      assert.equal(beforeStart.isActive, false);
+      assert.equal(beforeStart.isActive, true,
+        'the temporary 5% fallback is the currently effective global rate');
+      assert.equal(futureConfig.isActive, false,
+        'a future-dated global rate must remain inactive until its effectiveFrom');
       assert.equal(
         new Date(beforeStart.effectiveTo).getTime(),
         futureStart.getTime(),
