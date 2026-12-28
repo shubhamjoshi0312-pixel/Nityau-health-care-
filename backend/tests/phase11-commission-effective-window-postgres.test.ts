@@ -358,16 +358,15 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       // Earlier tests in this file share the disposable database and may leave
       // active scope fixtures until suite teardown. Clear those fixture markers.
       await prisma.platformCommissionConfig.updateMany({
-        where: { scopeType: CommissionScopeType.GLOBAL_DEFAULT, isActive: true },
-        data: { isActive: false },
+        where: { scopeType: CommissionScopeType.GLOBAL_DEFAULT },
+        data: { isActive: false, effectiveTo: fixedNow },
       });
       await prisma.platformCommissionConfig.updateMany({
         where: {
           scopeType: CommissionScopeType.CATEGORY_OVERRIDE,
           partnerCategory: 'DOCTOR',
-          isActive: true,
         },
-        data: { isActive: false },
+        data: { isActive: false, effectiveTo: fixedNow },
       });
 
       const global = await prisma.platformCommissionConfig.create({ data: {
