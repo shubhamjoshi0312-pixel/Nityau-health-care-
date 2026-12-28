@@ -188,8 +188,8 @@ export class MarketplaceService {
     });
     if (!globalDefault) {
       // If the first global rate is scheduled for the future, install a temporary
-      // 5% fallback only for the gap before it starts. Keep it inactive so the
-      // existing one-active-row constraint remains satisfied.
+      // 5% fallback only for the gap before it starts. It is the currently effective
+      // rate and must be marked active; the future-dated row remains inactive.
       const nextGlobalDefault = await tx.platformCommissionConfig.findFirst({
         where: {
           scopeType: CommissionScopeType.GLOBAL_DEFAULT,
@@ -203,7 +203,7 @@ export class MarketplaceService {
           scopeType: CommissionScopeType.GLOBAL_DEFAULT,
           commissionBasisPoints: 500,
           homeVisitFeeCommissionBps: 500,
-          isActive: !nextGlobalDefault,
+          isActive: true,
           effectiveFrom: now,
           effectiveTo: nextGlobalDefault ? nextGlobalDefault.effectiveFrom : null,
           configuredByAdminUserId: params.adminFallbackUserId,
