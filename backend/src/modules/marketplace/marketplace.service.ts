@@ -6521,6 +6521,49 @@ export class MarketplaceService {
   }
 
   /**
+   * Finance-only commission configuration history. The persisted isActive flag
+   * remains an index/uniqueness marker; this API projects isActive from the
+   * effective window so admin consumers see the rate that is effective now.
+   */
+  async adminListCommissionConfigs(
+    adminActor: { userId: string; role: UserRole },
+    asOf: Date = new Date()
+  ) {
+    if (adminActor.role !== UserRole.SUPER_ADMIN && adminActor.role !== UserRole.FINANCE_ADMIN) {
+      throw new AppError(
+        'Only SUPER_ADMIN or FINANCE_ADMIN can view commission configuration history',
+        403,
+        ErrorCodes.INSUFFICIENT_PERMISSIONS
+      );
+    }
+    const configs = await prisma.platformCommissionConfig.findMany({
+      orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
+      take: 500,
+    });
+    const now = asOf.getTime();
+    return {
+      asOf,
+      items: configs.map((config) => {
+        const startsAtOrBeforeNow = new Date(config.effectiveFrom).getTime() <= now;
+        const endsAfterNow = config.effectiveTo === null || new Date(config.effectiveTo).getTime() > now;
+        const isCurrentlyEffective = startsAtOrBeforeNow && endsAfterNow;
+        const status = isCurrentlyEffective
+          ? 'CURRENT'
+          : new Date(config.effectiveFrom).getTime() > now
+            ? 'SCHEDULED'
+            : 'EXPIRED';
+        return {
+          ...config,
+          storedIsActive: config.isActive,
+          isActive: isCurrentlyEffective,
+          isCurrentlyEffective,
+          status,
+        };
+      }),
+    };
+  }
+
+  /**
    * Role-restricted Admin Marketplace Operations overview for the Admin Web Dashboard.
    * Strictly enforces the FINANCE_ADMIN clinical firewall (FINANCE_ADMIN never receives
    * clinicalNotes or patientAddress) and restricts operational/clinical queues by role.
