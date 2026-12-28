@@ -1401,7 +1401,10 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     });
     assert.ok(fallbackConfig);
     assert.ok(scheduledConfig);
-    assert.equal(fallbackConfig.isActive, false);
+    assert.equal(fallbackConfig.isActive, true,
+      'the temporary 5% fallback is the currently effective global rate');
+    assert.equal(scheduledConfig.isActive, false,
+      'the future-dated global rate must remain inactive until its effectiveFrom');
     assert.equal(
       new Date(fallbackConfig.effectiveTo).getTime(),
       scheduledEffectiveFrom.getTime()
