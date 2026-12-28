@@ -352,6 +352,8 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
         fullName: 'Commission Boundary Test',
       }});
 
+      // Freeze Date before creating fixtures so the resolver observes the exact boundary.
+      mock.timers.enable({ apis: ['Date'], now: new Date('2030-06-15T12:00:00.000Z') });
       const fixedNow = new Date('2030-06-15T12:00:00.000Z');
       const fixedNowMs = fixedNow.getTime();
 
@@ -404,7 +406,6 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
         adminFallbackUserId: adminId,
       };
 
-      mock.timers.enable({ apis: ['Date'], now: fixedNow });
       try {
         const atEffectiveFrom = await service.resolveEffectiveCommissionConfig(resolverDb, params);
         assert.equal(atEffectiveFrom.id, category.id,
