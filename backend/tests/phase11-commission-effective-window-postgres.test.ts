@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, describe, it } from 'node:test';
+import { after, describe, it, mock } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient, CommissionScopeType } from '@prisma/client';
 import { evaluateDisposablePostgresTestGate } from './helpers/postgres-test-gate.js';
@@ -332,5 +332,79 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       if (duplicateSuccesses[0].status === 'fulfilled') createdConfigIds.push(duplicateSuccesses[0].value.id);
     },
   );
+
+  it(
+    'uses half-open effective windows at the exact effectiveFrom and effectiveTo instants',
+    { skip: skipReason },
+    async () => {
+      assert.equal(gateDecision.status, 'ALLOW');
+      assert.ok(prisma);
+      await prisma.$connect();
+
+      const adminId = randomUUID();
+      createdUserIds.push(adminId);
+      await prisma.user.create({ data: {
+        id: adminId,
+        mobile: `6${randomUUID().replace(/-/g, '').slice(0, 9)}`,
+        passwordHash: 'disposable-commission-boundary-test',
+        passwordSalt: 'disposable-commission-boundary-test',
+        role: 'FINANCE_ADMIN',
+        fullName: 'Commission Boundary Test',
+      }});
+
+      const fixedNow = new Date('2030-06-15T12:00:00.000Z');
+      const fixedNowMs = fixedNow.getTime();
+      const global = await prisma.platformCommissionConfig.create({ data: {
+        scopeType: CommissionScopeType.GLOBAL_DEFAULT,
+        commissionBasisPoints: 500,
+        homeVisitFeeCommissionBps: 500,
+        isActive: true,
+        effectiveFrom: new Date(fixedNowMs - 60_000),
+        effectiveTo: null,
+        configuredByAdminUserId: adminId,
+        reason: 'Disposable PostgreSQL exact-boundary global fixture',
+      }});
+      createdConfigIds.push(global.id);
+
+      const category = await prisma.platformCommissionConfig.create({ data: {
+        scopeType: CommissionScopeType.CATEGORY_OVERRIDE,
+        partnerCategory: 'DOCTOR',
+        commissionBasisPoints: 700,
+        homeVisitFeeCommissionBps: 700,
+        isActive: true,
+        effectiveFrom: fixedNow,
+        effectiveTo: new Date(fixedNowMs + 60_000),
+        configuredByAdminUserId: adminId,
+        reason: 'Disposable PostgreSQL exact-boundary category fixture',
+      }});
+      createdConfigIds.push(category.id);
+
+      const resolverDb = prisma as unknown as DatabaseClient;
+      const params = {
+        serviceCatalogId: randomUUID(),
+        partnerProfileId: randomUUID(),
+        partnerCategory: 'DOCTOR' as any,
+        adminFallbackUserId: adminId,
+      };
+
+      mock.timers.enable({ apis: ['Date'], now: fixedNow });
+      try {
+        const atEffectiveFrom = await service.resolveEffectiveCommissionConfig(resolverDb, params);
+        assert.equal(atEffectiveFrom.id, category.id,
+          'effectiveFrom equal to now must be included in the effective window');
+
+        await prisma.platformCommissionConfig.update({
+          where: { id: category.id },
+          data: { effectiveFrom: new Date(fixedNowMs - 60_000), effectiveTo: fixedNow },
+        });
+        const atEffectiveTo = await service.resolveEffectiveCommissionConfig(resolverDb, params);
+        assert.equal(atEffectiveTo.id, global.id,
+          'effectiveTo equal to now must be excluded from the effective window');
+      } finally {
+        mock.timers.reset();
+      }
+    },
+  );
+
 
 });
