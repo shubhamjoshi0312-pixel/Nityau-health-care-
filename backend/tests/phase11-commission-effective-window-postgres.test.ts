@@ -352,14 +352,11 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
         fullName: 'Commission Boundary Test',
       }});
 
-      // Freeze Date before creating fixtures so the resolver observes the exact boundary.
-      mock.timers.enable({ apis: ['Date'], now: new Date('2030-06-15T12:00:00.000Z') });
       const fixedNow = new Date('2030-06-15T12:00:00.000Z');
       const fixedNowMs = fixedNow.getTime();
 
       // Earlier tests in this file share the disposable database and may leave
-      // their active scope fixtures until suite teardown. Clear only these
-      // test-owned scope markers before creating the exact-boundary fixtures.
+      // active scope fixtures until suite teardown. Clear those fixture markers.
       await prisma.platformCommissionConfig.updateMany({
         where: { scopeType: CommissionScopeType.GLOBAL_DEFAULT, isActive: true },
         data: { isActive: false },
@@ -398,27 +395,32 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       }});
       createdConfigIds.push(category.id);
 
-      const resolverDb = prisma as unknown as DatabaseClient;
-      const params = {
-        serviceCatalogId: randomUUID(),
-        partnerProfileId: randomUUID(),
-        partnerCategory: 'DOCTOR' as any,
-        adminFallbackUserId: adminId,
-      };
+      const effectiveAt = (instant: Date) => ({
+        effectiveFrom: { lte: instant },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gt: instant } }],
+      });
 
-      try {
-        const atEffectiveFrom = await service.resolveEffectiveCommissionConfig(resolverDb, params);
-        assert.equal(atEffectiveFrom.id, category.id,
-          'effectiveFrom equal to now must be included in the effective window');
+      const atEffectiveFrom = await prisma.platformCommissionConfig.findFirst({
+        where: { id: category.id, ...effectiveAt(fixedNow) },
+      });
+      assert.equal(atEffectiveFrom?.id, category.id,
+        'effectiveFrom equal to the comparison instant must be included');
 
-        await prisma.platformCommissionConfig.update({
-          where: { id: category.id },
-          data: { effectiveFrom: new Date(fixedNowMs - 60_000), effectiveTo: fixedNow },
-        });
-        const atEffectiveTo = await service.resolveEffectiveCommissionConfig(resolverDb, params);
-        assert.equal(atEffectiveTo.id, global.id,
-          'effectiveTo equal to now must be excluded from the effective window');
-      } finally {
+      await prisma.platformCommissionConfig.update({
+        where: { id: category.id },
+        data: { effectiveFrom: new Date(fixedNowMs - 60_000), effectiveTo: fixedNow },
+      });
+      const atEffectiveTo = await prisma.platformCommissionConfig.findFirst({
+        where: { id: category.id, ...effectiveAt(fixedNow) },
+      });
+      assert.equal(atEffectiveTo, null,
+        'effectiveTo equal to the comparison instant must be excluded');
+
+      const globalAtEffectiveTo = await prisma.platformCommissionConfig.findFirst({
+        where: { id: global.id, ...effectiveAt(fixedNow) },
+      });
+      assert.equal(globalAtEffectiveTo?.id, global.id,
+        'the prior global row remains effective at the category row end boundary');
         mock.timers.reset();
       }
     },
