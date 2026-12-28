@@ -145,9 +145,11 @@ export class MarketplaceService {
       partnerProfileId: string;
       partnerCategory: PartnerCategory;
       adminFallbackUserId: string;
+      /** Optional deterministic clock for integration tests; production callers omit it. */
+      asOf?: Date;
     }
   ): Promise<Record<string, any>> {
-    const now = new Date();
+    const now = params.asOf ?? new Date();
     const effectiveWindow = {
       effectiveFrom: { lte: now },
       OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }],
