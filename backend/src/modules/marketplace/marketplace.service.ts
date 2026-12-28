@@ -6527,7 +6527,8 @@ export class MarketplaceService {
    */
   async adminListCommissionConfigs(
     adminActor: { userId: string; role: UserRole },
-    asOf: Date = new Date()
+    asOf: Date = new Date(),
+    db: DatabaseClient = prisma
   ) {
     if (adminActor.role !== UserRole.SUPER_ADMIN && adminActor.role !== UserRole.FINANCE_ADMIN) {
       throw new AppError(
@@ -6536,7 +6537,7 @@ export class MarketplaceService {
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       );
     }
-    const configs = await prisma.platformCommissionConfig.findMany({
+    const configs = await db.platformCommissionConfig.findMany({
       orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
       take: 500,
     });
