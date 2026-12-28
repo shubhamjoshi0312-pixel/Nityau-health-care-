@@ -354,6 +354,23 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
 
       const fixedNow = new Date('2030-06-15T12:00:00.000Z');
       const fixedNowMs = fixedNow.getTime();
+
+      // Earlier tests in this file share the disposable database and may leave
+      // their active scope fixtures until suite teardown. Clear only these
+      // test-owned scope markers before creating the exact-boundary fixtures.
+      await prisma.platformCommissionConfig.updateMany({
+        where: { scopeType: CommissionScopeType.GLOBAL_DEFAULT, isActive: true },
+        data: { isActive: false },
+      });
+      await prisma.platformCommissionConfig.updateMany({
+        where: {
+          scopeType: CommissionScopeType.CATEGORY_OVERRIDE,
+          partnerCategory: 'DOCTOR',
+          isActive: true,
+        },
+        data: { isActive: false },
+      });
+
       const global = await prisma.platformCommissionConfig.create({ data: {
         scopeType: CommissionScopeType.GLOBAL_DEFAULT,
         commissionBasisPoints: 500,
