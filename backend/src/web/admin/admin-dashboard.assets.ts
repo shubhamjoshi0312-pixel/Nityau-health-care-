@@ -440,6 +440,12 @@ export const ADMIN_DASHBOARD_HTML = `<!DOCTYPE html>
 
         <div id="marketplace-feedback" class="inline-alert hidden" role="status"></div>
 
+        <div id="marketplace-commission-card" class="card hidden">
+          <h3 class="subsection-title">Platform Commission Rates &amp; Effective History</h3>
+          <p class="section-note">Current rates are calculated from effective dates. Scheduled and expired rates remain visible for audit history; stored activation markers are not treated as the live rate.</p>
+          <div id="marketplace-commission-container" class="table-responsive"></div>
+        </div>
+
         <!-- 7A. Partner Verification & Suspension (SUPER_ADMIN, OPERATIONS_ADMIN, CLINICAL_ADMIN) -->
         <div id="marketplace-partners-card" class="card">
           <h3 class="subsection-title">1. Partner Verification &amp; Suspension Queue</h3>
@@ -2365,6 +2371,7 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     const recoveriesBox = document.getElementById('marketplace-recoveries-container');
     const payoutAccountsBox = document.getElementById('marketplace-payout-accounts-container');
     const labTestsBox = document.getElementById('marketplace-lab-tests-container');
+    const commissionBox = document.getElementById('marketplace-commission-container');
 
     clearNode(labTestsBox);
     clearNode(partnersBox);
@@ -2376,10 +2383,18 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     clearNode(disputesBox);
     clearNode(recoveriesBox);
     clearNode(payoutAccountsBox);
+    clearNode(commissionBox);
+    const commissionCard = document.getElementById('marketplace-commission-card');
+    if (commissionCard) commissionCard.classList.add('hidden');
 
     try {
       const caps = getRoleCapabilities(state.currentUser.role);
       const data = await apiRequest('/api/v1/admin/marketplace/overview');
+      if (caps && caps.canManageMarketplaceFinance) {
+        const commissionData = await apiRequest('/api/v1/admin/marketplace/commission-configs');
+        if (commissionCard) commissionCard.classList.remove('hidden');
+        renderMarketplaceCommissionConfigs(commissionBox, commissionData && Array.isArray(commissionData.items) ? commissionData.items : []);
+      }
       if (caps && caps.canReviewMarketplacePartners) {
         renderMarketplacePartnersTable(
           partnersBox,
@@ -2418,6 +2433,40 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
     } catch (err) {
       showInlineAlert('marketplace-feedback', err.message, 'error');
     }
+  }
+
+  function renderMarketplaceCommissionConfigs(container, items) {
+    if (!container) return;
+    clearNode(container);
+    if (!items.length) {
+      container.appendChild(el('div', 'empty-state', 'No commission configurations have been recorded.'));
+      return;
+    }
+    const table = el('table', 'data-table');
+    const head = el('thead');
+    const headerRow = el('tr');
+    ['Scope', 'Rate', 'Home Visit Fee Rate', 'Effective From', 'Effective To', 'Status'].forEach(label => {
+      headerRow.appendChild(el('th', '', label));
+    });
+    head.appendChild(headerRow);
+    table.appendChild(head);
+    const body = el('tbody');
+    items.forEach(item => {
+      const row = el('tr');
+      const scope = [item.scopeType, item.partnerCategory, item.partnerProfileId, item.serviceCatalogId]
+        .filter(Boolean).join(' / ');
+      const rate = (Number(item.commissionBasisPoints || 0) / 100).toFixed(2) + '%';
+      const homeRate = (Number(item.homeVisitFeeCommissionBps || 0) / 100).toFixed(2) + '%';
+      const from = item.effectiveFrom ? new Date(item.effectiveFrom).toLocaleString() : '-';
+      const to = item.effectiveTo ? new Date(item.effectiveTo).toLocaleString() : 'No end date';
+      const status = item.status === 'CURRENT' ? 'CURRENT (active today)'
+        : item.status === 'SCHEDULED' ? 'SCHEDULED'
+          : 'EXPIRED';
+      [scope || '-', rate, homeRate, from, to, status].forEach(value => row.appendChild(el('td', '', value)));
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    container.appendChild(table);
   }
 
   async function loadPartnerCredentialReviewQueue() {

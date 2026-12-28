@@ -1,0 +1,3 @@
+-- Intentionally empty: GoogleDriveOAuthStateNonce is already created by the
+-- applied historical migration 20261209000000_medical_records_google_drive.
+-- Kept as a no-op compatibility entry to avoid duplicate DDL.

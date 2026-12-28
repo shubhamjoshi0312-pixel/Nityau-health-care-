@@ -707,6 +707,20 @@ adminMarketplaceRouter.patch(
   }
 );
 
+adminMarketplaceRouter.get(
+  '/commission-configs',
+  authenticateToken,
+  requireRole(UserRole.SUPER_ADMIN, UserRole.FINANCE_ADMIN),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await marketplaceService.adminListCommissionConfigs(getActor(req));
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 adminMarketplaceRouter.post(
   '/commission-configs',
   authenticateToken,

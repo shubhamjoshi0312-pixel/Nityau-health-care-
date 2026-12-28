@@ -1,0 +1,3 @@
+-- Intentionally empty: the applied historical migration 20261209000000_medical_records_google_drive
+-- already creates the medical-record tables and Google Drive storage configuration.
+-- Kept as a no-op compatibility entry so a fresh database follows the same reviewed history.

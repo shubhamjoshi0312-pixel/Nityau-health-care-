@@ -219,10 +219,19 @@ export const upsertCommissionConfigSchema = z
     serviceCatalogId: z.string().uuid().optional(),
     commissionBasisPoints: z.number().int().min(0).max(3000),
     homeVisitFeeCommissionBps: z.number().int().min(0).max(3000),
+    effectiveFrom: z.string().datetime({ offset: true }).optional(),
     reason: z.string().trim().min(3).max(400),
   })
   .strict()
   .superRefine((data, ctx) => {
+    if (data.effectiveFrom && new Date(data.effectiveFrom).getTime() < Date.now()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Commission effectiveFrom cannot be in the past; retroactive commission changes are prohibited',
+        path: ['effectiveFrom'],
+      });
+    }
+
     if (data.scopeType === CommissionScopeType.GLOBAL_DEFAULT) {
       if (data.partnerCategory || data.partnerProfileId || data.serviceCatalogId) {
         ctx.addIssue({
