@@ -395,32 +395,25 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       }});
       createdConfigIds.push(category.id);
 
-      const effectiveAt = (instant: Date) => ({
-        effectiveFrom: { lte: instant },
-        OR: [{ effectiveTo: null }, { effectiveTo: { gt: instant } }],
-      });
-
-      const atEffectiveFrom = await prisma.platformCommissionConfig.findFirst({
-        where: { id: category.id, ...effectiveAt(fixedNow) },
-      });
-      assert.equal(atEffectiveFrom?.id, category.id,
-        'effectiveFrom equal to the comparison instant must be included');
+      const resolverDb = prisma as unknown as DatabaseClient;
+      const boundaryParams = {
+        serviceCatalogId: randomUUID(),
+        partnerProfileId: randomUUID(),
+        partnerCategory: 'DOCTOR' as any,
+        adminFallbackUserId: adminId,
+        asOf: fixedNow,
+      };
+      const atEffectiveFrom = await service.resolveEffectiveCommissionConfig(resolverDb, boundaryParams);
+      assert.equal(atEffectiveFrom.id, category.id,
+        'production resolver must include a row when effectiveFrom equals the comparison instant');
 
       await prisma.platformCommissionConfig.update({
         where: { id: category.id },
         data: { effectiveFrom: new Date(fixedNowMs - 60_000), effectiveTo: fixedNow },
       });
-      const atEffectiveTo = await prisma.platformCommissionConfig.findFirst({
-        where: { id: category.id, ...effectiveAt(fixedNow) },
-      });
-      assert.equal(atEffectiveTo, null,
-        'effectiveTo equal to the comparison instant must be excluded');
-
-      const globalAtEffectiveTo = await prisma.platformCommissionConfig.findFirst({
-        where: { id: global.id, ...effectiveAt(fixedNow) },
-      });
-      assert.equal(globalAtEffectiveTo?.id, global.id,
-        'the prior global row remains effective at the category row end boundary');
+      const atEffectiveTo = await service.resolveEffectiveCommissionConfig(resolverDb, boundaryParams);
+      assert.equal(atEffectiveTo.id, global.id,
+        'production resolver must exclude a row when effectiveTo equals the comparison instant and fall back to global');
     },
   );
 
