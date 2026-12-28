@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, describe, it, mock } from 'node:test';
+import { after, describe, it } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient, CommissionScopeType } from '@prisma/client';
 import { evaluateDisposablePostgresTestGate } from './helpers/postgres-test-gate.js';
@@ -421,8 +421,6 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       });
       assert.equal(globalAtEffectiveTo?.id, global.id,
         'the prior global row remains effective at the category row end boundary');
-        mock.timers.reset();
-      }
     },
   );
 
