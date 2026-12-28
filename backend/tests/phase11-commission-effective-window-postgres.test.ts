@@ -474,7 +474,8 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
 
       const listing = await service.adminListCommissionConfigs(
         { userId: adminId, role: UserRole.FINANCE_ADMIN },
-        asOf
+        asOf,
+        prisma as unknown as DatabaseClient
       );
       const byId = new Map(listing.items.map((item) => [item.id, item]));
       assert.equal(byId.get(expired.id)?.isActive, false);
@@ -488,7 +489,8 @@ describe('Phase 11 — Commission effective windows on disposable PostgreSQL', (
       await assert.rejects(
         service.adminListCommissionConfigs(
           { userId: adminId, role: UserRole.OPERATIONS_ADMIN },
-          asOf
+          asOf,
+          prisma as unknown as DatabaseClient
         ),
         /Only SUPER_ADMIN or FINANCE_ADMIN/
       );
