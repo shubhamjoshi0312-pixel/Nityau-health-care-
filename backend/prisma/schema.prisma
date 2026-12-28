@@ -380,6 +380,7 @@ model User {
   isActive                              Boolean                       @default(true)
   lastLoginAt                           DateTime?
   patient                               Patient?
+  notifications                         PatientNotification[]
   revokedTokens                         RevokedToken[]
   refreshTokens                         RefreshToken[]
   patientConsents                       PatientConsent[]
@@ -530,6 +531,7 @@ model StaffAvailability {
   serviceType        HomeCareServiceType
   shiftType          HomeCareShiftType
   serviceDate        String
+  servicePincode     String?
   startDateTime      DateTime
   endDateTime        DateTime
   status             StaffAvailabilityStatus @default(AVAILABLE)
@@ -541,6 +543,7 @@ model StaffAvailability {
 
   @@unique([staffUserId, serviceDate, shiftType])
   @@index([serviceDate, serviceType, shiftType, status])
+  @@index([servicePincode, serviceDate, serviceType, shiftType, status], map: "StaffAvailability_servicePincode_serviceDate_serviceType_idx")
   @@index([staffUserId, status])
 }
 
@@ -1402,4 +1405,24 @@ model RefreshToken {
   @@index([userId, revokedAt, expiresAt])
   @@index([familyId, revokedAt])
   @@index([expiresAt])
+}
+
+
+model PatientNotification {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String    @db.VarChar(64)
+  titleHi     String    @db.VarChar(180)
+  titleEn     String    @db.VarChar(180)
+  bodyHi      String    @db.VarChar(600)
+  bodyEn      String    @db.VarChar(600)
+  targetType  String?   @db.VarChar(40)
+  targetId    String?
+  dedupeKey   String    @unique @db.VarChar(180)
+  readAt      DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt, createdAt(sort: Desc)])
 }
