@@ -1,4 +1,4 @@
-type CashfreeCheckoutResult = {
+export type CashfreeCheckoutResult = {
   error?: { message?: string };
   redirect?: boolean;
   paymentDetails?: { paymentMessage?: string };
