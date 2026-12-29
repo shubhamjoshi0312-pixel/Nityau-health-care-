@@ -62,7 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             <div>
               <div className="brand-title">
                 <span>AYUVDWAR</span>
-                <span style={{ color: 'var(--ayuvdwar-primary)' }}>• आयुव्द्वार</span>
+                <span style={{ color: 'var(--nitya-gold)' }}>• आयुव्द्वार</span>
               </div>
               <div className="brand-subtitle">
                 {t(
