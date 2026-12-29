@@ -546,18 +546,22 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                         </div>
                       </div>
 
-                      <div style={{ marginBottom: '0.9rem' }}>
-                        <GoogleMapEmbedCard
-                          query={`${item.partner.displayName}, ${item.service.deliveryMode === 'CLINIC_OR_FACILITY' && item.partner.clinicAddress?.trim() ? item.partner.clinicAddress : item.partner.serviceCity}, Rajasthan ${item.partner.servicePincode}`}
-                          titleHi={`${item.partner.displayName} — लोकेशन और रास्ता`}
-                          titleEn={`${item.partner.displayName} — Location & Directions`}
-                          subtitleHi={`${item.partner.serviceCity} (PIN ${item.partner.servicePincode})`}
-                          subtitleEn={`${item.partner.serviceCity} (PIN ${item.partner.servicePincode})`}
-                          height={190}
-                          collapsible={true}
-                          defaultExpanded={false}
-                        />
-                      </div>
+                      {(item.service.deliveryMode === 'CLINIC_OR_FACILITY' ||
+                        (isLabPartner && item.service.centerVisitAvailable)) &&
+                        item.partner.clinicAddress?.trim() && (
+                          <div style={{ marginBottom: '0.9rem' }}>
+                            <GoogleMapEmbedCard
+                              query={`${item.partner.displayName}, ${item.partner.clinicAddress}, Rajasthan ${item.partner.servicePincode}`}
+                              titleHi={`${item.partner.displayName} — लोकेशन और रास्ता`}
+                              titleEn={`${item.partner.displayName} — Location & Directions`}
+                              subtitleHi={`${item.partner.serviceCity} (PIN ${item.partner.servicePincode})`}
+                              subtitleEn={`${item.partner.serviceCity} (PIN ${item.partner.servicePincode})`}
+                              height={190}
+                              collapsible={true}
+                              defaultExpanded={false}
+                            />
+                          </div>
+                        )}
                     </div>
 
                     <div>
