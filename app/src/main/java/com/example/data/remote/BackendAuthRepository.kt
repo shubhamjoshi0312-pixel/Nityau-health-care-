@@ -282,7 +282,7 @@ class BackendAuthRepository(
    *
    * Strict execution order:
    * 1. Complete authoritative state transition under [sessionStateLock] (acquiring leaf [clientSessionLock]).
-   * 2. Release all JVM monitors and disconnect detached sockets.
+   * 2. Release all JVM monitors; the client generation gate rejects stale in-flight responses.
    * 3. Clear persisted token using generation-safe synchronization ([tokenStoreIoLock] -> [sessionStateLock]).
    * 4. Invoke session cleanup listeners.
    * 5. Invoke internal invalidation observers.
@@ -294,7 +294,6 @@ class BackendAuthRepository(
   ): Boolean {
     var previousUserId: String? = null
     var httpJobToCancel: Job? = null
-    var detachedConnections: List<java.net.HttpURLConnection> = emptyList()
     var committedGeneration = 0L
 
     // 1. Complete authoritative state transition under sessionStateLock
@@ -310,9 +309,8 @@ class BackendAuthRepository(
       }
       previousUserId = currentState.user?.id ?: backendClient.getAuthenticatedSessionUser()?.id
       httpJobToCancel = invalidateRestoreTicketLocked(cancelInFlightHttp = true)
-      val (committedGen, detached) = clearClientSessionLocked(invalidationEvent = event)
+      val (committedGen, _) = clearClientSessionLocked(invalidationEvent = event)
       committedGeneration = committedGen
-      detachedConnections = detached
       _sessionState.value = BackendAuthSessionState(
         appSessionState = AppSessionState.SESSION_EXPIRED,
         isLoading = false,
