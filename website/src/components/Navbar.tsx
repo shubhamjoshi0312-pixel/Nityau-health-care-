@@ -50,7 +50,31 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
         </div>
       </div>
 
-      <style>{`\n        .ayuvdwar-menu-toggle { display: none; }\n        .ayuvdwar-nav-panel { min-width: 0; }\n        @media (max-width: 900px) {\n          .navbar-inner { position: relative; flex-wrap: wrap; }\n          .ayuvdwar-menu-toggle { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .55rem .9rem; border: 1px solid #087A55; border-radius: 999px; background: #E9F3ED; color: #064B38; font: inherit; font-weight: 750; cursor: pointer; }\n          .ayuvdwar-nav-panel { display: none; flex: 1 0 100%; width: 100%; max-height: min(70vh, 560px); overflow-y: auto; padding: .75rem; border: 1px solid #d4e4dc; border-radius: 16px; background: linear-gradient(135deg, #064B38 0%, #096B56 100%); box-shadow: 0 12px 28px rgba(6,75,56,.24); }\n          .ayuvdwar-nav-panel.is-open { display: block; }\n          .nav-links { display: flex; flex-direction: column; align-items: stretch; gap: .55rem; }\n          .nav-links > button, .nav-links > div { width: 100%; }\n          .nav-links .nav-link-btn, .nav-links .lang-toggle-btn { width: 100%; justify-content: flex-start; min-height: 46px; }\n          .nav-links > div > .badge { max-width: 100%; white-space: normal; }\n          .nav-links > div { flex-wrap: wrap; }\n        }\n        @media (max-width: 520px) {\n          .brand-button { max-width: calc(100% - 112px); gap: .55rem; }\n          .brand-button svg { flex: 0 0 auto; }\n          .brand-title { flex-wrap: wrap; gap: .25rem .4rem; font-size: 1rem; }\n          .brand-subtitle { font-size: .7rem; }\n          .emergency-strip-inner { align-items: flex-start; }\n          .emergency-strip-inner > div { flex-wrap: wrap; gap: .5rem !important; }\n        }\n        .ayuvdwar-menu-toggle:focus-visible, .nav-links button:focus-visible, .emergency-strip a:focus-visible, .brand-button:focus-visible { outline: 3px solid #D7B66D; outline-offset: 3px; }\n        @media (prefers-reduced-motion: reduce) { .ayuvdwar-nav-panel, .nav-links button { transition: none !important; } }\n      `}</style>
+      <style>{`
+        .ayuvdwar-menu-toggle { display: none; }
+        .ayuvdwar-nav-panel { min-width: 0; }
+        @media (max-width: 900px) {
+          .navbar-inner { position: relative; flex-wrap: wrap; }
+          .ayuvdwar-menu-toggle { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .55rem .9rem; border: 1px solid #087A55; border-radius: 999px; background: #E9F3ED; color: #064B38; font: inherit; font-weight: 750; cursor: pointer; }
+          .ayuvdwar-nav-panel { display: none; flex: 1 0 100%; width: 100%; max-height: min(70vh, 560px); overflow-y: auto; padding: .75rem; border: 1px solid #d4e4dc; border-radius: 16px; background: linear-gradient(135deg, #064B38 0%, #096B56 100%); box-shadow: 0 12px 28px rgba(6,75,56,.24); }
+          .ayuvdwar-nav-panel.is-open { display: block; }
+          .nav-links { display: flex; flex-direction: column; align-items: stretch; gap: .55rem; }
+          .nav-links > button, .nav-links > div { width: 100%; }
+          .nav-links .nav-link-btn, .nav-links .lang-toggle-btn { width: 100%; justify-content: flex-start; min-height: 46px; }
+          .nav-links > div > .badge { max-width: 100%; white-space: normal; }
+          .nav-links > div { flex-wrap: wrap; }
+        }
+        @media (max-width: 520px) {
+          .brand-button { max-width: calc(100% - 112px); gap: .55rem; }
+          .brand-button svg { flex: 0 0 auto; }
+          .brand-title { flex-wrap: wrap; gap: .25rem .4rem; font-size: 1rem; }
+          .brand-subtitle { font-size: .7rem; }
+          .emergency-strip-inner { align-items: flex-start; }
+          .emergency-strip-inner > div { flex-wrap: wrap; gap: .5rem !important; }
+        }
+        .ayuvdwar-menu-toggle:focus-visible, .nav-links button:focus-visible, .emergency-strip a:focus-visible, .brand-button:focus-visible { outline: 3px solid #D7B66D; outline-offset: 3px; }
+        @media (prefers-reduced-motion: reduce) { .ayuvdwar-nav-panel, .nav-links button { transition: none !important; } }
+      `}</style>
       <header className="navbar">
         <div className="navbar-inner">
           <button
