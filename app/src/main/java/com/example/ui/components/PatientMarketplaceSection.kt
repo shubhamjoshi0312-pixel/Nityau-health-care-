@@ -182,9 +182,7 @@ fun PatientMarketplaceSection(
   var bookingAddressInput by remember { mutableStateOf("") }
   var bookingClinicalNotesInput by remember { mutableStateOf("") }
 
-  var utrInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var paymentDialogBooking by remember { mutableStateOf<RemoteMarketplaceBookingDto?>(null) }
-  var paymentDialogUtr by remember { mutableStateOf("") }
   var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmittingAction by remember { mutableStateOf(false) }
 
@@ -1160,7 +1158,6 @@ fun PatientMarketplaceSection(
                   bookingAddressInput = ""
                   bookingClinicalNotesInput = ""
                   paymentDialogBooking = res.data
-                  paymentDialogUtr = ""
                   actionFeedbackBanner = true to (
                     if (isHindi)
                       "बुकिंग अनुरोध #${res.data.id.take(8)} दर्ज हुआ है। आधिकारिक भुगतान निर्देश अभी उपलब्ध नहीं हैं—अभी पैसे न भेजें और UTR जमा न करें।"
@@ -1339,18 +1336,10 @@ fun PatientMarketplaceSection(
               )
               Text(
                 text = if (isHindi)
-                  "भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस स्क्रीन पर अभी QR/UPI ID प्रदर्शित नहीं है; किसी व्यक्तिगत खाते में पैसे न भेजें।"
+                  "आधिकारिक भुगतान निर्देश अभी उपलब्ध नहीं हैं। अभी पैसे न भेजें और UTR जमा न करें।"
                 else
-                  "Official AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.",
+                  "Official payment instructions are not available yet. Do not transfer money or submit a UTR.",
                 fontSize = 12.sp,
-                color = WarningAmber
-              )
-              Text(
-                text = if (isHindi)
-                  "UTR जमा करने के बाद भी कृपया भुगतान करने से पहले आयुव्द्वार के आधिकारिक भुगतान निर्देशों की प्रतीक्षा करें।"
-                else
-                  "Do not make a payment or submit a UTR until official AYUVDWAR payment instructions are available.",
-                fontSize = 11.sp,
                 color = WarningAmber
               )
 
@@ -1362,7 +1351,7 @@ fun PatientMarketplaceSection(
               enabled = !isSubmittingAction,
               modifier = Modifier.testTag("marketplace_payment_dialog_unavailable")
             ) {
-              Text(if (isHindi) "भुगतान उपलब्ध नहीं" else "Payment unavailable")
+              Text(if (isHindi) "बंद करें" else "Close")
             }
           },
           dismissButton = {
@@ -1511,7 +1500,6 @@ fun PatientMarketplaceSection(
                     OutlinedButton(
                       onClick = {
                         paymentDialogBooking = booking
-                        paymentDialogUtr = utrInputByBookingId[booking.id] ?: ""
                       },
                       modifier = Modifier.fillMaxWidth().testTag("marketplace_open_payment_dialog_${booking.id}")
                     ) {
