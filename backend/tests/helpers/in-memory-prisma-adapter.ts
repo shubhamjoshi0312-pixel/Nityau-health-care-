@@ -1405,8 +1405,19 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         if (row.idempotencyKey === candidate.idempotencyKey) {
           throw createUniqueConstraintError(['idempotencyKey']);
         }
-        if (row.externalReferenceUtr === candidate.externalReferenceUtr) {
+        if (
+          candidate.externalReferenceUtr &&
+          row.externalReferenceUtr &&
+          row.externalReferenceUtr === candidate.externalReferenceUtr
+        ) {
           throw createUniqueConstraintError(['externalReferenceUtr']);
+        }
+        if (
+          candidate.gatewayReference &&
+          row.gatewayReference &&
+          row.gatewayReference === candidate.gatewayReference
+        ) {
+          throw createUniqueConstraintError(['gatewayReference']);
         }
         if (
           candidate.gatewayEventId &&
