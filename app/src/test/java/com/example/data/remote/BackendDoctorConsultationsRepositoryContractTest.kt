@@ -55,7 +55,7 @@ class BackendDoctorConsultationsRepositoryContractTest {
 
   @Test
   fun `public doctor directory preserves registration authority without raw registration data`() {
-    val parsed = parseDirectoryDoctor(
+    val parsed = BackendDoctorConsultationsRepository().parseDirectoryDoctor(
       JSONObject()
         .put("id", "doctor-profile-1")
         .put("displayName", "Verified Doctor")
@@ -70,7 +70,7 @@ class BackendDoctorConsultationsRepositoryContractTest {
 
   @Test
   fun `public doctor directory treats absent registration authority as unavailable`() {
-    val parsed = parseDirectoryDoctor(
+    val parsed = BackendDoctorConsultationsRepository().parseDirectoryDoctor(
       JSONObject()
         .put("id", "doctor-profile-2")
         .put("displayName", "Verified Doctor")
