@@ -21,6 +21,19 @@ function fail(message: string, statusCode = 503, code = ErrorCodes.SERVICE_UNAVA
   throw new AppError(message, statusCode, code);
 }
 
+export function isCashfreeWebhookTimestampFresh(
+  timestamp: string,
+  nowMs = Date.now(),
+  maxAgeMs = 15 * 60 * 1000,
+  maxFutureSkewMs = 5 * 60 * 1000
+): boolean {
+  // Cashfree sends Unix epoch milliseconds in x-webhook-timestamp.
+  if (!/^\\d{13}$/.test(timestamp)) return false;
+  const timestampMs = Number(timestamp);
+  if (!Number.isSafeInteger(timestampMs) || timestampMs <= 0) return false;
+  return timestampMs >= nowMs - maxAgeMs && timestampMs <= nowMs + maxFutureSkewMs;
+}
+
 export function verifyCashfreeWebhookSignature(
   secret: string,
   timestamp: string,
@@ -313,6 +326,10 @@ export class CashfreePaymentService {
     const { clientSecret } = getTestCredentials();
     if (!params.rawBodyBuffer?.length || !params.signatureHeader || !params.timestampHeader) {
       fail('Cashfree webhook signature headers or raw body are missing.', 401, ErrorCodes.UNAUTHORIZED);
+    }
+
+    if (!isCashfreeWebhookTimestampFresh(params.timestampHeader)) {
+      fail('Cashfree webhook timestamp is outside the allowed replay window.', 401, ErrorCodes.UNAUTHORIZED);
     }
 
     if (!verifyCashfreeWebhookSignature(
