@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isCashfreeWebhookTimestampFresh,
+  stableCashfreeBookingIdempotencyKey,
   stableCashfreeIdempotencyUuid,
   stableCashfreeOrderId,
   verifyCashfreeWebhookSignature,
@@ -35,6 +36,18 @@ describe('Cashfree Sandbox payment primitives', () => {
     );
     assert.equal(verifyCashfreeWebhookSignature(secret, timestamp + '1', rawBody, signature), false);
     assert.equal(verifyCashfreeWebhookSignature(secret, timestamp, rawBody, 'not-a-signature'), false);
+  });
+
+  it('uses one stable provider identity per booking across client retries', () => {
+    const bookingId = 'booking-private-id';
+    const first = stableCashfreeBookingIdempotencyKey(bookingId);
+    const retryAfterFreshClientKey = stableCashfreeBookingIdempotencyKey(bookingId);
+    const anotherBooking = stableCashfreeBookingIdempotencyKey('another-booking-id');
+
+    assert.match(first, /^cashfree_booking_[0-9a-f]{40}$/);
+    assert.equal(first, retryAfterFreshClientKey);
+    assert.notEqual(first, anotherBooking);
+    assert.equal(first.includes(bookingId), false);
   });
 
   it('creates stable provider-safe identifiers without exposing booking or patient identifiers', () => {
