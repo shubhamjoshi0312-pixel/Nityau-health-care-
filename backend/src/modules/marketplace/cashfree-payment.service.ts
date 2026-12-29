@@ -258,13 +258,27 @@ export class CashfreePaymentService {
         where: { idempotencyKey },
       });
       if (
-        !concurrentOrder ||
-        concurrentOrder.bookingId !== booking.id ||
-        concurrentOrder.amountPaise !== booking.grossTotalAmountPaise
+        concurrentOrder &&
+        concurrentOrder.bookingId === booking.id &&
+        concurrentOrder.amountPaise === booking.grossTotalAmountPaise
       ) {
-        throw error;
+        return this.toPatientCheckoutResponse(concurrentOrder);
       }
-      return this.toPatientCheckoutResponse(concurrentOrder);
+      const activeConcurrentOrder = await prisma.cashfreePaymentOrder.findFirst({
+        where: {
+          bookingId: booking.id,
+          environment: 'test',
+          status: { in: ['CREATED', 'PENDING'] },
+          expiresAt: { gt: new Date() },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (activeConcurrentOrder) {
+        // The competing Cashfree order was never returned to the patient; only the
+        // session attached to the single persisted active order is exposed.
+        return this.toPatientCheckoutResponse(activeConcurrentOrder);
+      }
+      throw error;
     }
 
     return this.toPatientCheckoutResponse(created);
