@@ -815,12 +815,26 @@ export class MarketplaceService {
         throw new AppError('Partner cannot accept bookings or list publicly before admin verification approval', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
       }
 
+      const existingClinicAddress = existing.clinicAddressEncrypted
+        ? decryptFieldAes256Gcm(existing.clinicAddressEncrypted)
+        : null;
+      const clinicAddressChanged =
+        input.clinicAddress !== undefined &&
+        (input.clinicAddress ?? null) !== existingClinicAddress;
+
       let nextVerificationStatus = existing.verificationStatus;
       if (
         input.submitForVerification === true &&
         (existing.verificationStatus === PartnerVerificationStatus.DRAFT ||
           existing.verificationStatus === PartnerVerificationStatus.CHANGES_REQUESTED)
       ) {
+        nextVerificationStatus = PartnerVerificationStatus.PENDING_ADMIN_REVIEW;
+      }
+      if (
+        clinicAddressChanged &&
+        existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED
+      ) {
+        // A changed clinic location must be re-reviewed before it is shown to patients.
         nextVerificationStatus = PartnerVerificationStatus.PENDING_ADMIN_REVIEW;
       }
 
@@ -857,8 +871,8 @@ export class MarketplaceService {
               }
             : {}),
           verificationStatus: nextVerificationStatus,
-          isAcceptingBookings: canEnableBookings ? nextIsAccepting : false,
-          isPubliclyListed: canEnableBookings && nextIsAccepting,
+          isAcceptingBookings: canEnableBookings && !clinicAddressChanged ? nextIsAccepting : false,
+          isPubliclyListed: canEnableBookings && !clinicAddressChanged && nextIsAccepting,
         },
       });
 
@@ -870,6 +884,7 @@ export class MarketplaceService {
           resourceId: record.id,
           details: {
             verificationStatus: record.verificationStatus,
+            clinicAddressChanged,
             isAcceptingBookings: record.isAcceptingBookings,
             isPubliclyListed: record.isPubliclyListed,
           },
