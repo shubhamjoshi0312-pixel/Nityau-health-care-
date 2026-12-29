@@ -2899,6 +2899,13 @@ export class MarketplaceService {
       where: { rescheduleIdempotencyKey: input.rescheduleIdempotencyKey },
     });
     if (existingReceipt) {
+      if (existingReceipt.bookingId !== bookingId) {
+        throw new AppError(
+          'Reschedule idempotency key is already associated with another booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       const b = await prisma.marketplaceBooking.findUnique({
         where: { id: existingReceipt.bookingId },
       });
@@ -3166,10 +3173,6 @@ export class MarketplaceService {
         throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
-      if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
-        return booking;
-      }
-
       const nonCancellableStatuses = new Set<MarketplaceBookingStatus>([
         MarketplaceBookingStatus.IN_PROGRESS,
         MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
@@ -3197,6 +3200,12 @@ export class MarketplaceService {
         targetStatus = MarketplaceBookingStatus.CANCELLED_BY_ADMIN;
       } else {
         throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+
+      // Authorization must precede even idempotent terminal-state returns;
+      // otherwise an unrelated authenticated user could probe booking records.
+      if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
+        return booking;
       }
 
       const slot = await tx.partnerAvailabilitySlot.findUnique({
