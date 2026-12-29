@@ -66,9 +66,22 @@ export const adminVerifyPartnerProfileSchema = z
     ]),
     rejectionReason: z.string().trim().min(3).max(500).optional(),
     isPubliclyListed: z.boolean().optional(),
+    // Owner-only reviewed clinic-location update. Submitting it forces a fresh approval.
+    clinicAddress: z.string().trim().min(5).max(400).optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
+    if (
+      data.clinicAddress !== undefined &&
+      (data.verificationStatus !== PartnerVerificationStatus.PENDING_ADMIN_REVIEW ||
+        data.isPubliclyListed === true)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Clinic address updates must return the profile to pending admin review and remove public listing.',
+        path: ['clinicAddress'],
+      });
+    }
     if (
       (data.verificationStatus === PartnerVerificationStatus.REJECTED ||
         data.verificationStatus === PartnerVerificationStatus.CHANGES_REQUESTED ||
