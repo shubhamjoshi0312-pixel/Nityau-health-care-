@@ -204,6 +204,17 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
         `schema.prisma must declare model ${modelName}`
       );
     }
+
+    const cashfreeMigrationPath = path.join(
+      migrationsRoot,
+      '20261229110000_cashfree_payment_orders',
+      'migration.sql'
+    );
+    const cashfreeMigration = fs.readFileSync(cashfreeMigrationPath, 'utf8');
+    assert.match(cashfreeMigration, /CashfreePaymentOrder_one_active_per_booking_key/);
+    assert.match(cashfreeMigration, /WHERE "status" IN \('CREATED', 'PENDING'\)/);
+    assert.match(cashfreeMigration, /ALTER COLUMN "externalReferenceUtr" DROP NOT NULL/);
+    assert.match(cashfreeMigration, /"gatewayReference" TEXT/);
   });
 
   it('3. Integrated Production Safety Journey: unverified partner blocking, FINANCE_ADMIN clinical firewall, cross-account isolation, and active-booking deletion guard', async () => {
