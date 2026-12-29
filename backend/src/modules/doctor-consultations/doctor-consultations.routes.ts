@@ -1230,6 +1230,32 @@ doctorConsultationsRouter.get(
 );
 
 /**
+ * Active call worklist for the authenticated doctor. Exposes only call routing metadata
+ * for consultations assigned to this verified doctor; no patient identity or clinical data.
+ */
+doctorConsultationsRouter.get(
+  '/me/consultations/active',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const profile = await getVerifiedDoctorProfile(req.user!.id);
+      const consultations = await delegate(prisma.doctorConsultation, 'doctorConsultation').findMany({
+        where: {
+          doctorProfileId: profile.id,
+          doctorUserId: req.user!.id,
+          status: { in: ['ACCEPTED', 'CONNECTING', 'IN_PROGRESS'] },
+        },
+        select: { id: true, mode: true, status: true, createdAt: true, acceptedAt: true, connectedAt: true },
+        orderBy: { acceptedAt: 'asc' },
+        take: 10,
+      }) as any[];
+      sendSuccess(res, { items: consultations }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * A doctor can accept only a currently ringing consultation assigned to their profile.
  * The conditional update is the concurrency gate: two requests cannot both accept it.
  * Payment authorization must already be confirmed by a trusted provider webhook before
