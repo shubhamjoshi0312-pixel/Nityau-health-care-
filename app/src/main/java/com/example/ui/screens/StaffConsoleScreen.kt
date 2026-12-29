@@ -31,6 +31,7 @@ import com.example.security.StaffAccessPolicy
 import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.components.PartnerMarketplaceConsoleSection
 import com.example.ui.components.DoctorIncomingConsultationsSection
+import com.example.ui.components.DoctorAvailabilitySection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StaffServerOperationsSection
 import com.example.ui.components.StatusPill
@@ -220,6 +221,13 @@ fun StaffConsoleScreen(
 
       // Doctor live-consultation inbox is exposed only to an authenticated doctor role.
       if (staffRole.equals("DOCTOR", ignoreCase = true) && isServerSessionActive) {
+        item {
+          DoctorAvailabilitySection(
+            isHindi = isHindi,
+            backendClient = backendClient,
+            onSessionExpired = { onLogout() }
+          )
+        }
         item {
           DoctorIncomingConsultationsSection(
             isHindi = isHindi,
