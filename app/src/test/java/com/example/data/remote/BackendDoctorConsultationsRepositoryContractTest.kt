@@ -76,6 +76,15 @@ class BackendDoctorConsultationsRepositoryContractTest {
     assertTrue(parsed.items.single().titleEn == "Consultation completed")
     assertTrue(parsed.items.single().readAt == null)
     assertTrue(parsed.unreadCount == 2)
+
+    val readNotification = parseDoctorNotifications(
+      JSONObject().put("items", org.json.JSONArray().put(
+        JSONObject()
+          .put("id", "notification-read")
+          .put("readAt", "2026-12-30T00:05:00.000Z")
+      ))
+    )
+    assertTrue(readNotification.items.single().readAt == "2026-12-30T00:05:00.000Z")
   }
 
   @Test
