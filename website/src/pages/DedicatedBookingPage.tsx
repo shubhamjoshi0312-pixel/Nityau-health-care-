@@ -398,84 +398,23 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 style={{ width: 'min(100%, 32rem)', maxHeight: '90vh', overflowY: 'auto', padding: '1.25rem' }}
               >
                 <h2 id="booking-payment-dialog-title" style={{ marginTop: 0 }}>
-                  {t('बुकिंग का भुगतान', 'Booking Payment')}
+                  {t('बुकिंग अनुरोध दर्ज हुआ', 'Booking request saved')}
                 </h2>
                 <p><strong>{t('बुकिंग आईडी:', 'Booking ID:')}</strong> {createdBooking.id}</p>
                 <p style={{ fontSize: '1.2rem', fontWeight: 800 }}>
-                  {t('कुल देय राशि:', 'Total Payable:')} {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
+                  {t('बुकिंग की राशि:', 'Booking amount:')} {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
                 </p>
-                {!paymentSubmitted ? (
-                  <>
-                    <div className="alert alert-warning" role="note">
-                      {t(
-                        'भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस विंडो में अभी QR/UPI ID कॉन्फ़िगर नहीं है। किसी व्यक्तिगत खाते में पैसे न भेजें।',
-                        'AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.'
-                      )}
-                    </div>
-                    <label htmlFor="booking-payment-utr" className="form-label">
-                      {t('भुगतान के बाद UTR / बैंक ट्रांजैक्शन ID', 'UTR / Bank Transaction ID after payment')}
-                    </label>
-                    <input
-                      id="booking-payment-utr"
-                      type="text"
-                      className="form-input"
-                      disabled
-                      value={paymentUtr}
-                      maxLength={64}
-                      onChange={(event) => setPaymentUtr(event.target.value)}
-                      placeholder="UTR1234567890"
-                    />
-                    {paymentSubmitError && <div className="alert alert-error" role="alert">{paymentSubmitError}</div>}
-                    <p style={{ fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
-                      {t(
-                        'कृपया भुगतान करने से पहले आयुव्द्वार के आधिकारिक भुगतान निर्देशों की प्रतीक्षा करें।',
-                        'Please wait for official AYUVDWAR payment instructions before making any payment.'
-                      )}
-                    </p>
-                    <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                      <button type="button" className="btn btn-outline" disabled={isPaymentSubmitting} onClick={() => setIsPaymentDialogOpen(false)}>
-                        {t('बाद में करें', 'Pay Later')}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled
-                        onClick={() => {
-                          setIsPaymentSubmitting(true);
-                          setPaymentSubmitError(null);
-                          void marketplaceApi.submitManualUtrPayment(createdBooking.id, {
-                            amountPaise: createdBooking.grossTotalAmountPaise,
-                            externalReferenceUtr: paymentUtr.trim(),
-                          }).then(() => {
-                            setPaymentSubmitted(true);
-                            setCreatedBooking((current) => current
-                              ? { ...current, paymentStatus: 'PAYMENT_SUBMITTED_AWAITING_VERIFICATION' }
-                              : current);
-                          }).catch((err: unknown) => {
-                            setPaymentSubmitError(
-                              err instanceof ApiClientError ? err.message :
-                                t('UTR जमा नहीं हो सका। कृपया पुनः प्रयास करें।', 'Could not submit UTR. Please try again.')
-                            );
-                          }).finally(() => setIsPaymentSubmitting(false));
-                        }}
-                      >
-                        {isPaymentSubmitting ? t('जमा हो रहा है...', 'Submitting...') : t('UTR जमा करें', 'Submit UTR')}
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="alert alert-success" role="status">
-                      {t(
-                        'UTR जमा हो गया है। भुगतान वित्त एडमिन के सत्यापन की प्रतीक्षा में है।',
-                        'UTR submitted. Payment is awaiting Finance Admin verification.'
-                      )}
-                    </div>
-                    <button type="button" className="btn btn-primary" onClick={() => setIsPaymentDialogOpen(false)}>
-                      {t('ठीक है', 'Done')}
-                    </button>
-                  </>
-                )}
+                <div className="alert alert-warning" role="note">
+                  {t(
+                    'आधिकारिक भुगतान निर्देश अभी उपलब्ध नहीं हैं। अभी पैसे न भेजें और UTR जमा न करें। निर्देश उपलब्ध होने पर बुकिंग में भुगतान विकल्प दिखेगा।',
+                    'Official payment instructions are not available yet. Do not transfer money or submit a UTR. A payment option will appear when verified instructions are available.'
+                  )}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button type="button" className="btn btn-outline" disabled={isPaymentSubmitting} onClick={() => setIsPaymentDialogOpen(false)}>
+                    {t('बंद करें', 'Close')}
+                  </button>
+                </div>
               </section>
             </div>
           )}
