@@ -20,6 +20,42 @@ data class RemoteDoctorIncomingConsultation(
 )
 
 
+data class RemoteDoctorNotification(
+  val id: String,
+  val type: String,
+  val titleHi: String,
+  val titleEn: String,
+  val bodyHi: String,
+  val bodyEn: String,
+  val createdAt: String,
+  val readAt: String?
+)
+
+data class RemoteDoctorNotifications(
+  val items: List<RemoteDoctorNotification>,
+  val unreadCount: Int
+)
+
+internal fun parseDoctorNotifications(json: JSONObject): RemoteDoctorNotifications {
+  val items = json.optJSONArray("items") ?: JSONArray()
+  val parsed = (0 until items.length()).mapNotNull { index ->
+    items.optJSONObject(index)?.let { item ->
+      val id = item.optString("id")
+      if (id.isBlank()) null else RemoteDoctorNotification(
+        id = id,
+        type = item.optString("type", "GENERAL"),
+        titleHi = item.optString("titleHi", "सूचना"),
+        titleEn = item.optString("titleEn", "Notification"),
+        bodyHi = item.optString("bodyHi", ""),
+        bodyEn = item.optString("bodyEn", ""),
+        createdAt = item.optString("createdAt"),
+        readAt = item.optString("readAt").takeIf { it.isNotBlank() && it != "null" }
+      )
+    }
+  }
+  return RemoteDoctorNotifications(parsed, json.optInt("unreadCount", 0).coerceAtLeast(0))
+}
+
 data class RemotePatientConsultationStatus(
   val id: String,
   val status: String,
@@ -234,6 +270,38 @@ class BackendDoctorConsultationsRepository(
       requiresAuth = true,
       requestBodyJson = JSONObject(),
       responseParser = { json -> json.optBoolean("heartbeatAccepted", false) }
+    )
+  }
+
+  suspend fun listDoctorNotifications(): BackendApiResult<RemoteDoctorNotifications> {
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/doctors/me/notifications",
+      requiresAuth = true,
+      responseParser = ::parseDoctorNotifications
+    )
+  }
+
+  suspend fun markDoctorNotificationRead(notificationId: String): BackendApiResult<Boolean> {
+    require(notificationId.isNotBlank()) { "notificationId must not be blank" }
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "PATCH",
+      path = "/api/v1/doctors/me/notifications/${Uri.encode(notificationId.trim())}/read",
+      requiresAuth = true,
+      responseParser = { json -> json.optBoolean("updated", false) }
+    )
+  }
+
+  suspend fun markAllDoctorNotificationsRead(): BackendApiResult<Int> {
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "POST",
+      path = "/api/v1/doctors/me/notifications/read-all",
+      requiresAuth = true,
+      requestBodyJson = JSONObject(),
+      responseParser = { json -> json.optInt("updatedCount", 0).coerceAtLeast(0) }
     )
   }
 
