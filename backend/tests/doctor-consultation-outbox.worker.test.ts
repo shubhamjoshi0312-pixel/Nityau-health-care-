@@ -55,3 +55,24 @@ test('consultation outbox retries use bounded exponential backoff', () => {
   assert.equal(consultationOutboxRetryDelayMs(99), 3_600_000);
   assert.equal(consultationOutboxRetryDelayMs(0), 60_000);
 });
+
+import {
+  shouldExpireUnpaidConsultation,
+  shouldMarkDoctorNoAnswer,
+} from '../src/modules/doctor-consultations/doctor-consultation-timeout.worker.ts';
+
+test('scheduled timeout helpers expire only due unpaid intents', () => {
+  const now = new Date('2026-12-30T12:00:00.000Z');
+  assert.equal(shouldExpireUnpaidConsultation({ status: 'PAYMENT_PENDING', expiresAt: '2026-12-30T11:59:59.000Z' }, now), true);
+  assert.equal(shouldExpireUnpaidConsultation({ status: 'PAYMENT_PENDING', expiresAt: '2026-12-30T12:00:01.000Z' }, now), false);
+  assert.equal(shouldExpireUnpaidConsultation({ status: 'PAYMENT_AUTHORIZED', expiresAt: '2026-12-30T11:00:00.000Z' }, now), false);
+  assert.equal(shouldExpireUnpaidConsultation({ status: 'PAYMENT_PENDING', expiresAt: null }, now), false);
+});
+
+test('scheduled timeout helpers mark only due ringing consultations as no-answer', () => {
+  const now = new Date('2026-12-30T12:00:00.000Z');
+  assert.equal(shouldMarkDoctorNoAnswer({ status: 'RINGING', ringExpiresAt: '2026-12-30T11:59:59.000Z' }, now), true);
+  assert.equal(shouldMarkDoctorNoAnswer({ status: 'RINGING', ringExpiresAt: '2026-12-30T12:00:01.000Z' }, now), false);
+  assert.equal(shouldMarkDoctorNoAnswer({ status: 'ACCEPTED', ringExpiresAt: '2026-12-30T11:00:00.000Z' }, now), false);
+  assert.equal(shouldMarkDoctorNoAnswer({ status: 'RINGING', ringExpiresAt: null }, now), false);
+});
