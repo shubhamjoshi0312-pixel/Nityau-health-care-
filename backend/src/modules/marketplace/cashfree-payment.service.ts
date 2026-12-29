@@ -236,18 +236,37 @@ export class CashfreePaymentService {
     const expiresAt = booking.paymentExpiresAt;
     let created;
     try {
-      created = await prisma.cashfreePaymentOrder.create({
-        data: {
-          bookingId: booking.id,
-          idempotencyKey,
-          environment: 'test',
-          cfOrderId,
-          paymentSessionId,
-          amountPaise: booking.grossTotalAmountPaise,
-          currency: 'INR',
-          status: 'CREATED',
-          expiresAt,
-        },
+      created = await runSerializableTransaction(async (tx) => {
+        const latestBooking = await tx.marketplaceBooking.findUnique({
+          where: { id: booking.id },
+        });
+        if (
+          !latestBooking ||
+          latestBooking.bookedByUserId !== actor.userId ||
+          latestBooking.bookingStatus !== 'PENDING_PAYMENT' ||
+          latestBooking.paymentStatus !== 'UNPAID' ||
+          latestBooking.grossTotalAmountPaise !== booking.grossTotalAmountPaise ||
+          latestBooking.paymentExpiresAt.getTime() <= Date.now()
+        ) {
+          throw new AppError(
+            'Booking state changed while Cashfree checkout was being created. Refresh before retrying.',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
+        return tx.cashfreePaymentOrder.create({
+          data: {
+            bookingId: booking.id,
+            idempotencyKey,
+            environment: 'test',
+            cfOrderId,
+            paymentSessionId,
+            amountPaise: booking.grossTotalAmountPaise,
+            currency: 'INR',
+            status: 'CREATED',
+            expiresAt,
+          },
+        });
       });
     } catch (error) {
       const prismaCode = error && typeof error === 'object' && 'code' in error
