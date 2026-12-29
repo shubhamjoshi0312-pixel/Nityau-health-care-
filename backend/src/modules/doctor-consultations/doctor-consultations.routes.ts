@@ -10,6 +10,7 @@ import { UserRole } from '../../common/types/roles.enum.js';
 import { env } from '../../config/env.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { prisma, type MarketplaceModelDelegate } from '../../database/prisma.js';
+import { listPatientNotifications, markPatientNotificationRead, markAllPatientNotificationsRead } from '../patient/patient-notifications.service.js';
 
 export const doctorConsultationsRouter = Router();
 
@@ -127,6 +128,62 @@ async function getVerifiedDoctorProfile(userId: string) {
   }
   return profile;
 }
+
+/**
+ * Doctor inbox uses the shared persistent notification table, but derives the
+ * recipient exclusively from the authenticated doctor token and requires a
+ * currently verified/public doctor profile. The update predicate includes userId.
+ */
+doctorConsultationsRouter.get(
+  '/me/notifications',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      await getVerifiedDoctorProfile(req.user!.id);
+      const requestedLimit = Number(req.query.limit);
+      const limit = Number.isFinite(requestedLimit) ? requestedLimit : 30;
+      const result = await listPatientNotifications(req.user!.id, limit);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+doctorConsultationsRouter.patch(
+  '/me/notifications/:notificationId/read',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      await getVerifiedDoctorProfile(req.user!.id);
+      const notificationId = String(req.params.notificationId || '').trim();
+      if (!notificationId || notificationId.length > 128) {
+        throw AppError.validation('Invalid notification ID');
+      }
+      const result = await markPatientNotificationRead(req.user!.id, notificationId);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+doctorConsultationsRouter.post(
+  '/me/notifications/read-all',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      await getVerifiedDoctorProfile(req.user!.id);
+      const result = await markAllPatientNotificationsRead(req.user!.id);
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 /**
  * Public discovery returns only admin-approved, publicly listed doctor profiles.
