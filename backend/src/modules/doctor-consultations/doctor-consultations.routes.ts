@@ -802,6 +802,64 @@ doctorConsultationsRouter.post(
  * consultations owned by the authenticated patient. Draft clinical content is never
  * exposed through this endpoint.
  */
+
+/**
+ * Patient inbox: list only finalized prescriptions attached to the authenticated
+ * patient's completed consultations. No arbitrary patient or consultation IDs accepted.
+ */
+doctorConsultationsRouter.get(
+  '/me/prescriptions',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const patient = await prisma.patient.findUnique({ where: { userId: req.user!.id } });
+      if (!patient) throw AppError.notFound('Patient profile was not found.');
+      const prescriptions = await delegate(prisma.consultationPrescription, 'consultationPrescription').findMany({
+        where: {
+          status: 'FINALIZED',
+          finalizedAt: { not: null },
+          consultation: { patientId: patient.id, status: 'COMPLETED' },
+        },
+        include: {
+          consultation: { select: { id: true, completedAt: true, mode: true } },
+          items: { orderBy: { sortOrder: 'asc' } },
+        },
+        orderBy: { finalizedAt: 'desc' },
+        take: 50,
+      }) as any[];
+      sendSuccess(res, {
+        items: prescriptions.map((prescription) => ({
+          id: prescription.id,
+          consultationId: prescription.consultation.id,
+          completedAt: prescription.consultation.completedAt,
+          mode: prescription.consultation.mode,
+          status: prescription.status,
+          diagnosis: prescription.diagnosis,
+          clinicalNotes: prescription.clinicalNotes,
+          advice: prescription.advice,
+          followUpInstructions: prescription.followUpInstructions,
+          followUpDays: prescription.followUpDays,
+          finalizedAt: prescription.finalizedAt,
+          items: prescription.items.map((item: any) => ({
+            id: item.id,
+            itemType: item.itemType,
+            displayName: item.displayName,
+            dosage: item.dosage,
+            route: item.route,
+            frequency: item.frequency,
+            durationDays: item.durationDays,
+            instructions: item.instructions,
+            sortOrder: item.sortOrder,
+          })),
+        })),
+      }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 doctorConsultationsRouter.get(
   '/consultations/:consultationId/prescription',
   authenticateToken,
