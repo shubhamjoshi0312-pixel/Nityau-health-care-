@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - verify/commission-effective-window-staging
+      - fix/verified-collection-vpa-gate
     paths:
       - 'backend/**'
       - '.github/workflows/backend-pr-verification.yml'
@@ -13,6 +14,7 @@ on:
       - main
       - 'feature/owner-gated-partner-activation-dec-2026'
       - 'fix/verified-collection-vpa-gate'
+      - 'feature/cashfree-sandbox-payments'
     paths:
       - 'backend/**'
       - '.github/workflows/backend-pr-verification.yml'
