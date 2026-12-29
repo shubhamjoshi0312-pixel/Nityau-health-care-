@@ -53,6 +53,12 @@ export function stableCashfreeIdempotencyUuid(idempotencyKey: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+export function stableCashfreeBookingIdempotencyKey(bookingId: string): string {
+  // One provider order identity per booking: retries with fresh client request IDs
+  // must recover the same Cashfree order if the DB write after provider creation failed.
+  return `cashfree_booking_${createHash('sha256').update(bookingId).digest('hex').slice(0, 40)}`;
+}
+
 export function stableCashfreeOrderId(bookingId: string, idempotencyKey: string): string {
   const digest = createHash('sha256')
     .update(`AYUVDWAR:CASHFREE:TEST:${bookingId}:${idempotencyKey}`)
@@ -127,6 +133,10 @@ export class CashfreePaymentService {
       fail('A valid payment idempotency key is required.', 400, ErrorCodes.VALIDATION_ERROR);
     }
 
+    // Canonical server-side key survives browser/app retries that generate a new request key.
+    // Booking payment expiry is the boundary; a new booking gets a new provider identity.
+    let checkoutIdempotencyKey = '';
+
     const booking = await prisma.marketplaceBooking.findUnique({
       where: { id: bookingId },
       include: { bookedByUser: { select: { id: true, mobile: true, fullName: true } } },
@@ -137,6 +147,8 @@ export class CashfreePaymentService {
     if (booking.bookedByUserId !== actor.userId) {
       fail('Only the patient who owns this booking can start its checkout.', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
     }
+
+    checkoutIdempotencyKey = stableCashfreeBookingIdempotencyKey(booking.id);
 
     if (booking.bookingStatus !== 'PENDING_PAYMENT' || booking.paymentStatus !== 'UNPAID') {
       fail('This booking is not awaiting payment.', 409, ErrorCodes.CONFLICT);
@@ -152,7 +164,7 @@ export class CashfreePaymentService {
     }
 
     const existing = await prisma.cashfreePaymentOrder.findUnique({
-      where: { idempotencyKey },
+      where: { idempotencyKey: checkoutIdempotencyKey },
     });
     if (existing) {
       if (
@@ -205,7 +217,7 @@ export class CashfreePaymentService {
     }
 
     const { returnUrl, notifyUrl } = getTestCredentials(true);
-    const cfOrderId = stableCashfreeOrderId(booking.id, idempotencyKey);
+    const cfOrderId = stableCashfreeOrderId(booking.id, checkoutIdempotencyKey);
     const amount = (booking.grossTotalAmountPaise / 100).toFixed(2);
     const orderPayload: Record<string, unknown> = {
       order_id: cfOrderId,
@@ -232,7 +244,7 @@ export class CashfreePaymentService {
     const providerOrder = await cashfreeRequest('/orders', {
       method: 'POST',
       headers: {
-        'x-idempotency-key': stableCashfreeIdempotencyUuid(idempotencyKey),
+        'x-idempotency-key': stableCashfreeIdempotencyUuid(checkoutIdempotencyKey),
       },
       body: JSON.stringify(orderPayload),
     });
@@ -271,7 +283,7 @@ export class CashfreePaymentService {
         return tx.cashfreePaymentOrder.create({
           data: {
             bookingId: booking.id,
-            idempotencyKey,
+            idempotencyKey: checkoutIdempotencyKey,
             environment: 'test',
             cfOrderId,
             paymentSessionId,
@@ -288,7 +300,7 @@ export class CashfreePaymentService {
         : '';
       if (prismaCode !== 'P2002') throw error;
       const concurrentOrder = await prisma.cashfreePaymentOrder.findUnique({
-        where: { idempotencyKey },
+        where: { idempotencyKey: checkoutIdempotencyKey },
       });
       if (
         concurrentOrder &&
