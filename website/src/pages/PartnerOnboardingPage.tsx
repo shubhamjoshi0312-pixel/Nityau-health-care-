@@ -84,7 +84,6 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
   const [servicePincode, setServicePincode] = useState('321611');
   const [serviceRadiusKm, setServiceRadiusKm] = useState(15);
   const [clinicAddress, setClinicAddress] = useState('');
-  const [isSavingClinicAddress, setIsSavingClinicAddress] = useState(false);
 
   // Payout Account Form (F-07)
   const [beneficiaryName, setBeneficiaryName] = useState('');
@@ -130,7 +129,6 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       let profile;
       try {
         profile = await partnerApi.getOwnProfile();
-        setClinicAddress(profile.clinicAddress || '');
       } catch (profileErr) {
         if (profileErr instanceof ApiClientError && profileErr.statusCode === 404) {
           setWorkspace(null);
@@ -369,39 +367,6 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       setErrorMsg(err instanceof ApiClientError ? err.message : t('पेआउट अनुरोध जमा नहीं हो सका।', 'Could not submit payout request.'));
     } finally {
       setIsRequestingPayout(false);
-    }
-  };
-
-  const handleSaveClinicAddress = async () => {
-    if (!workspace?.profile || workspace.profile.partnerCategory !== 'DOCTOR' || isSavingClinicAddress) {
-      return;
-    }
-    const cleanAddress = clinicAddress.trim();
-    if (cleanAddress.length > 0 && cleanAddress.length < 5) {
-      setErrorMsg(t('क्लिनिक का पूरा पता कम से कम 5 अक्षरों का होना चाहिए।', 'Clinic address must be at least 5 characters.'));
-      return;
-    }
-    setIsSavingClinicAddress(true);
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    try {
-      const updated = await partnerApi.updateOwnProfile({
-        clinicAddress: cleanAddress || null,
-      });
-      setWorkspace((current) => current ? { ...current, profile: updated } : current);
-      setClinicAddress(updated.clinicAddress || '');
-      setSuccessMsg(
-        updated.verificationStatus === 'PENDING_ADMIN_REVIEW'
-          ? t(
-              'क्लिनिक का नया पता प्रशासनिक पुनः-सत्यापन के लिए भेजा गया है। स्वीकृति तक नई बुकिंग सूची से प्रोफ़ाइल छिपी रहेगी।',
-              'The updated clinic address was submitted for admin re-verification. The profile stays hidden from new bookings until approval.'
-            )
-          : t('क्लिनिक का पता सुरक्षित रूप से अपडेट हो गया।', 'Clinic address updated securely.')
-      );
-    } catch (err) {
-      setErrorMsg(err instanceof ApiClientError ? err.message : t('क्लिनिक का पता अपडेट नहीं हो सका।', 'Could not update clinic address.'));
-    } finally {
-      setIsSavingClinicAddress(false);
     }
   };
 
@@ -868,30 +833,6 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                   >
                     KYC Status: {workspace.profile.verificationStatus}
                   </span>
-                  {workspace.profile.partnerCategory === 'DOCTOR' && (
-                    <div style={{ width: '100%', marginTop: '0.75rem', padding: '0.85rem', border: '1px solid var(--nitya-border)', borderRadius: '10px' }}>
-                      <label htmlFor="doctor-clinic-address" className="form-label">
-                        {t('क्लिनिक / परामर्श केंद्र का पता', 'Clinic / consultation center address')}
-                      </label>
-                      <input
-                        id="doctor-clinic-address"
-                        type="text"
-                        className="form-input"
-                        value={clinicAddress}
-                        onChange={(e) => setClinicAddress(e.target.value)}
-                        placeholder={t('पूरा पता, टोडाभीम, करौली, राजस्थान - 321611', 'Full address, Todabhim, Karauli, Rajasthan - 321611')}
-                        maxLength={400}
-                      />
-                      <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginTop: '0.55rem' }}>
-                        <button type="button" className="btn btn-outline" onClick={() => void handleSaveClinicAddress()} disabled={isSavingClinicAddress}>
-                          {isSavingClinicAddress ? t('सहेज रहे हैं…', 'Saving…') : t('क्लिनिक पता सहेजें', 'Save clinic address')}
-                        </button>
-                      </div>
-                      <small style={{ display: 'block', marginTop: '0.45rem', color: 'var(--nitya-text-secondary)' }}>
-                        {t('क्लिनिक विज़िट सेवा मरीजों को तभी दिखाई जाएगी जब यह पता उपलब्ध होगा।', 'Clinic-visit services are shown to patients only when this address is available.')}
-                      </small>
-                    </div>
-                  )}
                   {workspace.profile.partnerCategory === 'DOCTOR' &&
                     workspace.profile.verificationStatus === 'VERIFIED_APPROVED' && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
