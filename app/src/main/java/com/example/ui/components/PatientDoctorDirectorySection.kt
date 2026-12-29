@@ -165,7 +165,7 @@ fun PatientDoctorDirectorySection(
                     fontSize = 11.sp,
                     color = Color(0xFF52635D)
                   )
-                  if (consultation.status == "ACCEPTED" || consultation.status == "IN_PROGRESS") {
+                  if (consultation.status in setOf("ACCEPTED", "CONNECTING", "IN_PROGRESS")) {
                     DoctorConsultationCallPanel(
                       backendClient = backendClient,
                       consultationId = consultation.id,
