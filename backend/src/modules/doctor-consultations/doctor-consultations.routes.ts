@@ -1321,7 +1321,7 @@ doctorConsultationsRouter.put(
           await delegate(tx.consultationPrescriptionItem, 'consultationPrescriptionItem').deleteMany({
             where: { prescriptionId: existing.id },
           });
-          prescription = await delegate(tx.consultationPrescription, 'consultationPrescription').update({
+          await delegate(tx.consultationPrescription, 'consultationPrescription').update({
             where: { id: existing.id },
             data: {
               diagnosis: parsed.data.diagnosis ?? null,
@@ -1333,10 +1333,13 @@ doctorConsultationsRouter.put(
               finalizedAt: parsed.data.finalize ? now : null,
               items: { create: itemData },
             },
+          });
+          prescription = await delegate(tx.consultationPrescription, 'consultationPrescription').findUnique({
+            where: { id: existing.id },
             include: { items: { orderBy: { sortOrder: 'asc' } } },
           });
         } else {
-          prescription = await delegate(tx.consultationPrescription, 'consultationPrescription').create({
+          const created = await delegate(tx.consultationPrescription, 'consultationPrescription').create({
             data: {
               consultationId,
               diagnosis: parsed.data.diagnosis ?? null,
@@ -1348,6 +1351,9 @@ doctorConsultationsRouter.put(
               finalizedAt: parsed.data.finalize ? now : null,
               items: { create: itemData },
             },
+          }) as any;
+          prescription = await delegate(tx.consultationPrescription, 'consultationPrescription').findUnique({
+            where: { id: created.id },
             include: { items: { orderBy: { sortOrder: 'asc' } } },
           });
         }
