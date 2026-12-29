@@ -1164,7 +1164,8 @@ private fun HomeDashboardContent(
       item(key = "section_verified_doctor_directory") {
         PatientDoctorDirectorySection(
           isHindi = isHindi,
-          backendClient = backendClient
+          backendClient = backendClient,
+          isServerAuthenticated = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED && !isReadOnlyGuest
         )
       }
 
