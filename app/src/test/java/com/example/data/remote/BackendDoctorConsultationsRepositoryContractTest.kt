@@ -58,6 +58,19 @@ class BackendDoctorConsultationsRepositoryContractTest {
   }
 
   @Test
+  fun `doctor active consultation parser rejects malformed or non-active rows`() {
+    val parsed = parseDoctorActiveConsultations(
+      JSONObject().put("items", org.json.JSONArray()
+        .put(JSONObject().put("id", "active-1").put("status", "CONNECTING").put("mode", "VIDEO"))
+        .put(JSONObject().put("id", "inactive-1").put("status", "COMPLETED").put("mode", "AUDIO"))
+        .put(JSONObject().put("id", "bad-mode").put("status", "IN_PROGRESS").put("mode", "TEXT")))
+    )
+    assertTrue(parsed.size == 1)
+    assertTrue(parsed.single().id == "active-1")
+    assertTrue(parsed.single().status == "CONNECTING")
+  }
+
+  @Test
   fun `doctor availability parser accepts the three selectable states`() {
     listOf("ONLINE", "BUSY", "OFFLINE").forEach { status ->
       val parsed = parseDoctorAvailability(JSONObject().put("status", status).put("acceptingCalls", status == "ONLINE"))
