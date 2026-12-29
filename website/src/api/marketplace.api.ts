@@ -6,6 +6,16 @@ import type {
   ServiceDeliveryMode,
 } from './types';
 
+export interface CashfreeCheckoutOrder {
+  orderId: string;
+  paymentSessionId: string;
+  amountPaise: number;
+  currency: string;
+  status: string;
+  environment: 'test' | 'production';
+  expiresAt: string;
+}
+
 export const marketplaceApi = {
   /**
    * Queries GET /api/v1/patient/marketplace/catalog.
@@ -68,6 +78,18 @@ export const marketplaceApi = {
       return res;
     }
     return res.items ?? [];
+  },
+
+  async createCashfreeCheckoutOrder(bookingId: string): Promise<CashfreeCheckoutOrder> {
+    return apiRequest<CashfreeCheckoutOrder>(
+      `/patient/marketplace/bookings/${bookingId}/cashfree-checkout`,
+      {
+        method: 'POST',
+        body: {
+          idempotencyKey: generateIdempotencyKey('web-cf'),
+        },
+      }
+    );
   },
 
   async submitManualUtrPayment(
