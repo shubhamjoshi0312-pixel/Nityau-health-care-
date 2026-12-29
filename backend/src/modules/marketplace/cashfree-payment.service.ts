@@ -34,6 +34,35 @@ export function isCashfreeWebhookTimestampFresh(
   return timestampMs >= nowMs - maxAgeMs && timestampMs <= nowMs + maxFutureSkewMs;
 }
 
+export function isCashfreePaymentDetailsConsistent(input: {
+  expectedAmountPaise: number;
+  providerOrderAmount: unknown;
+  providerOrderCurrency: unknown;
+  providerPaymentAmount: unknown;
+  providerPaymentCurrency: unknown;
+  webhookOrderAmount: unknown;
+  webhookOrderCurrency: unknown;
+  webhookPaymentAmount: unknown;
+  webhookPaymentCurrency: unknown;
+}): boolean {
+  const amountMatches = (value: unknown) => {
+    const amount = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
+    return Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) === input.expectedAmountPaise;
+  };
+  const isInr = (value: unknown) => typeof value === 'string' && value.trim().toUpperCase() === 'INR';
+
+  return Number.isSafeInteger(input.expectedAmountPaise) &&
+    input.expectedAmountPaise > 0 &&
+    amountMatches(input.providerOrderAmount) &&
+    amountMatches(input.providerPaymentAmount) &&
+    amountMatches(input.webhookOrderAmount) &&
+    amountMatches(input.webhookPaymentAmount) &&
+    isInr(input.providerOrderCurrency) &&
+    isInr(input.providerPaymentCurrency) &&
+    isInr(input.webhookOrderCurrency) &&
+    isInr(input.webhookPaymentCurrency);
+}
+
 export function verifyCashfreeWebhookSignature(
   secret: string,
   timestamp: string,
@@ -416,17 +445,20 @@ export class CashfreePaymentService {
       String(row?.cf_payment_id ?? '') === paymentId &&
       String(row?.payment_status ?? '').toUpperCase() === 'SUCCESS'
     );
-    const orderAmountPaise = Math.round(Number(providerOrder.order_amount) * 100);
-    const paymentAmountPaise = Math.round(Number(verifiedPayment?.payment_amount) * 100);
-    const webhookAmountPaise = Math.round(Number(payload.data?.payment?.payment_amount) * 100);
-
     if (
       String(providerOrder.order_status ?? '').toUpperCase() !== 'PAID' ||
       !verifiedPayment ||
-      orderAmountPaise !== order.amountPaise ||
-      paymentAmountPaise !== order.amountPaise ||
-      webhookAmountPaise !== order.amountPaise ||
-      String(providerOrder.order_currency ?? '').toUpperCase() !== 'INR'
+      !isCashfreePaymentDetailsConsistent({
+        expectedAmountPaise: order.amountPaise,
+        providerOrderAmount: providerOrder.order_amount,
+        providerOrderCurrency: providerOrder.order_currency,
+        providerPaymentAmount: verifiedPayment.payment_amount,
+        providerPaymentCurrency: verifiedPayment.payment_currency,
+        webhookOrderAmount: payload.data?.order?.order_amount,
+        webhookOrderCurrency: payload.data?.order?.order_currency,
+        webhookPaymentAmount: payload.data?.payment?.payment_amount,
+        webhookPaymentCurrency: payload.data?.payment?.payment_currency,
+      })
     ) {
       fail('Cashfree payment could not be independently verified against the stored booking amount.', 409, ErrorCodes.CONFLICT);
     }
