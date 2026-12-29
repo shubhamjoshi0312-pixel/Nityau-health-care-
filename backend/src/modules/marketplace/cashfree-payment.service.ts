@@ -276,6 +276,20 @@ export class CashfreePaymentService {
     if (!order || order.environment !== 'test') {
       fail('Cashfree order was not found in the active Sandbox environment.', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
+    if (order.status === 'PAID' && order.cfPaymentId === paymentId) {
+      return { deduplicatedReplay: true, orderId, paymentStatus: 'PAID_VERIFIED' };
+    }
+    if (order.status === 'PAID' && order.cfPaymentId && order.cfPaymentId !== paymentId) {
+      await prisma.cashfreePaymentOrder.update({
+        where: { id: order.id },
+        data: {
+          status: 'REQUIRES_REVIEW',
+          cfPaymentStatus: `MULTIPLE_SUCCESS_REQUIRES_REVIEW:${paymentId}`,
+          lastVerifiedAt: new Date(),
+        },
+      });
+      return { deduplicatedReplay: false, orderId, paymentStatus: 'REQUIRES_REVIEW' };
+    }
     if (paymentStatus !== 'SUCCESS') {
       await prisma.cashfreePaymentOrder.update({
         where: { id: order.id },
@@ -343,6 +357,17 @@ export class CashfreePaymentService {
       const lockedBooking = await tx.marketplaceBooking.findUnique({ where: { id: order.bookingId } });
       if (!lockedBooking || lockedBooking.grossTotalAmountPaise !== order.amountPaise) {
         throw new AppError('Booking changed while Cashfree payment was being reconciled.', 409, ErrorCodes.CONFLICT);
+      }
+      if (lockedBooking.paymentStatus !== MarketplacePaymentStatus.UNPAID) {
+        await tx.cashfreePaymentOrder.update({
+          where: { id: order.id },
+          data: {
+            status: 'REQUIRES_REVIEW',
+            cfPaymentStatus: `SUCCESS_CONFLICT_REQUIRES_REVIEW:${paymentId}`,
+            lastVerifiedAt: new Date(),
+          },
+        });
+        return 'REQUIRES_REVIEW';
       }
 
       const ledgerEntry = await tx.paymentLedgerEntry.create({
