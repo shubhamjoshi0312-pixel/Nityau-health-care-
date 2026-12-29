@@ -26,6 +26,20 @@ export const DoctorConsultationsPage: React.FC = () => {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'ALL' | 'ONLINE' | 'BUSY' | 'OFFLINE'>('ALL');
+
+  const filteredDoctors = doctors
+    .filter((doctor) => {
+      const query = search.trim().toLocaleLowerCase();
+      const matchesSearch = !query || [doctor.displayName, doctor.qualification, doctor.registrationAuthority, doctor.city]
+        .some((value) => value?.toLocaleLowerCase().includes(query));
+      return matchesSearch && (availabilityFilter === 'ALL' || doctor.availability === availabilityFilter);
+    })
+    .sort((a, b) => {
+      const rank = (status: Doctor['availability']) => status === 'ONLINE' ? 0 : status === 'BUSY' ? 1 : 2;
+      return rank(a.availability) - rank(b.availability) || a.displayName.localeCompare(b.displayName);
+    });
 
   const loadDoctors = useCallback(async () => {
     setLoading(true);
@@ -65,6 +79,23 @@ export const DoctorConsultationsPage: React.FC = () => {
         </p>
       </div>
 
+      {!loading && !error && doctors.length > 0 && (
+        <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '.75rem', marginBottom: '1rem' }}>
+          <label style={{ display: 'grid', gap: '.35rem' }}>
+            <span>{t('डॉक्टर खोजें', 'Search doctors')}</span>
+            <input value={search} onChange={(event) => setSearch(event.target.value)} type="search" placeholder={t('नाम, योग्यता या शहर', 'Name, qualification or city')} />
+          </label>
+          <label style={{ display: 'grid', gap: '.35rem' }}>
+            <span>{t('उपलब्धता', 'Availability')}</span>
+            <select value={availabilityFilter} onChange={(event) => setAvailabilityFilter(event.target.value as typeof availabilityFilter)}>
+              <option value="ALL">{t('सभी डॉक्टर', 'All doctors')}</option>
+              <option value="ONLINE">{t('अभी ऑनलाइन', 'Online now')}</option>
+              <option value="BUSY">{t('व्यस्त', 'Busy')}</option>
+              <option value="OFFLINE">{t('ऑफलाइन', 'Offline')}</option>
+            </select>
+          </label>
+        </div>
+      )}
       {loading && <div className="card" role="status">{t('डॉक्टरों की सूची लोड हो रही है…', 'Loading doctors…')}</div>}
       {error && (
         <div className="card" role="alert">
@@ -79,8 +110,11 @@ export const DoctorConsultationsPage: React.FC = () => {
           {t('अभी कोई सत्यापित डॉक्टर ऑनलाइन परामर्श के लिए सूचीबद्ध नहीं है। कृपया बाद में देखें।', 'No verified doctors are currently listed for online consultation. Please check again later.')}
         </div>
       )}
+      {!loading && !error && doctors.length > 0 && filteredDoctors.length === 0 && (
+        <div className="card" role="status">{t('आपकी खोज से मेल खाते डॉक्टर नहीं मिले। फ़िल्टर बदलकर देखें।', 'No doctors match your search. Try changing the filters.')}</div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '1rem' }}>
-        {doctors.map((doctor) => (
+        {filteredDoctors.map((doctor) => (
           <article className="card" key={doctor.id} style={{ display: 'flex', flexDirection: 'column', gap: '.55rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '.5rem' }}>
               <h2 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--nitya-deep-emerald)' }}>{doctor.displayName}</h2>
