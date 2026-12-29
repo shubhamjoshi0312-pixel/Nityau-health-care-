@@ -326,14 +326,18 @@ class BackendAuthRepository(
       true
     }
 
-    // 2. Release all JVM monitors and disconnect detached connections
+    // 2. Release all JVM monitors. A 401 invalidates the authoritative
+    // session generation immediately. The client's post-parse generation check
+    // rejects every stale in-flight response, so disconnecting sibling sockets
+    // here is unnecessary and races concurrent 401 response-body reads. That
+    // race converts valid Unauthorized results into misleading NetworkErrors.
+    // Each request still closes its own connection in executeJsonRequest's finally.
     if (!invalidated) {
       return false
     }
     httpJobToCancel?.cancel(
       CancellationException("Session restore invalidated by 401 unauthorized event.")
     )
-    backendClient.disconnectConnectionsSafely(detachedConnections)
 
     // 3. Clear persisted token using generation-safe synchronization
     synchronized(tokenStoreIoLock) {
