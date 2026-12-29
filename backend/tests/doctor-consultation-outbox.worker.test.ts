@@ -13,6 +13,15 @@ test('consultation outbox notification copy is bilingual and contains no clinica
   assert.equal(consultationNotificationCopy('UNRECOGNIZED_EVENT'), null);
 });
 
+test('finalized prescriptions have a bilingual, privacy-safe patient notification', () => {
+  const copy = consultationNotificationCopy('PRESCRIPTION_FINALIZED');
+  assert.ok(copy);
+  assert.equal(copy.type, 'CONSULTATION_PRESCRIPTION_READY');
+  assert.match(copy.titleHi, /पर्ची तैयार है/);
+  assert.match(copy.bodyEn, /secure patient record/i);
+  assert.doesNotMatch(copy.bodyEn, /diagnosis|medicine|clinical notes/i);
+});
+
 test('consultation outbox retries use bounded exponential backoff', () => {
   assert.equal(consultationOutboxRetryDelayMs(1), 60_000);
   assert.equal(consultationOutboxRetryDelayMs(2), 120_000);
