@@ -73,7 +73,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             </div>
           </button>
 
-          <button type="button" className="ayuvdwar-menu-toggle" aria-expanded={menuOpen} aria-controls="ayuvdwar-primary-navigation" aria-label={menuOpen ? t('मेन्यू बंद करें', 'Close menu') : t('मेन्यू खोलें', 'Open menu')} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>{menuOpen ? t('बंद करें', 'Close') : t('मेन्यू', 'Menu')}</button>\n          <div id="ayuvdwar-primary-navigation" className={`ayuvdwar-nav-panel ${menuOpen ? 'is-open' : ''}`}>\n          <nav className="nav-links" aria-label="Primary Navigation" onClick={() => setMenuOpen(false)}>
+          <button type="button" className="ayuvdwar-menu-toggle" aria-expanded={menuOpen} aria-controls="ayuvdwar-primary-navigation" aria-label={menuOpen ? t('मेन्यू बंद करें', 'Close menu') : t('मेन्यू खोलें', 'Open menu')} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>{menuOpen ? t('बंद करें', 'Close') : t('मेन्यू', 'Menu')}</button>
+          <div id="ayuvdwar-primary-navigation" className={`ayuvdwar-nav-panel ${menuOpen ? 'is-open' : ''}`}>\n          <nav className="nav-links" aria-label="Primary Navigation" onClick={() => setMenuOpen(false)}>
             <button
               type="button"
               className={`nav-link-btn ${currentRoute.page === 'HOME' ? 'active' : ''}`}
@@ -204,6 +205,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             )}
 
           </nav>
+          </div>
         </div>
       </header>
     </>
