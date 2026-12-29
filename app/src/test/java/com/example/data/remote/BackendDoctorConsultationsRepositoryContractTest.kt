@@ -52,6 +52,33 @@ class BackendDoctorConsultationsRepositoryContractTest {
     assertTrue(rejected)
   }
 
+
+  @Test
+  fun `public doctor directory preserves registration authority without raw registration data`() {
+    val parsed = parseDirectoryDoctor(
+      JSONObject()
+        .put("id", "doctor-profile-1")
+        .put("displayName", "Verified Doctor")
+        .put("registrationNumberMasked", "******1234")
+        .put("registrationAuthority", "State Medical Council")
+        .put("availability", "OFFLINE")
+    )
+    assertTrue(parsed != null)
+    assertTrue(parsed!!.registrationAuthority == "State Medical Council")
+    assertTrue(parsed.registrationNumberMasked == "******1234")
+  }
+
+  @Test
+  fun `public doctor directory treats absent registration authority as unavailable`() {
+    val parsed = parseDirectoryDoctor(
+      JSONObject()
+        .put("id", "doctor-profile-2")
+        .put("displayName", "Verified Doctor")
+    )
+    assertTrue(parsed != null)
+    assertTrue(parsed!!.registrationAuthority == null)
+  }
+
   @Test
   fun `LiveKit credentials require secure endpoint and bounded expiry`() {
     val credentials = parseLiveKitJoinCredentials(
