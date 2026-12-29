@@ -1505,7 +1505,7 @@ fun PatientMarketplaceSection(
                     ) {
                       Icon(Icons.Filled.Payment, contentDescription = null)
                       Spacer(modifier = Modifier.width(6.dp))
-                      Text(if (isHindi) "भुगतान विंडो खोलें" else "Open payment window")
+                      Text(if (isHindi) "भुगतान स्थिति देखें" else "View payment status")
                     }
                   } else if (booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
                      Text(
