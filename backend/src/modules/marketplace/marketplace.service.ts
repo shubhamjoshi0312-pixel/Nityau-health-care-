@@ -2492,7 +2492,18 @@ export class MarketplaceService {
 
     const sanitizedPartnerMap = new Map<string, Record<string, any>>();
     for (const [partnerId, partner] of partnerMap.entries()) {
-      sanitizedPartnerMap.set(partnerId, this.sanitizePartnerProfile(partner, UserRole.PATIENT));
+      const sanitizedPartner = this.sanitizePartnerProfile(partner, UserRole.PATIENT);
+      const exposesPatientVisitLocation = approvedServices.some(
+        (service) =>
+          service.partnerProfileId === partnerId &&
+          (service.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY ||
+            service.centerVisitAvailable === true)
+      );
+      if (!exposesPatientVisitLocation) {
+        // A partner's private clinic address is not part of a home-visit/teleconsult-only listing.
+        sanitizedPartner.clinicAddress = null;
+      }
+      sanitizedPartnerMap.set(partnerId, sanitizedPartner);
     }
 
     const nowMs = now.getTime();
