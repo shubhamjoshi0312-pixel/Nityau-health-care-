@@ -53,8 +53,8 @@ export function createApp(): Express {
   const proxyHops = env.TRUST_PROXY_HOPS;
   app.set('trust proxy', proxyHops > 0 ? proxyHops : false);
 
-  // Exact-origin CORS for the patient website (separate origin or same-origin unified host).
-  // No wildcard origins and no credentialed cookies: browser sessions use short-lived in-memory Bearer tokens.
+  // Exact-origin CORS for the patient website. Credentialed requests are allowed only for
+  // explicitly configured origins; wildcard origins are never used.
   app.use((req, res, next) => {
     const configuredOrigins = (env.WEB_APP_ORIGIN || '')
       .split(',')
@@ -85,6 +85,7 @@ export function createApp(): Express {
 
     if (isAllowedOrigin && requestOrigin) {
       res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
       res.setHeader(
