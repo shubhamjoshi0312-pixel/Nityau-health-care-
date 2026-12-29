@@ -295,7 +295,7 @@ class BackendDoctorConsultationsRepository(
     expiresAt = json.optString("expiresAt")
   ).takeIf { it.id.isNotBlank() && it.expiresAt.isNotBlank() }
 
-  private fun parseDirectoryDoctor(json: JSONObject) = RemoteDoctorDirectoryItem(
+  internal fun parseDirectoryDoctor(json: JSONObject) = RemoteDoctorDirectoryItem(
     id = json.optString("id"),
     displayName = json.optString("displayName", "Verified doctor"),
     qualification = json.optString("qualification").takeIf { it.isNotBlank() && it != "null" },
