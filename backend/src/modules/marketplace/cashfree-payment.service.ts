@@ -417,18 +417,6 @@ export class CashfreePaymentService {
     if (order.status === 'PAID' && order.cfPaymentId === paymentId) {
       return { deduplicatedReplay: true, orderId, paymentStatus: 'PAID_VERIFIED' };
     }
-    if (order.status === 'PAID' && order.cfPaymentId && order.cfPaymentId !== paymentId) {
-      await prisma.cashfreePaymentOrder.update({
-        where: { id: order.id },
-        data: {
-          status: 'REQUIRES_REVIEW',
-          cfPaymentStatus: `MULTIPLE_SUCCESS_REQUIRES_REVIEW:${paymentId}`,
-          lastVerifiedAt: new Date(),
-        },
-      });
-      return { deduplicatedReplay: false, orderId, paymentStatus: 'REQUIRES_REVIEW' };
-    }
-
     // A signed notification is a trigger, not the source of truth. Confirm the order
     // and exact successful payment directly against Cashfree before crediting AYUVDWAR.
     const providerOrder = await cashfreeRequest(`/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
@@ -493,6 +481,32 @@ export class CashfreePaymentService {
         throw new AppError('Booking changed while Cashfree payment was being reconciled.', 409, ErrorCodes.CONFLICT);
       }
       if (lockedBooking.paymentStatus !== MarketplacePaymentStatus.UNPAID) {
+        // A second, independently verified successful capture must be auditable,
+        // but must never create a second collection credit or trigger an auto-refund.
+        const existingReceipt = await tx.paymentWebhookEventReceipt.findUnique({
+          where: {
+            providerCode_providerEventId: {
+              providerCode: 'CASHFREE',
+              providerEventId: paymentId,
+            },
+          },
+        });
+        if (!existingReceipt) {
+          await tx.paymentWebhookEventReceipt.create({
+            data: {
+              providerCode: 'CASHFREE',
+              providerEventId: paymentId,
+              providerMerchantId: order.cfOrderId,
+              eventType,
+              bookingId: lockedBooking.id,
+              paymentLedgerEntryId: null,
+              rawTimestampHeader: params.timestampHeader,
+              eventTimestamp,
+              payloadSha256,
+              signatureVerified: true,
+            },
+          });
+        }
         await tx.cashfreePaymentOrder.update({
           where: { id: order.id },
           data: {
@@ -501,7 +515,7 @@ export class CashfreePaymentService {
             lastVerifiedAt: new Date(),
           },
         });
-        return { status: 'REQUIRES_REVIEW', deduplicatedReplay: false };
+        return { status: 'REQUIRES_REVIEW', deduplicatedReplay: Boolean(existingReceipt) };
       }
 
       const ledgerEntry = await tx.paymentLedgerEntry.create({
