@@ -970,6 +970,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                           <option value="MEDICINE_DELIVERY">MEDICINE_DELIVERY ({t('दवा होम डिलीवरी', 'Medicine Delivery')})</option>
                         )}
                       </select>
+                      {workspace.profile.partnerCategory === 'DOCTOR' && deliveryMode === 'CLINIC_OR_FACILITY' && (
+                        <small style={{ display: 'block', marginTop: '0.45rem', color: 'var(--nitya-text-secondary)' }}>
+                          {t(
+                            'क्लिनिक सेवा प्रकाशित करने से पहले पार्टनर प्रोफ़ाइल में सत्यापित क्लिनिक पता जोड़ें। बिना पते वाली क्लिनिक सेवा मरीजों को नहीं दिखाई जाएगी।',
+                            'Add the clinic address to your partner profile before publishing an in-clinic service. Clinic services without a location are hidden from patients.'
+                          )}
+                        </small>
+                      )}
                     </div>
 
                     <div className="form-group">
