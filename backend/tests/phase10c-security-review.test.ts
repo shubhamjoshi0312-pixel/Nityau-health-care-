@@ -129,6 +129,19 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       },
     } as any;
     assert.equal(verifySameOriginHeader(crossSubdomainRequest, 0), true);
+
+    const logoutRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Origin', websiteOrigin)
+      .set('Cookie', adminSession.cookieHeader)
+      .set(CSRF_HEADER_NAME, csrfRes.body.data.csrfToken);
+    assert.equal(logoutRes.status, 200);
+    const clearedCookies = logoutRes.headers['set-cookie'] as unknown as string[];
+    assert.ok(
+      Array.isArray(clearedCookies) &&
+        clearedCookies.some((cookie) => cookie.startsWith(`${NITYAAYU_SESSION_COOKIE}=;`) && cookie.includes('Max-Age=0')),
+      'Cookie-authenticated logout must revoke the session and clear the HttpOnly cookie'
+    );
   });
 
   it('1. clears stale HttpOnly session and CSRF cookies automatically when cookie session is expired, tampered, revoked, or deactivated', async () => {
