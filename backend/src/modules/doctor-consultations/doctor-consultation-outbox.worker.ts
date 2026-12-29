@@ -75,6 +75,40 @@ export function consultationNotificationCopy(eventType: string): ConsultationNot
   return copies[eventType] ?? null;
 }
 
+function doctorConsultationNotificationCopy(eventType: string): ConsultationNotificationCopy | null {
+  const copies: Record<string, ConsultationNotificationCopy> = {
+    PAYMENT_EXPIRED: {
+      type: 'DOCTOR_CONSULTATION_PAYMENT_EXPIRED',
+      titleHi: 'परामर्श भुगतान सत्यापित नहीं हुआ',
+      titleEn: 'Consultation payment was not verified',
+      bodyHi: 'एक परामर्श अनुरोध भुगतान की समय-सीमा के कारण समाप्त हुआ।',
+      bodyEn: 'A consultation request expired because payment was not verified in time.',
+    },
+    PATIENT_CANCELLED: {
+      type: 'DOCTOR_CONSULTATION_CANCELLED',
+      titleHi: 'मरीज ने अनुरोध रद्द किया',
+      titleEn: 'Patient cancelled the request',
+      bodyHi: 'एक परामर्श अनुरोध मरीज द्वारा रद्द कर दिया गया है।',
+      bodyEn: 'A consultation request was cancelled by the patient.',
+    },
+    CONSULTATION_COMPLETED: {
+      type: 'DOCTOR_CONSULTATION_COMPLETED',
+      titleHi: 'परामर्श पूरा हुआ',
+      titleEn: 'Consultation completed',
+      bodyHi: 'आपका परामर्श सत्र पूरा हुआ।',
+      bodyEn: 'Your consultation session has been completed.',
+    },
+    CONSULTATION_FAILED: {
+      type: 'DOCTOR_CONSULTATION_FAILED',
+      titleHi: 'परामर्श पूरा नहीं हो सका',
+      titleEn: 'Consultation could not be completed',
+      bodyHi: 'एक परामर्श सत्र तकनीकी कारण से पूरा नहीं हो सका।',
+      bodyEn: 'A consultation session could not be completed due to a technical issue.',
+    },
+  };
+  return copies[eventType] ?? null;
+}
+
 export function consultationOutboxRetryDelayMs(attempt: number): number {
   const safeAttempt = Math.max(1, Math.trunc(attempt) || 1);
   return Math.min(60, 2 ** Math.min(6, safeAttempt - 1)) * 60_000;
@@ -86,8 +120,8 @@ function safeErrorMessage(error: unknown): string {
 }
 
 /**
- * Delivers consultation lifecycle events to the patient's persistent in-app inbox.
- * The worker is at-least-once: notification dedupe keys make retries safe after a crash.
+ * Delivers lifecycle events to patient and doctor in-app inboxes where applicable.
+ * The worker is at-least-once: recipient-specific dedupe keys make retries safe after a crash.
  * It never sends SMS/WhatsApp and never includes clinical notes or patient contact details.
  */
 export async function processDoctorConsultationOutboxBatch(options?: {
@@ -152,10 +186,12 @@ export async function processDoctorConsultationOutboxBatch(options?: {
         include: { patient: true },
       }) as any;
       const patientUserId = consultation?.patient?.userId;
-      if (!consultation || !patientUserId) {
-        throw new Error('Consultation or patient notification recipient was not found.');
+      const doctorUserId = consultation?.doctorUserId;
+      if (!consultation || !patientUserId || !doctorUserId) {
+        throw new Error('Consultation or notification recipient was not found.');
       }
 
+      // Persist the patient notification with its own idempotency key.
       try {
         await prisma.patientNotification.create({
           data: {
@@ -171,8 +207,30 @@ export async function processDoctorConsultationOutboxBatch(options?: {
           },
         });
       } catch (error) {
-        // A previous attempt may have persisted the notification before the worker crashed.
         if (!isPrismaUniqueConstraintError(error)) throw error;
+      }
+
+      // Only doctor-relevant lifecycle events are copied to the doctor's inbox.
+      // The authenticated doctor API still enforces recipient ownership.
+      const doctorCopy = doctorConsultationNotificationCopy(String(event.eventType));
+      if (doctorCopy) {
+        try {
+          await prisma.patientNotification.create({
+            data: {
+              userId: doctorUserId,
+              type: doctorCopy.type,
+              titleHi: doctorCopy.titleHi,
+              titleEn: doctorCopy.titleEn,
+              bodyHi: doctorCopy.bodyHi,
+              bodyEn: doctorCopy.bodyEn,
+              targetType: 'DOCTOR_CONSULTATION',
+              targetId: String(event.aggregateId),
+              dedupeKey: `doctor-consultation-outbox:${String(event.id)}:doctor`,
+            },
+          });
+        } catch (error) {
+          if (!isPrismaUniqueConstraintError(error)) throw error;
+        }
       }
 
       await outbox.updateMany({
