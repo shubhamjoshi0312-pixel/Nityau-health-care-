@@ -40,3 +40,11 @@ CREATE INDEX "CashfreePaymentOrder_bookingId_status_createdAt_idx"
   ON "CashfreePaymentOrder"("bookingId", "status", "createdAt");
 CREATE INDEX "CashfreePaymentOrder_environment_status_expiresAt_idx"
   ON "CashfreePaymentOrder"("environment", "status", "expiresAt");
+
+-- Keep gateway payment identifiers distinct from manual bank UTR references.
+ALTER TABLE "PaymentLedgerEntry"
+  ALTER COLUMN "externalReferenceUtr" DROP NOT NULL,
+  ADD COLUMN "gatewayReference" TEXT;
+
+CREATE UNIQUE INDEX "PaymentLedgerEntry_gatewayReference_key"
+  ON "PaymentLedgerEntry"("gatewayReference");
