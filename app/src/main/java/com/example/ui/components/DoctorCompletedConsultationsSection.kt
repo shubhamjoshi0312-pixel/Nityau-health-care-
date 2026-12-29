@@ -186,13 +186,20 @@ fun DoctorCompletedConsultationsSection(
                 else -> if (isHindi) "प्रिस्क्रिप्शन नहीं बना" else "No prescription yet"
               }, fontSize = 12.sp, color = Color(0xFF52635D)
             )
-            if (consultation.prescriptionStatus != "FINALIZED") {
+            if (consultation.prescriptionStatus == "DRAFT") {
+              Text(
+                if (isHindi) "इस ड्राफ्ट को सुरक्षित रूप से फिर खोलने की सुविधा अभी बाकी है। इसे नया लिखकर सेव न करें।"
+                else "Restoring this saved draft is not available yet. Do not replace it with a blank draft.",
+                fontSize = 11.sp,
+                color = Color(0xFF9A6700)
+              )
+            } else if (consultation.prescriptionStatus != "FINALIZED") {
               OutlinedButton(onClick = {
                 selected = consultation
                 diagnosis = ""; clinicalNotes = ""; advice = ""; followUpInstructions = ""; followUpDays = ""
                 draftItems.clear(); draftItems.add(PrescriptionDraftItem())
                 error = null; notice = null
-              }) { Text(if (consultation.prescriptionStatus == "DRAFT") if (isHindi) "ड्राफ्ट खोलें" else "Open draft" else if (isHindi) "प्रिस्क्रिप्शन लिखें" else "Write prescription") }
+              }) { Text(if (isHindi) "प्रिस्क्रिप्शन लिखें" else "Write prescription") }
             }
           }
         }
