@@ -49,7 +49,7 @@ export function stableCashfreeOrderId(bookingId: string, idempotencyKey: string)
   return `AYV_${digest}`;
 }
 
-function getTestCredentials() {
+function getTestCredentials(requireCheckoutUrls = false) {
   const configuredEnvironment = (process.env.CASHFREE_ENV || 'test').trim().toLowerCase();
   // Production is intentionally hard-disabled in this first integration phase.
   if (configuredEnvironment !== 'test' && configuredEnvironment !== 'sandbox') {
@@ -64,10 +64,10 @@ function getTestCredentials() {
 
   const returnUrl = (process.env.CASHFREE_RETURN_URL || '').trim();
   const notifyUrl = (process.env.CASHFREE_NOTIFY_URL || '').trim();
-  if (!returnUrl || !/^https:\/\//i.test(returnUrl)) {
+  if (requireCheckoutUrls && (!returnUrl || !/^https:\/\//i.test(returnUrl))) {
     fail('A verified HTTPS CASHFREE_RETURN_URL must be configured before checkout can start.');
   }
-  if (!notifyUrl || !/^https:\/\//i.test(notifyUrl)) {
+  if (requireCheckoutUrls && (!notifyUrl || !/^https:\/\//i.test(notifyUrl))) {
     fail('A verified HTTPS CASHFREE_NOTIFY_URL must be configured before checkout can start.');
   }
 
@@ -191,7 +191,7 @@ export class CashfreePaymentService {
       return this.toPatientCheckoutResponse(activeOrder);
     }
 
-    const { returnUrl, notifyUrl } = getTestCredentials();
+    const { returnUrl, notifyUrl } = getTestCredentials(true);
     const cfOrderId = stableCashfreeOrderId(booking.id, idempotencyKey);
     const amount = (booking.grossTotalAmountPaise / 100).toFixed(2);
     const orderPayload: Record<string, unknown> = {
