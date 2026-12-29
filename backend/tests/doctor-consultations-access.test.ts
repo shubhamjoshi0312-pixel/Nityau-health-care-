@@ -176,6 +176,42 @@ describe('Doctor live consultation access boundaries', () => {
     }
   });
 
+  test('all private doctor availability and consultation controls reject unauthenticated requests', async () => {
+    const endpoints = [
+      request(app).get('/api/v1/doctors/me/availability'),
+      request(app).patch('/api/v1/doctors/me/availability').send({ status: 'ONLINE' }),
+      request(app).get('/api/v1/doctors/me/settings'),
+      request(app).post('/api/v1/doctors/me/heartbeat').send({}),
+      request(app).put('/api/v1/doctors/me/fees').send({ videoFeePaise: 10000, audioFeePaise: 5000 }),
+      request(app).post('/api/v1/doctors/me/consultations/consultation-unknown/accept').send({}),
+      request(app).post('/api/v1/doctors/me/consultations/consultation-unknown/decline').send({}),
+    ];
+    for (const endpoint of endpoints) {
+      const response = await endpoint;
+      assert.strictEqual(response.status, 401);
+      assert.strictEqual(response.body.error.code, 'UNAUTHORIZED');
+    }
+  });
+
+  test('private doctor controls reject patient-role tokens before accessing doctor data', async () => {
+    const endpoints = [
+      request(app).get('/api/v1/doctors/me/availability'),
+      request(app).patch('/api/v1/doctors/me/availability').send({ status: 'ONLINE' }),
+      request(app).get('/api/v1/doctors/me/settings'),
+      request(app).post('/api/v1/doctors/me/heartbeat').send({}),
+      request(app).put('/api/v1/doctors/me/fees').send({ videoFeePaise: 10000, audioFeePaise: 5000 }),
+      request(app).get('/api/v1/doctors/me/consultations/incoming'),
+      request(app).get('/api/v1/doctors/me/consultations/active'),
+      request(app).post('/api/v1/doctors/me/consultations/consultation-unknown/accept').send({}),
+      request(app).post('/api/v1/doctors/me/consultations/consultation-unknown/decline').send({}),
+    ];
+    for (const endpoint of endpoints) {
+      const response = await endpoint.set('Authorization', `Bearer ${patientToken}`);
+      assert.strictEqual(response.status, 403);
+      assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+    }
+  });
+
   test('doctor active consultation worklist rejects unauthenticated requests', async () => {
     const response = await request(app).get('/api/v1/doctors/me/consultations/active');
     assert.strictEqual(response.status, 401);
