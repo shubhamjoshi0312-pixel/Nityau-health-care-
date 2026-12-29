@@ -122,6 +122,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     assert.equal(maliciousOrigin.headers['access-control-allow-credentials'], undefined);
 
     const crossSubdomainRequest = {
+      protocol: 'https',
       get: (name: string) => {
         if (name.toLowerCase() === 'host') return 'nityaayu-backend-staging.onrender.com';
         if (name.toLowerCase() === 'origin') return websiteOrigin;
@@ -129,6 +130,24 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       },
     } as any;
     assert.equal(verifySameOriginHeader(crossSubdomainRequest, 0), true);
+
+    const wrongSchemeSameHostRequest = {
+      protocol: 'https',
+      get: (name: string) => {
+        if (name.toLowerCase() === 'host') return 'nityaayu-backend-staging.onrender.com';
+        if (name.toLowerCase() === 'origin') return 'http://nityaayu-backend-staging.onrender.com';
+        return undefined;
+      },
+    } as any;
+    assert.equal(verifySameOriginHeader(wrongSchemeSameHostRequest, 0), false);
+
+    const missingOriginRequest = {
+      protocol: 'https',
+      get: (name: string) => name.toLowerCase() === 'host'
+        ? 'nityaayu-backend-staging.onrender.com'
+        : undefined,
+    } as any;
+    assert.equal(verifySameOriginHeader(missingOriginRequest, 0), false);
 
     const logoutRes = await request(app)
       .post('/api/v1/auth/logout')
