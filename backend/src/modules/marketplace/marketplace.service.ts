@@ -3173,17 +3173,6 @@ export class MarketplaceService {
         throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
-      const nonCancellableStatuses = new Set<MarketplaceBookingStatus>([
-        MarketplaceBookingStatus.IN_PROGRESS,
-        MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
-        MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW,
-        MarketplaceBookingStatus.COMPLETED,
-        MarketplaceBookingStatus.DISPUTED,
-      ]);
-      if (nonCancellableStatuses.has(booking.bookingStatus)) {
-        throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
-      }
-
       const partner = await tx.partnerProfile.findUnique({
         where: { id: booking.partnerProfileId },
       });
@@ -3202,10 +3191,19 @@ export class MarketplaceService {
         throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
       }
 
-      // Authorization must precede even idempotent terminal-state returns;
-      // otherwise an unrelated authenticated user could probe booking records.
+      // Authorization must precede state-dependent responses to avoid booking-state probing.
       if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
         return booking;
+      }
+      const nonCancellableStatuses = new Set<MarketplaceBookingStatus>([
+        MarketplaceBookingStatus.IN_PROGRESS,
+        MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
+        MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW,
+        MarketplaceBookingStatus.COMPLETED,
+        MarketplaceBookingStatus.DISPUTED,
+      ]);
+      if (nonCancellableStatuses.has(booking.bookingStatus)) {
+        throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
       }
 
       const slot = await tx.partnerAvailabilitySlot.findUnique({
