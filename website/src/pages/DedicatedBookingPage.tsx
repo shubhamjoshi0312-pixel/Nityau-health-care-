@@ -55,10 +55,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = useState<MarketplaceBookingRecord | null>(null);
   const [isPaymentDialogOpen, setIsPaymentDialogOpen] = useState(false);
-  const [paymentUtr, setPaymentUtr] = useState('');
-  const [isPaymentSubmitting, setIsPaymentSubmitting] = useState(false);
-  const [paymentSubmitError, setPaymentSubmitError] = useState<string | null>(null);
-  const [paymentSubmitted, setPaymentSubmitted] = useState(false);
 
   const loadCatalog = useCallback(async () => {
     if (!user) {
@@ -192,9 +188,6 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
         clinicalNotes: clinicalNotes.trim() || undefined,
       });
       setCreatedBooking(booking);
-      setPaymentUtr('');
-      setPaymentSubmitError(null);
-      setPaymentSubmitted(false);
       setIsPaymentDialogOpen(true);
       await loadCatalog();
     } catch (err) {
@@ -411,7 +404,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                   )}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button type="button" className="btn btn-outline" disabled={isPaymentSubmitting} onClick={() => setIsPaymentDialogOpen(false)}>
+                  <button type="button" className="btn btn-outline" onClick={() => setIsPaymentDialogOpen(false)}>
                     {t('बंद करें', 'Close')}
                   </button>
                 </div>
