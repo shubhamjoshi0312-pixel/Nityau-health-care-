@@ -1632,6 +1632,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     } else if (table === 'platformCommissionConfig') {
       checkRef('marketplaceBooking', 'appliedCommissionConfigId');
     } else if (table === 'marketplaceBooking') {
+      checkRef('cashfreePaymentOrder', 'bookingId');
       checkRef('bookingRescheduleReceipt', 'bookingId');
       checkRef('paymentLedgerEntry', 'bookingId');
       checkRef('paymentWebhookEventReceipt', 'bookingId');
