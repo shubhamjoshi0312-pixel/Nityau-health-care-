@@ -416,7 +416,7 @@ doctorConsultationsRouter.get(
         orderBy: { createdAt: 'desc' },
         take: 20,
       }) as any[];
-      sendSuccess(res, consultations.map((consultation) => ({
+      sendSuccess(res, { items: consultations.map((consultation) => ({
         id: consultation.id,
         status: consultation.status,
         mode: consultation.mode,
@@ -424,7 +424,7 @@ doctorConsultationsRouter.get(
         currency: consultation.currency,
         createdAt: consultation.createdAt,
         expiresAt: consultation.expiresAt,
-      })), 200);
+      })) }, 200);
     } catch (err) {
       next(err);
     }
