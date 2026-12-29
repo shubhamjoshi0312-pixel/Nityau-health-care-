@@ -125,17 +125,17 @@ export class CashfreePaymentService {
       fail('Only the patient who owns this booking can start its checkout.', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
     }
 
-    const activeOrder = await prisma.cashfreePaymentOrder.findFirst({
-      where: {
-        bookingId,
-        environment: 'test',
-        status: { in: ['CREATED', 'PENDING'] },
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (activeOrder) {
-      return this.toPatientCheckoutResponse(activeOrder);
+    if (booking.bookingStatus !== 'PENDING_PAYMENT' || booking.paymentStatus !== 'UNPAID') {
+      fail('This booking is not awaiting payment.', 409, ErrorCodes.CONFLICT);
+    }
+    if (booking.paymentExpiresAt.getTime() <= Date.now()) {
+      fail('This booking payment window has expired. Please refresh the booking.', 409, ErrorCodes.CONFLICT);
+    }
+    if (!Number.isSafeInteger(booking.grossTotalAmountPaise) || booking.grossTotalAmountPaise <= 0) {
+      fail('Booking amount is invalid. Checkout cannot continue.', 409, ErrorCodes.CONFLICT);
+    }
+    if (!/^\\+?[1-9][0-9]{9,14}$/.test(booking.bookedByUser.mobile)) {
+      fail('A valid patient phone number is required for Cashfree checkout.', 400, ErrorCodes.VALIDATION_ERROR);
     }
 
     const existing = await prisma.cashfreePaymentOrder.findUnique({
@@ -149,20 +149,46 @@ export class CashfreePaymentService {
       ) {
         fail('Payment idempotency key is already associated with a different checkout.', 409, ErrorCodes.CONFLICT);
       }
+      if (existing.status === 'PAID' || existing.status === 'REQUIRES_REVIEW') {
+        fail('This Cashfree order has already been processed. Refresh the booking status.', 409, ErrorCodes.CONFLICT);
+      }
+      if (existing.expiresAt.getTime() <= Date.now()) {
+        await prisma.cashfreePaymentOrder.update({
+          where: { id: existing.id },
+          data: { status: 'EXPIRED' },
+        });
+        fail('This Cashfree checkout session has expired. Start a new payment attempt.', 409, ErrorCodes.CONFLICT);
+      }
       return this.toPatientCheckoutResponse(existing);
     }
 
-    if (booking.bookingStatus !== 'PENDING_PAYMENT' || booking.paymentStatus !== 'UNPAID') {
-      fail('This booking is not awaiting payment.', 409, ErrorCodes.CONFLICT);
+    const expiredActiveOrders = await prisma.cashfreePaymentOrder.findMany({
+      where: {
+        bookingId,
+        environment: 'test',
+        status: { in: ['CREATED', 'PENDING'] },
+        expiresAt: { lte: new Date() },
+      },
+      select: { id: true },
+    });
+    if (expiredActiveOrders.length > 0) {
+      await prisma.cashfreePaymentOrder.updateMany({
+        where: { id: { in: expiredActiveOrders.map((item) => item.id) } },
+        data: { status: 'EXPIRED' },
+      });
     }
-    if (booking.paymentExpiresAt.getTime() <= Date.now()) {
-      fail('This booking payment window has expired. Please refresh the booking.', 409, ErrorCodes.CONFLICT);
-    }
-    if (!Number.isSafeInteger(booking.grossTotalAmountPaise) || booking.grossTotalAmountPaise <= 0) {
-      fail('Booking amount is invalid. Checkout cannot continue.', 409, ErrorCodes.CONFLICT);
-    }
-    if (!/^\+?[1-9][0-9]{9,14}$/.test(booking.bookedByUser.mobile)) {
-      fail('A valid patient phone number is required for Cashfree checkout.', 400, ErrorCodes.VALIDATION_ERROR);
+
+    const activeOrder = await prisma.cashfreePaymentOrder.findFirst({
+      where: {
+        bookingId,
+        environment: 'test',
+        status: { in: ['CREATED', 'PENDING'] },
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (activeOrder) {
+      return this.toPatientCheckoutResponse(activeOrder);
     }
 
     const { returnUrl, notifyUrl } = getTestCredentials();
