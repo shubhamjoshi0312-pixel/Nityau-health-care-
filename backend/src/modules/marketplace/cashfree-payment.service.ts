@@ -125,6 +125,19 @@ export class CashfreePaymentService {
       fail('Only the patient who owns this booking can start its checkout.', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
     }
 
+    const activeOrder = await prisma.cashfreePaymentOrder.findFirst({
+      where: {
+        bookingId,
+        environment: 'test',
+        status: { in: ['CREATED', 'PENDING'] },
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (activeOrder) {
+      return this.toPatientCheckoutResponse(activeOrder);
+    }
+
     const existing = await prisma.cashfreePaymentOrder.findUnique({
       where: { idempotencyKey },
     });
