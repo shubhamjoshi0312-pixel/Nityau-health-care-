@@ -134,7 +134,7 @@ export class CashfreePaymentService {
     if (!Number.isSafeInteger(booking.grossTotalAmountPaise) || booking.grossTotalAmountPaise <= 0) {
       fail('Booking amount is invalid. Checkout cannot continue.', 409, ErrorCodes.CONFLICT);
     }
-    if (!/^\\+?[1-9][0-9]{9,14}$/.test(booking.bookedByUser.mobile)) {
+    if (!/^\+?[1-9][0-9]{9,14}$/.test(booking.bookedByUser.mobile)) {
       fail('A valid patient phone number is required for Cashfree checkout.', 400, ErrorCodes.VALIDATION_ERROR);
     }
 
