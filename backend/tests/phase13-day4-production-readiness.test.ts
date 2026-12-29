@@ -163,7 +163,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       );
     }
 
-    // Verify all 28 core + marketplace models exist in schema.prisma
+    // Verify all core + marketplace models exist in schema.prisma
     const requiredModels = [
       'User',
       'RevokedToken',
@@ -186,6 +186,7 @@ describe('Phase 13 (Day 4): Production Deployment Readiness, Migration Consisten
       'BookingRescheduleReceipt',
       'PaymentLedgerEntry',
       'PaymentWebhookEventReceipt',
+      'CashfreePaymentOrder',
       'PlatformRefundReserveAccount',
       'PlatformRefundReserveLedger',
       'RefundRequest',
