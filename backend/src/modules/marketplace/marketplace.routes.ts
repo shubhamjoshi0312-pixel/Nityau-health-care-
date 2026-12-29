@@ -939,6 +939,27 @@ adminMarketplaceRouter.get(
 export const webhookMarketplaceRouter = Router();
 
 webhookMarketplaceRouter.post(
+  '/cashfree',
+  async (req: AuthenticatedRequest & { rawBodyBuffer?: Buffer }, res: Response, next: NextFunction) => {
+    try {
+      const rawBodyBuffer = req.rawBodyBuffer;
+      if (!rawBodyBuffer) {
+        throw new AppError('Cashfree webhook raw request body is unavailable.', 400, ErrorCodes.VALIDATION_ERROR);
+      }
+      const result = await cashfreePaymentService.processCashfreeWebhook({
+        rawBodyBuffer,
+        signatureHeader: req.header('x-webhook-signature') ?? '',
+        timestampHeader: req.header('x-webhook-timestamp') ?? '',
+        parsedPayload: req.body,
+      });
+      sendSuccess(res, result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+webhookMarketplaceRouter.post(
   '/payments',
   async (req: AuthenticatedRequest & { rawBodyBuffer?: Buffer }, res: Response, next: NextFunction) => {
     try {
