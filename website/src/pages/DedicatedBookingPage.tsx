@@ -367,7 +367,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 <strong>{t('कुल शुल्क:', 'Gross Total:')}</strong> {formatPaiseToInr(createdBooking.grossTotalAmountPaise)}
               </p>
               <button type="button" className="btn btn-primary" onClick={() => setIsPaymentDialogOpen(true)}>
-                {t('भुगतान विंडो खोलें', 'Open Payment Window')}
+                {t('भुगतान स्थिति देखें', 'View Payment Status')}
               </button>
             </div>
           )}
