@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import {
+  MarketplaceBookingStatus,
   MarketplacePaymentStatus,
   MarketplaceRefundStatus,
   MarketplaceSettlementStatus,
@@ -232,6 +233,13 @@ export class CashfreePaymentService {
     if (!order || order.environment !== 'test') {
       fail('Cashfree order was not found in the active Sandbox environment.', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
+    if (paymentStatus !== 'SUCCESS') {
+      await prisma.cashfreePaymentOrder.update({
+        where: { id: order.id },
+        data: { cfPaymentStatus: paymentStatus || 'PENDING', lastVerifiedAt: new Date() },
+      });
+      return { deduplicatedReplay: false, orderId, paymentStatus: 'PENDING' };
+    }
 
     // A signed notification is a trigger, not the source of truth. Confirm the order
     // and exact successful payment directly against Cashfree before crediting AYUVDWAR.
@@ -277,8 +285,9 @@ export class CashfreePaymentService {
     }
 
     const eventTimeMs = Number(params.timestampHeader);
-    const eventTimestamp = Number.isFinite(eventTimeMs) && eventTimeMs > 0
-      ? new Date(eventTimeMs)
+    const parsedEventTimestamp = new Date(eventTimeMs);
+    const eventTimestamp = Number.isFinite(eventTimeMs) && eventTimeMs > 0 && Number.isFinite(parsedEventTimestamp.getTime())
+      ? parsedEventTimestamp
       : new Date();
     const payloadSha256 = createHash('sha256').update(params.rawBodyBuffer).digest('hex');
 
@@ -360,7 +369,7 @@ export class CashfreePaymentService {
       await tx.marketplaceBooking.update({
         where: { id: lockedBooking.id },
         data: {
-          bookingStatus: 'CONFIRMED',
+          bookingStatus: MarketplaceBookingStatus.CONFIRMED,
           paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED,
           settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
         },
