@@ -2899,6 +2899,26 @@ export class MarketplaceService {
       where: { rescheduleIdempotencyKey: input.rescheduleIdempotencyKey },
     });
     if (existingReceipt) {
+      const replayBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingReceipt.bookingId },
+      });
+      if (!replayBooking) {
+        throw new AppError('Booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      const partnerForReplay = await prisma.partnerProfile.findUnique({
+        where: { id: replayBooking.partnerProfileId },
+      });
+      const isPatientOwnerReplay = replayBooking.bookedByUserId === actor.userId;
+      const isPartnerOwnerReplay = partnerForReplay?.userId === actor.userId;
+      const isAdminReplay =
+        actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.OPERATIONS_ADMIN;
+      if (!isPatientOwnerReplay && !isPartnerOwnerReplay && !isAdminReplay) {
+        throw new AppError(
+          'Not authorized to access this reschedule receipt',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
       if (existingReceipt.bookingId !== bookingId) {
         throw new AppError(
           'Reschedule idempotency key is already associated with another booking',
@@ -2906,33 +2926,13 @@ export class MarketplaceService {
           ErrorCodes.CONFLICT
         );
       }
-      const b = await prisma.marketplaceBooking.findUnique({
-        where: { id: existingReceipt.bookingId },
-      });
-      if (!b) {
-        throw new AppError('Booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
-      }
-      const partnerForReplay = await prisma.partnerProfile.findUnique({
-        where: { id: b.partnerProfileId },
-      });
-      const isPatientOwnerReplay = b.bookedByUserId === actor.userId;
-      const isPartnerOwnerReplay = partnerForReplay?.userId === actor.userId;
-      const isAdminReplay =
-        actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.OPERATIONS_ADMIN;
-      if (!isPatientOwnerReplay && !isPartnerOwnerReplay && !isAdminReplay) {
-        throw new AppError(
-          'Not authorized to reschedule this marketplace booking',
-          403,
-          ErrorCodes.INSUFFICIENT_PERMISSIONS
-        );
-      }
       await assertActivePatientConsent(
         prisma,
-        b.bookedByUserId,
+        replayBooking.bookedByUserId,
         ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY
       );
       return {
-        booking: this.sanitizeBooking(b, {
+        booking: this.sanitizeBooking(replayBooking, {
           viewerRole: actor.role,
           isPatientOwner: isPatientOwnerReplay,
         }),
@@ -2947,9 +2947,16 @@ export class MarketplaceService {
       throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
 
-    if (actor.role === UserRole.PATIENT && preReadBooking.bookedByUserId !== actor.userId) {
+    const preReadPartner = await prisma.partnerProfile.findUnique({
+      where: { id: preReadBooking.partnerProfileId },
+    });
+    const isPatientOwnerPreRead = preReadBooking.bookedByUserId === actor.userId;
+    const isPartnerOwnerPreRead = preReadPartner?.userId === actor.userId;
+    const isAdminPreRead =
+      actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.OPERATIONS_ADMIN;
+    if (!isPatientOwnerPreRead && !isPartnerOwnerPreRead && !isAdminPreRead) {
       throw new AppError(
-        'Not authorized to reschedule another patient\'s marketplace booking',
+        'Not authorized to reschedule this marketplace booking',
         403,
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       );
