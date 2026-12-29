@@ -425,6 +425,216 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     }
   });
 
+  it('0b. Cross-workflow UTR collision rejects marketplace submission and rolls back its ledger row', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot();
+    const patient = await seedPatientWithConsent('CrossWorkflowUtr');
+    const booking = await sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+      token: patient.token,
+      body: {
+        idempotencyKey: `cross-workflow-booking-${crypto.randomUUID()}`,
+        partnerProfileId: setup.profileId,
+        serviceCatalogId: setup.serviceId,
+        availabilitySlotId: setup.slotId,
+        patientAddress: 'Test Address, Jaipur',
+      },
+    });
+    assert.equal(booking.status, 201);
+
+    await (testPrismaAdapter as any).manualPaymentReferenceClaim.create({
+      data: {
+        normalizedReference: 'UTRCROSSWORKFLOW01',
+        workflow: 'DOCTOR_CONSULTATION',
+        status: 'REJECTED',
+        amountPaise: booking.body.data.grossTotalAmountPaise,
+        currency: 'INR',
+        submittedByUserId: patient.id,
+        consultationPaymentId: 'existing-consultation-payment',
+        rejectionReason: 'Reference already reviewed',
+        reviewedByAdminUserId: setup.financeAdmin.id,
+        reviewedAt: new Date(),
+      },
+    });
+
+    const submission = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${booking.body.data.id}/payments`,
+      {
+        token: patient.token,
+        body: {
+          idempotencyKey: `cross-workflow-payment-${crypto.randomUUID()}`,
+          amountPaise: booking.body.data.grossTotalAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: 'UTRCROSSWORKFLOW01',
+        },
+      }
+    );
+    assert.equal(submission.status, 409);
+    const ledgerEntry = await prisma.paymentLedgerEntry.findUnique({
+      where: { externalReferenceUtr: 'UTRCROSSWORKFLOW01' },
+    });
+    assert.equal(ledgerEntry, null);
+    const unchangedBooking = await prisma.marketplaceBooking.findUnique({
+      where: { id: booking.body.data.id },
+    });
+    assert.equal(unchangedBooking?.bookingStatus, MarketplaceBookingStatus.PENDING_PAYMENT);
+  });
+
+  it('0c. Payment idempotency replay is restricted to the original booking owner and booking', async () => {
+    const setupA = await seedVerifiedPartnerWithServiceAndSlot();
+    const setupB = await seedVerifiedPartnerWithServiceAndSlot();
+    const patientA = await seedPatientWithConsent('PaymentReplayOwner');
+    const patientB = await seedPatientWithConsent('PaymentReplayOther');
+    const createBooking = async (patient: any, setup: any, suffix: string) =>
+      sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+        token: patient.token,
+        body: {
+          idempotencyKey: `payment-replay-booking-${suffix}-${crypto.randomUUID()}`,
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: 'Test Address, Jaipur',
+        },
+      });
+
+    const bookingA = await createBooking(patientA, setupA, 'A');
+    const bookingB = await createBooking(patientB, setupB, 'B');
+    assert.equal(bookingA.status, 201);
+    assert.equal(bookingB.status, 201);
+
+    const idempotencyKey = `payment-replay-${crypto.randomUUID()}`;
+    const firstPayment = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingA.body.data.id}/payments`,
+      {
+        token: patientA.token,
+        body: {
+          idempotencyKey,
+          amountPaise: bookingA.body.data.grossTotalAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: `UTRREPLAY${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+        },
+      }
+    );
+    assert.equal(firstPayment.status, 201);
+
+    const crossBookingReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingB.body.data.id}/payments`,
+      {
+        token: patientA.token,
+        body: {
+          idempotencyKey,
+          amountPaise: bookingB.body.data.grossTotalAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: `UTRREPLAY${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+        },
+      }
+    );
+    assert.equal(crossBookingReplay.status, 409);
+
+    const crossUserReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingA.body.data.id}/payments`,
+      {
+        token: patientB.token,
+        body: {
+          idempotencyKey,
+          amountPaise: bookingA.body.data.grossTotalAmountPaise,
+          channelType: PaymentChannelType.MANUAL_UTR_VERIFIED,
+          externalReferenceUtr: `UTRREPLAY${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+        },
+      }
+    );
+    assert.equal(crossUserReplay.status, 403);
+  });
+
+  it('0d. Refund idempotency replay is restricted to the original booking owner and booking', async () => {
+    const setupA = await seedVerifiedPartnerWithServiceAndSlot();
+    const setupB = await seedVerifiedPartnerWithServiceAndSlot();
+    const patientA = await seedPatientWithConsent('RefundReplayOwner');
+    const patientB = await seedPatientWithConsent('RefundReplayOther');
+    const createBooking = async (patient: any, setup: any, suffix: string) =>
+      sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+        token: patient.token,
+        body: {
+          idempotencyKey: `refund-replay-booking-${suffix}-${crypto.randomUUID()}`,
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: 'Test Address, Jaipur',
+        },
+      });
+
+    const bookingA = await createBooking(patientA, setupA, 'A');
+    const bookingB = await createBooking(patientB, setupB, 'B');
+    assert.equal(bookingA.status, 201);
+    assert.equal(bookingB.status, 201);
+
+    // Mark the test bookings as paid through the isolated in-memory adapter;
+    // no real payment or gateway is involved in this authorization regression.
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingA.body.data.id },
+      data: { paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED },
+    });
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingB.body.data.id },
+      data: { paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED },
+    });
+
+    const idempotencyKey = `refund-replay-${crypto.randomUUID()}`;
+    const firstRefund = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingA.body.data.id}/refunds`,
+      {
+        token: patientA.token,
+        body: {
+          idempotencyKey,
+          requestedAmountPaise: 1_000,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          reason: 'Authorization replay regression test',
+        },
+      }
+    );
+    assert.equal(firstRefund.status, 201);
+
+    const crossUserReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingA.body.data.id}/refunds`,
+      {
+        token: patientB.token,
+        body: {
+          idempotencyKey,
+          requestedAmountPaise: 1_000,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          reason: 'Must not disclose another patient refund',
+        },
+      }
+    );
+    assert.equal(crossUserReplay.status, 403);
+
+    const crossBookingReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingB.body.data.id}/refunds`,
+      {
+        token: patientA.token,
+        body: {
+          idempotencyKey,
+          requestedAmountPaise: 1_000,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          reason: 'Must not replay refund against another booking',
+        },
+      }
+    );
+    assert.equal(crossBookingReplay.status, 409);
+  });
+
   it('0a. New bank-account payout registration is rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     const rejected = await sendRequest(
@@ -1104,6 +1314,13 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       }
     );
     assert.equal(paySub.status, 201);
+    const pendingUtrClaim = await prisma.manualPaymentReferenceClaim.findUnique({
+      where: { normalizedReference: 'UTROTP600000' },
+    });
+    assert.equal(pendingUtrClaim?.workflow, 'MARKETPLACE_BOOKING');
+    assert.equal(pendingUtrClaim?.status, 'PENDING');
+    assert.equal(pendingUtrClaim?.amountPaise, 600_000);
+    assert.equal(pendingUtrClaim?.marketplacePaymentLedgerEntryId, paySub.body.data.id);
 
     const payVer = await sendRequest(
       baseUrl,
@@ -1115,6 +1332,12 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       }
     );
     assert.equal(payVer.status, 200);
+    const verifiedUtrClaim = await prisma.manualPaymentReferenceClaim.findUnique({
+      where: { normalizedReference: 'UTROTP600000' },
+    });
+    assert.equal(verifiedUtrClaim?.status, 'VERIFIED');
+    assert.equal(verifiedUtrClaim?.reviewedByAdminUserId, setup.financeAdmin.id);
+    assert.ok(verifiedUtrClaim?.reviewedAt instanceof Date);
 
     // Partner accepts -> starts -> marks service completed
     const acceptRes = await sendRequest(
@@ -2304,5 +2527,169 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(financeOverviewRes.body.data.bookings[0].patientAddress, undefined);
     assert.equal(financeOverviewRes.body.data.bookings[0].completionOtpForPatient, undefined);
   });
+
+  it('0e. Reschedule receipt replay and cancellation are restricted to authorized booking actors', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      slotStartOffsetMinutes: 240,
+      slotDurationMinutes: 60,
+    });
+    const patientA = await seedPatientWithConsent('RescheduleOwner');
+    const patientB = await seedPatientWithConsent('RescheduleOther');
+
+    const targetSlotStart = new Date(setup.slotEnd.getTime() + 60 * 60 * 1000);
+    const targetSlotEnd = new Date(targetSlotStart.getTime() + 60 * 60 * 1000);
+    const targetSlot = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: setup.serviceId,
+          slotStartTime: targetSlotStart.toISOString(),
+          slotEndTime: targetSlotEnd.toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(targetSlot.status, 201);
+
+    const booking = await sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+      token: patientA.token,
+      body: {
+        idempotencyKey: `reschedule-auth-booking-${crypto.randomUUID()}`,
+        partnerProfileId: setup.profileId,
+        serviceCatalogId: setup.serviceId,
+        availabilitySlotId: setup.slotId,
+        patientAddress: 'Test Address, Jaipur',
+      },
+    });
+    assert.equal(booking.status, 201);
+    const bookingId = booking.body.data.id as string;
+    const rescheduleKey = `reschedule-auth-${crypto.randomUUID()}`;
+
+    const ownerReschedule = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/reschedule`,
+      {
+        token: patientA.token,
+        body: {
+          rescheduleIdempotencyKey: rescheduleKey,
+          newAvailabilitySlotId: targetSlot.body.data.id,
+          reason: 'Owner requested a different time',
+        },
+      }
+    );
+    assert.equal(ownerReschedule.status, 200);
+
+    const unauthorizedRescheduleReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/reschedule`,
+      {
+        token: patientB.token,
+        body: {
+          rescheduleIdempotencyKey: rescheduleKey,
+          newAvailabilitySlotId: targetSlot.body.data.id,
+          reason: 'Unauthorized receipt replay',
+        },
+      }
+    );
+    assert.equal(unauthorizedRescheduleReplay.status, 403);
+
+    const cancelSetup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      slotStartOffsetMinutes: 360,
+      slotDurationMinutes: 60,
+    });
+    const cancelOwner = await seedPatientWithConsent('CancelOwner');
+    const cancelOther = await seedPatientWithConsent('CancelOther');
+    const cancelBooking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: cancelOwner.token,
+        body: {
+          idempotencyKey: `cancel-auth-booking-${crypto.randomUUID()}`,
+          partnerProfileId: cancelSetup.profileId,
+          serviceCatalogId: cancelSetup.serviceId,
+          availabilitySlotId: cancelSetup.slotId,
+          patientAddress: 'Test Address, Jaipur',
+        },
+      }
+    );
+    assert.equal(cancelBooking.status, 201);
+    const cancelBookingId = cancelBooking.body.data.id as string;
+
+    const unauthorizedCancellation = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${cancelBookingId}/cancel`,
+      {
+        token: cancelOther.token,
+        body: { cancellationReason: 'Unauthorized cancellation attempt' },
+      }
+    );
+    assert.equal(unauthorizedCancellation.status, 403);
+
+    const unchangedBooking = await prisma.marketplaceBooking.findUnique({
+      where: { id: cancelBookingId },
+    });
+    assert.equal(unchangedBooking?.bookingStatus, MarketplaceBookingStatus.PENDING_PAYMENT);
+
+    const partnerCancelSetup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      slotStartOffsetMinutes: 480,
+      slotDurationMinutes: 60,
+    });
+    const partnerCancelPatient = await seedPatientWithConsent('PartnerCancelPatient');
+    const partnerCancelBooking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: partnerCancelPatient.token,
+        body: {
+          idempotencyKey: `partner-cancel-booking-${crypto.randomUUID()}`,
+          partnerProfileId: partnerCancelSetup.profileId,
+          serviceCatalogId: partnerCancelSetup.serviceId,
+          availabilitySlotId: partnerCancelSetup.slotId,
+          patientAddress: 'Test Address, Jaipur',
+        },
+      }
+    );
+    assert.equal(partnerCancelBooking.status, 201);
+    const partnerCancelBookingId = partnerCancelBooking.body.data.id as string;
+
+    const partnerCancellation = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${partnerCancelBookingId}/cancel`,
+      {
+        token: partnerCancelSetup.partnerActor.token,
+        body: { cancellationReason: 'Partner requested cancellation' },
+      }
+    );
+    assert.equal(partnerCancellation.status, 200);
+    assert.equal(
+      partnerCancellation.body.data.bookingStatus,
+      MarketplaceBookingStatus.CANCELLED_BY_PARTNER
+    );
+
+    const unauthorizedTerminalReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${partnerCancelBookingId}/cancel`,
+      {
+        token: cancelOther.token,
+        body: { cancellationReason: 'Probe terminal booking state' },
+      }
+    );
+    assert.equal(unauthorizedTerminalReplay.status, 403);
+  });
+
 });
 

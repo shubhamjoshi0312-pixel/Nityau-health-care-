@@ -424,6 +424,7 @@ export const patientMarketplaceRouter = Router();
 patientMarketplaceRouter.get(
   '/catalog',
   authenticateToken,
+  requireRole(UserRole.PATIENT),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const catalog = await marketplaceService.listPublicMarketplaceCatalog(req.query);

@@ -58,6 +58,8 @@ import com.example.ui.components.NityaAyuServiceVisualGalleryStrip
 import com.example.ui.components.NityaAyuUiStateIllustration
 import com.example.ui.components.NityaAyuVisualAsset
 import com.example.ui.components.PatientMarketplaceSection
+import com.example.ui.components.PatientDoctorDirectorySection
+import com.example.ui.components.PatientConsultationPrescriptionsSection
 import com.example.ui.components.PatientPrivacyRightsSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ServicePurposeConsentDialog
@@ -1157,6 +1159,24 @@ private fun HomeDashboardContent(
           isHindi = isHindi,
           onServiceSelected = onServiceCardSelected
         )
+      }
+
+      item(key = "section_verified_doctor_directory") {
+        PatientDoctorDirectorySection(
+          isHindi = isHindi,
+          backendClient = backendClient,
+          isServerAuthenticated = appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED && !isReadOnlyGuest
+        )
+      }
+
+      if (appSessionState == com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED && !isReadOnlyGuest) {
+        item(key = "section_patient_consultation_prescriptions") {
+          PatientConsultationPrescriptionsSection(
+            isHindi = isHindi,
+            backendClient = backendClient,
+            onSessionExpired = onSessionExpiredOrRevoked
+          )
+        }
       }
 
       // Hero Rural Vani Banner

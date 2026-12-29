@@ -11,11 +11,13 @@ import {
   ServiceDeliveryMode,
 } from '@prisma/client';
 import { z } from 'zod';
+import { MANUAL_PAYMENT_REFERENCE_REGEX, normalizeManualPaymentReference } from '../../common/utils/payment-reference.util.js';
 
 const PINCODE_REGEX = /^[1-9][0-9]{5}$/;
 const UPI_ID_REGEX = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
-const UTR_REGEX = /^[A-Za-z0-9\-_]{6,64}$/;
 const OTP_REGEX = /^[0-9]{6}$/;
+// Keep the existing reference validation contract for gateway/refund/admin references.
+const UTR_REGEX = MANUAL_PAYMENT_REFERENCE_REGEX;
 
 export const registerPartnerProfileSchema = z
   .object({
@@ -64,9 +66,22 @@ export const adminVerifyPartnerProfileSchema = z
     ]),
     rejectionReason: z.string().trim().min(3).max(500).optional(),
     isPubliclyListed: z.boolean().optional(),
+    // Owner-only reviewed clinic-location update. Submitting it forces a fresh approval.
+    clinicAddress: z.string().trim().min(5).max(400).optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
+    if (
+      data.clinicAddress !== undefined &&
+      (data.verificationStatus !== PartnerVerificationStatus.PENDING_ADMIN_REVIEW ||
+        data.isPubliclyListed === true)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Clinic address updates must return the profile to pending admin review and remove public listing.',
+        path: ['clinicAddress'],
+      });
+    }
     if (
       (data.verificationStatus === PartnerVerificationStatus.REJECTED ||
         data.verificationStatus === PartnerVerificationStatus.CHANGES_REQUESTED ||
@@ -254,9 +269,8 @@ export const submitBookingPaymentSchema = z
       .default(PaymentChannelType.MANUAL_UTR_VERIFIED),
     externalReferenceUtr: z
       .string()
-      .trim()
-      .toUpperCase()
-      .regex(UTR_REGEX, 'UTR / payment reference must be 6-64 alphanumeric characters'),
+      .transform(normalizeManualPaymentReference)
+      .pipe(z.string().regex(MANUAL_PAYMENT_REFERENCE_REGEX, 'UTR / payment reference must be 6-64 characters using letters, numbers, hyphens, or underscores')),
   })
   .strict();
 

@@ -25,6 +25,18 @@ const LabPartnerDashboard = lazy(() =>
   import('../components/LabPartnerDashboard').then((m) => ({ default: m.LabPartnerDashboard }))
 );
 
+const DoctorLiveConsultationSettings = lazy(() =>
+  import('../components/DoctorLiveConsultationSettings').then((m) => ({ default: m.DoctorLiveConsultationSettings }))
+);
+
+const DoctorIncomingConsultations = lazy(() =>
+  import('../components/DoctorIncomingConsultations').then((m) => ({ default: m.DoctorIncomingConsultations }))
+);
+
+const DoctorNotifications = lazy(() =>
+  import('../components/DoctorNotifications').then((m) => ({ default: m.DoctorNotifications }))
+);
+
 const LabMasterTestLibrarySection = lazy(() =>
   import('../components/LabMasterTestLibrarySection').then((m) => ({
     default: m.LabMasterTestLibrarySection,
@@ -826,8 +838,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
                         <span className={`badge ${workspace.profile.isAcceptingBookings ? 'badge-verified' : 'badge-warning'}`}>
                           {workspace.profile.isAcceptingBookings
-                            ? t('ऑनलाइन • नई बुकिंग चालू', 'ONLINE • Accepting bookings')
-                            : t('ऑफलाइन • नई बुकिंग बंद', 'OFFLINE • Bookings paused')}
+                            ? t('अपॉइंटमेंट बुकिंग चालू', 'Appointment bookings enabled')
+                            : t('अपॉइंटमेंट बुकिंग बंद', 'Appointment bookings paused')}
                         </span>
                         <button
                           type="button"
@@ -843,12 +855,20 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                               : t('ऑनलाइन जाएँ', 'Go Online')}
                         </button>
                         <span style={{ width: '100%', fontSize: '0.82rem', color: 'var(--nitya-text-secondary)' }}>
-                          {t('ऑनलाइन का अर्थ है नई कंसल्टेशन बुकिंग स्वीकार करना; पहले से तय अपॉइंटमेंट रद्द नहीं होंगी।', 'Online means accepting new consultation bookings; existing confirmed appointments are not cancelled.')}
+                          {t('यह सामान्य अपॉइंटमेंट बुकिंग की सेटिंग है। लाइव वीडियो/ऑडियो परामर्श की स्थिति नीचे अलग से नियंत्रित होती है।', 'This controls regular appointment bookings. Live video/audio consultation availability is managed separately below.')}
                         </span>
                       </div>
                     )}
                 </div>
               </div>
+
+              {workspace.profile.partnerCategory === 'DOCTOR' && workspace.profile.verificationStatus === 'VERIFIED_APPROVED' && (
+                <Suspense fallback={<div className="card">{t('लाइव परामर्श सेटिंग लोड हो रही है…', 'Loading live consultation settings…')}</div>}>
+                  <DoctorLiveConsultationSettings doctorProfileId={workspace.profile.id} />
+                  <DoctorIncomingConsultations />
+                  <DoctorNotifications />
+                </Suspense>
+              )}
 
               {(user.role === 'LAB' ||
                 workspace.profile.partnerCategory === 'LABORATORY' ||
@@ -950,6 +970,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                           <option value="MEDICINE_DELIVERY">MEDICINE_DELIVERY ({t('दवा होम डिलीवरी', 'Medicine Delivery')})</option>
                         )}
                       </select>
+                      {workspace.profile.partnerCategory === 'DOCTOR' && deliveryMode === 'CLINIC_OR_FACILITY' && (
+                        <small style={{ display: 'block', marginTop: '0.45rem', color: 'var(--nitya-text-secondary)' }}>
+                          {t(
+                            'क्लिनिक सेवा के लिए प्रशासन द्वारा सत्यापित पार्टनर प्रोफ़ाइल में क्लिनिक पता होना आवश्यक है। स्वीकृत प्रोफ़ाइल में पता बदलने के लिए प्रशासन से पुनः-सत्यापन करवाएँ। बिना पते वाली क्लिनिक सेवा मरीजों को नहीं दिखाई जाएगी।',
+                            'An admin-verified clinic address is required before publishing an in-clinic service. If your profile is already approved, request an admin-reviewed address update. Clinic services without a location are hidden from patients.'
+                          )}
+                        </small>
+                      )}
                     </div>
 
                     <div className="form-group">

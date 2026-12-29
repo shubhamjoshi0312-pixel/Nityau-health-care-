@@ -522,9 +522,60 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         }
       );
       assert.equal(slotRes.status, 201);
+
+      if (spec.expectedCategory === 'DOCTOR') {
+        // A doctor may publish a separate clinic service only when a clinic location is on file.
+        const clinicServiceRes = await sendRequest(
+          baseUrl,
+          'POST',
+          '/api/v1/partner/marketplace/services',
+          {
+            token: partnerToken,
+            body: {
+              serviceCode: 'DOC-CLINIC-01',
+              title: 'General Physician Clinic Consultation',
+              titleHindi: 'सामान्य चिकित्सक क्लिनिक परामर्श',
+              description: 'In-clinic general physician consultation at the verified clinic address.',
+              deliveryMode: 'CLINIC_OR_FACILITY',
+              basePricePaise: 60000,
+              homeVisitFeePaise: 0,
+              durationMinutes: 30,
+            },
+          }
+        );
+        assert.equal(clinicServiceRes.status, 201);
+        const clinicServiceId = clinicServiceRes.body.data.id;
+
+        const approveClinicServiceRes = await sendRequest(
+          baseUrl,
+          'PATCH',
+          `/api/v1/admin/marketplace/services/${clinicServiceId}/approve`,
+          {
+            token: superAdmin.token,
+            body: { approvalStatus: 'APPROVED' },
+          }
+        );
+        assert.equal(approveClinicServiceRes.status, 200);
+
+        const clinicSlotRes = await sendRequest(
+          baseUrl,
+          'POST',
+          '/api/v1/partner/marketplace/availability-slots',
+          {
+            token: partnerToken,
+            body: {
+              serviceCatalogId: clinicServiceId,
+              slotStartTime: '2027-06-16T09:00:00.000Z',
+              slotEndTime: '2027-06-16T09:30:00.000Z',
+              maxConcurrentCapacity: 1,
+            },
+          }
+        );
+        assert.equal(clinicSlotRes.status, 201);
+      }
     }
 
-    // Verify all 11 partner services are discoverable in patient marketplace catalog
+    // Verify the 11 partner profiles expose 12 approved services in patient discovery.
     const catalogRes = await sendRequest(
       baseUrl,
       'GET',
@@ -532,7 +583,154 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       { token: patient.token }
     );
     assert.equal(catalogRes.status, 200);
-    assert.equal(catalogRes.body.data.length, 11);
+    assert.equal(catalogRes.body.data.length, 12);
+    const doctorClinicListing = catalogRes.body.data.find(
+      (item: any) => item.service.serviceCode === 'DOC-CLINIC-01'
+    );
+    assert.ok(doctorClinicListing, 'Expected the verified doctor clinic service in patient discovery');
+    assert.equal(
+      doctorClinicListing.partner.clinicAddress,
+      'Main Market, Todabhim, Rajasthan 321611',
+      'Patient discovery must expose the verified clinic address for an in-clinic doctor service'
+    );
+
+    const doctorHomeVisitListing = catalogRes.body.data.find(
+      (item: any) => item.service.serviceCode === 'DOC-HOME-01'
+    );
+    assert.ok(doctorHomeVisitListing, 'Expected the verified doctor home-visit service in patient discovery');
+    assert.equal(
+      doctorHomeVisitListing.partner.clinicAddress,
+      null,
+      'Patient discovery must not expose a private clinic address on a home-visit-only listing'
+    );
+
+    // Owner-reviewed clinic address changes must unlist the doctor until re-approval.
+    const updateDoctorClinicAddress = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${doctorClinicListing.partner.id}/verify`,
+      {
+        token: superAdmin.token,
+        body: {
+          verificationStatus: 'PENDING_ADMIN_REVIEW',
+          clinicAddress: 'Updated Clinic Lane, Todabhim, Rajasthan 321611',
+          isPubliclyListed: false,
+        },
+      }
+    );
+    assert.equal(updateDoctorClinicAddress.status, 200);
+    assert.equal(updateDoctorClinicAddress.body.data.verificationStatus, 'PENDING_ADMIN_REVIEW');
+    assert.equal(updateDoctorClinicAddress.body.data.isPubliclyListed, false);
+    assert.equal(
+      updateDoctorClinicAddress.body.data.clinicAddress,
+      'Updated Clinic Lane, Todabhim, Rajasthan 321611'
+    );
+
+    const reapproveDoctorAfterClinicUpdate = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${doctorClinicListing.partner.id}/verify`,
+      {
+        token: superAdmin.token,
+        body: {
+          verificationStatus: 'VERIFIED_APPROVED',
+          isPubliclyListed: true,
+        },
+      }
+    );
+    assert.equal(reapproveDoctorAfterClinicUpdate.status, 200);
+
+    const updatedClinicCatalog = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?city=Todabhim&pincode=321611',
+      { token: patient.token }
+    );
+    assert.equal(updatedClinicCatalog.status, 200);
+    const updatedDoctorClinicListing = updatedClinicCatalog.body.data.find(
+      (item: any) => item.service.serviceCode === 'DOC-CLINIC-01'
+    );
+    assert.ok(updatedDoctorClinicListing);
+    assert.equal(
+      updatedDoctorClinicListing.partner.clinicAddress,
+      'Updated Clinic Lane, Todabhim, Rajasthan 321611'
+    );
+
+    // A separately verified doctor without a clinic address must not publish a clinic appointment.
+    const noClinicDoctorCreate = await sendRequest(baseUrl, 'POST', '/api/v1/admin/users', {
+      token: superAdmin.token,
+      body: {
+        mobile: '9777799991',
+        fullName: 'Doctor Without Clinic Location',
+        role: UserRole.DOCTOR,
+        password: 'PartnerPass123',
+      },
+    });
+    assert.equal(noClinicDoctorCreate.status, 201);
+
+    const noClinicDoctorLogin = await sendRequest(baseUrl, 'POST', '/api/v1/auth/login', {
+      body: { mobile: '9777799991', password: 'PartnerPass123' },
+    });
+    assert.equal(noClinicDoctorLogin.status, 200);
+    const noClinicDoctorToken = noClinicDoctorLogin.body.data.accessToken;
+
+    const noClinicProfile = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/profile',
+      {
+        token: noClinicDoctorToken,
+        body: {
+          displayName: 'Doctor Without Clinic Location',
+          legalBusinessName: 'Doctor Without Clinic Location',
+          registrationNumber: 'REG-DOCTOR-NO-CLINIC-2026',
+          licenseAuthority: 'Rajasthan Medical Council',
+          licenseExpiryDate: '2029-12-31T00:00:00.000Z',
+          qualificationSummary: 'MBBS General Physician',
+          yearsOfExperience: 5,
+          serviceCity: 'Todabhim',
+          servicePincode: '321611',
+          serviceRadiusKm: 10,
+          submitForVerification: true,
+        },
+      }
+    );
+    assert.equal(noClinicProfile.status, 201);
+    const noClinicProfileId = noClinicProfile.body.data.id;
+
+    const approveNoClinicDoctor = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${noClinicProfileId}/verify`,
+      {
+        token: superAdmin.token,
+        body: {
+          verificationStatus: 'VERIFIED_APPROVED',
+          isPubliclyListed: true,
+        },
+      }
+    );
+    assert.equal(approveNoClinicDoctor.status, 200);
+
+    const rejectedClinicService = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/services',
+      {
+        token: noClinicDoctorToken,
+        body: {
+          serviceCode: 'DOC-CLINIC-NO-ADDR',
+          title: 'Clinic Consultation Without Address',
+          titleHindi: 'बिना पते के क्लिनिक परामर्श',
+          description: 'This clinic service must be rejected without a clinic location.',
+          deliveryMode: 'CLINIC_OR_FACILITY',
+          basePricePaise: 50000,
+          homeVisitFeePaise: 0,
+          durationMinutes: 30,
+        },
+      }
+    );
+    assert.equal(rejectedClinicService.status, 400);
   });
 
   it('2. Central Lab Master Test Library (20 Categories) & Admin Login Notification System E2E', async () => {

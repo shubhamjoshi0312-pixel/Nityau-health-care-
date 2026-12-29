@@ -264,6 +264,17 @@ enum MarketplaceSettlementStatus {
   REVERSED_REFUNDED
 }
 
+enum ManualPaymentReferenceWorkflow {
+  MARKETPLACE_BOOKING
+  DOCTOR_CONSULTATION
+}
+
+enum ManualPaymentReferenceStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
 enum PaymentLedgerEntryType {
   COLLECTION_CREDIT
   REFUND_DEBIT
@@ -353,6 +364,8 @@ model User {
   rescheduledBookings                   BookingRescheduleReceipt[]    @relation("BookingRescheduledByUser")
   submittedPayments                     PaymentLedgerEntry[]          @relation("PaymentSubmittedByUser")
   verifiedPayments                      PaymentLedgerEntry[]          @relation("PaymentVerifiedByAdmin")
+  submittedManualPaymentReferences      ManualPaymentReferenceClaim[] @relation("ManualPaymentReferenceSubmittedBy")
+  reviewedManualPaymentReferences       ManualPaymentReferenceClaim[] @relation("ManualPaymentReferenceReviewedBy")
   updatedReserveAccounts                PlatformRefundReserveAccount[] @relation("ReserveUpdatedByAdmin")
   initiatedReserveLedgers               PlatformRefundReserveLedger[] @relation("ReserveLedgerInitiatedByAdmin")
   secondApprovedReserveLedgers          PlatformRefundReserveLedger[] @relation("ReserveLedgerSecondApprovedByAdmin")
@@ -360,6 +373,7 @@ model User {
   approvedRefunds                       RefundRequest[]               @relation("RefundApprovedByAdmin")
   requestedPayouts                      PartnerPayoutRequest[]        @relation("PayoutRequestedByUser")
   notifications                         PatientNotification[]
+  doctorConsultations                  DoctorConsultation[]          @relation("DoctorConsultations")
   processedPayouts                      PartnerPayoutRequest[]        @relation("PayoutProcessedByAdmin")
   raisedDisputes                        ServiceDisputeTicket[]        @relation("DisputeRaisedByUser")
   resolvedDisputes                      ServiceDisputeTicket[]        @relation("DisputeResolvedByAdmin")
@@ -431,6 +445,7 @@ model Patient {
   abhaLinked                  Boolean              @default(false)
   consents                    PatientConsent[]
   marketplaceBookings         MarketplaceBooking[]
+  consultations               DoctorConsultation[]
   createdAt                   DateTime             @default(now())
   updatedAt                   DateTime             @updatedAt
 
@@ -625,10 +640,14 @@ model PartnerProfile {
   payoutAccounts              PartnerPayoutAccount[]
   serviceCatalog              PartnerServiceCatalog[]
   availabilitySlots           PartnerAvailabilitySlot[]
+  doctorAvailabilitySlots      DoctorAvailabilitySlot[]
   commissionOverrides         PlatformCommissionConfig[]
   bookings                    MarketplaceBooking[]
   settlements                 PartnerSettlementLedger[]
   payoutRequests              PartnerPayoutRequest[]
+  consultationSettings        DoctorConsultationSettings?
+  liveAvailability            DoctorLiveAvailability?
+  doctorConsultations         DoctorConsultation[]
   recoveryLedgers             PartnerRecoveryLedger[]
   createdAt                   DateTime                   @default(now()) @db.Timestamptz(3)
   updatedAt                   DateTime                   @updatedAt @db.Timestamptz(3)
@@ -905,9 +924,34 @@ model PaymentLedgerEntry {
   rejectionReason          String?
   webhookReceipt           PaymentWebhookEventReceipt?
   refundRequest            RefundRequest?
+  manualReferenceClaim     ManualPaymentReferenceClaim?
   createdAt                DateTime                    @default(now()) @db.Timestamptz(3)
 
   @@index([bookingId, entryType, verificationStatus])
+}
+
+
+model ManualPaymentReferenceClaim {
+  id                             String                         @id @default(uuid())
+  normalizedReference            String                         @unique @db.VarChar(64)
+  workflow                       ManualPaymentReferenceWorkflow
+  status                         ManualPaymentReferenceStatus   @default(PENDING)
+  amountPaise                    Int
+  currency                       String                         @default("INR") @db.VarChar(3)
+  submittedByUserId              String
+  submittedByUser                User                           @relation("ManualPaymentReferenceSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  reviewedByAdminUserId          String?
+  reviewedByAdminUser            User?                          @relation("ManualPaymentReferenceReviewedBy", fields: [reviewedByAdminUserId], references: [id], onDelete: Restrict)
+  rejectionReason                String?
+  submittedAt                    DateTime                       @default(now()) @db.Timestamptz(3)
+  reviewedAt                     DateTime?                      @db.Timestamptz(3)
+  marketplacePaymentLedgerEntryId String?                        @unique
+  marketplacePaymentLedgerEntry  PaymentLedgerEntry?            @relation(fields: [marketplacePaymentLedgerEntryId], references: [id], onDelete: Restrict)
+  consultationPaymentId          String?                        @unique
+  consultationPayment            ConsultationPayment?           @relation(fields: [consultationPaymentId], references: [id], onDelete: Restrict)
+
+  @@index([workflow, status, submittedAt])
+  @@index([submittedByUserId, submittedAt])
 }
 
 model PaymentWebhookEventReceipt {
@@ -1322,3 +1366,294 @@ model LabSampleTracking {
 
 
 
+
+
+enum DoctorLiveStatus {
+  ONLINE
+  BUSY
+  OFFLINE
+  DISCONNECTED
+}
+
+enum ConsultationMode {
+  VIDEO
+  AUDIO
+}
+
+enum DoctorConsultationStatus {
+  CREATED
+  PAYMENT_PENDING
+  PAYMENT_EXPIRED
+  PAYMENT_AUTHORIZED
+  RINGING
+  ACCEPTED
+  CONNECTING
+  IN_PROGRESS
+  COMPLETED
+  DOCTOR_NO_ANSWER
+  PATIENT_CANCELLED
+  DOCTOR_DECLINED
+  FAILED
+  REFUND_PENDING
+  REFUNDED
+  DISPUTED
+}
+
+enum ConsultationPaymentStatus {
+  PENDING
+  AUTHORIZED
+  CAPTURED
+  VOID_PENDING
+  VOIDED
+  REFUND_PENDING
+  REFUNDED
+  FAILED
+}
+
+enum ConsultationLedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum ConsultationLedgerEntryType {
+  PAYMENT_AUTHORIZATION
+  PAYMENT_CAPTURE
+  PAYMENT_VOID
+  DOCTOR_EARNING_PENDING
+  PLATFORM_COMMISSION
+  REFUND
+  DOCTOR_PAYOUT
+  ADJUSTMENT
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  FINALIZED
+  AMENDED
+  VOIDED
+}
+
+enum PrescriptionItemType {
+  MEDICINE
+  LAB_TEST
+  INSTRUCTION
+}
+
+enum ConsultationOutboxStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  RETRY
+  DEAD_LETTER
+}
+
+model DoctorConsultationSettings {
+  id                    String         @id @default(uuid())
+  doctorProfileId       String         @unique
+  doctorProfile         PartnerProfile @relation(fields: [doctorProfileId], references: [id], onDelete: Restrict)
+  videoFeePaise         Int
+  audioFeePaise         Int
+  currency              String         @default("INR") @db.VarChar(3)
+  maxConcurrentCalls    Int            @default(1)
+  followUpDays          Int            @default(3)
+  isLiveConsultationOn  Boolean        @default(true)
+  createdAt             DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@index([isLiveConsultationOn])
+}
+
+model DoctorLiveAvailability {
+  id                String          @id @default(uuid())
+  doctorProfileId   String          @unique
+  doctorProfile     PartnerProfile  @relation(fields: [doctorProfileId], references: [id], onDelete: Restrict)
+  status            DoctorLiveStatus @default(OFFLINE)
+  acceptingCalls    Boolean         @default(false)
+  lastHeartbeatAt   DateTime?       @db.Timestamptz(3)
+  nextAvailableAt   DateTime?       @db.Timestamptz(3)
+  statusChangedAt   DateTime        @default(now()) @db.Timestamptz(3)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@index([status, acceptingCalls, lastHeartbeatAt])
+}
+
+model DoctorAvailabilitySlot {
+  id                String          @id @default(uuid())
+  doctorProfileId   String
+  doctorProfile     PartnerProfile  @relation(fields: [doctorProfileId], references: [id], onDelete: Restrict)
+  startsAt          DateTime        @db.Timestamptz(3)
+  endsAt            DateTime        @db.Timestamptz(3)
+  period             String          @db.VarChar(16)
+  capacity           Int             @default(1)
+  bookedCount        Int             @default(0)
+  isBlocked          Boolean         @default(false)
+  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@unique([doctorProfileId, startsAt, endsAt])
+  @@index([doctorProfileId, startsAt, isBlocked])
+}
+
+model DoctorConsultation {
+  id                       String                    @id @default(uuid())
+  idempotencyKey           String                    @unique
+  patientId                String
+  patient                  Patient                   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctorUserId             String
+  doctorUser               User                      @relation("DoctorConsultations", fields: [doctorUserId], references: [id], onDelete: Restrict)
+  doctorProfileId          String
+  doctorProfile            PartnerProfile            @relation(fields: [doctorProfileId], references: [id], onDelete: Restrict)
+  mode                     ConsultationMode
+  status                   DoctorConsultationStatus  @default(CREATED)
+  feePaise                 Int
+  currency                 String                    @default("INR") @db.VarChar(3)
+  commissionBasisPoints    Int
+  commissionPaise          Int
+  doctorNetPaise           Int
+  roomName                 String?                   @unique
+  ringExpiresAt            DateTime?                 @db.Timestamptz(3)
+  expiresAt                DateTime?                 @db.Timestamptz(3)
+  acceptedAt               DateTime?                 @db.Timestamptz(3)
+  connectedAt              DateTime?                 @db.Timestamptz(3)
+  startedAt                DateTime?                 @db.Timestamptz(3)
+  endedAt                  DateTime?                 @db.Timestamptz(3)
+  completedAt              DateTime?                 @db.Timestamptz(3)
+  failureReason            String?
+  payments                 ConsultationPayment[]
+  ledgerEntries            ConsultationLedgerEntry[]
+  events                   ConsultationEvent[]
+  prescription             ConsultationPrescription?
+  followUpAccess           ConsultationFollowUpAccess?
+  createdAt                DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime                  @updatedAt @db.Timestamptz(3)
+
+  @@index([patientId, createdAt(sort: Desc)])
+  @@index([doctorProfileId, status, createdAt(sort: Desc)])
+  @@index([status, expiresAt])
+}
+
+model ConsultationPayment {
+  id                       String                    @id @default(uuid())
+  consultationId           String
+  consultation             DoctorConsultation        @relation(fields: [consultationId], references: [id], onDelete: Restrict)
+  idempotencyKey           String                    @unique
+  providerCode             String                    @db.VarChar(40)
+  providerOrderReference   String?                   @unique
+  providerPaymentReference String?                   @unique
+  amountPaise              Int
+  currency                 String                    @default("INR") @db.VarChar(3)
+  status                   ConsultationPaymentStatus @default(PENDING)
+  authorizedAt             DateTime?                 @db.Timestamptz(3)
+  capturedAt               DateTime?                 @db.Timestamptz(3)
+  voidedAt                 DateTime?                 @db.Timestamptz(3)
+  refundedAt               DateTime?                 @db.Timestamptz(3)
+  lastProviderEventId      String?                   @unique
+  manualReferenceClaim     ManualPaymentReferenceClaim?
+  createdAt                DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime                  @updatedAt @db.Timestamptz(3)
+
+  @@index([consultationId, status])
+}
+
+model ConsultationLedgerEntry {
+  id                 String                     @id @default(uuid())
+  consultationId     String
+  consultation       DoctorConsultation         @relation(fields: [consultationId], references: [id], onDelete: Restrict)
+  transactionGroupId String                     @db.VarChar(100)
+  accountCode        String                     @db.VarChar(48)
+  direction          ConsultationLedgerDirection
+  entryType          ConsultationLedgerEntryType
+  amountPaise        Int
+  currency           String                     @default("INR") @db.VarChar(3)
+  idempotencyKey     String                     @unique
+  providerReference  String?                    @db.VarChar(160)
+  createdAt          DateTime                   @default(now()) @db.Timestamptz(3)
+
+  @@index([consultationId, createdAt])
+  @@index([transactionGroupId])
+  @@index([accountCode, createdAt])
+}
+
+model ConsultationEvent {
+  id              String             @id @default(uuid())
+  consultationId String
+  consultation   DoctorConsultation @relation(fields: [consultationId], references: [id], onDelete: Restrict)
+  eventType       String             @db.VarChar(64)
+  providerEventId String?            @unique
+  actorUserId     String?
+  metadata        Json?
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+
+  @@index([consultationId, createdAt])
+  @@index([eventType, createdAt])
+}
+
+model ConsultationPrescription {
+  id                   String             @id @default(uuid())
+  consultationId       String             @unique
+  consultation         DoctorConsultation @relation(fields: [consultationId], references: [id], onDelete: Restrict)
+  status               PrescriptionStatus @default(DRAFT)
+  diagnosis            String?
+  clinicalNotes        String?
+  advice               String?
+  followUpInstructions String?
+  followUpDays         Int?
+  pdfStorageKey        String?
+  finalizedAt          DateTime?           @db.Timestamptz(3)
+  createdAt            DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime            @updatedAt @db.Timestamptz(3)
+  items                ConsultationPrescriptionItem[]
+
+  @@index([status, finalizedAt])
+}
+
+model ConsultationPrescriptionItem {
+  id              String                    @id @default(uuid())
+  prescriptionId  String
+  prescription    ConsultationPrescription  @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  itemType        PrescriptionItemType
+  catalogItemId   String?
+  displayName     String                    @db.VarChar(240)
+  dosage          String?
+  route           String?
+  frequency       String?
+  durationDays    Int?
+  instructions    String?
+  sortOrder       Int                       @default(0)
+  createdAt       DateTime                  @default(now()) @db.Timestamptz(3)
+
+  @@index([prescriptionId, sortOrder])
+  @@index([itemType, catalogItemId])
+}
+
+model ConsultationFollowUpAccess {
+  id              String             @id @default(uuid())
+  consultationId String             @unique
+  consultation   DoctorConsultation @relation(fields: [consultationId], references: [id], onDelete: Restrict)
+  startsAt        DateTime           @db.Timestamptz(3)
+  expiresAt       DateTime           @db.Timestamptz(3)
+  isEnabled       Boolean            @default(true)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+
+  @@index([expiresAt, isEnabled])
+}
+
+model ConsultationOutboxEvent {
+  id             String                 @id @default(uuid())
+  dedupeKey      String                 @unique @db.VarChar(180)
+  aggregateType  String                 @db.VarChar(48)
+  aggregateId    String                 @db.VarChar(100)
+  eventType      String                 @db.VarChar(64)
+  payload        Json
+  status         ConsultationOutboxStatus @default(PENDING)
+  attempts       Int                    @default(0)
+  availableAt    DateTime               @default(now()) @db.Timestamptz(3)
+  processedAt    DateTime?              @db.Timestamptz(3)
+  lastError      String?
+  createdAt      DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime               @updatedAt @db.Timestamptz(3)
+
+  @@index([status, availableAt])
+  @@index([aggregateType, aggregateId])
+}

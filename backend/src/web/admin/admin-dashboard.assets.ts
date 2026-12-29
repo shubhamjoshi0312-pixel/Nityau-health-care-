@@ -2665,7 +2665,12 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
       tr.appendChild(el('td', '', p.displayName || '-'));
       tr.appendChild(el('td', '', p.partnerCategory || '-'));
       tr.appendChild(el('td', '', (p.licenseNumberMasked || p.registrationNumberMasked || '-') + ' (' + (p.licenseAuthority || '-') + ')'));
-      tr.appendChild(el('td', '', (p.serviceCity || '-') + ' - ' + (p.servicePincode || '-')));
+      tr.appendChild(el(
+        'td',
+        '',
+        (p.serviceCity || '-') + ' - ' + (p.servicePincode || '-') +
+          (p.partnerCategory === 'DOCTOR' && p.clinicAddress ? ' | Clinic: ' + p.clinicAddress : '')
+      ));
       const statusTd = el('td');
       const statusLabel =
         p.verificationStatus === 'VERIFIED_APPROVED'
@@ -2708,6 +2713,41 @@ export const ADMIN_DASHBOARD_CLIENT_JS = `(() => {
           }
         });
         bar.appendChild(suspendBtn);
+        if (p.partnerCategory === 'DOCTOR') {
+          const clinicAddressBtn = el('button', 'btn btn-secondary', 'Update clinic address');
+          clinicAddressBtn.type = 'button';
+          clinicAddressBtn.addEventListener('click', async () => {
+            const nextAddress = window.prompt(
+              'Enter the verified clinic address (minimum 5 characters). This will hide the doctor from new bookings until the Owner re-approves the profile.',
+              p.clinicAddress || ''
+            );
+            if (nextAddress === null) return;
+            if (nextAddress.trim().length < 5) {
+              showInlineAlert('marketplace-feedback', 'Clinic address must be at least 5 characters.', 'error');
+              return;
+            }
+            if (!window.confirm('Save this clinic address and return the doctor profile to pending Owner review?')) return;
+            try {
+              await apiRequest('/api/v1/admin/marketplace/partners/' + encodeURIComponent(p.id) + '/verify', {
+                method: 'PATCH',
+                body: {
+                  verificationStatus: 'PENDING_ADMIN_REVIEW',
+                  clinicAddress: nextAddress.trim(),
+                  isPubliclyListed: false,
+                },
+              });
+              showInlineAlert(
+                'marketplace-feedback',
+                'Clinic address saved. The doctor is hidden from new bookings until Owner re-approval.',
+                'warning'
+              );
+              await loadMarketplaceOperations();
+            } catch (err) {
+              showInlineAlert('marketplace-feedback', err.message, 'error');
+            }
+          });
+          bar.appendChild(clinicAddressBtn);
+        }
         actionTd.appendChild(bar);
       } else if (p.verificationStatus === 'SUSPENDED') {
         // Suspended: show Suspended state + authorized Reactivate Partner action

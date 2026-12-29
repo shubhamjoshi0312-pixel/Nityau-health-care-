@@ -654,8 +654,8 @@ export class MarketplaceService {
       }
     }
 
-    // Secure per-booking Video Consultation room URL (only for active TELECONSULTATION bookings
-    // viewed by the booking patient or assigned healthcare partner — never Finance Admin).
+    // Generic marketplace teleconsultation has no verified LiveKit token lifecycle yet.
+    // deriveTeleconsultSession intentionally returns no join URL; never expose Jitsi/public rooms.
     const activeTeleconsultStatuses = new Set<string>([
       MarketplaceBookingStatus.CONFIRMED,
       MarketplaceBookingStatus.PARTNER_ACCEPTED,
@@ -809,6 +809,31 @@ export class MarketplaceService {
       }
       tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', existing.id);
 
+      if (
+        existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED &&
+        input.clinicAddress !== undefined
+      ) {
+        let currentClinicAddress: string | null = null;
+        try {
+          currentClinicAddress = existing.clinicAddressEncrypted
+            ? decryptFieldAes256Gcm(existing.clinicAddressEncrypted)
+            : null;
+        } catch {
+          throw new AppError(
+            'The current clinic address cannot be verified safely. Contact AYUVDWAR administration for a reviewed update.',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
+        if ((input.clinicAddress ?? null) !== currentClinicAddress) {
+          throw new AppError(
+            'Clinic address changes on an approved profile require an admin-reviewed update. Contact AYUVDWAR administration.',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
+      }
+
       const canEnableBookings =
         existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED;
       if (input.isAcceptingBookings === true && !canEnableBookings) {
@@ -923,6 +948,14 @@ export class MarketplaceService {
         throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
+      if (input.clinicAddress !== undefined && profile.partnerCategory !== PartnerCategory.DOCTOR) {
+        throw new AppError(
+          'Clinic address review updates are only supported for doctor partner profiles.',
+          400,
+          ErrorCodes.VALIDATION_ERROR
+        );
+      }
+
       if (input.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED) {
         if (profile.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED) {
           throw new AppError(
@@ -945,7 +978,10 @@ export class MarketplaceService {
         data: {
           verificationStatus: input.verificationStatus,
           verifiedByAdminUserId: adminActor.userId,
-          verifiedAt: new Date(),
+          verifiedAt: input.clinicAddress !== undefined ? null : new Date(),
+          ...(input.clinicAddress !== undefined
+            ? { clinicAddressEncrypted: encryptFieldAes256Gcm(input.clinicAddress) }
+            : {}),
           rejectionReason: isApproved ? null : (input.rejectionReason ?? null),
           isPubliclyListed: isPublic,
           isAcceptingBookings: isPublic,
@@ -1038,6 +1074,7 @@ export class MarketplaceService {
           details: {
             verificationStatus: updatedProfile.verificationStatus,
             isPubliclyListed: updatedProfile.isPubliclyListed,
+            clinicAddressUpdated: input.clinicAddress !== undefined,
             cancelledPreServiceCount,
             continuityHandoverFlaggedCount,
           },
@@ -1221,6 +1258,17 @@ export class MarketplaceService {
             'Partner account is SUSPENDED and cannot create or modify marketplace services',
             403,
             ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
+        if (
+          profile.partnerCategory === PartnerCategory.DOCTOR &&
+          input.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY &&
+          !profile.clinicAddressEncrypted
+        ) {
+          throw new AppError(
+            'Add the clinic address to your verified partner profile before publishing an in-clinic doctor service.',
+            400,
+            ErrorCodes.VALIDATION_ERROR
           );
         }
         if (
@@ -2442,9 +2490,15 @@ export class MarketplaceService {
     });
     const clinicalReviewByCode = new Map(clinicalReviews.map((review) => [review.testCode.toUpperCase(), review]));
 
+    // Keep the base sanitized partner profile private. A partner may publish both
+    // clinic and home-visit services, so location exposure must be decided per service
+    // below rather than globally per partner.
     const sanitizedPartnerMap = new Map<string, Record<string, any>>();
     for (const [partnerId, partner] of partnerMap.entries()) {
-      sanitizedPartnerMap.set(partnerId, this.sanitizePartnerProfile(partner));
+      sanitizedPartnerMap.set(
+        partnerId,
+        this.sanitizePartnerProfile(partner, UserRole.PATIENT)
+      );
     }
 
     const nowMs = now.getTime();
@@ -2471,8 +2525,29 @@ export class MarketplaceService {
         if (!matchesService) continue;
       }
 
-      const sanitizedPartner = sanitizedPartnerMap.get(svc.partnerProfileId);
-      if (!sanitizedPartner) continue;
+      const partnerRecord = partnerMap.get(svc.partnerProfileId);
+      const baseSanitizedPartner = sanitizedPartnerMap.get(svc.partnerProfileId);
+      if (!baseSanitizedPartner) continue;
+      // Never let a clinic address leak from a sibling clinic service into a
+      // home-visit/teleconsult listing for the same partner.
+      const exposesPatientVisitLocation =
+        svc.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY ||
+        svc.centerVisitAvailable === true;
+      const sanitizedPartner = {
+        ...baseSanitizedPartner,
+        clinicAddress: exposesPatientVisitLocation
+          ? baseSanitizedPartner.clinicAddress ?? null
+          : null,
+      };
+      if (
+        partnerRecord?.partnerCategory === PartnerCategory.DOCTOR &&
+        svc.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY &&
+        (typeof sanitizedPartner.clinicAddress !== 'string' ||
+          sanitizedPartner.clinicAddress.trim().length < 5)
+      ) {
+        // Do not advertise a clinic appointment when the patient cannot be shown a verified location.
+        continue;
+      }
 
       const safeMasterMetadata = masterTest
         ? toPatientSafeLabMasterTest(
@@ -2824,33 +2899,40 @@ export class MarketplaceService {
       where: { rescheduleIdempotencyKey: input.rescheduleIdempotencyKey },
     });
     if (existingReceipt) {
-      const b = await prisma.marketplaceBooking.findUnique({
+      const replayBooking = await prisma.marketplaceBooking.findUnique({
         where: { id: existingReceipt.bookingId },
       });
-      if (!b) {
+      if (!replayBooking) {
         throw new AppError('Booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
       const partnerForReplay = await prisma.partnerProfile.findUnique({
-        where: { id: b.partnerProfileId },
+        where: { id: replayBooking.partnerProfileId },
       });
-      const isPatientOwnerReplay = b.bookedByUserId === actor.userId;
+      const isPatientOwnerReplay = replayBooking.bookedByUserId === actor.userId;
       const isPartnerOwnerReplay = partnerForReplay?.userId === actor.userId;
       const isAdminReplay =
         actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.OPERATIONS_ADMIN;
       if (!isPatientOwnerReplay && !isPartnerOwnerReplay && !isAdminReplay) {
         throw new AppError(
-          'Not authorized to reschedule this marketplace booking',
+          'Not authorized to access this reschedule receipt',
           403,
           ErrorCodes.INSUFFICIENT_PERMISSIONS
         );
       }
+      if (existingReceipt.bookingId !== bookingId) {
+        throw new AppError(
+          'Reschedule idempotency key is already associated with another booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       await assertActivePatientConsent(
         prisma,
-        b.bookedByUserId,
+        replayBooking.bookedByUserId,
         ConsentPurpose.MARKETPLACE_SERVICE_DELIVERY
       );
       return {
-        booking: this.sanitizeBooking(b, {
+        booking: this.sanitizeBooking(replayBooking, {
           viewerRole: actor.role,
           isPatientOwner: isPatientOwnerReplay,
         }),
@@ -2865,9 +2947,16 @@ export class MarketplaceService {
       throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
 
-    if (actor.role === UserRole.PATIENT && preReadBooking.bookedByUserId !== actor.userId) {
+    const preReadPartner = await prisma.partnerProfile.findUnique({
+      where: { id: preReadBooking.partnerProfileId },
+    });
+    const isPatientOwnerPreRead = preReadBooking.bookedByUserId === actor.userId;
+    const isPartnerOwnerPreRead = preReadPartner?.userId === actor.userId;
+    const isAdminPreRead =
+      actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.OPERATIONS_ADMIN;
+    if (!isPatientOwnerPreRead && !isPartnerOwnerPreRead && !isAdminPreRead) {
       throw new AppError(
-        'Not authorized to reschedule another patient\'s marketplace booking',
+        'Not authorized to reschedule this marketplace booking',
         403,
         ErrorCodes.INSUFFICIENT_PERMISSIONS
       );
@@ -3091,21 +3180,6 @@ export class MarketplaceService {
         throw new AppError('Marketplace booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
-      if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
-        return booking;
-      }
-
-      const nonCancellableStatuses = new Set<MarketplaceBookingStatus>([
-        MarketplaceBookingStatus.IN_PROGRESS,
-        MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
-        MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW,
-        MarketplaceBookingStatus.COMPLETED,
-        MarketplaceBookingStatus.DISPUTED,
-      ]);
-      if (nonCancellableStatuses.has(booking.bookingStatus)) {
-        throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
-      }
-
       const partner = await tx.partnerProfile.findUnique({
         where: { id: booking.partnerProfileId },
       });
@@ -3122,6 +3196,21 @@ export class MarketplaceService {
         targetStatus = MarketplaceBookingStatus.CANCELLED_BY_ADMIN;
       } else {
         throw new AppError('Not authorized to cancel this marketplace booking', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
+      }
+
+      // Authorization must precede state-dependent responses to avoid booking-state probing.
+      if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
+        return booking;
+      }
+      const nonCancellableStatuses = new Set<MarketplaceBookingStatus>([
+        MarketplaceBookingStatus.IN_PROGRESS,
+        MarketplaceBookingStatus.SERVICE_COMPLETED_PENDING_PATIENT_CONFIRMATION,
+        MarketplaceBookingStatus.UNRESPONSIVE_ESCALATED_ADMIN_REVIEW,
+        MarketplaceBookingStatus.COMPLETED,
+        MarketplaceBookingStatus.DISPUTED,
+      ]);
+      if (nonCancellableStatuses.has(booking.bookingStatus)) {
+        throw new AppError(`Cannot cancel booking once service reaches ${booking.bookingStatus}`, 409, ErrorCodes.CONFLICT);
       }
 
       const slot = await tx.partnerAvailabilitySlot.findUnique({
@@ -3252,11 +3341,41 @@ export class MarketplaceService {
       submitBookingPaymentSchema,
       rawPayload
     );
+    if (input.channelType !== PaymentChannelType.MANUAL_UTR_VERIFIED) {
+      throw new AppError(
+        'Patient-submitted payment references must use the manual UTR verification channel.',
+        400,
+        ErrorCodes.VALIDATION_ERROR
+      );
+    }
 
     const existingByIdempotency = await prisma.paymentLedgerEntry.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      const replayBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingByIdempotency.bookingId },
+      });
+      if (!replayBooking) {
+        throw new AppError('Booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      const isPatientOwnerReplay = replayBooking.bookedByUserId === actor.userId;
+      const isFinanceAdminReplay =
+        actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.FINANCE_ADMIN;
+      if (!isPatientOwnerReplay && !isFinanceAdminReplay) {
+        throw new AppError(
+          'Not authorized to access this payment submission',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      if (existingByIdempotency.bookingId !== bookingId) {
+        throw new AppError(
+          'Payment idempotency key is already associated with another booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       return existingByIdempotency;
     }
 
@@ -3295,6 +3414,19 @@ export class MarketplaceService {
             gatewaySignatureVerified: false,
             verificationStatus: PaymentVerificationStatus.PENDING,
             submittedByUserId: actor.userId,
+          },
+        });
+        // Reserve the normalized reference globally in the same transaction as the
+        // marketplace ledger row. Rejected claims remain reserved permanently.
+        await tx.manualPaymentReferenceClaim.create({
+          data: {
+            normalizedReference: input.externalReferenceUtr,
+            workflow: 'MARKETPLACE_BOOKING',
+            status: 'PENDING',
+            amountPaise: input.amountPaise,
+            currency: 'INR',
+            submittedByUserId: actor.userId,
+            marketplacePaymentLedgerEntryId: ledgerEntry.id,
           },
         });
         tracker.acquire(
@@ -3418,6 +3550,17 @@ export class MarketplaceService {
             rejectionReason: input.rejectionReason ?? 'Payment UTR rejected by Finance Admin',
           },
         });
+        if (entry.channelType === PaymentChannelType.MANUAL_UTR_VERIFIED) {
+          await tx.manualPaymentReferenceClaim.update({
+            where: { marketplacePaymentLedgerEntryId: entry.id },
+            data: {
+              status: 'REJECTED',
+              reviewedByAdminUserId: adminActor.userId,
+              reviewedAt: updatedEntry.verifiedAt,
+              rejectionReason: updatedEntry.rejectionReason,
+            },
+          });
+        }
 
         const slot = await tx.partnerAvailabilitySlot.findUnique({
           where: { id: booking.availabilitySlotId },
@@ -3470,6 +3613,16 @@ export class MarketplaceService {
           verifiedAt: new Date(),
         },
       });
+      if (entry.channelType === PaymentChannelType.MANUAL_UTR_VERIFIED) {
+        await tx.manualPaymentReferenceClaim.update({
+          where: { marketplacePaymentLedgerEntryId: entry.id },
+          data: {
+            status: 'VERIFIED',
+            reviewedByAdminUserId: adminActor.userId,
+            reviewedAt: updatedEntry.verifiedAt,
+          },
+        });
+      }
 
       // Late payment on an already expired or cancelled booking -> Auto Refund Queue
       if (SLOT_RELEASE_TERMINAL_STATUSES.has(booking.bookingStatus)) {
@@ -4602,6 +4755,31 @@ export class MarketplaceService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existingByIdempotency) {
+      const replayBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingByIdempotency.bookingId },
+      });
+      if (!replayBooking) {
+        throw new AppError('Booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      const isPatientOwnerReplay = replayBooking.bookedByUserId === actor.userId;
+      const isAdminReplay =
+        actor.role === UserRole.SUPER_ADMIN ||
+        actor.role === UserRole.FINANCE_ADMIN ||
+        actor.role === UserRole.OPERATIONS_ADMIN;
+      if (!isPatientOwnerReplay && !isAdminReplay) {
+        throw new AppError(
+          'Not authorized to access this refund request',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      if (existingByIdempotency.bookingId !== bookingId) {
+        throw new AppError(
+          'Idempotency key is already associated with another booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
       return existingByIdempotency;
     }
 

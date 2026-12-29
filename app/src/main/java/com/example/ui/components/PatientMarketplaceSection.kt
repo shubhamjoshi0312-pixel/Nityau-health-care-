@@ -182,9 +182,7 @@ fun PatientMarketplaceSection(
   var bookingAddressInput by remember { mutableStateOf("") }
   var bookingClinicalNotesInput by remember { mutableStateOf("") }
 
-  var utrInputByBookingId by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
   var paymentDialogBooking by remember { mutableStateOf<RemoteMarketplaceBookingDto?>(null) }
-  var paymentDialogUtr by remember { mutableStateOf("") }
   var actionFeedbackBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
   var isSubmittingAction by remember { mutableStateOf(false) }
 
@@ -888,6 +886,12 @@ fun PatientMarketplaceSection(
               val catLabel = MarketplacePartnerCategory.fromApiCode(partner.partnerCategory)?.let {
                 if (isHindi) it.labelHi else it.labelEn
               } ?: partner.partnerCategory
+              val isLabPartner = partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode
+              val hasHomeFeeOption = if (isLabPartner) {
+                svc.homeCollectionAvailable
+              } else {
+                svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")
+              }
 
               Card(
                 shape = RoundedCornerShape(10.dp),
@@ -915,6 +919,13 @@ fun PatientMarketplaceSection(
                         fontSize = 11.sp,
                         color = TextMuted
                       )
+                      if (svc.deliveryMode == "CLINIC_OR_FACILITY" && !partner.clinicAddress.isNullOrBlank()) {
+                        Text(
+                          text = if (isHindi) "क्लिनिक का पता: ${partner.clinicAddress}" else "Clinic address: ${partner.clinicAddress}",
+                          fontSize = 11.sp,
+                          color = TextDark
+                        )
+                      }
                     }
                     StatusPill(
                       text = if (isHindi) "सत्यापित (VERIFIED)" else "VERIFIED_APPROVED",
@@ -942,7 +953,7 @@ fun PatientMarketplaceSection(
                       fontWeight = FontWeight.SemiBold,
                       color = TextDark
                     )
-                    if (svc.homeVisitFeePaise > 0L) {
+                    if (hasHomeFeeOption && svc.homeVisitFeePaise > 0L) {
                       Text(
                         text = if (isHindi)
                           "होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
@@ -1024,7 +1035,12 @@ fun PatientMarketplaceSection(
           ) {
             val isLabBooking = partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode
             val isHomeSampleCollection = isLabBooking && selectedLabFulfillmentMode == "HOME_SAMPLE_COLLECTION"
-            val quotedHomeFee = if (!isLabBooking || isHomeSampleCollection) svc.homeVisitFeePaise else 0L
+            val includesHomeVisitFee = if (isLabBooking) {
+              isHomeSampleCollection
+            } else {
+              svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")
+            }
+            val quotedHomeFee = if (includesHomeVisitFee) svc.homeVisitFeePaise else 0L
 
             Text(
               text = if (isHindi)
@@ -1067,6 +1083,13 @@ fun PatientMarketplaceSection(
                   color = TextDark
                 )
               }
+            }
+            if (!isLabBooking && svc.deliveryMode == "CLINIC_OR_FACILITY" && !partner.clinicAddress.isNullOrBlank()) {
+              Text(
+                text = if (isHindi) "क्लिनिक का पता: ${partner.clinicAddress}" else "Clinic address: ${partner.clinicAddress}",
+                fontSize = 11.sp,
+                color = TextDark
+              )
             }
             Text(
               text = "${if (isHindi) svc.serviceNameHi else svc.serviceNameEn} • ${partner.displayName} (VERIFIED_APPROVED)",
@@ -1160,12 +1183,11 @@ fun PatientMarketplaceSection(
                   bookingAddressInput = ""
                   bookingClinicalNotesInput = ""
                   paymentDialogBooking = res.data
-                  paymentDialogUtr = ""
                   actionFeedbackBanner = true to (
                     if (isHindi)
-                      "बुकिंग #${res.data.id.take(8)} बन गई है। अब भुगतान विंडो में भुगतान और UTR जमा करें।"
+                      "बुकिंग अनुरोध #${res.data.id.take(8)} दर्ज हुआ है। आधिकारिक भुगतान निर्देश अभी उपलब्ध नहीं हैं—अभी पैसे न भेजें और UTR जमा न करें।"
                     else
-                      "Booking #${res.data.id.take(8)} created. Complete payment and submit the UTR in the payment window."
+                      "Booking request #${res.data.id.take(8)} saved. Official payment instructions are not available yet—do not transfer money or submit a UTR."
                   )
                   loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                 }
@@ -1324,7 +1346,7 @@ fun PatientMarketplaceSection(
       paymentDialogBooking?.let { paymentBooking ->
         AlertDialog(
           onDismissRequest = { if (!isSubmittingAction) paymentDialogBooking = null },
-          title = { Text(if (isHindi) "बुकिंग का भुगतान" else "Booking payment", fontWeight = FontWeight.Bold) },
+          title = { Text(if (isHindi) "बुकिंग अनुरोध दर्ज हुआ" else "Booking request saved", fontWeight = FontWeight.Bold) },
           text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Text(
@@ -1332,83 +1354,29 @@ fun PatientMarketplaceSection(
                 fontWeight = FontWeight.SemiBold
               )
               Text(
-                text = if (isHindi) "कुल देय राशि: ${BackendMarketplaceRepository.formatPaiseToInr(paymentBooking.grossTotalAmountPaise, true)}"
-                  else "Total payable: ${BackendMarketplaceRepository.formatPaiseToInr(paymentBooking.grossTotalAmountPaise, true)}",
+                text = if (isHindi) "बुकिंग की राशि: ${BackendMarketplaceRepository.formatPaiseToInr(paymentBooking.grossTotalAmountPaise, true)}"
+                  else "Booking amount: ${BackendMarketplaceRepository.formatPaiseToInr(paymentBooking.grossTotalAmountPaise, true)}",
                 fontWeight = FontWeight.Bold,
                 color = TealDark
               )
               Text(
                 text = if (isHindi)
-                  "भुगतान केवल AYUVDWAR द्वारा आधिकारिक रूप से साझा किए गए UPI/बैंक विवरण पर करें। इस स्क्रीन पर अभी QR/UPI ID प्रदर्शित नहीं है; किसी व्यक्तिगत खाते में पैसे न भेजें।"
+                  "आधिकारिक भुगतान निर्देश अभी उपलब्ध नहीं हैं। अभी पैसे न भेजें और UTR जमा न करें।"
                 else
-                  "Official AYUVDWAR payment instructions are not available yet. Please wait; do not transfer money or submit a UTR.",
+                  "Official payment instructions are not available yet. Do not transfer money or submit a UTR.",
                 fontSize = 12.sp,
                 color = WarningAmber
               )
-              Text(
-                text = if (isHindi)
-                  "UTR जमा करने के बाद भी कृपया भुगतान करने से पहले आयुव्द्वार के आधिकारिक भुगतान निर्देशों की प्रतीक्षा करें।"
-                else
-                  "Please wait for official AYUVDWAR payment instructions before making any payment.",
-                fontSize = 11.sp,
-                color = WarningAmber
-              )
-              OutlinedTextField(
-                value = paymentDialogUtr,
-                onValueChange = { value ->
-                  paymentDialogUtr = value.take(64)
-                  utrInputByBookingId = utrInputByBookingId + (paymentBooking.id to value.take(64))
-                },
-                label = { Text(if (isHindi) "UTR / बैंक ट्रांजैक्शन ID" else "UTR / Bank transaction ID") },
-                singleLine = true,
-                enabled = false,
-                modifier = Modifier.fillMaxWidth().testTag("marketplace_payment_dialog_utr")
-              )
+
             }
           },
           confirmButton = {
-            Button(
-              onClick = {
-                isSubmittingAction = true
-                coroutineScope.launch {
-                  val payRes = resolvedRepository.submitManualUtrPayment(
-                    bookingId = paymentBooking.id,
-                    amountPaise = paymentBooking.grossTotalAmountPaise,
-                    utrOrBankReference = paymentDialogUtr
-                  )
-                  isSubmittingAction = false
-                  when (payRes) {
-                    is BackendApiResult.Success -> {
-                      paymentDialogBooking = null
-                      paymentDialogUtr = ""
-                      actionFeedbackBanner = true to (
-                        if (isHindi)
-                          "UTR जमा हुआ। भुगतान सत्यापन लंबित है।"
-                        else
-                          "UTR submitted. Payment verification is pending."
-                      )
-                      loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
-                    }
-                    is BackendApiResult.ValidationError ->
-                      actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
-                    is BackendApiResult.ApiError ->
-                      actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
-                    is BackendApiResult.Unauthorized -> {
-                      paymentDialogBooking = null
-                      resolvedRepository.clearMarketplaceState()
-                      onSessionExpiredOrRevoked()
-                    }
-                    is BackendApiResult.NetworkError ->
-                      actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
-                    is BackendApiResult.OfflineMode ->
-                      actionFeedbackBanner = false to (if (isHindi) payRes.messageHi else payRes.messageEn)
-                  }
-                }
-              },
-              enabled = false,
-              modifier = Modifier.testTag("marketplace_payment_dialog_submit_utr")
+            TextButton(
+              onClick = { paymentDialogBooking = null },
+              enabled = !isSubmittingAction,
+              modifier = Modifier.testTag("marketplace_payment_dialog_unavailable")
             ) {
-              Text(if (isHindi) "UTR जमा करें" else "Submit UTR")
+              Text(if (isHindi) "बंद करें" else "Close")
             }
           },
           dismissButton = {
@@ -1416,7 +1384,7 @@ fun PatientMarketplaceSection(
               onClick = { paymentDialogBooking = null },
               enabled = !isSubmittingAction
             ) {
-              Text(if (isHindi) "बाद में करें" else "Pay later")
+              Text(if (isHindi) "बंद करें" else "Close")
             }
           },
           modifier = Modifier.testTag("marketplace_payment_dialog")
@@ -1557,13 +1525,12 @@ fun PatientMarketplaceSection(
                     OutlinedButton(
                       onClick = {
                         paymentDialogBooking = booking
-                        paymentDialogUtr = utrInputByBookingId[booking.id] ?: ""
                       },
                       modifier = Modifier.fillMaxWidth().testTag("marketplace_open_payment_dialog_${booking.id}")
                     ) {
                       Icon(Icons.Filled.Payment, contentDescription = null)
                       Spacer(modifier = Modifier.width(6.dp))
-                      Text(if (isHindi) "भुगतान विंडो खोलें" else "Open payment window")
+                      Text(if (isHindi) "भुगतान स्थिति देखें" else "View payment status")
                     }
                   } else if (booking.paymentStatus == "PAYMENT_PENDING_VERIFICATION") {
                      Text(

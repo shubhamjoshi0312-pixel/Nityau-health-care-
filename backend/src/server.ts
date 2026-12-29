@@ -4,6 +4,8 @@ import { createApp } from './app.js';
 import { env, validateRuntimeEnvironment } from './config/env.js';
 import { disconnectDatabase, prewarmDatabaseConnection } from './database/prisma.js';
 import { redactSensitiveText } from './common/utils/logger.util.js';
+import { processDoctorConsultationOutboxBatch } from './modules/doctor-consultations/doctor-consultation-outbox.worker.js';
+import { processDoctorConsultationTimeoutBatch } from './modules/doctor-consultations/doctor-consultation-timeout.worker.js';
 
 export interface RunningServerHandle {
   server: http.Server;
@@ -52,6 +54,38 @@ export async function startServer(options?: {
   // Safely pre-warm the Prisma database connection in the background without blocking startup
   void prewarmDatabaseConnection();
 
+  // Keep durable consultation lifecycle notifications moving without requiring a separately
+  // billed Render Cron service. Database-level atomic claims and recipient dedupe keys make
+  // overlapping instances/retries safe; the database remains the source of truth.
+  let outboxWorkerInFlight: Promise<unknown> | null = null;
+  let outboxWorkerTimer: NodeJS.Timeout | null = null;
+  const runOutboxBatch = (): void => {
+    if (env.NODE_ENV === 'test' || outboxWorkerInFlight) return;
+    outboxWorkerInFlight = Promise.all([
+      processDoctorConsultationOutboxBatch({ batchSize: 25 }).then((result) => {
+        if (result.claimed > 0) console.info('[doctor-consultation-outbox] batch finished', result);
+      }).catch((error: unknown) => {
+        const rawReason = error instanceof Error ? error.message : 'Unknown outbox worker failure';
+        console.error('[doctor-consultation-outbox] batch failed', redactSensitiveText(rawReason));
+      }),
+      processDoctorConsultationTimeoutBatch({ batchSize: 50 }).then((result) => {
+        if (result.expiredUnpaid > 0 || result.timedOutRings > 0) {
+          console.info('[doctor-consultation-timeouts] batch finished', result);
+        }
+      }).catch((error: unknown) => {
+        const rawReason = error instanceof Error ? error.message : 'Unknown consultation timeout failure';
+        console.error('[doctor-consultation-timeouts] batch failed', redactSensitiveText(rawReason));
+      }),
+    ]).finally(() => {
+      outboxWorkerInFlight = null;
+    });
+  };
+  if (env.NODE_ENV !== 'test') {
+    runOutboxBatch();
+    outboxWorkerTimer = setInterval(runOutboxBatch, 15_000);
+    outboxWorkerTimer.unref?.();
+  }
+
   const addressInfo = server.address();
   const boundPort =
     typeof addressInfo === 'object' && addressInfo !== null ? addressInfo.port : targetPort;
@@ -64,6 +98,16 @@ export async function startServer(options?: {
     }
 
     shutdownPromise = (async () => {
+      if (outboxWorkerTimer) {
+        clearInterval(outboxWorkerTimer);
+        outboxWorkerTimer = null;
+      }
+      if (outboxWorkerInFlight) {
+        await Promise.race([
+          outboxWorkerInFlight,
+          new Promise((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS)),
+        ]);
+      }
       if (!options?.skipSignalHandlers) {
         process.removeListener('SIGTERM', onSigTerm);
         process.removeListener('SIGINT', onSigInt);

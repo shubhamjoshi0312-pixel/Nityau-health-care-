@@ -35,35 +35,18 @@ android {
         buildConfigField("String", "NITYAAYU_API_BASE_URL", "\"$cleanConfiguredApiBaseUrl\"")
     }
 
-    // =========================================================================
-    // RELEASE SIGNING & MINIFICATION SAFETY DOCUMENTATION (Phase 6F)
-    // - In the cloud preview container, the template signingConfigs block below
-    //   must remain structurally intact for container compatibility.
-    // - At runtime, ReleaseSigningAudit inspects the X.509 signing certificate
-    //   and flags any non-debug build signed with CN=Android Debug as a
-    //   RELEASE SIGNING BLOCKER so debug-signed artifacts can never silently pass
-    //   as production releases.
-    // - For external production release builds, supply a dedicated release keystore
-    //   via CI/CD environment variables (never commit keystores or passwords):
-    //     RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD,
-    //     RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
-    // - R8 minification (isMinifyEnabled = false) is intentionally kept off
-    //   until full hardware QA is completed against app/proguard-rules.pro.
-    // =========================================================================
-   signingConfigs {
-    getByName("debug") {
-        storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
+    // Debug builds use the ephemeral/local Android debug key only.
+    // Release builds intentionally remain UNSIGNED until a dedicated release
+    // keystore is supplied through the protected CI signing workflow.
+    // Never sign a release with the public Android debug certificate.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
-    create("release") {
-        storeFile = rootProject.file("debug.keystore")
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
-    }
-}
 
     buildTypes {
         release {
@@ -79,7 +62,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
         }
         debug {
             signingConfig = signingConfigs.getByName("debug")
@@ -127,6 +109,7 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
 
     implementation(libs.coil.compose)
+    implementation(libs.livekit.android)
 
     // Room Database Local Persistence (Phase 6A)
     implementation(libs.androidx.room.runtime)

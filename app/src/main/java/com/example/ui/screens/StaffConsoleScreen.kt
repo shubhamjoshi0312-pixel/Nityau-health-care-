@@ -30,6 +30,10 @@ import com.example.data.remote.NityaAyuBackendClient
 import com.example.security.StaffAccessPolicy
 import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.components.PartnerMarketplaceConsoleSection
+import com.example.ui.components.DoctorIncomingConsultationsSection
+import com.example.ui.components.DoctorNotificationsSection
+import com.example.ui.components.DoctorAvailabilitySection
+import com.example.ui.components.DoctorCompletedConsultationsSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StaffServerOperationsSection
 import com.example.ui.components.StatusPill
@@ -215,6 +219,38 @@ fun StaffConsoleScreen(
           backendClient = backendClient,
           onSessionExpired = { onLogout() }
         )
+      }
+
+      // Doctor live-consultation inbox is exposed only to an authenticated doctor role.
+      if (staffRole.equals("DOCTOR", ignoreCase = true) && isServerSessionActive) {
+        item {
+          DoctorAvailabilitySection(
+            isHindi = isHindi,
+            backendClient = backendClient,
+            onSessionExpired = { onLogout() }
+          )
+        }
+        item {
+          DoctorNotificationsSection(
+            isHindi = isHindi,
+            backendClient = backendClient,
+            onSessionExpired = { onLogout() }
+          )
+        }
+        item {
+          DoctorIncomingConsultationsSection(
+            isHindi = isHindi,
+            backendClient = backendClient,
+            onSessionExpired = { onLogout() }
+          )
+        }
+        item {
+          DoctorCompletedConsultationsSection(
+            isHindi = isHindi,
+            backendClient = backendClient,
+            onSessionExpired = { onLogout() }
+          )
+        }
       }
 
       // Day 2 / Checkpoint 4.5-B1: Authenticated Partner Marketplace Console (Onboarding, Catalog, Slots, Booking OTP, Payouts)
