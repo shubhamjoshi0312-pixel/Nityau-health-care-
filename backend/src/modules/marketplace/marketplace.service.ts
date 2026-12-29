@@ -654,8 +654,8 @@ export class MarketplaceService {
       }
     }
 
-    // Secure per-booking Video Consultation room URL (only for active TELECONSULTATION bookings
-    // viewed by the booking patient or assigned healthcare partner — never Finance Admin).
+    // Generic marketplace teleconsultation has no verified LiveKit token lifecycle yet.
+    // deriveTeleconsultSession intentionally returns no join URL; never expose Jitsi/public rooms.
     const activeTeleconsultStatuses = new Set<string>([
       MarketplaceBookingStatus.CONFIRMED,
       MarketplaceBookingStatus.PARTNER_ACCEPTED,
