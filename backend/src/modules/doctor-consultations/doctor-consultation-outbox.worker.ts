@@ -50,6 +50,13 @@ export function consultationNotificationCopy(eventType: string): ConsultationNot
       bodyHi: 'डॉक्टर ने आपका अनुरोध स्वीकार कर लिया है। सुरक्षित कॉल स्क्रीन खुलने पर आगे बढ़ें।',
       bodyEn: 'The doctor accepted your request. Continue when the secure call screen becomes available.',
     },
+    PRESCRIPTION_FINALIZED: {
+      type: 'CONSULTATION_PRESCRIPTION_READY',
+      titleHi: 'आपकी परामर्श पर्ची तैयार है',
+      titleEn: 'Your consultation prescription is ready',
+      bodyHi: 'डॉक्टर ने आपकी पर्ची आपके सुरक्षित रिकॉर्ड में जारी कर दी है।',
+      bodyEn: 'Your doctor has issued a prescription to your secure patient record.',
+    },
     CONSULTATION_COMPLETED: {
       type: 'CONSULTATION_COMPLETED',
       titleHi: 'परामर्श पूरा हुआ',
