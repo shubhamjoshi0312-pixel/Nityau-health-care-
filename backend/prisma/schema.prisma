@@ -1416,11 +1416,11 @@ model CashfreePaymentOrder {
   idempotencyKey        String             @unique
   environment           String
   cfOrderId             String             @unique
-  paymentSessionId      String
+  paymentSessionId      String             @unique
   amountPaise           Int
   currency              String             @default("INR")
   status                String             @default("CREATED")
-  cfPaymentId           String?
+  cfPaymentId           String?            @unique
   cfPaymentStatus       String?
   expiresAt             DateTime           @db.Timestamptz(3)
   lastVerifiedAt        DateTime?          @db.Timestamptz(3)
