@@ -66,10 +66,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const current = await authApi.getCurrentUser();
       setUser(current);
     } catch (error) {
-      clearInMemorySession();
-      setUser(null);
-      // A 401 is the expected response for a visitor who has no active session.
-      if (!(error instanceof ApiClientError && error.statusCode === 401)) {
+      // Only a confirmed 401 means the cookie session is absent/invalid.
+      // Network/server failures must not be converted into a logout.
+      if (error instanceof ApiClientError && error.statusCode === 401) {
+        clearInMemorySession();
+        setUser(null);
+      } else {
         setInitializationError(
           error instanceof Error
             ? error.message
