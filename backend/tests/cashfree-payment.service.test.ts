@@ -2,12 +2,24 @@ import { createHmac } from 'node:crypto';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  isCashfreeWebhookTimestampFresh,
   stableCashfreeIdempotencyUuid,
   stableCashfreeOrderId,
   verifyCashfreeWebhookSignature,
 } from '../src/modules/marketplace/cashfree-payment.service.js';
 
 describe('Cashfree Sandbox payment primitives', () => {
+  it('rejects malformed, stale, and future webhook timestamps to prevent replay', () => {
+    const now = 1_798_545_600_000;
+    assert.equal(isCashfreeWebhookTimestampFresh(String(now), now), true);
+    assert.equal(isCashfreeWebhookTimestampFresh(String(now - 15 * 60 * 1000), now), true);
+    assert.equal(isCashfreeWebhookTimestampFresh(String(now - 15 * 60 * 1000 - 1), now), false);
+    assert.equal(isCashfreeWebhookTimestampFresh(String(now + 5 * 60 * 1000), now), true);
+    assert.equal(isCashfreeWebhookTimestampFresh(String(now + 5 * 60 * 1000 + 1), now), false);
+    assert.equal(isCashfreeWebhookTimestampFresh('not-a-timestamp', now), false);
+    assert.equal(isCashfreeWebhookTimestampFresh('12345', now), false);
+  });
+
   it('verifies the exact raw-body HMAC and rejects body or timestamp changes', () => {
     const secret = 'sandbox-test-secret';
     const timestamp = '1798545600000';
