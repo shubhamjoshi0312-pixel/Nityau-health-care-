@@ -91,6 +91,27 @@ export function doctorConsultationNotificationCopy(eventType: string): Consultat
       bodyHi: 'एक परामर्श अनुरोध मरीज द्वारा रद्द कर दिया गया है।',
       bodyEn: 'A consultation request was cancelled by the patient.',
     },
+    DOCTOR_NO_ANSWER: {
+      type: 'DOCTOR_CONSULTATION_MISSED_REQUEST',
+      titleHi: 'परामर्श अनुरोध का समय निकल गया',
+      titleEn: 'Consultation request timed out',
+      bodyHi: 'एक मरीज का अनुरोध समय-सीमा तक स्वीकार नहीं हुआ। उपलब्धता और इनबॉक्स जाँचें।',
+      bodyEn: 'A patient request was not accepted before its deadline. Check your availability and inbox.',
+    },
+    DOCTOR_DECLINED: {
+      type: 'DOCTOR_CONSULTATION_DECLINED',
+      titleHi: 'अनुरोध अस्वीकार दर्ज हुआ',
+      titleEn: 'Request decline recorded',
+      bodyHi: 'आपका अनुरोध अस्वीकार करने का निर्णय दर्ज कर लिया गया है।',
+      bodyEn: 'Your decision to decline the request has been recorded.',
+    },
+    DOCTOR_ACCEPTED: {
+      type: 'DOCTOR_CONSULTATION_ACCEPTED',
+      titleHi: 'परामर्श अनुरोध स्वीकार हुआ',
+      titleEn: 'Consultation request accepted',
+      bodyHi: 'आपका परामर्श अनुरोध स्वीकार दर्ज हुआ। सुरक्षित कॉल शुरू होने तक इनबॉक्स में रहें।',
+      bodyEn: 'Your consultation acceptance was recorded. Remain in the inbox until the secure call starts.',
+    },
     CONSULTATION_COMPLETED: {
       type: 'DOCTOR_CONSULTATION_COMPLETED',
       titleHi: 'परामर्श पूरा हुआ',
