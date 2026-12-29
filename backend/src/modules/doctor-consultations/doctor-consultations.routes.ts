@@ -1049,6 +1049,8 @@ doctorConsultationsRouter.use(authenticateToken, requireRole(UserRole.DOCTOR));
 
 doctorConsultationsRouter.get(
   '/me/availability',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const profile = await getVerifiedDoctorProfile(req.user!.id);
@@ -1120,6 +1122,8 @@ doctorConsultationsRouter.patch(
 
 doctorConsultationsRouter.get(
   '/me/settings',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const profile = await getVerifiedDoctorProfile(req.user!.id);
@@ -1144,6 +1148,8 @@ doctorConsultationsRouter.get(
 
 doctorConsultationsRouter.post(
   '/me/heartbeat',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const profile = await getVerifiedDoctorProfile(req.user!.id);
@@ -1163,6 +1169,8 @@ doctorConsultationsRouter.post(
 
 doctorConsultationsRouter.put(
   '/me/fees',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const parsed = feesInput.safeParse(req.body);
@@ -1197,6 +1205,8 @@ doctorConsultationsRouter.put(
  */
 doctorConsultationsRouter.get(
   '/me/consultations/incoming',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const profile = await getVerifiedDoctorProfile(req.user!.id);
@@ -1294,6 +1304,8 @@ doctorConsultationsRouter.get(
  */
 doctorConsultationsRouter.get(
   '/me/consultations/active',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const profile = await getVerifiedDoctorProfile(req.user!.id);
@@ -1322,6 +1334,8 @@ doctorConsultationsRouter.get(
  */
 doctorConsultationsRouter.post(
   '/me/consultations/:consultationId/accept',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       if (!DOCTOR_LIVE_CONSULTATION_ACCEPTANCE_ENABLED) {
@@ -1401,6 +1415,8 @@ doctorConsultationsRouter.post(
 /** Declining a call is also a compare-and-set transition and creates an in-app outbox event. */
 doctorConsultationsRouter.post(
   '/me/consultations/:consultationId/decline',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const profile = await getVerifiedDoctorProfile(req.user!.id);
