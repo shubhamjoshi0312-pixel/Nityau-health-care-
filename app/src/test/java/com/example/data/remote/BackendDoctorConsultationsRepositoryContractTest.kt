@@ -32,6 +32,32 @@ class BackendDoctorConsultationsRepositoryContractTest {
   }
 
   @Test
+  fun `patient consultation inbox parser keeps valid status entries and drops malformed rows`() {
+    val parsed = parsePatientConsultationStatuses(
+      JSONObject().put("items", org.json.JSONArray()
+        .put(JSONObject()
+          .put("id", "consultation-1")
+          .put("status", "ACCEPTED")
+          .put("mode", "VIDEO")
+          .put("feePaise", 12500)
+          .put("createdAt", "2026-12-30T00:00:00.000Z"))
+        .put(JSONObject()
+          .put("id", "consultation-invalid")
+          .put("status", "RINGING")
+          .put("mode", "TEXT"))
+        .put(JSONObject()
+          .put("id", "")
+          .put("status", "COMPLETED")
+          .put("mode", "AUDIO")))
+    )
+    assertTrue(parsed.size == 1)
+    assertTrue(parsed.single().id == "consultation-1")
+    assertTrue(parsed.single().status == "ACCEPTED")
+    assertTrue(parsed.single().feePaise == 12500)
+    assertTrue(parsed.single().expiresAt == null)
+  }
+
+  @Test
   fun `doctor availability parser accepts the three selectable states`() {
     listOf("ONLINE", "BUSY", "OFFLINE").forEach { status ->
       val parsed = parseDoctorAvailability(JSONObject().put("status", status).put("acceptingCalls", status == "ONLINE"))
