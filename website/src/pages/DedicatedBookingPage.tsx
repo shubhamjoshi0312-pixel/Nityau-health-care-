@@ -488,7 +488,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                       <p style={{ fontWeight: 700, color: 'var(--nitya-deep-emerald)', marginBottom: '0.4rem' }}>
                         {item.partner.displayName} • {item.partner.serviceCity} ({item.partner.servicePincode})
                       </p>
-                      {item.partner.clinicAddress?.trim() && (
+                      {item.service.deliveryMode === 'CLINIC_OR_FACILITY' && item.partner.clinicAddress?.trim() && (
                         <p style={{ fontSize: '0.86rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.55rem' }}>
                           <strong>{t('क्लिनिक / केंद्र का पता:', 'Clinic / center address:')}</strong>{' '}
                           {item.partner.clinicAddress}
@@ -548,7 +548,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
 
                       <div style={{ marginBottom: '0.9rem' }}>
                         <GoogleMapEmbedCard
-                          query={`${item.partner.displayName}, ${item.partner.serviceCity}, Rajasthan ${item.partner.servicePincode}`}
+                          query={`${item.partner.displayName}, ${item.service.deliveryMode === 'CLINIC_OR_FACILITY' && item.partner.clinicAddress?.trim() ? item.partner.clinicAddress : item.partner.serviceCity}, Rajasthan ${item.partner.servicePincode}`}
                           titleHi={`${item.partner.displayName} — लोकेशन और रास्ता`}
                           titleEn={`${item.partner.displayName} — Location & Directions`}
                           subtitleHi={`${item.partner.serviceCity} (PIN ${item.partner.servicePincode})`}
