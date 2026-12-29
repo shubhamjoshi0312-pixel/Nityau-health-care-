@@ -552,6 +552,89 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(crossUserReplay.status, 403);
   });
 
+  it('0d. Refund idempotency replay is restricted to the original booking owner and booking', async () => {
+    const setupA = await seedVerifiedPartnerWithServiceAndSlot();
+    const setupB = await seedVerifiedPartnerWithServiceAndSlot();
+    const patientA = await seedPatientWithConsent('RefundReplayOwner');
+    const patientB = await seedPatientWithConsent('RefundReplayOther');
+    const createBooking = async (patient: any, setup: any, suffix: string) =>
+      sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+        token: patient.token,
+        body: {
+          idempotencyKey: `refund-replay-booking-${suffix}-${crypto.randomUUID()}`,
+          partnerProfileId: setup.profileId,
+          serviceCatalogId: setup.serviceId,
+          availabilitySlotId: setup.slotId,
+          patientAddress: 'Test Address, Jaipur',
+        },
+      });
+
+    const bookingA = await createBooking(patientA, setupA, 'A');
+    const bookingB = await createBooking(patientB, setupB, 'B');
+    assert.equal(bookingA.status, 201);
+    assert.equal(bookingB.status, 201);
+
+    // Mark the test bookings as paid through the isolated in-memory adapter;
+    // no real payment or gateway is involved in this authorization regression.
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingA.body.data.id },
+      data: { paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED },
+    });
+    await prisma.marketplaceBooking.update({
+      where: { id: bookingB.body.data.id },
+      data: { paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED },
+    });
+
+    const idempotencyKey = `refund-replay-${crypto.randomUUID()}`;
+    const firstRefund = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingA.body.data.id}/refunds`,
+      {
+        token: patientA.token,
+        body: {
+          idempotencyKey,
+          requestedAmountPaise: 1_000,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          reason: 'Authorization replay regression test',
+        },
+      }
+    );
+    assert.equal(firstRefund.status, 201);
+
+    const crossUserReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingA.body.data.id}/refunds`,
+      {
+        token: patientB.token,
+        body: {
+          idempotencyKey,
+          requestedAmountPaise: 1_000,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          reason: 'Must not disclose another patient refund',
+        },
+      }
+    );
+    assert.equal(crossUserReplay.status, 403);
+
+    const crossBookingReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingB.body.data.id}/refunds`,
+      {
+        token: patientA.token,
+        body: {
+          idempotencyKey,
+          requestedAmountPaise: 1_000,
+          allocationMode: RefundAllocationMode.PROPORTIONAL,
+          reason: 'Must not replay refund against another booking',
+        },
+      }
+    );
+    assert.equal(crossBookingReplay.status, 409);
+  });
+
   it('0a. New bank-account payout registration is rejected', async () => {
     const setup = await seedVerifiedPartnerWithServiceAndSlot();
     const rejected = await sendRequest(
