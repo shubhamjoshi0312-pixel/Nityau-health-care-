@@ -255,6 +255,28 @@ class BackendDoctorConsultationsRepository(
     )
   }
 
+  suspend fun saveDoctorPrescription(
+    consultationId: String,
+    requestBody: JSONObject
+  ): BackendApiResult<Pair<String, String>> {
+    require(consultationId.isNotBlank()) { "consultationId must not be blank" }
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "PUT",
+      path = "/api/v1/doctors/me/consultations/${Uri.encode(consultationId.trim())}/prescription",
+      requiresAuth = true,
+      requestBodyJson = requestBody,
+      responseParser = { json ->
+        val id = json.optString("id")
+        val status = json.optString("status")
+        require(id.isNotBlank() && status in setOf("DRAFT", "FINALIZED")) {
+          "Server returned an invalid prescription response."
+        }
+        id to status
+      }
+    )
+  }
+
   suspend fun listPatientPrescriptions(): BackendApiResult<List<RemotePatientConsultationPrescription>> {
     protectedSessionError()?.let { return it }
     return backendClient.executeJsonRequest(
