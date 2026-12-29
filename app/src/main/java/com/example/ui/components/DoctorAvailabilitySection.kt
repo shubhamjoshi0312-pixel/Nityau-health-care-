@@ -80,7 +80,7 @@ fun DoctorAvailabilitySection(
         is BackendApiResult.Success -> {
           status = result.data.status
           notice = when (status) {
-            "ONLINE" -> if (isHindi) "आप ऑनलाइन हैं। नई कॉल तभी मिलेगी जब शुल्क और भुगतान व्यवस्था मान्य हो।" else "You are online. New calls still require valid fees and verified payment."
+            "ONLINE" -> if (isHindi) "आपकी ऑनलाइन उपस्थिति सहेजी गई है। मरीजों की लाइव बुकिंग और कॉल अभी भुगतान सत्यापन तथा सुरक्षित कॉल सुविधा तैयार होने तक बंद हैं।" else "Your online presence is saved. Patient live bookings and calls remain disabled until payment verification and secure calling are ready."
             "BUSY" -> if (isHindi) "आप व्यस्त हैं; नए अनुरोध नहीं आएँगे।" else "You are busy; new requests will not be offered."
             else -> if (isHindi) "आप ऑफलाइन हैं।" else "You are offline."
           }
