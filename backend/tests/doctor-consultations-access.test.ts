@@ -176,6 +176,25 @@ describe('Doctor live consultation access boundaries', () => {
     }
   });
 
+  test('doctor active consultation worklist rejects unauthenticated requests', async () => {
+    const response = await request(app).get('/api/v1/doctors/me/consultations/active');
+    assert.strictEqual(response.status, 401);
+    assert.strictEqual(response.body.error.code, 'UNAUTHORIZED');
+  });
+
+  test('doctor active consultation worklist rejects patient accounts', async () => {
+    const patientToken = cryptoUtil.signAccessToken({
+      userId: 'consultation-patient-001',
+      mobile: '9811200012',
+      role: UserRole.PATIENT,
+    });
+    const response = await request(app)
+      .get('/api/v1/doctors/me/consultations/active')
+      .set('Authorization', `Bearer ${patientToken}`);
+    assert.strictEqual(response.status, 403);
+    assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+  });
+
   test('patient consultation inbox rejects unauthenticated requests', async () => {
     const response = await request(app).get('/api/v1/doctors/consultations');
     assert.strictEqual(response.status, 401);
