@@ -61,6 +61,14 @@ internal fun parseLiveKitJoinCredentials(json: JSONObject): RemoteLiveKitJoinCre
   return RemoteLiveKitJoinCredentials(serverUrl, participantToken, roomName, expiresInSeconds)
 }
 
+data class RemoteDoctorCompletedConsultation(
+  val id: String,
+  val mode: String,
+  val completedAt: String?,
+  val prescriptionStatus: String,
+  val prescriptionFinalizedAt: String?
+)
+
 data class RemoteConsultationPrescriptionItem(
   val id: String,
   val itemType: String,
@@ -219,6 +227,30 @@ class BackendDoctorConsultationsRepository(
       requestBodyJson = JSONObject(),
       responseParser = { json ->
         isConfirmedDoctorConsultationAction(action, json.optString("status"))
+      }
+    )
+  }
+
+  suspend fun listCompletedDoctorConsultations(): BackendApiResult<List<RemoteDoctorCompletedConsultation>> {
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/doctors/me/consultations/completed",
+      requiresAuth = true,
+      responseParser = { json ->
+        val items = json.optJSONArray("items") ?: JSONArray()
+        (0 until items.length()).mapNotNull { index ->
+          items.optJSONObject(index)?.let { item ->
+            val id = item.optString("id")
+            if (id.isBlank()) null else RemoteDoctorCompletedConsultation(
+              id = id,
+              mode = item.optString("mode", "CONSULTATION"),
+              completedAt = item.optNullableString("completedAt"),
+              prescriptionStatus = item.optString("prescriptionStatus", "NOT_CREATED"),
+              prescriptionFinalizedAt = item.optNullableString("prescriptionFinalizedAt")
+            )
+          }
+        }
       }
     )
   }
