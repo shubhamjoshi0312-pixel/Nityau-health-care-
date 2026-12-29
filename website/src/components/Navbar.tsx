@@ -105,6 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             <button
               type="button"
               className={`nav-link-btn ${currentRoute.page === 'HOME' ? 'active' : ''}`}
+              aria-current={currentRoute.page === 'HOME' ? 'page' : undefined}
               onClick={() => onNavigate({ page: 'HOME' })}
             >
               {t('मुखपृष्ठ', 'Home')}
@@ -117,6 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
                   ? 'active'
                   : ''
               }`}
+              aria-current={currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'DOCTOR' ? 'page' : undefined}
               onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'DOCTOR' })}
             >
               {t('डॉक्टर', 'Doctors')}
@@ -129,6 +131,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
                   ? 'active'
                   : ''
               }`}
+              aria-current={currentRoute.page === 'SERVICE_BOOKING' && currentRoute.serviceKey === 'LABORATORY' ? 'page' : undefined}
               onClick={() => onNavigate({ page: 'SERVICE_BOOKING', serviceKey: 'LABORATORY' })}
             >
               {t('लैब जांच', 'Lab Tests')}
@@ -137,6 +140,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             <button
               type="button"
               className={`nav-link-btn ${currentRoute.page === 'HOME_CARE' ? 'active' : ''}`}
+              aria-current={currentRoute.page === 'HOME_CARE' ? 'page' : undefined}
               onClick={() => onNavigate({ page: 'HOME_CARE' })}
             >
               {t('होम-केयर', 'Home Care')}
@@ -145,6 +149,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             <button
               type="button"
               className={`nav-link-btn ${currentRoute.page === 'MY_BOOKINGS' ? 'active' : ''}`}
+              aria-current={currentRoute.page === 'MY_BOOKINGS' ? 'page' : undefined}
               onClick={() => onNavigate({ page: 'MY_BOOKINGS' })}
             >
               {t('मेरी बुकिंग', 'My Bookings')}
@@ -156,6 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
                   <button
                     type="button"
                     className={`nav-link-btn ${currentRoute.page === 'MEDICAL_RECORDS' ? 'active' : ''}`}
+                    aria-current={currentRoute.page === 'MEDICAL_RECORDS' ? 'page' : undefined}
                     onClick={() => onNavigate({ page: 'MEDICAL_RECORDS' })}
                   >
                     {t('मेडिकल रिकॉर्ड', 'Medical Records')}
@@ -164,6 +170,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
                 <button
                   type="button"
                   className={`nav-link-btn ${currentRoute.page === 'PATIENT_PROFILE' ? 'active' : ''}`}
+                  aria-current={currentRoute.page === 'PATIENT_PROFILE' ? 'page' : undefined}
                   onClick={() => onNavigate({ page: 'PATIENT_PROFILE' })}
                 >
                   {t('मेरी प्रोफ़ाइल', 'My Profile')}
@@ -175,6 +182,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
               <button
                 type="button"
                 className={`nav-link-btn ${currentRoute.page === 'PARTNER_ONBOARDING' ? 'active' : ''}`}
+                aria-current={currentRoute.page === 'PARTNER_ONBOARDING' ? 'page' : undefined}
                 onClick={() => onNavigate({ page: 'PARTNER_ONBOARDING' })}
               >
                 {t('पार्टनर पोर्टल', 'Partner Portal')}
@@ -184,6 +192,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             <button
               type="button"
               className={`nav-link-btn ${currentRoute.page === 'PRIVACY' ? 'active' : ''}`}
+              aria-current={currentRoute.page === 'PRIVACY' ? 'page' : undefined}
               onClick={() => onNavigate({ page: 'PRIVACY' })}
             >
               {t('गोपनीयता', 'Privacy')}
@@ -219,6 +228,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
               <button
                 type="button"
                 className={`nav-link-btn ${currentRoute.page === 'AUTH' ? 'active' : ''}`}
+                aria-current={currentRoute.page === 'AUTH' ? 'page' : undefined}
                 onClick={() => onNavigate({ page: 'AUTH', initialMode: 'LOGIN' })}
                 style={{
                   background: 'var(--nitya-gold)',
