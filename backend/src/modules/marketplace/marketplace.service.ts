@@ -3351,9 +3351,29 @@ export class MarketplaceService {
 
     const existingByIdempotency = await prisma.paymentLedgerEntry.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
+      include: { booking: true },
     });
     if (existingByIdempotency) {
-      return existingByIdempotency;
+      const replayBooking = existingByIdempotency.booking;
+      const isPatientOwnerReplay = replayBooking.bookedByUserId === actor.userId;
+      const isFinanceAdminReplay =
+        actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.FINANCE_ADMIN;
+      if (!isPatientOwnerReplay && !isFinanceAdminReplay) {
+        throw new AppError(
+          'Not authorized to access this payment submission',
+          403,
+          ErrorCodes.INSUFFICIENT_PERMISSIONS
+        );
+      }
+      if (existingByIdempotency.bookingId !== bookingId) {
+        throw new AppError(
+          'Payment idempotency key is already associated with another booking',
+          409,
+          ErrorCodes.CONFLICT
+        );
+      }
+      const { booking: _booking, ...paymentEntry } = existingByIdempotency;
+      return paymentEntry;
     }
 
     const tracker = new LockOrderTracker();
