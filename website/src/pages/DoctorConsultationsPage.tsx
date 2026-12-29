@@ -41,8 +41,8 @@ export const DoctorConsultationsPage: React.FC = () => {
       return rank(a.availability) - rank(b.availability) || a.displayName.localeCompare(b.displayName);
     });
 
-  const loadDoctors = useCallback(async () => {
-    setLoading(true);
+  const loadDoctors = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const response = await apiRequest<DoctorListResponse>('/doctors', { method: 'GET' });
@@ -56,6 +56,10 @@ export const DoctorConsultationsPage: React.FC = () => {
 
   useEffect(() => {
     void loadDoctors();
+    // Availability is time-sensitive: refresh quietly so ONLINE/BUSY/OFFLINE
+    // labels do not remain stale while the patient keeps this page open.
+    const refreshId = window.setInterval(() => { void loadDoctors(true); }, 30_000);
+    return () => window.clearInterval(refreshId);
   }, [loadDoctors]);
 
   return (
