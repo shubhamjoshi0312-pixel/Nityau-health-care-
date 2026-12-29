@@ -2639,6 +2639,56 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
       where: { id: cancelBookingId },
     });
     assert.equal(unchangedBooking?.bookingStatus, MarketplaceBookingStatus.PENDING_PAYMENT);
+
+    const partnerCancelSetup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      slotStartOffsetMinutes: 480,
+      slotDurationMinutes: 60,
+    });
+    const partnerCancelPatient = await seedPatientWithConsent('PartnerCancelPatient');
+    const partnerCancelBooking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: partnerCancelPatient.token,
+        body: {
+          idempotencyKey: `partner-cancel-booking-${crypto.randomUUID()}`,
+          partnerProfileId: partnerCancelSetup.profileId,
+          serviceCatalogId: partnerCancelSetup.serviceId,
+          availabilitySlotId: partnerCancelSetup.slotId,
+          patientAddress: 'Test Address, Jaipur',
+        },
+      }
+    );
+    assert.equal(partnerCancelBooking.status, 201);
+    const partnerCancelBookingId = partnerCancelBooking.body.data.id as string;
+
+    const partnerCancellation = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${partnerCancelBookingId}/cancel`,
+      {
+        token: partnerCancelSetup.partnerActor.token,
+        body: { cancellationReason: 'Partner requested cancellation' },
+      }
+    );
+    assert.equal(partnerCancellation.status, 200);
+    assert.equal(
+      partnerCancellation.body.data.bookingStatus,
+      MarketplaceBookingStatus.CANCELLED_BY_PARTNER
+    );
+
+    const unauthorizedTerminalReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${partnerCancelBookingId}/cancel`,
+      {
+        token: cancelOther.token,
+        body: { cancellationReason: 'Probe terminal booking state' },
+      }
+    );
+    assert.equal(unauthorizedTerminalReplay.status, 403);
   });
 
 });
