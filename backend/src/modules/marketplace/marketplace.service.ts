@@ -1224,6 +1224,17 @@ export class MarketplaceService {
           );
         }
         if (
+          profile.partnerCategory === PartnerCategory.DOCTOR &&
+          input.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY &&
+          !profile.clinicAddressEncrypted
+        ) {
+          throw new AppError(
+            'Add the clinic address to your verified partner profile before publishing an in-clinic doctor service.',
+            400,
+            ErrorCodes.VALIDATION_ERROR
+          );
+        }
+        if (
           input.deliveryMode === ServiceDeliveryMode.TELECONSULTATION &&
           profile.partnerCategory !== PartnerCategory.DOCTOR &&
           profile.partnerCategory !== PartnerCategory.PHYSIOTHERAPIST &&
@@ -2471,6 +2482,15 @@ export class MarketplaceService {
         if (!matchesService) continue;
       }
 
+      const partnerRecord = partnerMap.get(svc.partnerProfileId);
+      if (
+        partnerRecord?.partnerCategory === PartnerCategory.DOCTOR &&
+        svc.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY &&
+        !partnerRecord.clinicAddressEncrypted
+      ) {
+        // Do not advertise a clinic appointment when the patient cannot be shown a verified location.
+        continue;
+      }
       const sanitizedPartner = sanitizedPartnerMap.get(svc.partnerProfileId);
       if (!sanitizedPartner) continue;
 
