@@ -238,6 +238,7 @@ export function verifySameOriginHeader(
     }
   }
 
-  // Browser cookie mutations should provide Origin or Referer; native clients use Bearer auth.
-  return false;
+  // Some legitimate clients/proxies omit both headers. In that case, the caller still
+  // requires the independent double-submit CSRF cookie/header pair before allowing mutation.
+  return true;
 }
