@@ -352,7 +352,7 @@ export class CashfreePaymentService {
       const replay = await tx.paymentLedgerEntry.findUnique({
         where: { gatewayReference: `CASHFREE:${paymentId}` },
       });
-      if (replay) return 'PAID_VERIFIED';
+      if (replay) return { status: 'PAID_VERIFIED', deduplicatedReplay: true };
 
       const lockedBooking = await tx.marketplaceBooking.findUnique({ where: { id: order.bookingId } });
       if (!lockedBooking || lockedBooking.grossTotalAmountPaise !== order.amountPaise) {
@@ -367,7 +367,7 @@ export class CashfreePaymentService {
             lastVerifiedAt: new Date(),
           },
         });
-        return 'REQUIRES_REVIEW';
+        return { status: 'REQUIRES_REVIEW', deduplicatedReplay: false };
       }
 
       const ledgerEntry = await tx.paymentLedgerEntry.create({
@@ -431,7 +431,7 @@ export class CashfreePaymentService {
             refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED,
           },
         });
-        return 'REFUND_PENDING';
+        return { status: 'REFUND_PENDING', deduplicatedReplay: false };
       }
 
       await tx.marketplaceBooking.update({
@@ -460,13 +460,13 @@ export class CashfreePaymentService {
           },
         });
       }
-      return 'PAID_VERIFIED';
+      return { status: 'PAID_VERIFIED', deduplicatedReplay: false };
     });
 
     return {
-      deduplicatedReplay: reconciliationStatus === 'PAID_VERIFIED' && Boolean(await prisma.paymentLedgerEntry.findUnique({ where: { gatewayReference: `CASHFREE:${paymentId}` } })),
+      deduplicatedReplay: reconciliationStatus?.deduplicatedReplay ?? false,
       orderId,
-      paymentStatus: reconciliationStatus || 'PAID_VERIFIED',
+      paymentStatus: reconciliationStatus?.status ?? 'PAID_VERIFIED',
     };
   }
 
