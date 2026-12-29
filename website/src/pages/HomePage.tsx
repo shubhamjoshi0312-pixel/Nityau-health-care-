@@ -48,6 +48,13 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       if (recordsResult.status === 'fulfilled') {
         setPatientSamples(recordsResult.value.sampleTrackings ?? []);
       }
+      // Clear failed sections so a refresh failure cannot present old data as current.
+      if (bookingResult.status === 'rejected') setPatientBookings([]);
+      if (notificationResult.status === 'rejected') {
+        setPatientNotifications([]);
+        setUnreadNotifications(0);
+      }
+      if (recordsResult.status === 'rejected') setPatientSamples([]);
       const failedSections = [
         bookingResult.status === 'rejected' ? t('बुकिंग', 'bookings') : null,
         notificationResult.status === 'rejected' ? t('सूचनाएँ', 'notifications') : null,
