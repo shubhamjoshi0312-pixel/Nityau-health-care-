@@ -886,6 +886,12 @@ fun PatientMarketplaceSection(
               val catLabel = MarketplacePartnerCategory.fromApiCode(partner.partnerCategory)?.let {
                 if (isHindi) it.labelHi else it.labelEn
               } ?: partner.partnerCategory
+              val isLabPartner = partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode
+              val hasHomeFeeOption = if (isLabPartner) {
+                svc.homeCollectionAvailable
+              } else {
+                svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")
+              }
 
               Card(
                 shape = RoundedCornerShape(10.dp),
@@ -913,6 +919,13 @@ fun PatientMarketplaceSection(
                         fontSize = 11.sp,
                         color = TextMuted
                       )
+                      if (svc.deliveryMode == "CLINIC_OR_FACILITY" && !partner.clinicAddress.isNullOrBlank()) {
+                        Text(
+                          text = if (isHindi) "क्लिनिक का पता: ${partner.clinicAddress}" else "Clinic address: ${partner.clinicAddress}",
+                          fontSize = 11.sp,
+                          color = TextDark
+                        )
+                      }
                     }
                     StatusPill(
                       text = if (isHindi) "सत्यापित (VERIFIED)" else "VERIFIED_APPROVED",
@@ -940,7 +953,7 @@ fun PatientMarketplaceSection(
                       fontWeight = FontWeight.SemiBold,
                       color = TextDark
                     )
-                    if (svc.homeVisitFeePaise > 0L) {
+                    if (hasHomeFeeOption && svc.homeVisitFeePaise > 0L) {
                       Text(
                         text = if (isHindi)
                           "होम विज़िट शुल्क: ${BackendMarketplaceRepository.formatPaiseToInr(svc.homeVisitFeePaise)}"
