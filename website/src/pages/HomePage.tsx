@@ -404,14 +404,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </span>
             <h2 id="android-apk-heading" style={{ fontSize: '1.25rem', marginBottom: '0.4rem' }}>
               {t(
-                'आधिकारिक आयुव्द्वार एंड्रॉइड ऐप (Android APK) और साझा खाता',
-                'Official AYUVDWAR Android Application & Shared PostgreSQL Account'
+                'आधिकारिक आयुव्द्वार एंड्रॉइड ऐप (Android APK)',
+                'Official AYUVDWAR Android App'
               )}
             </h2>
             <p style={{ fontSize: '0.92rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'वेबसाइट (NityaAyu.co.in) और AYUVDWAR Android ऐप एक ही क्लिनिकल बैकएंड सर्वर और डेटाबेस से जुड़कर काम करते हैं। Android ऐप की लॉगिन स्क्रीन पर "Server Connection" में अपना बैकएंड URL सेट करके आप एक ही रोगी, स्टाफ़ या पार्टनर खाते से वेबसाइट और ऐप दोनों पर बुकिंग, मेडिकल रिकॉर्ड और लैब रिपोर्ट एक्सेस कर सकते हैं।',
-                'The Website (NityaAyu.co.in) and AYUVDWAR Android App operate on the same clinical backend server and database. By configuring your backend server URL under "Server Connection" on the Android app sign-in screen, you can use the same Patient, Staff, or Partner account across both the Website and Android App for bookings, medical records, and lab reports.'
+                'AYUVDWAR वेबसाइट और Android ऐप में एक ही खाते से साइन इन करके अपनी बुकिंग, मेडिकल रिकॉर्ड और लैब रिपोर्ट देख सकते हैं।',
+                'Sign in with the same AYUVDWAR account on the website and Android app to access your bookings, medical records, and lab reports.'
               )}
             </p>
             {import.meta.env.VITE_ANDROID_APK_SHA256 && (
