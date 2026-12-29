@@ -522,9 +522,60 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
         }
       );
       assert.equal(slotRes.status, 201);
+
+      if (spec.expectedCategory === 'DOCTOR') {
+        // A doctor may publish a separate clinic service only when a clinic location is on file.
+        const clinicServiceRes = await sendRequest(
+          baseUrl,
+          'POST',
+          '/api/v1/partner/marketplace/services',
+          {
+            token: partnerToken,
+            body: {
+              serviceCode: 'DOC-CLINIC-01',
+              title: 'General Physician Clinic Consultation',
+              titleHindi: 'सामान्य चिकित्सक क्लिनिक परामर्श',
+              description: 'In-clinic general physician consultation at the verified clinic address.',
+              deliveryMode: 'CLINIC_OR_FACILITY',
+              basePricePaise: 60000,
+              homeVisitFeePaise: 0,
+              durationMinutes: 30,
+            },
+          }
+        );
+        assert.equal(clinicServiceRes.status, 201);
+        const clinicServiceId = clinicServiceRes.body.data.id;
+
+        const approveClinicServiceRes = await sendRequest(
+          baseUrl,
+          'PATCH',
+          `/api/v1/admin/marketplace/services/${clinicServiceId}/approve`,
+          {
+            token: superAdmin.token,
+            body: { approvalStatus: 'APPROVED' },
+          }
+        );
+        assert.equal(approveClinicServiceRes.status, 200);
+
+        const clinicSlotRes = await sendRequest(
+          baseUrl,
+          'POST',
+          '/api/v1/partner/marketplace/availability-slots',
+          {
+            token: partnerToken,
+            body: {
+              serviceCatalogId: clinicServiceId,
+              slotStartTime: '2027-06-16T09:00:00.000Z',
+              slotEndTime: '2027-06-16T09:30:00.000Z',
+              maxConcurrentCapacity: 1,
+            },
+          }
+        );
+        assert.equal(clinicSlotRes.status, 201);
+      }
     }
 
-    // Verify all 11 partner services are discoverable in patient marketplace catalog
+    // Verify the 11 partner profiles expose 12 approved services in patient discovery.
     const catalogRes = await sendRequest(
       baseUrl,
       'GET',
@@ -532,7 +583,16 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       { token: patient.token }
     );
     assert.equal(catalogRes.status, 200);
-    assert.equal(catalogRes.body.data.length, 11);
+    assert.equal(catalogRes.body.data.length, 12);
+    const doctorClinicListing = catalogRes.body.data.find(
+      (item: any) => item.service.serviceCode === 'DOC-CLINIC-01'
+    );
+    assert.ok(doctorClinicListing, 'Expected the verified doctor clinic service in patient discovery');
+    assert.equal(
+      doctorClinicListing.partner.clinicAddress,
+      'Main Market, Todabhim, Rajasthan 321611',
+      'Patient discovery must expose the verified clinic address for an in-clinic doctor service'
+    );
   });
 
   it('2. Central Lab Master Test Library (20 Categories) & Admin Login Notification System E2E', async () => {
