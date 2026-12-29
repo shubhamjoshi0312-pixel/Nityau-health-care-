@@ -353,37 +353,20 @@ export function verifyWebhookHmacSignature(params: {
 }
 
 /**
- * Derives an unguessable, per-booking HTTPS teleconsultation room URL using HMAC-SHA256
- * keyed by the server's JWT_ACCESS_SECRET. Exposed only to the authenticated booking
- * patient and assigned healthcare partner when a TELECONSULTATION booking is active.
+ * Generic marketplace teleconsultations are not yet wired to the authenticated
+ * LiveKit token lifecycle. Never fall back to a public Jitsi or arbitrary HTTPS room.
+ * The patient and partner clients only render a join action for an HTTPS URL, so an
+ * empty URL fails closed until a verified LiveKit integration is implemented.
  */
-export function deriveTeleconsultSession(params: {
+export function deriveTeleconsultSession(_params: {
   bookingId: string;
   patientId: string;
   partnerProfileId: string;
 }): { roomCode: string; joinUrl: string; provider: string } {
-  const token = crypto
-    .createHmac('sha256', env.JWT_ACCESS_SECRET)
-    .update(`ayuvdwar-teleconsult:${params.bookingId}:${params.patientId}:${params.partnerProfileId}`)
-    .digest('hex')
-    .slice(0, 28);
-
-  const roomCode = `ayuvdwar-consult-${token}`;
-  const rawBase = (process.env.TELECONSULT_BASE_URL || 'https://meet.jit.si').trim().replace(/\/+$/, '');
-  let safeBase = 'https://meet.jit.si';
-  try {
-    const parsed = new URL(rawBase);
-    if (parsed.protocol === 'https:') {
-      safeBase = parsed.origin + parsed.pathname.replace(/\/+$/, '');
-    }
-  } catch {
-    safeBase = 'https://meet.jit.si';
-  }
-
   return {
-    roomCode,
-    joinUrl: `${safeBase}/${roomCode}`,
-    provider: safeBase.includes('jit.si') ? 'JITSI_MEET_WEBRTC' : 'CUSTOM_HTTPS_VIDEO',
+    roomCode: '',
+    joinUrl: '',
+    provider: 'LIVEKIT_INTEGRATION_REQUIRED',
   };
 }
 
