@@ -157,7 +157,8 @@ fun PatientDoctorDirectorySection(
               val details = listOfNotNull(
                 doctor.yearsOfExperience?.let { if (isHindi) "$it वर्ष अनुभव" else "$it years experience" },
                 doctor.city,
-                doctor.registrationNumberMasked?.let { (if (isHindi) "पंजीकरण " else "Reg. ") + it }
+                doctor.registrationNumberMasked?.let { (if (isHindi) "पंजीकरण " else "Reg. ") + it },
+                doctor.registrationAuthority?.let { (if (isHindi) "प्राधिकरण " else "Authority: ") + it }
               )
               if (details.isNotEmpty()) {
                 Text(details.joinToString(" • "), fontSize = 11.sp, color = Color(0xFF66736E))
