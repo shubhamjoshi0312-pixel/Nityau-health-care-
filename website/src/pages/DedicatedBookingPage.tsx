@@ -456,10 +456,14 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               {filteredItems.map((item) => {
                 const serviceTitleEn = item.service.title || item.service.serviceNameEn || item.service.serviceCode;
                 const serviceTitleHi = item.service.titleHindi || item.service.serviceNameHi;
-                const includesHomeVisitFee = ['HOME_VISIT', 'SAMPLE_PICKUP', 'MEDICINE_DELIVERY'].includes(item.service.deliveryMode);
+                const isLabPartner = item.partner.partnerCategory === 'LABORATORY';
+                const hasHomeFeeOption = isLabPartner
+                  ? Boolean(item.service.homeCollectionAvailable)
+                  : ['HOME_VISIT', 'SAMPLE_PICKUP', 'MEDICINE_DELIVERY'].includes(item.service.deliveryMode);
+                // Lab home-collection fee is optional until the patient selects that fulfilment mode.
                 const totalPaise =
                   (item.service.basePricePaise || 0) +
-                  (includesHomeVisitFee ? (item.service.homeVisitFeePaise || 0) : 0);
+                  (!isLabPartner && hasHomeFeeOption ? (item.service.homeVisitFeePaise || 0) : 0);
 
                 return (
                   <article key={item.service.id} className="card">
@@ -516,9 +520,13 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                           <span>{t('सेवा शुल्क:', 'Base Service Fee:')}</span>
                           <strong>{formatPaiseToInr(item.service.basePricePaise)}</strong>
                         </div>
-                        {includesHomeVisitFee && item.service.homeVisitFeePaise > 0 && (
+                        {hasHomeFeeOption && item.service.homeVisitFeePaise > 0 && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
-                            <span>{t('घर आने का शुल्क:', 'Home Visit Fee:')}</span>
+                            <span>
+                              {isLabPartner
+                                ? t('घर से सैंपल कलेक्शन शुल्क (चुनने पर):', 'Home collection fee (if selected):')
+                                : t('घर आने का शुल्क:', 'Home Visit Fee:')}
+                            </span>
                             <strong>{formatPaiseToInr(item.service.homeVisitFeePaise)}</strong>
                           </div>
                         )}
