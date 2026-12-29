@@ -153,7 +153,41 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   };
 
   return (
-    <div>
+    <div className="ayu-home">
+      <style>{`
+        .ayu-home { color: var(--nitya-deep-emerald, #075B49); }
+        .ayu-home .hero-banner { padding: clamp(1.25rem, 4vw, 3rem); border-radius: 1.25rem; }
+        .ayu-home .hero-title { max-width: 18ch; font-size: clamp(1.8rem, 4.5vw, 3.25rem); line-height: 1.12; text-wrap: balance; }
+        .ayu-home .hero-subtitle { max-width: 68ch; line-height: 1.65; }
+        .ayu-home .hero-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+        .ayu-home .home-dashboard { margin: 1.5rem 0 2rem; }
+        .ayu-home .home-section { margin: 0 0 2rem; }
+        .ayu-home .home-section-heading { max-width: 72ch; margin-bottom: 1.25rem; }
+        .ayu-home .home-service-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+        .ayu-home .home-service-card { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+        .ayu-home .home-partner-panel { grid-column: 1 / -1; background: var(--nitya-gold-soft, #fbf6e9); border-color: var(--nitya-gold, #D7B66D); }
+        .ayu-home .home-trust { padding: clamp(1rem, 3vw, 1.75rem); }
+        .ayu-home .home-trust-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
+        .ayu-home .home-trust-item { min-width: 0; }
+        .ayu-home .home-android, .ayu-home .home-maps { margin-top: 1.25rem; }
+        .ayu-home button, .ayu-home a { max-width: 100%; }
+        .ayu-home button:focus-visible, .ayu-home a:focus-visible { outline: 3px solid var(--nitya-gold, #D7B66D); outline-offset: 3px; }
+        @media (max-width: 850px) {
+          .ayu-home .home-service-grid, .ayu-home .home-trust-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 560px) {
+          .ayu-home .home-service-grid, .ayu-home .home-trust-grid { grid-template-columns: minmax(0, 1fr); }
+          .ayu-home .hero-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+          .ayu-home .hero-actions .btn { width: 100%; white-space: normal; }
+          .ayu-home .home-dashboard > div:first-child { align-items: stretch !important; }
+          .ayu-home .home-dashboard > div:first-child > div { width: 100%; }
+          .ayu-home .home-dashboard > div:first-child button { flex: 1 1 9rem; }
+          .ayu-home .home-partner-panel { grid-column: auto; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .ayu-home *, .ayu-home *::before, .ayu-home *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+        }
+      `}</style>
       <section className="hero-banner" aria-labelledby="hero-heading">
         <div className="hero-badge">
           <span>★</span>
@@ -174,8 +208,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
         <p className="hero-subtitle">
           {t(
-            'डॉक्टर परामर्श (क्लिनिक, घर व वीडियो कॉल), लैब जांच, घर से सैंपल संग्रह, फार्मेसी दवा डिलीवरी, फिजियोथेरेपी, अस्पताल और होम-केयर सेवाएँ बुक करें। वास्तविक बुकिंग सत्यापित पार्टनर की उपलब्धता और पुष्टि के बाद सुनिश्चित होती है।',
-            'Book verified doctors (clinic, home & video consultation), diagnostic labs, home sample collection, pharmacy medicine delivery, physiotherapy, hospitals, and home-care services. Bookings are confirmed once an approved partner accepts.'
+            'डॉक्टर, लैब जाँच और घर पर स्वास्थ्य सेवाओं के विकल्प एक ही जगह देखें। बुकिंग पार्टनर की वास्तविक उपलब्धता और पुष्टि के बाद ही तय होगी।',
+            'Explore doctor consultations, lab tests and at-home healthcare services in one place. A booking is confirmed only after a partner verifies availability and accepts.'
           )}
         </p>
 
@@ -210,7 +244,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       </section>
 
       {user?.role === 'PATIENT' && (
-        <section aria-label={t('आपकी बुकिंग और सूचनाएँ', 'Your bookings and notifications')} className="card" style={{ marginBottom: '2rem' }}>
+        <section aria-label={t('आपकी बुकिंग और सूचनाएँ', 'Your bookings and notifications')} className="card home-dashboard" style={{ marginBottom: '2rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
             <h2 style={{ margin: 0, fontSize: '1.25rem' }}>{t('आपकी स्वास्थ्य सेवाएँ', 'Your healthcare activity')}</h2>
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -263,8 +297,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         </section>
       )}
 
-      <section aria-labelledby="services-heading" style={{ marginBottom: '2.5rem' }}>
-        <div style={{ marginBottom: '1.25rem' }}>
+      <section aria-labelledby="services-heading" className="home-section">
+        <div className="home-section-heading">
           <h2 id="services-heading" style={{ fontSize: '1.5rem', marginBottom: '0.35rem' }}>
             {t(
               'समर्पित स्वास्थ्य सेवाएं चुनें (Dedicated Full-Page Booking Services)',
@@ -279,11 +313,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           </p>
         </div>
 
-        <div className="grid-3">
+        <div className="home-service-grid">
           {serviceKeys.map((key) => {
             const meta = DEDICATED_SERVICES[key];
             return (
-              <article key={key} className="card card-interactive">
+              <article key={key} className="card card-interactive home-service-card">
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                     <span className="badge badge-gold">{t('पार्टनर सत्यापन आवश्यक', 'Partner verification required')}</span>
@@ -310,7 +344,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             );
           })}
 
-          <article className="card card-interactive" style={{ backgroundColor: 'var(--nitya-gold-soft)', borderColor: 'var(--nitya-gold)' }}>
+          <article className="card card-interactive home-partner-panel">
             <div>
               <div style={{ marginBottom: '0.75rem' }}>
                 <span className="badge badge-gold">
@@ -342,15 +376,15 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      <section aria-labelledby="trust-heading" className="card" style={{ backgroundColor: 'var(--nitya-soft-sage)' }}>
+      <section aria-labelledby="trust-heading" className="card home-trust" style={{ backgroundColor: 'var(--nitya-soft-sage)' }}>
         <h2 id="trust-heading" style={{ fontSize: '1.3rem', marginBottom: '0.85rem' }}>
           {t(
-            'आयुव्द्वार पारदर्शिता, सुरक्षा और क्लिनिकल प्रोटोकॉल (Clinical & Financial Integrity)',
-            'AYUVDWAR Clinical, Financial & Data Privacy Standards'
+            'आपकी सेवा, शुल्क और जानकारी की सुरक्षा',
+            'Your care, clear pricing and data privacy'
           )}
         </h2>
-        <div className="grid-3">
-          <div>
+        <div className="home-trust-grid">
+          <div className="home-trust-item">
             <h3 style={{ fontSize: '1rem', color: 'var(--nitya-deep-emerald)' }}>
               {t('1. केवल सत्यापित प्रदाता (Verified Providers Only)', '1. Strict License Verification')}
             </h3>
@@ -362,26 +396,26 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </p>
           </div>
 
-          <div>
+          <div className="home-trust-item">
             <h3 style={{ fontSize: '1rem', color: 'var(--nitya-deep-emerald)' }}>
-              {t('2. पारदर्शी शुल्क एवं UTR भुगतान सत्यापन', '2. Exact Paise-to-INR Pricing & UTR Audit')}
+              {t('2. स्पष्ट शुल्क', '2. Clear pricing')}
             </h3>
             <p style={{ fontSize: '0.9rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'सभी शुल्क पूर्णांक पैसे (Integer Paise) से सीधे ₹ में प्रदर्शित होते हैं। UPI/बैंक UTR संदर्भ जमा करने पर वित्त प्रशासन द्वारा सत्यापन किया जाता है।',
-                'All fees are computed in exact integer paise and displayed in INR (₹). Manual UPI/Bank UTR submissions are explicitly tracked until verified by Finance Admin.'
+                'बुकिंग से पहले लागू शुल्क दिखाए जाते हैं। भुगतान की स्थिति की पुष्टि होने पर ही बुकिंग आगे बढ़ती है।',
+                'Applicable charges are shown before booking. A booking proceeds only after its payment status is confirmed.'
               )}
             </p>
           </div>
 
           <div>
             <h3 style={{ fontSize: '1rem', color: 'var(--nitya-deep-emerald)' }}>
-              {t('3. 6-अंकीय पूर्णता OTP एवं DPDP गोपनीयता', '3. 6-Digit Completion OTP & DPDP Privacy')}
+              {t('3. आपकी जानकारी की गोपनीयता', '3. Your information stays private')}
             </h3>
             <p style={{ fontSize: '0.9rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'सेवा पूर्ण होने की पुष्टि रोगी के 6-अंकीय OTP से होती है। सर्वर पर चुनिंदा संवेदनशील बुकिंग और पार्टनर विवरण AES-256-GCM से एन्क्रिप्ट किए जाते हैं; सेवा के लिए डेटा साझाकरण अलग स्पष्ट सहमति पर आधारित है।',
-                'Service completion uses a patient-held 6-digit OTP. Selected sensitive booking and partner fields are encrypted at rest using AES-256-GCM; service-related data sharing requires explicit purpose-specific consent.'
+                'आपकी स्वास्थ्य जानकारी तक पहुँच सीमित रखी जाती है और सेवा के लिए आवश्यक जानकारी ही उचित सहमति के आधार पर साझा की जाती है।',
+                'Access to your health information is restricted. Only information needed to provide a service is shared with the appropriate consent.'
               )}
             </p>
           </div>
@@ -390,7 +424,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
       <section
         aria-labelledby="android-apk-heading"
-        className="card"
+        className="card home-android"
         style={{
           marginTop: '1.5rem',
           border: '1.5px solid var(--nitya-deep-emerald)',
@@ -410,8 +444,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </h2>
             <p style={{ fontSize: '0.92rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'वेबसाइट (NityaAyu.co.in) और AYUVDWAR Android ऐप एक ही क्लिनिकल बैकएंड सर्वर और डेटाबेस से जुड़कर काम करते हैं। Android ऐप की लॉगिन स्क्रीन पर "Server Connection" में अपना बैकएंड URL सेट करके आप एक ही रोगी, स्टाफ़ या पार्टनर खाते से वेबसाइट और ऐप दोनों पर बुकिंग, मेडिकल रिकॉर्ड और लैब रिपोर्ट एक्सेस कर सकते हैं।',
-                'The Website (NityaAyu.co.in) and AYUVDWAR Android App operate on the same clinical backend server and database. By configuring your backend server URL under "Server Connection" on the Android app sign-in screen, you can use the same Patient, Staff, or Partner account across both the Website and Android App for bookings, medical records, and lab reports.'
+                'AYUVDWAR Android ऐप से भी अपनी बुकिंग और स्वास्थ्य रिकॉर्ड देख सकते हैं। ऐप डाउनलोड लिंक उपलब्ध होने पर यहाँ प्रकाशित किया जाएगा।',
+                'Use the AYUVDWAR Android app to access your bookings and health records. The official download link will be published here when available.'
               )}
             </p>
             {import.meta.env.VITE_ANDROID_APK_SHA256 && (
@@ -448,7 +482,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
       <section
         aria-labelledby="google-maps-hub-heading"
-        className="card"
+        className="card home-maps"
         style={{
           marginTop: '1.5rem',
           backgroundColor: '#ffffff',
