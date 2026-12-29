@@ -1383,6 +1383,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
       val loginDemoCallbackCount = java.util.concurrent.atomic.AtomicInteger(0)
       val verifiedCallbackCount = java.util.concurrent.atomic.AtomicInteger(0)
+      val rejectedSessionHandoffCount = java.util.concurrent.atomic.AtomicInteger(0)
       var currentModeIsRelease by androidx.compose.runtime.mutableStateOf(false)
 
       composeTestRule.setContent {
@@ -1397,12 +1398,17 @@ class NityaAyuSecurityAndPersistenceTest {
               }
             },
             onPatientBackendSessionVerified = { verifiedSession ->
-              verifiedCallbackCount.incrementAndGet()
-              kotlinx.coroutines.runBlocking {
-                if (!currentModeIsRelease) {
+              // Count only after the coordinator has completed the authoritative session handoff.
+              // Incrementing before runBlocking allowed the test thread to observe a stale scoped ID.
+              val accepted = if (!currentModeIsRelease) {
+                kotlinx.coroutines.runBlocking {
                   debugCoordinator.onVerifiedPatientSessionHandoff(verifiedSession)
                 }
+              } else {
+                true
               }
+              if (!accepted) rejectedSessionHandoffCount.incrementAndGet()
+              verifiedCallbackCount.incrementAndGet()
             },
             onStaffLoginSuccess = { _, _ -> },
             onExploreGuest = {},
@@ -1443,6 +1449,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
       assertEquals("onPatientBackendSessionVerified must be called exactly once on Real Login", 1, verifiedCallbackCount.get())
       assertEquals("onPatientLoginSuccess (demo callback) must NEVER be called on Real Backend Login", 0, loginDemoCallbackCount.get())
+      assertEquals("Verified Login handoff must be accepted", 0, rejectedSessionHandoffCount.get())
       assertEquals(
         "Session state in Debug build must remain SERVER_AUTHENTICATED and never be overwritten by LOCAL_DEBUG_DEMO",
         com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED,
@@ -1483,6 +1490,7 @@ class NityaAyuSecurityAndPersistenceTest {
 
       assertEquals("onPatientBackendSessionVerified must be called on Real Signup", 2, verifiedCallbackCount.get())
       assertEquals("onPatientLoginSuccess (demo callback) must NEVER be called on Real Signup", 0, loginDemoCallbackCount.get())
+      assertEquals("Verified Signup handoff must be accepted", 0, rejectedSessionHandoffCount.get())
       assertEquals(
         "Session state after Real Signup must remain SERVER_AUTHENTICATED",
         com.example.data.remote.AppSessionState.SERVER_AUTHENTICATED,
