@@ -80,16 +80,6 @@ export class CashfreePaymentService {
       fail('A valid payment idempotency key is required.', 400, ErrorCodes.VALIDATION_ERROR);
     }
 
-    const existing = await prisma.cashfreePaymentOrder.findUnique({
-      where: { idempotencyKey },
-    });
-    if (existing) {
-      if (existing.bookingId !== bookingId) {
-        fail('Payment idempotency key is already associated with another booking.', 409, ErrorCodes.CONFLICT);
-      }
-      return this.toPatientCheckoutResponse(existing);
-    }
-
     const booking = await prisma.marketplaceBooking.findUnique({
       where: { id: bookingId },
       include: { bookedByUser: { select: { id: true, mobile: true, fullName: true } } },
@@ -100,6 +90,21 @@ export class CashfreePaymentService {
     if (booking.bookedByUserId !== actor.userId) {
       fail('Only the patient who owns this booking can start its checkout.', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
     }
+
+    const existing = await prisma.cashfreePaymentOrder.findUnique({
+      where: { idempotencyKey },
+    });
+    if (existing) {
+      if (
+        existing.bookingId !== bookingId ||
+        existing.amountPaise !== booking.grossTotalAmountPaise ||
+        existing.environment !== 'test'
+      ) {
+        fail('Payment idempotency key is already associated with a different checkout.', 409, ErrorCodes.CONFLICT);
+      }
+      return this.toPatientCheckoutResponse(existing);
+    }
+
     if (booking.bookingStatus !== 'PENDING_PAYMENT' || booking.paymentStatus !== 'UNPAID') {
       fail('This booking is not awaiting payment.', 409, ErrorCodes.CONFLICT);
     }
@@ -109,7 +114,7 @@ export class CashfreePaymentService {
     if (!Number.isSafeInteger(booking.grossTotalAmountPaise) || booking.grossTotalAmountPaise <= 0) {
       fail('Booking amount is invalid. Checkout cannot continue.', 409, ErrorCodes.CONFLICT);
     }
-    if (!/^\+?[1-9][0-9]{9,14}$/.test(booking.bookedByUser.mobile)) {
+    if (!/^\\+?[1-9][0-9]{9,14}$/.test(booking.bookedByUser.mobile)) {
       fail('A valid patient phone number is required for Cashfree checkout.', 400, ErrorCodes.VALIDATION_ERROR);
     }
 
@@ -164,7 +169,7 @@ export class CashfreePaymentService {
         paymentSessionId,
         amountPaise: booking.grossTotalAmountPaise,
         currency: 'INR',
-        status: typeof providerOrder.order_status === 'string' ? providerOrder.order_status : 'CREATED',
+        status: 'CREATED',
         expiresAt,
       },
     });
