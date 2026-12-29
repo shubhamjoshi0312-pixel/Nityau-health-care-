@@ -169,18 +169,13 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       .set('Cookie', adminSession.cookieHeader);
     assert.equal(missingOriginNoCsrfRes.status, 403, 'Missing Origin and CSRF token must reject mutation');
 
-    const missingOriginWithCsrfRes = await request(app)
+    // A valid CSRF token permits the Origin-less request; this request performs logout
+    // and revokes the session, so do not reuse the same token for a second logout request.
+    const logoutRes = await request(app)
       .post('/api/v1/auth/logout')
       .set('Cookie', adminSession.cookieHeader)
       .set(CSRF_HEADER_NAME, adminSession.csrfToken);
-    assert.equal(missingOriginWithCsrfRes.status, 200, 'Missing Origin may proceed only with valid double-submit CSRF');
-
-    const logoutRes = await request(app)
-      .post('/api/v1/auth/logout')
-      .set('Origin', websiteOrigin)
-      .set('Cookie', adminSession.cookieHeader)
-      .set(CSRF_HEADER_NAME, csrfRes.body.data.csrfToken);
-    assert.equal(logoutRes.status, 200);
+    assert.equal(logoutRes.status, 200, 'Missing Origin may proceed only with valid double-submit CSRF');
     const clearedCookies = logoutRes.headers['set-cookie'] as unknown as string[];
     assert.ok(
       Array.isArray(clearedCookies) &&
