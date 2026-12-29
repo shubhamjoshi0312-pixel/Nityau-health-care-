@@ -348,11 +348,11 @@ export class CashfreePaymentService {
       : new Date();
     const payloadSha256 = createHash('sha256').update(params.rawBodyBuffer).digest('hex');
 
-    await runSerializableTransaction(async (tx) => {
+    const reconciliationStatus = await runSerializableTransaction(async (tx) => {
       const replay = await tx.paymentLedgerEntry.findUnique({
         where: { gatewayReference: `CASHFREE:${paymentId}` },
       });
-      if (replay) return;
+      if (replay) return 'PAID_VERIFIED';
 
       const lockedBooking = await tx.marketplaceBooking.findUnique({ where: { id: order.bookingId } });
       if (!lockedBooking || lockedBooking.grossTotalAmountPaise !== order.amountPaise) {
@@ -431,7 +431,7 @@ export class CashfreePaymentService {
             refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED,
           },
         });
-        return;
+        return 'REFUND_PENDING';
       }
 
       await tx.marketplaceBooking.update({
@@ -460,9 +460,14 @@ export class CashfreePaymentService {
           },
         });
       }
+      return 'PAID_VERIFIED';
     });
 
-    return { deduplicatedReplay: false, orderId, paymentStatus: 'PAID_VERIFIED' };
+    return {
+      deduplicatedReplay: reconciliationStatus === 'PAID_VERIFIED' && Boolean(await prisma.paymentLedgerEntry.findUnique({ where: { gatewayReference: `CASHFREE:${paymentId}` } })),
+      orderId,
+      paymentStatus: reconciliationStatus || 'PAID_VERIFIED',
+    };
   }
 
   private toPatientCheckoutResponse(order: {
