@@ -97,7 +97,7 @@ export function shouldExpireUnpaidConsultation(
 }
 
 const availabilityInput = z.object({
-  status: z.enum(['ONLINE', 'OFFLINE']),
+  status: z.enum(['ONLINE', 'BUSY', 'OFFLINE']),
 }).strict();
 
 const feesInput = z.object({
@@ -171,7 +171,7 @@ doctorConsultationsRouter.get(
             city: profile.serviceCity,
             videoFeePaise: profile.consultationSettings.videoFeePaise,
             audioFeePaise: profile.consultationSettings.audioFeePaise,
-            availability: isOnline ? 'ONLINE' : live?.status === 'BUSY' ? 'BUSY' : 'OFFLINE',
+            availability: isOnline ? 'ONLINE' : live?.status === 'BUSY' && live.lastHeartbeatAt && new Date(live.lastHeartbeatAt).getTime() >= heartbeatCutoff.getTime() ? 'BUSY' : 'OFFLINE',
             canAcceptLiveCalls: isOnline,
           };
         });
@@ -217,7 +217,7 @@ doctorConsultationsRouter.get(
         city: profile.serviceCity,
         videoFeePaise: profile.consultationSettings.videoFeePaise,
         audioFeePaise: profile.consultationSettings.audioFeePaise,
-        availability: isOnline ? 'ONLINE' : live?.status === 'BUSY' ? 'BUSY' : 'OFFLINE',
+        availability: isOnline ? 'ONLINE' : live?.status === 'BUSY' && live.lastHeartbeatAt && Date.now() - new Date(live.lastHeartbeatAt).getTime() < 60_000 ? 'BUSY' : 'OFFLINE',
         canAcceptLiveCalls: isOnline,
       }, 200);
     } catch (err) {
@@ -824,7 +824,7 @@ doctorConsultationsRouter.patch(
     try {
       const parsed = availabilityInput.safeParse(req.body);
       if (!parsed.success) {
-        throw AppError.validation('Choose ONLINE or OFFLINE. BUSY is controlled by the consultation service.', parsed.error.issues);
+        throw AppError.validation('Choose ONLINE, BUSY, or OFFLINE.', parsed.error.issues);
       }
       const profile = await getVerifiedDoctorProfile(req.user!.id);
       const settings = await delegate(prisma.doctorConsultationSettings, 'doctorConsultationSettings').findUnique({
@@ -840,25 +840,25 @@ doctorConsultationsRouter.patch(
           status: { in: ['PAYMENT_AUTHORIZED', 'RINGING', 'ACCEPTED', 'CONNECTING', 'IN_PROGRESS'] },
         },
       });
-      if (activeCount > 0) {
-        throw AppError.conflict('A consultation is active. Finish it before changing live availability.');
+      if (activeCount > 0 && parsed.data.status !== 'BUSY') {
+        throw AppError.conflict('An active consultation is in progress. Availability will remain BUSY until it ends.');
       }
 
       const now = new Date();
-      const status = parsed.data.status === 'ONLINE' ? 'ONLINE' : 'OFFLINE';
+      const status = parsed.data.status;
       const availability = await delegate(prisma.doctorLiveAvailability, 'doctorLiveAvailability').upsert({
         where: { doctorProfileId: profile.id },
         create: {
           doctorProfileId: profile.id,
           status,
           acceptingCalls: status === 'ONLINE',
-          lastHeartbeatAt: status === 'ONLINE' ? now : null,
+          lastHeartbeatAt: status === 'OFFLINE' ? null : now,
           statusChangedAt: now,
         },
         update: {
           status,
           acceptingCalls: status === 'ONLINE',
-          lastHeartbeatAt: status === 'ONLINE' ? now : null,
+          lastHeartbeatAt: status === 'OFFLINE' ? null : now,
           statusChangedAt: now,
         },
       });
