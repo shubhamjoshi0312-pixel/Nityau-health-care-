@@ -21,6 +21,11 @@ function fail(message: string, statusCode = 503, code = ErrorCodes.SERVICE_UNAVA
   throw new AppError(message, statusCode, code);
 }
 
+function stableCashfreeIdempotencyUuid(idempotencyKey: string): string {
+  const hex = createHash('sha256').update(`AYUVDWAR:CASHFREE:IDEMPOTENCY:${idempotencyKey}`).digest('hex').slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 function stableCashfreeOrderId(bookingId: string, idempotencyKey: string): string {
   const digest = createHash('sha256')
     .update(`AYUVDWAR:CASHFREE:TEST:${bookingId}:${idempotencyKey}`)
@@ -44,11 +49,15 @@ function getTestCredentials() {
   }
 
   const returnUrl = (process.env.CASHFREE_RETURN_URL || '').trim();
+  const notifyUrl = (process.env.CASHFREE_NOTIFY_URL || '').trim();
   if (!returnUrl || !/^https:\/\//i.test(returnUrl)) {
     fail('A verified HTTPS CASHFREE_RETURN_URL must be configured before checkout can start.');
   }
+  if (!notifyUrl || !/^https:\/\//i.test(notifyUrl)) {
+    fail('A verified HTTPS CASHFREE_NOTIFY_URL must be configured before checkout can start.');
+  }
 
-  return { clientId, clientSecret, returnUrl };
+  return { clientId, clientSecret, returnUrl, notifyUrl };
 }
 
 async function cashfreeRequest(path: string, init: RequestInit = {}) {
@@ -129,7 +138,7 @@ export class CashfreePaymentService {
       fail('A valid patient phone number is required for Cashfree checkout.', 400, ErrorCodes.VALIDATION_ERROR);
     }
 
-    const { returnUrl } = getTestCredentials();
+    const { returnUrl, notifyUrl } = getTestCredentials();
     const cfOrderId = stableCashfreeOrderId(booking.id, idempotencyKey);
     const amount = (booking.grossTotalAmountPaise / 100).toFixed(2);
     const orderPayload: Record<string, unknown> = {
@@ -144,6 +153,7 @@ export class CashfreePaymentService {
           : {}),
       },
       order_meta: {
+        notify_url: notifyUrl,
         return_url: returnUrl.includes('?')
           ? `${returnUrl}&order_id={order_id}`
           : `${returnUrl}?order_id={order_id}`,
@@ -155,7 +165,7 @@ export class CashfreePaymentService {
     const providerOrder = await cashfreeRequest('/orders', {
       method: 'POST',
       headers: {
-        'x-idempotency-key': createHash('sha256').update(idempotencyKey).digest('hex'),
+        'x-idempotency-key': stableCashfreeIdempotencyUuid(idempotencyKey),
       },
       body: JSON.stringify(orderPayload),
     });
