@@ -43,9 +43,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const current = await authApi.getCurrentUser();
       setUser(current);
-    } catch {
-      clearInMemorySession();
-      setUser(null);
+    } catch (error) {
+      // A transient network failure must not turn a still-valid cookie session into a local logout.
+      if (error instanceof ApiClientError && error.statusCode === 401) {
+        clearInMemorySession();
+        setUser(null);
+      }
     }
   }, []);
 
@@ -91,13 +94,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async (): Promise<void> => {
-    try {
-      await authApi.logout();
-    } finally {
-      // Always reflect the local signed-out state, even when the network is unavailable.
-      clearInMemorySession();
-      setUser(null);
-    }
+    // Only clear the visible user after the server confirms logout. If the request fails,
+    // the HttpOnly cookie may still be valid; keep the UI signed in and let the caller show the error.
+    await authApi.logout();
+    clearInMemorySession();
+    setUser(null);
   };
 
   return (
