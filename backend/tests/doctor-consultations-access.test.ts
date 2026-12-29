@@ -215,6 +215,20 @@ describe('Doctor live consultation access boundaries', () => {
     assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
   });
 
+  test('completed consultation worklist rejects unauthenticated requests', async () => {
+    const response = await request(app).get('/api/v1/doctors/me/consultations/completed');
+    assert.strictEqual(response.status, 401);
+    assert.strictEqual(response.body.error.code, 'UNAUTHORIZED');
+  });
+
+  test('completed consultation worklist is restricted to doctor accounts', async () => {
+    const response = await request(app)
+      .get('/api/v1/doctors/me/consultations/completed')
+      .set('Authorization', `Bearer ${patientToken}`);
+    assert.strictEqual(response.status, 403);
+    assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+  });
+
   test('incoming consultation list rejects unauthenticated requests', async () => {
     const response = await request(app).get('/api/v1/doctors/me/consultations/incoming');
     assert.strictEqual(response.status, 401);
