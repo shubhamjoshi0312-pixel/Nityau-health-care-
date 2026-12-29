@@ -58,6 +58,34 @@ class BackendDoctorConsultationsRepositoryContractTest {
   }
 
   @Test
+  fun `doctor notification parser keeps safe fields and drops malformed rows`() {
+    val parsed = parseDoctorNotifications(
+      JSONObject().put("unreadCount", 2).put("items", org.json.JSONArray()
+        .put(JSONObject()
+          .put("id", "notification-1")
+          .put("type", "CONSULTATION_COMPLETED")
+          .put("titleHi", "परामर्श पूरा")
+          .put("titleEn", "Consultation completed")
+          .put("bodyHi", "आपका परामर्श पूरा हुआ।")
+          .put("bodyEn", "Your consultation is complete.")
+          .put("createdAt", "2026-12-30T00:00:00.000Z"))
+        .put(JSONObject().put("id", "")))
+    )
+    assertTrue(parsed.items.size == 1)
+    assertTrue(parsed.items.single().id == "notification-1")
+    assertTrue(parsed.items.single().titleEn == "Consultation completed")
+    assertTrue(parsed.items.single().readAt == null)
+    assertTrue(parsed.unreadCount == 2)
+  }
+
+  @Test
+  fun `doctor notification parser safely defaults missing fields and clamps unread count`() {
+    val parsed = parseDoctorNotifications(JSONObject().put("unreadCount", -4))
+    assertTrue(parsed.items.isEmpty())
+    assertTrue(parsed.unreadCount == 0)
+  }
+
+  @Test
   fun `doctor active consultation parser rejects malformed or non-active rows`() {
     val parsed = parseDoctorActiveConsultations(
       JSONObject().put("items", org.json.JSONArray()
