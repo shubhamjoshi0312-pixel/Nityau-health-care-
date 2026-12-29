@@ -1,7 +1,17 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import {
+  MarketplacePaymentStatus,
+  MarketplaceRefundStatus,
+  MarketplaceSettlementStatus,
+  PaymentChannelType,
+  PaymentLedgerEntryType,
+  PaymentVerificationStatus,
+  RefundAllocationMode,
+} from '@prisma/client';
 import { AppError } from '../../common/errors/app-error.js';
 import { ErrorCodes } from '../../common/errors/error-codes.js';
-import { prisma } from '../../database/prisma.js';
+import { prisma, runSerializableTransaction } from '../../database/prisma.js';
+import { SLOT_RELEASE_TERMINAL_STATUSES } from './marketplace.types.js';
 
 const CASHFREE_TEST_BASE_URL = 'https://sandbox.cashfree.com/pg';
 const CASHFREE_API_VERSION = '2025-01-01';
@@ -175,6 +185,207 @@ export class CashfreePaymentService {
     });
 
     return this.toPatientCheckoutResponse(created);
+  }
+
+  async processCashfreeWebhook(params: {
+    rawBodyBuffer: Buffer;
+    signatureHeader: string;
+    timestampHeader: string;
+    parsedPayload: unknown;
+  }) {
+    const { clientSecret } = getTestCredentials();
+    if (!params.rawBodyBuffer?.length || !params.signatureHeader || !params.timestampHeader) {
+      fail('Cashfree webhook signature headers or raw body are missing.', 401, ErrorCodes.UNAUTHORIZED);
+    }
+
+    const expectedSignature = createHmac('sha256', clientSecret)
+      .update(params.timestampHeader + '.' + params.rawBodyBuffer.toString('utf8'), 'utf8')
+      .digest('base64');
+    const received = Buffer.from(params.signatureHeader, 'base64');
+    const expected = Buffer.from(expectedSignature, 'base64');
+    if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
+      fail('Cashfree webhook signature verification failed.', 401, ErrorCodes.UNAUTHORIZED);
+    }
+
+    const payload = params.parsedPayload as {
+      type?: unknown;
+      data?: {
+        order?: { order_id?: unknown; order_amount?: unknown; order_currency?: unknown };
+        payment?: { cf_payment_id?: unknown; payment_status?: unknown; payment_amount?: unknown; payment_currency?: unknown };
+      };
+    };
+    const orderId = typeof payload?.data?.order?.order_id === 'string'
+      ? payload.data.order.order_id
+      : '';
+    const paymentId = payload?.data?.payment?.cf_payment_id === undefined
+      ? ''
+      : String(payload.data.payment.cf_payment_id);
+    const paymentStatus = typeof payload?.data?.payment?.payment_status === 'string'
+      ? payload.data.payment.payment_status.toUpperCase()
+      : '';
+    const eventType = typeof payload?.type === 'string' ? payload.type : 'UNKNOWN';
+    if (!orderId || !paymentId) {
+      fail('Cashfree webhook is missing the order or payment identifier.', 400, ErrorCodes.VALIDATION_ERROR);
+    }
+
+    const order = await prisma.cashfreePaymentOrder.findUnique({ where: { cfOrderId: orderId } });
+    if (!order || order.environment !== 'test') {
+      fail('Cashfree order was not found in the active Sandbox environment.', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    // A signed notification is a trigger, not the source of truth. Confirm the order
+    // and exact successful payment directly against Cashfree before crediting AYUVDWAR.
+    const providerOrder = await cashfreeRequest(`/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
+    const providerPayments = await cashfreeRequest(
+      `/orders/${encodeURIComponent(orderId)}/payments`,
+      { method: 'GET' }
+    );
+    const paymentRows = Array.isArray(providerPayments)
+      ? providerPayments
+      : Array.isArray((providerPayments as any).payments)
+        ? (providerPayments as any).payments
+        : [];
+    const verifiedPayment = paymentRows.find((row: any) =>
+      String(row?.cf_payment_id ?? '') === paymentId &&
+      String(row?.payment_status ?? '').toUpperCase() === 'SUCCESS'
+    );
+    const orderAmountPaise = Math.round(Number(providerOrder.order_amount) * 100);
+    const paymentAmountPaise = Math.round(Number(verifiedPayment?.payment_amount) * 100);
+    const webhookAmountPaise = Math.round(Number(payload.data?.payment?.payment_amount) * 100);
+
+    if (
+      String(providerOrder.order_status ?? '').toUpperCase() !== 'PAID' ||
+      !verifiedPayment ||
+      orderAmountPaise !== order.amountPaise ||
+      paymentAmountPaise !== order.amountPaise ||
+      webhookAmountPaise !== order.amountPaise ||
+      String(providerOrder.order_currency ?? '').toUpperCase() !== 'INR'
+    ) {
+      fail('Cashfree payment could not be independently verified against the stored booking amount.', 409, ErrorCodes.CONFLICT);
+    }
+
+    const existingLedger = await prisma.paymentLedgerEntry.findUnique({
+      where: { gatewayReference: `CASHFREE:${paymentId}` },
+    });
+    if (existingLedger) {
+      return { deduplicatedReplay: true, orderId, paymentStatus: 'PAID_VERIFIED' };
+    }
+
+    const booking = await prisma.marketplaceBooking.findUnique({ where: { id: order.bookingId } });
+    if (!booking || booking.grossTotalAmountPaise !== order.amountPaise) {
+      fail('Cashfree payment does not match the current booking amount.', 409, ErrorCodes.CONFLICT);
+    }
+
+    const eventTimeMs = Number(params.timestampHeader);
+    const eventTimestamp = Number.isFinite(eventTimeMs) && eventTimeMs > 0
+      ? new Date(eventTimeMs)
+      : new Date();
+    const payloadSha256 = createHash('sha256').update(params.rawBodyBuffer).digest('hex');
+
+    await runSerializableTransaction(async (tx) => {
+      const replay = await tx.paymentLedgerEntry.findUnique({
+        where: { gatewayReference: `CASHFREE:${paymentId}` },
+      });
+      if (replay) return;
+
+      const lockedBooking = await tx.marketplaceBooking.findUnique({ where: { id: order.bookingId } });
+      if (!lockedBooking || lockedBooking.grossTotalAmountPaise !== order.amountPaise) {
+        throw new AppError('Booking changed while Cashfree payment was being reconciled.', 409, ErrorCodes.CONFLICT);
+      }
+
+      const ledgerEntry = await tx.paymentLedgerEntry.create({
+        data: {
+          bookingId: lockedBooking.id,
+          idempotencyKey: `cashfree-payment:${paymentId}`,
+          entryType: PaymentLedgerEntryType.COLLECTION_CREDIT,
+          amountPaise: order.amountPaise,
+          channelType: PaymentChannelType.GATEWAY_WEBHOOK,
+          externalReferenceUtr: null,
+          gatewayReference: `CASHFREE:${paymentId}`,
+          gatewayEventId: `CASHFREE:${paymentId}`,
+          gatewaySignatureVerified: true,
+          verificationStatus: PaymentVerificationStatus.VERIFIED,
+          submittedByUserId: lockedBooking.bookedByUserId,
+          verifiedAt: new Date(),
+        },
+      });
+
+      await tx.paymentWebhookEventReceipt.create({
+        data: {
+          providerCode: 'CASHFREE',
+          providerEventId: paymentId,
+          providerMerchantId: order.cfOrderId,
+          eventType,
+          bookingId: lockedBooking.id,
+          paymentLedgerEntryId: ledgerEntry.id,
+          rawTimestampHeader: params.timestampHeader,
+          eventTimestamp,
+          payloadSha256,
+          signatureVerified: true,
+        },
+      });
+
+      await tx.cashfreePaymentOrder.update({
+        where: { id: order.id },
+        data: {
+          status: 'PAID',
+          cfPaymentId: paymentId,
+          cfPaymentStatus: paymentStatus || 'SUCCESS',
+          lastVerifiedAt: new Date(),
+        },
+      });
+
+      if (SLOT_RELEASE_TERMINAL_STATUSES.has(lockedBooking.bookingStatus as any)) {
+        await tx.marketplaceBooking.update({
+          where: { id: lockedBooking.id },
+          data: {
+            paymentStatus: MarketplacePaymentStatus.REFUND_PENDING,
+            refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED,
+          },
+        });
+        await tx.refundRequest.create({
+          data: {
+            bookingId: lockedBooking.id,
+            idempotencyKey: `cashfree-late-payment-refund:${paymentId}`,
+            requestedByUserId: lockedBooking.bookedByUserId,
+            allocationMode: RefundAllocationMode.PROPORTIONAL,
+            requestedAmountPaise: order.amountPaise,
+            reason: 'Cashfree payment was verified after the booking entered a terminal state; manual refund review is required.',
+            refundStatus: MarketplaceRefundStatus.REFUND_REQUESTED,
+          },
+        });
+        return;
+      }
+
+      await tx.marketplaceBooking.update({
+        where: { id: lockedBooking.id },
+        data: {
+          bookingStatus: 'CONFIRMED',
+          paymentStatus: MarketplacePaymentStatus.PAID_VERIFIED,
+          settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
+        },
+      });
+
+      const settlementExists = await tx.partnerSettlementLedger.findUnique({
+        where: { bookingId: lockedBooking.id },
+      });
+      if (!settlementExists) {
+        await tx.partnerSettlementLedger.create({
+          data: {
+            bookingId: lockedBooking.id,
+            partnerProfileId: lockedBooking.partnerProfileId,
+            grossBookingAmountPaise: lockedBooking.grossTotalAmountPaise,
+            platformCommissionPaise: lockedBooking.platformCommissionPaise,
+            initialPartnerPayablePaise: lockedBooking.partnerNetPayablePaise,
+            refundDeductionPaise: 0,
+            finalPartnerPayablePaise: lockedBooking.partnerNetPayablePaise,
+            settlementStatus: MarketplaceSettlementStatus.HELD_IN_ESCROW,
+          },
+        });
+      }
+    });
+
+    return { deduplicatedReplay: false, orderId, paymentStatus: 'PAID_VERIFIED' };
   }
 
   private toPatientCheckoutResponse(order: {
