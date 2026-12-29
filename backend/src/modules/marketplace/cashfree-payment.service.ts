@@ -133,10 +133,6 @@ export class CashfreePaymentService {
       fail('A valid payment idempotency key is required.', 400, ErrorCodes.VALIDATION_ERROR);
     }
 
-    // Canonical server-side key survives browser/app retries that generate a new request key.
-    // Booking payment expiry is the boundary; a new booking gets a new provider identity.
-    let checkoutIdempotencyKey = '';
-
     const booking = await prisma.marketplaceBooking.findUnique({
       where: { id: bookingId },
       include: { bookedByUser: { select: { id: true, mobile: true, fullName: true } } },
@@ -148,7 +144,9 @@ export class CashfreePaymentService {
       fail('Only the patient who owns this booking can start its checkout.', 403, ErrorCodes.INSUFFICIENT_PERMISSIONS);
     }
 
-    checkoutIdempotencyKey = stableCashfreeBookingIdempotencyKey(booking.id);
+    // Canonical server-side key survives browser/app retries that generate a new request key.
+    // Booking payment expiry is the boundary; a new booking gets a new provider identity.
+    const checkoutIdempotencyKey = stableCashfreeBookingIdempotencyKey(booking.id);
 
     if (booking.bookingStatus !== 'PENDING_PAYMENT' || booking.paymentStatus !== 'UNPAID') {
       fail('This booking is not awaiting payment.', 409, ErrorCodes.CONFLICT);
