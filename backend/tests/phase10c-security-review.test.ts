@@ -149,6 +149,32 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     } as any;
     assert.equal(verifySameOriginHeader(missingOriginRequest, 0), true);
 
+    // Cookie-authenticated mutations must reject missing and mismatched CSRF tokens.
+    const missingCsrfRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Origin', websiteOrigin)
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(missingCsrfRes.status, 403, 'Missing CSRF header must reject cookie-authenticated mutation');
+
+    const mismatchedCsrfRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Origin', websiteOrigin)
+      .set('Cookie', adminSession.cookieHeader)
+      .set(CSRF_HEADER_NAME, 'a'.repeat(64));
+    assert.equal(mismatchedCsrfRes.status, 403, 'Mismatched CSRF header must reject cookie-authenticated mutation');
+
+    // Missing Origin/Referer may pass the origin helper, but must not bypass double-submit CSRF.
+    const missingOriginNoCsrfRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(missingOriginNoCsrfRes.status, 403, 'Missing Origin and CSRF token must reject mutation');
+
+    const missingOriginWithCsrfRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Cookie', adminSession.cookieHeader)
+      .set(CSRF_HEADER_NAME, adminSession.csrfToken);
+    assert.equal(missingOriginWithCsrfRes.status, 200, 'Missing Origin may proceed only with valid double-submit CSRF');
+
     const logoutRes = await request(app)
       .post('/api/v1/auth/logout')
       .set('Origin', websiteOrigin)
