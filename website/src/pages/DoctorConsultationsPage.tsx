@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -28,6 +28,7 @@ export const DoctorConsultationsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [availabilityFilter, setAvailabilityFilter] = useState<'ALL' | 'ONLINE' | 'BUSY' | 'OFFLINE'>('ALL');
+  const hasLoadedDoctors = useRef(false);
 
   const filteredDoctors = doctors
     .filter((doctor) => {
@@ -42,15 +43,23 @@ export const DoctorConsultationsPage: React.FC = () => {
     });
 
   const loadDoctors = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const response = await apiRequest<DoctorListResponse>('/doctors', { method: 'GET' });
       setDoctors(Array.isArray(response.items) ? response.items : []);
+      hasLoadedDoctors.current = true;
+      setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('डॉक्टरों की सूची अभी उपलब्ध नहीं है।', 'The doctor list is not available right now.'));
+      // A background refresh must not hide the last known-good doctor directory
+      // or replace it with a transient network error.
+      if (!silent || !hasLoadedDoctors.current) {
+        setError(cause instanceof Error ? cause.message : t('डॉक्टरों की सूची अभी उपलब्ध नहीं है।', 'The doctor list is not available right now.'));
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [language]);
 
