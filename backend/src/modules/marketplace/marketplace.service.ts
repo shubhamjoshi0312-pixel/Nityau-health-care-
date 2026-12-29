@@ -2490,20 +2490,15 @@ export class MarketplaceService {
     });
     const clinicalReviewByCode = new Map(clinicalReviews.map((review) => [review.testCode.toUpperCase(), review]));
 
+    // Keep the base sanitized partner profile private. A partner may publish both
+    // clinic and home-visit services, so location exposure must be decided per service
+    // below rather than globally per partner.
     const sanitizedPartnerMap = new Map<string, Record<string, any>>();
     for (const [partnerId, partner] of partnerMap.entries()) {
-      const sanitizedPartner = this.sanitizePartnerProfile(partner, UserRole.PATIENT);
-      const exposesPatientVisitLocation = approvedServices.some(
-        (service) =>
-          service.partnerProfileId === partnerId &&
-          (service.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY ||
-            service.centerVisitAvailable === true)
+      sanitizedPartnerMap.set(
+        partnerId,
+        this.sanitizePartnerProfile(partner, UserRole.PATIENT)
       );
-      if (!exposesPatientVisitLocation) {
-        // A partner's private clinic address is not part of a home-visit/teleconsult-only listing.
-        sanitizedPartner.clinicAddress = null;
-      }
-      sanitizedPartnerMap.set(partnerId, sanitizedPartner);
     }
 
     const nowMs = now.getTime();
@@ -2531,8 +2526,19 @@ export class MarketplaceService {
       }
 
       const partnerRecord = partnerMap.get(svc.partnerProfileId);
-      const sanitizedPartner = sanitizedPartnerMap.get(svc.partnerProfileId);
-      if (!sanitizedPartner) continue;
+      const baseSanitizedPartner = sanitizedPartnerMap.get(svc.partnerProfileId);
+      if (!baseSanitizedPartner) continue;
+      // Never let a clinic address leak from a sibling clinic service into a
+      // home-visit/teleconsult listing for the same partner.
+      const exposesPatientVisitLocation =
+        svc.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY ||
+        svc.centerVisitAvailable === true;
+      const sanitizedPartner = {
+        ...baseSanitizedPartner,
+        clinicAddress: exposesPatientVisitLocation
+          ? baseSanitizedPartner.clinicAddress ?? null
+          : null,
+      };
       if (
         partnerRecord?.partnerCategory === PartnerCategory.DOCTOR &&
         svc.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY &&
