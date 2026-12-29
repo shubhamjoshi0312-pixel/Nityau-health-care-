@@ -1898,15 +1898,17 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
 
       deleteMany: async (args?: { where?: Record<string, unknown> }) => {
         const store = this.marketplaceStores[table];
-        let count = 0;
-        for (const [id, item] of store.entries()) {
-          if (matchesWhereClause(item, args?.where)) {
-            this.enforceMarketplaceDeleteRestrict(table, id);
-            store.delete(id);
-            count++;
-          }
+        const matchingRows = Array.from(store.entries()).filter(([, item]) =>
+          matchesWhereClause(item, args?.where)
+        );
+        // Preflight every FK restriction before mutating, matching Prisma's atomic deleteMany behavior.
+        for (const [id] of matchingRows) {
+          this.enforceMarketplaceDeleteRestrict(table, id);
         }
-        return { count };
+        for (const [id] of matchingRows) {
+          store.delete(id);
+        }
+        return { count: matchingRows.length };
       },
 
       count: async (args?: { where?: Record<string, unknown> }) => {
