@@ -20,6 +20,15 @@ data class RemoteDoctorIncomingConsultation(
 )
 
 
+data class RemotePatientConsultationStatus(
+  val id: String,
+  val status: String,
+  val mode: String,
+  val feePaise: Int,
+  val createdAt: String,
+  val expiresAt: String?
+)
+
 data class RemoteDoctorAvailability(
   val status: String,
   val acceptingCalls: Boolean,
@@ -378,6 +387,34 @@ class BackendDoctorConsultationsRepository(
 
   private fun JSONObject.optNullableString(key: String): String? =
     optString(key).takeIf { it.isNotBlank() && it != "null" }
+
+  suspend fun listPatientConsultations(): BackendApiResult<List<RemotePatientConsultationStatus>> {
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/doctors/consultations",
+      requiresAuth = true,
+      responseParser = { json ->
+        val items = json.optJSONArray("items") ?: JSONArray()
+        (0 until items.length()).mapNotNull { index ->
+          items.optJSONObject(index)?.let { item ->
+            val id = item.optString("id")
+            val status = item.optString("status")
+            val mode = item.optString("mode")
+            if (id.isBlank() || status.isBlank() || mode !in setOf("AUDIO", "VIDEO")) null
+            else RemotePatientConsultationStatus(
+              id = id,
+              status = status,
+              mode = mode,
+              feePaise = item.optInt("feePaise", 0).coerceAtLeast(0),
+              createdAt = item.optString("createdAt"),
+              expiresAt = item.optNullableString("expiresAt")
+            )
+          }
+        }
+      }
+    )
+  }
 
   suspend fun listPublicDoctors(): BackendApiResult<List<RemoteDoctorDirectoryItem>> =
     backendClient.executeJsonRequest(
