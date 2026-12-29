@@ -14,6 +14,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +51,14 @@ fun PatientDoctorDirectorySection(
   var doctors by remember { mutableStateOf<List<RemoteDoctorDirectoryItem>>(emptyList()) }
   var loading by remember { mutableStateOf(true) }
   var error by remember { mutableStateOf<String?>(null) }
+  var searchQuery by remember { mutableStateOf("") }
+  val visibleDoctors = doctors
+    .filter { doctor ->
+      val query = searchQuery.trim().lowercase(Locale.ROOT)
+      query.isEmpty() || listOfNotNull(doctor.displayName, doctor.qualification, doctor.city, doctor.registrationAuthority)
+        .any { it.lowercase(Locale.ROOT).contains(query) }
+    }
+    .sortedWith(compareBy<RemoteDoctorDirectoryItem> { when (it.availability) { "ONLINE" -> 0; "BUSY" -> 1; else -> 2 } }.thenBy { it.displayName.lowercase(Locale.ROOT) })
 
   fun loadDoctors() {
     scope.launch {
@@ -116,7 +125,17 @@ fun PatientDoctorDirectorySection(
           color = Color(0xFF52635D)
         )
       } else {
-        doctors.forEach { doctor ->
+        OutlinedTextField(
+          value = searchQuery,
+          onValueChange = { searchQuery = it },
+          modifier = Modifier.fillMaxWidth(),
+          singleLine = true,
+          label = { Text(if (isHindi) "डॉक्टर, योग्यता या शहर खोजें" else "Search doctor, qualification or city") }
+        )
+        if (visibleDoctors.isEmpty()) {
+          Text(if (isHindi) "आपकी खोज से मेल खाते डॉक्टर नहीं मिले।" else "No doctors match your search.", fontSize = 13.sp, color = Color(0xFF66736E))
+        }
+        visibleDoctors.forEach { doctor ->
           Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
