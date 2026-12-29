@@ -40,8 +40,8 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Public, read-only doctor discovery. Booking stays disabled until verified payment,
- * cancellation/refund and patient call flows are implemented end-to-end.
+ * Public doctor discovery plus the authenticated patient's consultation status inbox.
+ * New booking remains unavailable until verified payment and refund handling are enabled.
  */
 @Composable
 fun PatientDoctorDirectorySection(
