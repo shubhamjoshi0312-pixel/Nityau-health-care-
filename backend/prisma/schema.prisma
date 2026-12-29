@@ -970,7 +970,8 @@ model PaymentLedgerEntry {
   entryType                PaymentLedgerEntryType
   amountPaise              Int
   channelType              PaymentChannelType
-  externalReferenceUtr     String                      @unique
+  externalReferenceUtr     String?                     @unique
+  gatewayReference         String?                     @unique
   gatewayEventId           String?                     @unique
   gatewaySignatureVerified Boolean                     @default(false)
   verificationStatus       PaymentVerificationStatus   @default(PENDING)
