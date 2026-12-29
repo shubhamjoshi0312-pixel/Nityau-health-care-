@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import android.app.Activity
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -20,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.remote.*
 import com.example.ui.theme.*
+import com.example.ui.payment.CashfreeCheckoutActivity
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -233,6 +239,50 @@ fun PatientMarketplaceSection(
       resolvedRepository.clearMarketplaceState()
     }
   }
+  val cashfreeCheckoutLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.StartActivityForResult()
+  ) { result ->
+    val returnedBookingId = result.data?.getStringExtra(CashfreeCheckoutActivity.EXTRA_BOOKING_ID).orEmpty()
+    actionFeedbackBanner = false to (
+      if (isHindi) "पेमेंट प्रयास पूरा हुआ। AYUVDWAR सर्वर से अंतिम स्थिति जाँची जा रही है—दोबारा भुगतान न करें।"
+      else "Payment attempt returned. Checking the final status with AYUVDWAR—please do not pay again."
+    )
+    coroutineScope.launch {
+      if (returnedBookingId.isNotBlank()) {
+        repeat(6) {
+          val refreshed = resolvedRepository.listPatientBookings()
+          if (refreshed is BackendApiResult.Success) {
+            val booking = refreshed.data.firstOrNull { it.id == returnedBookingId }
+            when (booking?.paymentStatus) {
+              "PAID_VERIFIED" -> {
+                actionFeedbackBanner = true to (
+                  if (isHindi) "पेमेंट AYUVDWAR द्वारा सत्यापित हो गया है। आपकी बुकिंग कन्फर्म है।"
+                  else "Payment verified by AYUVDWAR. Your booking is confirmed."
+                )
+                loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                return@launch
+              }
+              "REFUND_PENDING" -> {
+                actionFeedbackBanner = false to (
+                  if (isHindi) "पेमेंट प्राप्त हुआ, लेकिन बुकिंग समाप्त हो चुकी थी। रिफंड समीक्षा में है।"
+                  else "Payment was received after the booking ended. A refund review is pending."
+                )
+                loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+                return@launch
+              }
+            }
+          }
+          delay(1_500)
+        }
+      }
+      actionFeedbackBanner = false to (
+        if (isHindi) "पेमेंट की स्थिति अभी अपडेट नहीं हुई है। कुछ देर बाद रीफ़्रेश करें; दोबारा भुगतान न करें।"
+        else "Payment status is not updated yet. Refresh shortly; do not make another payment."
+      )
+      loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
+    }
+  }
+
 
   Card(
     shape = RoundedCornerShape(14.dp),
@@ -1117,9 +1167,72 @@ fun PatientMarketplaceSection(
                       "Payment Status: ${booking.paymentStatus} • Refund Status: ${booking.refundStatus}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (booking.paymentStatus == "PAID") SuccessGreen else WarningAmber,
+                    color = if (booking.paymentStatus == "PAID_VERIFIED") SuccessGreen else WarningAmber,
                     modifier = Modifier.testTag("marketplace_booking_payment_status_${booking.id}")
                   )
+
+                   // Cashfree Hosted Checkout is the primary Sandbox payment path.
+                   if (booking.paymentStatus == "UNPAID" || booking.paymentStatus == "PAYMENT_REJECTED") {
+                     Button(
+                       onClick = {
+                         isSubmittingAction = true
+                         coroutineScope.launch {
+                           when (val checkoutRes = resolvedRepository.createCashfreeCheckoutOrder(booking.id)) {
+                             is BackendApiResult.Success -> {
+                               isSubmittingAction = false
+                               val checkout = checkoutRes.data
+                               if (checkout.orderId.isBlank() || checkout.paymentSessionId.isBlank() || checkout.environment != "test") {
+                                 actionFeedbackBanner = false to (
+                                   if (isHindi) "सुरक्षित Sandbox checkout session नहीं मिला। कोई पेमेंट शुरू नहीं हुआ।"
+                                   else "A valid Sandbox checkout session was not returned. No payment was started."
+                                 )
+                               } else {
+                                 val intent = Intent(context, CashfreeCheckoutActivity::class.java)
+                                   .putExtra(CashfreeCheckoutActivity.EXTRA_BOOKING_ID, booking.id)
+                                   .putExtra(CashfreeCheckoutActivity.EXTRA_ORDER_ID, checkout.orderId)
+                                   .putExtra(CashfreeCheckoutActivity.EXTRA_PAYMENT_SESSION_ID, checkout.paymentSessionId)
+                                 cashfreeCheckoutLauncher.launch(intent)
+                               }
+                             }
+                             is BackendApiResult.Unauthorized -> {
+                               isSubmittingAction = false
+                               resolvedRepository.clearMarketplaceState()
+                               onSessionExpiredOrRevoked()
+                             }
+                             is BackendApiResult.ValidationError -> {
+                               isSubmittingAction = false
+                               actionFeedbackBanner = false to (if (isHindi) checkoutRes.messageHi else checkoutRes.messageEn)
+                             }
+                             is BackendApiResult.ApiError -> {
+                               isSubmittingAction = false
+                               actionFeedbackBanner = false to (if (isHindi) checkoutRes.messageHi else checkoutRes.messageEn)
+                             }
+                             is BackendApiResult.NetworkError -> {
+                               isSubmittingAction = false
+                               actionFeedbackBanner = false to (if (isHindi) checkoutRes.messageHi else checkoutRes.messageEn)
+                             }
+                             is BackendApiResult.OfflineMode -> {
+                               isSubmittingAction = false
+                               actionFeedbackBanner = false to (if (isHindi) checkoutRes.messageHi else checkoutRes.messageEn)
+                             }
+                           }
+                         }
+                       },
+                       enabled = !isSubmittingAction,
+                       colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                       modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                         .testTag("marketplace_cashfree_checkout_btn_${booking.id}")
+                     ) {
+                       Text(
+                         if (isSubmittingAction) {
+                           if (isHindi) "सुरक्षित पेमेंट तैयार हो रहा है…" else "Preparing secure payment…"
+                         } else {
+                           if (isHindi) "Cashfree से सुरक्षित पेमेंट करें" else "Pay securely with Cashfree"
+                         },
+                         fontSize = 12.sp
+                       )
+                     }
+                   }
 
                   // Manual UTR Payment Submission (Strictly PAYMENT_PENDING_VERIFICATION until Finance Admin verifies)
                   if (
