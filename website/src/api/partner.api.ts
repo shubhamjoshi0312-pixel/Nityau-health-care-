@@ -16,7 +16,7 @@ export const partnerApi = {
     });
   },
 
-  async updateOwnProfile(input: { isAcceptingBookings?: boolean }): Promise<MarketplacePartnerSummary> {
+  async updateOwnProfile(input: { isAcceptingBookings?: boolean; clinicAddress?: string | null }): Promise<MarketplacePartnerSummary> {
     return apiRequest<MarketplacePartnerSummary>('/partner/marketplace/profile', {
       method: 'PATCH',
       body: input,
