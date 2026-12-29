@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { ServiceRouteKey } from '../i18n/translations';
@@ -23,6 +23,7 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
   const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuToggleRef = useRef<HTMLButtonElement>(null);
   const { language, setLanguage, t } = useLanguage();
 
   const cycleLanguage = () => setLanguage(language === 'HI' ? 'EN' : 'HI');
@@ -98,8 +99,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
             </div>
           </button>
 
-          <button type="button" className="ayuvdwar-menu-toggle" aria-expanded={menuOpen} aria-controls="ayuvdwar-primary-navigation" aria-label={menuOpen ? t('मेन्यू बंद करें', 'Close menu') : t('मेन्यू खोलें', 'Open menu')} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>{menuOpen ? t('बंद करें', 'Close') : t('मेन्यू', 'Menu')}</button>
-          <div id="ayuvdwar-primary-navigation" className={`ayuvdwar-nav-panel ${menuOpen ? 'is-open' : ''}`} onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false); }}>
+          <button ref={menuToggleRef} type="button" className="ayuvdwar-menu-toggle" aria-expanded={menuOpen} aria-controls="ayuvdwar-primary-navigation" aria-label={menuOpen ? t('मेन्यू बंद करें', 'Close menu') : t('मेन्यू खोलें', 'Open menu')} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>{menuOpen ? t('बंद करें', 'Close') : t('मेन्यू', 'Menu')}</button>
+          <div id="ayuvdwar-primary-navigation" className={`ayuvdwar-nav-panel ${menuOpen ? 'is-open' : ''}`} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setMenuOpen(false); menuToggleRef.current?.focus(); } }}>
           <nav className="nav-links" aria-label="Primary Navigation" onClick={() => setMenuOpen(false)}>
             <button
               type="button"
