@@ -101,7 +101,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
 
           <button ref={menuToggleRef} type="button" className="ayuvdwar-menu-toggle" aria-expanded={menuOpen} aria-controls="ayuvdwar-primary-navigation" aria-label={menuOpen ? t('मेन्यू बंद करें', 'Close menu') : t('मेन्यू खोलें', 'Open menu')} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>{menuOpen ? t('बंद करें', 'Close') : t('मेन्यू', 'Menu')}</button>
           <div id="ayuvdwar-primary-navigation" className={`ayuvdwar-nav-panel ${menuOpen ? 'is-open' : ''}`} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setMenuOpen(false); menuToggleRef.current?.focus(); } }}>
-          <nav className="nav-links" aria-label="Primary Navigation" onClick={() => setMenuOpen(false)}>
+          <nav className="nav-links" aria-label="Primary Navigation" onClick={() => { if (menuOpen) menuToggleRef.current?.focus(); setMenuOpen(false); }}>
             <button
               type="button"
               className={`nav-link-btn ${currentRoute.page === 'HOME' ? 'active' : ''}`}
