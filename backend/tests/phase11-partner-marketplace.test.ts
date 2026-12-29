@@ -2527,5 +2527,119 @@ describe('Phase 11 (Checkpoint 4.5-B1): Partner Service Marketplace Backend Suit
     assert.equal(financeOverviewRes.body.data.bookings[0].patientAddress, undefined);
     assert.equal(financeOverviewRes.body.data.bookings[0].completionOtpForPatient, undefined);
   });
+
+  it('0e. Reschedule receipt replay and cancellation are restricted to authorized booking actors', async () => {
+    const setup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      slotStartOffsetMinutes: 240,
+      slotDurationMinutes: 60,
+    });
+    const patientA = await seedPatientWithConsent('RescheduleOwner');
+    const patientB = await seedPatientWithConsent('RescheduleOther');
+
+    const targetSlotStart = new Date(setup.slotEnd.getTime() + 60 * 60 * 1000);
+    const targetSlotEnd = new Date(targetSlotStart.getTime() + 60 * 60 * 1000);
+    const targetSlot = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/partner/marketplace/availability-slots',
+      {
+        token: setup.partnerActor.token,
+        body: {
+          serviceCatalogId: setup.serviceId,
+          slotStartTime: targetSlotStart.toISOString(),
+          slotEndTime: targetSlotEnd.toISOString(),
+          maxConcurrentCapacity: 1,
+        },
+      }
+    );
+    assert.equal(targetSlot.status, 201);
+
+    const booking = await sendRequest(baseUrl, 'POST', '/api/v1/patient/marketplace/bookings', {
+      token: patientA.token,
+      body: {
+        idempotencyKey: `reschedule-auth-booking-${crypto.randomUUID()}`,
+        partnerProfileId: setup.profileId,
+        serviceCatalogId: setup.serviceId,
+        availabilitySlotId: setup.slotId,
+        patientAddress: 'Test Address, Jaipur',
+      },
+    });
+    assert.equal(booking.status, 201);
+    const bookingId = booking.body.data.id as string;
+    const rescheduleKey = `reschedule-auth-${crypto.randomUUID()}`;
+
+    const ownerReschedule = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/reschedule`,
+      {
+        token: patientA.token,
+        body: {
+          rescheduleIdempotencyKey: rescheduleKey,
+          newAvailabilitySlotId: targetSlot.body.data.id,
+          reason: 'Owner requested a different time',
+        },
+      }
+    );
+    assert.equal(ownerReschedule.status, 200);
+
+    const unauthorizedRescheduleReplay = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${bookingId}/reschedule`,
+      {
+        token: patientB.token,
+        body: {
+          rescheduleIdempotencyKey: rescheduleKey,
+          newAvailabilitySlotId: targetSlot.body.data.id,
+          reason: 'Unauthorized receipt replay',
+        },
+      }
+    );
+    assert.equal(unauthorizedRescheduleReplay.status, 403);
+
+    const cancelSetup = await seedVerifiedPartnerWithServiceAndSlot({
+      role: UserRole.DOCTOR,
+      slotStartOffsetMinutes: 360,
+      slotDurationMinutes: 60,
+    });
+    const cancelOwner = await seedPatientWithConsent('CancelOwner');
+    const cancelOther = await seedPatientWithConsent('CancelOther');
+    const cancelBooking = await sendRequest(
+      baseUrl,
+      'POST',
+      '/api/v1/patient/marketplace/bookings',
+      {
+        token: cancelOwner.token,
+        body: {
+          idempotencyKey: `cancel-auth-booking-${crypto.randomUUID()}`,
+          partnerProfileId: cancelSetup.profileId,
+          serviceCatalogId: cancelSetup.serviceId,
+          availabilitySlotId: cancelSetup.slotId,
+          patientAddress: 'Test Address, Jaipur',
+        },
+      }
+    );
+    assert.equal(cancelBooking.status, 201);
+    const cancelBookingId = cancelBooking.body.data.id as string;
+
+    const unauthorizedCancellation = await sendRequest(
+      baseUrl,
+      'POST',
+      `/api/v1/patient/marketplace/bookings/${cancelBookingId}/cancel`,
+      {
+        token: cancelOther.token,
+        body: { cancellationReason: 'Unauthorized cancellation attempt' },
+      }
+    );
+    assert.equal(unauthorizedCancellation.status, 403);
+
+    const unchangedBooking = await prisma.marketplaceBooking.findUnique({
+      where: { id: cancelBookingId },
+    });
+    assert.equal(unchangedBooking?.bookingStatus, MarketplaceBookingStatus.PENDING_PAYMENT);
+  });
+
 });
 
