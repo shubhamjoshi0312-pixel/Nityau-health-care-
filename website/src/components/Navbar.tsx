@@ -80,7 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
           <button
             type="button"
             className="brand-button"
-            onClick={() => onNavigate({ page: 'HOME' })}
+            onClick={() => { setMenuOpen(false); onNavigate({ page: 'HOME' }); }}
             aria-label="AYUVDWAR (आयुव्द्वार) — स्वास्थ्य सेवा, आपके द्वार"
           >
             <NityaAyuCrest size={46} />
@@ -99,7 +99,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onNavigate }) => {
           </button>
 
           <button type="button" className="ayuvdwar-menu-toggle" aria-expanded={menuOpen} aria-controls="ayuvdwar-primary-navigation" aria-label={menuOpen ? t('मेन्यू बंद करें', 'Close menu') : t('मेन्यू खोलें', 'Open menu')} onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>{menuOpen ? t('बंद करें', 'Close') : t('मेन्यू', 'Menu')}</button>
-          <div id="ayuvdwar-primary-navigation" className={`ayuvdwar-nav-panel ${menuOpen ? 'is-open' : ''}`}>
+          <div id="ayuvdwar-primary-navigation" className={`ayuvdwar-nav-panel ${menuOpen ? 'is-open' : ''}`} onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false); }}>
           <nav className="nav-links" aria-label="Primary Navigation" onClick={() => setMenuOpen(false)}>
             <button
               type="button"
