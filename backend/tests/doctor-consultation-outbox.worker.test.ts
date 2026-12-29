@@ -28,6 +28,9 @@ test('doctor lifecycle notification copy is limited to supported non-clinical ev
   const expected = [
     'PAYMENT_EXPIRED',
     'PATIENT_CANCELLED',
+    'DOCTOR_NO_ANSWER',
+    'DOCTOR_DECLINED',
+    'DOCTOR_ACCEPTED',
     'CONSULTATION_COMPLETED',
     'CONSULTATION_FAILED',
   ];
@@ -43,7 +46,6 @@ test('doctor lifecycle notification copy is limited to supported non-clinical ev
       /patient name|phone|diagnosis|medicine|clinical notes|symptom/i
     );
   }
-  assert.equal(doctorConsultationNotificationCopy('DOCTOR_ACCEPTED'), null);
   assert.equal(doctorConsultationNotificationCopy('PRESCRIPTION_FINALIZED'), null);
   assert.equal(doctorConsultationNotificationCopy('UNKNOWN_EVENT'), null);
 });
