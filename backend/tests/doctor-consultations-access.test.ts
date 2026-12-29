@@ -257,4 +257,21 @@ describe('Doctor live consultation access boundaries', () => {
     assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
   });
 
+  test('doctor prescription write endpoint rejects unauthenticated requests', async () => {
+    const response = await request(app)
+      .put('/api/v1/doctors/me/consultations/consultation-unknown/prescription')
+      .send({ items: [{ itemType: 'INSTRUCTION', displayName: 'Test' }] });
+    assert.strictEqual(response.status, 401);
+    assert.strictEqual(response.body.error.code, 'UNAUTHORIZED');
+  });
+
+  test('doctor prescription write endpoint rejects patient accounts', async () => {
+    const response = await request(app)
+      .put('/api/v1/doctors/me/consultations/consultation-unknown/prescription')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({ items: [{ itemType: 'INSTRUCTION', displayName: 'Test' }] });
+    assert.strictEqual(response.status, 403);
+    assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+  });
+
 });
