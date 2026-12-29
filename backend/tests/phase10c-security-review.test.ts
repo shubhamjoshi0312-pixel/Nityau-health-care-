@@ -55,6 +55,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
 
   afterEach(() => {
     delete process.env.ADMIN_BOOTSTRAP_TOKEN;
+    delete process.env.WEB_APP_ORIGIN;
   });
 
   async function bootstrapAndLoginSuperAdmin() {
@@ -85,6 +86,52 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       csrfToken: cookies[NITYAAYU_CSRF_COOKIE],
     };
   }
+
+  it('restores cookie-authenticated browser sessions and exposes CSRF only to the configured credentialed website origin', async () => {
+    const websiteOrigin = 'https://ayuvdwar-website-staging.onrender.com';
+    process.env.WEB_APP_ORIGIN = websiteOrigin;
+    const adminSession = await bootstrapAndLoginSuperAdmin();
+
+    const csrfRes = await request(app)
+      .get('/api/v1/auth/csrf')
+      .set('Origin', websiteOrigin)
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(csrfRes.status, 200);
+    assert.equal(csrfRes.headers['access-control-allow-origin'], websiteOrigin);
+    assert.equal(csrfRes.headers['access-control-allow-credentials'], 'true');
+    assert.equal(csrfRes.body.data.csrfToken, adminSession.csrfToken);
+
+    const restoredSession = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Origin', websiteOrigin)
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(restoredSession.status, 200);
+    assert.equal(restoredSession.body.data.id, adminSession.user.id);
+
+    const preflight = await request(app)
+      .options('/api/v1/auth/logout')
+      .set('Origin', websiteOrigin)
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'content-type,x-csrf-token');
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers['access-control-allow-origin'], websiteOrigin);
+    assert.equal(preflight.headers['access-control-allow-credentials'], 'true');
+
+    const maliciousOrigin = await request(app)
+      .options('/api/v1/auth/logout')
+      .set('Origin', 'https://attacker.example')
+      .set('Access-Control-Request-Method', 'POST');
+    assert.equal(maliciousOrigin.status, 403);
+
+    const crossSubdomainRequest = {
+      get: (name: string) => {
+        if (name.toLowerCase() === 'host') return 'nityaayu-backend-staging.onrender.com';
+        if (name.toLowerCase() === 'origin') return websiteOrigin;
+        return undefined;
+      },
+    } as any;
+    assert.equal(verifySameOriginHeader(crossSubdomainRequest, 0), true);
+  });
 
   it('1. clears stale HttpOnly session and CSRF cookies automatically when cookie session is expired, tampered, revoked, or deactivated', async () => {
     const adminSession = await bootstrapAndLoginSuperAdmin();
