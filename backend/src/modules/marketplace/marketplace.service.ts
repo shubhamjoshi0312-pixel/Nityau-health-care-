@@ -2483,16 +2483,17 @@ export class MarketplaceService {
       }
 
       const partnerRecord = partnerMap.get(svc.partnerProfileId);
+      const sanitizedPartner = sanitizedPartnerMap.get(svc.partnerProfileId);
+      if (!sanitizedPartner) continue;
       if (
         partnerRecord?.partnerCategory === PartnerCategory.DOCTOR &&
         svc.deliveryMode === ServiceDeliveryMode.CLINIC_OR_FACILITY &&
-        !partnerRecord.clinicAddressEncrypted
+        (typeof sanitizedPartner.clinicAddress !== 'string' ||
+          sanitizedPartner.clinicAddress.trim().length < 5)
       ) {
         // Do not advertise a clinic appointment when the patient cannot be shown a verified location.
         continue;
       }
-      const sanitizedPartner = sanitizedPartnerMap.get(svc.partnerProfileId);
-      if (!sanitizedPartner) continue;
 
       const safeMasterMetadata = masterTest
         ? toPatientSafeLabMasterTest(
