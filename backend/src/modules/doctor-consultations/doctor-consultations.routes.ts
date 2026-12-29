@@ -1377,6 +1377,8 @@ const consultationPrescriptionInput = z.object({
  */
 doctorConsultationsRouter.get(
   '/me/consultations/:consultationId/prescription',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const profile = await getVerifiedDoctorProfile(req.user!.id);
