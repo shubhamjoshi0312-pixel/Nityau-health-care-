@@ -28,7 +28,7 @@ export function isCashfreeWebhookTimestampFresh(
   maxFutureSkewMs = 5 * 60 * 1000
 ): boolean {
   // Cashfree sends Unix epoch milliseconds in x-webhook-timestamp.
-  if (!/^\\d{13}$/.test(timestamp)) return false;
+  if (!/^\d{13}$/.test(timestamp)) return false;
   const timestampMs = Number(timestamp);
   if (!Number.isSafeInteger(timestampMs) || timestampMs <= 0) return false;
   return timestampMs >= nowMs - maxAgeMs && timestampMs <= nowMs + maxFutureSkewMs;
@@ -225,8 +225,8 @@ export class CashfreePaymentService {
           ? `${returnUrl}&order_id={order_id}`
           : `${returnUrl}?order_id={order_id}`,
       },
-      order_note: `AYUVDWAR booking ${booking.id.slice(0, 12)}`,
-      order_tags: { booking_id: booking.id },
+      // Do not disclose internal booking or patient identifiers to the payment provider.
+      order_note: 'AYUVDWAR patient booking',
     };
 
     const providerOrder = await cashfreeRequest('/orders', {
