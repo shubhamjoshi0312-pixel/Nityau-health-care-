@@ -376,7 +376,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
             <div
               role="presentation"
               onClick={(event) => {
-                if (event.target === event.currentTarget && !isPaymentSubmitting) setIsPaymentDialogOpen(false);
+                if (event.target === event.currentTarget) setIsPaymentDialogOpen(false);
               }}
               style={{
                 position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.55)',
