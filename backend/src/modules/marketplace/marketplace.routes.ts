@@ -7,6 +7,8 @@ import { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { UserRole } from '../../common/types/roles.enum.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import { marketplaceService } from './marketplace.service.js';
+import { cashfreePaymentService } from './cashfree-payment.service.js';
+import { createCashfreeCheckoutSchema } from './marketplace.schemas.js';
 import { PARTNER_USER_ROLES, USER_ROLE_TO_PARTNER_CATEGORY } from './marketplace.types.js';
 
 const ALL_PARTNER_ROLES = Array.from(PARTNER_USER_ROLES);
@@ -540,6 +542,32 @@ patientMarketplaceRouter.post(
         req.body
       );
       sendSuccess(res, booking, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+patientMarketplaceRouter.post(
+  '/bookings/:bookingId/cashfree-checkout',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const parsed = createCashfreeCheckoutSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(
+          parsed.error.issues.map((issue) => issue.message).join('; '),
+          400,
+          ErrorCodes.VALIDATION_ERROR
+        );
+      }
+      const checkout = await cashfreePaymentService.createPatientCheckoutOrder(
+        getActor(req),
+        req.params.bookingId as string,
+        parsed.data.idempotencyKey
+      );
+      sendSuccess(res, checkout, 201);
     } catch (err) {
       next(err);
     }
