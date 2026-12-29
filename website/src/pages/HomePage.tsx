@@ -48,10 +48,32 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       if (recordsResult.status === 'fulfilled') {
         setPatientSamples(recordsResult.value.sampleTrackings ?? []);
       }
-      if ([bookingResult, notificationResult, recordsResult].every((result) => result.status === 'rejected')) {
-        throw new Error(t('डैशबोर्ड जानकारी लोड नहीं हो सकी।', 'Dashboard information could not be loaded.'));
+      // Clear failed sections so a refresh failure cannot present old data as current.
+      if (bookingResult.status === 'rejected') setPatientBookings([]);
+      if (notificationResult.status === 'rejected') {
+        setPatientNotifications([]);
+        setUnreadNotifications(0);
       }
-      setDashboardError(null);
+      if (recordsResult.status === 'rejected') setPatientSamples([]);
+      const failedSections = [
+        bookingResult.status === 'rejected' ? t('बुकिंग', 'bookings') : null,
+        notificationResult.status === 'rejected' ? t('सूचनाएँ', 'notifications') : null,
+        recordsResult.status === 'rejected' ? t('मेडिकल रिकॉर्ड', 'medical records') : null,
+      ].filter((section): section is string => Boolean(section));
+
+      if (failedSections.length === 3) {
+        throw new Error(t('डैशबोर्ड की जानकारी लोड नहीं हो सकी। कृपया दोबारा कोशिश करें।', 'Dashboard information could not be loaded. Please try again.'));
+      }
+      if (failedSections.length > 0) {
+        setDashboardError(
+          t(
+            `कुछ जानकारी लोड नहीं हो सकी: ${failedSections.join(', ')}। बाकी जानकारी उपलब्ध है।`,
+            `Some information could not be loaded: ${failedSections.join(', ')}. The remaining information is available.`
+          )
+        );
+      } else {
+        setDashboardError(null);
+      }
     } catch (error) {
       setDashboardError(error instanceof Error ? error.message : t('डैशबोर्ड जानकारी लोड नहीं हो सकी।', 'Dashboard information could not be loaded.'));
     } finally {
@@ -404,14 +426,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </span>
             <h2 id="android-apk-heading" style={{ fontSize: '1.25rem', marginBottom: '0.4rem' }}>
               {t(
-                'आधिकारिक आयुव्द्वार एंड्रॉइड ऐप (Android APK) और साझा खाता',
-                'Official AYUVDWAR Android Application & Shared PostgreSQL Account'
+                'आधिकारिक आयुव्द्वार एंड्रॉइड ऐप (Android APK)',
+                'Official AYUVDWAR Android App'
               )}
             </h2>
             <p style={{ fontSize: '0.92rem', color: 'var(--nitya-text-secondary)', margin: 0 }}>
               {t(
-                'वेबसाइट (NityaAyu.co.in) और AYUVDWAR Android ऐप एक ही क्लिनिकल बैकएंड सर्वर और डेटाबेस से जुड़कर काम करते हैं। Android ऐप की लॉगिन स्क्रीन पर "Server Connection" में अपना बैकएंड URL सेट करके आप एक ही रोगी, स्टाफ़ या पार्टनर खाते से वेबसाइट और ऐप दोनों पर बुकिंग, मेडिकल रिकॉर्ड और लैब रिपोर्ट एक्सेस कर सकते हैं।',
-                'The Website (NityaAyu.co.in) and AYUVDWAR Android App operate on the same clinical backend server and database. By configuring your backend server URL under "Server Connection" on the Android app sign-in screen, you can use the same Patient, Staff, or Partner account across both the Website and Android App for bookings, medical records, and lab reports.'
+                'AYUVDWAR वेबसाइट और Android ऐप में एक ही खाते से साइन इन करके अपनी बुकिंग, मेडिकल रिकॉर्ड और लैब रिपोर्ट देख सकते हैं।',
+                'Sign in with the same AYUVDWAR account on the website and Android app to access your bookings, medical records, and lab reports.'
               )}
             </p>
             {import.meta.env.VITE_ANDROID_APK_SHA256 && (
