@@ -390,7 +390,14 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
       });
       setWorkspace((current) => current ? { ...current, profile: updated } : current);
       setClinicAddress(updated.clinicAddress || '');
-      setSuccessMsg(t('क्लिनिक का पता सुरक्षित रूप से अपडेट हो गया।', 'Clinic address updated securely.'));
+      setSuccessMsg(
+        updated.verificationStatus === 'PENDING_ADMIN_REVIEW'
+          ? t(
+              'क्लिनिक का नया पता प्रशासनिक पुनः-सत्यापन के लिए भेजा गया है। स्वीकृति तक नई बुकिंग सूची से प्रोफ़ाइल छिपी रहेगी।',
+              'The updated clinic address was submitted for admin re-verification. The profile stays hidden from new bookings until approval.'
+            )
+          : t('क्लिनिक का पता सुरक्षित रूप से अपडेट हो गया।', 'Clinic address updated securely.')
+      );
     } catch (err) {
       setErrorMsg(err instanceof ApiClientError ? err.message : t('क्लिनिक का पता अपडेट नहीं हो सका।', 'Could not update clinic address.'));
     } finally {
