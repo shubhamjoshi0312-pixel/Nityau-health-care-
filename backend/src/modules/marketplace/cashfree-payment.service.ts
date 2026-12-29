@@ -329,6 +329,15 @@ export class CashfreePaymentService {
     if (!order || order.environment !== 'test') {
       fail('Cashfree order was not found in the active Sandbox environment.', 404, ErrorCodes.RESOURCE_NOT_FOUND);
     }
+    if (paymentStatus !== 'SUCCESS') {
+      if (order.status !== 'PAID') {
+        await prisma.cashfreePaymentOrder.update({
+          where: { id: order.id },
+          data: { cfPaymentStatus: paymentStatus || 'PENDING', lastVerifiedAt: new Date() },
+        });
+      }
+      return { deduplicatedReplay: false, orderId, paymentStatus: 'PENDING' };
+    }
     if (order.status === 'PAID' && order.cfPaymentId === paymentId) {
       return { deduplicatedReplay: true, orderId, paymentStatus: 'PAID_VERIFIED' };
     }
@@ -342,13 +351,6 @@ export class CashfreePaymentService {
         },
       });
       return { deduplicatedReplay: false, orderId, paymentStatus: 'REQUIRES_REVIEW' };
-    }
-    if (paymentStatus !== 'SUCCESS') {
-      await prisma.cashfreePaymentOrder.update({
-        where: { id: order.id },
-        data: { cfPaymentStatus: paymentStatus || 'PENDING', lastVerifiedAt: new Date() },
-      });
-      return { deduplicatedReplay: false, orderId, paymentStatus: 'PENDING' };
     }
 
     // A signed notification is a trigger, not the source of truth. Confirm the order
