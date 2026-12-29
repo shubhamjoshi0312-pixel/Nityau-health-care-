@@ -30,6 +30,28 @@ class BackendDoctorConsultationsRepositoryContractTest {
     assertFalse(isConfirmedDoctorConsultationAction("cancel", "ACCEPTED"))
     assertFalse(isConfirmedDoctorConsultationAction("", "DOCTOR_DECLINED"))
   }
+
+  @Test
+  fun `doctor availability parser accepts the three selectable states`() {
+    listOf("ONLINE", "BUSY", "OFFLINE").forEach { status ->
+      val parsed = parseDoctorAvailability(JSONObject().put("status", status).put("acceptingCalls", status == "ONLINE"))
+      assertTrue(parsed.status == status)
+      assertTrue(parsed.acceptingCalls == (status == "ONLINE"))
+    }
+  }
+
+  @Test
+  fun `doctor availability parser defaults safely and rejects unknown states`() {
+    assertTrue(parseDoctorAvailability(JSONObject()).status == "OFFLINE")
+    var rejected = false
+    try {
+      parseDoctorAvailability(JSONObject().put("status", "AVAILABLE"))
+    } catch (_: IllegalArgumentException) {
+      rejected = true
+    }
+    assertTrue(rejected)
+  }
+
   @Test
   fun `LiveKit credentials require secure endpoint and bounded expiry`() {
     val credentials = parseLiveKitJoinCredentials(
