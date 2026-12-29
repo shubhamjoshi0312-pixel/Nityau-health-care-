@@ -809,6 +809,31 @@ export class MarketplaceService {
       }
       tracker.acquire(LockLevel.L4_PARTNER_PROFILE, 'PartnerProfile', existing.id);
 
+      if (
+        existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED &&
+        input.clinicAddress !== undefined
+      ) {
+        let currentClinicAddress: string | null = null;
+        try {
+          currentClinicAddress = existing.clinicAddressEncrypted
+            ? decryptFieldAes256Gcm(existing.clinicAddressEncrypted)
+            : null;
+        } catch {
+          throw new AppError(
+            'The current clinic address cannot be verified safely. Contact AYUVDWAR administration for a reviewed update.',
+            409,
+            ErrorCodes.CONFLICT
+          );
+        }
+        if ((input.clinicAddress ?? null) !== currentClinicAddress) {
+          throw new AppError(
+            'Clinic address changes on an approved profile require an admin-reviewed update. Contact AYUVDWAR administration.',
+            403,
+            ErrorCodes.INSUFFICIENT_PERMISSIONS
+          );
+        }
+      }
+
       const canEnableBookings =
         existing.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED;
       if (input.isAcceptingBookings === true && !canEnableBookings) {
