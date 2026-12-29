@@ -176,6 +176,26 @@ describe('Doctor live consultation access boundaries', () => {
     }
   });
 
+  test('patient prescription endpoint rejects unauthenticated requests', async () => {
+    const response = await request(app)
+      .get('/api/v1/doctors/consultations/consultation-unknown/prescription');
+    assert.strictEqual(response.status, 401);
+    assert.strictEqual(response.body.error.code, 'UNAUTHORIZED');
+  });
+
+  test('patient prescription endpoint rejects doctor accounts', async () => {
+    const doctorToken = cryptoUtil.signAccessToken({
+      userId: 'consultation-doctor-001',
+      mobile: '9811200011',
+      role: UserRole.DOCTOR,
+    });
+    const response = await request(app)
+      .get('/api/v1/doctors/consultations/consultation-unknown/prescription')
+      .set('Authorization', `Bearer ${doctorToken}`);
+    assert.strictEqual(response.status, 403);
+    assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+  });
+
   test('incoming consultation list rejects unauthenticated requests', async () => {
     const response = await request(app).get('/api/v1/doctors/me/consultations/incoming');
     assert.strictEqual(response.status, 401);
