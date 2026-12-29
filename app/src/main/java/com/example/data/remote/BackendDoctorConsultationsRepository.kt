@@ -61,6 +61,30 @@ internal fun parseLiveKitJoinCredentials(json: JSONObject): RemoteLiveKitJoinCre
   return RemoteLiveKitJoinCredentials(serverUrl, participantToken, roomName, expiresInSeconds)
 }
 
+data class RemoteConsultationPrescriptionItem(
+  val id: String,
+  val itemType: String,
+  val displayName: String,
+  val dosage: String?,
+  val route: String?,
+  val frequency: String?,
+  val durationDays: Int?,
+  val instructions: String?
+)
+
+data class RemotePatientConsultationPrescription(
+  val id: String,
+  val consultationId: String,
+  val completedAt: String?,
+  val mode: String,
+  val diagnosis: String?,
+  val advice: String?,
+  val followUpInstructions: String?,
+  val followUpDays: Int?,
+  val finalizedAt: String?,
+  val items: List<RemoteConsultationPrescriptionItem>
+)
+
 data class RemoteDoctorDirectoryItem(
   val id: String,
   val displayName: String,
@@ -197,6 +221,56 @@ class BackendDoctorConsultationsRepository(
       }
     )
   }
+
+  suspend fun listPatientPrescriptions(): BackendApiResult<List<RemotePatientConsultationPrescription>> {
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/doctors/me/prescriptions",
+      requiresAuth = true,
+      responseParser = { json ->
+        val items = json.optJSONArray("items") ?: JSONArray()
+        (0 until items.length()).mapNotNull { index ->
+          items.optJSONObject(index)?.let { prescription ->
+            val prescriptionItems = prescription.optJSONArray("items") ?: JSONArray()
+            val parsedItems = (0 until prescriptionItems.length()).mapNotNull { itemIndex ->
+              prescriptionItems.optJSONObject(itemIndex)?.let { item ->
+                val id = item.optString("id")
+                val name = item.optString("displayName")
+                if (id.isBlank() || name.isBlank()) null else RemoteConsultationPrescriptionItem(
+                  id = id,
+                  itemType = item.optString("itemType", "INSTRUCTION"),
+                  displayName = name,
+                  dosage = item.optNullableString("dosage"),
+                  route = item.optNullableString("route"),
+                  frequency = item.optNullableString("frequency"),
+                  durationDays = if (item.has("durationDays") && !item.isNull("durationDays")) item.optInt("durationDays") else null,
+                  instructions = item.optNullableString("instructions")
+                )
+              }
+            }
+            val id = prescription.optString("id")
+            val consultationId = prescription.optString("consultationId")
+            if (id.isBlank() || consultationId.isBlank()) null else RemotePatientConsultationPrescription(
+              id = id,
+              consultationId = consultationId,
+              completedAt = prescription.optNullableString("completedAt"),
+              mode = prescription.optString("mode", "CONSULTATION"),
+              diagnosis = prescription.optNullableString("diagnosis"),
+              advice = prescription.optNullableString("advice"),
+              followUpInstructions = prescription.optNullableString("followUpInstructions"),
+              followUpDays = if (prescription.has("followUpDays") && !prescription.isNull("followUpDays")) prescription.optInt("followUpDays") else null,
+              finalizedAt = prescription.optNullableString("finalizedAt"),
+              items = parsedItems
+            )
+          }
+        }
+      }
+    )
+  }
+
+  private fun JSONObject.optNullableString(key: String): String? =
+    optString(key).takeIf { it.isNotBlank() && it != "null" }
 
   suspend fun listPublicDoctors(): BackendApiResult<List<RemoteDoctorDirectoryItem>> =
     backendClient.executeJsonRequest(
