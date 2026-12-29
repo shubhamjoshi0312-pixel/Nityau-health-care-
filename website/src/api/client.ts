@@ -21,6 +21,7 @@ export const API_BASE_URL = RAW_BASE_URL.endsWith('/')
 export const ADMIN_CONSOLE_URL = import.meta.env.VITE_ADMIN_CONSOLE_URL || '/admin';
 
 let inMemoryAccessToken: string | null = null;
+let inMemoryCsrfToken: string | null = null;
 let onUnauthorizedListener: (() => void) | null = null;
 
 // In-flight GET request deduplication map (keyed by token fingerprint + URL)
@@ -67,6 +68,7 @@ export function getInMemoryAccessToken(): string | null {
 
 export function clearInMemorySession(): void {
   inMemoryAccessToken = null;
+  inMemoryCsrfToken = null;
   clearVolatileApiCaches();
 }
 
@@ -99,18 +101,30 @@ export function prewarmBackendHealth(): void {
     });
 }
 
-function readCsrfCookie(): string | null {
-  if (typeof document === 'undefined' || !document.cookie) {
-    return null;
+async function getCsrfToken(): Promise<string | null> {
+  if (inMemoryCsrfToken) {
+    return inMemoryCsrfToken;
   }
-  const match = document.cookie
-    .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith('nityaayu_csrf='));
-  if (!match) {
-    return null;
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/csrf`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json()) as ApiEnvelope<{ csrfToken?: string }>;
+    const token = payload?.success ? payload.data?.csrfToken : undefined;
+    if (typeof token === 'string' && token.length >= 32) {
+      inMemoryCsrfToken = token;
+      return token;
+    }
+  } catch {
+    // The protected mutation will return its normal authentication/network error.
   }
-  return decodeURIComponent(match.substring('nityaayu_csrf='.length));
+  return null;
 }
 
 export class ApiClientError extends Error {
@@ -207,9 +221,11 @@ export async function apiRequest<T>(
       headers['Authorization'] = `Bearer ${inMemoryAccessToken}`;
     }
 
-    const csrfToken = readCsrfCookie();
-    if (csrfToken && method !== 'GET') {
-      headers['X-CSRF-Token'] = csrfToken;
+    if (method !== 'GET' && !inMemoryAccessToken) {
+      const csrfToken = await getCsrfToken();
+      if (csrfToken) {
+        headers['X-CSRF-Token'] = csrfToken;
+      }
     }
 
     let response: Response;
@@ -219,7 +235,7 @@ export async function apiRequest<T>(
       response = await fetch(url, {
         method,
         headers,
-        credentials: 'omit', // Web auth uses the short-lived in-memory Bearer token; do not depend on cross-origin cookies.
+        credentials: 'include', // HttpOnly cookie restores browser sessions after a full page reload.
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         signal: controller.signal,
       });
