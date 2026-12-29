@@ -96,6 +96,7 @@ const MARKETPLACE_TABLE_KEYS: MarketplaceTableKey[] = [
   'partnerAvailabilitySlot',
   'platformCommissionConfig',
   'marketplaceBooking',
+  'cashfreePaymentOrder',
   'bookingRescheduleReceipt',
   'paymentLedgerEntry',
   'paymentWebhookEventReceipt',
