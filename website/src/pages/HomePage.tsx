@@ -48,10 +48,25 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       if (recordsResult.status === 'fulfilled') {
         setPatientSamples(recordsResult.value.sampleTrackings ?? []);
       }
-      if ([bookingResult, notificationResult, recordsResult].every((result) => result.status === 'rejected')) {
-        throw new Error(t('डैशबोर्ड जानकारी लोड नहीं हो सकी।', 'Dashboard information could not be loaded.'));
+      const failedSections = [
+        bookingResult.status === 'rejected' ? t('बुकिंग', 'bookings') : null,
+        notificationResult.status === 'rejected' ? t('सूचनाएँ', 'notifications') : null,
+        recordsResult.status === 'rejected' ? t('मेडिकल रिकॉर्ड', 'medical records') : null,
+      ].filter((section): section is string => Boolean(section));
+
+      if (failedSections.length === 3) {
+        throw new Error(t('डैशबोर्ड की जानकारी लोड नहीं हो सकी। कृपया दोबारा कोशिश करें।', 'Dashboard information could not be loaded. Please try again.'));
       }
-      setDashboardError(null);
+      if (failedSections.length > 0) {
+        setDashboardError(
+          t(
+            `कुछ जानकारी लोड नहीं हो सकी: ${failedSections.join(', ')}। बाकी जानकारी उपलब्ध है।`,
+            `Some information could not be loaded: ${failedSections.join(', ')}. The remaining information is available.`
+          )
+        );
+      } else {
+        setDashboardError(null);
+      }
     } catch (error) {
       setDashboardError(error instanceof Error ? error.message : t('डैशबोर्ड जानकारी लोड नहीं हो सकी।', 'Dashboard information could not be loaded.'));
     } finally {
