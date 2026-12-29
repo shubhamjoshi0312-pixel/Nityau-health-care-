@@ -64,20 +64,21 @@ export async function startServer(options?: {
     outboxWorkerInFlight = Promise.all([
       processDoctorConsultationOutboxBatch({ batchSize: 25 }).then((result) => {
         if (result.claimed > 0) console.info('[doctor-consultation-outbox] batch finished', result);
+      }).catch((error: unknown) => {
+        const rawReason = error instanceof Error ? error.message : 'Unknown outbox worker failure';
+        console.error('[doctor-consultation-outbox] batch failed', redactSensitiveText(rawReason));
       }),
       processDoctorConsultationTimeoutBatch({ batchSize: 50 }).then((result) => {
         if (result.expiredUnpaid > 0 || result.timedOutRings > 0) {
           console.info('[doctor-consultation-timeouts] batch finished', result);
         }
+      }).catch((error: unknown) => {
+        const rawReason = error instanceof Error ? error.message : 'Unknown consultation timeout failure';
+        console.error('[doctor-consultation-timeouts] batch failed', redactSensitiveText(rawReason));
       }),
-    ])
-      .catch((error: unknown) => {
-        const rawReason = error instanceof Error ? error.message : 'Unknown outbox worker failure';
-        console.error('[doctor-consultation-outbox] batch failed', redactSensitiveText(rawReason));
-      })
-      .finally(() => {
-        outboxWorkerInFlight = null;
-      });
+    ]).finally(() => {
+      outboxWorkerInFlight = null;
+    });
   };
   if (env.NODE_ENV !== 'test') {
     runOutboxBatch();
