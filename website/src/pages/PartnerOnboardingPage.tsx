@@ -973,8 +973,8 @@ export const PartnerOnboardingPage: React.FC<PartnerOnboardingPageProps> = ({
                       {workspace.profile.partnerCategory === 'DOCTOR' && deliveryMode === 'CLINIC_OR_FACILITY' && (
                         <small style={{ display: 'block', marginTop: '0.45rem', color: 'var(--nitya-text-secondary)' }}>
                           {t(
-                            'क्लिनिक सेवा प्रकाशित करने से पहले पार्टनर प्रोफ़ाइल में सत्यापित क्लिनिक पता जोड़ें। बिना पते वाली क्लिनिक सेवा मरीजों को नहीं दिखाई जाएगी।',
-                            'Add the clinic address to your partner profile before publishing an in-clinic service. Clinic services without a location are hidden from patients.'
+                            'क्लिनिक सेवा के लिए प्रशासन द्वारा सत्यापित पार्टनर प्रोफ़ाइल में क्लिनिक पता होना आवश्यक है। स्वीकृत प्रोफ़ाइल में पता बदलने के लिए प्रशासन से पुनः-सत्यापन करवाएँ। बिना पते वाली क्लिनिक सेवा मरीजों को नहीं दिखाई जाएगी।',
+                            'An admin-verified clinic address is required before publishing an in-clinic service. If your profile is already approved, request an admin-reviewed address update. Clinic services without a location are hidden from patients.'
                           )}
                         </small>
                       )}
