@@ -948,6 +948,14 @@ export class MarketplaceService {
         throw new AppError('Partner profile not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
       }
 
+      if (input.clinicAddress !== undefined && profile.partnerCategory !== PartnerCategory.DOCTOR) {
+        throw new AppError(
+          'Clinic address review updates are only supported for doctor partner profiles.',
+          400,
+          ErrorCodes.VALIDATION_ERROR
+        );
+      }
+
       if (input.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED) {
         if (profile.verificationStatus === PartnerVerificationStatus.VERIFIED_APPROVED) {
           throw new AppError(
@@ -970,7 +978,10 @@ export class MarketplaceService {
         data: {
           verificationStatus: input.verificationStatus,
           verifiedByAdminUserId: adminActor.userId,
-          verifiedAt: new Date(),
+          verifiedAt: input.clinicAddress !== undefined ? null : new Date(),
+          ...(input.clinicAddress !== undefined
+            ? { clinicAddressEncrypted: encryptFieldAes256Gcm(input.clinicAddress) }
+            : {}),
           rejectionReason: isApproved ? null : (input.rejectionReason ?? null),
           isPubliclyListed: isPublic,
           isAcceptingBookings: isPublic,
@@ -1063,6 +1074,7 @@ export class MarketplaceService {
           details: {
             verificationStatus: updatedProfile.verificationStatus,
             isPubliclyListed: updatedProfile.isPubliclyListed,
+            clinicAddressUpdated: input.clinicAddress !== undefined,
             cancelledPreServiceCount,
             continuityHandoverFlaggedCount,
           },
