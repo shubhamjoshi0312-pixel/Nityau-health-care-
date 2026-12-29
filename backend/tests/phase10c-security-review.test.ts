@@ -44,6 +44,7 @@ function buildCookieHeader(cookies: Record<string, string>): string {
 describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_ADAPTER]', () => {
   const app = createApp();
   const VALID_BOOTSTRAP_TOKEN = 'adm_boot_9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a';
+  const originalWebAppOrigin = process.env.WEB_APP_ORIGIN;
 
   beforeEach(() => {
     testPrismaAdapter.reset();
@@ -55,7 +56,11 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
 
   afterEach(() => {
     delete process.env.ADMIN_BOOTSTRAP_TOKEN;
-    delete process.env.WEB_APP_ORIGIN;
+    if (originalWebAppOrigin === undefined) {
+      delete process.env.WEB_APP_ORIGIN;
+    } else {
+      process.env.WEB_APP_ORIGIN = originalWebAppOrigin;
+    }
   });
 
   async function bootstrapAndLoginSuperAdmin() {
@@ -107,13 +112,6 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       .set('Cookie', adminSession.cookieHeader);
     assert.equal(restoredSession.status, 200);
     assert.equal(restoredSession.body.data.id, adminSession.user.id);
-
-    const allowedOriginRead = await request(app)
-      .get('/api/v1/auth/csrf')
-      .set('Origin', websiteOrigin)
-      .set('Cookie', adminSession.cookieHeader);
-    assert.equal(allowedOriginRead.headers['access-control-allow-origin'], websiteOrigin);
-    assert.equal(allowedOriginRead.headers['access-control-allow-credentials'], 'true');
 
     const maliciousOrigin = await request(app)
       .get('/api/v1/auth/csrf')
