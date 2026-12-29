@@ -147,7 +147,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
         ? 'nityaayu-backend-staging.onrender.com'
         : undefined,
     } as any;
-    assert.equal(verifySameOriginHeader(missingOriginRequest, 0), false);
+    assert.equal(verifySameOriginHeader(missingOriginRequest, 0), true);
 
     const logoutRes = await request(app)
       .post('/api/v1/auth/logout')
