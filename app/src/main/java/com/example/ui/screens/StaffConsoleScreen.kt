@@ -32,6 +32,7 @@ import com.example.ui.components.NityaAyuPortalLogoEmblem
 import com.example.ui.components.PartnerMarketplaceConsoleSection
 import com.example.ui.components.DoctorIncomingConsultationsSection
 import com.example.ui.components.DoctorAvailabilitySection
+import com.example.ui.components.DoctorCompletedConsultationsSection
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StaffServerOperationsSection
 import com.example.ui.components.StatusPill
@@ -230,6 +231,13 @@ fun StaffConsoleScreen(
         }
         item {
           DoctorIncomingConsultationsSection(
+            isHindi = isHindi,
+            backendClient = backendClient,
+            onSessionExpired = { onLogout() }
+          )
+        }
+        item {
+          DoctorCompletedConsultationsSection(
             isHindi = isHindi,
             backendClient = backendClient,
             onSessionExpired = { onLogout() }
