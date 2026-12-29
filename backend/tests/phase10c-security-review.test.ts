@@ -250,6 +250,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
 
     // verifySameOriginHeader honors X-Forwarded-Host only when trustProxyHops > 0
     const proxiedOriginReq = {
+      protocol: 'https',
       get: (name: string) => {
         const lower = name.toLowerCase();
         if (lower === 'host') return 'internal-backend:3000';
