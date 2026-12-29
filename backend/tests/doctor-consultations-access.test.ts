@@ -242,4 +242,19 @@ describe('Doctor live consultation access boundaries', () => {
     assert.strictEqual(response.status, 403);
     assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
   });
+  test('doctor prescription draft endpoint rejects unauthenticated requests', async () => {
+    const response = await request(app)
+      .get('/api/v1/doctors/me/consultations/consultation-unknown/prescription');
+    assert.strictEqual(response.status, 401);
+    assert.strictEqual(response.body.error.code, 'UNAUTHORIZED');
+  });
+
+  test('doctor prescription draft endpoint rejects patient accounts', async () => {
+    const response = await request(app)
+      .get('/api/v1/doctors/me/consultations/consultation-unknown/prescription')
+      .set('Authorization', `Bearer ${patientToken}`);
+    assert.strictEqual(response.status, 403);
+    assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+  });
+
 });
