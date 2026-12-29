@@ -80,6 +80,17 @@ data class RemoteConsultationPrescriptionItem(
   val instructions: String?
 )
 
+data class RemoteDoctorPrescriptionDraft(
+  val id: String,
+  val consultationId: String,
+  val diagnosis: String?,
+  val clinicalNotes: String?,
+  val advice: String?,
+  val followUpInstructions: String?,
+  val followUpDays: Int?,
+  val items: List<RemoteConsultationPrescriptionItem>
+)
+
 data class RemotePatientConsultationPrescription(
   val id: String,
   val consultationId: String,
@@ -251,6 +262,47 @@ class BackendDoctorConsultationsRepository(
             )
           }
         }
+      }
+    )
+  }
+
+  suspend fun getDoctorPrescriptionDraft(
+    consultationId: String
+  ): BackendApiResult<RemoteDoctorPrescriptionDraft> {
+    require(consultationId.isNotBlank()) { "consultationId must not be blank" }
+    protectedSessionError()?.let { return it }
+    return backendClient.executeJsonRequest(
+      method = "GET",
+      path = "/api/v1/doctors/me/consultations/${Uri.encode(consultationId.trim())}/prescription",
+      requiresAuth = true,
+      responseParser = { json ->
+        val items = json.optJSONArray("items") ?: JSONArray()
+        val parsedItems = (0 until items.length()).mapNotNull { index ->
+          items.optJSONObject(index)?.let { item ->
+            val name = item.optString("displayName")
+            if (name.isBlank()) null else RemoteConsultationPrescriptionItem(
+              id = item.optString("id"),
+              itemType = item.optString("itemType", "INSTRUCTION"),
+              displayName = name,
+              dosage = item.optNullableString("dosage"),
+              route = item.optNullableString("route"),
+              frequency = item.optNullableString("frequency"),
+              durationDays = if (item.has("durationDays") && !item.isNull("durationDays")) item.optInt("durationDays") else null,
+              instructions = item.optNullableString("instructions")
+            )
+          }
+        }
+        require(parsedItems.isNotEmpty() && parsedItems.size <= 50) { "Server returned an invalid prescription draft." }
+        RemoteDoctorPrescriptionDraft(
+          id = json.optString("id"),
+          consultationId = json.optString("consultationId"),
+          diagnosis = json.optNullableString("diagnosis"),
+          clinicalNotes = json.optNullableString("clinicalNotes"),
+          advice = json.optNullableString("advice"),
+          followUpInstructions = json.optNullableString("followUpInstructions"),
+          followUpDays = if (json.has("followUpDays") && !json.isNull("followUpDays")) json.optInt("followUpDays") else null,
+          items = parsedItems
+        ).also { require(it.id.isNotBlank() && it.consultationId == consultationId) { "Draft identity mismatch." } }
       }
     )
   }
