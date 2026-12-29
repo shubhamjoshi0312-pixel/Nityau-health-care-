@@ -1066,6 +1066,13 @@ fun PatientMarketplaceSection(
                 )
               }
             }
+            if (!isLabBooking && svc.deliveryMode == "CLINIC_OR_FACILITY" && !partner.clinicAddress.isNullOrBlank()) {
+              Text(
+                text = if (isHindi) "क्लिनिक का पता: ${partner.clinicAddress}" else "Clinic address: ${partner.clinicAddress}",
+                fontSize = 11.sp,
+                color = TextDark
+              )
+            }
             Text(
               text = "${if (isHindi) svc.serviceNameHi else svc.serviceNameEn} • ${partner.displayName} (VERIFIED_APPROVED)",
               fontSize = 12.sp,
