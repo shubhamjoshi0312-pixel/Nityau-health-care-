@@ -1436,6 +1436,8 @@ doctorConsultationsRouter.get(
  */
 doctorConsultationsRouter.put(
   '/me/consultations/:consultationId/prescription',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const parsed = consultationPrescriptionInput.safeParse(req.body);
