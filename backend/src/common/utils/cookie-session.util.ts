@@ -204,6 +204,11 @@ export function verifySameOriginHeader(
     return normalized === directHost || (Boolean(forwardedHost) && normalized === forwardedHost);
   };
 
+  const configuredOrigins = env.WEB_APP_ORIGIN
+    .split(',')
+    .map((item) => item.trim().replace(/\\/+$/, ''))
+    .filter(Boolean);
+
   const originHeader = req.get('origin')?.trim();
   if (originHeader) {
     if (originHeader === 'null') {
@@ -211,7 +216,8 @@ export function verifySameOriginHeader(
     }
     try {
       const parsedOrigin = new URL(originHeader);
-      return matchesExpectedHost(parsedOrigin.host);
+      const normalizedOrigin = parsedOrigin.origin.replace(/\\/+$/, '');
+      return configuredOrigins.includes(normalizedOrigin) || matchesExpectedHost(parsedOrigin.host);
     } catch {
       return false;
     }
@@ -221,7 +227,8 @@ export function verifySameOriginHeader(
   if (refererHeader) {
     try {
       const parsedReferer = new URL(refererHeader);
-      return matchesExpectedHost(parsedReferer.host);
+      const normalizedRefererOrigin = parsedReferer.origin.replace(/\\/+$/, '');
+      return configuredOrigins.includes(normalizedRefererOrigin) || matchesExpectedHost(parsedReferer.host);
     } catch {
       return false;
     }
