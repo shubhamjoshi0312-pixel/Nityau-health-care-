@@ -415,7 +415,6 @@ doctorConsultationsRouter.get(
         where: { patientId: patient.id },
         orderBy: { createdAt: 'desc' },
         take: 20,
-        include: { events: { orderBy: { createdAt: 'asc' } } },
       }) as any[];
       sendSuccess(res, consultations.map((consultation) => ({
         id: consultation.id,
@@ -425,10 +424,6 @@ doctorConsultationsRouter.get(
         currency: consultation.currency,
         createdAt: consultation.createdAt,
         expiresAt: consultation.expiresAt,
-        events: (consultation.events ?? []).map((event: any) => ({
-          type: event.eventType,
-          createdAt: event.createdAt,
-        })),
       })), 200);
     } catch (err) {
       next(err);
