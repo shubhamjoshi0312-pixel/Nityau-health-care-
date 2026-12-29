@@ -1349,7 +1349,7 @@ fun PatientMarketplaceSection(
                 text = if (isHindi)
                   "UTR जमा करने के बाद भी कृपया भुगतान करने से पहले आयुव्द्वार के आधिकारिक भुगतान निर्देशों की प्रतीक्षा करें।"
                 else
-                  "Please wait for official AYUVDWAR payment instructions before making any payment.",
+                  "Do not make a payment or submit a UTR until official AYUVDWAR payment instructions are available.",
                 fontSize = 11.sp,
                 color = WarningAmber
               )
@@ -1370,7 +1370,7 @@ fun PatientMarketplaceSection(
               onClick = { paymentDialogBooking = null },
               enabled = !isSubmittingAction
             ) {
-              Text(if (isHindi) "बाद में करें" else "Pay later")
+              Text(if (isHindi) "बंद करें" else "Close")
             }
           },
           modifier = Modifier.testTag("marketplace_payment_dialog")
