@@ -44,6 +44,7 @@ function buildCookieHeader(cookies: Record<string, string>): string {
 describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_ADAPTER]', () => {
   const app = createApp();
   const VALID_BOOTSTRAP_TOKEN = 'adm_boot_9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a';
+  const originalWebAppOrigin = process.env.WEB_APP_ORIGIN;
 
   beforeEach(() => {
     testPrismaAdapter.reset();
@@ -55,6 +56,11 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
 
   afterEach(() => {
     delete process.env.ADMIN_BOOTSTRAP_TOKEN;
+    if (originalWebAppOrigin === undefined) {
+      delete process.env.WEB_APP_ORIGIN;
+    } else {
+      process.env.WEB_APP_ORIGIN = originalWebAppOrigin;
+    }
   });
 
   async function bootstrapAndLoginSuperAdmin() {
@@ -85,6 +91,98 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
       csrfToken: cookies[NITYAAYU_CSRF_COOKIE],
     };
   }
+
+  it('restores cookie-authenticated browser sessions and exposes CSRF only to the configured credentialed website origin', async () => {
+    const websiteOrigin = 'https://ayuvdwar-website-staging.onrender.com';
+    process.env.WEB_APP_ORIGIN = websiteOrigin;
+    const adminSession = await bootstrapAndLoginSuperAdmin();
+
+    const csrfRes = await request(app)
+      .get('/api/v1/auth/csrf')
+      .set('Origin', websiteOrigin)
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(csrfRes.status, 200);
+    assert.equal(csrfRes.headers['access-control-allow-origin'], websiteOrigin);
+    assert.equal(csrfRes.headers['access-control-allow-credentials'], 'true');
+    assert.equal(csrfRes.body.data.csrfToken, adminSession.csrfToken);
+
+    const restoredSession = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Origin', websiteOrigin)
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(restoredSession.status, 200);
+    assert.equal(restoredSession.body.data.id, adminSession.user.id);
+
+    const maliciousOrigin = await request(app)
+      .get('/api/v1/auth/csrf')
+      .set('Origin', 'https://attacker.example')
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(maliciousOrigin.status, 200);
+    assert.equal(maliciousOrigin.headers['access-control-allow-origin'], undefined);
+    assert.equal(maliciousOrigin.headers['access-control-allow-credentials'], undefined);
+
+    const crossSubdomainRequest = {
+      protocol: 'https',
+      get: (name: string) => {
+        if (name.toLowerCase() === 'host') return 'nityaayu-backend-staging.onrender.com';
+        if (name.toLowerCase() === 'origin') return websiteOrigin;
+        return undefined;
+      },
+    } as any;
+    assert.equal(verifySameOriginHeader(crossSubdomainRequest, 0), true);
+
+    const wrongSchemeSameHostRequest = {
+      protocol: 'https',
+      get: (name: string) => {
+        if (name.toLowerCase() === 'host') return 'nityaayu-backend-staging.onrender.com';
+        if (name.toLowerCase() === 'origin') return 'http://nityaayu-backend-staging.onrender.com';
+        return undefined;
+      },
+    } as any;
+    assert.equal(verifySameOriginHeader(wrongSchemeSameHostRequest, 0), false);
+
+    const missingOriginRequest = {
+      protocol: 'https',
+      get: (name: string) => name.toLowerCase() === 'host'
+        ? 'nityaayu-backend-staging.onrender.com'
+        : undefined,
+    } as any;
+    assert.equal(verifySameOriginHeader(missingOriginRequest, 0), true);
+
+    // Cookie-authenticated mutations must reject missing and mismatched CSRF tokens.
+    const missingCsrfRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Origin', websiteOrigin)
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(missingCsrfRes.status, 403, 'Missing CSRF header must reject cookie-authenticated mutation');
+
+    const mismatchedCsrfRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Origin', websiteOrigin)
+      .set('Cookie', adminSession.cookieHeader)
+      .set(CSRF_HEADER_NAME, 'a'.repeat(64));
+    assert.equal(mismatchedCsrfRes.status, 403, 'Mismatched CSRF header must reject cookie-authenticated mutation');
+
+    // Missing Origin/Referer may pass the origin helper, but must not bypass double-submit CSRF.
+    const missingOriginNoCsrfRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(missingOriginNoCsrfRes.status, 403, 'Missing Origin and CSRF token must reject mutation');
+
+    // A valid CSRF token permits the Origin-less request; this request performs logout
+    // and revokes the session, so do not reuse the same token for a second logout request.
+    const logoutRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Cookie', adminSession.cookieHeader)
+      .set(CSRF_HEADER_NAME, adminSession.csrfToken);
+    assert.equal(logoutRes.status, 200, 'Missing Origin may proceed only with valid double-submit CSRF');
+    const clearedCookies = logoutRes.headers['set-cookie'] as unknown as string[];
+    assert.ok(
+      Array.isArray(clearedCookies) &&
+        clearedCookies.some((cookie) => cookie.startsWith(`${NITYAAYU_SESSION_COOKIE}=;`) && cookie.includes('Max-Age=0')),
+      'Cookie-authenticated logout must revoke the session and clear the HttpOnly cookie'
+    );
+  });
 
   it('1. clears stale HttpOnly session and CSRF cookies automatically when cookie session is expired, tampered, revoked, or deactivated', async () => {
     const adminSession = await bootstrapAndLoginSuperAdmin();
@@ -173,6 +271,7 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
 
     // verifySameOriginHeader honors X-Forwarded-Host only when trustProxyHops > 0
     const proxiedOriginReq = {
+      protocol: 'https',
       get: (name: string) => {
         const lower = name.toLowerCase();
         if (lower === 'host') return 'internal-backend:3000';

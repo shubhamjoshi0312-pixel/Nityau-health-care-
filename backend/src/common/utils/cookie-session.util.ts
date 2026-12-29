@@ -182,8 +182,9 @@ export function verifyCsrfDoubleSubmit(
 }
 
 /**
- * Validates that if an Origin or Referer header is present on a cookie-authenticated state-changing
- * request, its host matches the target Host header.
+ * Cookie-authenticated mutations must originate from an exact configured website origin
+ * or the exact origin serving this API. Host-only matching is intentionally avoided:
+ * it would accept a different scheme/port on the same hostname.
  */
 export function verifySameOriginHeader(
   req: Request,
@@ -194,15 +195,27 @@ export function verifySameOriginHeader(
     trustProxyHops > 0
       ? req.get('x-forwarded-host')?.split(',')[0]?.trim().toLowerCase()
       : undefined;
+  const expectedHost = forwardedHost || directHost;
 
-  if (!directHost && !forwardedHost) {
-    return true;
+  const configuredOrigins = env.WEB_APP_ORIGIN
+    .split(',')
+    .map((item) => {
+      try {
+        return new URL(item.trim()).origin;
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean);
+
+  const expectedOrigins = new Set(configuredOrigins);
+  if (expectedHost && req.protocol) {
+    try {
+      expectedOrigins.add(new URL(`${req.protocol}://${expectedHost}`).origin);
+    } catch {
+      // Malformed host/protocol is rejected below.
+    }
   }
-
-  const matchesExpectedHost = (candidateHost: string): boolean => {
-    const normalized = candidateHost.trim().toLowerCase();
-    return normalized === directHost || (Boolean(forwardedHost) && normalized === forwardedHost);
-  };
 
   const originHeader = req.get('origin')?.trim();
   if (originHeader) {
@@ -210,8 +223,7 @@ export function verifySameOriginHeader(
       return false;
     }
     try {
-      const parsedOrigin = new URL(originHeader);
-      return matchesExpectedHost(parsedOrigin.host);
+      return expectedOrigins.has(new URL(originHeader).origin);
     } catch {
       return false;
     }
@@ -220,12 +232,13 @@ export function verifySameOriginHeader(
   const refererHeader = req.get('referer')?.trim();
   if (refererHeader) {
     try {
-      const parsedReferer = new URL(refererHeader);
-      return matchesExpectedHost(parsedReferer.host);
+      return expectedOrigins.has(new URL(refererHeader).origin);
     } catch {
       return false;
     }
   }
 
+  // Some legitimate clients/proxies omit both headers. In that case, the caller still
+  // requires the independent double-submit CSRF cookie/header pair before allowing mutation.
   return true;
 }

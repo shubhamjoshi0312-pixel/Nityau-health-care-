@@ -5,6 +5,8 @@ import { AuthenticatedRequest } from '../../common/types/common.types.js';
 import { sendSuccess } from '../../common/utils/response.util.js';
 import {
   clearAuthSessionCookies,
+  NITYAAYU_CSRF_COOKIE,
+  parseCookieHeader,
   setAuthSessionCookies,
 } from '../../common/utils/cookie-session.util.js';
 import { AppError } from '../../common/errors/app-error.js';
@@ -12,6 +14,24 @@ import { ErrorCodes } from '../../common/errors/error-codes.js';
 import { authService } from './auth.service.js';
 
 export const authRouter = Router();
+
+/**
+ * GET /api/v1/auth/csrf
+ * Returns the API-host CSRF cookie to the explicitly CORS-allowed website origin.
+ * The session cookie remains HttpOnly; the CSRF token is intentionally readable by
+ * same-site frontend code and must be echoed in X-CSRF-Token on cookie-authenticated writes.
+ */
+authRouter.get('/csrf', (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const csrfToken = parseCookieHeader(req.headers.cookie)[NITYAAYU_CSRF_COOKIE];
+    if (!csrfToken) {
+      throw AppError.unauthorized('CSRF session token is unavailable', ErrorCodes.UNAUTHORIZED);
+    }
+    sendSuccess(res, { csrfToken }, 200);
+  } catch (err) {
+    next(err);
+  }
+});
 
 /**
  * POST /api/v1/auth/register

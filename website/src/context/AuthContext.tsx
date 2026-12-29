@@ -1,8 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi } from '../api/auth.api';
 import {
+  ApiClientError,
   clearInMemorySession,
-  getInMemoryAccessToken,
   prewarmBackendHealth,
   setOnUnauthorizedListener,
 } from '../api/client';
@@ -45,9 +45,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const current = await authApi.getCurrentUser();
       setUser(current);
-    } catch {
-      clearInMemorySession();
-      setUser(null);
+    } catch (error) {
+      // A transient network failure must not turn a still-valid cookie session into a local logout.
+      if (error instanceof ApiClientError && error.statusCode === 401) {
+        clearInMemorySession();
+        setUser(null);
+      }
     }
   }, []);
 
@@ -58,23 +61,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Pre-warm the backend /api/v1/health liveness endpoint in the background
       prewarmBackendHealth();
 
-      // Access tokens are intentionally memory-only. After a fresh page load there
-      // is no token to validate, so treat the visitor as signed out without making
-      // an unauthenticated /auth/me request that produces a misleading server error.
-      if (!getInMemoryAccessToken()) {
-        setUser(null);
-        return;
-      }
+      // The HttpOnly API session cookie survives page reloads. Ask /auth/me to
+      // restore the signed-in user without reading or persisting the session token.
       const current = await authApi.getCurrentUser();
       setUser(current);
     } catch (error) {
-      clearInMemorySession();
-      setUser(null);
-      setInitializationError(
-        error instanceof Error
-          ? error.message
-          : 'सुरक्षित सत्र की जाँच नहीं हो सकी। कृपया पुनः प्रयास करें।'
-      );
+      // Only a confirmed 401 means the cookie session is absent/invalid.
+      // Network/server failures must not be converted into a logout.
+      if (error instanceof ApiClientError && error.statusCode === 401) {
+        clearInMemorySession();
+        setUser(null);
+      } else {
+        setInitializationError(
+          error instanceof Error
+            ? error.message
+            : 'सुरक्षित सत्र की जाँच नहीं हो सकी। कृपया पुनः प्रयास करें।'
+        );
+      }
     } finally {
       setIsInitializing(false);
     }
@@ -102,7 +105,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async (): Promise<void> => {
+    // Only clear the visible user after the server confirms logout. A failed network
+    // request may leave the HttpOnly cookie valid, so preserve the current UI state.
     await authApi.logout();
+    clearInMemorySession();
     setUser(null);
   };
 
