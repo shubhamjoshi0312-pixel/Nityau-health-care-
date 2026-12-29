@@ -256,3 +256,16 @@ yet. Do not describe pharmacy/lab fulfilment as available.
 
 The code has not yet passed CI on the new commit at the time of this note. Keep the PR
 Draft/unmerged and do not deploy or apply its migrations.
+
+
+### Patient prescription inbox follow-up
+
+The prescription flow now also includes:
+
+- `GET /api/v1/doctors/me/prescriptions`: authenticated patient-only inbox; server derives the patient profile from the session and returns at most 50 finalized prescriptions belonging to completed consultations, newest first.
+- Android repository method parses this response without accepting a caller-supplied patient ID.
+- Patient portal shows the prescription inbox only for a verified server-authenticated patient session; guest/local demo sessions do not see the protected section.
+- The UI labels medicine, lab-test, and instruction items and displays dosage, route, frequency, duration, advice, and follow-up instructions when present.
+- Added unauthenticated and wrong-role access tests for the inbox endpoint.
+
+This is an in-app text view only. A signed/exportable prescription document, pharmacist/lab order fulfilment, catalogue validation, and end-to-end notification delivery remain unimplemented. The current CI must pass before this work is considered verified.
