@@ -21,12 +21,26 @@ function fail(message: string, statusCode = 503, code = ErrorCodes.SERVICE_UNAVA
   throw new AppError(message, statusCode, code);
 }
 
-function stableCashfreeIdempotencyUuid(idempotencyKey: string): string {
+export function verifyCashfreeWebhookSignature(
+  secret: string,
+  timestamp: string,
+  rawBodyBuffer: Buffer,
+  signature: string
+): boolean {
+  if (!secret || !timestamp || !signature || !rawBodyBuffer?.length) return false;
+  const expected = createHmac('sha256', secret)
+    .update(timestamp + '.' + rawBodyBuffer.toString('utf8'), 'utf8')
+    .digest();
+  const received = Buffer.from(signature, 'base64');
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
+export function stableCashfreeIdempotencyUuid(idempotencyKey: string): string {
   const hex = createHash('sha256').update(`AYUVDWAR:CASHFREE:IDEMPOTENCY:${idempotencyKey}`).digest('hex').slice(0, 32);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-function stableCashfreeOrderId(bookingId: string, idempotencyKey: string): string {
+export function stableCashfreeOrderId(bookingId: string, idempotencyKey: string): string {
   const digest = createHash('sha256')
     .update(`AYUVDWAR:CASHFREE:TEST:${bookingId}:${idempotencyKey}`)
     .digest('hex')
@@ -228,12 +242,12 @@ export class CashfreePaymentService {
       fail('Cashfree webhook signature headers or raw body are missing.', 401, ErrorCodes.UNAUTHORIZED);
     }
 
-    const expectedSignature = createHmac('sha256', clientSecret)
-      .update(params.timestampHeader + '.' + params.rawBodyBuffer.toString('utf8'), 'utf8')
-      .digest('base64');
-    const received = Buffer.from(params.signatureHeader, 'base64');
-    const expected = Buffer.from(expectedSignature, 'base64');
-    if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
+    if (!verifyCashfreeWebhookSignature(
+      clientSecret,
+      params.timestampHeader,
+      params.rawBodyBuffer,
+      params.signatureHeader
+    )) {
       fail('Cashfree webhook signature verification failed.', 401, ErrorCodes.UNAUTHORIZED);
     }
 
