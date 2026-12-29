@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi } from '../api/auth.api';
-import { ApiClientError } from '../api/client';
 import {
+  ApiClientError,
   clearInMemorySession,
   prewarmBackendHealth,
   setOnUnauthorizedListener,
