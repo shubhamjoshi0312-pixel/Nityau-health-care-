@@ -482,6 +482,12 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                       <p style={{ fontWeight: 700, color: 'var(--nitya-deep-emerald)', marginBottom: '0.4rem' }}>
                         {item.partner.displayName} • {item.partner.serviceCity} ({item.partner.servicePincode})
                       </p>
+                      {item.partner.clinicAddress?.trim() && (
+                        <p style={{ fontSize: '0.86rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.55rem' }}>
+                          <strong>{t('क्लिनिक / केंद्र का पता:', 'Clinic / center address:')}</strong>{' '}
+                          {item.partner.clinicAddress}
+                        </p>
+                      )}
 
                       <p style={{ fontSize: '0.88rem', color: 'var(--nitya-text-secondary)', marginBottom: '0.6rem' }}>
                         <strong>{t('योग्यता:', 'Qualifications:')}</strong> {item.partner.qualificationSummary} ({item.partner.yearsOfExperience} {t('वर्ष अनुभव', 'yrs exp')})
