@@ -55,6 +55,26 @@ internal fun parseDoctorAvailability(json: JSONObject): RemoteDoctorAvailability
   )
 }
 
+internal fun parsePatientConsultationStatuses(json: JSONObject): List<RemotePatientConsultationStatus> {
+  val items = json.optJSONArray("items") ?: JSONArray()
+  return (0 until items.length()).mapNotNull { index ->
+    items.optJSONObject(index)?.let { item ->
+      val id = item.optString("id")
+      val status = item.optString("status")
+      val mode = item.optString("mode")
+      if (id.isBlank() || status.isBlank() || mode !in setOf("AUDIO", "VIDEO")) null
+      else RemotePatientConsultationStatus(
+        id = id,
+        status = status,
+        mode = mode,
+        feePaise = item.optInt("feePaise", 0).coerceAtLeast(0),
+        createdAt = item.optString("createdAt"),
+        expiresAt = item.optString("expiresAt").takeIf { it.isNotBlank() && it != "null" }
+      )
+    }
+  }
+}
+
 internal fun parseLiveKitJoinCredentials(json: JSONObject): RemoteLiveKitJoinCredentials {
   val serverUrl = json.optString("serverUrl")
   val serverUri = runCatching { java.net.URI(serverUrl) }.getOrNull()
@@ -394,25 +414,7 @@ class BackendDoctorConsultationsRepository(
       method = "GET",
       path = "/api/v1/doctors/consultations",
       requiresAuth = true,
-      responseParser = { json ->
-        val items = json.optJSONArray("items") ?: JSONArray()
-        (0 until items.length()).mapNotNull { index ->
-          items.optJSONObject(index)?.let { item ->
-            val id = item.optString("id")
-            val status = item.optString("status")
-            val mode = item.optString("mode")
-            if (id.isBlank() || status.isBlank() || mode !in setOf("AUDIO", "VIDEO")) null
-            else RemotePatientConsultationStatus(
-              id = id,
-              status = status,
-              mode = mode,
-              feePaise = item.optInt("feePaise", 0).coerceAtLeast(0),
-              createdAt = item.optString("createdAt"),
-              expiresAt = item.optNullableString("expiresAt")
-            )
-          }
-        }
-      }
+      responseParser = ::parsePatientConsultationStatuses
     )
   }
 
