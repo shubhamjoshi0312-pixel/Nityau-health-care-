@@ -75,7 +75,7 @@ export function consultationNotificationCopy(eventType: string): ConsultationNot
   return copies[eventType] ?? null;
 }
 
-function doctorConsultationNotificationCopy(eventType: string): ConsultationNotificationCopy | null {
+export function doctorConsultationNotificationCopy(eventType: string): ConsultationNotificationCopy | null {
   const copies: Record<string, ConsultationNotificationCopy> = {
     PAYMENT_EXPIRED: {
       type: 'DOCTOR_CONSULTATION_PAYMENT_EXPIRED',
