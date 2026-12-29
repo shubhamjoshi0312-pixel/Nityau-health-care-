@@ -24,6 +24,11 @@
         android:theme="@style/Theme.NityaAyu">
 
         <activity
+            android:name=".ui.payment.CashfreeCheckoutActivity"
+            android:exported="false"
+            android:theme="@style/Theme.NityaAyu" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:theme="@style/Theme.NityaAyu"
