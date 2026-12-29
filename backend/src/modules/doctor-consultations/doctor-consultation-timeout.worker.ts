@@ -4,6 +4,11 @@ import { disconnectDatabase, prisma } from '../../database/prisma.js';
 
 const DEFAULT_BATCH_SIZE = 50;
 
+function requiredDelegate<T>(value: T | undefined, name: string): T {
+  if (!value) throw new Error(`Doctor consultation timeout worker delegate is unavailable: ${name}`);
+  return value;
+}
+
 export function shouldExpireUnpaidConsultation(
   consultation: { status: string; expiresAt: Date | string | null },
   now: Date = new Date()
@@ -69,7 +74,7 @@ export async function processDoctorConsultationTimeoutBatch(options?: {
 
   for (const item of unpaid) {
     await prisma.$transaction(async (tx) => {
-      const changed = await tx.doctorConsultation.updateMany({
+      const changed = await requiredDelegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
         where: { id: item.id, status: 'PAYMENT_PENDING', expiresAt: { lte: now } },
         data: {
           status: 'PAYMENT_EXPIRED',
@@ -78,7 +83,7 @@ export async function processDoctorConsultationTimeoutBatch(options?: {
         },
       });
       if (changed.count !== 1) return;
-      await tx.consultationEvent.create({
+      await requiredDelegate(tx.consultationEvent, 'consultationEvent').create({
         data: {
           consultationId: item.id,
           eventType: 'PAYMENT_EXPIRED',
@@ -86,7 +91,7 @@ export async function processDoctorConsultationTimeoutBatch(options?: {
           metadata: { expiredAt: now.toISOString(), beforePaymentAuthorization: true, source: 'timeout-worker' },
         },
       });
-      await tx.consultationOutboxEvent.create({
+      await requiredDelegate(tx.consultationOutboxEvent, 'consultationOutboxEvent').create({
         data: {
           dedupeKey: `consultation:${item.id}:payment-expired`,
           aggregateType: 'DOCTOR_CONSULTATION',
@@ -101,7 +106,7 @@ export async function processDoctorConsultationTimeoutBatch(options?: {
 
   for (const item of rings) {
     await prisma.$transaction(async (tx) => {
-      const changed = await tx.doctorConsultation.updateMany({
+      const changed = await requiredDelegate(tx.doctorConsultation, 'doctorConsultation').updateMany({
         where: {
           id: item.id,
           doctorProfileId: item.doctorProfileId,
@@ -116,7 +121,7 @@ export async function processDoctorConsultationTimeoutBatch(options?: {
         },
       });
       if (changed.count !== 1) return;
-      await tx.consultationEvent.create({
+      await requiredDelegate(tx.consultationEvent, 'consultationEvent').create({
         data: {
           consultationId: item.id,
           eventType: 'DOCTOR_NO_ANSWER',
@@ -124,7 +129,7 @@ export async function processDoctorConsultationTimeoutBatch(options?: {
           metadata: { expiredAt: now.toISOString(), ringTimeoutSeconds: 120, source: 'timeout-worker' },
         },
       });
-      await tx.consultationOutboxEvent.create({
+      await requiredDelegate(tx.consultationOutboxEvent, 'consultationOutboxEvent').create({
         data: {
           dedupeKey: `consultation:${item.id}:doctor-no-answer`,
           aggregateType: 'DOCTOR_CONSULTATION',
@@ -133,7 +138,7 @@ export async function processDoctorConsultationTimeoutBatch(options?: {
           payload: { consultationId: item.id, patientId: item.patientId },
         },
       });
-      await tx.doctorLiveAvailability.updateMany({
+      await requiredDelegate(tx.doctorLiveAvailability, 'doctorLiveAvailability').updateMany({
         where: {
           doctorProfileId: item.doctorProfileId,
           status: 'ONLINE',
