@@ -195,6 +195,47 @@ describe('Doctor live consultation access boundaries', () => {
     assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
   });
 
+  test('doctor notification inbox rejects unauthenticated requests', async () => {
+    const response = await request(app).get('/api/v1/doctors/me/notifications');
+    assert.strictEqual(response.status, 401);
+    assert.strictEqual(response.body.error.code, 'UNAUTHORIZED');
+  });
+
+  test('doctor notification inbox rejects patient accounts', async () => {
+    const response = await request(app)
+      .get('/api/v1/doctors/me/notifications')
+      .set('Authorization', `Bearer ${patientToken}`);
+    assert.strictEqual(response.status, 403);
+    assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+  });
+
+  test('doctor notification inbox fails closed when doctor profile is not verified/public', async () => {
+    const doctorToken = cryptoUtil.signAccessToken({
+      userId: 'consultation-doctor-001',
+      mobile: '9811200011',
+      role: UserRole.DOCTOR,
+    });
+    const endpoints = [
+      request(app).get('/api/v1/doctors/me/notifications'),
+      request(app).patch('/api/v1/doctors/me/notifications/notification-1/read'),
+      request(app).post('/api/v1/doctors/me/notifications/read-all'),
+    ];
+    for (const endpoint of endpoints) {
+      const response = await endpoint.set('Authorization', `Bearer ${doctorToken}`);
+      assert.strictEqual(response.status, 403);
+      assert.strictEqual(response.body.error.code, 'INSUFFICIENT_PERMISSIONS');
+    }
+  });
+
+  test('doctor notification read endpoints reject unauthenticated requests', async () => {
+    const readOne = await request(app)
+      .patch('/api/v1/doctors/me/notifications/notification-1/read');
+    const readAll = await request(app)
+      .post('/api/v1/doctors/me/notifications/read-all');
+    assert.strictEqual(readOne.status, 401);
+    assert.strictEqual(readAll.status, 401);
+  });
+
   test('patient consultation inbox rejects unauthenticated requests', async () => {
     const response = await request(app).get('/api/v1/doctors/consultations');
     assert.strictEqual(response.status, 401);
