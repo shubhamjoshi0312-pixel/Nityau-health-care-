@@ -65,23 +65,33 @@ fun PatientDoctorDirectorySection(
     }
     .sortedWith(compareBy<RemoteDoctorDirectoryItem> { when (it.availability) { "ONLINE" -> 0; "BUSY" -> 1; else -> 2 } }.thenBy { it.displayName.lowercase(Locale.ROOT) })
 
-  fun loadDoctors() {
-    scope.launch {
+  suspend fun loadDoctors(silent: Boolean) {
+    if (!silent) {
       loading = true
       error = null
-      when (val result = repository.listPublicDoctors()) {
-        is BackendApiResult.Success -> doctors = result.data
-        is BackendApiResult.Unauthorized -> error = if (isHindi) result.messageHi else result.messageEn
-        is BackendApiResult.OfflineMode -> error = if (isHindi) result.messageHi else result.messageEn
-        is BackendApiResult.ApiError -> error = if (isHindi) result.messageHi else result.messageEn
-        is BackendApiResult.NetworkError -> error = if (isHindi) result.messageHi else result.messageEn
-        is BackendApiResult.ValidationError -> error = if (isHindi) result.messageHi else result.messageEn
-      }
-      loading = false
     }
+    val result = repository.listPublicDoctors()
+    when (result) {
+      is BackendApiResult.Success -> {
+        doctors = result.data
+        error = null
+      }
+      is BackendApiResult.Unauthorized -> if (!silent) error = if (isHindi) result.messageHi else result.messageEn
+      is BackendApiResult.OfflineMode -> if (!silent) error = if (isHindi) result.messageHi else result.messageEn
+      is BackendApiResult.ApiError -> if (!silent) error = if (isHindi) result.messageHi else result.messageEn
+      is BackendApiResult.NetworkError -> if (!silent) error = if (isHindi) result.messageHi else result.messageEn
+      is BackendApiResult.ValidationError -> if (!silent) error = if (isHindi) result.messageHi else result.messageEn
+    }
+    if (!silent) loading = false
   }
 
-  LaunchedEffect(repository) { loadDoctors() }
+  LaunchedEffect(repository) {
+    loadDoctors(silent = false)
+    while (true) {
+      delay(30_000)
+      loadDoctors(silent = true)
+    }
+  }
 
   LaunchedEffect(repository, isServerAuthenticated) {
     if (isServerAuthenticated) {
@@ -205,14 +215,14 @@ fun PatientDoctorDirectorySection(
             color = Color(0xFF52635D)
           )
         }
-        OutlinedButton(onClick = { loadDoctors() }, enabled = !loading) {
+        OutlinedButton(onClick = { scope.launch { loadDoctors(silent = false) } }, enabled = !loading) {
           Text(if (isHindi) "रीफ्रेश" else "Refresh")
         }
       }
 
       if (error != null) {
         Text(error!!, color = Color(0xFFB42318), fontSize = 12.sp)
-        Button(onClick = { loadDoctors() }, enabled = !loading) {
+        Button(onClick = { scope.launch { loadDoctors(silent = false) } }, enabled = !loading) {
           Text(if (isHindi) "फिर प्रयास करें" else "Try again")
         }
       } else if (loading && doctors.isEmpty()) {
