@@ -206,7 +206,7 @@ export function verifySameOriginHeader(
 
   const configuredOrigins = env.WEB_APP_ORIGIN
     .split(',')
-    .map((item) => item.trim().replace(/\\/+$/, ''))
+    .map((item) => item.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
   const originHeader = req.get('origin')?.trim();
