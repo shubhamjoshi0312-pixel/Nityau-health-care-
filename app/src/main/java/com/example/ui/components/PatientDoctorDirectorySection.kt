@@ -157,7 +157,7 @@ fun PatientDoctorDirectorySection(
                     Text(
                       consultation.status.replace('_', ' '),
                       fontSize = 11.sp,
-                      color = if (consultation.status == "ACCEPTED" || consultation.status == "IN_PROGRESS") Color(0xFF087443) else Color(0xFF66736E)
+                      color = if (consultation.status in setOf("ACCEPTED", "CONNECTING", "IN_PROGRESS")) Color(0xFF087443) else Color(0xFF66736E)
                     )
                   }
                   Text(
