@@ -110,7 +110,7 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
       setStatus(result.status);
       setHeartbeatAt(result.lastHeartbeatAt);
       setNotice(next === 'ONLINE'
-        ? t('आप ऑनलाइन हैं और नए लाइव अनुरोध प्राप्त कर सकते हैं।', 'You are online and can receive new live requests.')
+        ? t('आपकी ऑनलाइन उपस्थिति सहेज दी गई है। लाइव बुकिंग और कॉल अभी भुगतान तथा सुरक्षित कॉल सुविधा पूरी होने तक बंद हैं।', 'Your online presence is saved. Live booking and calls remain disabled until payment and secure calling are ready.')
         : next === 'BUSY'
           ? t('आप व्यस्त हैं। नए लाइव अनुरोध नहीं आएँगे।', 'You are busy. New live requests will not be offered.')
           : t('आप ऑफलाइन हैं। नए लाइव अनुरोध नहीं आएँगे।', 'You are offline. New live requests will not be offered.'));
