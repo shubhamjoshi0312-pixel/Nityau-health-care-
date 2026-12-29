@@ -2444,7 +2444,7 @@ export class MarketplaceService {
 
     const sanitizedPartnerMap = new Map<string, Record<string, any>>();
     for (const [partnerId, partner] of partnerMap.entries()) {
-      sanitizedPartnerMap.set(partnerId, this.sanitizePartnerProfile(partner));
+      sanitizedPartnerMap.set(partnerId, this.sanitizePartnerProfile(partner, UserRole.PATIENT));
     }
 
     const nowMs = now.getTime();
