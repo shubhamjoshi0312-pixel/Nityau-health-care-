@@ -229,3 +229,30 @@ On PR head `d174d16d88ee690fcde879359cac7a451a71820b`, the Website, Backend, and
 - This is an installable staging debug build, not a production-signed release APK. The GitHub artifact expires on 2026-12-27.
 
 These checks validate code/build behavior only. They do not apply either Prisma migration, validate migration SQL against PostgreSQL, configure the official collection destination, enable manual doctor consultation payments, enable doctor acceptance, deploy, or merge the PR.
+
+## Prescription API foundation — 2026-12-30
+
+The current Draft PR now adds consultation-scoped prescription APIs on the existing
+`DoctorConsultation` / `ConsultationPrescription` schema:
+
+- Doctor endpoint: `PUT /api/v1/doctors/me/consultations/:consultationId/prescription`.
+  It requires the authenticated, verified assigned doctor and a `COMPLETED` consultation.
+  It supports a draft and a one-time finalization with structured MEDICINE, LAB_TEST,
+  and INSTRUCTION items. Inputs are bounded and strict; finalized prescriptions are
+  immutable through this endpoint.
+- Patient endpoint: `GET /api/v1/doctors/consultations/:consultationId/prescription`.
+  It returns only a finalized prescription belonging to the authenticated patient and
+  only after the consultation is completed. Drafts and other patients' records are not
+  exposed.
+- Finalization writes a consultation event and a deduplicated outbox event in the same
+  transaction. The outbox payload contains identifiers only, not diagnosis or medicine
+  details.
+- Added API access tests for unauthenticated and wrong-role patient prescription reads.
+
+This does **not** yet generate a signed PDF, integrate a verified pharmacy or lab order,
+validate catalogue items against a live approved catalogue, or deliver the outbox event
+through a continuously running worker. No patient-facing prescription UI is connected
+yet. Do not describe pharmacy/lab fulfilment as available.
+
+The code has not yet passed CI on the new commit at the time of this note. Keep the PR
+Draft/unmerged and do not deploy or apply its migrations.
