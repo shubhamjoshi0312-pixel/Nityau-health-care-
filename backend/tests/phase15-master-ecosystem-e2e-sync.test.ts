@@ -594,6 +594,58 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       'Patient discovery must expose the verified clinic address for an in-clinic doctor service'
     );
 
+    // Owner-reviewed clinic address changes must unlist the doctor until re-approval.
+    const updateDoctorClinicAddress = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${doctorClinicListing.partner.id}/verify`,
+      {
+        token: superAdmin.token,
+        body: {
+          verificationStatus: 'PENDING_ADMIN_REVIEW',
+          clinicAddress: 'Updated Clinic Lane, Todabhim, Rajasthan 321611',
+          isPubliclyListed: false,
+        },
+      }
+    );
+    assert.equal(updateDoctorClinicAddress.status, 200);
+    assert.equal(updateDoctorClinicAddress.body.data.verificationStatus, 'PENDING_ADMIN_REVIEW');
+    assert.equal(updateDoctorClinicAddress.body.data.isPubliclyListed, false);
+    assert.equal(
+      updateDoctorClinicAddress.body.data.clinicAddress,
+      'Updated Clinic Lane, Todabhim, Rajasthan 321611'
+    );
+
+    const reapproveDoctorAfterClinicUpdate = await sendRequest(
+      baseUrl,
+      'PATCH',
+      `/api/v1/admin/marketplace/partners/${doctorClinicListing.partner.id}/verify`,
+      {
+        token: superAdmin.token,
+        body: {
+          verificationStatus: 'VERIFIED_APPROVED',
+          isPubliclyListed: true,
+        },
+      }
+    );
+    assert.equal(reapproveDoctorAfterClinicUpdate.status, 200);
+
+    const updatedClinicCatalog = await sendRequest(
+      baseUrl,
+      'GET',
+      '/api/v1/patient/marketplace/catalog?city=Todabhim&pincode=321611',
+      { token: patient.token }
+    );
+    assert.equal(updatedClinicCatalog.status, 200);
+    const updatedDoctorClinicListing = updatedClinicCatalog.body.data.find(
+      (item: any) => item.service.serviceCode === 'DOC-CLINIC-01'
+    );
+    assert.ok(updatedDoctorClinicListing);
+    assert.equal(
+      updatedDoctorClinicListing.partner.clinicAddress,
+      'Updated Clinic Lane, Todabhim, Rajasthan 321611'
+    );
+
     // A separately verified doctor without a clinic address must not publish a clinic appointment.
     const noClinicDoctorCreate = await sendRequest(baseUrl, 'POST', '/api/v1/admin/users', {
       token: superAdmin.token,
