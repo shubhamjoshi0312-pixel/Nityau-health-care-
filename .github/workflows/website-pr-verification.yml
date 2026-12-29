@@ -10,7 +10,6 @@ on:
     branches:
       - main
       - feature/partner-portal-owner-approval-gate-dec-2026
-      - test/homepage-layout-responsive-audit
     paths:
       - 'website/**'
       - '.github/workflows/website-pr-verification.yml'
