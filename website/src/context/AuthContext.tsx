@@ -36,9 +36,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearInMemorySession();
       setUser(null);
     });
-    return () => {
-      setOnUnauthorizedListener(null);
-    };
+    return () => setOnUnauthorizedListener(null);
   }, []);
 
   const refreshUser = useCallback(async () => {
@@ -55,17 +53,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsInitializing(true);
     setInitializationError(null);
     try {
-      // Pre-warm the backend /api/v1/health liveness endpoint in the background
       prewarmBackendHealth();
-
-      // The HttpOnly API session cookie survives page reloads. Ask /auth/me to
-      // restore the signed-in user without reading or persisting the session token.
       const current = await authApi.getCurrentUser();
       setUser(current);
     } catch (error) {
       clearInMemorySession();
       setUser(null);
-      // A 401 is the expected response for a visitor who has no active session.
       if (!(error instanceof ApiClientError && error.statusCode === 401)) {
         setInitializationError(
           error instanceof Error
@@ -78,9 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  useEffect(() => {
-    void retryInitialization();
-  }, [retryInitialization]);
+  useEffect(() => { void retryInitialization(); }, [retryInitialization]);
 
   const login = async (mobile: string, password: string): Promise<AuthenticatedUser> => {
     const res = await authApi.login({ mobile, password });
@@ -100,23 +91,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async (): Promise<void> => {
-    await authApi.logout();
-    setUser(null);
+    try {
+      await authApi.logout();
+    } finally {
+      // Always reflect the local signed-out state, even when the network is unavailable.
+      clearInMemorySession();
+      setUser(null);
+    }
   };
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isInitializing,
-        initializationError,
-        retryInitialization,
-        login,
-        register,
-        logout,
-        refreshUser,
-      }}
-    >
+    <AuthContext.Provider value={{
+      user, isInitializing, initializationError, retryInitialization,
+      login, register, logout, refreshUser,
+    }}>
       {children}
     </AuthContext.Provider>
   );
@@ -124,8 +112,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!ctx) throw new Error('useAuth must be used within an AuthProvider');
   return ctx;
 }
