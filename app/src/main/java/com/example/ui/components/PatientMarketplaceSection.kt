@@ -1163,9 +1163,9 @@ fun PatientMarketplaceSection(
                   paymentDialogUtr = ""
                   actionFeedbackBanner = true to (
                     if (isHindi)
-                      "बुकिंग #${res.data.id.take(8)} बन गई है। अब भुगतान विंडो में भुगतान और UTR जमा करें।"
+                      "बुकिंग अनुरोध #${res.data.id.take(8)} दर्ज हुआ है। आधिकारिक भुगतान निर्देश अभी उपलब्ध नहीं हैं—अभी पैसे न भेजें और UTR जमा न करें।"
                     else
-                      "Booking #${res.data.id.take(8)} created. Complete payment and submit the UTR in the payment window."
+                      "Booking request #${res.data.id.take(8)} saved. Official payment instructions are not available yet—do not transfer money or submit a UTR."
                   )
                   loadCatalogAndBookings(categoryOverride = selectedCategoryCode)
                 }
