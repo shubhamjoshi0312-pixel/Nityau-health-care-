@@ -53,7 +53,7 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    if (status !== 'ONLINE') return;
+    if (status === 'OFFLINE') return;
     let active = true;
     const sendHeartbeat = async () => {
       try {
@@ -97,7 +97,7 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
     } finally { setBusy(false); }
   };
 
-  const changeStatus = async (next: 'ONLINE' | 'OFFLINE') => {
+  const changeStatus = async (next: LiveStatus) => {
     if (next === 'ONLINE' && (!feesConfigured || (Number(videoFee) <= 0 && Number(audioFee) <= 0))) {
       setError(t('ऑनलाइन होने से पहले कम से कम एक सकारात्मक शुल्क सहेजें।', 'Save at least one positive fee before going online.'));
       return;
@@ -110,8 +110,10 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
       setStatus(result.status);
       setHeartbeatAt(result.lastHeartbeatAt);
       setNotice(next === 'ONLINE'
-        ? t('आप लाइव परामर्श के लिए ऑनलाइन हैं। पेज खुला रखें ताकि उपस्थिति अपडेट होती रहे।', 'You are online for live consultations. Keep this portal open so presence can refresh.')
-        : t('आप ऑफलाइन हैं। नए लाइव अनुरोध नहीं आएँगे।', 'You are offline. New live requests will not be offered.'));
+        ? t('आप ऑनलाइन हैं और नए लाइव अनुरोध प्राप्त कर सकते हैं।', 'You are online and can receive new live requests.')
+        : next === 'BUSY'
+          ? t('आप व्यस्त हैं। नए लाइव अनुरोध नहीं आएँगे।', 'You are busy. New live requests will not be offered.')
+          : t('आप ऑफलाइन हैं। नए लाइव अनुरोध नहीं आएँगे।', 'You are offline. New live requests will not be offered.'));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('उपलब्धता बदली नहीं जा सकी।', 'Could not change availability.'));
     } finally { setBusy(false); }
@@ -141,17 +143,20 @@ export const DoctorLiveConsultationSettings: React.FC<{ doctorProfileId: string 
       ) : (
         <>
           <div style={{ display: 'flex', gap: '.65rem', flexWrap: 'wrap', margin: '1rem 0' }}>
-            <button type="button" className="btn btn-primary" disabled={busy || status === 'ONLINE' || status === 'BUSY'} onClick={() => void changeStatus('ONLINE')}>
-              {t('लाइव परामर्श चालू करें', 'Go Online')}
+            <button type="button" className="btn btn-primary" disabled={busy || status === 'ONLINE'} onClick={() => void changeStatus('ONLINE')}>
+              {t('ऑनलाइन', 'Online')}
             </button>
-            <button type="button" className="btn btn-outline" disabled={busy || status === 'OFFLINE' || status === 'BUSY'} onClick={() => void changeStatus('OFFLINE')}>
-              {t('ऑफलाइन जाएँ', 'Go Offline')}
+            <button type="button" className="btn btn-outline" disabled={busy || status === 'BUSY'} onClick={() => void changeStatus('BUSY')}>
+              {t('व्यस्त', 'Busy')}
+            </button>
+            <button type="button" className="btn btn-outline" disabled={busy || status === 'OFFLINE'} onClick={() => void changeStatus('OFFLINE')}>
+              {t('ऑफलाइन', 'Offline')}
             </button>
             <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void load()}>
               {t('स्थिति जाँचें', 'Refresh Status')}
             </button>
           </div>
-          {status === 'BUSY' && <p role="status">{t('आपकी सक्रिय कॉल चल रही है। कॉल समाप्त होने पर स्थिति अपने आप अपडेट होगी।', 'An active consultation is in progress. Availability updates automatically when the call ends.')}</p>}
+          {status === 'BUSY' && <p role="status">{t('आप व्यस्त हैं। मरीज आपको ऑनलाइन उपलब्ध नहीं देखेंगे। सक्रिय कॉल होने पर यह स्थिति अपने आप सुरक्षित रहेगी।', 'You are busy and patients will not see you as available. An active call keeps this status protected.')}</p>}
           {status === 'ONLINE' && (
             <small>{t('अंतिम उपस्थिति अपडेट:', 'Last presence update:')} {heartbeatAt ? new Date(heartbeatAt).toLocaleTimeString() : t('प्रतीक्षा में', 'pending')}</small>
           )}
