@@ -198,6 +198,7 @@ export class CashfreePaymentService {
       order_id: cfOrderId,
       order_amount: Number(amount),
       order_currency: 'INR',
+      order_expiry_time: booking.paymentExpiresAt.toISOString(),
       customer_details: {
         customer_id: `AYV_${createHash('sha256').update(booking.bookedByUserId).digest('hex').slice(0, 24)}`,
         customer_phone: booking.bookedByUser.mobile.replace(/^\+/, ''),
