@@ -1022,7 +1022,12 @@ fun PatientMarketplaceSection(
           ) {
             val isLabBooking = partner.partnerCategory == MarketplacePartnerCategory.LABORATORY.apiCode
             val isHomeSampleCollection = isLabBooking && selectedLabFulfillmentMode == "HOME_SAMPLE_COLLECTION"
-            val quotedHomeFee = if (!isLabBooking || isHomeSampleCollection) svc.homeVisitFeePaise else 0L
+            val includesHomeVisitFee = if (isLabBooking) {
+              isHomeSampleCollection
+            } else {
+              svc.deliveryMode in setOf("HOME_VISIT", "SAMPLE_PICKUP", "MEDICINE_DELIVERY")
+            }
+            val quotedHomeFee = if (includesHomeVisitFee) svc.homeVisitFeePaise else 0L
 
             Text(
               text = if (isHindi)
