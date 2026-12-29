@@ -6334,7 +6334,15 @@ export class MarketplaceService {
               durationMinutes: service.durationMinutes,
             }
           : null,
-        latestPayment: payments[0] ?? null,
+        latestPayment: payments[0]
+          ? {
+              ...payments[0],
+              paymentChannel: payments[0].channelType,
+              utrOrBankReference: payments[0].externalReferenceUtr,
+              gatewayPaymentId: payments[0].gatewayReference,
+              verificationNotes: payments[0].rejectionReason,
+            }
+          : null,
         latestRefund: refunds[0] ?? null,
         latestDispute: disputes[0]
           ? {
