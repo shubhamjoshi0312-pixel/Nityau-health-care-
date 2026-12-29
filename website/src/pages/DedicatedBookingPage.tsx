@@ -516,7 +516,7 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                           <span>{t('सेवा शुल्क:', 'Base Service Fee:')}</span>
                           <strong>{formatPaiseToInr(item.service.basePricePaise)}</strong>
                         </div>
-                        {item.service.homeVisitFeePaise > 0 && (
+                        {includesHomeVisitFee && item.service.homeVisitFeePaise > 0 && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
                             <span>{t('घर आने का शुल्क:', 'Home Visit Fee:')}</span>
                             <strong>{formatPaiseToInr(item.service.homeVisitFeePaise)}</strong>
