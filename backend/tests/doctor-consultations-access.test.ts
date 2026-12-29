@@ -183,6 +183,8 @@ describe('Doctor live consultation access boundaries', () => {
       request(app).get('/api/v1/doctors/me/settings'),
       request(app).post('/api/v1/doctors/me/heartbeat').send({}),
       request(app).put('/api/v1/doctors/me/fees').send({ videoFeePaise: 10000, audioFeePaise: 5000 }),
+      request(app).get('/api/v1/doctors/me/consultations/incoming'),
+      request(app).get('/api/v1/doctors/me/consultations/active'),
       request(app).post('/api/v1/doctors/me/consultations/consultation-unknown/accept').send({}),
       request(app).post('/api/v1/doctors/me/consultations/consultation-unknown/decline').send({}),
     ];
