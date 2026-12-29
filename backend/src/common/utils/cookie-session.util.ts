@@ -216,7 +216,7 @@ export function verifySameOriginHeader(
     }
     try {
       const parsedOrigin = new URL(originHeader);
-      const normalizedOrigin = parsedOrigin.origin.replace(/\\/+$/, '');
+      const normalizedOrigin = parsedOrigin.origin;
       return configuredOrigins.includes(normalizedOrigin) || matchesExpectedHost(parsedOrigin.host);
     } catch {
       return false;
@@ -227,7 +227,7 @@ export function verifySameOriginHeader(
   if (refererHeader) {
     try {
       const parsedReferer = new URL(refererHeader);
-      const normalizedRefererOrigin = parsedReferer.origin.replace(/\\/+$/, '');
+      const normalizedRefererOrigin = parsedReferer.origin;
       return configuredOrigins.includes(normalizedRefererOrigin) || matchesExpectedHost(parsedReferer.host);
     } catch {
       return false;
