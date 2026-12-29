@@ -5,6 +5,7 @@ import { env, validateRuntimeEnvironment } from './config/env.js';
 import { disconnectDatabase, prewarmDatabaseConnection } from './database/prisma.js';
 import { redactSensitiveText } from './common/utils/logger.util.js';
 import { processDoctorConsultationOutboxBatch } from './modules/doctor-consultations/doctor-consultation-outbox.worker.js';
+import { processDoctorConsultationTimeoutBatch } from './modules/doctor-consultations/doctor-consultation-timeout.worker.js';
 
 export interface RunningServerHandle {
   server: http.Server;
@@ -60,12 +61,16 @@ export async function startServer(options?: {
   let outboxWorkerTimer: NodeJS.Timeout | null = null;
   const runOutboxBatch = (): void => {
     if (env.NODE_ENV === 'test' || outboxWorkerInFlight) return;
-    outboxWorkerInFlight = processDoctorConsultationOutboxBatch({ batchSize: 25 })
-      .then((result) => {
-        if (result.claimed > 0) {
-          console.info('[doctor-consultation-outbox] batch finished', result);
+    outboxWorkerInFlight = Promise.all([
+      processDoctorConsultationOutboxBatch({ batchSize: 25 }).then((result) => {
+        if (result.claimed > 0) console.info('[doctor-consultation-outbox] batch finished', result);
+      }),
+      processDoctorConsultationTimeoutBatch({ batchSize: 50 }).then((result) => {
+        if (result.expiredUnpaid > 0 || result.timedOutRings > 0) {
+          console.info('[doctor-consultation-timeouts] batch finished', result);
         }
-      })
+      }),
+    ])
       .catch((error: unknown) => {
         const rawReason = error instanceof Error ? error.message : 'Unknown outbox worker failure';
         console.error('[doctor-consultation-outbox] batch failed', redactSensitiveText(rawReason));
