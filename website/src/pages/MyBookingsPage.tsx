@@ -422,12 +422,16 @@ export const MyBookingsPage: React.FC<MyBookingsPageProps> = ({ onNavigate }) =>
                           )
                         </p>
 
-                        {b.latestPayment && (
+                        {b.latestPayment && (b.latestPayment.externalReferenceUtr || b.latestPayment.gatewayPaymentId) && (
                           <div className="alert alert-info" style={{ padding: '0.65rem 0.85rem', fontSize: '0.86rem' }}>
-                            <strong>{t('जमा किया गया UTR:', 'Submitted Manual UTR:')}</strong>{' '}
-                            {b.latestPayment.externalReferenceUtr}
+                            <strong>
+                              {b.latestPayment.gatewayPaymentId
+                                ? t('Cashfree पेमेंट संदर्भ:', 'Cashfree Payment Reference:')
+                                : t('जमा किया गया UTR:', 'Submitted Manual UTR:')}
+                            </strong>{' '}
+                            {b.latestPayment.gatewayPaymentId || b.latestPayment.externalReferenceUtr}
                             <br />
-                            <strong>{t('सत्यापन स्थिति:', 'UTR Verification Status:')}</strong>{' '}
+                            <strong>{t('सत्यापन स्थिति:', 'Payment Verification Status:')}</strong>{' '}
                             {b.latestPayment.verificationStatus}
                           </div>
                         )}
