@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -22,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,6 +39,16 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
+private data class PrescriptionDraftItem(
+  val itemType: String = "MEDICINE",
+  val displayName: String = "",
+  val dosage: String = "",
+  val route: String = "",
+  val frequency: String = "",
+  val durationDays: String = "",
+  val instructions: String = ""
+)
+
 @Composable
 fun DoctorCompletedConsultationsSection(
   isHindi: Boolean,
@@ -55,12 +65,11 @@ fun DoctorCompletedConsultationsSection(
   var error by remember { mutableStateOf<String?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var diagnosis by remember { mutableStateOf("") }
+  var clinicalNotes by remember { mutableStateOf("") }
   var advice by remember { mutableStateOf("") }
-  var itemType by remember { mutableStateOf("MEDICINE") }
-  var itemName by remember { mutableStateOf("") }
-  var dosage by remember { mutableStateOf("") }
-  var frequency by remember { mutableStateOf("") }
-  var durationDays by remember { mutableStateOf("") }
+  var followUpInstructions by remember { mutableStateOf("") }
+  var followUpDays by remember { mutableStateOf("") }
+  val draftItems = remember { mutableStateListOf(PrescriptionDraftItem()) }
 
   fun load() {
     scope.launch {
@@ -79,29 +88,46 @@ fun DoctorCompletedConsultationsSection(
 
   LaunchedEffect(repository) { load() }
 
+  fun updateItem(index: Int, item: PrescriptionDraftItem) {
+    if (index in draftItems.indices) draftItems[index] = item
+  }
+
   fun save(finalize: Boolean) {
     val consultation = selected ?: return
-    val parsedDuration = durationDays.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
-    if (itemName.isBlank() || (durationDays.isNotBlank() && (parsedDuration == null || parsedDuration !in 1..3650))) {
-      error = if (isHindi) "दवा/टेस्ट का नाम और सही अवधि भरें।" else "Enter an item name and a valid duration."
+    val parsedFollowUpDays = followUpDays.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
+    if (draftItems.isEmpty() || draftItems.size > 50 || draftItems.any { it.displayName.isBlank() }) {
+      error = if (isHindi) "कम से कम एक और अधिकतम 50 दवा/जांच/निर्देश के नाम भरें।" else "Enter names for 1 to 50 medicine/test/instruction items."
+      return
+    }
+    if (draftItems.any { it.durationDays.isNotBlank() && (it.durationDays.toIntOrNull() !in 1..3650) } ||
+      (followUpDays.isNotBlank() && (parsedFollowUpDays == null || parsedFollowUpDays !in 0..365))) {
+      error = if (isHindi) "दवा की अवधि 1–3650 दिन और फॉलो-अप 0–365 दिन होना चाहिए।" else "Medicine duration must be 1–3650 days and follow-up 0–365 days."
       return
     }
     scope.launch {
       saving = true
       error = null
       notice = null
-      val item = JSONObject()
-        .put("itemType", itemType)
-        .put("displayName", itemName.trim())
-        .put("dosage", dosage.trim().ifBlank { JSONObject.NULL })
-        .put("frequency", frequency.trim().ifBlank { JSONObject.NULL })
-        .put("durationDays", parsedDuration ?: JSONObject.NULL)
-        .put("sortOrder", 0)
+      val items = JSONArray()
+      draftItems.forEachIndexed { index, item ->
+        items.put(JSONObject()
+          .put("itemType", item.itemType)
+          .put("displayName", item.displayName.trim())
+          .put("dosage", item.dosage.trim().ifBlank { JSONObject.NULL })
+          .put("route", item.route.trim().ifBlank { JSONObject.NULL })
+          .put("frequency", item.frequency.trim().ifBlank { JSONObject.NULL })
+          .put("durationDays", item.durationDays.trim().toIntOrNull() ?: JSONObject.NULL)
+          .put("instructions", item.instructions.trim().ifBlank { JSONObject.NULL })
+          .put("sortOrder", index))
+      }
       val body = JSONObject()
         .put("diagnosis", diagnosis.trim().ifBlank { JSONObject.NULL })
+        .put("clinicalNotes", clinicalNotes.trim().ifBlank { JSONObject.NULL })
         .put("advice", advice.trim().ifBlank { JSONObject.NULL })
+        .put("followUpInstructions", followUpInstructions.trim().ifBlank { JSONObject.NULL })
+        .put("followUpDays", parsedFollowUpDays ?: JSONObject.NULL)
         .put("finalize", finalize)
-        .put("items", JSONArray().put(item))
+        .put("items", items)
       when (val result = repository.saveDoctorPrescription(consultation.id, body)) {
         is BackendApiResult.Success -> {
           notice = if (result.data.second == "FINALIZED") {
@@ -126,7 +152,7 @@ fun DoctorCompletedConsultationsSection(
     AlertDialog(
       onDismissRequest = { showFinalizeConfirmation = false },
       title = { Text(if (isHindi) "प्रिस्क्रिप्शन जारी करें?" else "Finalize prescription?") },
-      text = { Text(if (isHindi) "जारी होने के बाद यह रिकॉर्ड लॉक हो जाएगा और मरीज को दिखाई देगा। दवा/टेस्ट की जानकारी स्वयं सत्यापित करें।" else "Once finalized, this record is locked and becomes visible to the patient. Verify all medicine/test details before issuing.") },
+      text = { Text(if (isHindi) "जारी होने के बाद यह रिकॉर्ड लॉक हो जाएगा और मरीज को दिखाई देगा। सभी दवा/टेस्ट विवरण सत्यापित करें।" else "Once finalized, this record is locked and becomes visible to the patient. Verify every medicine/test detail.") },
       confirmButton = {
         TextButton(onClick = { showFinalizeConfirmation = false; save(true) }, enabled = !saving) {
           Text(if (isHindi) "अंतिम रूप से जारी करें" else "Finalize")
@@ -158,16 +184,15 @@ fun DoctorCompletedConsultationsSection(
                 "FINALIZED" -> if (isHindi) "प्रिस्क्रिप्शन जारी हो चुका है" else "Prescription finalized"
                 "DRAFT" -> if (isHindi) "ड्राफ्ट मौजूद है" else "Draft exists"
                 else -> if (isHindi) "प्रिस्क्रिप्शन नहीं बना" else "No prescription yet"
-              },
-              fontSize = 12.sp,
-              color = Color(0xFF52635D)
+              }, fontSize = 12.sp, color = Color(0xFF52635D)
             )
             if (consultation.prescriptionStatus != "FINALIZED") {
               OutlinedButton(onClick = {
                 selected = consultation
-                diagnosis = ""; advice = ""; itemName = ""; dosage = ""; frequency = ""; durationDays = ""
-                itemType = "MEDICINE"; error = null; notice = null
-              }) { Text(if (isHindi) "प्रिस्क्रिप्शन लिखें" else "Write prescription") }
+                diagnosis = ""; clinicalNotes = ""; advice = ""; followUpInstructions = ""; followUpDays = ""
+                draftItems.clear(); draftItems.add(PrescriptionDraftItem())
+                error = null; notice = null
+              }) { Text(if (consultation.prescriptionStatus == "DRAFT") if (isHindi) "ड्राफ्ट खोलें" else "Open draft" else if (isHindi) "प्रिस्क्रिप्शन लिखें" else "Write prescription") }
             }
           }
         }
@@ -176,23 +201,41 @@ fun DoctorCompletedConsultationsSection(
         Spacer(Modifier.height(4.dp))
         Text(if (isHindi) "परामर्श ${consultation.id.take(8)} के लिए" else "Prescription for consultation ${consultation.id.take(8)}", fontWeight = FontWeight.Bold)
         OutlinedTextField(value = diagnosis, onValueChange = { diagnosis = it }, label = { Text(if (isHindi) "निदान (वैकल्पिक)" else "Diagnosis (optional)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = clinicalNotes, onValueChange = { clinicalNotes = it }, label = { Text(if (isHindi) "क्लिनिकल नोट्स (वैकल्पिक)" else "Clinical notes (optional)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = advice, onValueChange = { advice = it }, label = { Text(if (isHindi) "सलाह (वैकल्पिक)" else "Advice (optional)") }, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          FilterChip(selected = itemType == "MEDICINE", onClick = { itemType = "MEDICINE" }, label = { Text(if (isHindi) "दवा" else "Medicine") })
-          FilterChip(selected = itemType == "LAB_TEST", onClick = { itemType = "LAB_TEST" }, label = { Text(if (isHindi) "जांच" else "Lab test") })
-          FilterChip(selected = itemType == "INSTRUCTION", onClick = { itemType = "INSTRUCTION" }, label = { Text(if (isHindi) "निर्देश" else "Instruction") })
+        OutlinedTextField(value = followUpInstructions, onValueChange = { followUpInstructions = it }, label = { Text(if (isHindi) "फॉलो-अप निर्देश" else "Follow-up instructions") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = followUpDays, onValueChange = { followUpDays = it.filter(Char::isDigit).take(3) }, label = { Text(if (isHindi) "फॉलो-अप (दिन, 0–365)" else "Follow-up days (0–365)") }, modifier = Modifier.fillMaxWidth())
+        draftItems.forEachIndexed { index, item ->
+          Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF4F8F6)), shape = RoundedCornerShape(10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+              Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("${if (isHindi) "आइटम" else "Item"} ${index + 1}", fontWeight = FontWeight.SemiBold)
+                if (draftItems.size > 1) TextButton(onClick = { draftItems.removeAt(index) }) { Text(if (isHindi) "हटाएँ" else "Remove") }
+              }
+              Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                FilterChip(selected = item.itemType == "MEDICINE", onClick = { updateItem(index, item.copy(itemType = "MEDICINE")) }, label = { Text(if (isHindi) "दवा" else "Medicine") })
+                FilterChip(selected = item.itemType == "LAB_TEST", onClick = { updateItem(index, item.copy(itemType = "LAB_TEST")) }, label = { Text(if (isHindi) "जांच" else "Lab test") })
+                FilterChip(selected = item.itemType == "INSTRUCTION", onClick = { updateItem(index, item.copy(itemType = "INSTRUCTION")) }, label = { Text(if (isHindi) "निर्देश" else "Instruction") })
+              }
+              OutlinedTextField(value = item.displayName, onValueChange = { updateItem(index, item.copy(displayName = it)) }, label = { Text(if (isHindi) "दवा / जांच / निर्देश का नाम" else "Medicine / test / instruction name") }, modifier = Modifier.fillMaxWidth())
+              if (item.itemType == "MEDICINE") {
+                OutlinedTextField(value = item.dosage, onValueChange = { updateItem(index, item.copy(dosage = it)) }, label = { Text(if (isHindi) "खुराक" else "Dosage") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = item.route, onValueChange = { updateItem(index, item.copy(route = it)) }, label = { Text(if (isHindi) "दवा लेने का तरीका" else "Route") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = item.frequency, onValueChange = { updateItem(index, item.copy(frequency = it)) }, label = { Text(if (isHindi) "कितनी बार" else "Frequency") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = item.durationDays, onValueChange = { updateItem(index, item.copy(durationDays = it.filter(Char::isDigit).take(4))) }, label = { Text(if (isHindi) "अवधि (दिन)" else "Duration (days)") }, modifier = Modifier.fillMaxWidth())
+              }
+              OutlinedTextField(value = item.instructions, onValueChange = { updateItem(index, item.copy(instructions = it)) }, label = { Text(if (isHindi) "विशेष निर्देश" else "Item instructions") }, modifier = Modifier.fillMaxWidth())
+            }
+          }
         }
-        OutlinedTextField(value = itemName, onValueChange = { itemName = it }, label = { Text(if (isHindi) "दवा / जांच / निर्देश का नाम" else "Medicine / test / instruction name") }, modifier = Modifier.fillMaxWidth())
-        if (itemType == "MEDICINE") {
-          OutlinedTextField(value = dosage, onValueChange = { dosage = it }, label = { Text(if (isHindi) "खुराक" else "Dosage") }, modifier = Modifier.fillMaxWidth())
-          OutlinedTextField(value = frequency, onValueChange = { frequency = it }, label = { Text(if (isHindi) "कितनी बार" else "Frequency") }, modifier = Modifier.fillMaxWidth())
-          OutlinedTextField(value = durationDays, onValueChange = { durationDays = it.filter(Char::isDigit).take(4) }, label = { Text(if (isHindi) "अवधि (दिन)" else "Duration (days)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedButton(onClick = { if (draftItems.size < 50) draftItems.add(PrescriptionDraftItem()) }, enabled = draftItems.size < 50, modifier = Modifier.fillMaxWidth()) {
+          Text(if (isHindi) "एक और आइटम जोड़ें" else "Add another item")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedButton(onClick = { selected = null }, enabled = !saving) { Text(if (isHindi) "रद्द" else "Cancel") }
-          Button(onClick = { save(false) }, enabled = !saving && itemName.isNotBlank()) { Text(if (isHindi) "ड्राफ्ट सेव" else "Save draft") }
+          Button(onClick = { save(false) }, enabled = !saving && draftItems.all { it.displayName.isNotBlank() }) { Text(if (isHindi) "ड्राफ्ट सेव" else "Save draft") }
         }
-        Button(onClick = { showFinalizeConfirmation = true }, enabled = !saving && itemName.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { showFinalizeConfirmation = true }, enabled = !saving && draftItems.all { it.displayName.isNotBlank() }, modifier = Modifier.fillMaxWidth()) {
           if (saving) CircularProgressIndicator() else Text(if (isHindi) "जांचकर जारी करें" else "Review & finalize")
         }
       }
