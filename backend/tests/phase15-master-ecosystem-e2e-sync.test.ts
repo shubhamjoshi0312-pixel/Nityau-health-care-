@@ -594,6 +594,16 @@ describe('Phase 15: Master Ecosystem Completion — All 11 Partner Roles, 5 Admi
       'Patient discovery must expose the verified clinic address for an in-clinic doctor service'
     );
 
+    const doctorHomeVisitListing = catalogRes.body.data.find(
+      (item: any) => item.service.serviceCode === 'DOC-HOME-01'
+    );
+    assert.ok(doctorHomeVisitListing, 'Expected the verified doctor home-visit service in patient discovery');
+    assert.equal(
+      doctorHomeVisitListing.partner.clinicAddress,
+      null,
+      'Patient discovery must not expose a private clinic address on a home-visit-only listing'
+    );
+
     // Owner-reviewed clinic address changes must unlist the doctor until re-approval.
     const updateDoctorClinicAddress = await sendRequest(
       baseUrl,
