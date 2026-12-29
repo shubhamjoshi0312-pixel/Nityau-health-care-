@@ -48,3 +48,9 @@ ALTER TABLE "PaymentLedgerEntry"
 
 CREATE UNIQUE INDEX "PaymentLedgerEntry_gatewayReference_key"
   ON "PaymentLedgerEntry"("gatewayReference");
+
+-- Prevent concurrent requests from creating multiple active checkout sessions for one booking.
+-- Expired rows are transitioned to EXPIRED before a replacement session is created.
+CREATE UNIQUE INDEX "CashfreePaymentOrder_one_active_per_booking_key"
+  ON "CashfreePaymentOrder"("bookingId")
+  WHERE "status" IN ('CREATED', 'PENDING');
