@@ -456,8 +456,10 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
               {filteredItems.map((item) => {
                 const serviceTitleEn = item.service.title || item.service.serviceNameEn || item.service.serviceCode;
                 const serviceTitleHi = item.service.titleHindi || item.service.serviceNameHi;
+                const includesHomeVisitFee = ['HOME_VISIT', 'SAMPLE_PICKUP', 'MEDICINE_DELIVERY'].includes(item.service.deliveryMode);
                 const totalPaise =
-                  (item.service.basePricePaise || 0) + (item.service.homeVisitFeePaise || 0);
+                  (item.service.basePricePaise || 0) +
+                  (includesHomeVisitFee ? (item.service.homeVisitFeePaise || 0) : 0);
 
                 return (
                   <article key={item.service.id} className="card">
@@ -604,7 +606,11 @@ export const DedicatedBookingPage: React.FC<DedicatedBookingPageProps> = ({
                 {selectedItem.service.title || selectedItem.service.serviceNameEn} (
                 {formatPaiseToInr(
                   (selectedItem.service.basePricePaise || 0) +
-                    ((selectedItem.partner.partnerCategory !== 'LABORATORY' || fulfillmentMode === 'HOME_SAMPLE_COLLECTION') ? (selectedItem.service.homeVisitFeePaise || 0) : 0)
+                    ((selectedItem.partner.partnerCategory === 'LABORATORY'
+                      ? fulfillmentMode === 'HOME_SAMPLE_COLLECTION'
+                      : ['HOME_VISIT', 'SAMPLE_PICKUP', 'MEDICINE_DELIVERY'].includes(selectedItem.service.deliveryMode))
+                      ? (selectedItem.service.homeVisitFeePaise || 0)
+                      : 0)
                 )}
                 )
               </p>
