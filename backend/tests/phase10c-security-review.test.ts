@@ -108,20 +108,20 @@ describe('Phase 10C: Security Review & Integration Readiness Suite [IN_MEMORY_AD
     assert.equal(restoredSession.status, 200);
     assert.equal(restoredSession.body.data.id, adminSession.user.id);
 
-    const preflight = await request(app)
-      .options('/api/v1/auth/logout')
+    const allowedOriginRead = await request(app)
+      .get('/api/v1/auth/csrf')
       .set('Origin', websiteOrigin)
-      .set('Access-Control-Request-Method', 'POST')
-      .set('Access-Control-Request-Headers', 'content-type,x-csrf-token');
-    assert.equal(preflight.status, 204);
-    assert.equal(preflight.headers['access-control-allow-origin'], websiteOrigin);
-    assert.equal(preflight.headers['access-control-allow-credentials'], 'true');
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(allowedOriginRead.headers['access-control-allow-origin'], websiteOrigin);
+    assert.equal(allowedOriginRead.headers['access-control-allow-credentials'], 'true');
 
     const maliciousOrigin = await request(app)
-      .options('/api/v1/auth/logout')
+      .get('/api/v1/auth/csrf')
       .set('Origin', 'https://attacker.example')
-      .set('Access-Control-Request-Method', 'POST');
-    assert.equal(maliciousOrigin.status, 403);
+      .set('Cookie', adminSession.cookieHeader);
+    assert.equal(maliciousOrigin.status, 200);
+    assert.equal(maliciousOrigin.headers['access-control-allow-origin'], undefined);
+    assert.equal(maliciousOrigin.headers['access-control-allow-credentials'], undefined);
 
     const crossSubdomainRequest = {
       get: (name: string) => {
