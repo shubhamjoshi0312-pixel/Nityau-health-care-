@@ -31,7 +31,8 @@ permissions:
 
 concurrency:
   group: android-pr-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Do not discard a long-running Android verification when a newer PR commit arrives.
+  cancel-in-progress: false
 
 jobs:
   android-build-and-unit-tests:
