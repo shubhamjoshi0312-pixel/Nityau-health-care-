@@ -3351,10 +3351,14 @@ export class MarketplaceService {
 
     const existingByIdempotency = await prisma.paymentLedgerEntry.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
-      include: { booking: true },
     });
     if (existingByIdempotency) {
-      const replayBooking = existingByIdempotency.booking;
+      const replayBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingByIdempotency.bookingId },
+      });
+      if (!replayBooking) {
+        throw new AppError('Booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
       const isPatientOwnerReplay = replayBooking.bookedByUserId === actor.userId;
       const isFinanceAdminReplay =
         actor.role === UserRole.SUPER_ADMIN || actor.role === UserRole.FINANCE_ADMIN;
@@ -3372,8 +3376,7 @@ export class MarketplaceService {
           ErrorCodes.CONFLICT
         );
       }
-      const { booking: _booking, ...paymentEntry } = existingByIdempotency;
-      return paymentEntry;
+      return existingByIdempotency;
     }
 
     const tracker = new LockOrderTracker();
