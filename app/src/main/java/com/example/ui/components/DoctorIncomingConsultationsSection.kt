@@ -33,6 +33,7 @@ import com.example.data.remote.BackendApiResult
 import com.example.data.remote.BackendDoctorConsultationsRepository
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.data.remote.RemoteDoctorIncomingConsultation
+import com.example.data.remote.RemoteDoctorActiveConsultation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -48,6 +49,7 @@ fun DoctorIncomingConsultationsSection(
   val repository = remember(backendClient) { BackendDoctorConsultationsRepository(backendClient) }
   val scope = rememberCoroutineScope()
   var requests by remember { mutableStateOf<List<RemoteDoctorIncomingConsultation>>(emptyList()) }
+  var activeConsultations by remember { mutableStateOf<List<RemoteDoctorActiveConsultation>>(emptyList()) }
   var loading by remember { mutableStateOf(true) }
   var actingId by remember { mutableStateOf<String?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
@@ -62,6 +64,14 @@ fun DoctorIncomingConsultationsSection(
   }
 
   val load: suspend () -> Unit = {
+    when (val activeResult = repository.listDoctorActiveConsultations()) {
+      is BackendApiResult.Success -> activeConsultations = activeResult.data
+      is BackendApiResult.Unauthorized -> { error = if (isHindi) activeResult.messageHi else activeResult.messageEn; onSessionExpired() }
+      is BackendApiResult.OfflineMode -> error = if (isHindi) activeResult.messageHi else activeResult.messageEn
+      is BackendApiResult.ApiError -> error = if (isHindi) activeResult.messageHi else activeResult.messageEn
+      is BackendApiResult.NetworkError -> error = if (isHindi) activeResult.messageHi else activeResult.messageEn
+      is BackendApiResult.ValidationError -> error = if (isHindi) activeResult.messageHi else activeResult.messageEn
+    }
     when (val result = repository.listIncoming()) {
       is BackendApiResult.Success -> { requests = result.data; error = null }
       is BackendApiResult.Unauthorized -> { error = if (isHindi) result.messageHi else result.messageEn; onSessionExpired() }
@@ -129,7 +139,16 @@ fun DoctorIncomingConsultationsSection(
       )
       if (error != null) Text(error!!, color = Color(0xFFB42318), fontSize = 12.sp)
       if (notice != null) Text(notice!!, color = Color(0xFF087443), fontSize = 12.sp)
-      if (loading && requests.isEmpty()) {
+      if (activeConsultations.isNotEmpty()) {
+        Text(if (isHindi) "सक्रिय परामर्श" else "Active consultations", fontWeight = FontWeight.SemiBold, color = Color(0xFF075B49))
+        activeConsultations.forEach { active ->
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("${active.mode} • ${active.status.replace('_', ' ')}", fontWeight = FontWeight.SemiBold, color = Color(0xFF173B32))
+            DoctorConsultationCallPanel(backendClient = backendClient, consultationId = active.id, mode = active.mode, isHindi = isHindi, onDisconnected = { scope.launch { load() } })
+          }
+        }
+      }
+      if (loading && requests.isEmpty() && activeConsultations.isEmpty()) {
         CircularProgressIndicator()
       } else if (requests.isEmpty()) {
         Text(if (isHindi) "अभी कोई भुगतान-सत्यापित अनुरोध नहीं है।" else "No payment-verified requests right now.", fontSize = 13.sp)
