@@ -1372,6 +1372,62 @@ const consultationPrescriptionInput = z.object({
 }).strict();
 
 /**
+ * Returns only the authenticated assigned doctor's own prescription draft.
+ * Finalized records are not exposed through this editing endpoint.
+ */
+doctorConsultationsRouter.get(
+  '/me/consultations/:consultationId/prescription',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const profile = await getVerifiedDoctorProfile(req.user!.id);
+      const consultationId = String(req.params.consultationId);
+      const consultation = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
+        where: { id: consultationId },
+        include: { prescription: { include: { items: { orderBy: { sortOrder: 'asc' } } } } },
+      }) as any;
+      if (
+        !consultation ||
+        consultation.doctorUserId !== req.user!.id ||
+        consultation.doctorProfileId !== profile.id
+      ) {
+        throw AppError.notFound('Consultation was not found.');
+      }
+      if (consultation.status !== 'COMPLETED') {
+        throw AppError.conflict('A prescription draft is available only for a completed consultation.');
+      }
+      const prescription = consultation.prescription;
+      if (!prescription || prescription.status !== 'DRAFT') {
+        throw AppError.notFound('An editable prescription draft was not found.');
+      }
+      sendSuccess(res, {
+        id: prescription.id,
+        consultationId,
+        status: prescription.status,
+        diagnosis: prescription.diagnosis,
+        clinicalNotes: prescription.clinicalNotes,
+        advice: prescription.advice,
+        followUpInstructions: prescription.followUpInstructions,
+        followUpDays: prescription.followUpDays,
+        items: prescription.items.map((item: any) => ({
+          id: item.id,
+          itemType: item.itemType,
+          catalogItemId: item.catalogItemId,
+          displayName: item.displayName,
+          dosage: item.dosage,
+          route: item.route,
+          frequency: item.frequency,
+          durationDays: item.durationDays,
+          instructions: item.instructions,
+          sortOrder: item.sortOrder,
+        })),
+      }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+/**
  * Doctor-only prescription editor. A prescription can be finalized once, after the
  * consultation is completed. Finalized records are immutable; pharmacy/lab fulfilment
  * is deliberately not implied by issuing this clinical document.
