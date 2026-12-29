@@ -927,6 +927,7 @@ model MarketplaceBooking {
   rescheduleReceipts                  BookingRescheduleReceipt[]
   paymentLedgerEntries                PaymentLedgerEntry[]
   webhookReceipts                     PaymentWebhookEventReceipt[]
+  cashfreePaymentOrders                CashfreePaymentOrder[]
   refundRequests                      RefundRequest[]
   settlement                          PartnerSettlementLedger?
   disputeTickets                      ServiceDisputeTicket[]
@@ -1402,4 +1403,30 @@ model RefreshToken {
   @@index([userId, revokedAt, expiresAt])
   @@index([familyId, revokedAt])
   @@index([expiresAt])
+}
+
+
+/// Server-created Cashfree checkout orders. Never store Cashfree API secrets here.
+/// A separate row is retained per checkout attempt so retries and webhook reconciliation
+/// remain auditable without overloading manual UTR fields.
+model CashfreePaymentOrder {
+  id                    String             @id @default(uuid())
+  bookingId             String
+  booking               MarketplaceBooking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  idempotencyKey        String             @unique
+  environment           String
+  cfOrderId             String             @unique
+  paymentSessionId      String
+  amountPaise           Int
+  currency              String             @default("INR")
+  status                String             @default("CREATED")
+  cfPaymentId           String?
+  cfPaymentStatus       String?
+  expiresAt             DateTime           @db.Timestamptz(3)
+  lastVerifiedAt        DateTime?          @db.Timestamptz(3)
+  createdAt             DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime           @updatedAt @db.Timestamptz(3)
+
+  @@index([bookingId, status, createdAt])
+  @@index([environment, status, expiresAt])
 }
