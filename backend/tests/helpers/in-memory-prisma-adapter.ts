@@ -1269,6 +1269,24 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
     if (table === 'refreshToken' && !this.usersById.has(String(candidate.userId))) {
       throw createForeignKeyConstraintError('RefreshToken.userId');
     }
+    // Row-independent CHECK/FK constraints must run even when this is the first row.
+    if (table === 'cashfreePaymentOrder') {
+      if (!this.marketplaceStores.marketplaceBooking.has(String(candidate.bookingId))) {
+        throw createForeignKeyConstraintError('CashfreePaymentOrder.bookingId');
+      }
+      if (!Number.isSafeInteger(candidate.amountPaise) || candidate.amountPaise <= 0) {
+        throw createCheckConstraintError('CashfreePaymentOrder_amountPaise_check');
+      }
+      if (candidate.currency !== 'INR') {
+        throw createCheckConstraintError('CashfreePaymentOrder_currency_check');
+      }
+      if (!['test', 'production'].includes(String(candidate.environment))) {
+        throw createCheckConstraintError('CashfreePaymentOrder_environment_check');
+      }
+      if (!['CREATED', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED', 'REQUIRES_REVIEW'].includes(String(candidate.status))) {
+        throw createCheckConstraintError('CashfreePaymentOrder_status_check');
+      }
+    }
     for (const [id, row] of store.entries()) {
       if (existingId && id === existingId) continue;
 
@@ -1401,21 +1419,6 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
           }
         }
       } else if (table === 'cashfreePaymentOrder') {
-        if (!this.marketplaceStores.marketplaceBooking.has(String(candidate.bookingId))) {
-          throw createForeignKeyConstraintError('CashfreePaymentOrder.bookingId');
-        }
-        if (!Number.isSafeInteger(candidate.amountPaise) || candidate.amountPaise <= 0) {
-          throw createCheckConstraintError('CashfreePaymentOrder_amountPaise_check');
-        }
-        if (candidate.currency !== 'INR') {
-          throw createCheckConstraintError('CashfreePaymentOrder_currency_check');
-        }
-        if (!['test', 'production'].includes(String(candidate.environment))) {
-          throw createCheckConstraintError('CashfreePaymentOrder_environment_check');
-        }
-        if (!['CREATED', 'PENDING', 'PAID', 'FAILED', 'EXPIRED', 'CANCELLED', 'REQUIRES_REVIEW'].includes(String(candidate.status))) {
-          throw createCheckConstraintError('CashfreePaymentOrder_status_check');
-        }
         if (row.idempotencyKey === candidate.idempotencyKey) {
           throw createUniqueConstraintError(['idempotencyKey']);
         }
@@ -1898,6 +1901,7 @@ export class InMemoryPrismaAdapter implements DatabaseClient {
         let count = 0;
         for (const [id, item] of store.entries()) {
           if (matchesWhereClause(item, args?.where)) {
+            this.enforceMarketplaceDeleteRestrict(table, id);
             store.delete(id);
             count++;
           }
