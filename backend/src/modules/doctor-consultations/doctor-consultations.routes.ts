@@ -796,6 +796,63 @@ doctorConsultationsRouter.post(
   }
 );
 
+
+/**
+ * Patient prescription access is limited to finalized prescriptions from completed
+ * consultations owned by the authenticated patient. Draft clinical content is never
+ * exposed through this endpoint.
+ */
+doctorConsultationsRouter.get(
+  '/consultations/:consultationId/prescription',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const patient = await prisma.patient.findUnique({ where: { userId: req.user!.id } });
+      if (!patient) throw AppError.notFound('Patient profile was not found.');
+      const consultation = await delegate(prisma.doctorConsultation, 'doctorConsultation').findUnique({
+        where: { id: String(req.params.consultationId) },
+        include: { prescription: { include: { items: { orderBy: { sortOrder: 'asc' } } } } },
+      }) as any;
+      const prescription = consultation?.prescription;
+      if (
+        !consultation ||
+        consultation.patientId !== patient.id ||
+        consultation.status !== 'COMPLETED' ||
+        !prescription ||
+        prescription.status !== 'FINALIZED' ||
+        !prescription.finalizedAt
+      ) {
+        throw AppError.notFound('Finalized prescription was not found.');
+      }
+      sendSuccess(res, {
+        id: prescription.id,
+        consultationId: consultation.id,
+        status: prescription.status,
+        diagnosis: prescription.diagnosis,
+        clinicalNotes: prescription.clinicalNotes,
+        advice: prescription.advice,
+        followUpInstructions: prescription.followUpInstructions,
+        followUpDays: prescription.followUpDays,
+        finalizedAt: prescription.finalizedAt,
+        items: prescription.items.map((item: any) => ({
+          id: item.id,
+          itemType: item.itemType,
+          displayName: item.displayName,
+          dosage: item.dosage,
+          route: item.route,
+          frequency: item.frequency,
+          durationDays: item.durationDays,
+          instructions: item.instructions,
+          sortOrder: item.sortOrder,
+        })),
+      }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 doctorConsultationsRouter.use(authenticateToken, requireRole(UserRole.DOCTOR));
 
 doctorConsultationsRouter.get(
@@ -1186,6 +1243,143 @@ doctorConsultationsRouter.post(
       }, { isolationLevel: 'Serializable', timeout: 10000 });
 
       sendSuccess(res, { id: consultationId, status: 'DOCTOR_DECLINED' }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+
+const consultationPrescriptionInput = z.object({
+  diagnosis: z.string().trim().max(4000).optional().nullable(),
+  clinicalNotes: z.string().trim().max(8000).optional().nullable(),
+  advice: z.string().trim().max(4000).optional().nullable(),
+  followUpInstructions: z.string().trim().max(4000).optional().nullable(),
+  followUpDays: z.number().int().min(0).max(365).optional().nullable(),
+  finalize: z.boolean().default(false),
+  items: z.array(z.object({
+    itemType: z.enum(['MEDICINE', 'LAB_TEST', 'INSTRUCTION']),
+    catalogItemId: z.string().uuid().optional().nullable(),
+    displayName: z.string().trim().min(1).max(240),
+    dosage: z.string().trim().max(240).optional().nullable(),
+    route: z.string().trim().max(120).optional().nullable(),
+    frequency: z.string().trim().max(240).optional().nullable(),
+    durationDays: z.number().int().min(1).max(3650).optional().nullable(),
+    instructions: z.string().trim().max(2000).optional().nullable(),
+    sortOrder: z.number().int().min(0).max(1000).default(0),
+  }).strict()).min(1).max(50),
+}).strict();
+
+/**
+ * Doctor-only prescription editor. A prescription can be finalized once, after the
+ * consultation is completed. Finalized records are immutable; pharmacy/lab fulfilment
+ * is deliberately not implied by issuing this clinical document.
+ */
+doctorConsultationsRouter.put(
+  '/me/consultations/:consultationId/prescription',
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const parsed = consultationPrescriptionInput.safeParse(req.body);
+      if (!parsed.success) {
+        throw AppError.validation('Check the prescription details and try again.', parsed.error.issues);
+      }
+      const profile = await getVerifiedDoctorProfile(req.user!.id);
+      const consultationId = String(req.params.consultationId);
+      const result = await prisma.$transaction(async (tx) => {
+        const consultation = await delegate(tx.doctorConsultation, 'doctorConsultation').findUnique({
+          where: { id: consultationId },
+          include: { prescription: true },
+        }) as any;
+        if (
+          !consultation ||
+          consultation.doctorUserId !== req.user!.id ||
+          consultation.doctorProfileId !== profile.id
+        ) {
+          throw AppError.notFound('Consultation was not found.');
+        }
+        if (consultation.status !== 'COMPLETED') {
+          throw AppError.conflict('A prescription can be issued only after the consultation is completed.');
+        }
+        const existing = consultation.prescription;
+        if (existing && existing.status !== 'DRAFT') {
+          throw AppError.conflict('This prescription is already finalized and cannot be edited.');
+        }
+        const now = new Date();
+        const itemData = parsed.data.items.map((item) => ({
+          itemType: item.itemType,
+          catalogItemId: item.catalogItemId ?? null,
+          displayName: item.displayName,
+          dosage: item.dosage ?? null,
+          route: item.route ?? null,
+          frequency: item.frequency ?? null,
+          durationDays: item.durationDays ?? null,
+          instructions: item.instructions ?? null,
+          sortOrder: item.sortOrder,
+        }));
+        let prescription: any;
+        if (existing) {
+          await delegate(tx.consultationPrescriptionItem, 'consultationPrescriptionItem').deleteMany({
+            where: { prescriptionId: existing.id },
+          });
+          prescription = await delegate(tx.consultationPrescription, 'consultationPrescription').update({
+            where: { id: existing.id },
+            data: {
+              diagnosis: parsed.data.diagnosis ?? null,
+              clinicalNotes: parsed.data.clinicalNotes ?? null,
+              advice: parsed.data.advice ?? null,
+              followUpInstructions: parsed.data.followUpInstructions ?? null,
+              followUpDays: parsed.data.followUpDays ?? null,
+              status: parsed.data.finalize ? 'FINALIZED' : 'DRAFT',
+              finalizedAt: parsed.data.finalize ? now : null,
+              items: { create: itemData },
+            },
+            include: { items: { orderBy: { sortOrder: 'asc' } } },
+          });
+        } else {
+          prescription = await delegate(tx.consultationPrescription, 'consultationPrescription').create({
+            data: {
+              consultationId,
+              diagnosis: parsed.data.diagnosis ?? null,
+              clinicalNotes: parsed.data.clinicalNotes ?? null,
+              advice: parsed.data.advice ?? null,
+              followUpInstructions: parsed.data.followUpInstructions ?? null,
+              followUpDays: parsed.data.followUpDays ?? null,
+              status: parsed.data.finalize ? 'FINALIZED' : 'DRAFT',
+              finalizedAt: parsed.data.finalize ? now : null,
+              items: { create: itemData },
+            },
+            include: { items: { orderBy: { sortOrder: 'asc' } } },
+          });
+        }
+        if (parsed.data.finalize) {
+          await delegate(tx.consultationEvent, 'consultationEvent').create({
+            data: {
+              consultationId,
+              actorUserId: req.user!.id,
+              eventType: 'PRESCRIPTION_FINALIZED',
+              metadata: { prescriptionId: prescription.id, itemCount: itemData.length },
+            },
+          });
+          await delegate(tx.consultationOutboxEvent, 'consultationOutboxEvent').create({
+            data: {
+              dedupeKey: `consultation:${consultationId}:prescription-finalized`,
+              aggregateType: 'DOCTOR_CONSULTATION',
+              aggregateId: consultationId,
+              eventType: 'PRESCRIPTION_FINALIZED',
+              payload: { consultationId, patientId: consultation.patientId },
+            },
+          });
+        }
+        return prescription;
+      }, { isolationLevel: 'Serializable', timeout: 15000 });
+
+      sendSuccess(res, {
+        id: result.id,
+        consultationId,
+        status: result.status,
+        finalizedAt: result.finalizedAt,
+        itemCount: result.items.length,
+      }, parsed.data.finalize ? 201 : 200);
     } catch (err) {
       next(err);
     }
