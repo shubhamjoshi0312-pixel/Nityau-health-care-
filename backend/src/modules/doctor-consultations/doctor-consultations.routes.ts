@@ -860,6 +860,49 @@ doctorConsultationsRouter.get(
   }
 );
 
+/**
+ * Doctor worklist: only completed consultations assigned to the authenticated,
+ * currently verified doctor. Returns no patient clinical data; the prescription
+ * editor loads and submits content through the ownership-checked prescription API.
+ */
+doctorConsultationsRouter.get(
+  '/me/consultations/completed',
+  authenticateToken,
+  requireRole(UserRole.DOCTOR),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const profile = await getVerifiedDoctorProfile(req.user!.id);
+      const consultations = await delegate(prisma.doctorConsultation, 'doctorConsultation').findMany({
+        where: {
+          doctorProfileId: profile.id,
+          doctorUserId: req.user!.id,
+          status: 'COMPLETED',
+        },
+        select: {
+          id: true,
+          mode: true,
+          completedAt: true,
+          createdAt: true,
+          prescription: { select: { id: true, status: true, finalizedAt: true } },
+        },
+        orderBy: [{ completedAt: 'desc' }, { createdAt: 'desc' }],
+        take: 50,
+      }) as any[];
+      sendSuccess(res, {
+        items: consultations.map((consultation) => ({
+          id: consultation.id,
+          mode: consultation.mode,
+          completedAt: consultation.completedAt,
+          prescriptionStatus: consultation.prescription?.status ?? 'NOT_CREATED',
+          prescriptionFinalizedAt: consultation.prescription?.finalizedAt ?? null,
+        })),
+      }, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 doctorConsultationsRouter.get(
   '/consultations/:consultationId/prescription',
   authenticateToken,
