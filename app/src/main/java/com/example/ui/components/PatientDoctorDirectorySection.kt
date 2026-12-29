@@ -34,6 +34,8 @@ import com.example.data.remote.BackendApiResult
 import com.example.data.remote.BackendDoctorConsultationsRepository
 import com.example.data.remote.NityaAyuBackendClient
 import com.example.data.remote.RemoteDoctorDirectoryItem
+import com.example.data.remote.RemotePatientConsultationStatus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -44,7 +46,8 @@ import java.util.Locale
 @Composable
 fun PatientDoctorDirectorySection(
   isHindi: Boolean,
-  backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance
+  backendClient: NityaAyuBackendClient = NityaAyuBackendClient.sharedInstance,
+  isServerAuthenticated: Boolean = false
 ) {
   val repository = remember(backendClient) { BackendDoctorConsultationsRepository(backendClient) }
   val scope = rememberCoroutineScope()
@@ -52,6 +55,8 @@ fun PatientDoctorDirectorySection(
   var loading by remember { mutableStateOf(true) }
   var error by remember { mutableStateOf<String?>(null) }
   var searchQuery by remember { mutableStateOf("") }
+  var consultations by remember { mutableStateOf<List<RemotePatientConsultationStatus>>(emptyList()) }
+  var consultationError by remember { mutableStateOf<String?>(null) }
   val visibleDoctors = doctors
     .filter { doctor ->
       val query = searchQuery.trim().lowercase(Locale.ROOT)
@@ -78,6 +83,28 @@ fun PatientDoctorDirectorySection(
 
   LaunchedEffect(repository) { loadDoctors() }
 
+  LaunchedEffect(repository, isServerAuthenticated) {
+    if (isServerAuthenticated) {
+      while (true) {
+        when (val result = repository.listPatientConsultations()) {
+          is BackendApiResult.Success -> {
+            consultations = result.data
+            consultationError = null
+          }
+          is BackendApiResult.Unauthorized -> consultationError = if (isHindi) result.messageHi else result.messageEn
+          is BackendApiResult.OfflineMode -> consultationError = if (isHindi) result.messageHi else result.messageEn
+          is BackendApiResult.ApiError -> consultationError = if (isHindi) result.messageHi else result.messageEn
+          is BackendApiResult.NetworkError -> consultationError = if (isHindi) result.messageHi else result.messageEn
+          is BackendApiResult.ValidationError -> consultationError = if (isHindi) result.messageHi else result.messageEn
+        }
+        delay(15_000)
+      }
+    } else {
+      consultations = emptyList()
+      consultationError = null
+    }
+  }
+
   Card(
     modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(16.dp),
@@ -88,6 +115,78 @@ fun PatientDoctorDirectorySection(
       modifier = Modifier.fillMaxWidth().padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+      if (isServerAuthenticated) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            if (isHindi) "मेरे डॉक्टर परामर्श" else "My consultations",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF075B49)
+          )
+          if (consultationError != null) {
+            Text(consultationError!!, color = Color(0xFFB42318), fontSize = 12.sp)
+          } else if (consultations.isEmpty()) {
+            Text(
+              if (isHindi) "अभी कोई परामर्श अनुरोध नहीं है।" else "You have no consultation requests yet.",
+              fontSize = 12.sp,
+              color = Color(0xFF66736E)
+            )
+          } else {
+            consultations.forEach { consultation ->
+              Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F8F6))
+              ) {
+                Column(
+                  modifier = Modifier.fillMaxWidth().padding(10.dp),
+                  verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                      if (consultation.mode == "VIDEO") {
+                        if (isHindi) "वीडियो परामर्श" else "Video consultation"
+                      } else {
+                        if (isHindi) "ऑडियो परामर्श" else "Audio consultation"
+                      },
+                      modifier = Modifier.weight(1f),
+                      fontWeight = FontWeight.SemiBold,
+                      fontSize = 13.sp,
+                      color = Color(0xFF173B32)
+                    )
+                    Text(
+                      consultation.status.replace('_', ' '),
+                      fontSize = 11.sp,
+                      color = if (consultation.status == "ACCEPTED" || consultation.status == "IN_PROGRESS") Color(0xFF087443) else Color(0xFF66736E)
+                    )
+                  }
+                  Text(
+                    if (isHindi) "शुल्क: " + formatFee(consultation.feePaise) else "Fee: " + formatFee(consultation.feePaise),
+                    fontSize = 11.sp,
+                    color = Color(0xFF52635D)
+                  )
+                  if (consultation.status == "ACCEPTED" || consultation.status == "IN_PROGRESS") {
+                    DoctorConsultationCallPanel(
+                      backendClient = backendClient,
+                      consultationId = consultation.id,
+                      mode = consultation.mode,
+                      isHindi = isHindi,
+                      onDisconnected = { }
+                    )
+                  } else if (consultation.status == "PAYMENT_PENDING") {
+                    Text(
+                      if (isHindi) "भुगतान सुविधा सक्रिय होने के बाद ही डॉक्टर को अनुरोध भेजा जाएगा।" else "The doctor is not notified until verified payment is enabled.",
+                      fontSize = 11.sp,
+                      color = Color(0xFF7A5B14)
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+        androidx.compose.material3.HorizontalDivider()
+      }
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
