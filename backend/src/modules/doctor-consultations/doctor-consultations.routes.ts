@@ -399,6 +399,43 @@ doctorConsultationsRouter.post(
   }
 );
 
+/**
+ * Patient's recent consultation requests. This list is scoped to the authenticated
+ * patient profile and returns only navigation/status metadata, never clinical notes.
+ */
+doctorConsultationsRouter.get(
+  '/consultations',
+  authenticateToken,
+  requireRole(UserRole.PATIENT),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const patient = await prisma.patient.findUnique({ where: { userId: req.user!.id } });
+      if (!patient) throw AppError.notFound('Patient profile was not found.');
+      const consultations = await delegate(prisma.doctorConsultation, 'doctorConsultation').findMany({
+        where: { patientId: patient.id },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        include: { events: { orderBy: { createdAt: 'asc' } } },
+      }) as any[];
+      sendSuccess(res, consultations.map((consultation) => ({
+        id: consultation.id,
+        status: consultation.status,
+        mode: consultation.mode,
+        feePaise: consultation.feePaise,
+        currency: consultation.currency,
+        createdAt: consultation.createdAt,
+        expiresAt: consultation.expiresAt,
+        events: (consultation.events ?? []).map((event: any) => ({
+          type: event.eventType,
+          createdAt: event.createdAt,
+        })),
+      })), 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 doctorConsultationsRouter.get(
   '/consultations/:consultationId',
   authenticateToken,
