@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isCashfreeWebhookTimestampFresh,
+  isCashfreePaymentDetailsConsistent,
   stableCashfreeBookingIdempotencyKey,
   stableCashfreeIdempotencyUuid,
   stableCashfreeOrderId,
@@ -19,6 +20,28 @@ describe('Cashfree Sandbox payment primitives', () => {
     assert.equal(isCashfreeWebhookTimestampFresh(String(now + 5 * 60 * 1000 + 1), now), false);
     assert.equal(isCashfreeWebhookTimestampFresh('not-a-timestamp', now), false);
     assert.equal(isCashfreeWebhookTimestampFresh('12345', now), false);
+  });
+
+
+  it('requires matching INR amounts and currencies in provider and webhook records', () => {
+    const valid = {
+      expectedAmountPaise: 12550,
+      providerOrderAmount: 125.5,
+      providerOrderCurrency: 'INR',
+      providerPaymentAmount: '125.50',
+      providerPaymentCurrency: 'INR',
+      webhookOrderAmount: 125.5,
+      webhookOrderCurrency: 'INR',
+      webhookPaymentAmount: '125.50',
+      webhookPaymentCurrency: 'INR',
+    };
+    assert.equal(isCashfreePaymentDetailsConsistent(valid), true);
+    assert.equal(isCashfreePaymentDetailsConsistent({ ...valid, providerPaymentCurrency: 'USD' }), false);
+    assert.equal(isCashfreePaymentDetailsConsistent({ ...valid, webhookPaymentCurrency: undefined }), false);
+    assert.equal(isCashfreePaymentDetailsConsistent({ ...valid, webhookOrderCurrency: 'USD' }), false);
+    assert.equal(isCashfreePaymentDetailsConsistent({ ...valid, webhookOrderAmount: 125.49 }), false);
+    assert.equal(isCashfreePaymentDetailsConsistent({ ...valid, providerPaymentAmount: Number.NaN }), false);
+    assert.equal(isCashfreePaymentDetailsConsistent({ ...valid, expectedAmountPaise: 0 }), false);
   });
 
   it('verifies the exact raw-body HMAC and rejects body or timestamp changes', () => {
