@@ -4753,10 +4753,14 @@ export class MarketplaceService {
 
     const existingByIdempotency = await prisma.refundRequest.findUnique({
       where: { idempotencyKey: input.idempotencyKey },
-      include: { booking: true },
     });
     if (existingByIdempotency) {
-      const replayBooking = existingByIdempotency.booking;
+      const replayBooking = await prisma.marketplaceBooking.findUnique({
+        where: { id: existingByIdempotency.bookingId },
+      });
+      if (!replayBooking) {
+        throw new AppError('Booking not found', 404, ErrorCodes.RESOURCE_NOT_FOUND);
+      }
       const isPatientOwnerReplay = replayBooking.bookedByUserId === actor.userId;
       const isAdminReplay =
         actor.role === UserRole.SUPER_ADMIN ||
@@ -4769,7 +4773,7 @@ export class MarketplaceService {
           ErrorCodes.INSUFFICIENT_PERMISSIONS
         );
       }
-      if (replayBooking.id !== bookingId) {
+      if (existingByIdempotency.bookingId !== bookingId) {
         throw new AppError(
           'Idempotency key is already associated with another booking',
           409,
