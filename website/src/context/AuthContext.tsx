@@ -1,8 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi } from '../api/auth.api';
+import { ApiClientError } from '../api/client';
 import {
   clearInMemorySession,
-  getInMemoryAccessToken,
   prewarmBackendHealth,
   setOnUnauthorizedListener,
 } from '../api/client';
@@ -58,23 +58,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Pre-warm the backend /api/v1/health liveness endpoint in the background
       prewarmBackendHealth();
 
-      // Access tokens are intentionally memory-only. After a fresh page load there
-      // is no token to validate, so treat the visitor as signed out without making
-      // an unauthenticated /auth/me request that produces a misleading server error.
-      if (!getInMemoryAccessToken()) {
-        setUser(null);
-        return;
-      }
+      // The HttpOnly API session cookie survives page reloads. Ask /auth/me to
+      // restore the signed-in user without reading or persisting the session token.
       const current = await authApi.getCurrentUser();
       setUser(current);
     } catch (error) {
       clearInMemorySession();
       setUser(null);
-      setInitializationError(
-        error instanceof Error
-          ? error.message
-          : 'सुरक्षित सत्र की जाँच नहीं हो सकी। कृपया पुनः प्रयास करें।'
-      );
+      // A 401 is the expected response for a visitor who has no active session.
+      if (!(error instanceof ApiClientError && error.statusCode === 401)) {
+        setInitializationError(
+          error instanceof Error
+            ? error.message
+            : 'सुरक्षित सत्र की जाँच नहीं हो सकी। कृपया पुनः प्रयास करें।'
+        );
+      }
     } finally {
       setIsInitializing(false);
     }
